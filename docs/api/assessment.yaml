@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: MISH – Assessment service
+  title: MISH – modul assessment
   version: 0.1.0
   summary: Pokusy o kvíz, časový limit, hodnocení a výsledky.
   description: |
@@ -36,8 +36,10 @@ paths:
         klíče odpovědí a zbývající čas pokusu. Idempotentní pro dvojici (uživatel, kvíz): běžící
         pokus se nezaloží znovu a jeho deadline se neposune, takže po znovunačtení přijde
         zbývající čas, ne celý limit. Nedokončený pokus vyprší po jednom dni.
-        Dostupné každému přihlášenému.
+        Dostupné každému přihlášenému; ve v1 jen pro publikovaný kvíz (akce `quiz.take`,
+        zlesak/mish#58), jakmile kontrakt dostane stav kvízu.
       x-mish-roles: []
+      x-mish-permission: [quiz.take]
       requestBody:
         required: true
         content:
@@ -64,10 +66,11 @@ paths:
       operationId: listQuizResults
       summary: Stránkovaný výpis výsledků
       description: |
-        `IQuizResultApiClient.readEntities(FilterParameters<QuizResultFilter>)`. Student vidí jen
-        své výsledky, role `teacher` všechny (`x-mish-authorization: owner-or-teacher`).
+        `IQuizResultApiClient.readEntities(FilterParameters<QuizResultFilter>)`. Každý vidí své
+        výsledky; učitel navíc výsledky studentů svých kurzů (zlesak/mish#56, #119, AUTH-014).
+        Výpis je filtr, ne chyba: cizí výsledky se nevrátí, `403` nevzniká.
       x-mish-roles: []
-      x-mish-authorization: owner-or-teacher
+      x-mish-permission: [result.read-own, result.read-others]
       parameters:
         - $ref: './common.yaml#/components/parameters/Page'
         - $ref: './common.yaml#/components/parameters/Size'
@@ -117,7 +120,12 @@ paths:
         (`422` s typem `/problems/attempt-not-started` nebo `/problems/attempt-expired`).
         Pokus se spotřebuje až těsně před uložením výsledku, takže jeden pokus nejde ohodnotit
         dvakrát a selhání před uložením pokus nezničí. Dostupné každému přihlášenému.
+        Povinný `Idempotency-Key` (#123): opakované odeslání téhož (výpadek sítě, automatické
+        odeslání po limitu) vrátí uložený výsledek místo `422 attempt-not-started`.
       x-mish-roles: []
+      x-mish-permission: [quiz.take]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
       requestBody:
         required: true
         content:
@@ -151,9 +159,10 @@ paths:
       operationId: getQuizResult
       summary: Detail výsledku se zpětnou vazbou k otázkám
       description: |
-        `IQuizResultApiClient.read(id)`. Cizí výsledek smí číst jen role `teacher`, jinak `403`.
+        `IQuizResultApiClient.read(id)`. Cizí výsledek smí číst jen vlastník kurzu, ve kterém
+        je student zapsaný (akce `result.read-others`), jinak `403 NOT_PERMITTED`.
       x-mish-roles: []
-      x-mish-authorization: owner-or-teacher
+      x-mish-permission: [result.read-own, result.read-others, result.read-correct-answers]
       responses:
         '200':
           description: Výsledek.
@@ -177,9 +186,9 @@ paths:
       tags: [results]
       operationId: getQuizResultSummary
       summary: Výsledek ve tvaru pro výpis
-      description: '`IQuizResultApiClient.readQuick(id)`. Cizí výsledek smí číst jen role `teacher`.'
+      description: '`IQuizResultApiClient.readQuick(id)`. Cizí výsledek smí číst jen vlastník kurzu studenta (`result.read-others`).'
       x-mish-roles: []
-      x-mish-authorization: owner-or-teacher
+      x-mish-permission: [result.read-own, result.read-others]
       responses:
         '200':
           description: Výsledek bez zpětné vazby k otázkám.

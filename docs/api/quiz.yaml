@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
-  title: MISH – Quiz service
+  title: MISH – modul quizzes
   version: 0.1.0
   summary: Tvorba kvízů – zadání, otázky a klíč správných odpovědí.
   description: |
-    Odvozeno z `IQuizApiClient` (bez `readQuizStudent`, ten spouští pokus a patří službě
+    Odvozeno z `IQuizApiClient` (bez `readQuizStudent`, ten spouští pokus a patří modulu
     assessment), `QuizBackendService` a `QuizAuthoringValidator` ve starém systému.
-    Klíč odpovědí (`answers`) dostane jen role `create_quiz`; běžné čtení ho vynechává.
+    Klíč odpovědí (`answers`) dostane jen operace `getQuizWithAnswers` (akce
+    `quiz.read-answer-key`); běžné čtení ho vynechává.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -27,8 +28,9 @@ paths:
       tags: [quizzes]
       operationId: listQuizzes
       summary: Stránkovaný výpis kvízů
-      description: '`IQuizApiClient.readEntities(FilterParameters<QuizFilter>)`. Bez otázek a odpovědí. Dostupné každému přihlášenému.'
+      description: '`IQuizApiClient.readEntities(FilterParameters<QuizFilter>)`. Bez otázek a odpovědí. Student dostane jen publikované kvízy ze zpřístupněných kapitol (zlesak/mish#119); kvíz bez kapitoly podle Q11.'
       x-mish-roles: []
+      x-mish-permission: [quiz.read-granted, quiz.read-own, quiz.read-others]
       parameters:
         - $ref: './common.yaml#/components/parameters/Page'
         - $ref: './common.yaml#/components/parameters/Size'
@@ -57,10 +59,13 @@ paths:
       summary: Vytvoření kvízu
       description: |
         `IQuizApiClient.create(QuizEntity)` → `QuizBackendService.create`. Vyžaduje roli
-        `create_quiz`. Validace podle `QuizAuthoringValidator`; chyba u konkrétní otázky nese
+        `teacher` (AUTH-012). Validace podle `QuizAuthoringValidator`; chyba u konkrétní otázky nese
         v `errors[].pointer` cestu `/questions/{index}`. Neexistující kapitola, model nebo
         textura odkazovaná z těla je `422`.
-      x-mish-roles: [create_quiz]
+      x-mish-roles: [teacher]
+      x-mish-permission: [quiz.create]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -95,8 +100,9 @@ paths:
       summary: Detail kvízu bez klíče odpovědí
       description: |
         `IQuizApiClient.read(id)`: otázky bez `answers` a bez spuštění pokusu (náhled kvízu).
-        Dostupné každému přihlášenému.
+        Přístup jako ve výpisu (viditelnost se dědí z kapitoly, #119).
       x-mish-roles: []
+      x-mish-permission: [quiz.read-granted, quiz.read-own, quiz.read-others]
       responses:
         '200':
           description: Kvíz bez odpovědí.
@@ -115,11 +121,12 @@ paths:
       operationId: updateQuiz
       summary: Úprava kvízu
       description: |
-        `IQuizApiClient.update(id, QuizEntity)` → `QuizBackendService.update`. Vyžaduje roli
-        `create_quiz` a autorství nebo roli `teacher`. Validace jako u vytvoření.
-        `updated` v těle je očekávaná verze; při neshodě `409`.
-      x-mish-roles: [create_quiz]
-      x-mish-authorization: author-or-teacher
+        `IQuizApiClient.update(id, QuizEntity)` → `QuizBackendService.update`. Kdo smí: akce
+        `quiz.edit-own` / `quiz.edit-others` v `docs/security/permissions.yaml` (cizí kvíz jen
+        správce, D1, #111). Oprávnění před validací (zlesak/mish#80), validace jako
+        u vytvoření. `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.edit-own, quiz.edit-others]
       requestBody:
         required: true
         content:
@@ -150,10 +157,10 @@ paths:
       operationId: deleteQuiz
       summary: Smazání kvízu
       description: |
-        `IQuizApiClient.delete(id)` → `QuizBackendService.delete`. Vyžaduje roli `create_quiz`
-        a autorství nebo roli `teacher`. Výsledky pokusů zůstanou čitelné (nesou snímek).
-      x-mish-roles: [create_quiz]
-      x-mish-authorization: author-or-teacher
+        `IQuizApiClient.delete(id)` → `QuizBackendService.delete`. Kdo smí: akce `quiz.delete-own` /
+        `quiz.delete-others` v `docs/security/permissions.yaml`. Výsledky pokusů zůstanou čitelné (nesou snímek).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.delete-own, quiz.delete-others]
       responses:
         '204':
           description: Kvíz smazán.
@@ -175,6 +182,7 @@ paths:
       summary: Kvíz ve tvaru pro výpis
       description: '`IQuizApiClient.readQuick(id)`. Dostupné každému přihlášenému.'
       x-mish-roles: []
+      x-mish-permission: [quiz.read-granted, quiz.read-own, quiz.read-others]
       responses:
         '200':
           description: Kvíz bez otázek.
@@ -198,8 +206,10 @@ paths:
       summary: Kvíz včetně klíče odpovědí
       description: |
         `IQuizApiClient.readAll(quizId)` → `QuizBackendService.requireWithAnswers`, pro editor
-        kvízu. Vyžaduje roli `create_quiz` (kontrola na serveru, ne jen v UI).
-      x-mish-roles: [create_quiz]
+        kvízu. Smí vlastník kvízu s rolí `teacher` a správce (AUTH-013, D1, #111); jiný učitel zatím ne
+        (Q16 v `docs/security/README.md`). Kontrola na serveru, ne jen v UI.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.read-answer-key, quiz.read-answer-key-others]
       responses:
         '200':
           description: Kvíz s odpověďmi.
@@ -242,6 +252,13 @@ components:
         - $ref: './common.yaml#/components/schemas/EntityBase'
         - type: object
           properties:
+            ownerId:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
+                `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
+                vlastníka, mění jen správce (AUTH-009).
             chapterId:
               type: [string, 'null']
               description: Kapitola kvízu; `null`, když kvíz ke kapitole nepatří nebo byla smazána.
@@ -268,7 +285,7 @@ components:
                 $ref: '#/components/schemas/Question'
 
     QuizWithAnswers:
-      description: Detail kvízu včetně klíče odpovědí (`QuizEntity`), jen pro roli `create_quiz`.
+      description: Detail kvízu včetně klíče odpovědí (`QuizEntity`), jen pro akci `quiz.read-answer-key`.
       allOf:
         - $ref: '#/components/schemas/Quiz'
         - type: object
@@ -331,9 +348,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/QuizInput'
         - type: object
-          required: [updated]
+          required: [version]
           properties:
-            updated:
+            version:
               $ref: './common.yaml#/components/schemas/ExpectedVersion'
 
     # --- Otázky (AbstractQuestionData), diskriminátor _class jako Jackson @JsonTypeInfo ---

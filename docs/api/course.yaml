@@ -1,0 +1,844 @@
+openapi: 3.1.0
+info:
+  title: MISH – modul courses
+  version: 0.1.0
+  summary: Kurzy, skupiny studentů a zápisy (zlesak/mish#119).
+  description: |
+    Nová doména bez obdoby ve starém systému. Kurz seskupuje kapitoly do seřazeného seznamu a
+    hromadně je zpřístupňuje; **oprávnění nenese** – přístup ke kapitole určují jen zpřístupnění
+    kapitoly (`chapter.yaml`, `/chapters/{chapterId}/access-grants`). Zpřístupnění kurzu se při
+    uložení rozepíše na zděděná zpřístupnění jeho kapitol. Skupina je seznam studentů se zdrojem
+    `manual` (ručně) nebo `moodle` (synchronizace přes LTI NRPS, po v1, #121). Zápis váže
+    studenta nebo skupinu ke kurzu. Model a důvody: `docs/adr/0003-kurzy-a-pristup.md`.
+    Obrazovky jsou ve v1.1 (#120); kontrakt je v M0, aby se schéma kapitol později neměnilo.
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+security:
+  - keycloakJwt: []
+tags:
+  - name: courses
+    description: Kurzy a jejich zpřístupnění.
+  - name: groups
+    description: Skupiny studentů.
+  - name: enrollments
+    description: Zápisy studentů a skupin do kurzů.
+paths:
+  /courses:
+    get:
+      tags: [courses]
+      operationId: listCourses
+      summary: Stránkovaný výpis kurzů
+      description: |
+        Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
+        číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
+      x-mish-roles: []
+      x-mish-permission: [course.read-visible, course.read-own, course.read-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Size'
+        - $ref: './common.yaml#/components/parameters/SortBy'
+        - $ref: './common.yaml#/components/parameters/SortDir'
+        - $ref: './common.yaml#/components/parameters/Name'
+      responses:
+        '200':
+          description: Stránka kurzů.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoursePage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+    post:
+      tags: [courses]
+      operationId: createCourse
+      summary: Vytvoření kurzu
+      description: Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
+      x-mish-roles: [teacher]
+      x-mish-permission: [course.create]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CourseInput'
+      responses:
+        '201':
+          description: Kurz vytvořen.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Course'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /courses/{courseId}:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    get:
+      tags: [courses]
+      operationId: getCourse
+      summary: Detail kurzu
+      description: |
+        Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
+        kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
+      x-mish-roles: []
+      x-mish-permission: [course.read-visible, course.read-own, course.read-others]
+      responses:
+        '200':
+          description: Kurz.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Course'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [courses]
+      operationId: updateCourse
+      summary: Úprava kurzu
+      description: |
+        Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
+        Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
+        `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
+        je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [course.edit-own, course.edit-others, course.manage-owners]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CourseUpdate'
+      responses:
+        '200':
+          description: Kurz upraven.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Course'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [courses]
+      operationId: deleteCourse
+      summary: Smazání kurzu
+      description: |
+        Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
+        zpřístupnění zůstanou.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [course.delete]
+      responses:
+        '204':
+          description: Kurz smazán.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /courses/{courseId}/access-grants:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    get:
+      tags: [courses]
+      operationId: listCourseAccessGrants
+      summary: Zpřístupnění kurzu
+      description: Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [course.grant-access]
+      responses:
+        '200':
+          description: Zpřístupnění kurzu.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CourseAccessGrant'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [courses]
+      operationId: createCourseAccessGrant
+      summary: Zpřístupnit kurz
+      description: |
+        Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
+        od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
+        course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [course.grant-access]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/AccessGrantInput'
+      responses:
+        '201':
+          description: Zpřístupnění kurzu vytvořeno a rozepsáno na kapitoly.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseAccessGrant'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /courses/{courseId}/access-grants/{grantId}:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+      - $ref: '#/components/parameters/GrantId'
+    delete:
+      tags: [courses]
+      operationId: deleteCourseAccessGrant
+      summary: Zrušit zpřístupnění kurzu
+      description: Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [course.grant-access]
+      responses:
+        '204':
+          description: Zpřístupnění zrušeno.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /courses/{courseId}/enrollments:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    get:
+      tags: [enrollments]
+      operationId: listEnrollments
+      summary: Zápisy kurzu
+      description: Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [enrollment.manage]
+      responses:
+        '200':
+          description: Zápisy kurzu.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Enrollment'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [enrollments]
+      operationId: createEnrollment
+      summary: Zapsat studenta nebo skupinu do kurzu
+      description: Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [enrollment.manage]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollmentInput'
+      responses:
+        '201':
+          description: Zápis vytvořen (nebo už existoval).
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enrollment'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /courses/{courseId}/enrollments/{enrollmentId}:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+      - name: enrollmentId
+        in: path
+        required: true
+        description: ID zápisu.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    delete:
+      tags: [enrollments]
+      operationId: deleteEnrollment
+      summary: Odepsat z kurzu
+      description: Zruší zápis. Výsledky studenta zůstanou (retence #110).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [enrollment.manage]
+      responses:
+        '204':
+          description: Zápis zrušen.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /enrollments:
+    get:
+      tags: [enrollments]
+      operationId: listMyEnrollments
+      summary: Moje zápisy
+      description: Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“, #120).
+      x-mish-roles: []
+      x-mish-permission: [enrollment.read-own]
+      responses:
+        '200':
+          description: Zápisy přihlášeného.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Enrollment'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /groups:
+    get:
+      tags: [groups]
+      operationId: listGroups
+      summary: Stránkovaný výpis skupin
+      description: Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.read-own, group.read-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Size'
+        - $ref: './common.yaml#/components/parameters/Name'
+        - name: source
+          in: query
+          required: false
+          description: Jen skupiny daného zdroje.
+          schema:
+            $ref: '#/components/schemas/GroupSource'
+      responses:
+        '200':
+          description: Stránka skupin bez seznamu členů.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [groups]
+      operationId: createGroup
+      summary: Založení ruční skupiny
+      description: Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+      x-mish-roles: [teacher]
+      x-mish-permission: [group.create]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupInput'
+      responses:
+        '201':
+          description: Skupina založena.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /groups/{groupId}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      tags: [groups]
+      operationId: getGroup
+      summary: Detail skupiny se členy
+      description: Přístup jako u `listGroups`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.read-own, group.read-others]
+      responses:
+        '200':
+          description: Skupina.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [groups]
+      operationId: updateGroup
+      summary: Úprava ruční skupiny
+      description: |
+        Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
+        `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.edit]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupUpdate'
+      responses:
+        '200':
+          description: Skupina upravena.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [groups]
+      operationId: deleteGroup
+      summary: Smazání ruční skupiny
+      description: |
+        Smaže skupinu, její zápisy a zpřístupnění pro ni. Skupina `moodle` jde odebrat jen
+        synchronizací (`409 GROUP_SYNCED`).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.delete]
+      responses:
+        '204':
+          description: Skupina smazána.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+
+  /groups/{groupId}/members:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    post:
+      tags: [groups]
+      operationId: addGroupMembers
+      summary: Přidat členy ruční skupiny
+      description: |
+        Přidá uživatele podle `sub`; už přítomní se přeskočí. Vyhledání uživatele podle loginu
+        nebo e-mailu přijde s obrazovkami (#120). Skupina `moodle` → `409 GROUP_SYNCED`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.edit]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupMembersInput'
+      responses:
+        '200':
+          description: Skupina po přidání.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /groups/{groupId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+      - name: userId
+        in: path
+        required: true
+        description: Claim `sub` člena.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+    delete:
+      tags: [groups]
+      operationId: removeGroupMember
+      summary: Odebrat člena ruční skupiny
+      description: |
+        Odebraný člen ztratí přístup, který měl přes skupinu; jeho výsledky zůstanou.
+        Skupina `moodle` → `409 GROUP_SYNCED`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.edit]
+      responses:
+        '204':
+          description: Člen odebrán (nebo nebyl členem).
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+
+components:
+  securitySchemes:
+    keycloakJwt:
+      $ref: './common.yaml#/components/securitySchemes/keycloakJwt'
+
+  parameters:
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      description: ID kurzu.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      description: ID skupiny.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    GrantId:
+      name: grantId
+      in: path
+      required: true
+      description: ID zpřístupnění kurzu.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  responses:
+    GroupConflict:
+      description: |
+        Skupina se zdrojem `moodle` nejde ručně měnit (`/problems/group-synced`, kód
+        `GROUP_SYNCED`), nebo zastaralá `version` (`VERSION_CONFLICT`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: './common.yaml#/components/schemas/Problem'
+
+  schemas:
+    Course:
+      description: Kurz – seskupení kapitol bez vlastního oprávnění (zlesak/mish#119).
+      allOf:
+        - $ref: './common.yaml#/components/schemas/EntityBase'
+        - type: object
+          required: [ownerIds, state, chapterIds]
+          properties:
+            ownerIds:
+              type: array
+              minItems: 1
+              description: |
+                Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba
+                `ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.
+              items:
+                type: string
+            state:
+              $ref: './common.yaml#/components/schemas/PublicationState'
+            chapterIds:
+              type: array
+              description: Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.
+              items:
+                $ref: './common.yaml#/components/schemas/Id'
+
+    CourseInput:
+      type: object
+      description: Data kurzu zapisovaná klientem.
+      required: [name, chapterIds]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Název kurzu, např. „Mozek“.
+        description:
+          type: [string, 'null']
+        state:
+          $ref: './common.yaml#/components/schemas/PublicationState'
+        chapterIds:
+          type: array
+          uniqueItems: true
+          description: Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`).
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+
+    CourseUpdate:
+      description: Úprava kurzu s očekávanou verzí. Změna `ownerIds` je akce `course.manage-owners`.
+      allOf:
+        - $ref: '#/components/schemas/CourseInput'
+        - type: object
+          required: [version]
+          properties:
+            ownerIds:
+              type: array
+              minItems: 1
+              items:
+                type: string
+            version:
+              $ref: './common.yaml#/components/schemas/ExpectedVersion'
+
+    CoursePage:
+      description: Stránka kurzů.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              items:
+                $ref: '#/components/schemas/Course'
+
+    CourseAccessGrant:
+      description: Hromadné zpřístupnění kurzu; rozepisuje se na zděděná zpřístupnění kapitol.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/AccessGrantInput'
+        - type: object
+          required: [id, courseId]
+          properties:
+            id:
+              $ref: './common.yaml#/components/schemas/Id'
+            courseId:
+              $ref: './common.yaml#/components/schemas/Id'
+            creatorId:
+              type: string
+              readOnly: true
+            created:
+              type: string
+              format: date-time
+              readOnly: true
+
+    GroupSource:
+      type: string
+      enum: [manual, moodle]
+      description: '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.'
+
+    Group:
+      description: Skupina studentů.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/EntityBase'
+        - type: object
+          required: [source]
+          properties:
+            source:
+              $ref: '#/components/schemas/GroupSource'
+            external:
+              type: [object, 'null']
+              description: Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.
+              properties:
+                platformIssuer:
+                  type: string
+                  description: Issuer platformy LTI (Moodle).
+                deploymentId:
+                  type: string
+                  description: LTI `deployment_id`.
+                contextId:
+                  type: string
+                  description: LTI `context.id` (kurz Moodlu).
+                lastSyncedAt:
+                  type: [string, 'null']
+                  format: date-time
+            memberIds:
+              type: array
+              description: Členové (`sub`). Ve výpisu skupin se nevrací.
+              items:
+                type: string
+
+    GroupInput:
+      type: object
+      description: Data ruční skupiny.
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: [string, 'null']
+
+    GroupUpdate:
+      description: Úprava ruční skupiny s očekávanou verzí.
+      allOf:
+        - $ref: '#/components/schemas/GroupInput'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              $ref: './common.yaml#/components/schemas/ExpectedVersion'
+
+    GroupMembersInput:
+      type: object
+      required: [userIds]
+      properties:
+        userIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+
+    GroupPage:
+      description: Stránka skupin.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              items:
+                $ref: '#/components/schemas/Group'
+
+    EnrollmentTarget:
+      type: object
+      description: Zapsaný student (`user`, `userId` = `sub`) nebo skupina (`group`, `groupId`).
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [user, group]
+        userId:
+          type: string
+        groupId:
+          $ref: './common.yaml#/components/schemas/Id'
+      additionalProperties: false
+
+    EnrollmentInput:
+      type: object
+      required: [target]
+      properties:
+        target:
+          $ref: '#/components/schemas/EnrollmentTarget'
+
+    Enrollment:
+      type: object
+      description: Zápis studenta nebo skupiny do kurzu.
+      required: [id, courseId, target]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        courseId:
+          $ref: './common.yaml#/components/schemas/Id'
+        courseName:
+          type: string
+          readOnly: true
+        target:
+          $ref: '#/components/schemas/EnrollmentTarget'
+        created:
+          type: string
+          format: date-time
+          readOnly: true

@@ -1,19 +1,29 @@
 # OpenAPI kontrakty MISH
 
-Rozhraní mezi UI a službami nového systému, odvozené z balíčku `api.contracts` starého systému
+Rozhraní mezi frontendem (shell a remoty, Module Federation) a moduly backendu nového systému
+(modulární monolit v NestJS, [ADR 0001](../adr/0001-stack-v1.md)), odvozené z balíčku `api.contracts` starého systému
 ([zlesak/mishappfrontend](https://github.com/zlesak/mishappfrontend), `src/main/java/cz/uhk/zlesak/threejslearningapp/api/contracts`)
-a z backendových služeb, které ho implementují. Z těchto souborů se generuje `@mish/api-client`.
+a z backendových služeb starého systému, které ho implementují. Z těchto souborů se generuje `@mish/api-client`.
 
-| Soubor | Služba | Cesty (za gateway `/api`) |
+| Soubor | Modul backendu | Cesty (za `/api`) |
 |---|---|---|
-| [`model.yaml`](model.yaml) | Model | `/models/**` |
-| [`chapter.yaml`](chapter.yaml) | Chapter | `/chapters/**` |
-| [`quiz.yaml`](quiz.yaml) | Quiz | `/quizzes/**` |
-| [`assessment.yaml`](assessment.yaml) | Assessment | `/attempts`, `/results/**` |
-| [`search.yaml`](search.yaml) | Search | `/search/**` |
+| [`model.yaml`](model.yaml) | `models` | `/models/**` |
+| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**` |
+| [`quiz.yaml`](quiz.yaml) | `quizzes` | `/quizzes/**` |
+| [`assessment.yaml`](assessment.yaml) | `assessment` | `/attempts`, `/results/**` |
+| [`search.yaml`](search.yaml) | `search` | `/search/**` |
+| [`course.yaml`](course.yaml) | `courses` (nový modul, #119) | `/courses/**`, `/groups/**`, `/enrollments` |
+| [`operations.yaml`](operations.yaml) | `operations` (společný zdroj pro všechny moduly) | `/operations/**`, zástupně `/personal-data/**` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
-Všechny soubory jsou OpenAPI 3.1. Gateway (nginx) směruje podle prvního segmentu cesty.
+Označení D1–D8 v textu jsou rozhodnutí M0 zapsaná v issues, přehled v
+[`docs/adr/README.md`](../adr/README.md#rozhodnutí-m0).
+
+Všechny soubory jsou OpenAPI 3.1. Názvy modulů jsou podle README repa a ADR 0001 (`models`,
+`chapters`, `quizzes`, `assessment`, `search`, `docs`, `courses`, `operations`): množné číslo jako
+cesta API (glosář, „Moduly a remoty“). Soubory kontraktů mají historicky jednotná jména
+(`model.yaml` → modul `models`, `course.yaml` → modul `courses`). nginx předává celé `/api/**` jedné aplikaci; dělení souborů podle modulů
+drží hranice, ne směrování.
 
 ## Konvence
 
@@ -27,7 +37,28 @@ záznamu (`readQuick`) `GET /<zdroj>/{id}/summary`.
 
 **Zápis.** `POST /<zdroj>` vytváří (`201`, hlavička `Location`, tělo jako starý `create`, tj. tvar
 pro výpis), `PUT /<zdroj>/{id}` nahrazuje celou entitu (`200`, detail), `DELETE` vrací `204`.
-Klient zapisuje jen svá pole (`*Input`); `id`, `creatorId`, `creatorName`, `created` nastavuje server.
+Klient zapisuje jen svá pole (`*Input`); `id`, `creatorId`, `creatorName`, `created`, `updated` a
+`version` nastavuje server.
+
+**Asynchronní operace.** Dlouhé operace (nahrání a náhrada souborů modelu, import z Moodlu,
+reindex, výmaz dat) odpoví po synchronních kontrolách `202 Accepted`, hlavičkou `Location` na
+`/operations/{operationId}` a tělem `Operation` (`common.yaml`): `kind`, `state`
+(`queued`/`running`/`succeeded`/`failed`/`cancelled`), `progress` (`percent`, `step` jako kód),
+`resource` (zdroj, kterého se týká) a u `failed` `error` ve tvaru `Problem`. Průběh se sleduje přes
+SSE `/operations/{operationId}/events`, záložně dotazováním na detail s `Retry-After`; zrušení
+`POST /operations/{operationId}/cancel` (zlesak/mish#117, #123, pravidla OPS-*). Operace mají vlastní
+soubor, protože jsou společné všem modulům: UI má jednoho klienta a jeden proud událostí a modul jen
+založí úlohu ve frontě.
+
+**Idempotence.** Zápisy berou hlavičku `Idempotency-Key` (#123). Povinná je u odevzdání kvízu,
+nahrání a náhrady modelu a všech dlouhých operací, kde by opakování škodilo; volitelná u ostatních
+vytvoření. Stejný klíč + stejné tělo do 24 h (návrh) = uložená odpověď (`Idempotent-Replay: true`),
+jiné tělo = `422 IDEMPOTENCY_KEY_MISMATCH` (OPS-006). Operace s přirozeným klíčem (`startQuizAttempt`
+pro dvojici uživatel + kvíz, `createEnrollment`, `addGroupMembers`) jsou idempotentní samy.
+
+**Zástupné operace.** `x-mish-placeholder: '#N'` označuje operaci, jejíž tvar je pevný jen v tom,
+co už je rozhodnuté (zde asynchronnost), a obsah doplní uvedené issue: import kapitoly z Moodlu
+(#52) a výmaz osobních dat (#110). Generovaný klient je smí vystavit, implementace ne dřív než issue.
 
 **ID.** Řetězec `^[A-Za-z0-9_-]+$` (pravidlo z `ModelFileUrl.of`), max. 64 znaků. Ve starém
 systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
@@ -56,37 +87,61 @@ z Jackson `@JsonSubTypes` (`MultipleChoiceQuestionData`, `SingleChoiceAnswerData
 
 **Soubory modelu.** Nahrání a nahrazení je `multipart/form-data` s částmi `metadata`
 (`InputFileDesc`, JSON strom souborů, kořen `MODEL`), `modelMetadata` (`description`,
-`isAdvanced`, u nahrazení `updated`) a `files` (binární soubory spárované podle
+`isAdvanced`, u nahrazení `version`) a `files` (binární soubory spárované podle
 `originalFileName`). Stažení je `GET /models/{modelId}/files/{fileId}` s
 `Content-Disposition` podle RFC 5987.
 
 **Chyby.** Všechny 4xx/5xx jsou `application/problem+json` podle RFC 9457 (`Problem` v
-`common.yaml`): `type`, `title`, `status`, `detail` (zpráva pro uživatele česky jako dnes),
-`instance`, u validace `errors[]` s JSON Pointerem do těla a u konfliktu `currentUpdated`.
+`common.yaml`) s rozšířením podle zlesak/mish#109 (validace F06):
 
-| Starý systém | HTTP | `type` |
-|---|---|---|
-| tělo/parametr neodpovídá schématu, neplatné ID v cestě (`Validation` u ID) | 400 | `/problems/validation` |
-| chybí nebo neplatný token (dnes `Forbidden` „nutné být přihlášen“) | 401 | `/problems/unauthorized` |
-| `@PreAuthorize` bez role, `BackendException.Forbidden` (cizí entita) | 403 | `/problems/forbidden` |
-| `BackendException.NotFound` pro entitu z cesty | 404 | `/problems/not-found` |
-| zastaralá verze při úpravě (**pravidlo nového systému**, viz níže) | 409 | `/problems/stale-update` |
-| model používaný kapitolami nejde smazat (dnes `Validation`) | 409 | `/problems/model-in-use` |
-| `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` |
-| `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` |
-| odevzdání bez běžícího pokusu / po limitu | 422 | `/problems/attempt-not-started`, `/problems/attempt-expired` |
+- `code` (**povinné**) – strojový kód chyby (`ProblemCode`). Podle něj a podle `params` skládá UI
+  text pro uživatele z katalogu textů; moduly text pro uživatele nevrací.
+- `params` (volitelné) – data pro text (ICU MessageFormat), ne hotové věty.
+- `detail` – **jen pro vývojáře a logy**, UI ho nezobrazuje. Dřív tu byla česká zpráva pro
+  uživatele (`BackendException.getMessage()`); to končí.
+- `type`, `title`, `status`, `instance` (korelační ID, UI ho ukáže u 500 pro hlášení správci, #64),
+  u validace `errors[]` s JSON Pointerem do těla a vlastním `code` a `params` pravidla.
 
-**Souběžné úpravy (409).** Pravidlo **nového systému** (zlesak/mish#45, zlesak/mishappfrontend#76),
-starý systém ho nemá a poslední zápis tiše vyhrává. Každý `PUT` nese v těle (u modelu v části
-`modelMetadata`) povinné `updated` = hodnota `updated` z naposledy načtené verze. Když se liší od
-aktuální, server nic nezmění a vrátí `409` s `currentUpdated`; UI nabídne načíst novou verzi.
+| Starý systém | HTTP | `type` | `code` | `params` |
+|---|---|---|---|---|
+| tělo/parametr neodpovídá schématu, neplatné ID v cestě (`Validation` u ID) | 400 | `/problems/validation` | `REQUEST_INVALID` | – |
+| chybí nebo neplatný token (dnes `Forbidden` „nutné být přihlášen“) | 401 | `/problems/unauthorized` | `UNAUTHENTICATED` | – |
+| `@PreAuthorize` bez role | 403 | `/problems/forbidden` | `ROLE_REQUIRED` | `roles` (např. `[teacher]`; UI vysvětlí, jak roli získat) |
+| `BackendException.Forbidden` (cizí entita, cizí výsledek) | 403 | `/problems/forbidden` | `NOT_PERMITTED` | `permission` (akce matice) |
+| `BackendException.NotFound` pro entitu z cesty; koncept nebo nezpřístupněný obsah pro studenta (rozhodnutí D7) | 404 | `/problems/not-found` | `NOT_FOUND` | `resource` |
+| zastaralá verze při úpravě (`BackendException.Conflict` od zlesak/mishappfrontend#100) | 409 | `/problems/stale-update` | `VERSION_CONFLICT` | `currentVersion` |
+| model používaný kapitolami nebo kvízy nejde smazat (dnes `Validation`) | 409 | `/problems/model-in-use` | `MODEL_IN_USE` | `chapters`, `quizzes` (`{ id, name }`) |
+| (nové) ruční změna skupiny se zdrojem `moodle` | 409 | `/problems/group-synced` | `GROUP_SYNCED` | – |
+| (nové) zrušení zděděného zpřístupnění u kapitoly | 409 | `/problems/grant-inherited` | `GRANT_INHERITED` | `courseId` |
+| (nové) zrušení operace v koncovém stavu | 409 | `/problems/operation-finished` | `OPERATION_FINISHED` | – |
+| (nové) stejný `Idempotency-Key` s jiným tělem | 422 | `/problems/idempotency-key-mismatch` | `IDEMPOTENCY_KEY_MISMATCH` | – |
+| `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
+| `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
+| odevzdání bez běžícího pokusu / po limitu | 422 | `/problems/attempt-not-started`, `/problems/attempt-expired` | `ATTEMPT_NOT_STARTED`, `ATTEMPT_EXPIRED` | – |
+| neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
 
-**Zabezpečení.** Všechny operace vyžadují bearer JWT z Keycloaku (`keycloakJwt`). Role z
-`realm_access.roles` (realm: `teacher` = `create_chapter` + `create_quiz` + `student_action`,
-`student` = `student_action`). Role operace nese rozšíření `x-mish-roles` (`[]` = kdokoli
-přihlášený), pravidlo vlastnictví `x-mish-authorization`:
-`author-or-teacher` (`CurrentUserProvider.requireAuthorOrTeacher`) a `owner-or-teacher`
-(výsledky: student vidí jen své). Pravidla pro role vynucuje `.spectral.yaml`.
+Kódy pravidel validace v `errors[].code` (např. `QUESTION_TOO_FEW_OPTIONS` pro QZ-012) vznikají
+s katalogem textů (#109) a generovaným typem v `@mish/api-client`; kontrakt předepisuje jen tvar
+`^[A-Z][A-Z0-9_]*$`.
+
+**Souběžné úpravy (409).** Rozhodnuto v epicu (validace F18): jeden mechanismus pro kapitolu, model
+i kvíz. Každá entita má celočíselné `version` (nová = `1`, každý zápis +1). Každý `PUT` nese v těle
+(u modelu v části `modelMetadata`) povinné `version` z naposledy načtené verze. Když se liší od
+aktuální, server nic nezmění a vrátí `409 VERSION_CONFLICT` s `params.currentVersion`; UI nabídne
+načíst novou verzi. Kontrola je atomická se zápisem. Starý systém má od zlesak/mishappfrontend#100
+totéž chování, ale jako verzi používá časové razítko `updated`; nový systém má samostatné pole,
+protože razítko má jen milisekundovou přesnost a slouží i k zobrazení. Migrace dat není (rozhodnutí
+D8), nový obsah začíná `version = 1`.
+
+**Zabezpečení.** Všechny operace vyžadují bearer JWT z Keycloaku (`keycloakJwt`; realm
+[`infra/keycloak/realm-mish.json`](../../infra/keycloak/realm-mish.json), klient `mish-spa` s PKCE,
+publikum `mish-api`). Role se čtou jen z `realm_access.roles` (zlesak/mish#65): `student` (výchozí
+role realmu, má ji každý), `teacher` (skupina `MISH-ucitele`), `admin` (skupina `MISH-spravci`).
+Kdo smí co, určuje matice [`docs/security/permissions.yaml`](../security/README.md). Každá operace
+nese `x-mish-roles` (hrubá brána: role, které mají v matici pro operaci buňku povolenou nebo
+nerozhodnutou; `[]` = kdokoli přihlášený) a `x-mish-permission` (akce matice, podle kterých modul
+rozhoduje o konkrétním objektu). Oprávnění se kontroluje před validací (#80). Tvar obou rozšíření
+vynucuje `.spectral.yaml`.
 
 ## Mapování `api.contracts` → operace
 
@@ -94,39 +149,41 @@ přihlášený), pravidlo vlastnictví `x-mish-authorization`:
 **29 metod**. 26 z nich odpovídá právě jedné operaci; 3 metody `IQuizResultApiClient`, které stará
 implementace odmítá (`UnsupportedOperationException`), záměrně nemají žádnou.
 
-| Rozhraní | Metoda | Služba | `operationId` | HTTP | Role |
+| Rozhraní | Metoda | Modul | `operationId` | HTTP | Role |
 |---|---|---|---|---|---|
-| `IModelApiClient` | `create(ModelEntity)` | model | `createModel` | `POST /models` (multipart) | `create_chapter` |
+| `IModelApiClient` | `create(ModelEntity)` | model | `createModel` | `POST /models` (multipart, `202` + operace) | `teacher` |
 | | `read(id)` | model | `getModel` | `GET /models/{modelId}` | přihlášený |
 | | `readQuick(id)` | model | `getModelSummary` | `GET /models/{modelId}/summary` | přihlášený |
 | | `readEntities(FilterParameters<ModelFilter>)` | model | `listModels` | `GET /models` | přihlášený |
-| | `update(id, ModelEntity)` | model | `updateModel` | `PUT /models/{modelId}` (multipart) | `create_chapter` + autor/teacher |
-| | `delete(id)` | model | `deleteModel` | `DELETE /models/{modelId}` | `create_chapter` + autor/teacher |
+| | `update(id, ModelEntity)` | model | `updateModel` | `PUT /models/{modelId}` (multipart, `202` + operace) | `teacher`, `admin` + matice (`model.edit-*`) |
+| | `delete(id)` | model | `deleteModel` | `DELETE /models/{modelId}` | `teacher`, `admin` + matice (`model.delete-*`) |
 | | `downloadFile(fileId)` | model | `downloadModelFile` | `GET /models/{modelId}/files/{fileId}` | přihlášený |
-| `IChapterApiClient` | `create(ChapterEntity)` | chapter | `createChapter` | `POST /chapters` | `create_chapter` |
+| `IChapterApiClient` | `create(ChapterEntity)` | chapter | `createChapter` | `POST /chapters` | `teacher` |
 | | `read(id)` | chapter | `getChapter` | `GET /chapters/{chapterId}` | přihlášený |
 | | `readQuick(id)` | chapter | `getChapterSummary` | `GET /chapters/{chapterId}/summary` | přihlášený |
 | | `readEntities(FilterParameters<ChapterFilter>)` | chapter | `listChapters` | `GET /chapters` | přihlášený |
-| | `update(id, ChapterEntity)` | chapter | `updateChapter` | `PUT /chapters/{chapterId}` | `create_chapter` + autor/teacher |
-| | `delete(id)` | chapter | `deleteChapter` | `DELETE /chapters/{chapterId}` | `create_chapter` + autor/teacher |
+| | `update(id, ChapterEntity)` | chapter | `updateChapter` | `PUT /chapters/{chapterId}` | `teacher`, `admin` + matice (`chapter.edit-*`) |
+| | `delete(id)` | chapter | `deleteChapter` | `DELETE /chapters/{chapterId}` | `teacher`, `admin` + matice (`chapter.delete-*`) |
 | | `search(keyword)` | search | `searchChapters` | `GET /search/chapters?q=` | přihlášený |
-| `IQuizApiClient` | `create(QuizEntity)` | quiz | `createQuiz` | `POST /quizzes` | `create_quiz` |
+| `IQuizApiClient` | `create(QuizEntity)` | quiz | `createQuiz` | `POST /quizzes` | `teacher` |
 | | `read(id)` | quiz | `getQuiz` | `GET /quizzes/{quizId}` | přihlášený |
 | | `readQuick(id)` | quiz | `getQuizSummary` | `GET /quizzes/{quizId}/summary` | přihlášený |
 | | `readEntities(FilterParameters<QuizFilter>)` | quiz | `listQuizzes` | `GET /quizzes` | přihlášený |
-| | `update(id, QuizEntity)` | quiz | `updateQuiz` | `PUT /quizzes/{quizId}` | `create_quiz` + autor/teacher |
-| | `delete(id)` | quiz | `deleteQuiz` | `DELETE /quizzes/{quizId}` | `create_quiz` + autor/teacher |
-| | `readAll(quizId)` | quiz | `getQuizWithAnswers` | `GET /quizzes/{quizId}/with-answers` | `create_quiz` |
+| | `update(id, QuizEntity)` | quiz | `updateQuiz` | `PUT /quizzes/{quizId}` | `teacher`, `admin` + matice (`quiz.edit-*`) |
+| | `delete(id)` | quiz | `deleteQuiz` | `DELETE /quizzes/{quizId}` | `teacher`, `admin` + matice (`quiz.delete-*`) |
+| | `readAll(quizId)` | quiz | `getQuizWithAnswers` | `GET /quizzes/{quizId}/with-answers` | `teacher`, `admin` + matice (`quiz.read-answer-key`) |
 | | `readQuizStudent(quizId)` | assessment | `startQuizAttempt` | `POST /attempts` | přihlášený |
 | `IQuizResultApiClient` | `validateAnswers(QuizSubmissionRequest)` | assessment | `submitQuizAttempt` | `POST /results` | přihlášený |
-| | `read(id)` | assessment | `getQuizResult` | `GET /results/{resultId}` | vlastník/teacher |
-| | `readQuick(id)` | assessment | `getQuizResultSummary` | `GET /results/{resultId}/summary` | vlastník/teacher |
-| | `readEntities(FilterParameters<QuizResultFilter>)` | assessment | `listQuizResults` | `GET /results` | vlastní / teacher vše |
+| | `read(id)` | assessment | `getQuizResult` | `GET /results/{resultId}` | přihlášený + matice (vlastní / student mého kurzu, `result.read-*`) |
+| | `readQuick(id)` | assessment | `getQuizResultSummary` | `GET /results/{resultId}/summary` | přihlášený + matice (vlastní / student mého kurzu, `result.read-*`) |
+| | `readEntities(FilterParameters<QuizResultFilter>)` | assessment | `listQuizResults` | `GET /results` | přihlášený; filtr: vlastní + studentů mých kurzů (#56, #119) |
 | | `create(QuizValidationResult)` | – | – | nevystaveno (výsledek vzniká jen odevzdáním) | – |
 | | `update(id, QuizValidationResult)` | – | – | nevystaveno (výsledek nelze upravit) | – |
 | | `delete(id)` | – | – | nevystaveno (výsledek nelze smazat) | – |
 
-Operace podle služeb: model 7, chapter 6, quiz 7, assessment 5, search 1 = **26**.
+Operace podle služeb: model 7, chapter 6, quiz 7, assessment 5, search 1 = **26** z `api.contracts`;
+nové ve v1: chapter 3 (zpřístupnění) + 1 zástupná (import z Moodlu), course 19 (kurzy, skupiny,
+zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** celkem.
 
 ### Schémata
 
@@ -146,18 +203,18 @@ Operace podle služeb: model 7, chapter 6, quiz 7, assessment 5, search 1 = **26
 1. **Jedna operace na metodu, i když tvar dat splývá.** `readQuick` dostal vlastní cestu
    `/{id}/summary`. U modelu je `Model` stejný jako `QuickModel` (`ModelEntity` přidává jen
    přechodná pole formuláře), oddělené schéma nechává prostor detail později rozšířit.
-2. **`readQuizStudent` patří službě assessment** jako `POST /attempts`, protože hlavně zakládá
+2. **`readQuizStudent` patří modulu assessment** jako `POST /attempts`, protože hlavně zakládá
    pokus (`QuizAttemptService.start`) a vrací jeho zbývající čas. `POST`, protože mění stav;
    idempotentní pro dvojici (uživatel, kvíz), vždy `200`. Odpověď `StudentQuiz` je
    `Quiz` + `remainingSeconds`, tedy stejný tvar jako dnešní `QuizEntity`.
 3. **`validateAnswers` je `POST /results`** (`201`): odevzdání vytváří výsledek.
 4. **`readAll` je `GET /quizzes/{id}/with-answers`** místo parametru dotazu, aby šla role
-   `create_quiz` vynutit na cestě a klíč odpovědí nikdy nebyl ve stejné operaci jako studentské čtení.
+   `teacher` vynutit na cestě a klíč odpovědí nikdy nebyl ve stejné operaci jako studentské čtení.
 5. **Nepodporované metody výsledků nemají operaci** místo endpointu, který vrací `405`.
-6. **`IChapterApiClient.search` je ve službě search** (`GET /search/chapters`), jak určuje epic.
+6. **`IChapterApiClient.search` je v modulu search** (`GET /search/chapters`), jak určuje epic.
    Vrací pole bez stránkování, jako dnešní `List<QuickChapterEntity>`.
 7. **Stažení souboru je pod modelem** (`/models/{modelId}/files/{fileId}`), ne `/api/model/download/{fileId}`.
-   Služba tak může ověřit, že soubor patří do stromu modelu (zlesak/mishappfrontend#74, pravidlo
+   Modul tak může ověřit, že soubor patří do stromu modelu (zlesak/mishappfrontend#74, pravidlo
    z epicu). Soubor mimo strom je `404`, ne `403`, aby odpověď neprozradila, že soubor existuje.
 8. **Řazení je whitelist v `enum`.** Starý systém neznámé pole tiše zahodil a přijímal i
    `Name` s velkým písmenem; nový vrátí `400` a bere jen malá písmena. Výsledky nemají
@@ -166,8 +223,9 @@ Operace podle služeb: model 7, chapter 6, quiz 7, assessment 5, search 1 = **26
    doménového pravidla (`BackendException.Validation`). `NotFound` pro entitu odkazovanou z těla
    (model kapitoly, kapitola kvízu, model/textura otázky) je `422`, protože zdroj z cesty
    existuje; `404` je jen pro zdroj z cesty.
-10. **Model v kapitole nejde smazat: `409 model-in-use`** místo dnešní `Validation`, protože jde
-    o stav zdroje, ne o vstup.
+10. **Používaný model nejde smazat: `409 model-in-use`** místo dnešní `Validation`, protože jde
+    o stav zdroje, ne o vstup. Potvrzeno v zlesak/mish#82 (blokovat, kapitola na `ModelDeleted`
+    nereaguje); výčet obsahuje kapitoly i kvízy.
 11. **Odevzdání bez běžícího pokusu nebo po limitu: `422`** se samostatnými `type`, aby UI
     rozlišilo „limit vypršel“ od „kvíz nebyl spuštěn“.
 12. **Chyba validace kvízu ukazuje na otázku** přes `errors[].pointer` (`/questions/{index}`);
@@ -175,50 +233,75 @@ Operace podle služeb: model 7, chapter 6, quiz 7, assessment 5, search 1 = **26
 13. **Role jsou v rozšíření `x-mish-roles`, ne v poli požadavku na zabezpečení.** OpenAPI 3.1
     role u `http` schématu povoluje, ale pravidlo `oas3-operation-security-defined` ve Spectralu
     je bere jako neznámé OAuth scopes. Rozšíření je navíc strojově kontrolované (`.spectral.yaml`).
-    Používají se role z `@PreAuthorize` (`create_chapter`, `create_quiz`), ne z anotací view
-    (`@RolesAllowed("TEACHER")`), protože ty vynucuje server.
+    Používají se realmové role `student`, `teacher`, `admin` (zlesak/mish#65); jemné role starého
+    systému z `@PreAuthorize` (`create_chapter`, `create_quiz`, `student_action`) končí.
 14. **Pole jen pro UI nejsou v kontraktu:** `ChapterEntity.modelHeaderMap`,
     `QuickChapterEntity.subChapters` (backend je nikdy nenaplní), přechodná souborová pole
     `ModelEntity`/`TextureEntity`.
 15. **`description` modelu zůstává řetězec** s dnešním obsahem (data URL náhledu nebo JSON
-    `{thumbnailDataUrl, background}`), aby migrace nemusela data převádět.
+    `{thumbnailDataUrl, background}`), původně kvůli migraci; migrace není (D8), formát zůstává kvůli UI.
 16. **Rekurzivní `$ref` na `ModelFile`** míří přes název souboru (`./model.yaml#/...`); s lokálním
     odkazem Spectral při řetězeném `$ref` (search → chapter → model) hledal schéma ve špatném souboru.
+17. **Pravidlo vlastnictví je v matici, ne v kontraktu.** Dřívější `x-mish-authorization`
+    (`author-or-teacher`, `owner-or-teacher`) nahradilo `x-mish-permission` s odkazem na akce
+    matice. Pravidla se změnila (#111, #119, rozhodnutí D1: cizí obsah jen vlastník a správce); kdyby byla
+    zapsaná i v kontraktu, rozcházela by se dvě místa.
+18. **`detail` chyby není pro uživatele.** Text skládá UI z katalogu podle `code` a `params`
+    (#109), aby šly chyby překládat a měnit bez nasazení backendu.
+19. **Zamykání přes `version`, ne `updated`** (validace F18, viz Souběžné úpravy).
+20. **Kurzy, skupiny a zápisy jsou nový modul `courses` (`course.yaml`), zpřístupnění kapitol je
+    v `chapter.yaml`** (modul `chapters`) (zlesak/mish#119, ADR [0003](../adr/0003-kurzy-a-pristup.md)). Oprávnění se váže
+    ke kapitole a kapitola vlastní své kolekce: kontrola přístupu i filtr výpisu musí běžet nad daty
+    modulu `chapters`, bez dotazu do cizí kolekce (pravidla modulárního monolitu, ADR 0001). Kurz je
+    samostatný agregát s vlastníky, stavem a pořadím kapitol a skupiny se budou synchronizovat
+    z Moodlu (#121) – to do modulu `chapters` nepatří. Zpřístupnění kurzu je v `course.yaml` a modul
+    `courses` ho rozepíše na zděděná zpřístupnění kapitol přes outbox. Členství ve skupinách čte
+    modul `chapters` přes veřejné API modulu `courses`.
+21. **Výpisy filtrují, detail vrací `404`.** Kapitola, kurz nebo kvíz bez přístupu se ve výpisu
+    vynechá a detail vrátí `404` (rozhodnutí D7), aby odpověď neprozradila existenci.
+22. **Model se nahrává asynchronně** (`202` + operace) místo dnešního `201` s modelem, protože
+    antivirus (#86), kontroly souborů (#44) a výpočet textur trvají déle, než je rozumné držet
+    požadavek; výsledný model je v `resource` operace.
 
 ## Otevřené otázky
 
 1. **Načítání modelu v Three.js s JWT.** Dnes prohlížeč stahuje soubory přes session cookie. Nový
    prohlížeč musí poslat `Authorization` (Three.js `FileLoader.setRequestHeader`), nebo je potřeba
    krátkodobá podepsaná URL. Rozhodnout v řezu Models.
-2. **Smazání modelu použitého v kapitole.** Starý systém ho odmítne (zde `409`); epic chce, aby
-   „smazání modelu nerozbilo kapitolu“ a kapitola reagovala na `ModelDeleted`. Platí blokace, nebo
-   se model smaže a kapitola ho vynechá?
-3. **Oprávnění k cizím modelům** (zlesak/mish#45): dnes `author-or-teacher`, tedy každý učitel
-   upraví cokoli. Návrh v #45 je „jen autor a správce“; po rozhodnutí upravit `x-mish-authorization`.
-4. **Role `admin`.** `AdministrationView` počítá s `ADMIN`, realm ji nemá a žádná operace ji nevyžaduje.
+2. ~~Smazání modelu použitého v kapitole~~ – rozhodnuto v zlesak/mish#82: blokovat (`409 model-in-use`).
+3. ~~Oprávnění k cizím modelům~~ – rozhodnuto (D1, #45 varianta B): cizí kapitolu, model i kvíz
+   upravuje, publikuje, maže a předává jen vlastník a správce.
+4. ~~Role `admin`~~ – rozhodnuto v zlesak/mish#65 / #83: realmová role přes skupinu `MISH-spravci`,
+   oprávnění v matici.
 5. **`QuizResultFilter.chapterId`** existuje, ale `QuizResultBackendService.list` ho ignoruje.
    Kontrakt ho proto nevystavuje; doplnit, pokud ho UI potřebuje.
 6. **Fulltext ve výpisu kapitol.** `listChapters` s `searchText` hledá i v obsahu přes fulltextový
-   index. V novém systému index drží search; buď chapter služba volá search, nebo si drží vlastní
-   projekci. Kontrakt chování popisuje, ale neříká, kde se počítá.
-7. **Modely v kapitole a kvízy v detailu kapitoly** (`models`, `quizzes`) jsou spojení přes služby.
-   Předpoklad: chapter služba si drží read-model z `mish.domain.*`. Alternativa je, aby si je UI
-   načetlo samo a kontrakt je vynechal.
-8. **Verze u `DELETE`.** 409 je teď jen u `PUT`. Má smazání také ověřovat `updated`?
+   index. V novém systému index drží modul search; modul chapters ho buď čte synchronně přes jeho
+   veřejné API (ADR 0001 pravidlo 3 to dovoluje), nebo si drží vlastní projekci. Kontrakt chování
+   popisuje, ale neříká, kde se počítá (#74).
+7. **Modely v kapitole a kvízy v detailu kapitoly** (`models`, `quizzes`) jsou spojení přes moduly.
+   Předpoklad: modul chapters je čte synchronně přes veřejné API modulů models a quizzes (ve v1
+   dovoleno, ADR 0001), případně si drží projekci z doménových událostí v outboxu. Alternativa je,
+   aby si je frontend načetl sám a kontrakt je vynechal (#84).
+8. **Verze u `DELETE`.** 409 je teď jen u `PUT`. Má smazání také ověřovat `version`? (Q8 v matici.)
 9. **`csvContent` ve výpisu modelů** zvětšuje každou stránku výpisu o obsah CSV všech textur.
    Zachováno kvůli kompatibilitě; zvážit jeho přesun jen do detailu.
 10. **Stav pokusu bez čtení kvízu.** Dnes jediný způsob, jak zjistit zbývající čas, je znovu
     zavolat `startQuizAttempt`. Pokud bude potřeba stav pokusu bez kvízu (`GET /attempts/{quizId}`),
     je to nová operace mimo `api.contracts`.
+11. **Token u SSE.** Prohlížečový `EventSource` neumí poslat hlavičku `Authorization`. Návrh: klient
+    čte proud přes `fetch` se streamem (hlavička jde poslat); alternativa je krátkodobý podepsaný
+    token v URL, který ale skončí v logách nginx. Rozhodnout s #81 (stejný problém u stahování modelu).
 
 ## Lint
 
 ```sh
-npx @stoplight/spectral-cli lint docs/api/*.yaml
+npx @stoplight/spectral-cli@6.17.1 lint docs/api/*.yaml --fail-severity=warn
 ```
 
 Ruleset [`.spectral.yaml`](../../.spectral.yaml) rozšiřuje `spectral:oas` a přidává pravidla MISH:
-každá operace má `x-mish-roles` jen se známými rolemi, `x-mish-authorization` jen se známými
-hodnotami, všechny chybové odpovědi jsou `application/problem+json` a každá operace popisuje `401`.
+každá operace má `x-mish-roles` jen s realmovými rolemi (`student`, `teacher`, `admin`) a
+`x-mish-permission` s akcemi ve tvaru `<objekt>.<akce>`, všechny chybové odpovědi jsou
+`application/problem+json` a každá operace popisuje `401`.
 `common.yaml` má vypnuté `oas3-unused-component`, protože komponenty používají jen ostatní soubory.
 V CI běží [`api-lint.yml`](../../.github/workflows/api-lint.yml) u PR, které mění `docs/api`.

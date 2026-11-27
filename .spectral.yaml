@@ -14,22 +14,32 @@ rules:
       function: truthy
 
   mish-roles-known:
-    description: x-mish-roles smí obsahovat jen role realmu.
+    description: x-mish-roles smí obsahovat jen realmové role (zlesak/mish#65).
     severity: error
     given: "$.paths[*][get,put,post,delete,patch].x-mish-roles[*]"
     then:
       function: enumeration
       functionOptions:
-        values: [teacher, student, student_action, create_chapter, create_quiz]
+        values: [student, teacher, admin]
 
-  mish-authorization-known:
-    description: x-mish-authorization má jen známé hodnoty.
+  # Každá operace odkazuje na akce matice oprávnění (docs/security/permissions.yaml).
+  mish-operation-permission:
+    description: Operace musí deklarovat x-mish-permission (akce z matice oprávnění).
+    message: "Operace nemá x-mish-permission (<objekt>.<akce> z docs/security/permissions.yaml)."
     severity: error
-    given: "$.paths[*][get,put,post,delete,patch].x-mish-authorization"
+    given: "$.paths[*][get,put,post,delete,patch]"
     then:
-      function: enumeration
+      field: x-mish-permission
+      function: truthy
+
+  mish-permission-format:
+    description: x-mish-permission obsahuje jen identifikátory <objekt>.<akce>.
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch].x-mish-permission[*]"
+    then:
+      function: pattern
       functionOptions:
-        values: [author-or-teacher, owner-or-teacher]
+        match: "^(chapter|model|quiz|result|course|group|enrollment|access-grant|operation|search|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
 
   # Chyby jsou vždy RFC 9457.
   mish-error-problem-json:
