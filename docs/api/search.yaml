@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
-  title: MISH – Search service
+  title: MISH – modul search
   version: 0.1.0
   summary: Fulltextové vyhledávání v kapitolách.
   description: |
     Odvozeno z `IChapterApiClient.search(keyword)` a `FullTextSearchService` ve starém systému.
-    Služba je konzument událostí `mish.domain.*` a drží vlastní index (název + obsah kapitoly).
+    Modul monolitu (ADR 0001): konzument doménových událostí z outboxu (`ChapterCreated`, `ChapterUpdated`,
+    `ChapterDeleted`, …) a drží vlastní index (název + obsah kapitoly) v Mongu.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -21,6 +22,30 @@ tags:
   - name: search
     description: Fulltextové vyhledávání.
 paths:
+  /search/reindex:
+    post:
+      tags: [search]
+      operationId: reindexSearch
+      summary: Přestavět index hledání
+      description: |
+        Znovu zaindexuje všechny kapitoly (např. po změně pravidel indexace, #74, nebo po
+        obnově ze zálohy). **Asynchronní:** `202` s operací `search-reindex`. Během přestavby
+        hledání dál odpovídá ze starého indexu. Běží nejvýš jedna přestavba; další požadavek
+        vrátí běžící operaci. Povinný `Idempotency-Key`. Nová operace mimo `api.contracts`.
+      x-mish-roles: [admin]
+      x-mish-permission: [search.reindex]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
+      responses:
+        '202':
+          $ref: './common.yaml#/components/responses/Accepted'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
   /search/chapters:
     get:
       tags: [search]
@@ -30,9 +55,10 @@ paths:
         `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
         kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
         na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
-        seznam. Výsledek není stránkovaný ani řazený podle relevance. Dostupné každému
-        přihlášenému.
+        seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
+        čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
       x-mish-roles: []
+      x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       parameters:
         - name: q
           in: query

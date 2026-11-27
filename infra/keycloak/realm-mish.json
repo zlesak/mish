@@ -1,0 +1,214 @@
+{
+  "realm": "mish",
+  "displayName": "MISH",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 30,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["cs", "en"],
+  "defaultLocale": "cs",
+  "roles": {
+    "realm": [
+      {
+        "name": "student",
+        "description": "Student: čtení publikovaného obsahu, vyplňování kvízů, vlastní výsledky. Výchozí role realmu, má ji každý uživatel.",
+        "composite": false
+      },
+      {
+        "name": "teacher",
+        "description": "Učitel: tvorba a správa vlastního obsahu, výsledky studentů svých kurzů (#119, #56). Přiděluje se skupinou MISH-ucitele.",
+        "composite": false
+      },
+      {
+        "name": "admin",
+        "description": "Správce: změna vlastníka obsahu a další akce podle docs/security/permissions.yaml. Přiděluje se skupinou MISH-spravci. Nezahrnuje roli teacher.",
+        "composite": false
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}",
+        "composite": false
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}",
+        "composite": false
+      },
+      {
+        "name": "default-roles-mish",
+        "description": "${role_default-roles}",
+        "composite": true,
+        "composites": {
+          "realm": ["offline_access", "uma_authorization", "student"],
+          "client": {
+            "account": ["view-profile", "manage-account"]
+          }
+        }
+      }
+    ]
+  },
+  "defaultRole": {
+    "name": "default-roles-mish",
+    "description": "${role_default-roles}",
+    "composite": true,
+    "clientRole": false
+  },
+  "groups": [
+    {
+      "name": "MISH-ucitele",
+      "path": "/MISH-ucitele",
+      "attributes": {},
+      "realmRoles": ["teacher"],
+      "clientRoles": {},
+      "subGroups": []
+    },
+    {
+      "name": "MISH-spravci",
+      "path": "/MISH-spravci",
+      "attributes": {},
+      "realmRoles": ["admin"],
+      "clientRoles": {},
+      "subGroups": []
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.com",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Učitelka",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ],
+      "realmRoles": ["default-roles-mish"],
+      "groups": ["/MISH-ucitele"]
+    },
+    {
+      "username": "bart",
+      "enabled": true,
+      "email": "bart@example.com",
+      "emailVerified": true,
+      "firstName": "Bart",
+      "lastName": "Student",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ],
+      "realmRoles": ["default-roles-mish"],
+      "groups": []
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@example.com",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Správkyně",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ],
+      "realmRoles": ["default-roles-mish"],
+      "groups": ["/MISH-spravci"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "mish-spa",
+      "name": "MISH – shell (SPA)",
+      "description": "Veřejný OIDC klient shellu: authorization code + PKCE (S256), bez client secret.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": true,
+      "rootUrl": "",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "https://localhost/*",
+        "https://mish/*"
+      ],
+      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience mish-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "mish-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "mish-api",
+      "name": "MISH – API (služby)",
+      "description": "Jen cílové publikum (aud) přístupových tokenů pro služby za gateway; žádný tok přihlášení.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": []
+    },
+    {
+      "clientId": "mish-e2e",
+      "name": "MISH – testy (jen dev/test)",
+      "description": "Veřejný klient s password grantem pro automatické testy API a service-kitu. Nesmí být v produkčním realmu.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "audience mish-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "mish-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

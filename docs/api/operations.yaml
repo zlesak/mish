@@ -1,0 +1,243 @@
+openapi: 3.1.0
+info:
+  title: MISH – modul operations
+  version: 0.1.0
+  summary: Stav a průběh asynchronních operací (zlesak/mish#117, #123).
+  description: |
+    Jeden tvar pro všechny dlouhé operace: operace modulu vrátí `202 Accepted` s hlavičkou
+    `Location` na `/operations/{operationId}` (schéma `Operation` v `common.yaml`); klient pak
+    sleduje průběh přes SSE (`/operations/{operationId}/events`) a když SSE nejde, dotazuje se
+    na detail (interval z `Retry-After`). Operace je společný zdroj napříč moduly, proto má
+    vlastní soubor a jednu cestu: UI má jednoho klienta a jeden proud událostí, ať operaci
+    spustilo nahrání modelu, import z Moodlu, reindex nebo výmaz dat. Moduly zakládají operace
+    přes frontu úloh v Mongu (#123); tento soubor popisuje jen čtení a zrušení.
+
+    Obsahuje i **zástupnou** operaci výmazu osobních dat (`x-mish-placeholder`), protože modul
+    pro osobní data zatím neexistuje (#110); po jeho vzniku se operace přesune k němu.
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+security:
+  - keycloakJwt: []
+tags:
+  - name: operations
+    description: Asynchronní operace.
+  - name: personal-data
+    description: Osobní data (zástupné operace do vzniku modulu, #110).
+paths:
+  /operations:
+    get:
+      tags: [operations]
+      operationId: listOperations
+      summary: Moje operace
+      description: |
+        Operace, které přihlášený spustil (správce všechny), nejnovější první. Výpis je filtr,
+        cizí operace se vynechají.
+      x-mish-roles: []
+      x-mish-permission: [operation.read-own, operation.read-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Size'
+        - name: state
+          in: query
+          required: false
+          description: Jen operace v daném stavu.
+          schema:
+            $ref: './common.yaml#/components/schemas/OperationState'
+        - name: kind
+          in: query
+          required: false
+          description: Jen operace daného druhu.
+          schema:
+            $ref: './common.yaml#/components/schemas/OperationKind'
+      responses:
+        '200':
+          description: Stránka operací.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /operations/{operationId}:
+    parameters:
+      - $ref: '#/components/parameters/OperationId'
+    get:
+      tags: [operations]
+      operationId: getOperation
+      summary: Stav operace
+      description: |
+        Stav, průběh, výsledný zdroj nebo chyba. Záloha za SSE: klient se ptá v intervalu z
+        `Retry-After`. Cizí operace je `404` (neprozradí existenci).
+      x-mish-roles: []
+      x-mish-permission: [operation.read-own, operation.read-others]
+      responses:
+        '200':
+          description: Operace.
+          headers:
+            Retry-After:
+              $ref: './common.yaml#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Operation'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /operations/{operationId}/events:
+    parameters:
+      - $ref: '#/components/parameters/OperationId'
+    get:
+      tags: [operations]
+      operationId: streamOperationEvents
+      summary: Průběh operace (SSE)
+      description: |
+        Server-Sent Events. Hned po připojení přijde událost `operation` s aktuálním stavem, pak
+        při každé změně stavu nebo průběhu; po koncovém stavu server proud uzavře. Každá událost
+        má `id` (pořadí), takže po výpadku klient pokračuje s `Last-Event-ID`. Data události jsou
+        JSON ve tvaru `Operation`. Přes SSE nejde poslat hlavičku `Authorization` z prohlížečového
+        `EventSource`; klient proto použije `fetch` se streamem (způsob přenosu tokenu je
+        otevřená otázka 11 v `docs/api/README.md`).
+      x-mish-roles: []
+      x-mish-permission: [operation.read-own, operation.read-others]
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Poslední přijaté `id` události při obnovení spojení.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Proud událostí `operation` (data = `Operation` jako JSON).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 3
+                event: operation
+                data: {"id":"op-1","kind":"model-processing","state":"running","progress":{"percent":40,"step":"TEXTURES"},"created":"2026-11-27T10:00:00Z"}
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /operations/{operationId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OperationId'
+    post:
+      tags: [operations]
+      operationId: cancelOperation
+      summary: Zrušit operaci
+      description: |
+        Požádá o zrušení operace ve stavu `queued` nebo `running`, která je `cancellable`.
+        Operace přejde do `cancelled`, až úloha uklidí, co stihla zapsat (kompenzace, #123);
+        odpověď vrací operaci v okamžiku žádosti. Opakované zrušení je idempotentní. Operace
+        v koncovém stavu → `409 OPERATION_FINISHED`.
+      x-mish-roles: []
+      x-mish-permission: [operation.cancel-own, operation.cancel-others]
+      responses:
+        '202':
+          description: Zrušení přijato.
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Operation'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: Operace už skončila nebo zrušit nejde (`/problems/operation-finished`, kód `OPERATION_FINISHED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+  /personal-data/erasures:
+    post:
+      tags: [personal-data]
+      operationId: requestPersonalDataErasure
+      summary: '[Zástupná] Výmaz osobních dat uživatele'
+      description: |
+        **Zástupná operace** – modul ani pravidla výmazu zatím nejsou (#110, doby uchování se
+        rozhodují s pověřencem). Tvar je pevný jen v tom, že výmaz je asynchronní: `202` +
+        operace `personal-data-erasure`, která rozešle `UserErased` do modulů. Co přesně se maže
+        a co anonymizuje, doplní #110.
+      x-mish-placeholder: '#110'
+      x-mish-roles: [admin]
+      x-mish-permission: [personal-data.erase]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  description: Claim `sub` uživatele, jehož data se mažou.
+                reason:
+                  type: string
+                  description: Důvod (žádost subjektu, uplynutí doby uchování) pro audit.
+      responses:
+        '202':
+          $ref: './common.yaml#/components/responses/Accepted'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    keycloakJwt:
+      $ref: './common.yaml#/components/securitySchemes/keycloakJwt'
+
+  parameters:
+    OperationId:
+      name: operationId
+      in: path
+      required: true
+      description: ID operace.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  schemas:
+    OperationPage:
+      description: Stránka operací.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              items:
+                $ref: './common.yaml#/components/schemas/Operation'

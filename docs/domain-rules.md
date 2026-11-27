@@ -23,6 +23,8 @@ zůstane v tabulce se stavem „zrušeno“, nové dostane další volné čísl
 | `ASM` | Assessment – pokus, časovač, hodnocení, výsledky |
 | `SRC` | Vyhledávání, filtry, stránkování výpisů |
 | `AUTH` | Přihlášení, role, oprávnění |
+| `CRS` | Kurzy, skupiny, zápisy a zpřístupnění kapitol (nové ve v1, zlesak/mish#119) |
+| `OPS` | Asynchronní operace a idempotence zápisů (nové ve v1, zlesak/mish#117, #123) |
 | `AUD` | Auditní stopa a logování |
 | `NAV` | Navigace a chybové stavy |
 | `DATA` | Perzistence a převod dat |
@@ -35,6 +37,19 @@ zůstane v tabulce se stavem „zrušeno“, nové dostane další volné čísl
 - `platí, netestováno` – chování je v kódu, ale žádný test starého systému ho nehlídá.
 - `bug ve starém systému` – v tabulce je **zamýšlené** pravidlo; starý systém se chová jinak (odkaz na
   issue). Test v novém systému ověřuje zamýšlené chování.
+- `změna ve v1` – nový systém se **záměrně** chová jinak než starý, protože to rozhodlo issue uvedené
+  ve zdroji (např. role podle zlesak/mish#65, výsledky podle #111). V tabulce je chování nového
+  systému; jak se choval starý, říká zdroj nebo poznámka „dnes …“.
+- `nové ve v1` – pravidlo nemá ve starém systému obdobu (nová doména nebo funkce); zdrojem je
+  rozhodnutí v issue nebo ADR.
+- `neplatí (bez migrace, D8)` – pravidlo se týká jen převodu dat starého systému; nový systém startuje
+  bez nich (rozhodnutí D8, [#11](https://github.com/zlesak/mish/issues/11#issuecomment-7230037576)). Zůstává kvůli dohledání, test se nepíše.
+- `nerozhodnuto` – chování starého systému je známé, ale nový systém ho má změnit a rozhodnutí chybí
+  (odkaz na otázku v [`docs/security/README.md`](security/README.md)). Test se nepíše, dokud není
+  rozhodnuto; do té doby modul akci zamítne.
+
+Označení D1–D8 ve zdrojích jsou rozhodnutí M0 zapsaná v issues (D1 #111, D2 #65, D5 a D7 #119,
+D6 #113, D8 #11); přehled s odkazy je v [`docs/adr/README.md`](adr/README.md#rozhodnutí-m0).
 
 **Převod na test.** Jedno pravidlo = jeden `it()`; název testu začíná identifikátorem:
 
@@ -53,31 +68,38 @@ už dnes dělá `ModelDownloadController`:
 | `BackendException.Validation` | vstup odmítnut, nic se neuložilo | 400 |
 | `BackendException.NotFound` | odkazovaná entita neexistuje | 404 |
 | `BackendException.Forbidden` | uživatel nesmí | 403 |
+| `BackendException.Conflict` (od zlesak/mishappfrontend#100) | entita se mezitím změnila | 409 |
+
+Přesný status (400 vs. 422) a strojový kód chyby (`code` + `params`, zlesak/mish#109) určuje tabulka
+chyb v [`docs/api/README.md`](api/README.md); test ověřuje `code`, ne text.
 
 České hlášky jsou v příkladech uvedené pro dohledání ve starém kódu. Test má ověřovat druh chyby
 a **co** je špatně (která otázka, který soubor). Přesné znění je závazné jen tam, kde je pravidlo o znění
 (např. `QZ-011`).
 
-**Konvence v příkladech.** Indexy jsou od nuly, pokud není řečeno jinak. `alice` je učitelka, `bart`
-student (demo realm). `now` je okamžik volání.
+**Konvence v příkladech.** Indexy jsou od nuly, pokud není řečeno jinak. `alice` je učitelka (skupina
+`MISH-ucitele`), `bart` student, `carol` správkyně (skupina `MISH-spravci`, bez role učitele); realm
+[`infra/keycloak/realm-mish.json`](../infra/keycloak/realm-mish.json). `now` je okamžik volání.
 
 ## Pokrytí
 
 | Doména | Pravidel | Z toho bug ve starém systému | Přečtené testové třídy starého systému |
 |---|---:|---:|---|
-| Model (`MOD`) | 17 | 1 | 4: `ModelBackendServiceTest`, `ModelServiceTest`, `QuickModelEntityTest`, `ModelListingDataParserTest` |
+| Model (`MOD`) | 18 | 1 | 4: `ModelBackendServiceTest`, `ModelServiceTest`, `QuickModelEntityTest`, `ModelListingDataParserTest` |
 | Soubory (`FILE`) | 21 | 1 | 5: `FileStorageServiceTest`, `ModelDownloadControllerTest`, `ModelFileUrlTest`, `TextureMapHelperTest`, `ModelUploadFormKaribuTest` |
-| Kapitola (`CH`) | 28 | 2 | 5: `ChapterBackendServiceTest`, `ChapterServiceTest`, `ChapterEntityTest`, `LinkTextAuditTest`, `MoodleZipParserTest` |
-| Kvíz – tvorba (`QZ`) | 32 | 0 | 5: `QuizAuthoringValidatorTest`, `QuizBackendServiceTest`, `QuizEditorBackendContractTest`, `QuestionEditorsTest`, `QuizServiceTest` |
+| Kapitola (`CH`) | 28 | 1 | 5: `ChapterBackendServiceTest`, `ChapterServiceTest`, `ChapterEntityTest`, `LinkTextAuditTest`, `MoodleZipParserTest` |
+| Kvíz – tvorba (`QZ`) | 33 | 0 | 5: `QuizAuthoringValidatorTest`, `QuizBackendServiceTest`, `QuizEditorBackendContractTest`, `QuestionEditorsTest`, `QuizServiceTest` |
 | Assessment (`ASM`) | 45 | 1 | 11: `QuizGradingServiceTest`, `QuizAttemptServiceTest`, `QuizResultBackendServiceTest`, `QuizApiClientTest`, `QuizTimerComponentTest`, `QuizPlayerComponentTest`, `QuestionRendererComponentsTest`, `QuizResultDetailCardComponentTest`, `QuizQuestionResultCardComponentTest`, `QuizScoreCardComponentTest`, `QuizViewsKaribuTest` |
 | Vyhledávání (`SRC`) | 20 | 2 | 5: `FullTextSearchServiceTest`, `ListingQueriesTest`, `FilterParametersTest`, `ListingToolbarTest`, `ChapterListingViewKaribuTest` |
-| Oprávnění (`AUTH`) | 20 | 0 | 3 + 4 e2e: `CurrentUserProviderTest`, `SecurityConfigTest`, `LogoutControllerWebMvcTest`; `e2e/auth-role-guard`, `student-no-teacher-routes`, `student-access`, `public-routes` |
+| Oprávnění (`AUTH`) | 24 | 0 | 3 + 4 e2e: `CurrentUserProviderTest`, `SecurityConfigTest`, `LogoutControllerWebMvcTest`; `e2e/auth-role-guard`, `student-no-teacher-routes`, `student-access`, `public-routes` |
+| Kurzy a přístup (`CRS`) | 13 | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003) |
+| Asynchronní operace (`OPS`) | 7 | 0 | 0 (nová doména, zdroj: zlesak/mish#117, #123) |
 | Audit (`AUD`) | 8 | 1 | 0 vlastních (audit ověřuje `QuizBackendServiceTest`, započtený u `QZ`) |
 | Navigace (`NAV`) | 4 | 2 | 3: `ErrorViewsTest`, `ChapterDetailViewKaribuTest`, `ModelDetailViewKaribuTest` |
 | Data (`DATA`) | 4 | 2 | 0 (zdroj: issue #96, `docs/backend-migration.md`) |
 | Texty (`I18N`) | 5 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
-| **Celkem** | **211** | **14** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **237** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes
@@ -99,7 +121,7 @@ zobrazí stránkování), je uvedený.
 | MOD-007 | Model bez názvu nebo bez souboru modelu se neuloží a uživatel dostane hlášku, které pole chybí. | název `""`, soubor `model.glb` → odmítnuto s chybou u pole název; název `"Lebka"`, bez souboru → chyba u pole soubor | zlesak/mishappfrontend#75; dnes odmítne jen UI (`ModelService.validateCreateEntity`), formulář mlčí a backend prázdný název nekontroluje | bug ve starém systému |
 | MOD-008 | Náhrada souborů modelu nejdřív uloží nové soubory a přepne na ně model, teprve potom smaže starý strom souborů. | model `model-1` se souborem `old-file`, nahrán `new-file` → `model.id` souboru = `new-file`; `deleteTree(old-file)` voláno jednou, až po uložení modelu | `ModelBackendServiceTest#replacesTheFilesOnlyAfterTheNewOnesAreStored` | platí |
 | MOD-009 | Náhrada zachová id modelu, autora a `created`; název se převezme z kořene nového popisu, `updated = now`. | `model-1` (autor `alice`, název „Old“), nový kořen s názvem „Lebka“ → id `model-1`, autor `alice`, název „Lebka“ | `ModelBackendService.update` | platí, netestováno |
-| MOD-010 | Model používaný kapitolou nejde smazat; odmítnutí vyjmenuje kapitoly a nesmaže nic. | `model-1` používá kapitola „Mozek“ → Validation „Model nelze smazat, používají jej kapitoly: Mozek.“; žádný soubor ani dokument se nesmaže | `ModelBackendServiceTest#refusesToDeleteAModelThatAChapterStillUses`; `docs/backend-migration.md` §4 #15; `docs/status.md` | platí |
+| MOD-010 | Model používaný kapitolou nebo otázkou kvízu nejde smazat; odmítnutí vyjmenuje kapitoly i kvízy a nesmaže nic. Kontroluje se až po oprávnění (AUTH-021). | `model-1` používá kapitola „Mozek“ → `409`, `code: MODEL_IN_USE`, `params.chapters = [{id, name: "Mozek"}]`, `params.quizzes = []`; žádný soubor ani dokument se nesmaže | dnes Validation „Model nelze smazat, používají jej kapitoly: Mozek.“ a jen kapitoly (`ModelBackendServiceTest#refusesToDeleteAModelThatAChapterStillUses`; `docs/backend-migration.md` §4 #15); rozhodnutí blokovat a výčet kapitol i kvízů: zlesak/mish#82; `model.yaml` `deleteModel` | změna ve v1 |
 | MOD-011 | Kapitola bez názvu se v hlášce o odmítnutém smazání uvede svým id. | kapitola `{id: "ch-1", name: null}` používá model → hláška obsahuje `ch-1` | `ModelBackendService.delete` | platí, netestováno |
 | MOD-012 | Smazání nepoužívaného modelu smaže jeho dokument i celý strom souborů. | `model-1` se stromem `f` → `deleteTree(f)` a smazaný dokument `model-1` | `ModelBackendServiceTest#deletesAnUnusedModelWithItsFiles` | platí |
 | MOD-013 | Čtení modelu: prázdné id je chyba vstupu, neexistující id je „nenalezeno“. | `" "` → Validation; `"nope"` → NotFound | `ModelBackendServiceTest#reportsAMissingModelRatherThanReturningNothing` | platí |
@@ -107,6 +129,7 @@ zobrazí stránkování), je uvedený.
 | MOD-015 | V seznamu všech textur modelu je hlavní textura první, za ní ostatní v uloženém pořadí. | hlavní `M`, ostatní `[A, B]` → `[M, A, B]`; obě prázdné → `[]`; jen ostatní `[A]` → `[A]` | `QuickModelEntityTest#getAllTextures_*` | platí |
 | MOD-016 | Výběr modelů kapitoly odstraní duplicity podle id souboru modelu; hlavní je model pod klíčem `main`. | `{main: model-1, sub-1: model-1, sub-2: model-2}` → `[{id: model-1, mainItem: true}, {id: model-2, mainItem: false}]` | `ModelListingDataParserTest#modelForSelectDataParser_shouldDeduplicateModelsAndKeepMainFlag` | platí |
 | MOD-017 | Popis modelu nese náhled a nastavení pozadí; bez pozadí, s neplatným pozadím nebo když by zakódovaný popis přesáhl 250 000 znaků, uloží se jen náhled. Starý popis, který je jen řetězec náhledu, se čte jako náhled bez pozadí. | náhled `data:image/png;base64,` + 260 000 × `A`, pozadí `{"type":"color","value":"#ff0000"}` → uloží se jen náhled; popis `"thumb"` → náhled `"thumb"`, pozadí `null` | `ModelServiceTest#encodeModelDescription_shouldReturnThumbnailWhenEncodedExceedsMaxLength`, `#encodeModelDescription_shouldReturnThumbnailWhenBackgroundIsNull`, `#parseModelDescription_shouldHandleLegacyPlainThumbnailString` | platí |
+| MOD-018 | Souběžná úprava modelu se odmítne, ne tiše přepíše: nahrazení nad verzí, která se mezitím změnila, vrátí konflikt, model zůstane beze změny a nové soubory se neuloží. | okno A i B načtou `version 3`; A uloží (`version 4`); B posílá `modelMetadata.version 3` → `409`, `code: VERSION_CONFLICT`, `params.currentVersion 4`, soubory podle A | zlesak/mishappfrontend#100 (starý systém, verze = `updated`); validace F18, zlesak/mish#45; `model.yaml` `updateModel` | platí |
 
 ## Soubory modelů (`FILE`)
 
@@ -160,7 +183,7 @@ zobrazí stránkování), je uvedený.
 | CH-020 | Model pro zobrazení: klíč `main` má první model kapitoly, podkapitola má model, jehož id souboru je rovno modelu nadpisu; kapitola bez modelů dá prázdnou mapu. | modely `[M (soubor m), S (soubor s)]`, podkapitola `h1` s modelem `s` → `{main: M, h1: S}`; bez modelů → `{}` | `ChapterServiceTest#getChaptersModels_shouldMapMainAndSubchapterModels`, `#getChaptersModels_shouldReturnEmptyWhenChapterHasNoModels` | platí |
 | CH-021 | Název kapitoly se před uložením ořízne. | `"  Mozek "` → `"Mozek"` | `ChapterService.saveChapter` | platí, netestováno |
 | CH-022 | Při uložení kapitoly se autor upozorní (uložení se nezablokuje) na odkazy s nepopisným textem: `zde, tady, sem, odkaz, odkaz zde, klikněte zde, klikni zde, klikněte sem, více, více informací, další, here, click here, link, more, read more` – bez ohledu na velikost písmen, vnořené značky a koncovou interpunkci; každý text jednou; prázdný odkaz se nehlásí. | `<a>ZDE</a>` → `["ZDE"]`; `<a>Klikněte zde!</a> a <a><b>více</b></a>` → `["Klikněte zde!", "více"]`; `<a>zde</a><a>zde</a>` → 1 nález; `<a>Atlas kostí lebky</a>` → `[]`; `<a></a>` → `[]` | `LinkTextAuditTest` (6 testů); `ChapterCreateView.warnAboutNonDescriptiveLinks` | platí |
-| CH-023 | Souběžná úprava kapitoly se odmítne, ne tiše přepíše: uložení nad verzí, která se mezitím změnila, vrátí konflikt a uložená kapitola zůstane beze změny. | okno A i B načtou verzi 3; A uloží (verze 4); B ukládá s verzí 3 → 409, obsah zůstane podle A | zlesak/mishappfrontend#76 (rozhodnutí v zlesak/mish#10: stejné pravidlo jako zlesak/mish#45 pro modely); `AbstractEntity` dnes žádnou verzi nemá | bug ve starém systému |
+| CH-023 | Souběžná úprava kapitoly se odmítne, ne tiše přepíše: uložení nad verzí, která se mezitím změnila, vrátí konflikt a uložená kapitola zůstane beze změny. Nový systém nese verzi v poli `version`, starý v `updated`. | okno A i B načtou `version 3`; A uloží (`version 4`); B ukládá s `version 3` → `409`, `code: VERSION_CONFLICT`, obsah zůstane podle A | zlesak/mishappfrontend#76, opraveno v zlesak/mishappfrontend#100 (podmíněný zápis podle `updated`, po commitu `943aae4`); validace F18, zlesak/mish#54 | platí |
 | CH-024 | Import z Moodle ZIP vyžaduje `imsmanifest.xml`. | ZIP bez manifestu → chyba „imsmanifest.xml not found in ZIP“ | `MoodleZipParserTest#parseZip_shouldThrowWhenManifestMissing` | platí |
 | CH-025 | Import: název organizace je název kapitoly, každá položka s `identifierref` je podkapitola se svým titulkem a obsahem je vnitřek `<body>` bez nadpisu `<h1>`; obrázky zdroje patří podkapitole. | manifest „Chapter A“ / položka „Subchapter A1“, HTML `<body><h1>Header</h1><p>Body text</p></body>`, obrázek `folder/image.png` → kapitola „Chapter A“, 1 podkapitola s obsahem `<p>Body text</p>` a 1 obrázkem | `MoodleZipParserTest#parseZip_shouldParseManifestSubchapterHtmlAndImages`, `#parseZip_shouldRemoveH1HeaderFromBodyContent` | platí |
 | CH-026 | Import: HTML bez `<body>` se převezme celé. | `<p>No body tag here</p>` → obsah `<p>No body tag here</p>` | `MoodleZipParserTest#parseZip_shouldReturnRawHtmlWhenNoBodyTag` | platí |
@@ -206,6 +229,7 @@ Validace běží nad seznamem otázek a seznamem odpovědí, spárovanými podle
 | QZ-030 | Smazání neexistujícího kvízu je „nenalezeno“, nic nesmaže a nezapíše audit. | `delete("gone")` → NotFound, žádné mazání, žádný auditní záznam | `QuizBackendServiceTest#deletingAQuizThatIsNotThereIsReportedRatherThanAuditedAsASuccess`; commit `2e447bf` | platí |
 | QZ-031 | Odpojení od kapitoly zruší `chapterId` všem kvízům té kapitoly a vrátí jejich počet; prázdné id kapitoly nedělá nic. | 2 kvízy s `chapterId ch-1` → `2`, oba bez `chapterId`; `" "` → `0`, bez dotazu | `QuizBackendServiceTest#detachingFromAChapterClearsTheReferenceOnEveryQuizOfThatChapter`, `#detachingIgnoresABlankChapterId` | platí |
 | QZ-032 | Maximální skóre kvízu je součet bodů jeho otázek; otázky bez bodů se nepočítají. | body `[2, 3, null]` → `5`; bez otázek → `0` | `QuizEntity.maxScore`; `QuizService.maxScoreOf`; `QuizServiceTest#calculatePossibleScore_shouldSumQuestionPoints` | platí |
+| QZ-033 | Souběžná úprava kvízu se odmítne, ne tiše přepíše: uložení nad verzí, která se mezitím změnila, vrátí konflikt a kvíz (včetně klíče odpovědí) zůstane beze změny. | okno A i B načtou `version 3`; A uloží; B ukládá s `version 3` → `409`, `code: VERSION_CONFLICT` | zlesak/mishappfrontend#100 (starý systém, verze = `updated`); validace F18; `quiz.yaml` `updateQuiz` | platí |
 
 ## Assessment – pokus, časovač, hodnocení, výsledky (`ASM`)
 
@@ -313,26 +337,67 @@ Validace běží nad seznamem otázek a seznamem odpovědí, spárovanými podle
 
 | ID | Pravidlo | Příklad: vstup → očekávaný výstup | Zdroj | Stav |
 |---|---|---|---|---|
-| AUTH-001 | Role se berou z tokenu z `realm_access.roles` i ze všech `resource_access.<klient>.roles` a převádějí se na `ROLE_` + velká písmena; klient bez seznamu rolí nebo s nečitelnou hodnotou se přeskočí. | realm `[teacher]` + klient `mish: [admin]` → `{ROLE_TEACHER, ROLE_ADMIN}`; `mish: "not-a-map"` → `{}`; žádné role → `{}` | `SecurityConfigTest` (8 testů `oidcUserService_*`) | platí |
-| AUTH-002 | Role učitel zahrnuje tvorbu kvízů i kapitol a studentské akce; student má jen studentské akce. | `alice` (teacher) → `TEACHER, CREATE_QUIZ, CREATE_CHAPTER, STUDENT_ACTION`; `bart` (student) → `STUDENT, STUDENT_ACTION` | `infra/keycloak/realms/mock-realm.json` | platí, netestováno |
+| AUTH-001 | Role se berou jen z `realm_access.roles`; platí jen `student`, `teacher` a `admin`, ostatní hodnoty (`default-roles-mish`, `offline_access`, …) se ignorují. Klientské role (`resource_access`) se nečtou. | realm `[teacher, default-roles-mish, offline_access]` → `{teacher}`; jen klient `mish: [admin]` → `{}`; bez claimu → `{}` | zlesak/mish#65; dnes i `resource_access` a převod na `ROLE_…` (`SecurityConfigTest`, 8 testů `oidcUserService_*`) | změna ve v1 |
+| AUTH-002 | Role se přidělují skupinami Keycloaku: `MISH-ucitele` → `teacher`, `MISH-spravci` → `admin`; `student` je výchozí role realmu a má ji každý. Změna členství se projeví až v novém tokenu (po dalším přihlášení). | `alice` → `{student, teacher}`; `bart` → `{student}`; `carol` → `{student, admin}`; `bart` přidaný do `MISH-ucitele` → `teacher` až po novém přihlášení | zlesak/mish#65; [`infra/keycloak/realm-mish.json`](../infra/keycloak/realm-mish.json) (ověřeno proti Keycloaku 26.4.7); dnes `teacher` složená z `create_chapter`, `create_quiz`, `student_action` (`mock-realm.json`) | změna ve v1 |
 | AUTH-003 | Id uživatele je claim `sub` (OIDC i bearer token); nepřihlášený nemá id a akce vyžadující přihlášení se mu odmítnou. | OIDC `sub alice-sub` → `alice-sub`; JWT `sub bart-sub` → `bart-sub`; anonym → `null`, `requireUserId` → Forbidden „Pro tuto akci je nutné být přihlášen.“ | `CurrentUserProviderTest#takesTheUserIdFromTheLoggedInOidcUser`, `#alsoAcceptsABearerTokenPrincipal`, `#treatsAnAnonymousVisitorAsNobody`, `#treatsAnEmptyContextAsNobody` | platí |
 | AUTH-004 | Jméno autora pro zobrazení je `preferred_username`, jinak `name`, jinak jméno z přihlášení. | `{preferred_username: "alice", name: "Alice N."}` → `alice`; `{name: "Alice N."}` → `Alice N.` | `CurrentUserProvider.currentUserName`; commit `1187daf` | platí, netestováno |
-| AUTH-005 | Uživatel má roli X, když má autoritu `ROLE_X`. | autority `ROLE_TEACHER, ROLE_CREATE_QUIZ` → `TEACHER` ano, `CREATE_QUIZ` ano, `ADMIN` ne; prázdný kontext → ne | `CurrentUserProviderTest#recognisesTheRolesTheUserHolds`, `#treatsAnEmptyContextAsNobody` | platí |
-| AUTH-006 | Autor smí měnit a mazat svůj obsah. | `alice-sub` (bez TEACHER) mění obsah s `creatorId alice-sub` → povoleno | `CurrentUserProviderTest#letsAnAuthorChangeTheirOwnContent` | platí |
-| AUTH-007 | Učitel smí měnit a mazat cizí obsah. | `alice-sub` s `TEACHER` mění obsah `bart-sub` → povoleno | `CurrentUserProviderTest#letsATeacherChangeSomebodyElsesContent` | platí |
-| AUTH-008 | Kdo není autor ani učitel, cizí obsah měnit ani mazat nesmí. | `alice-sub` jen s `CREATE_CHAPTER` mění obsah `bart-sub` → Forbidden se zprávou volajícího | `CurrentUserProviderTest#refusesAnAuthorWhoIsNeitherTheOwnerNorATeacher` | platí |
-| AUTH-009 | Obsah bez zaznamenaného autora (starší data) smí měnit kdokoli s právem tvorby; nepřihlášený nikdy. | `creatorId null`, uživatel s `CREATE_CHAPTER` → povoleno; anonym → Forbidden | `CurrentUserProviderTest#letsAnyoneChangeContentThatRecordsNoAuthor`, `#refusesAnAnonymousCallerOutright` | platí |
-| AUTH-010 | Pravidlo autor-nebo-učitel platí pro všech šest zápisů existujícího obsahu: úprava a smazání kapitoly, modelu i kvízu. | ne-učitel upraví kapitolu `someone-else` → Forbidden; smaže kapitolu / model `someone-else` → Forbidden; učitel totéž → povoleno | `ChapterBackendServiceTest#letsOnlyTheAuthorOrATeacherEditAChapter`, `#letsOnlyTheAuthorOrATeacherDeleteAChapter`; `ModelBackendServiceTest#letsOnlyTheAuthorOrATeacherDeleteAModel`, `#letsOnlyTheAuthorOrATeacherReplaceAModelsFiles`; `QuizBackendServiceTest#deletingAQuizChecksWhoAuthoredIt`; commit `2e447bf` | platí |
+| AUTH-005 | Uživatel má roli X, když je X mezi rolemi z AUTH-001. Role se sčítají; `admin` neobsahuje `teacher` (rozhodnutí D2): správce, který tvoří obsah, je i ve skupině `MISH-ucitele`. | role `{student, teacher}` → `teacher` ano, `admin` ne; `carol` `{student, admin}` → `teacher` ne | `CurrentUserProviderTest#recognisesTheRolesTheUserHolds`; zlesak/mish#65; D2 | změna ve v1 |
+| AUTH-006 | Vlastník (`ownerId`, rozhodnutí D6) s rolí `teacher` smí upravit, publikovat a smazat svůj obsah. Vlastník bez role `teacher` (odebraný ze skupiny) svůj obsah už nemění. `creatorId` je jen historický autor a o oprávnění nerozhoduje. | `alice` (teacher, `ownerId = alice`) mění svou kapitolu → povoleno; `alice` po odebrání z `MISH-ucitele` → `403 ROLE_REQUIRED`; kapitola předaná `dave` (`creatorId = alice`, `ownerId = dave`) → `alice` 403 | matice `*.edit-own`, `*.publish-own`, `*.delete-own`; D6; dnes stačí autorství bez učitelské role (`CurrentUserProviderTest#letsAnAuthorChangeTheirOwnContent`) | změna ve v1 |
+| AUTH-007 | Cizí kapitolu, model a kvíz smí měnit, publikovat, mazat a předávat jen jejich vlastník a správce; jiný učitel ne (rozhodnutí D1, #45 varianta B). Dnes smí každý učitel cokoli. | `alice` mění kapitolu `dave` → `403 NOT_PERMITTED`; `carol` (admin) totéž → povoleno | dnes `CurrentUserProviderTest#letsATeacherChangeSomebodyElsesContent`; zlesak/mish#45, #111; D1; matice `*.edit-others`, `*.publish-others`, `*.delete-others` | změna ve v1 |
+| AUTH-008 | Kdo nemá roli `teacher`, obsah nevytvoří, nezmění ani nesmaže, vlastní ani cizí. | `bart` (student) mění kapitolu → `403 ROLE_REQUIRED`, `params.roles = [teacher]` | `CurrentUserProviderTest#refusesAnAuthorWhoIsNeitherTheOwnerNorATeacher`; matice | platí |
+| AUTH-009 | Obsah bez vlastníka (`ownerId = null`) se řídí jako cizí obsah: měnit, publikovat a mazat ho smí jen správce, který mu může přiřadit vlastníka (#113). Nepřihlášený nikdy. Starý systém ho dovoloval komukoli s právem tvorby; data ze starého systému se nepřenášejí (D8), takový obsah vznikne jen výjimečně (např. smazaný účet vlastníka). | `ownerId null`: `alice` (teacher) mění → 403; `carol` (admin) → povoleno; anonym → 401 | dnes `CurrentUserProviderTest#letsAnyoneChangeContentThatRecordsNoAuthor`, `#refusesAnAnonymousCallerOutright`; D1, D8 | změna ve v1 |
+| AUTH-010 | Pravidla vlastnictví z matice platí pro všech šest zápisů existujícího obsahu: úprava a smazání kapitoly, modelu i kvízu. | `bart` upraví / smaže kapitolu, model, kvíz `alice` → 403; `alice` totéž u svého → povoleno | matice `*.edit-*`, `*.delete-*`; dnes pravidlo autor-nebo-učitel (`ChapterBackendServiceTest#letsOnlyTheAuthorOrATeacherEditAChapter` a další, commit `2e447bf`) | změna ve v1 |
 | AUTH-011 | Odmítnutý zápis nezmění nic: nesmaže se dokument, neodpojí kvízy a u modelu se ani neuloží nové soubory. | ne-učitel nahrazuje soubory cizího modelu → Forbidden, žádný soubor uložen, model neuložen; ne-učitel maže cizí kapitolu → kvízy zůstanou připojené | `ModelBackendServiceTest#letsOnlyTheAuthorOrATeacherReplaceAModelsFiles`, `#letsOnlyTheAuthorOrATeacherDeleteAModel`; `ChapterBackendServiceTest#letsOnlyTheAuthorOrATeacherDeleteAChapter` | platí |
-| AUTH-012 | Tvorba, úprava a mazání kapitol a modelů vyžaduje roli `CREATE_CHAPTER`, kvízů roli `CREATE_QUIZ`; odpojení kvízů od kapitoly `CREATE_CHAPTER`. Oprávnění se vynucuje na serveru, ne jen v UI. | `bart` (student) volá vytvoření kapitoly přímo na službě → 403 | `@PreAuthorize` v `ChapterBackendService`, `ModelBackendService`, `QuizBackendService`; `docs/backend-migration.md` §4 #6 | platí, netestováno |
-| AUTH-013 | Student dostane kvíz bez klíče odpovědí; s klíčem ho dostane jen držitel `CREATE_QUIZ`. | `bart` čte `quiz-1` → odpověď bez `answers`; `alice` čte pro úpravu → s `answers` | `QuizBackendServiceTest#theStudentReadLeavesTheAnswerKeyOut`, `#theAuthoringReadKeepsTheAnswerKey`; commit `73557da`; `docs/backend-migration.md` §4 #5 | platí |
-| AUTH-014 | Student vidí jen své výsledky (ve výpisu i v detailu); učitel vidí všechny. Cizí výsledek je pro studenta zakázaný, neexistující „nenalezen“. | `bart` čte výsledek `alice` → Forbidden „Výsledek kvízu jiného uživatele není přístupný.“; učitel totéž → povoleno; výpis pro `bart` → jen `userId = bart`; `"nope"` → NotFound | `QuizResultBackendService.require`, `.list`; `docs/backend-migration.md` §4 #7 | platí, netestováno |
+| AUTH-012 | Tvorba kapitol, modelů a kvízů vyžaduje roli `teacher` (správce bez role učitele ne, rozhodnutí D2). Oprávnění se vynucuje na serveru, ne jen v UI. | `bart` volá vytvoření kapitoly přímo na backendu → `403 ROLE_REQUIRED`; `carol` → 403 | `x-mish-roles` v `docs/api`; zlesak/mish#65; D2; dnes role `CREATE_CHAPTER` / `CREATE_QUIZ` (`@PreAuthorize`) | změna ve v1 |
+| AUTH-013 | Student dostane kvíz bez klíče odpovědí; s klíčem (`getQuizWithAnswers`) jen vlastník kvízu s rolí `teacher` a správce (D1). Jiný učitel klíč zatím nedostane (Q16). | `bart` čte `quiz-1` → bez `answers`; `alice` (vlastník) → s `answers`; `carol` → s `answers`; `dave` (teacher, ne vlastník) → 403; `bart` volá `with-answers` → 403 | `QuizBackendServiceTest#theStudentReadLeavesTheAnswerKeyOut`, `#theAuthoringReadKeepsTheAnswerKey`; dnes role `CREATE_QUIZ` pro jakýkoli kvíz; matice `quiz.read-answer-key*` | změna ve v1 |
+| AUTH-014 | Každý vidí své výsledky; učitel navíc výsledky studentů zapsaných v kurzu, který vlastní (CRS-010), ne všechny. Cizí výsledek je zakázaný (`403 NOT_PERMITTED`), neexistující „nenalezen“; výpis cizí výsledky jen vynechá. | `alice` vlastní kurz „Mozek“, `bart` je v něm zapsaný: výsledek `bart` → povoleno; výsledek studenta mimo kurzy `alice` → 403; `bart` čte výsledek `alice` → 403; výpis pro `bart` → jen `userId = bart`; `"nope"` → 404 | zlesak/mish#56, #119 (nahrazuje F16 z #111, riziko v #97 zrušeno); dnes učitel vidí všechny (`QuizResultBackendService.require`, `.list`) | změna ve v1 |
 | AUTH-015 | Výpis výsledků nenese rozpis po otázkách a lze ho omezit na jeden kvíz. | výpis s `quizId quiz-1` → jen výsledky `quiz-1`, bez `questionResults` | `QuizResultBackendService.list`; `QuizViewsKaribuTest#quizResultsListingShouldPropagateQuizIdIntoFilterAndRenderItems` | platí |
-| AUTH-016 | Učitelské routy `/createChapter`, `/createModel`, `/createQuiz` jsou jen pro roli TEACHER, `/administration` pro ADMIN nebo TEACHER; student na nich dostane „Přístup odepřen“ (nebo je přesměrován) a položku Administrace v menu nevidí. | `bart` → `/createQuiz` → „Přístup odepřen“ / „Nemáte oprávnění pro přístup k této stránce.“ | `e2e/student-no-teacher-routes.spec.ts`, `e2e/auth-role-guard.spec.ts`; `@RolesAllowed` ve views | platí |
+| AUTH-016 | Učitelské obrazovky (tvorba kapitoly, modelu, kvízu) jsou jen pro roli `teacher`; administrační centrum se ruší a stará adresa `/administration` přesměruje na výpis kapitol. Kdo roli nemá, dostane stránku 403, která vysvětlí, jak roli učitele získat. | `bart` → tvorba kvízu → stránka 403 s návodem; `/administration` → výpis kapitol | zlesak/mish#28, #64; dnes `/administration` pro ADMIN nebo TEACHER (`e2e/student-no-teacher-routes.spec.ts`, `e2e/auth-role-guard.spec.ts`) | změna ve v1 |
 | AUTH-017 | Ostatní routy aplikace (`/chapters`, `/chapter/{id}`, `/models`, `/model/{id}`, `/quizes`, `/quiz/{id}`, `/playQuiz/{id}`, `/quiz-result/…`, `/quizes-results`, `/documentation`) jsou pro každého přihlášeného; úvod `/` a `/accessibility` i pro nepřihlášené. | `bart` otevře `/quizes-results` a `/documentation` → zobrazeno; anonym `/accessibility` → zobrazeno | `e2e/student-access.spec.ts`, `e2e/public-routes.spec.ts`; `@PermitAll` / `@AnonymousAllowed` ve views | platí |
 | AUTH-018 | Nepřihlášený na chráněné routě je přesměrován na přihlášení. | anonym `GET /administration` → 3xx na `/oauth2/authorization/…` | `SecurityConfigTest.HttpFilterChainIntegrationTest#unauthenticatedRequestToProtectedRoute_shouldRedirectToOAuth2Login` | platí |
 | AUTH-019 | Bez přihlášení jsou dostupné jen `/img/**`, `/skybox/**`, `/custom-logout` a `/actuator/health`; `/api/**` (stahování modelů) vyžaduje přihlášení. | anonym `GET /custom-logout` → ne 401/403; anonym `GET /api/model/download/x` → soubor nedostane (přesměrování na přihlášení) | `SecurityConfigTest#customLogoutShouldBeAccessible`; `SecurityConfig.securityFilterChain` | platí |
 | AUTH-020 | Odhlášení (GET i POST, i opakovaně) zruší session a přesměruje na odhlášení v Keycloaku s `id_token_hint` a `post_logout_redirect_uri` v realmu z konfigurace. | `GET /custom-logout` při realmu `my-realm` → redirect na `…/realms/my-realm/protocol/openid-connect/logout?id_token_hint=…&post_logout_redirect_uri=…` | `LogoutControllerWebMvcTest` (5 testů) | platí |
+| AUTH-021 | Oprávnění se kontroluje před validací: role → existence → podmínka matice → tvar a doménová pravidla → podmíněný zápis s verzí. | ne-vlastník posílá neplatnou úpravu kvízu → 403, ne 422; ne-vlastník maže používaný model → 403, ne 409; vlastník s neplatnými daty → 422 | zlesak/mish#80; `checkOrder` v `docs/security/permissions.yaml`; dnes kapitola a kvíz validují před oprávněním | změna ve v1 |
+| AUTH-022 | Zamítnutí 403 říká proč: chybí role → `code: ROLE_REQUIRED` s `params.roles`; role je, ale matice pro tento objekt akci nedovolí → `NOT_PERMITTED`. Text skládá UI. | `bart` vytváří kapitolu → `ROLE_REQUIRED`, `roles [teacher]`; `bart` čte cizí výsledek → `NOT_PERMITTED` | zlesak/mish#64, #109, #117; `Problem` v `docs/api/common.yaml` | změna ve v1 |
+| AUTH-023 | Vlastníka kapitoly, modelu nebo kvízu (`ownerId`, D6) smí změnit jen `admin`; `creatorId` zůstává; původní vlastník obsah dál vidí, ale neupravuje; změna jde do auditu. | `carol` převede kapitolu `alice` na `dave` → `dave` smí upravit, `alice` dostane 403; `alice` sama vlastníka změnit nesmí | zlesak/mish#113; matice `*.change-owner` (operace v kontraktu přijde s #113) | změna ve v1 |
+| AUTH-024 | Koncept kapitoly, kvízu a kurzu vidí jen vlastník a správce (ostatní učitelé podle Q10, do rozhodnutí ne), koncept modelu všichni učitelé (#46); student ho nenajde ve výpisu ani hledání a přímý přístup vrátí 404 (rozhodnutí D7). Koncept kvízu nejde spustit nikým. | `bart` otevře koncept `quiz-2` podle id → 404; `alice` (vlastník) → zobrazeno; `alice` spouští koncept → odmítnuto | zlesak/mish#46, #47, #58, #119; D7; matice `*.read-own`, `*.read-others`, `model.read-draft`, `quiz.take` | změna ve v1 |
+
+## Kurzy, skupiny, zápisy a zpřístupnění (`CRS`)
+
+Nová doména (zlesak/mish#119, [ADR 0003](adr/0003-kurzy-a-pristup.md)); starý systém přístup ke
+kapitolám neomezuje (AUTH-017). Oprávnění k akcím nad kurzy, skupinami a zpřístupněním je v
+[`docs/security/permissions.yaml`](security/permissions.yaml).
+
+| ID | Pravidlo | Příklad: vstup → očekávaný výstup | Zdroj | Stav |
+|---|---|---|---|---|
+| CRS-001 | Kapitolu bez platného zpřístupnění vidí jen její vlastník a správce (ostatní učitelé podle Q10). Kapitola nemusí být v žádném kurzu. | kapitola `ch-1` (vlastník `alice`) bez zpřístupnění: `bart` → 404 (D7) a ve výpisu chybí; `alice`, `carol` → zobrazeno | zlesak/mish#119; matice `chapter.read-*` | nové ve v1 |
+| CRS-002 | Student smí číst publikovanou kapitolu, když má platné zpřístupnění kapitoly on, skupina, jejímž je členem, nebo všichni přihlášení. Přístup je sjednocení všech zpřístupnění (přímých i zděděných z kurzů). | `ch-1` zpřístupněná skupině `G`; `bart` ∈ `G` → zobrazeno; `dana` ∉ `G` → 404; přidáno zpřístupnění „všem přihlášeným“ → `dana` zobrazeno; koncept se zpřístupněním → `bart` 404 | zlesak/mish#119; `chapter.yaml` | nové ve v1 |
+| CRS-003 | Zpřístupnění s intervalem platí jen uvnitř intervalu od–do včetně mezí; chybějící mez = bez omezení; `validTo` před `validFrom` se odmítne. | `validFrom 2027-02-01T08:00Z`: 07:59 → bez přístupu, 08:00 → přístup; `validTo < validFrom` → 422 | zlesak/mish#119 („od data / do data“); uzavřený interval je návrh (ADR 0003) | nové ve v1 |
+| CRS-004 | Kapitola může být ve více kurzech; kurz drží jen odkaz a pořadí, kapitola se nekopíruje. Kurz určuje pořadí a „Další kapitolu“ (#53). | `ch-1` v kurzech „Mozek“ a „Hlava“ → jedna kapitola, úprava se projeví v obou; „Další kapitola“ v „Mozek“ podle pořadí kurzu | zlesak/mish#119, #53 | nové ve v1 |
+| CRS-005 | Kurz oprávnění nenese: jeho zpřístupnění se při uložení rozepíše na zděděná zpřístupnění kapitol kurzu. Přidaná kapitola je dostane, odebraná ztratí; zrušení zpřístupnění kurzu nebo smazání kurzu zruší zděděná, přímá zůstanou. Zděděné nejde zrušit u kapitoly. | kurz `K` s `ch-1`, `ch-2` zpřístupněn `G` → obě kapitoly mají zděděné zpřístupnění `G`; přidání `ch-3` → i `ch-3`; odebrání `ch-1` z `K` → `ch-1` ztratí zděděné; DELETE zděděného u `ch-2` → `409 GRANT_INHERITED` | zlesak/mish#119; cizí kapitoly v kurzu Q13 | nové ve v1 |
+| CRS-006 | Student vidí kurz, když je publikovaný a smí číst aspoň jednu jeho kapitolu; nepřístupné kapitoly kurzu se mu nevrátí. | `K` = [`ch-1` přístupná, `ch-2` ne] → `bart` vidí `K` jen s `ch-1`; žádná přístupná → `K` ve výpisu chybí, detail 404 | zlesak/mish#119 | nové ve v1 |
+| CRS-007 | Kvíz dědí viditelnost z kapitoly: student ho vidí a spustí, jen když je kvíz publikovaný a jeho kapitolu smí číst. Kvíz bez kapitoly podle Q11. | `quiz-1` ke `ch-1`: `bart` s přístupem ke `ch-1` → spustí; bez přístupu → 404 ve výpisu i při spuštění | zlesak/mish#119 („viditelnost se dědí“), #58 | nové ve v1 |
+| CRS-008 | Skupinu se zdrojem `moodle` nejde ručně měnit ani smazat; mění ji jen synchronizace. Ručně se zakládají jen skupiny `manual`. | `alice` přidá člena do skupiny `moodle` → `409 GROUP_SYNCED`; `createGroup` → vždy `source: manual` | zlesak/mish#119, #121 | nové ve v1 |
+| CRS-009 | Role Instructor z LTI (Moodle) nedává globální roli `teacher`; role se dál čtou jen z tokenu Keycloaku (AUTH-001). | uživatel s LTI rolí Instructor bez skupiny `MISH-ucitele` → `createChapter` 403 `ROLE_REQUIRED` | zlesak/mish#121, #111 (komentář) | nové ve v1 |
+| CRS-010 | Učitel vidí výsledky studentů zapsaných (přímo nebo přes skupinu) v kurzu, který vlastní; zda jen u kvízů z kapitol toho kurzu, je Q12 (návrh: ano). | `alice` vlastní `K`, `bart` ∈ `G` zapsané v `K` → výsledek `bart` z kvízu v `K` povolen; student, který v žádném kurzu `alice` není → 403 | zlesak/mish#56, #119 (nahrazuje F16, #97) | nové ve v1 |
+| CRS-011 | ~~Migrace dá každé publikované kapitole zpřístupnění „všem přihlášeným“.~~ Zrušeno: nový systém startuje bez dat starého systému (D8); stejný účinek pro nový obsah má CRS-013. | – | zlesak/mish#119; zrušeno rozhodnutím D8 ([#11](https://github.com/zlesak/mish/issues/11#issuecomment-7230037576)) | zrušeno |
+| CRS-012 | Zápis sám přístup nedává; odchod ze skupiny nebo zrušení zápisu ukončí přístup, který plynul jen z nich, výsledky studenta zůstanou. | `bart` odebrán z `G` → kapitoly zpřístupněné jen `G` → 404; jeho výsledky zůstanou uložené a čitelné pro něj (#110); zda je dál vidí vlastník kurzu, ze kterého odešel, rozhodne Q12 | zlesak/mish#119, #121, retence #110 | nové ve v1 |
+| CRS-013 | Publikování kapitoly (`state` → `published`) samo založí přímé zpřístupnění „všem přihlášeným“ bez intervalu, pokud ho kapitola ještě nemá; zrušení publikování ho nemaže a opětovné publikování nezaloží druhé. | `alice` publikuje `ch-1` → `bart` ji vidí; zrušení publikování → `bart` 404 (koncept); nové publikování → zpřístupnění je jedno | rozhodnutí D5 ([#119](https://github.com/zlesak/mish/issues/119#issuecomment-7230036734)); ADR 0003 pravidlo 3; `chapter.yaml` `updateChapter` | nové ve v1 |
+
+## Asynchronní operace a idempotence (`OPS`)
+
+Nová pravidla (zlesak/mish#117, #123); starý systém dělá nahrání modelu i import synchronně v jednom
+požadavku. Tvar je v [`docs/api/operations.yaml`](api/operations.yaml) a `Operation` v `common.yaml`.
+
+| ID | Pravidlo | Příklad: vstup → očekávaný výstup | Zdroj | Stav |
+|---|---|---|---|---|
+| OPS-001 | Dlouhá operace (zpracování modelu, import z Moodlu, reindex, výmaz dat) odpoví po synchronních kontrolách (oprávnění, tvar, verze) `202 Accepted` s `Location` na `/operations/{id}` a tělem operace; výsledný zdroj je v `resource` operace. Chyba kontroly přijde hned, ne v operaci. | `alice` nahraje model → `202`, `Location: /operations/op-1`, `state: queued`, `resource.type: model`; `bart` nahraje model → `403` hned, operace nevznikne | zlesak/mish#117, #123 | nové ve v1 |
+| OPS-002 | Stav jde jen dopředu: `queued → running → succeeded / failed / cancelled` (nebo `queued → cancelled`); koncový stav se nemění a `progress.percent` neklesá. `failed` nese chybu ve tvaru `Problem` (`code`, `params`). | operace v `succeeded` → další změna se neuloží; antivirus najde virus → `failed`, `error.code` podle katalogu | zlesak/mish#123 | nové ve v1 |
+| OPS-003 | Operaci vidí a sleduje jen ten, kdo ji spustil, a správce; ostatním je `404` a ve výpisu chybí. | `alice` čte `op-1` → zobrazeno; `bart` → 404; `carol` → zobrazeno | matice `operation.read-*` | nové ve v1 |
+| OPS-004 | Zrušit jde jen operaci v `queued` nebo `running`, jejíž druh to dovoluje; zrušení uklidí, co operace stihla zapsat (žádné osiřelé soubory), opakované zrušení je idempotentní a operace v koncovém stavu vrátí `409 OPERATION_FINISHED`. | zrušení běžícího zpracování modelu → `cancelled`, soubory i model pryč; zrušení `succeeded` → 409 | zlesak/mish#123 (kompenzace) | nové ve v1 |
+| OPS-005 | Průběh jde přes SSE: po připojení přijde aktuální stav, pak každá změna, po koncovém stavu se proud zavře; po výpadku klient pokračuje s `Last-Event-ID`, a když SSE nejde, dotazuje se na detail v intervalu `Retry-After`. | připojení k běžící operaci → první událost `running 40 %`; přerušení a `Last-Event-ID: 3` → události od 4 | zlesak/mish#117, #123 | nové ve v1 |
+| OPS-006 | Zápis se stejným `Idempotency-Key` od stejného uživatele a se stejným tělem do 24 h (návrh) vrátí uloženou odpověď a nic znovu nezapíše; stejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`. Povinný je u odevzdání kvízu, nahrání a náhrady modelu a dlouhých operací (chybí → 400), volitelný u ostatních vytvoření. | odevzdání kvízu dvakrát se stejným klíčem → podruhé stejný `201` a výsledek, jeden záznam; stejný klíč, jiné odpovědi → 422 | zlesak/mish#123 (idempotence) | nové ve v1 |
+| OPS-007 | Model ve zpracování není použitelný (nejde vložit do kapitoly ani otázky) a má `processingOperationId`; při náhradě souborů platí do `succeeded` stará verze; při `failed` nově nahraného modelu se model i soubory odstraní. | nahrání → model s `processingOperationId = op-1`; vložení do kapitoly → 422; `op-1 failed` → model 404, v GridFS nic | zlesak/mish#117, #123, #86; navazuje na MOD-008 | nové ve v1 |
 
 ## Auditní stopa a logování (`AUD`)
 
@@ -360,10 +425,10 @@ Validace běží nad seznamem otázek a seznamem odpovědí, spárovanými podle
 
 | ID | Pravidlo | Příklad: vstup → očekávaný výstup | Zdroj | Stav |
 |---|---|---|---|---|
-| DATA-001 | Kvíz uložený před restartem jde po restartu přečíst a upravit, aniž by služba předtím cokoli zapsala; platí pro všech šest typů otázek a odpovědí. | v DB kvíz s otázkami všech 6 typů; čerstvě spuštěná služba ho přečte → 6 otázek správných typů; vytvoření kvízu navázaného na kapitolu s takovým kvízem → uspěje | zlesak/mishappfrontend#96 → zlesak/mish#35; dnes „Failed to instantiate AbstractQuestionData“ (podtřídy s `@TypeAlias` nejsou při startu registrované) | bug ve starém systému |
+| DATA-001 | Kvíz uložený před restartem jde po restartu přečíst a upravit, aniž by služba předtím cokoli zapsala; platí pro všech šest typů otázek a odpovědí. | v DB kvíz s otázkami všech 6 typů; čerstvě spuštěná služba ho přečte → 6 otázek správných typů; vytvoření kvízu navázaného na kapitolu s takovým kvízem → uspěje | zlesak/mishappfrontend#96 → zlesak/mish#26, #27; dnes „Failed to instantiate AbstractQuestionData“ (podtřídy s `@TypeAlias` nejsou při startu registrované) | bug ve starém systému |
 | DATA-002 | Totéž platí pro výsledky kvízů s odeslanými odpověďmi všech šesti typů. | v DB výsledek s odeslanými odpověďmi 6 typů; čerstvá služba ho přečte → 6 odpovědí správných typů | zlesak/mishappfrontend#96 (u výsledků „neověřeno“) | bug ve starém systému |
-| DATA-003 | Druh otázky, odpovědi a odeslané odpovědi se v uložených datech pozná podle pole `_class` s krátkým názvem (`MultipleChoiceQuestionData`, `SingleChoiceAnswerData`, `OpenTextSubmissionData`, …); převod dat ho musí přeložit na diskriminátor nového systému. | `{_class: "OpenTextQuestionData", …}` → otevřená otázka | `AbstractQuestionData`, `AbstractAnswerData`, `AbstractSubmissionData` (`@JsonSubTypes`, `@TypeAlias`) | platí, netestováno |
-| DATA-004 | Kvízy uložené před sjednocením konvencí se musí převést: `correctItems` z 1-based na 0-based, `correctMatches` z {pravý → levý} na {levý → pravý}; `acceptableAnswers` uložené malými písmeny původní velikost písmen ztratily. | starý `correctItems [1, 3]` → `[0, 2]`; starý `correctMatches {0:2, 1:0, 2:1}` → `{2:0, 0:1, 1:2}` | `docs/backend-migration.md` §7; commit `ebeef12` | platí, netestováno |
+| DATA-003 | Druh otázky, odpovědi a odeslané odpovědi se v uložených datech pozná podle pole `_class` s krátkým názvem (`MultipleChoiceQuestionData`, `SingleChoiceAnswerData`, `OpenTextSubmissionData`, …); převod dat ho musí přeložit na diskriminátor nového systému. *Neplatí: nový systém startuje bez dat starého systému (rozhodnutí D8), převod uložených dat odpadá.* | `{_class: "OpenTextQuestionData", …}` → otevřená otázka | `AbstractQuestionData`, `AbstractAnswerData`, `AbstractSubmissionData` (`@JsonSubTypes`, `@TypeAlias`) | neplatí (bez migrace, D8) |
+| DATA-004 | Kvízy uložené před sjednocením konvencí se musí převést: `correctItems` z 1-based na 0-based, `correctMatches` z {pravý → levý} na {levý → pravý}; `acceptableAnswers` uložené malými písmeny původní velikost písmen ztratily. *Neplatí: nový systém startuje bez dat starého systému (rozhodnutí D8), převod uložených dat odpadá.* | starý `correctItems [1, 3]` → `[0, 2]`; starý `correctMatches {0:2, 1:0, 2:1}` → `{2:0, 0:1, 1:2}` | `docs/backend-migration.md` §7; commit `ebeef12` | neplatí (bez migrace, D8) |
 
 ## Texty a formátování (`I18N`)
 
@@ -443,14 +508,12 @@ dřív, než se z příslušného pravidla napíše test.
 13. **Filtr výsledků podle kapitoly.** `QuizResultFilter` má `chapterId`, ale `QuizResultBackendService.list`
     ho ignoruje. Mrtvé pole, nebo chybějící funkce?
 14. **Kontrola existence u kliku do textury.** Validátor ověřuje `modelId` a `textureId` otázky proti
-    úložišti **souborů** (GridFS id), ne proti kolekci modelů. Nový systém s oddělenými službami bude
-    potřebovat dotaz na Model service; pravidlo QZ-024 je zapsané podle dnešního chování.
-15. **Pořadí kontrol při úpravě.** Úprava kapitoly a kvízu nejdřív validuje data a teprve pak oprávnění,
-    takže ne-autor s neplatnými daty dostane chybu validace místo 403; u modelu je pořadí opačné. Stačí
-    sjednotit (oprávnění první), nebo je to někde záměr?
-16. **Souběžná úprava modelu.** #76 řeší kapitoly (CH-023); zlesak/mish#45 chce stejné pravidlo pro
-    modely a navíc otevírá otázku, zda smí učitel měnit cizí model (dnes ano, AUTH-007). Do katalogu je
-    zapsané jen pravidlo pro kapitoly, protože ostatní je nový požadavek, ne chování starého systému.
+    úložišti **souborů** (GridFS id), ne proti kolekci modelů. Nový systém s oddělenými moduly bude
+    potřebovat dotaz na veřejné API modulu models; pravidlo QZ-024 je zapsané podle dnešního chování.
+15. ~~Pořadí kontrol při úpravě~~ – rozhodnuto (zlesak/mish#80): oprávnění první ve všech modulech,
+    pravidlo AUTH-021.
+16. ~~Souběžná úprava a cizí obsah~~ – rozhodnuto. Souběh: validace F18 (`version` a 409 pro kapitolu,
+    model i kvíz; CH-023, MOD-018, QZ-033). Cizí obsah: jen vlastník a správce (D1, AUTH-007).
 
 ## Co katalog nepokrývá
 

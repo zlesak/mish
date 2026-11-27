@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   summary: Komponenty sdílené specifikacemi služeb model, chapter, quiz, assessment a search.
   description: |
-    Tento soubor nepopisuje žádnou službu, drží jen komponenty, na které se ostatní
+    Tento soubor nepopisuje žádný modul, drží jen komponenty, na které se ostatní
     specifikace odkazují přes `$ref` (chyby ve formátu RFC 9457, stránkování, filtry,
     společné atributy entit a zabezpečení). Konvence jsou popsané v `docs/api/README.md`.
   contact:
@@ -24,12 +24,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        Přístupový token vydaný Keycloakem (OIDC, PKCE v shellu). Role se čtou z claimů
-        `realm_access.roles` a `resource_access.*.roles`, stejně jako ve starém
-        `SecurityConfig`. Role realmu: `teacher` (složená z `create_chapter`, `create_quiz`,
-        `student_action`) a `student` (`student_action`). Role, které operace vyžaduje, nese
-        rozšíření `x-mish-roles` (prázdné pole = jakýkoli přihlášený uživatel); pravidlo
-        vlastnictví nese `x-mish-authorization` (`author-or-teacher`, `owner-or-teacher`).
+        Přístupový token vydaný Keycloakem (OIDC, authorization code + PKCE v shellu, klient
+        `mish-spa`, publikum `mish-api`). Role se čtou **jen** z claimu `realm_access.roles`
+        (zlesak/mish#65): `student` (výchozí role realmu, má ji každý), `teacher` (skupina
+        `MISH-ucitele`) a `admin` (skupina `MISH-spravci`); ostatní hodnoty v claimu se
+        ignorují. Role, které operace vyžaduje, nese rozšíření `x-mish-roles` (prázdné pole =
+        jakýkoli přihlášený uživatel); akce matice oprávnění, podle kterých modul rozhoduje
+        o konkrétním objektu, nese `x-mish-permission` (`docs/security/permissions.yaml`).
 
   schemas:
     Id:
@@ -52,7 +53,7 @@ components:
           description: Název entity.
         creatorId:
           type: [string, 'null']
-          description: Stabilní identita autora (claim `sub`). Slouží ke kontrole vlastnictví, v UI se nezobrazuje.
+          description: Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6, #113).
           readOnly: true
         creatorName:
           type: [string, 'null']
@@ -66,19 +67,149 @@ components:
         updated:
           type: [string, 'null']
           format: date-time
+          description: Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.
+          readOnly: true
+        version:
+          type: integer
+          format: int64
+          minimum: 1
           description: |
-            Okamžik poslední změny. Zároveň token očekávané verze pro optimistické zamykání:
-            update ho posílá zpět a při neshodě dostane `409 Conflict`.
+            Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý
+            úspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.
+            Výsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).
+          readOnly: true
         description:
           type: [string, 'null']
           description: Popis entity.
 
     ExpectedVersion:
-      type: string
-      format: date-time
+      type: integer
+      format: int64
+      minimum: 1
       description: |
-        Hodnota `updated` z naposledy načtené verze entity. Server změnu provede jen tehdy,
-        když se shoduje s aktuální hodnotou; jinak vrátí `409 Conflict` (`stale-update`).
+        Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
+        když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
+        `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+
+    PublicationState:
+      type: string
+      enum: [draft, published]
+      description: Stav Koncept / Publikováno (#46, #47, #58, #119). Koncept vidí jen vlastníci a správce.
+
+    AccessTarget:
+      type: object
+      description: |
+        Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
+        z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
+        bez id).
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [user, group, all-authenticated]
+        userId:
+          type: string
+          description: Claim `sub` studenta; povinné pro `user`.
+        groupId:
+          $ref: '#/components/schemas/Id'
+      additionalProperties: false
+
+    AccessGrantInput:
+      type: object
+      description: Nové zpřístupnění kapitoly nebo kurzu.
+      required: [target]
+      properties:
+        target:
+          $ref: '#/components/schemas/AccessTarget'
+        validFrom:
+          type: [string, 'null']
+          format: date-time
+          description: Od kdy platí (včetně); `null` = hned.
+        validTo:
+          type: [string, 'null']
+          format: date-time
+          description: Do kdy platí (včetně); `null` = bez konce. Musí být po `validFrom` (jinak `422`).
+
+    OperationKind:
+      type: string
+      description: Druh asynchronní operace (zlesak/mish#117, #123).
+      enum:
+        - model-processing
+        - chapter-import-moodle
+        - search-reindex
+        - personal-data-erasure
+
+    OperationState:
+      type: string
+      description: |
+        Stav operace. `queued` → `running` → `succeeded` | `failed` | `cancelled`; z `queued`
+        i rovnou `cancelled`. Koncový stav se už nemění.
+      enum: [queued, running, succeeded, failed, cancelled]
+
+    Operation:
+      type: object
+      description: |
+        Asynchronní operace (zlesak/mish#117, #123). Dlouhá operace vrátí `202 Accepted`,
+        hlavičku `Location` na `/operations/{operationId}` a tento zdroj. Průběh se sleduje
+        přes SSE (`/operations/{operationId}/events`), záložně dotazováním na detail.
+      required: [id, kind, state, created]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        kind:
+          $ref: '#/components/schemas/OperationKind'
+        state:
+          $ref: '#/components/schemas/OperationState'
+        progress:
+          type: [object, 'null']
+          description: Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.
+          properties:
+            percent:
+              type: [integer, 'null']
+              minimum: 0
+              maximum: 100
+              description: Hotovo v procentech; `null`, když se nedá odhadnout.
+            step:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]*$'
+              description: Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+            params:
+              type: object
+              additionalProperties: true
+        resource:
+          type: [object, 'null']
+          description: Zdroj, kterého se operace týká, nebo který vytvořila (např. model).
+          properties:
+            type:
+              type: string
+              enum: [model, chapter, search-index, user]
+            id:
+              type: string
+            location:
+              type: string
+              format: uri-reference
+              description: URL zdroje; platí až po `succeeded`.
+        error:
+          description: U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`).
+          oneOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: 'null'
+        cancellable:
+          type: boolean
+          description: Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`).
+        initiatorId:
+          type: string
+          readOnly: true
+          description: Kdo operaci spustil (`sub`); vidí ji on a správce.
+        created:
+          type: string
+          format: date-time
+        updated:
+          type: [string, 'null']
+          format: date-time
+        finished:
+          type: [string, 'null']
+          format: date-time
 
     PageInfo:
       type: object
@@ -96,10 +227,35 @@ components:
           minimum: 0
           description: Číslo vrácené stránky (od nuly).
 
+    ProblemCode:
+      type: string
+      description: |
+        Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
+        validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.
+      enum:
+        - REQUEST_INVALID
+        - UNAUTHENTICATED
+        - ROLE_REQUIRED
+        - NOT_PERMITTED
+        - NOT_FOUND
+        - VERSION_CONFLICT
+        - MODEL_IN_USE
+        - VALIDATION_FAILED
+        - ATTEMPT_NOT_STARTED
+        - ATTEMPT_EXPIRED
+        - GROUP_SYNCED
+        - GRANT_INHERITED
+        - IDEMPOTENCY_KEY_MISMATCH
+        - OPERATION_FINISHED
+        - INTERNAL_ERROR
+
     Problem:
       type: object
-      description: Chybová odpověď podle RFC 9457 (`application/problem+json`).
-      required: [type, title, status]
+      description: |
+        Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a
+        `params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;
+        `detail` je jen pro vývojáře a logy a UI ho nezobrazuje.
+      required: [type, title, status, code]
       properties:
         type:
           type: string
@@ -108,47 +264,65 @@ components:
             Identifikátor typu chyby. Používané hodnoty: `about:blank`,
             `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
             `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-            `/problems/attempt-not-started`, `/problems/attempt-expired`.
+            `/problems/attempt-not-started`, `/problems/attempt-expired`,
+            `/problems/group-synced`, `/problems/grant-inherited`,
+            `/problems/idempotency-key-mismatch`, `/problems/operation-finished`.
           default: about:blank
         title:
           type: string
-          description: Krátký popis typu chyby.
+          description: Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).
         status:
           type: integer
           format: int32
           minimum: 400
           maximum: 599
           description: HTTP status kód.
+        code:
+          $ref: '#/components/schemas/ProblemCode'
+        params:
+          type: object
+          description: |
+            Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
+            u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
+            `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+            ne hotové věty.
+          additionalProperties: true
         detail:
           type: string
-          description: Zpráva pro uživatele (česky, jako `BackendException.getMessage()` ve starém systému).
+          description: Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.
         instance:
           type: string
           format: uri-reference
-          description: Identifikátor konkrétního výskytu chyby (např. korelační ID požadavku).
+          description: Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).
         errors:
           type: array
           description: Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.
           items:
             $ref: '#/components/schemas/ProblemFieldError'
-        currentUpdated:
-          type: string
-          format: date-time
-          description: U `stale-update` aktuální hodnota `updated` na serveru.
       additionalProperties: true
       examples:
         - type: /problems/validation
-          title: Neplatný vstup
+          title: Validation failed
           status: 422
-          detail: Otázka č. 3 musí nabízet alespoň dvě možnosti.
+          code: VALIDATION_FAILED
+          detail: 'questions[2]: single choice needs at least two options'
           errors:
             - pointer: /questions/2
-              detail: Otázka č. 3 musí nabízet alespoň dvě možnosti.
+              code: QUESTION_TOO_FEW_OPTIONS
+              params:
+                questionNumber: 3
+                minOptions: 2
+        - type: /problems/forbidden
+          title: Forbidden
+          status: 403
+          code: ROLE_REQUIRED
+          params:
+            roles: [teacher]
 
     ProblemFieldError:
       type: object
       description: Jedna chyba validace.
-      required: [detail]
+      required: [code]
       properties:
         pointer:
           type: string
@@ -156,9 +330,20 @@ components:
         parameter:
           type: string
           description: Název parametru dotazu nebo cesty, pokud se chyba týká parametru.
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: |
+            Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).
+            Seznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly
+            v `docs/domain-rules.md`.
+        params:
+          type: object
+          description: Parametry textu (např. číslo otázky od 1).
+          additionalProperties: true
         detail:
           type: string
-          description: Zpráva pro uživatele.
+          description: Technický popis pro vývojáře; uživateli se nezobrazuje.
 
   parameters:
     Page:
@@ -244,6 +429,33 @@ components:
       schema:
         type: string
         format: date-time
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem
+        pro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h
+        (návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);
+        stejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9_-]+$'
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Povinný klíč pro bezpečné opakování (zlesak/mish#123) u operací, jejichž opakování by
+        bylo škodlivé (odevzdání kvízu, nahrání souborů, dlouhé operace). Chybějící klíč → `400`.
+        Význam jako u volitelného `Idempotency-Key`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: '^[A-Za-z0-9_-]+$'
 
   headers:
     Location:
@@ -251,42 +463,74 @@ components:
       schema:
         type: string
         format: uri-reference
+    OperationLocation:
+      description: URL asynchronní operace (`/operations/{operationId}`).
+      schema:
+        type: string
+        format: uri-reference
+    RetryAfter:
+      description: Doporučený interval dotazování na stav operace v sekundách (když klient nepoužije SSE).
+      schema:
+        type: integer
+        minimum: 1
+    IdempotentReplay:
+      description: '`true`, když odpověď je uložená odpověď na dřívější požadavek se stejným `Idempotency-Key`.'
+      schema:
+        type: boolean
 
   responses:
+    Accepted:
+      description: |
+        Operace přijata a poběží asynchronně (zlesak/mish#117). `Location` míří na operaci; výsledek
+        (nebo chyba) bude v ní. Kontroly oprávnění, tvaru a verze proběhly synchronně už teď.
+      headers:
+        Location:
+          $ref: '#/components/headers/OperationLocation'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Operation'
     BadRequest:
-      description: Syntakticky neplatný požadavek (neplatné ID v cestě, parametr mimo rozsah, tělo neodpovídá schématu).
+      description: Syntakticky neplatný požadavek (neplatné ID v cestě, parametr mimo rozsah, tělo neodpovídá schématu); kód `REQUEST_INVALID`.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     Unauthorized:
-      description: Chybí nebo je neplatný přístupový token.
+      description: Chybí nebo je neplatný přístupový token (kód `UNAUTHENTICATED`).
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     Forbidden:
-      description: Uživatel nemá potřebnou roli nebo není autorem (`BackendException.Forbidden`).
+      description: |
+        Uživatel nemá roli z `x-mish-roles` (`ROLE_REQUIRED`, `params.roles`; UI vysvětlí, jak
+        roli získat, zlesak/mish#64), nebo buňka matice oprávnění pro tento objekt nedovolí
+        (`NOT_PERMITTED`, např. cizí obsah nebo cizí výsledek). Oprávnění se kontroluje před
+        validací (zlesak/mish#80).
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: Entita z cesty neexistuje (`BackendException.NotFound`).
+      description: Entita z cesty neexistuje, nebo ji uživatel podle matice nesmí ani vidět (koncept pro studenta); kód `NOT_FOUND`, `params.resource`.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     StaleUpdate:
       description: |
-        Entita se mezitím změnila: `updated` v požadavku neodpovídá aktuální verzi
-        (`/problems/stale-update`, odpověď nese `currentUpdated`).
+        Entita se mezitím změnila: `version` v požadavku neodpovídá aktuální verzi
+        (`/problems/stale-update`, `code: VERSION_CONFLICT`, `params.currentVersion`).
+        Nic se nezměnilo; UI nabídne načíst novou verzi.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
     UnprocessableEntity:
-      description: Vstup porušuje doménové pravidlo (`BackendException.Validation`, případně `NotFound` u entity odkazované z těla).
+      description: Vstup porušuje doménové pravidlo (`BackendException.Validation`, případně `NotFound` u entity odkazované z těla); kód `VALIDATION_FAILED` a kód pravidla v `errors[].code`.
       content:
         application/problem+json:
           schema:

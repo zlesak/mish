@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
-  title: MISH – Chapter service
+  title: MISH – modul chapters
   version: 0.1.0
   summary: Výukové kapitoly s obsahem z Editor.js a vazbami na modely.
   description: |
-    Odvozeno z `IChapterApiClient` (bez `search`, ten patří službě search) a
+    Odvozeno z `IChapterApiClient` (bez `search`, ten patří modulu search) a
     `ChapterBackendService` ve starém systému. Kapitola ukládá jen ID svých modelů;
-    modely v odpovědích služba doplňuje ze svého read-modelu.
+    modely v odpovědích modul doplňuje čtením přes veřejné API modulu models (ADR 0001).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -21,6 +21,8 @@ security:
 tags:
   - name: chapters
     description: Kapitoly.
+  - name: access
+    description: Zpřístupnění kapitol studentům, skupinám a všem přihlášeným (zlesak/mish#119).
 paths:
   /chapters:
     get:
@@ -31,8 +33,12 @@ paths:
         `IChapterApiClient.readEntities(FilterParameters<ChapterFilter>)`. Text z `name` nebo
         `searchText` se hledá v názvu (podřetězec) NEBO ve fulltextovém obsahu (všechna slova);
         ostatní filtry platí vždy. `modelName` omezí výpis na kapitoly s modelem daného názvu;
-        když žádný model neodpovídá, výpis je prázdný. Dostupné každému přihlášenému.
+        když žádný model neodpovídá, výpis je prázdný. Výpis obsahuje jen kapitoly, které
+        čtenář smí číst: publikované s platným zpřístupněním (pro něj, jeho skupinu nebo všechny
+        přihlášené), vlastní a u správce všechny (zlesak/mish#119). Nepřístupné kapitoly se
+        vynechají, `403` nevzniká.
       x-mish-roles: []
+      x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       parameters:
         - $ref: './common.yaml#/components/parameters/Page'
         - $ref: './common.yaml#/components/parameters/Size'
@@ -67,9 +73,12 @@ paths:
       summary: Vytvoření kapitoly
       description: |
         `IChapterApiClient.create(ChapterEntity)` → `ChapterBackendService.create`. Vyžaduje
-        roli `create_chapter`. Název a obsah nesmí být prázdné, kapitola musí mít aspoň jeden
+        roli `teacher` (AUTH-012). Název a obsah nesmí být prázdné, kapitola musí mít aspoň jeden
         model a všechny modely musí existovat (jinak `422`).
-      x-mish-roles: [create_chapter]
+      x-mish-roles: [teacher]
+      x-mish-permission: [chapter.create]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -95,6 +104,45 @@ paths:
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
+  /chapters/imports/moodle:
+    post:
+      tags: [chapters]
+      operationId: importChapterFromMoodle
+      summary: '[Zástupná] Import kapitoly z Moodle'
+      description: |
+        **Zástupná operace** – formát vstupu a souhrn importu (nepřevedené prvky, import do
+        existující kapitoly) určí #52; dnešní import je jen ve Vaadin UI, ne v `api.contracts`.
+        Pevné je jen to, že import je asynchronní: `202` s operací `chapter-import-moodle`,
+        jejíž `resource` je nová kapitola (koncept). Povinný `Idempotency-Key`.
+      x-mish-placeholder: '#52'
+      x-mish-roles: [teacher]
+      x-mish-permission: [chapter.import-moodle]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/zip
+                  description: Záloha / export z Moodlu (ZIP); bezpečné zpracování archivu #115.
+      responses:
+        '202':
+          $ref: './common.yaml#/components/responses/Accepted'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
   /chapters/{chapterId}:
     parameters:
       - $ref: '#/components/parameters/ChapterId'
@@ -102,8 +150,12 @@ paths:
       tags: [chapters]
       operationId: getChapter
       summary: Detail kapitoly
-      description: '`IChapterApiClient.read(id)`: kapitola s obsahem, modely a kvízy kapitoly. Dostupné každému přihlášenému.'
+      description: |
+        `IChapterApiClient.read(id)`: kapitola s obsahem, modely a kvízy kapitoly. Kapitolu bez
+        přístupu (koncept nebo bez platného zpřístupnění) dostane student jako `404` (rozhodnutí D7, #119, viz
+        `docs/security/README.md`).
       x-mish-roles: []
+      x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       responses:
         '200':
           description: Kapitola.
@@ -122,11 +174,15 @@ paths:
       operationId: updateChapter
       summary: Úprava kapitoly
       description: |
-        `IChapterApiClient.update(id, ChapterEntity)` → `ChapterBackendService.update`. Vyžaduje
-        roli `create_chapter` a autorství nebo roli `teacher`. Autor a `created` se nemění.
-        `updated` v těle je očekávaná verze; při neshodě `409` (zlesak/mishappfrontend#76).
-      x-mish-roles: [create_chapter]
-      x-mish-authorization: author-or-teacher
+        `IChapterApiClient.update(id, ChapterEntity)` → `ChapterBackendService.update`. Kdo smí:
+        akce `chapter.edit-own` / `chapter.edit-others` v `docs/security/permissions.yaml`
+        (cizí kapitolu jen správce, D1, #111) a `chapter.publish-own` / `chapter.publish-others` při
+        změně `state`. Přechod do `published` založí zpřístupnění „všem přihlášeným“, pokud ho
+        kapitola ještě nemá (D5, #119, CRS-013). Oprávnění před validací. Autor, vlastník a `created`
+        se nemění. `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`
+        (CH-023, validace F18).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.edit-own, chapter.edit-others, chapter.publish-own, chapter.publish-others]
       requestBody:
         required: true
         content:
@@ -157,11 +213,11 @@ paths:
       operationId: deleteChapter
       summary: Smazání kapitoly
       description: |
-        `IChapterApiClient.delete(id)` → `ChapterBackendService.delete`. Vyžaduje roli
-        `create_chapter` a autorství nebo roli `teacher`. Kvízy kapitoly se odpojí (ztratí
+        `IChapterApiClient.delete(id)` → `ChapterBackendService.delete`. Kdo smí: akce
+        `chapter.delete-own` / `chapter.delete-others` v `docs/security/permissions.yaml`. Kvízy kapitoly se odpojí (ztratí
         `chapterId`) a kapitola zmizí z vyhledávání; v novém systému přes událost `ChapterDeleted`.
-      x-mish-roles: [create_chapter]
-      x-mish-authorization: author-or-teacher
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.delete-own, chapter.delete-others]
       responses:
         '204':
           description: Kapitola smazána.
@@ -181,8 +237,9 @@ paths:
       tags: [chapters]
       operationId: getChapterSummary
       summary: Kapitola ve tvaru pro výpis
-      description: '`IChapterApiClient.readQuick(id)`. Dostupné každému přihlášenému.'
+      description: '`IChapterApiClient.readQuick(id)`. Přístup jako u `getChapter`.'
       x-mish-roles: []
+      x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       responses:
         '200':
           description: Kapitola bez obsahu.
@@ -196,6 +253,110 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+
+  /chapters/{chapterId}/access-grants:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    get:
+      tags: [access]
+      operationId: listChapterAccessGrants
+      summary: Zpřístupnění kapitoly
+      description: |
+        Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
+        (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [access-grant.manage]
+      responses:
+        '200':
+          description: Zpřístupnění kapitoly.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChapterAccessGrant'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [access]
+      operationId: createChapterAccessGrant
+      summary: Zpřístupnit kapitolu
+      description: |
+        Přímé zpřístupnění kapitoly studentovi, skupině nebo všem přihlášeným, volitelně od–do.
+        Kapitola nemusí být v žádném kurzu. Neexistující skupina nebo `validTo` před
+        `validFrom` je `422`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [access-grant.manage]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/AccessGrantInput'
+      responses:
+        '201':
+          description: Zpřístupnění vytvořeno.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterAccessGrant'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /chapters/{chapterId}/access-grants/{grantId}:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+      - name: grantId
+        in: path
+        required: true
+        description: ID zpřístupnění.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    delete:
+      tags: [access]
+      operationId: deleteChapterAccessGrant
+      summary: Zrušit přímé zpřístupnění kapitoly
+      description: |
+        Zruší přímé zpřístupnění. Zděděné zpřístupnění (z kurzu) tu zrušit nejde: `409`,
+        `code: GRANT_INHERITED`, `params.courseId`; ruší se v kurzu.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [access-grant.manage]
+      responses:
+        '204':
+          description: Zpřístupnění zrušeno.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: Zpřístupnění je zděděné z kurzu (`/problems/grant-inherited`, kód `GRANT_INHERITED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
 
 components:
   securitySchemes:
@@ -218,6 +379,15 @@ components:
         - $ref: './common.yaml#/components/schemas/EntityBase'
         - type: object
           properties:
+            ownerId:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
+                `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
+                vlastníka, mění jen správce (AUTH-009).
+            state:
+              $ref: './common.yaml#/components/schemas/PublicationState'
             modelIds:
               type: array
               description: Modely kapitoly v pořadí zobrazení; hlavní model je první.
@@ -246,6 +416,42 @@ components:
               items:
                 $ref: './quiz.yaml#/components/schemas/QuickQuiz'
 
+    ChapterAccessGrant:
+      description: Zpřístupnění kapitoly (zlesak/mish#119).
+      allOf:
+        - $ref: './common.yaml#/components/schemas/AccessGrantInput'
+        - type: object
+          required: [id, chapterId, origin]
+          properties:
+            id:
+              $ref: './common.yaml#/components/schemas/Id'
+            chapterId:
+              $ref: './common.yaml#/components/schemas/Id'
+            origin:
+              type: object
+              description: Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [direct, course]
+                courseId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                courseGrantId:
+                  $ref: './common.yaml#/components/schemas/Id'
+            active:
+              type: boolean
+              readOnly: true
+              description: Platí právě teď (uvnitř intervalu od–do).
+            creatorId:
+              type: string
+              readOnly: true
+              description: Kdo zpřístupnění vytvořil (`sub`).
+            created:
+              type: string
+              format: date-time
+              readOnly: true
+
     QuickChapterPage:
       description: Stránka kapitol (`PageResult<QuickChapterEntity>`).
       allOf:
@@ -263,6 +469,11 @@ components:
       description: Data kapitoly zapisovaná klientem.
       required: [name, content, modelIds]
       properties:
+        state:
+          $ref: './common.yaml#/components/schemas/PublicationState'
+          description: |
+            Stav kapitoly, výchozí `draft`. Přechod do `published` založí zpřístupnění „všem
+            přihlášeným“ (D5, #119); zpřístupnění se zrušením publikování nemaže.
         name:
           type: string
           minLength: 1
@@ -286,7 +497,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/ChapterInput'
         - type: object
-          required: [updated]
+          required: [version]
           properties:
-            updated:
+            version:
               $ref: './common.yaml#/components/schemas/ExpectedVersion'

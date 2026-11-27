@@ -1,0 +1,726 @@
+# Matice oprávnění MISH – jediný zdroj pravdy (zlesak/mish#111).
+#
+# Kdo smí jakou akci nad jakým objektem a za jaké podmínky. Formát, způsob použití
+# v modulech a testech a vykreslená tabulka jsou v docs/security/README.md.
+#
+# Rozhodnutí, ze kterých matice vychází (nerozhoduje se tu znovu):
+#   - #65: realmové role student / teacher / admin v realm_access.roles, přidělené skupinami
+#     (MISH-ucitele → teacher, MISH-spravci → admin), výchozí role realmu student.
+#     MISH role jen čte z tokenu.
+#   - #119: přístup studenta ke kapitole = platné zpřístupnění kapitoly pro něj, jeho skupinu nebo
+#     všechny přihlášené (volitelně od–do); kurz je jen seskupení a oprávnění nenese.
+#   - #56 / #119: učitel vidí výsledky studentů svého kurzu (nahrazuje pravidlo F16 „výsledky ke
+#     svým kvízům“, přijaté riziko v #97 zrušeno).
+#   - #121 / #111: LTI role Instructor nedává globální teacher; skupiny se zdrojem moodle nejdou
+#     ručně měnit. Kurzy, skupiny, zápisy a zpřístupnění spravují jejich vlastníci a správce.
+#   - #80: oprávnění se kontroluje před validací.
+#   - #64: zamítnutí je 403 s kódem chyby, aby UI vysvětlilo, jak získat roli.
+#   - #82: smazání modelu, který se používá, se blokuje (409 model-in-use).
+#   - F18: souběžný zápis = pole version a 409 u PUT pro kapitolu, model i kvíz.
+#   - Rozhodnutí uživatele z M0 (přehled v docs/adr/README.md#rozhodnutí-m0, zapsaná v issues):
+#     D1 #111 https://github.com/zlesak/mish/issues/111#issuecomment-7230035144
+#     D2 #65  https://github.com/zlesak/mish/issues/65#issuecomment-7230035595
+#     D5 #119 https://github.com/zlesak/mish/issues/119#issuecomment-7230036734
+#     D6 #113 https://github.com/zlesak/mish/issues/113#issuecomment-7230037028
+#     D7 #119 https://github.com/zlesak/mish/issues/119#issuecomment-7230037321
+#     D8 #11  https://github.com/zlesak/mish/issues/11#issuecomment-7230037576
+#     Obsah:
+#     D1 cizí kapitolu, model a kvíz upravuje, publikuje, maže a předává jen vlastník a správce;
+#     D2 admin nezahrnuje teacher; D5 publikování kapitoly samo založí zpřístupnění „všem
+#     přihlášeným“; D6 oprávnění používají ownerId, creatorId je historický autor;
+#     D7 koncept a kapitola/kurz bez zpřístupnění jsou pro studenta 404; D8 bez migrace dat.
+#
+# Buňka, kterou issues nerozhodují, má effect: undecided a odkaz na otázku v sekci questions.
+# Do rozhodnutí ji modul vynucuje jako deny (výchozí zamítnutí) a test buňky se nepíše.
+
+schemaVersion: 1
+
+roles:
+  anonymous:
+    description: Bez platného tokenu. Nejde o roli Keycloaku, jen o řádek matice.
+  student:
+    source: výchozí role realmu (default-roles-mish), má ji každý přihlášený uživatel
+  teacher:
+    source: skupina MISH-ucitele
+    note: >-
+      Role Instructor z LTI launche (Moodle, #121) teacher nedává; platí jen pro danou skupinu
+      a jen pro uživatele, který teacher už má.
+  admin:
+    source: skupina MISH-spravci
+    note: >-
+      Role se sčítají: uživatel v obou skupinách má sjednocení oprávnění teacher a admin.
+      Samotná role admin učitelské akce nedává (rozhodnutí D2): správce, který tvoří obsah,
+      je i ve skupině MISH-ucitele.
+
+# Podmínky, na které se buňky odvolávají. Všechny podmínky jedné buňky musí platit současně.
+conditions:
+  owner:
+    description: Přihlášený je vlastníkem objektu (token.sub == ownerId).
+    note: >-
+      Rozhodnutí D6: oprávnění používají samostatné pole ownerId; creatorId zůstává historický
+      autor (zobrazení, audit). Nový obsah má ownerId = creatorId, změna vlastníka (#113) mění
+      jen ownerId. Spoluvlastnictví kapitol, modelů a kvízů ve v1 není (Q3).
+  not-owner:
+    description: Přihlášený není vlastníkem objektu (cizí obsah), případně objekt vlastníka nemá (AUTH-009; takový obsah mění jen správce, D1).
+  published:
+    description: Objekt je ve stavu Publikováno (#46, #47, #58).
+    note: >-
+      Kontrakt má state zatím jen u kapitoly (D5) a kurzu. Model a kvíz se do doby, než #46 a #58
+      přidají state, chovají jako publikované (podmínka published u nich vždy platí).
+  # Dn v poznámkách buněk = rozhodnutí M0 z hlavičky (D1 #111, D2 #65, D5/D7 #119, D6 #113, D8 #11).
+  draft:
+    description: Objekt je ve stavu Koncept (#46, #47, #58).
+  self:
+    description: Výsledek patří přihlášenému (result.userId == token.sub).
+  access-grant:
+    description: >-
+      Kapitola má platné zpřístupnění pro přihlášeného: pro něj osobně, pro skupinu, jejímž je
+      členem, nebo pro všechny přihlášené; teď je uvnitř intervalu od–do, pokud je zadaný (#119).
+      Výsledný přístup je sjednocení přímých i zděděných (z kurzu) zpřístupnění.
+  chapter-access:
+    description: >-
+      Kvíz patří ke kapitole, kterou přihlášený smí číst podle chapter.read-granted (viditelnost
+      se dědí, #119). Kvíz bez kapitoly viz Q11.
+  course-owner:
+    description: Přihlášený je mezi vlastníky kurzu (kurz má seznam vlastníků, #119).
+  course-visible:
+    description: Přihlášený smí číst aspoň jednu kapitolu kurzu (chapter.read-granted); nepřístupné kapitoly kurzu se mu nevrátí (#119).
+  course-teacher:
+    description: >-
+      Student, jehož je výsledek, je zapsaný (přímo nebo přes skupinu) v kurzu, který přihlášený
+      vlastní (#56, #119). Zda musí kvíz výsledku patřit ke kapitole téhož kurzu, viz Q12.
+  chapter-owner:
+    description: Přihlášený vlastní kapitolu, ke které zpřístupnění patří.
+  group-owner:
+    description: Přihlášený je vlastníkem skupiny (kdo ji založil; po změně vlastníka nový vlastník).
+  group-manual:
+    description: Skupina má zdroj manual. Skupinu se zdrojem moodle mění jen synchronizace (#121); ruční změna vrátí 409 GROUP_SYNCED.
+  enrolled-self:
+    description: Zápis se týká přihlášeného přímo, nebo skupiny, jejímž je členem.
+  initiator:
+    description: Přihlášený operaci spustil (operation.initiatorId == token.sub).
+  cancellable:
+    description: Operace je ve stavu queued nebo running a její druh zrušení dovoluje; jinak 409 OPERATION_FINISHED (OPS-004).
+  join-code-valid:
+    description: Kód kurzu pro samozápis existuje a je v době platnosti (#120).
+  show-correct-answers:
+    description: Kvíz má zapnuté „Po odeslání ukázat studentům správné odpovědi“ (#40, ASM-044); rozhoduje nastavení v okamžiku zobrazení.
+  not-in-use:
+    description: Model nepoužívá žádná kapitola ani otázka kvízu; jinak 409 model-in-use (MOD-010, #82). Kontroluje se až po oprávnění.
+  entry-role:
+    description: Návod dokumentace je veřejný, nebo uvádí některou z rolí uživatele (DOC-002, DOC-003).
+
+# Pořadí kontrol v @mish/service-kit (#17, #80). První neúspěšný krok určuje odpověď.
+checkOrder:
+  - step: authenticate
+    onFail: 401 UNAUTHENTICATED
+  - step: role            # x-mish-roles operace (hrubá brána, bez načtení objektu)
+    onFail: 403 ROLE_REQUIRED
+  - step: load            # objekt z cesty
+    onFail: 404 NOT_FOUND
+  - step: condition       # buňka matice: podmínky nad objektem
+    onFail: 403 NOT_PERMITTED (koncept a nezpřístupněný obsah pro studenta 404, D7)
+  - step: validate        # tvar (400) a doménová pravidla (422) až po oprávnění (#80)
+    onFail: 400 REQUEST_INVALID / 422 VALIDATION_FAILED
+  - step: write           # podmíněný zápis s version; konflikt 409 VERSION_CONFLICT, model v použití 409 MODEL_IN_USE
+    onFail: 409
+
+# Otevřené otázky. Každá buňka s effect: undecided na jednu odkazuje.
+questions:
+  # Q1 rozhodnuta (D1): cizí obsah jen vlastník a správce. Q2 rozhodnuta (D2): admin ≠ teacher.
+  Q3:
+    issue: '#111'
+    question: Má v1 spoluvlastníky obsahu („případně spoluvlastní“)? Kontrakty dnes nemají pole pro spoluvlastníka.
+    assumption: >-
+      ve v1 má kapitola, model a kvíz jednoho vlastníka; kurz má seznam vlastníků (#119), takže
+      spoluvlastnictví existuje jen u kurzu
+  Q4:
+    issue: '#111, #110'
+    question: Vidí správce výsledky všech studentů (např. kvízy po odchodu učitele), nebo žádné cizí?
+  Q5:
+    issue: '#17, #96'
+    question: Kdo čte auditní stopu a kde? V aplikaci na to dnes není obrazovka ani operace; logy (ECS) čte provoz.
+  # Q6 rozhodnuta (D7): 404.
+  # Q7 (kdo mění globální pořadí kapitol) zrušena: pořadí je v kurzu (#119), mění ho vlastník kurzu.
+  Q8:
+    issue: 'docs/api/README.md, otevřená otázka 8'
+    question: Má i DELETE ověřovat očekávanou version?
+  # Q9 rozhodnuta (D6): samostatné ownerId.
+  Q10:
+    issue: '#47, #119'
+    question: >-
+      Vidí učitel cizí kapitolu (a kurz), ke které nemá zpřístupnění? #47 říká „koncept vidí jen
+      učitelé“, #119 „kapitola bez zpřístupnění je vidět jen učitelům (vlastníkům) a správci“.
+      Rozhoduje i to, zda smí učitel vložit cizí kapitolu do svého kurzu a zda vidí kvíz, jehož
+      kapitolu číst nesmí. Do rozhodnutí: ne (deny).
+    options:
+      - 'A: každý učitel vidí všechny kapitoly a kurzy (i koncepty)'
+      - 'B: jen vlastník a správce; ostatní učitelé jako studenti přes zpřístupnění'
+  Q11:
+    issue: '#119, QZ-004'
+    question: Kdo vidí a smí spustit kvíz, který nepatří k žádné kapitole (QZ-004 to dovoluje)?
+    options:
+      - 'A: všichni přihlášení (jako dnes)'
+      - 'B: jen vlastník a správce; kvíz pro studenty musí patřit ke kapitole'
+  Q12:
+    issue: '#56, #119'
+    question: Vidí učitel všechny výsledky studentů svého kurzu, nebo jen výsledky kvízů z kapitol toho kurzu?
+    proposal: jen kvízy z kapitol kurzu (jinak by viděl výsledky z cizích předmětů)
+  Q13:
+    issue: '#119'
+    question: >-
+      Rozepíše se zpřístupnění kurzu i na kapitoly kurzu, které vlastní jiný učitel? Pokud ano,
+      vlastník kurzu zpřístupňuje cizí obsah.
+  Q14:
+    issue: '#119, #120'
+    question: Vidí učitel cizí skupiny (aby je mohl zapsat do kurzu nebo jim zpřístupnit kapitolu), nebo jen své?
+  Q15:
+    issue: '#119'
+    question: Smí vlastník kurzu přidat a odebrat další vlastníky (spoluvlastníky), nebo jen správce?
+  Q16:
+    issue: '#111, AUTH-013'
+    question: >-
+      Smí učitel, který kvíz nevlastní, ale smí číst jeho kapitolu, číst klíč odpovědí? Podle D1
+      cizí kvíz neupraví, klíč tedy k úpravě nepotřebuje.
+    proposal: ne (jen vlastník a správce)
+
+# Objekty a akce. operations = operationId z docs/api/*.yaml; prázdný seznam = operace v kontraktu
+# zatím není (contractGap říká proč). Buňky: allow | deny | undecided; chybějící role = deny.
+objects:
+
+  chapter:
+    contract: docs/api/chapter.yaml
+    actions:
+      read-granted:
+        operations: [listChapters, getChapter, getChapterSummary, searchChapters]
+        basis: ['#119', CRS-002]
+        cells:
+          student: { effect: allow, when: [published, access-grant] }
+          teacher: { effect: allow, when: [published, access-grant] }
+          admin:   { effect: allow, when: [published, access-grant] }
+        note: >-
+          Výpis a hledání vracejí jen kapitoly, které čtenář smí číst (filtr, ne 403). Detail
+          kapitoly nikdy nevrací klíč odpovědí kvízů (#73).
+        change: >-
+          Dnes vidí každou kapitolu každý přihlášený. Publikování kapitoly samo založí zpřístupnění
+          „všem přihlášeným“ (D5, CRS-013), takže bez dalšího nastavení je chování stejné jako dnes.
+      read-own:
+        operations: [listChapters, getChapter, getChapterSummary, searchChapters]
+        basis: ['#47', '#119']
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'koncept i publikovanou, se zpřístupněním i bez' }
+      read-others:
+        operations: [listChapters, getChapter, getChapterSummary, searchChapters]
+        basis: ['#47', '#119']
+        cells:
+          student: { effect: deny, when: [not-owner], denyAs: 404, note: D7 }
+          teacher: { effect: undecided, when: [not-owner], question: Q10 }
+          admin:   { effect: allow, when: [not-owner], note: 'správce vidí vše, i kvůli změně vlastníka (#113)' }
+        note: Kapitola bez platného zpřístupnění (nebo koncept) mimo read-granted a read-own.
+        change: Nové – starý systém koncepty ani zpřístupnění nemá.
+      create:
+        operations: [createChapter]
+        basis: [AUTH-012, '#65']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+      edit-own:
+        operations: [updateChapter]
+        basis: [AUTH-006, AUTH-010]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+        change: Autor, který ztratil roli teacher, svůj obsah už neupraví (dnes stačí autorství, AUTH-006).
+      edit-others:
+        operations: [updateChapter]
+        basis: [AUTH-007, '#45']
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      publish-own:
+        operations: [updateChapter]
+        basis: ['#47', CRS-013]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+        note: >-
+          Změna pole state v updateChapter; platí i pro zrušení publikování. Přechod do published
+          založí zpřístupnění „všem přihlášeným“, pokud ho kapitola nemá (D5).
+      publish-others:
+        operations: [updateChapter]
+        basis: ['#47', '#45', CRS-013]
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      delete-own:
+        operations: [deleteChapter]
+        basis: [AUTH-006, AUTH-007, AUTH-010]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+      delete-others:
+        operations: [deleteChapter]
+        basis: [AUTH-006, AUTH-007, AUTH-010]
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      change-owner:
+        operations: []
+        contractGap: Operace patří do #113 (fáze 2); mění jen ownerId (D6).
+        basis: ['#113', '#45']
+        cells:
+          admin: { effect: allow }
+        change: Nové – starý systém změnu vlastníka nemá.
+      import-moodle:
+        operations: [importChapterFromMoodle]
+        basis: ['#52', '#117']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+        note: Zástupná operace (formát #52); importem vzniká nová kapitola jako koncept, oprávnění jako create.
+      # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
+
+  model:
+    contract: docs/api/model.yaml
+    actions:
+      read-published:
+        operations: [listModels, getModel, getModelSummary, downloadModelFile]
+        basis: [AUTH-017, '#46']
+        cells:
+          student: { effect: allow, when: [published] }
+          teacher: { effect: allow }
+          admin:   { effect: allow }
+        note: Soubory modelu se řídí stavem modelu – soubor konceptu student nestáhne.
+      read-draft:
+        operations: [listModels, getModel, getModelSummary, downloadModelFile]
+        basis: ['#46']
+        cells:
+          student: { effect: deny, when: [draft], denyAs: 404, note: D7 }
+          teacher: { effect: allow, when: [draft] }
+          admin:   { effect: allow, when: [draft], note: 'kvůli změně vlastníka (#113)' }
+        change: Nové – starý systém koncepty nemá.
+      create:
+        operations: [createModel]
+        basis: [AUTH-012, '#65']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+      edit-own:
+        operations: [updateModel]
+        basis: [AUTH-006, AUTH-010]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+        change: Autor bez role teacher svůj model už neupraví (dnes stačí autorství).
+      edit-others:
+        operations: [updateModel]
+        basis: [AUTH-007, '#45']
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      publish-own:
+        operations: []
+        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #46).
+        basis: ['#46']
+        cells:
+          teacher: { effect: allow, when: [owner] }
+        note: Platí i pro zrušení publikování.
+      publish-others:
+        operations: []
+        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #46).
+        basis: ['#46', '#45']
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      delete-own:
+        operations: [deleteModel]
+        basis: [AUTH-006, AUTH-007, AUTH-010, MOD-010, '#82']
+        cells:
+          teacher: { effect: allow, when: [owner, not-in-use] }
+      delete-others:
+        operations: [deleteModel]
+        basis: [AUTH-006, AUTH-007, AUTH-010, MOD-010, '#82']
+        cells:
+          teacher: { effect: deny, when: [not-owner, not-in-use], note: D1 }
+          admin:   { effect: allow, when: [not-owner, not-in-use], note: D1 }
+        note: Používaný model nesmaže nikdo (409 MODEL_IN_USE), bez ohledu na roli.
+      change-owner:
+        operations: []
+        contractGap: Operace patří do #113 (fáze 2); mění jen ownerId (D6).
+        basis: ['#113', '#45']
+        cells:
+          admin: { effect: allow }
+        change: Nové.
+
+  quiz:
+    contract: docs/api/quiz.yaml
+    actions:
+      read-granted:
+        operations: [listQuizzes, getQuiz, getQuizSummary]
+        basis: [AUTH-013, AUTH-017, '#58', '#119', CRS-007]
+        cells:
+          student: { effect: allow, when: [published, chapter-access], question: Q11 }
+          teacher: { effect: allow, when: [published, chapter-access], question: Q11 }
+          admin:   { effect: allow, when: [published, chapter-access], question: Q11 }
+        note: Bez klíče odpovědí (AUTH-013). Viditelnost kvízu se dědí z kapitoly (#119).
+        change: Dnes vidí každý kvíz každý přihlášený.
+      read-own:
+        operations: [listQuizzes, getQuiz, getQuizSummary]
+        basis: ['#58']
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'koncept i publikovaný' }
+      read-others:
+        operations: [listQuizzes, getQuiz, getQuizSummary]
+        basis: ['#58', '#119']
+        cells:
+          student: { effect: deny, when: [not-owner], denyAs: 404, note: D7 }
+          teacher: { effect: undecided, when: [not-owner], question: Q10 }
+          admin:   { effect: allow, when: [not-owner], note: 'kvůli změně vlastníka (#113) a úpravám cizího obsahu (D1)' }
+        note: Koncept nebo kvíz kapitoly, kterou čtenář číst nesmí (mimo read-granted a read-own).
+        change: Nové – starý systém koncepty ani zpřístupnění nemá.
+      read-answer-key:
+        operations: [getQuizWithAnswers]
+        basis: [AUTH-013]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+          admin:   { effect: allow, note: 'D1: správce smí upravovat cizí kvízy' }
+        change: Dnes stačí role create_quiz pro jakýkoli kvíz; nově vlastník s rolí teacher a správce.
+      read-answer-key-others:
+        operations: [getQuizWithAnswers]
+        basis: [AUTH-013, '#111']
+        cells:
+          teacher: { effect: undecided, when: [not-owner, chapter-access], question: Q16 }
+        note: Bez přístupu ke kapitole kvízu klíč neuvidí nikdo kromě vlastníka a správce.
+      create:
+        operations: [createQuiz]
+        basis: [AUTH-012, '#65']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+      edit-own:
+        operations: [updateQuiz]
+        basis: [AUTH-006, AUTH-010]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+        change: Autor bez role teacher svůj kvíz už neupraví.
+      edit-others:
+        operations: [updateQuiz]
+        basis: [AUTH-007, '#45']
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      publish-own:
+        operations: []
+        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #58).
+        basis: ['#58']
+        cells:
+          teacher: { effect: allow, when: [owner] }
+        note: Platí i pro zrušení publikování.
+      publish-others:
+        operations: []
+        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #58).
+        basis: ['#58', '#45']
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      delete-own:
+        operations: [deleteQuiz]
+        basis: [AUTH-006, AUTH-007, AUTH-010]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+      delete-others:
+        operations: [deleteQuiz]
+        basis: [AUTH-006, AUTH-007, AUTH-010]
+        cells:
+          teacher: { effect: deny, when: [not-owner], note: D1 }
+          admin:   { effect: allow, when: [not-owner], note: D1 }
+      change-owner:
+        operations: []
+        contractGap: Operace patří do #113 (fáze 2); mění jen ownerId (D6).
+        basis: ['#113', '#45']
+        cells:
+          admin: { effect: allow }
+        change: Nové.
+      take:
+        operations: [startQuizAttempt, submitQuizAttempt]
+        basis: [ASM-001, '#58']
+        cells:
+          student: { effect: allow, when: [published, chapter-access], question: Q11 }
+          teacher: { effect: allow, when: [published, chapter-access], question: Q11 }
+          admin:   { effect: allow, when: [published, chapter-access], question: Q11 }
+        note: Koncept nejde spustit nikým (#58); kvíz kapitoly, ke které čtenář nemá přístup, také ne (#119). Učitel a správce mají výchozí roli student, kvíz si tedy mohou vyzkoušet.
+        change: Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly.
+
+  result:
+    contract: docs/api/assessment.yaml
+    actions:
+      read-own:
+        operations: [listQuizResults, getQuizResult, getQuizResultSummary]
+        basis: [AUTH-014, AUTH-015]
+        cells:
+          student: { effect: allow, when: [self] }
+          teacher: { effect: allow, when: [self] }
+          admin:   { effect: allow, when: [self] }
+      read-others:
+        operations: [listQuizResults, getQuizResult, getQuizResultSummary]
+        basis: [AUTH-014, CRS-010, '#56', '#119']
+        cells:
+          student: { effect: deny }
+          teacher: { effect: allow, when: [course-teacher], question: Q12 }
+          admin:   { effect: undecided, question: Q4 }
+        change: Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen studentů svého kurzu (#56, #119).
+      read-correct-answers:
+        operations: [getQuizResult]
+        basis: [ASM-044, '#40', '#56']
+        cells:
+          student: { effect: allow, when: [self, show-correct-answers] }
+          teacher: { effect: allow, when: [course-teacher], question: Q12, note: 'u vlastního pokusu jako student (self + show-correct-answers)' }
+          admin:   { effect: undecided, question: Q4 }
+        contractGap: Pole se správnými odpověďmi ve výsledku přijde s #40.
+        change: Dnes výsledek správné odpovědi neukazuje nikomu.
+      quiz-overview:
+        operations: []
+        contractGap: Přehled po kvízu (počty, průměr, úspěšnost otázek) přijde s #56.
+        basis: ['#56', '#119']
+        cells:
+          teacher: { effect: allow, when: [course-teacher], question: Q12 }
+          admin:   { effect: undecided, question: Q4 }
+        change: Nové.
+      edit-or-delete:
+        operations: []
+        basis: ['docs/api/README.md rozhodnutí 5']
+        cells: {}
+        note: Výsledek nelze upravit ani smazat nikým (operace záměrně nejsou). Výmaz osobních dat řeší #110.
+
+  course:
+    contract: docs/api/course.yaml
+    actions:
+      read-visible:
+        operations: [listCourses, getCourse]
+        basis: ['#119', CRS-006]
+        cells:
+          student: { effect: allow, when: [published, course-visible] }
+          teacher: { effect: allow, when: [published, course-visible] }
+          admin:   { effect: allow, when: [published, course-visible] }
+        note: Kapitoly kurzu se vrátí jen ty, které čtenář smí číst.
+        change: Nové ve v1 (#119); obrazovky ve v1.1 (#120).
+      read-own:
+        operations: [listCourses, getCourse]
+        basis: ['#119']
+        cells:
+          teacher: { effect: allow, when: [course-owner] }
+      read-others:
+        operations: [listCourses, getCourse]
+        basis: ['#119']
+        cells:
+          student: { effect: deny, denyAs: 404, note: D7 }
+          teacher: { effect: undecided, question: Q10 }
+          admin:   { effect: allow }
+      create:
+        operations: [createCourse]
+        basis: ['#119']
+        cells:
+          teacher: { effect: allow, note: 'zakladatel je prvním vlastníkem' }
+          admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+      edit-own:
+        operations: [updateCourse]
+        basis: ['#119', '#53']
+        cells:
+          teacher: { effect: allow, when: [course-owner] }
+        note: >-
+          Název, popis, stav koncept/publikovaný a seřazený seznam kapitol (pořadí a „Další
+          kapitola“, #53). Přidat lze jen kapitolu, kterou vlastník kurzu smí číst (read-own,
+          read-granted, cizí podle Q10).
+      edit-others:
+        operations: [updateCourse]
+        basis: ['#119', '#111']
+        cells:
+          teacher: { effect: deny }
+          admin:   { effect: allow }
+      manage-owners:
+        operations: [updateCourse]
+        basis: ['#119', '#113']
+        cells:
+          teacher: { effect: undecided, when: [course-owner], question: Q15 }
+          admin:   { effect: allow }
+      delete:
+        operations: [deleteCourse]
+        basis: ['#119']
+        cells:
+          teacher: { effect: allow, when: [course-owner] }
+          admin:   { effect: allow }
+        note: Se smazáním kurzu zaniknou zápisy a zděděná zpřístupnění jeho kapitol; kapitoly zůstanou (CRS-005).
+      grant-access:
+        operations: [listCourseAccessGrants, createCourseAccessGrant, deleteCourseAccessGrant]
+        basis: ['#119', CRS-005]
+        cells:
+          teacher: { effect: allow, when: [course-owner], question: Q13 }
+          admin:   { effect: allow }
+        note: Zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol kurzu (u cizích kapitol podle Q13).
+
+  group:
+    contract: docs/api/course.yaml
+    actions:
+      read-own:
+        operations: [listGroups, getGroup]
+        basis: ['#119']
+        cells:
+          teacher: { effect: allow, when: [group-owner] }
+          admin:   { effect: allow }
+      read-others:
+        operations: [listGroups, getGroup]
+        basis: ['#119', '#120']
+        cells:
+          teacher: { effect: undecided, question: Q14 }
+          admin:   { effect: allow }
+        note: Student skupiny nevidí; své kurzy zjistí ze zápisů (enrollment.read-own).
+      create:
+        operations: [createGroup]
+        basis: ['#119', '#120']
+        cells:
+          teacher: { effect: allow, note: 'jen zdroj manual; skupiny moodle zakládá synchronizace (#121)' }
+          admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+      edit:
+        operations: [updateGroup, addGroupMembers, removeGroupMember]
+        basis: ['#119', '#121']
+        cells:
+          teacher: { effect: allow, when: [group-owner, group-manual] }
+          admin:   { effect: allow, when: [group-manual] }
+        note: Skupinu se zdrojem moodle nemění nikdo ručně (409 GROUP_SYNCED), jen synchronizace.
+      delete:
+        operations: [deleteGroup]
+        basis: ['#119', '#121']
+        cells:
+          teacher: { effect: allow, when: [group-owner, group-manual] }
+          admin:   { effect: allow, when: [group-manual] }
+      join-by-code:
+        operations: []
+        contractGap: Samozápis kódem kurzu je ve v1.1 (#120).
+        basis: ['#120']
+        cells:
+          student: { effect: allow, when: [join-code-valid] }
+          teacher: { effect: allow, when: [join-code-valid] }
+          admin:   { effect: allow, when: [join-code-valid] }
+      sync:
+        operations: []
+        contractGap: Synchronizace z Moodlu (LTI NRPS) je po v1 (#121).
+        basis: ['#121']
+        cells: {}
+        note: Dělá ji jen systém (synchronizace), žádná role ručně.
+
+  enrollment:
+    contract: docs/api/course.yaml
+    actions:
+      read-own:
+        operations: [listMyEnrollments]
+        basis: ['#119', '#120']
+        cells:
+          student: { effect: allow, when: [enrolled-self] }
+          teacher: { effect: allow, when: [enrolled-self] }
+          admin:   { effect: allow, when: [enrolled-self] }
+      manage:
+        operations: [listEnrollments, createEnrollment, deleteEnrollment]
+        basis: ['#119']
+        cells:
+          teacher: { effect: allow, when: [course-owner], note: 'zapsat lze skupinu, kterou učitel vidí (Q14)' }
+          admin:   { effect: allow }
+        note: Zápis sám přístup nedává; přístup dávají zpřístupnění kapitol (#119).
+
+  access-grant:
+    contract: docs/api/chapter.yaml
+    actions:
+      manage:
+        operations: [listChapterAccessGrants, createChapterAccessGrant, deleteChapterAccessGrant]
+        basis: ['#119', CRS-002, CRS-003]
+        cells:
+          teacher: { effect: allow, when: [chapter-owner] }
+          admin:   { effect: allow }
+        note: >-
+          Zděděné zpřístupnění (z kurzu) nejde smazat u kapitoly (409 GRANT_INHERITED); zruší se
+          v kurzu. Po v1 (#121) přibude podmínka pro Instructora z Moodlu (s rolí teacher), který
+          zpřístupňuje kapitolu své skupině; ve v1 ji spravuje jen vlastník kapitoly a správce.
+        change: Nové ve v1 (#119).
+
+  operation:
+    contract: docs/api/operations.yaml
+    actions:
+      read-own:
+        operations: [listOperations, getOperation, streamOperationEvents]
+        basis: ['#117', '#123', OPS-003]
+        cells:
+          student: { effect: allow, when: [initiator] }
+          teacher: { effect: allow, when: [initiator] }
+          admin:   { effect: allow, when: [initiator] }
+        change: Nové ve v1 – starý systém dlouhé operace dělá synchronně.
+      read-others:
+        operations: [listOperations, getOperation, streamOperationEvents]
+        basis: ['#117', OPS-003]
+        cells:
+          student: { effect: deny, denyAs: 404 }
+          teacher: { effect: deny, denyAs: 404 }
+          admin:   { effect: allow }
+        note: Vlastník zdroje (např. modelu), který operaci nespustil, ji nevidí; stav zdroje vidí v něm.
+      cancel-own:
+        operations: [cancelOperation]
+        basis: ['#123', OPS-004]
+        cells:
+          student: { effect: allow, when: [initiator, cancellable] }
+          teacher: { effect: allow, when: [initiator, cancellable] }
+          admin:   { effect: allow, when: [initiator, cancellable] }
+      cancel-others:
+        operations: [cancelOperation]
+        basis: ['#123', OPS-004]
+        cells:
+          admin: { effect: allow, when: [cancellable] }
+
+  search:
+    contract: docs/api/search.yaml
+    actions:
+      reindex:
+        operations: [reindexSearch]
+        basis: ['#117', '#123', '#74']
+        cells:
+          admin: { effect: allow }
+        change: Nové ve v1.
+
+  documentation:
+    contract: null
+    actions:
+      read:
+        operations: []
+        basis: [AUTH-017, DOC-002, DOC-003, '#60']
+        cells:
+          student: { effect: allow, when: [entry-role] }
+          teacher: { effect: allow, when: [entry-role] }
+          admin:   { effect: allow, when: [entry-role] }
+        note: >-
+          Ve v1 statický obsah v repu, čte ho shell bez backendového modulu (#60, F15). Obsah je součástí balíčku frontendu, takže filtr podle role jen skrývá návody, nechrání je.
+          Do návodu proto nepatří nic tajného.
+      edit:
+        operations: []
+        basis: ['#60']
+        cells: {}
+        note: Ve v1 se návody mění v repu přes PR, ne v aplikaci; editor pro správce až po v1.
+
+  audit:
+    contract: null
+    actions:
+      read:
+        operations: []
+        basis: ['#17', AUD-001]
+        cells:
+          student: { effect: deny }
+          teacher: { effect: deny }
+          admin:   { effect: undecided, question: Q5 }
+        note: Zápis auditu dělá modul sám (AUD-*); uživatel ho nikdy nezapisuje ani nemaže.
+
+  personal-data:
+    contract: null
+    actions:
+      erase:
+        operations: [requestPersonalDataErasure]
+        basis: ['#110', '#117']
+        cells:
+          admin: { effect: allow }
+        note: Zástupná operace; ve v1 výmaz na žádost provádí správce (#110).
+      export-own:
+        operations: []
+        basis: ['#110']
+        cells: {}
+        note: Výpis vlastních dat pro studenta je ve v1.1 (#110, F22); ve v1 ho zákonnou lhůtou plní správce ručně mimo aplikaci.
