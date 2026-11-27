@@ -397,9 +397,12 @@ Místa, kde se testy, kód a dokumentace rozcházejí nebo kde chování nikdo n
 dřív, než se z příslušného pravidla napíše test.
 
 1. **Smí student kvíz opakovat?** Po úspěšném odevzdání pokus zmizí a další otevření založí nový
-   s plným časem (`QuizAttemptService.start` je insert-only jen pro běžící pokus). Totéž po odmítnutém
-   pozdním odevzdání: `consume` pokus smaže a pak teprve hlásí „Časový limit vypršel“, takže reload dá
-   studentovi nový pokus s plným limitem. Neomezené opakování nikde není ani zakázané, ani otestované.
+   s plným časem (`QuizAttemptService.start` je insert-only jen pro běžící pokus). Neomezené opakování
+   nikde není ani zakázané, ani otestované. Po vypršení termínu je to jinak: pozdní odevzdání odmítne
+   už `requireInFlight` a pokus nechá, takže student až do promazání TTL (1 den, ASM-008) nemůže
+   odevzdat ani začít znovu a vidí 0 s; potom dostane nový pokus s plným limitem. Pokus se smaže a
+   výsledek ztratí jen v úzkém okně, kdy termín vyprší během hodnocení (`consume` maže před kontrolou
+   termínu) — zlesak/mishappfrontend#99.
 2. **Rezerva na termín.** Server odmítne vše, co dorazí po termínu (`deadline.isBefore(now)`), bez
    tolerance. Klient odesílá asi 2 s předem (ASM-015). Při pomalém spojení může automatické odeslání
    dorazit pozdě a výsledek se ztratí. Má mít server toleranci, a jakou?
