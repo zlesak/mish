@@ -1,0 +1,61 @@
+openapi: 3.1.0
+info:
+  title: MISH – Search service
+  version: 0.1.0
+  summary: Fulltextové vyhledávání v kapitolách.
+  description: |
+    Odvozeno z `IChapterApiClient.search(keyword)` a `FullTextSearchService` ve starém systému.
+    Služba je konzument událostí `mish.domain.*` a drží vlastní index (název + obsah kapitoly).
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+security:
+  - keycloakJwt: []
+tags:
+  - name: search
+    description: Fulltextové vyhledávání.
+paths:
+  /search/chapters:
+    get:
+      tags: [search]
+      operationId: searchChapters
+      summary: Vyhledání kapitol podle názvu a obsahu
+      description: |
+        `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
+        kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
+        na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
+        seznam. Výsledek není stránkovaný ani řazený podle relevance. Dostupné každému
+        přihlášenému.
+      x-mish-roles: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Text zadaný uživatelem; slova se oddělují bílými znaky.
+          schema:
+            type: string
+            maxLength: 500
+      responses:
+        '200':
+          description: Odpovídající kapitoly bez obsahu.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './chapter.yaml#/components/schemas/QuickChapter'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    keycloakJwt:
+      $ref: './common.yaml#/components/securitySchemes/keycloakJwt'

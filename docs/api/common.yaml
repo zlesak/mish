@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: MISH – sdílené komponenty
+  version: 0.1.0
+  summary: Komponenty sdílené specifikacemi služeb model, chapter, quiz, assessment a search.
+  description: |
+    Tento soubor nepopisuje žádnou službu, drží jen komponenty, na které se ostatní
+    specifikace odkazují přes `$ref` (chyby ve formátu RFC 9457, stránkování, filtry,
+    společné atributy entit a zabezpečení). Konvence jsou popsané v `docs/api/README.md`.
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+paths: {}
+components:
+  securitySchemes:
+    keycloakJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Přístupový token vydaný Keycloakem (OIDC, PKCE v shellu). Role se čtou z claimů
+        `realm_access.roles` a `resource_access.*.roles`, stejně jako ve starém
+        `SecurityConfig`. Role realmu: `teacher` (složená z `create_chapter`, `create_quiz`,
+        `student_action`) a `student` (`student_action`). Role, které operace vyžaduje, nese
+        rozšíření `x-mish-roles` (prázdné pole = jakýkoli přihlášený uživatel); pravidlo
+        vlastnictví nese `x-mish-authorization` (`author-or-teacher`, `owner-or-teacher`).
+
+  schemas:
+    Id:
+      type: string
+      description: Identifikátor entity (ve starém systému Mongo ObjectId jako text).
+      pattern: '^[A-Za-z0-9_-]+$'
+      minLength: 1
+      maxLength: 64
+      examples:
+        - 665f1c2ab4a3e21f9c0d1e7a
+
+    EntityBase:
+      type: object
+      description: Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: [string, 'null']
+          description: Název entity.
+        creatorId:
+          type: [string, 'null']
+          description: Stabilní identita autora (claim `sub`). Slouží ke kontrole vlastnictví, v UI se nezobrazuje.
+          readOnly: true
+        creatorName:
+          type: [string, 'null']
+          description: Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+          readOnly: true
+        created:
+          type: [string, 'null']
+          format: date-time
+          description: Okamžik vytvoření.
+          readOnly: true
+        updated:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            Okamžik poslední změny. Zároveň token očekávané verze pro optimistické zamykání:
+            update ho posílá zpět a při neshodě dostane `409 Conflict`.
+        description:
+          type: [string, 'null']
+          description: Popis entity.
+
+    ExpectedVersion:
+      type: string
+      format: date-time
+      description: |
+        Hodnota `updated` z naposledy načtené verze entity. Server změnu provede jen tehdy,
+        když se shoduje s aktuální hodnotou; jinak vrátí `409 Conflict` (`stale-update`).
+
+    PageInfo:
+      type: object
+      description: Metadata stránky výpisu (`PageResult` bez prvků).
+      required: [total, page]
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Celkový počet záznamů odpovídajících filtru.
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Číslo vrácené stránky (od nuly).
+
+    Problem:
+      type: object
+      description: Chybová odpověď podle RFC 9457 (`application/problem+json`).
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: |
+            Identifikátor typu chyby. Používané hodnoty: `about:blank`,
+            `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
+            `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
+            `/problems/attempt-not-started`, `/problems/attempt-expired`.
+          default: about:blank
+        title:
+          type: string
+          description: Krátký popis typu chyby.
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+          description: HTTP status kód.
+        detail:
+          type: string
+          description: Zpráva pro uživatele (česky, jako `BackendException.getMessage()` ve starém systému).
+        instance:
+          type: string
+          format: uri-reference
+          description: Identifikátor konkrétního výskytu chyby (např. korelační ID požadavku).
+        errors:
+          type: array
+          description: Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.
+          items:
+            $ref: '#/components/schemas/ProblemFieldError'
+        currentUpdated:
+          type: string
+          format: date-time
+          description: U `stale-update` aktuální hodnota `updated` na serveru.
+      additionalProperties: true
+      examples:
+        - type: /problems/validation
+          title: Neplatný vstup
+          status: 422
+          detail: Otázka č. 3 musí nabízet alespoň dvě možnosti.
+          errors:
+            - pointer: /questions/2
+              detail: Otázka č. 3 musí nabízet alespoň dvě možnosti.
+
+    ProblemFieldError:
+      type: object
+      description: Jedna chyba validace.
+      required: [detail]
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.
+        parameter:
+          type: string
+          description: Název parametru dotazu nebo cesty, pokud se chyba týká parametru.
+        detail:
+          type: string
+          description: Zpráva pro uživatele.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Číslo stránky od nuly (`PageRequest.pageNumber`).
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 10
+    SortBy:
+      name: sortBy
+      in: query
+      description: Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).
+      required: false
+      schema:
+        type: string
+        enum: [name, created, updated, description, creatorId, creatorName]
+        default: name
+    SortDir:
+      name: sortDir
+      in: query
+      description: Směr řazení.
+      required: false
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: asc
+    Name:
+      name: name
+      in: query
+      description: Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).
+      required: false
+      schema:
+        type: string
+    SearchText:
+      name: searchText
+      in: query
+      description: Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.
+      required: false
+      schema:
+        type: string
+    CreatorId:
+      name: creatorId
+      in: query
+      description: Přesná identita autora (`sub`).
+      required: false
+      schema:
+        type: string
+    CreatorName:
+      name: creatorName
+      in: query
+      description: Část jména autora, bez ohledu na velikost písmen.
+      required: false
+      schema:
+        type: string
+    CreatedFrom:
+      name: createdFrom
+      in: query
+      description: Spodní mez okamžiku vytvoření (včetně).
+      required: false
+      schema:
+        type: string
+        format: date-time
+    CreatedTo:
+      name: createdTo
+      in: query
+      description: Horní mez okamžiku vytvoření (včetně).
+      required: false
+      schema:
+        type: string
+        format: date-time
+
+  headers:
+    Location:
+      description: URL nově vytvořeného zdroje.
+      schema:
+        type: string
+        format: uri-reference
+
+  responses:
+    BadRequest:
+      description: Syntakticky neplatný požadavek (neplatné ID v cestě, parametr mimo rozsah, tělo neodpovídá schématu).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Chybí nebo je neplatný přístupový token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Uživatel nemá potřebnou roli nebo není autorem (`BackendException.Forbidden`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Entita z cesty neexistuje (`BackendException.NotFound`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    StaleUpdate:
+      description: |
+        Entita se mezitím změnila: `updated` v požadavku neodpovídá aktuální verzi
+        (`/problems/stale-update`, odpověď nese `currentUpdated`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Vstup porušuje doménové pravidlo (`BackendException.Validation`, případně `NotFound` u entity odkazované z těla).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

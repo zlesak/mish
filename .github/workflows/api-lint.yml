@@ -1,0 +1,29 @@
+name: API lint
+
+on:
+  pull_request:
+    paths:
+      - 'docs/api/**'
+      - '.spectral.yaml'
+      - '.github/workflows/api-lint.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/api/**'
+      - '.spectral.yaml'
+      - '.github/workflows/api-lint.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  spectral:
+    name: Spectral (OpenAPI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint docs/api
+        run: npx --yes @stoplight/spectral-cli@6.17.1 lint docs/api/*.yaml --fail-severity=warn

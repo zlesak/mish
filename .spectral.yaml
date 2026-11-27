@@ -1,0 +1,56 @@
+# Lint OpenAPI kontraktů v docs/api (viz docs/api/README.md).
+# Spuštění: npx @stoplight/spectral-cli lint docs/api/*.yaml
+extends: ["spectral:oas"]
+
+rules:
+  # Každá operace musí říct, jaké role vyžaduje (prázdné pole = jakýkoli přihlášený uživatel).
+  mish-operation-roles:
+    description: Operace musí deklarovat x-mish-roles.
+    message: "Operace nemá x-mish-roles (role z Keycloaku, [] = jakýkoli přihlášený)."
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch]"
+    then:
+      field: x-mish-roles
+      function: truthy
+
+  mish-roles-known:
+    description: x-mish-roles smí obsahovat jen role realmu.
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch].x-mish-roles[*]"
+    then:
+      function: enumeration
+      functionOptions:
+        values: [teacher, student, student_action, create_chapter, create_quiz]
+
+  mish-authorization-known:
+    description: x-mish-authorization má jen známé hodnoty.
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch].x-mish-authorization"
+    then:
+      function: enumeration
+      functionOptions:
+        values: [author-or-teacher, owner-or-teacher]
+
+  # Chyby jsou vždy RFC 9457.
+  mish-error-problem-json:
+    description: Chybové odpovědi (4xx/5xx) vrací application/problem+json.
+    severity: error
+    given: "$.paths[*][*].responses[?(@property.match(/^[45]/))].content"
+    then:
+      field: application/problem+json
+      function: truthy
+
+  # Každá operace vrací 401 (všechno jde přes JWT).
+  mish-unauthorized-response:
+    description: Operace musí popsat odpověď 401.
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch].responses"
+    then:
+      field: "401"
+      function: truthy
+
+overrides:
+  # common.yaml jen drží komponenty pro $ref z ostatních souborů.
+  - files: ["docs/api/common.yaml"]
+    rules:
+      oas3-unused-component: off
