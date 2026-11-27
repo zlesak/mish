@@ -1,0 +1,205 @@
+# Slovník pojmů
+
+> **Stav: schváleno** uživatelem 28. 11. 2026 (#123).
+
+Jeden pojem = jedno české slovo v UI a katalogu a jedno anglické slovo v kódu a kontraktech
+(zásada AR-01 ve [vývojových zásadách](development-guidelines.md), #123). Když se pojmy rozejdou,
+každý překlad mezi nimi je místo pro chybu: „odpověď“ dnes v UI znamená tři různé věci a
+kód je musí rozlišovat.
+
+**Jak slovník používat**
+
+- Nový doménový pojem se nejdřív zapíše sem, teprve pak do kódu, kontraktu nebo katalogu textů.
+- Sloupec **en** je závazný pro názvy v kódu (typy, moduly, kolekce, události) a v kontraktech
+  (`docs/api/*.yaml`). Sloupec **cs** je závazný pro katalog pravidel (`docs/domain-rules.md`),
+  Gherkin scénáře (TS-02) a texty v UI (#109).
+- Kde se starý systém, kontrakty, katalog a UI rozcházejí, je to ve sloupci **Nesoulad** a souhrnně
+  v sekci [Nesoulady](#nesoulady). Pokud není řečeno jinak, platí sloupce cs a en; staré tvary
+  se v novém kódu nepoužívají.
+
+Zdroje: katalog `docs/domain-rules.md`, kontrakty `docs/api/*.yaml`,
+[ADR 0003](adr/0003-kurzy-a-pristup.md), matice oprávnění `docs/security/`, texty starého UI
+(`src/main/resources/texts/*_cs.json` ve zlesak/mishappfrontend).
+
+## Moduly a remoty
+
+Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Konvence: **množné
+číslo jako cesta API** (`/models` → modul `models`); `assessment` a `search` jsou nepočitatelné,
+`docs` je zavedený název.
+
+| Modul (backend, kolekce s prefixem) | Cesta API | Remote (frontend) | Poznámka |
+|---|---|---|---|
+| `models` | `/models` | `models` | |
+| `chapters` | `/chapters` (vč. `/access-grants`, `/search/chapters` přes `search`) | `chapters` | zpřístupnění kapitol drží `chapters` (ADR 0003) |
+| `quizzes` | `/quizzes` | `quiz-authoring` | jméno remotu podle #5 („Quiz Authoring“), k potvrzení |
+| `assessment` | `/attempts`, `/results` | `assessment` | |
+| `search` | `/search` | — (UI ve výpisech) | |
+| `docs` | — | ve shellu | dokumentace podle rolí |
+| `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003) |
+| `operations` | `/operations` | — (UI ve shellu) | společný zdroj pro dlouhé operace (stav, SSE); frontu úloh pod ním dává `@mish/service-kit` |
+
+## Obecné
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| obsah | content | souhrnně kapitoly, modely a kvízy (to, co učitel vytváří) | — |
+| vlastník | owner (`ownerId`, u kurzu `ownerIds`) | uživatel, který smí obsah upravit, publikovat a smazat; u nového obsahu `ownerId = creatorId`, změnit ho smí jen správce (#113) | **N1** (rozhodnuto [D6](adr/README.md#rozhodnutí-m0)): kontrakty kapitoly, modelu a kvízu zatím mají jen `creatorId`; `ownerId` doplní #117. UI starého systému říká „Autor“ |
+| autor | creator (`creatorId`, `creatorName`) | kdo obsah vytvořil; neměnný, jen pro zobrazení a audit, **nenese oprávnění** ([D6](adr/README.md#rozhodnutí-m0)) | N1 |
+| koncept / publikováno | draft / published | stav publikace (`PublicationState`); koncept vidí jen vlastníci a správce, pro ostatní je `404` (nevyzradí existenci, [D7](adr/README.md#rozhodnutí-m0)) | — |
+| verze | version | číslo verze entity pro optimistické zamykání; `PUT` posílá očekávanou verzi | starý systém zamykal podle `updated` (F18) |
+| konflikt verzí | version conflict | zápis nad zastaralou verzí, `409 VERSION_CONFLICT` | — |
+| výpis / detail / souhrn | list / detail / summary | stránkovaný seznam, plná entita, tvar jednoho záznamu pro výpis | **N2**: kontrakty a starý kód používají prefix `Quick*` (`QuickModel`, `QuickChapter`) pro tvar ve výpisu |
+| filtr | filter | omezení výpisu (název, autor, datum vytvoření) | — |
+| hledání | search | fulltext nad kapitolami | starý kód „fulltext“ |
+| katalog textů | text catalog | texty UI podle klíče a kódy chyb (#109) | — |
+| chyba (kód, parametry) | problem (`code`, `params`) | strojový popis chyby; text skládá UI | — |
+| dokumentace | documentation (`docs`) | nápověda podle rolí (DOC) | UI starého systému „Dokumentace“, katalog „nápověda“ místy |
+
+## Uživatelé a role
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| uživatel | user | přihlášená osoba; identita = claim `sub` (`userId`) | — |
+| student | student | role `student`, výchozí pro každého | — |
+| učitel | teacher | role `teacher` (skupina Keycloaku `MISH-ucitele`) | **N3**: UI starého systému „vyučující“ („Role: vyučující“), katalog „učitel“ |
+| správce | admin | role `admin` (`MISH-spravci`), jen správa | administrační centrum se ruší (#28); `admin` **neobsahuje** `teacher` (rozhodnuto [D2](adr/README.md#rozhodnutí-m0), #65): správce, který tvoří obsah, je i ve skupině `MISH-ucitele` |
+| role | role | `student`, `teacher`, `admin` z `realm_access.roles` | — |
+| oprávnění | permission | akce nad objektem podle matice (`x-mish-permission`) | — |
+
+## Model
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| model | model | 3D model (OBJ / GLB) s texturami a anotacemi | — |
+| soubor modelu | model file | soubor v GridFS (`ModelFile`) | — |
+| role souboru | file role | co soubor v modelu znamená: model, hlavní textura, další textura, CSV, pozadí | **N4**: kontrakt `FileSenseType` / `senseType` (převzato ze starého kódu), hodnoty velkými písmeny (`MAIN_TEXTURE`) na rozdíl od ostatních výčtů (`draft`, `manual`) |
+| hlavní textura | main texture | první textura modelu (`MAIN_TEXTURE`, `isPrimary`) | — |
+| další textura | other texture | ostatní textury (`OTHER_TEXTURE`, `otherTextures`) | **N5**: UI „Další textury“, katalog „ostatní textury“; platí „další“ |
+| oblast | area | pojmenovaná část textury určená barvou | **N6**: kontrakt nemá anglický název (jen `hexColor`, `csvContent`); starý kód `TextureArea…`; platí `area` |
+| anotace oblastí (CSV) | area annotation | CSV „barva → název oblasti“ k textuře | UI „Popis oblastí (CSV)“ |
+| pokročilý model | advanced model (`isAdvanced`) | model s texturami | **N7**: katalog MOD-005 „má aspoň jednu texturu“, kontrakt „používá textury po oblastech“, UI „pokročilé nahrání“ = nahrání více souborů najednou |
+| náhled | thumbnail | obrázek modelu pro výpis | — |
+| pozadí | background | obrázek / nastavení pozadí scény | — |
+| scéna | scene | vykreslení modelu v prohlížeči (Three.js, `@mish/3d-viewer`) | — |
+| zpracování modelu | model processing | operace po nahrání: antivirus, výpočet textur a oblastí | `OperationKind` `model-processing` |
+
+## Kapitola
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| kapitola | chapter | výukový text z Editor.js s odkazy na modely | — |
+| obsah kapitoly | content | dokument Editor.js (bloky) | — |
+| blok | block | jeden blok Editor.js (odstavec, nadpis, …) | — |
+| podkapitola | subchapter | nadpis úrovně 1 uvnitř kapitoly se svým modelem (CH-018) | starý kód `SubChapterForSelect` / `HeadingForSelect` |
+| nadpis | heading | blok nadpisu; nese model podkapitoly | — |
+| hlavní model kapitoly | main model | první model kapitoly (klíč `main`) | — |
+| import z Moodlu | Moodle import | převod zálohy / exportu z Moodlu (ZIP) na kapitolu | `OperationKind` `chapter-import-moodle` |
+
+## Kvíz
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| kvíz | quiz | sada otázek, volitelně ke kapitole | **N8**: routy starého systému `/quizes`, `/quizes-results` (překlep); kontrakt `/quizzes` |
+| otázka | question | jedna otázka kvízu (`questionText`, `points`, `type`) | — |
+| typ otázky | question type | viz tabulka níže | — |
+| možnost | option | volba u otázky s výběrem | — |
+| položka | item | prvek u přiřazování a seřazování | — |
+| správná odpověď | answer | autorovo řešení otázky (`Answer`, `…AnswerData`) | **N9** |
+| klíč odpovědí | answer key | správné odpovědi celého kvízu (`answers`); student ho nedostane | N9 |
+| přijatelná odpověď | accepted answer | jedna z uznávaných odpovědí u otevřené otázky | N9 |
+| body | points | body za otázku | — |
+| časový limit | time limit | minuty na pokus (`timeLimit`); 0 / `null` = bez limitu | — |
+| validace kvízu | quiz validation | kontrola zadání před uložením (`QuizValidationResult`) | — |
+
+Typy otázek (`QuestionType`):
+
+| cs (UI) | en (kód) | Nesoulad |
+|---|---|---|
+| jedna správná odpověď | `SINGLE_CHOICE` | N4 (velká písmena) |
+| více správných odpovědí | `MULTIPLE_CHOICE` | N4 |
+| otevřená odpověď | `OPEN_TEXT` | N4, N9 |
+| přiřazování | `MATCHING` | N4 |
+| seřazování | `ORDERING` | N4 |
+| kliknutí na texturu | `TEXTURE_CLICK` | N4 |
+
+## Assessment (pokus a výsledky)
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| pokus | attempt | jedno vyplňování kvízu studentem; patří dvojici uživatel + kvíz (ASM-001) | — |
+| termín | deadline | čas spuštění + časový limit | — |
+| zbývající čas | remaining time (`remainingSeconds`) | celé sekundy do termínu | — |
+| odpověď studenta | submission | co student na otázku odpověděl (`Submission`, `…SubmissionData`) | **N9** |
+| odevzdání | quiz submission (`QuizSubmissionRequest`) | odeslání celého pokusu | **N10**: UI „Odeslat kvíz“, katalog „odevzdání“, kód `submission` jak pro jednu odpověď, tak pro celé odevzdání |
+| automatické odeslání | auto-submit | odeslání při vypršení času (ASM-013) | — |
+| hodnocení | grading | výpočet bodů | UI „Procentuální hodnocení“ = procento |
+| výsledek | result | uložené skóre pokusu (`QuickQuizResult`, `ResultId`); nemění se | **N2** (`Quick*`) |
+| skóre / získané body | total score (`totalScore`) | součet bodů | — |
+| maximum bodů | max score (`maxScore`) | — | — |
+| úspěšnost | percentage | `totalScore / maxScore * 100` | — |
+| snímek zadání | quiz snapshot | kopie zadání ve výsledku, aby byl čitelný i po smazání kvízu | — |
+
+## Kurzy a přístup
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| kurz | course | seskupení a pořadí kapitol, bez vlastního oprávnění | nový pojem (#119) |
+| skupina | group | seznam studentů | **N11**: „skupina“ znamená i skupinu Keycloaku (`MISH-ucitele`), která přiděluje roli; v kódu ta druhá je vždy `keycloakGroup` / „skupina Keycloaku“ |
+| zdroj skupiny | group source | `manual` (ručně) nebo `moodle` (synchronizace) | — |
+| člen | member (`memberIds`) | student ve skupině | — |
+| zápis | enrollment | student nebo skupina ↔ kurz; sám přístup nedává | — |
+| zpřístupnění | access grant | kapitola nebo kurz → komu (`target`), volitelně od–do; publikování kapitoly ve v1 automaticky vytvoří zpřístupnění „všem přihlášeným“ ([D5](adr/README.md#rozhodnutí-m0)); kapitola nebo kurz bez platného zpřístupnění je pro studenta `404` ([D7](adr/README.md#rozhodnutí-m0)) | — |
+| cíl zpřístupnění | access target | `user`, `group` nebo `all-authenticated` | — |
+| všichni přihlášení | all authenticated | cíl zpřístupnění bez id | — |
+| přímé / zděděné zpřístupnění | direct / inherited (původ `course`) | zpřístupnění kapitoly zadané u ní, nebo rozepsané z kurzu | **N12**: kontrakt hodnoty původu `direct` / `course`, ADR a katalog „zděděné“; v kódu `inherited` jen v textu, hodnota zůstává `course` |
+| platnost od / do | valid from / valid to | uzavřený interval; chybějící mez = bez omezení | — |
+
+## Frontend
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| mikrofrontend | micro-frontend | samostatně sestavitelná část UI pro jeden řez | — |
+| shell | shell (host) | hostitelská aplikace: layout, navigace, routing, přihlášení; načítá remoty | epic a #5 píší „shell (host)“; v kódu `shell` |
+| remote | remote | mikrofrontend jednoho řezu načítaný shellem (Module Federation); ve v1 se vydává se shellem v jedné verzi | v textech nepřekládat („vzdálený modul“ nepoužívat) |
+| řez | slice | vertikální část systému: modul backendu + remote + data (models, chapters, quiz-authoring, assessment) | remote `quiz-authoring` (podle „Quiz Authoring“ v #5) vs. modul backendu `quizzes`; sjednotit, nebo ponechat jako rozdíl tvorba vs. doména — k rozhodnutí |
+| sdílený singleton | shared singleton | balíček, který se v prohlížeči načte jednou pro shell i všechny remoty (`react`, `@mish/ui`, `@mish/3d-viewer`, …) | — |
+| kontrakt remotu | remote contract | typované rozhraní, které remote vystavuje shellu (routy, stránka, metadata) | odlišit od kontraktu API (`docs/api`) |
+| vydání | release | jedna verze shellu, remotů a app nasazená najednou | — |
+| RUM | real user monitoring | měření výkonu a chyb u skutečných uživatelů (web-vitals), bez osobních údajů | — |
+
+## Provoz a asynchronní zpracování
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| operace | operation | dlouhá operace se stavem (`Operation`, `/operations/{id}`) | — |
+| druh operace | operation kind | `model-processing`, `chapter-import-moodle`, `search-reindex`, `personal-data-erasure` | — |
+| stav operace | operation state | `queued`, `running`, `succeeded`, `failed`, `cancelled` | — |
+| krok | step | kód aktuálního kroku operace (`VIRUS_SCAN`, `TEXTURES`, `INDEXING`) | — |
+| úloha | job | položka fronty úloh v Mongu, která operaci vykonává | — |
+| událost | domain event | záznam v outboxu (`ModelDeleted`, `ChapterDeleted`, …) | — |
+| outbox | outbox | kolekce událostí zapisovaná v transakci s daty | — |
+| korelační ID | correlation ID | ID požadavku napříč logy a událostmi | — |
+| auditní stopa | audit trail | záznam změn a neúspěchů (AUD) | — |
+| reindex | reindex | přepočet indexu hledání z primárních dat | — |
+| příznak funkce | feature flag | přepínač nehotové nebo postupně zapínané funkce přes systém příznaků (OpenFeature, [D4](adr/README.md#rozhodnutí-m0), #101) | — |
+
+## Nesoulady
+
+Rozpory mezi starým systémem, kontrakty, katalogem a UI. U každého je navržené řešení; ty, které
+mění kontrakt nebo katalog, patří do PR, který daný soubor mění (kontrakty a katalog vlastní #117 /
+#7), ne do tohoto slovníku.
+
+| ID | Pojem | Rozpor | Návrh |
+|---|---|---|---|
+| N1 | vlastník / autor | `creatorId` u kapitoly, modelu, kvízu nesl oprávnění, změna vlastníka (AUTH-023, #113) by přepsala autora; kurz má `ownerIds` | **Rozhodnuto [D6](adr/README.md#rozhodnutí-m0):** samostatné `ownerId`; `creatorId` zůstává historický autor (zobrazení, audit), oprávnění podle `ownerId`; nový obsah `ownerId = creatorId`. Doplnit do kontraktů a katalogu (#117) |
+| N2 | výpis | prefix `Quick*` ze starého kódu v kontraktech | nové typy v kódu pojmenovat `…Summary` / `…ListItem`; kontrakty zatím beze změny (generovaný klient), k rozhodnutí v #117 |
+| N3 | učitel / vyučující | UI „vyučující“, katalog a role „učitel“ / `teacher` | v UI i katalogu **učitel** (kratší, sedí s rolí); k potvrzení — „vyučující“ je formálnější a v UI fakulty běžné |
+| N4 | výčty | `FileSenseType` a `QuestionType` velkými písmeny, ostatní výčty malými s pomlčkou | dnes ponechány, protože jsou tak v kontraktech a generovaném klientu (`@mish/api-client`) a změna by sáhla do všech tří vrstev najednou. Sjednocení velikosti písmen **rozhodne uživatel** (do první implementace řezu Models je to levné); nové výčty malými písmeny |
+| N5 | další / ostatní textury | UI „Další“, katalog „ostatní“ | **další** |
+| N6 | oblast | v kontraktu bez anglického názvu | **area** v kódu; při příští změně `model.yaml` doplnit do popisů |
+| N7 | pokročilý model | tři různé významy (MOD-005, popis v `model.yaml`, „pokročilé nahrání“ v UI) | pojem **pokročilý model** zrušit v UI; v kódu `hasTextures` podle MOD-005; popis v `model.yaml` sjednotit s MOD-005 |
+| N8 | kvíz v URL | staré routy `/quizes`, `/quizes-results` | nové routy `/quizzes`, `/results`; staré přesměrovat (F12) |
+| N9 | odpověď | UI „odpověď“ pro správnou odpověď autora, odpověď studenta i typ otázky „Otevřená odpověď“ | v kódu striktně **answer** (správná, autor) vs. **submission** (studentova); v UI „správná odpověď“ vs. „vaše odpověď“ / „odpověď studenta“ |
+| N10 | odevzdání | `submission` jak pro jednu odpověď, tak pro celé odevzdání | odevzdání celého pokusu v kódu **quiz attempt submission** podle kontraktu (`submitQuizAttempt`), jedna odpověď **submission** |
+| N11 | skupina | skupina studentů (#119) vs. skupina Keycloaku pro role | v kódu `group` jen pro skupinu studentů, pro Keycloak `keycloakGroup` |
+| N12 | zděděné zpřístupnění | hodnota původu `course` vs. pojem „zděděné“ | ponechat hodnotu `course` (říká odkud), v UI „zděděné z kurzu {název}“ |
