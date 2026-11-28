@@ -1,0 +1,9 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  // The apps are dependencies only so that a change in them marks the guards affected; their builds are not needed.
+  "tasks": {
+    "typecheck": { "dependsOn": [] },
+    "test": { "dependsOn": [] }
+  }
+}
