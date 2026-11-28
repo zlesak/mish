@@ -17,6 +17,7 @@
     "@mish/models": "workspace:*",
     "@mish/shell": "workspace:*",
     "eslint": "10.15.0",
-    "stylelint": "18.1.0"
+    "stylelint": "18.1.0",
+    "typescript": "6.0.3"
   }
 }

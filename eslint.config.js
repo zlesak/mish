@@ -33,6 +33,12 @@ const silentCatch = {
 const testingMessage = 'Test helpers (@mish/service-kit/testing) only in *.test.ts / *.spec.ts files.';
 const testingImportPattern = { group: ['@mish/service-kit/testing'], message: testingMessage };
 const testFiles = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', 'packages/service-kit/src/testing/**'];
+// MF-01 / #19: apps import @mish/ui one component per entry point (`@mish/ui/button`), each shared separately, so a
+// route downloads only what it renders. The bare package and its internals are not entry points.
+const uiEntryMessage =
+  'MF-01: import a component from its own @mish/ui entry point (e.g. @mish/ui/button), never the package root or src.';
+const uiEntryPaths = [{ name: '@mish/ui', message: uiEntryMessage }];
+const uiInternalsPattern = { group: ['@mish/ui/src/*', '@mish/ui/src'], message: uiEntryMessage };
 
 export default tseslint.config(
   {
@@ -89,6 +95,24 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+
+  // MF-01 / #19 in apps (repeats the patterns above: a later no-restricted-imports replaces earlier options).
+  {
+    files: ['apps/**/*.{ts,tsx}'],
+    ignores: testFiles,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: uiEntryPaths, patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern] },
+      ],
+    },
+  },
+  {
+    files: testFiles.filter((glob) => glob.startsWith('**')).map((glob) => `apps/${glob}`),
+    rules: {
+      'no-restricted-imports': ['error', { paths: uiEntryPaths, patterns: [bannedStoresPattern, uiInternalsPattern] }],
     },
   },
 

@@ -250,7 +250,9 @@ describe('check:i18n mutants', () => {
   });
 });
 
-describe('check:i18n CLI (pnpm check:i18n)', () => {
+// Each test copies the catalogs and sources and spawns the CLI in a new Node process (~1 s locally, >5 s on a CI runner
+// shared with the other turbo tasks), so these tests get a generous timeout instead of Vitest's 5 s default.
+describe('check:i18n CLI (pnpm check:i18n)', { timeout: 60_000 }, () => {
   const script = path.join(import.meta.dirname, 'check-i18n.ts');
   let copy: string | undefined;
 

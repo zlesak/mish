@@ -1,0 +1,51 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { MAIN_CONTENT_ID } from './ids';
+import { useDocumentTitle } from './useDocumentTitle';
+import styles from './Page.module.css';
+
+export interface PageProps {
+  /** Page title: the one `h1` and the start of the document title. Must not be empty. */
+  title: string;
+  /** Application name appended to the document title, e.g. "MISH". */
+  siteName: string;
+  /** `<AppHeader>`: skip link, header and main navigation. */
+  header: ReactNode;
+  /** `<AppFooter>` with the mandatory links (#39). */
+  footer: ReactNode;
+  /** Optional content next to the h1 (page actions). */
+  headerActions?: ReactNode;
+  /** Content; headings inside start at h2. */
+  children: ReactNode;
+}
+
+/**
+ * Page template (#19, #39): landmarks header / nav / main / footer, skip link target, exactly one non-empty `h1`
+ * (the title) and a unique document title. Content must not render its own `h1`; in development the template
+ * reports a second one in the console.
+ */
+export function Page({ title, siteName, header, footer, headerActions, children }: PageProps) {
+  if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
+  useDocumentTitle(title, siteName);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const count = mainRef.current?.ownerDocument.querySelectorAll('h1').length ?? 1;
+    if (count !== 1 && process.env.NODE_ENV !== 'production') {
+      console.error(`Page "${title}": expected exactly one h1, found ${count} (#39)`);
+    }
+  });
+
+  return (
+    <div className={styles.page}>
+      {header}
+      <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
+        <div className={styles.heading}>
+          <h1 className={styles.title}>{title}</h1>
+          {headerActions ? <div className={styles.actions}>{headerActions}</div> : null}
+        </div>
+        {children}
+      </main>
+      {footer}
+    </div>
+  );
+}

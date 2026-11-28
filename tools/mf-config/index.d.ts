@@ -10,12 +10,30 @@ export interface VersionedSingleton {
 export interface WorkspaceSingleton {
   singleton: true;
   requiredVersion: false;
+  /** `hostOnly` packages: false in remotes (consume from the shell), absolute path in the host (always provided). */
+  import?: false | string;
+  version?: string;
 }
 export type SharedSingleton = VersionedSingleton | WorkspaceSingleton;
-export declare function sharedSingletons(appPackage: {
-  name: string;
-  dependencies?: Record<string, string>;
-}): Record<string, SharedSingleton>;
+/** Packages only the shell provides; remotes consume them (`import: false`). */
+export declare const hostOnly: readonly string[];
+export declare function sharedSingletons(
+  appPackage: { name: string; dependencies?: Record<string, string> },
+  /** Required: the shell is `host`, every other app `remote`. */
+  options: { role: 'host' | 'remote' },
+): Record<string, SharedSingleton>;
+/** Shell chunk splitting: all-in-one, except React Aria / @mish/ui code shared by several @mish/ui entries. */
+export declare const hostChunkSplit: Readonly<{
+  strategy: 'custom';
+  splitChunks: {
+    chunks: 'async';
+    minSize: number;
+    cacheGroups: Record<
+      string,
+      false | { test: RegExp; chunks: 'async'; minChunks: number; reuseExistingChunk: boolean; priority: number }
+    >;
+  };
+}>;
 export declare const federationDefaults: Readonly<{ shareStrategy: 'loaded-first'; dts: false }>;
 export declare const hostExperiments: Readonly<{
   provideExternalRuntime: true;

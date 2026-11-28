@@ -1,0 +1,75 @@
+{
+  "$description": "Colour pairs checked by scripts/contrast.mjs in both modes. text = WCAG 1.4.3 (4.5:1), large-text and non-text = 1.4.3 large / 1.4.11 (3:1). Every colour used as text (ink*, on-*, success, warning, danger) must appear here as fg; the contrast test enforces it.",
+  "pairs": [
+    {
+      "fg": "ink",
+      "bg": ["bg", "surface", "surface-tint", "surface-sunken", "success-bg", "warning-bg", "danger-bg", "info-bg"],
+      "kind": "text"
+    },
+    {
+      "fg": "ink-muted",
+      "bg": ["bg", "surface", "surface-tint"],
+      "kind": "text"
+    },
+    {
+      "fg": "navy",
+      "bg": ["bg", "surface", "surface-tint", "info-bg"],
+      "kind": "text",
+      "why": "links and quiet buttons"
+    },
+    {
+      "fg": "navy-strong",
+      "bg": ["bg", "surface", "surface-tint"],
+      "kind": "text",
+      "why": "hovered links"
+    },
+    {
+      "fg": "on-navy",
+      "bg": ["navy", "navy-strong"],
+      "kind": "text"
+    },
+    {
+      "fg": "on-red",
+      "bg": ["red", "red-strong"],
+      "kind": "text"
+    },
+    {
+      "fg": "success",
+      "bg": ["bg", "surface", "success-bg"],
+      "kind": "text"
+    },
+    {
+      "fg": "warning",
+      "bg": ["bg", "surface", "warning-bg"],
+      "kind": "text"
+    },
+    {
+      "fg": "danger",
+      "bg": ["bg", "surface", "danger-bg"],
+      "kind": "text"
+    },
+    {
+      "fg": "steel",
+      "bg": ["bg", "surface"],
+      "kind": "large-text"
+    },
+    {
+      "fg": "border-strong",
+      "bg": ["bg", "surface"],
+      "kind": "non-text",
+      "why": "boundaries of controls"
+    },
+    {
+      "fg": "focus",
+      "bg": ["bg", "surface", "surface-tint"],
+      "kind": "non-text",
+      "why": "focus ring"
+    },
+    {
+      "fg": "focus-on-navy",
+      "bg": ["navy"],
+      "kind": "non-text",
+      "why": "focus ring in the app header"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+// FE-02 / FE-09 / #19: component CSS uses only defined tokens, and the tokens + global CSS are loaded once by the
+// shell (`@mish/ui/global.css`), never by a component entry (which would repeat them in every component chunk).
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { tokens } from '@mish/tokens';
+import { describe, expect, it } from 'vitest';
+
+const src = import.meta.dirname;
+const files = (readdirSync(src, { recursive: true }) as string[]).map((f) => path.join(src, f));
+const css = files.filter((f) => f.endsWith('.css'));
+const code = files.filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'));
+const defined = new Set(Object.values(tokens).map((v) => v.slice('var('.length, -1)));
+
+describe('@mish/ui CSS', () => {
+  it('references only custom properties defined by @mish/tokens', () => {
+    const unknown = css.flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/var\((--mish-[a-z0-9-]+)/g)]
+        .map((m) => m[1]!)
+        .filter((name) => !defined.has(name))
+        .map((name) => `${path.relative(src, file)}: ${name}`),
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  it('loads tokens and global CSS only through global.css', () => {
+    const offenders = [...css, ...code]
+      .filter((f) => path.basename(f) !== 'global.css')
+      .filter((f) => /global\.css|tokens\.css/.test(readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '')))
+      .map((f) => path.relative(src, f));
+    expect(offenders).toEqual([]);
+  });
+});

@@ -6,8 +6,15 @@ Sdílené knihovny monorepa.
   `en`, pseudo-locale `cs-XA`), texty kódů chyb `ProblemCode`, formáty čísel a dat přes `Intl` a filtry podle dne;
   kontrola `check:i18n`. Sdílený singleton MF. Návod: [`docs/i18n.md`](../docs/i18n.md).
 
-Další přibudou: `@mish/ui` s tokeny (#19), `@mish/service-kit` (#17), `@mish/auth` a `@mish/api-client` (#21) a
-`@mish/3d-viewer` (#20).
+- `tokens/` (`@mish/tokens`, #19, FE-09): design tokeny v jedné definici (Style Dictionary), generované CSS
+  proměnné (světlý i tmavý režim), TS a dokumentace `generated/TOKENS.md`; testy hlídají shodu s definicí a kontrast
+  textových párů (WCAG). Mění se jen `src/*.json`, pak `pnpm --filter @mish/tokens generate`.
+- `ui/` (`@mish/ui`, #19, #66): design system nad React Aria Components – primitiva a vzory (hlavička, patička,
+  šablona stránky). **Jeden vstupní bod na komponentu** (`@mish/ui/button`, `@mish/ui/dialog`, …), každý je
+  samostatný singleton MF, který poskytuje jen shell; remoty ho jen konzumují. Shell načte jednou
+  `@mish/ui/global.css` (tokeny, reset). Storybook, axe ve světlém i tmavém režimu, vizuální regrese.
+
+Další přibudou: `@mish/service-kit` (#17), `@mish/auth` a `@mish/api-client` (#21) a `@mish/3d-viewer` (#20).
 
 ## Konvence
 
@@ -18,7 +25,8 @@ Další přibudou: `@mish/ui` s tokeny (#19), `@mish/service-kit` (#17), `@mish/
   Chybějící skript Turborepo přeskočí.
 - **TypeScript:** `tsconfig.json` rozšiřuje `../../tsconfig.base.json` (KD-01, `strict`). Frontendové balíčky jako
   `apps/shell` (`moduleResolution: Bundler`, `jsx: react-jsx`), backendové jako `apps/api` (`NodeNext`, dekorátory).
-- **Veřejné API** je jen `src/index.ts` (pole `exports` v `package.json`). Do vnitřku jiného balíčku se nesahá.
+- **Veřejné API** je jen `src/index.ts` (pole `exports` v `package.json`), u `@mish/ui` vstupní body komponent. Do
+  vnitřku jiného balíčku se nesahá.
 - **Závislosti:** přesné verze (bez `^`), `workspace:*` mezi balíčky. Balíček nesmí importovat z `apps/`
   (FE-01, hlídá `eslint-plugin-boundaries` v kořenovém `eslint.config.js`).
 - **Sdílené singletony MF** (MF-01: `react`, router, TanStack Query, `@mish/ui`, `@mish/i18n`, `@mish/auth`,

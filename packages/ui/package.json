@@ -1,0 +1,70 @@
+{
+  "name": "@mish/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Design system of MISH (#19, FE-01): primitives over React Aria Components and patterns (header, footer, page template). One entry point per component, each shared as its own MF singleton provided by the shell (MF-01).",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./button": "./src/entries/button.ts",
+    "./text-field": "./src/entries/text-field.ts",
+    "./select": "./src/entries/select.ts",
+    "./dialog": "./src/entries/dialog.ts",
+    "./menu": "./src/entries/menu.ts",
+    "./tabs": "./src/entries/tabs.ts",
+    "./notification": "./src/entries/notification.ts",
+    "./pagination": "./src/entries/pagination.ts",
+    "./status-badge": "./src/entries/status-badge.ts",
+    "./skeleton": "./src/entries/skeleton.ts",
+    "./empty-state": "./src/entries/empty-state.ts",
+    "./toast": "./src/entries/toast.ts",
+    "./app-header": "./src/entries/app-header.ts",
+    "./app-footer": "./src/entries/app-footer.ts",
+    "./page": "./src/entries/page.ts",
+    "./global.css": "./src/global.css"
+  },
+  "scripts": {
+    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "storybook": "storybook dev -p 6006 --no-open",
+    "build-storybook": "storybook build -o dist/storybook --quiet",
+    "test-storybook": "test-storybook --url http://127.0.0.1:6007 --browsers chromium",
+    "test-visual": "playwright test",
+    "test-visual:docker": "sh visual/docker.sh",
+    "build-mf-fixture": "rsbuild build -c mf-fixture/host/rsbuild.config.ts && rsbuild build -c mf-fixture/remote/rsbuild.config.ts",
+    "test-mf": "playwright test -c playwright.mf.config.ts"
+  },
+  "dependencies": {
+    "@mish/tokens": "workspace:*",
+    "react-aria-components": "1.22.1"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@mish/mf-config": "workspace:*",
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@playwright/test": "1.65.1",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@storybook/addon-a11y": "10.6.9",
+    "@storybook/react": "10.6.9",
+    "@storybook/test-runner": "0.26.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1",
+    "playwright": "1.65.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.9",
+    "storybook-react-rsbuild": "3.6.4"
+  }
+}

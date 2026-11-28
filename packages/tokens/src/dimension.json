@@ -1,0 +1,42 @@
+{
+  "space": {
+    "$type": "dimension",
+    "1": { "$value": "4px", "$description": "Icon and text inside a button." },
+    "2": { "$value": "8px", "$description": "Gap between related elements (label and field)." },
+    "3": { "$value": "12px", "$description": "Inner padding of fields and rows." },
+    "4": { "$value": "16px", "$description": "Panel padding; minimal page margin on mobile." },
+    "6": { "$value": "24px", "$description": "Gap between form groups; page margin on desktop." },
+    "8": { "$value": "32px", "$description": "Gap between sections." },
+    "12": { "$value": "48px", "$description": "Large sections of the home page." },
+    "16": { "$value": "64px", "$description": "Footer and intro block padding." }
+  },
+  "radius": {
+    "$type": "dimension",
+    "sm": { "$value": "4px", "$description": "Badges, checkboxes." },
+    "md": { "$value": "6px", "$description": "Fields, buttons, list rows." },
+    "lg": { "$value": "12px", "$description": "Panels, dialogs, 3D scene preview." },
+    "pill": { "$value": "999px", "$description": "Main call to action on the home page, filter chips." }
+  },
+  "border": {
+    "$type": "dimension",
+    "width": { "$value": "1px", "$description": "Borders of controls and dividers." },
+    "width-strong": { "$value": "2px", "$description": "Selected tab, current navigation item." }
+  },
+  "focus": {
+    "$type": "dimension",
+    "width": { "$value": "2px", "$description": "Width of the focus ring (WCAG 2.4.7, 2.4.13)." },
+    "offset": { "$value": "2px", "$description": "Gap between a control and its focus ring." }
+  },
+  "size": {
+    "$type": "dimension",
+    "target-min": {
+      "$value": "44px",
+      "$description": "Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets)."
+    },
+    "icon": { "$value": "20px", "$description": "Icon inside text and buttons." },
+    "measure": { "$value": "70ch", "$description": "Maximal width of study text." },
+    "content-max": { "$value": "1200px", "$description": "Maximal width of listings and forms (--content-max)." },
+    "dialog-max": { "$value": "560px", "$description": "Maximal width of a dialog." },
+    "toast-max": { "$value": "420px", "$description": "Maximal width of a toast." }
+  }
+}

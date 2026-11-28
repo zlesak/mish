@@ -1,0 +1,73 @@
+/* Shared look of form fields (TextField, Select): label above, hint and error below, linked by React Aria. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.label {
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.required {
+  color: var(--mish-color-danger);
+  margin-inline-start: var(--mish-space-1);
+}
+
+.control {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
+.control::placeholder {
+  color: var(--mish-color-ink-muted);
+  opacity: 1;
+}
+
+.control[data-focus-visible],
+.control[data-focused] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.control[data-invalid] {
+  border-color: var(--mish-color-danger);
+  border-width: var(--mish-border-width-strong);
+}
+
+.control[data-disabled] {
+  border-color: var(--mish-color-border);
+  background: var(--mish-color-surface-sunken);
+  cursor: not-allowed;
+}
+
+.description {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-small-weight);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.error {
+  display: flex;
+  gap: var(--mish-space-1);
+  align-items: flex-start;
+  color: var(--mish-color-danger);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}

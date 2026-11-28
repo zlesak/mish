@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": [
+    "src",
+    ".storybook",
+    "visual",
+    "mf-fixture",
+    "playwright.mf.config.ts",
+    "playwright.config.ts",
+    "rsbuild.config.ts",
+    "vitest.config.ts",
+    "test-runner-jest.config.js"
+  ]
+}

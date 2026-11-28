@@ -1,0 +1,46 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mish-space-1);
+  padding-block: calc(var(--mish-space-1) / 2);
+  padding-inline: var(--mish-space-2);
+  border: var(--mish-border-width) solid currentcolor;
+  border-radius: var(--mish-radius-sm);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  white-space: nowrap;
+}
+
+.dot {
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.neutral {
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-ink-muted);
+}
+
+.info {
+  background: var(--mish-color-info-bg);
+  color: var(--mish-color-navy);
+}
+
+.success {
+  background: var(--mish-color-success-bg);
+  color: var(--mish-color-success);
+}
+
+.warning {
+  background: var(--mish-color-warning-bg);
+  color: var(--mish-color-warning);
+}
+
+.danger {
+  background: var(--mish-color-danger-bg);
+  color: var(--mish-color-danger);
+}

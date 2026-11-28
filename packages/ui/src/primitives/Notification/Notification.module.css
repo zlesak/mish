@@ -1,0 +1,72 @@
+.notification {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: flex-start;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid currentcolor;
+  border-inline-start-width: calc(4 * var(--mish-border-width));
+  border-radius: var(--mish-radius-md);
+  color: var(--mish-color-ink);
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  flex: none;
+  margin-block-start: 0.1em;
+}
+
+.content {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  color: var(--mish-color-ink);
+}
+
+.title {
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.body {
+  margin-block-start: var(--mish-space-1);
+}
+
+.action {
+  flex: none;
+}
+
+.info {
+  border-color: var(--mish-color-info);
+  background: var(--mish-color-info-bg);
+}
+
+.info .icon {
+  color: var(--mish-color-info);
+}
+
+.success {
+  border-color: var(--mish-color-success);
+  background: var(--mish-color-success-bg);
+}
+
+.success .icon {
+  color: var(--mish-color-success);
+}
+
+.warning {
+  border-color: var(--mish-color-warning);
+  background: var(--mish-color-warning-bg);
+}
+
+.warning .icon {
+  color: var(--mish-color-warning);
+}
+
+.danger {
+  border-color: var(--mish-color-danger);
+  background: var(--mish-color-danger-bg);
+}
+
+.danger .icon {
+  color: var(--mish-color-danger);
+}

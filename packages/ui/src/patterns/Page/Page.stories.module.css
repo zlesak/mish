@@ -1,0 +1,40 @@
+/* Story-only layout of a sample listing (the real listing pattern comes with the slices, #91). */
+.toolbar {
+  max-inline-size: 24rem;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mish-space-1);
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.rowTitle {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.rowMeta {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-small-weight);
+  line-height: var(--mish-text-small-line-height);
+}
