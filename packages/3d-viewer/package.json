@@ -1,0 +1,53 @@
+{
+  "name": "@mish/3d-viewer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "3D model scene of MISH (#20): Three.js viewer as a React component with keyboard controls, area selection with a keyboard alternative, authenticated loading (R16) and a fallback without WebGL 2. MF singleton (MF-01) together with three.",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "storybook": "storybook dev -p 6008 --no-open",
+    "build-storybook": "storybook build -o dist/storybook --quiet",
+    "test-storybook": "test-storybook --url http://127.0.0.1:6009 --browsers chromium",
+    "test-storybook:docker": "sh scripts/storybook-docker.sh",
+    "webgl-smoke": "node scripts/webgl-smoke.mjs"
+  },
+  "dependencies": {
+    "@mish/i18n": "workspace:*",
+    "@mish/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@storybook/addon-a11y": "10.6.9",
+    "@storybook/react": "10.6.9",
+    "@storybook/test-runner": "0.26.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "jsdom": "31.0.1",
+    "playwright": "1.65.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.9",
+    "storybook-react-rsbuild": "3.6.4",
+    "three": "0.187.0"
+  }
+}

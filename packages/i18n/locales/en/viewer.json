@@ -1,0 +1,59 @@
+{
+  "scene": {
+    "label": "Interactive 3D scene",
+    "labelWithName": "Interactive 3D scene: {name}",
+    "hint": "Keyboard: arrows rotate the model, + and − zoom, R recentres."
+  },
+  "controls": {
+    "group": "Model controls",
+    "hide": "Hide model controls",
+    "show": "Show model controls",
+    "rotateUp": "Rotate up",
+    "rotateDown": "Rotate down",
+    "rotateLeft": "Rotate left",
+    "rotateRight": "Rotate right",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "reset": "Centre the camera on the model"
+  },
+  "appearance": {
+    "show": "Show appearance",
+    "hide": "Hide appearance",
+    "opacity": "Highlight transparency",
+    "opacityValue": "{value, number} %",
+    "background": "Background",
+    "backgroundDefault": "Default",
+    "backgroundColor": "Colour",
+    "backgroundImage": "Image",
+    "color": "Background colour",
+    "image": "Background image"
+  },
+  "progress": {
+    "label": "Model loading progress",
+    "preparing": "Preparing the download…",
+    "downloadingModel": "Downloading the model…",
+    "cachedModel": "The model is already downloaded…",
+    "parsingModel": "Processing the model…",
+    "downloadingTexture": "Downloading a texture…",
+    "working": "Loading…",
+    "cancel": "Cancel loading"
+  },
+  "cancelled": {
+    "title": "Loading the model was cancelled",
+    "retry": "Load again"
+  },
+  "error": {
+    "title": "The model could not be displayed",
+    "body": "Try again. The rest of the page keeps working.",
+    "retry": "Try again"
+  },
+  "fallback": {
+    "title": "The 3D scene cannot be displayed",
+    "body": "Your browser does not support WebGL 2, which the 3D scene needs. Use a current Chrome, Edge, Firefox or Safari. You can still select the model's areas in the list."
+  },
+  "areas": {
+    "label": "Model areas",
+    "selected": "Selected area: {name}",
+    "picked": "The colour you clicked does not match any area."
+  }
+}

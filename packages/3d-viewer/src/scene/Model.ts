@@ -1,0 +1,244 @@
+import * as THREE from 'three';
+import type { TextureEntry } from './types';
+
+type MappedMaterial = THREE.Material & {
+  map?: THREE.Texture | null;
+  color?: THREE.Color;
+  vertexColors?: boolean;
+  metalness?: number;
+  roughness?: number;
+};
+
+const isMesh = (object: THREE.Object3D): object is THREE.Mesh => (object as THREE.Mesh).isMesh === true;
+
+/**
+ * One 3D model of the scene with its textures and quiz-question links (ported from the old `models/Model.ts`).
+ *
+ * Lifecycle: registered (only the URL is known) → loaded on demand by `ModelManager.showModelById` → textures added
+ * and switched → disposed. Only one model is in the scene at a time; a single model can serve several questions.
+ */
+export class Model {
+  readonly id: string;
+  /** URL of the model file (GLB, glTF or OBJ). */
+  model: string;
+  mainTexture: string | null = null;
+  otherTextures: TextureEntry[] = [];
+  questions: string[];
+  question: string | null;
+  /** The loaded object (glTF scene or OBJ group); `null` until shown. */
+  modelLoader: THREE.Object3D | null = null;
+  textureLoader: THREE.Texture | null = null;
+  loadedMainTexture: THREE.Texture | null = null;
+  readonly main: boolean;
+  private readonly baseMaterialsByMeshId = new Map<string, THREE.Material | THREE.Material[]>();
+
+  constructor(id: string, modelUrl: string, isMain = false, questionId: string | null = null) {
+    this.id = id;
+    this.model = modelUrl;
+    this.main = isMain;
+    this.questions = questionId ? [questionId] : [];
+    this.question = questionId;
+  }
+
+  /** Links a quiz question; duplicates are ignored. */
+  addQuestion(questionId: string): void {
+    if (!this.questions.includes(questionId)) this.questions.push(questionId);
+    this.question = questionId;
+  }
+
+  removeQuestion(questionId: string): void {
+    this.questions = this.questions.filter((id) => id !== questionId);
+    this.question = null;
+  }
+
+  hasQuestions(): boolean {
+    return this.questions.length > 0;
+  }
+
+  setMainTexture(textureUrl: string, texture: THREE.Texture): void {
+    this.mainTexture = textureUrl;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    this.loadedMainTexture = texture;
+  }
+
+  /** Disposes the main texture (frees GPU memory). */
+  clearMainTexture(): void {
+    this.loadedMainTexture?.dispose();
+    this.mainTexture = null;
+    this.loadedMainTexture = null;
+  }
+
+  addOtherTexture(textureId: string, texture: THREE.Texture): void {
+    if (this.hasOtherTexture(textureId)) return;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    this.otherTextures.push({ textureId, texture });
+  }
+
+  removeOtherTexture(textureId: string): void {
+    const index = this.otherTextures.findIndex((t) => t.textureId === textureId);
+    if (index === -1) return;
+    const [removed] = this.otherTextures.splice(index, 1);
+    removed?.texture.dispose();
+  }
+
+  getOtherTexture(textureId: string): TextureEntry | undefined {
+    return this.otherTextures.find((t) => t.textureId === textureId);
+  }
+
+  hasOtherTexture(textureId: string): boolean {
+    return this.otherTextures.some((t) => t.textureId === textureId);
+  }
+
+  clearOtherTextures(): void {
+    this.otherTextures.forEach((t) => t.texture.dispose());
+    this.otherTextures = [];
+  }
+
+  /**
+   * Shows `texture` on every mesh. The materials from the file are remembered first, so
+   * {@link restoreBaseMaterials} can bring them back when the override is removed.
+   */
+  applyTexture(texture: THREE.Texture): void {
+    if (!this.modelLoader) return;
+
+    this.captureBaseMaterialsIfMissing();
+    this.alignTextureToModelMaterial(texture);
+
+    this.modelLoader.traverse((child) => {
+      if (!isMesh(child)) return;
+      const oldMaterial = child.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(oldMaterial)) {
+        const newMaterials = oldMaterial.map((material) => this.applyTextureToMaterial(material, texture));
+        newMaterials.forEach((m, i) => {
+          const old = oldMaterial[i];
+          if (old && m !== old) old.dispose();
+        });
+        child.material = newMaterials;
+        newMaterials.forEach((m) => (m.needsUpdate = true));
+        return;
+      }
+      if (oldMaterial) {
+        const newMaterial = this.applyTextureToMaterial(oldMaterial, texture);
+        if (newMaterial !== oldMaterial) oldMaterial.dispose();
+        child.material = newMaterial;
+      } else {
+        child.material = new THREE.MeshStandardMaterial({ map: texture });
+      }
+      (child.material as THREE.Material).needsUpdate = true;
+    });
+  }
+
+  /** Puts back the materials from the file (GLB/OBJ), i.e. removes any main/other texture override. */
+  restoreBaseMaterials(): void {
+    if (!this.modelLoader) return;
+
+    this.modelLoader.traverse((child) => {
+      if (!isMesh(child)) return;
+      const baseMaterial = this.baseMaterialsByMeshId.get(child.uuid);
+      if (!baseMaterial) return;
+
+      disposeMaterial(child.material);
+      child.material = cloneMaterial(baseMaterial);
+      const restored = Array.isArray(child.material) ? child.material : [child.material];
+      restored.forEach((m) => (m.needsUpdate = true));
+    });
+  }
+
+  clearBaseMaterials(): void {
+    this.baseMaterialsByMeshId.clear();
+  }
+
+  /** A texture loaded from a file must sample the mesh like the file's own map did (flipY, wrapping, transform). */
+  private alignTextureToModelMaterial(texture: THREE.Texture): void {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    let referenceMap: THREE.Texture | null = null;
+    this.modelLoader?.traverse((child) => {
+      if (referenceMap || !isMesh(child)) return;
+      const first = (Array.isArray(child.material) ? child.material[0] : child.material) as MappedMaterial | undefined;
+      if (first?.map) referenceMap = first.map;
+    });
+
+    const reference = referenceMap as THREE.Texture | null;
+    if (reference) {
+      texture.flipY = reference.flipY;
+      texture.wrapS = reference.wrapS;
+      texture.wrapT = reference.wrapT;
+      texture.repeat.copy(reference.repeat);
+      texture.offset.copy(reference.offset);
+      texture.rotation = reference.rotation;
+      texture.center.copy(reference.center);
+    } else {
+      texture.flipY = true;
+      texture.wrapS = THREE.ClampToEdgeWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.repeat.set(1, 1);
+      texture.offset.set(0, 0);
+      texture.rotation = 0;
+      texture.center.set(0, 0);
+    }
+    texture.needsUpdate = true;
+  }
+
+  private applyTextureToMaterial(material: THREE.Material, texture: THREE.Texture): THREE.Material {
+    if (material instanceof THREE.MeshStandardMaterial) {
+      const previous = material.map;
+      material.map = texture;
+      if (previous && previous !== texture && this.isDisposableMap(previous)) previous.dispose();
+      material.color.set(0xffffff);
+      if (material.vertexColors) material.vertexColors = false;
+      material.metalness = 0;
+      material.roughness = Math.max(0.8, material.roughness);
+      material.needsUpdate = true;
+      return material;
+    }
+    return new THREE.MeshStandardMaterial({ map: texture, color: 0xffffff, metalness: 0, roughness: 1 });
+  }
+
+  /**
+   * A replaced map is freed only when nothing else needs it: not the model's main or other texture (shown again by a
+   * switch) and not the file's own map kept in the base materials (put back by restoreBaseMaterials). What remains is
+   * the highlight result, a full-size CanvasTexture per area click (DEVCR-V3 H3).
+   */
+  private isDisposableMap(map: THREE.Texture): boolean {
+    if (map === this.loadedMainTexture || this.otherTextures.some((t) => t.texture === map)) return false;
+    for (const base of this.baseMaterialsByMeshId.values()) {
+      for (const m of Array.isArray(base) ? base : [base]) {
+        if ((m as MappedMaterial).map === map) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Drops the remembered file materials of an object that was replaced (its meshes are gone). */
+  forgetBaseMaterialsOf(object: THREE.Object3D): void {
+    object.traverse((child) => this.baseMaterialsByMeshId.delete(child.uuid));
+  }
+
+  private captureBaseMaterialsIfMissing(): void {
+    this.modelLoader?.traverse((child) => {
+      if (!isMesh(child) || this.baseMaterialsByMeshId.has(child.uuid)) return;
+      this.baseMaterialsByMeshId.set(child.uuid, cloneMaterial(child.material));
+    });
+  }
+
+  /** Frees the textures and forgets the loaded object. */
+  dispose(): void {
+    this.clearMainTexture();
+    this.clearOtherTextures();
+    this.clearBaseMaterials();
+    this.modelLoader = null;
+    this.textureLoader?.dispose();
+    this.textureLoader = null;
+  }
+}
+
+function cloneMaterial(material: THREE.Material | THREE.Material[]): THREE.Material | THREE.Material[] {
+  return Array.isArray(material) ? material.map((m) => m.clone()) : material.clone();
+}
+
+function disposeMaterial(material: THREE.Material | THREE.Material[] | null | undefined): void {
+  if (!material) return;
+  (Array.isArray(material) ? material : [material]).forEach((m) => m.dispose());
+}

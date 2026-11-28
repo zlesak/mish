@@ -1,0 +1,333 @@
+/* 3D viewer chrome. Only tokens (FE-02); the canvas is transparent, so the stage background is the scene background
+   in light and dark mode. */
+.viewer {
+  display: grid;
+  gap: var(--mish-space-3);
+  min-inline-size: 0;
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-body-family);
+  font-size: var(--mish-text-body-size);
+  line-height: var(--mish-text-body-line-height);
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-areas: 'stack';
+  min-block-size: 20rem;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-tint);
+}
+
+.stage > * {
+  grid-area: stack;
+}
+
+.canvasHost {
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  touch-action: none;
+}
+
+.canvas:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.hint,
+.announcement {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1rem;
+  block-size: 1rem;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.announcement:empty {
+  display: none;
+}
+
+.progress {
+  display: grid;
+  gap: var(--mish-space-2);
+  place-self: start stretch;
+  margin: var(--mish-space-3);
+  padding: var(--mish-space-3);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.progressText {
+  margin: 0;
+}
+
+.progressBar {
+  inline-size: 100%;
+  accent-color: var(--mish-color-navy);
+}
+
+.controls {
+  display: flex;
+  align-items: flex-end;
+  place-self: end;
+  gap: var(--mish-space-2);
+  max-inline-size: 100%;
+  margin: var(--mish-space-2);
+  padding: var(--mish-space-2);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.collapse {
+  flex-shrink: 0;
+}
+
+.panel {
+  display: grid;
+  gap: var(--mish-space-2);
+  justify-items: center;
+}
+
+.panel[hidden],
+.appearance[hidden] {
+  display: none;
+}
+
+.pad {
+  display: grid;
+  grid-template-areas:
+    'zoomOut up zoomIn'
+    'left reset right'
+    '. down .';
+  grid-template-columns: repeat(3, var(--mish-size-target-min));
+  grid-auto-rows: var(--mish-size-target-min);
+  gap: var(--mish-space-1);
+}
+
+.padCell {
+  display: contents;
+}
+
+.padCell[data-area='up'] > * {
+  grid-area: up;
+}
+
+.padCell[data-area='down'] > * {
+  grid-area: down;
+}
+
+.padCell[data-area='left'] > * {
+  grid-area: left;
+}
+
+.padCell[data-area='right'] > * {
+  grid-area: right;
+}
+
+.padCell[data-area='reset'] > * {
+  grid-area: reset;
+}
+
+.padCell[data-area='zoomIn'] > * {
+  grid-area: zoomIn;
+}
+
+.padCell[data-area='zoomOut'] > * {
+  grid-area: zoomOut;
+}
+
+.padButton {
+  padding: 0;
+}
+
+.tipAnchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.padCell > .tipAnchor > :first-child {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.tooltip {
+  position: absolute;
+  inset-block-end: calc(100% + var(--mish-space-1));
+  inset-inline-start: 50%;
+
+  /* Centred over the button, then shifted inside the stage by ViewerControls (--tip-shift, measured). */
+  transform: translateX(calc(-50% + var(--tip-shift, 0rem)));
+  padding-block: var(--mish-space-1);
+  padding-inline: var(--mish-space-2);
+  border-radius: var(--mish-radius-sm);
+  color: var(--mish-color-on-navy);
+  background: var(--mish-color-navy);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip[hidden] {
+  display: none;
+}
+
+.padIcon {
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+}
+
+.wide {
+  inline-size: 100%;
+}
+
+.appearance {
+  display: grid;
+  gap: var(--mish-space-2);
+  inline-size: 100%;
+}
+
+.label {
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+}
+
+.range {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: var(--mish-size-target-min);
+  accent-color: var(--mish-color-navy);
+}
+
+.value {
+  min-inline-size: 3rem;
+  text-align: end;
+}
+
+.field {
+  min-block-size: var(--mish-size-target-min);
+  inline-size: 100%;
+  font: inherit;
+  color: var(--mish-color-ink);
+  background: var(--mish-color-surface);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+}
+
+.field:focus-visible,
+.range:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.areas {
+  min-inline-size: 0;
+}
+
+.areaList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.area {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  max-inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  font: inherit;
+  color: var(--mish-color-ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: var(--mish-color-surface);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+}
+
+.area:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.area[aria-pressed='true'] {
+  color: var(--mish-color-on-navy);
+  background: var(--mish-color-navy);
+  border-color: var(--mish-color-navy);
+}
+
+.swatch {
+  /* A small square next to the name (design system: area colours are content, never text colour). */
+  flex-shrink: 0;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+}
+
+.poster {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: var(--mish-radius-md);
+}
+
+/* Narrow screens (WCAG 1.4.10 at 320 px): the control panel goes below the model instead of covering it. */
+@media (width < 40rem) {
+  .stage {
+    grid-template-areas:
+      'stack'
+      'below';
+    aspect-ratio: auto;
+    min-block-size: 0;
+  }
+
+  .canvas {
+    block-size: 18rem;
+  }
+
+  .controls {
+    grid-area: below;
+    justify-self: stretch;
+    justify-content: center;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
