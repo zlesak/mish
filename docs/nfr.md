@@ -35,7 +35,7 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | Část | Rozpočet | Stav |
 |---|---|---|
 | Shell (vlastní kód, bez sdílených singletonů) | ≤ 80 kB | k potvrzení |
-| Sdílené singletony bez Three.js (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/ui`, `@mish/i18n`, `@mish/auth`) | ≤ 150 kB | k potvrzení |
+| Sdílené singletony bez Three.js (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/ui`, `@mish/i18n`, `@mish/auth`) | ≤ 210 kB | k potvrzení; původně ≤ 150 kB, zvýšeno 28. 11. 2026 kvůli `@mish/i18n` (naměřeno 38,2 kB, [ADR 0004](adr/0004-nastroje-platformy-v1.md#r12--knihovna-textů-i18next--icu) R12) |
 | `@mish/3d-viewer` včetně `three` (jen routy se scénou, stáhne se jednou) | ≤ 250 kB | k potvrzení |
 | `remoteEntry` jednoho remotu | ≤ 15 kB | rozhodnuto ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15); původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
 | Vstupní chunk jednoho remotu (bez sdílených) | ≤ 100 kB | k potvrzení |
@@ -44,7 +44,12 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 
 Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
 (měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné kromě `remoteEntry` (10 → 15 kB
-28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí).
+28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí) a
+sdílených singletonů (150 → 210 kB 28. 11. 2026, rozhodnutí uživatele k ADR 0004 R12). Důvod zvýšení: prototyp naměřil
+132,8 kB singletonů bez `@mish/i18n` a `@mish/auth` (rezerva 17 kB), samotný `@mish/i18n` (i18next, react-i18next,
+i18next-icu, intl-messageformat s parserem ICU) má 38,2 kB gzip, protože sdílené moduly se netreeshakují; zbytek
+nového rozpočtu je rezerva pro `@mish/auth` a `@mish/ui`. Rozpočty celé routy (350 / 600 kB) a cíle LCP se nemění
+a zůstávají závazné: víc pro singletony znamená méně pro vlastní kód shellu a remotů.
 
 Kontrola v CI: rozpočet po routách a po remotech včetně `remoteEntry` (MF-05) zapíná shell a platforma MF (#18), CI běží v #13; `three` a ostatní singletony se v manifestu
 buildu smějí objevit jen jednou (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)).

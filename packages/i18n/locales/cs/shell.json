@@ -1,0 +1,10 @@
+{
+  "app": { "name": "MISH" },
+  "nav": { "home": "Úvod", "models": "Modely" },
+  "home": { "title": "MISH" },
+  "remote": {
+    "loading": "Načítám…",
+    "failed": "Tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit."
+  },
+  "notFound": { "title": "Stránka nenalezena" }
+}

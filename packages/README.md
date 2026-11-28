@@ -1,7 +1,13 @@
 # packages/
 
-Sdílené knihovny monorepa. Zatím prázdné; první balíčky přinesou `@mish/i18n` (#109), `@mish/ui` s tokeny (#19),
-`@mish/service-kit` (#17), `@mish/auth` a `@mish/api-client` (#21) a `@mish/3d-viewer` (#20).
+Sdílené knihovny monorepa.
+
+- `i18n/` (`@mish/i18n`, #109, #76): katalog textů (i18next + ICU, jmenné prostory po remotech načítané líně, `cs`,
+  `en`, pseudo-locale `cs-XA`), texty kódů chyb `ProblemCode`, formáty čísel a dat přes `Intl` a filtry podle dne;
+  kontrola `check:i18n`. Sdílený singleton MF. Návod: [`docs/i18n.md`](../docs/i18n.md).
+
+Další přibudou: `@mish/ui` s tokeny (#19), `@mish/service-kit` (#17), `@mish/auth` a `@mish/api-client` (#21) a
+`@mish/3d-viewer` (#20).
 
 ## Konvence
 

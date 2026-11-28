@@ -1,0 +1,37 @@
+{
+  "name": "@mish/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Text catalog and formatting (i18next + ICU, Intl): lazy namespaces per remote, cs/en/pseudo, ProblemCode texts. MF singleton (MF-01).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . && pnpm run check:i18n",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:i18n": "node scripts/check-i18n.ts",
+    "generate:problem-codes": "node scripts/generate-problem-codes.ts",
+    "generate:pseudo": "node scripts/generate-pseudo.ts"
+  },
+  "dependencies": {
+    "i18next": "27.2.9",
+    "i18next-icu": "2.7.1",
+    "intl-messageformat": "12.2.1",
+    "react-i18next": "18.0.3"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "3.5.23",
+    "@mish/mf-config": "workspace:*",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3",
+    "yaml": "2.9.1"
+  }
+}
