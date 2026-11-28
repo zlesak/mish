@@ -1,0 +1,197 @@
+# MISH gateway. Rendered by the nginx image's entrypoint into /etc/nginx/conf.d/default.conf;
+# only ${EXTERNAL_BASE_URL}, ${EXTERNAL_HOSTNAME}, ${APP_UPSTREAM} and ${KEYCLOAK_UPSTREAM} are
+# substituted (NGINX_ENVSUBST_FILTER in compose.yaml), nginx's own $variables are left alone.
+#
+# Security headers live in snippets/ and are included per location: add_header in a location
+# replaces, not extends, the server's add_header list, so a server-level header would silently
+# vanish from any location that adds one of its own.
+
+server_tokens off;
+charset utf-8;
+# text/html is in charset_types by default; listing it again only produces a startup warning.
+charset_types text/plain text/css text/xml application/javascript application/json;
+
+# Docker's DNS. Upstreams are resolved per request (proxy_pass with a variable), so a recreated
+# app or Keycloak container with a new IP is picked up without restarting nginx, and nginx starts
+# even while an upstream is still down.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# --- Rate limits (threat model T-B1-05, T-B5-03) -------------------------------------------------
+# Keyed on the TCP peer address, never on X-Forwarded-For (nginx is the edge). A whole class may
+# sit behind one university NAT address (nfr.md: 300 students writing a quiz at once), so the
+# limits stop floods from one address without throttling a full classroom.
+# All four rates and bursts are first values, k potvrzení (k6, #130).
+# A request whose key is empty is not counted, which is how the method/path maps below select
+# which requests a zone applies to.
+limit_req_status 429;
+limit_req_log_level warn;
+
+# Any /api request: a flood floor, far above what a classroom generates.
+limit_req_zone $binary_remote_addr zone=api:10m rate=100r/s;
+
+# Password checks and token exchange/refresh at Keycloak. Per-user guessing is stopped by the
+# realm's brute-force detection; this caps one address trying many users (credential stuffing).
+# Sized for a class of 300 signing in at once (~2 zone requests each: password post + code
+# exchange), which still caps one address at ~1 attempt per 33 ms.
+limit_req_zone $binary_remote_addr zone=login:10m rate=30r/s;
+
+# Model uploads and the Moodle import: few, large, teacher-only (nfr.md: 2 concurrent uploads).
+map "$request_method $uri" $upload_limit_key {
+    "~^POST /api/models/?$"                    $binary_remote_addr;
+    "~^PUT /api/models/[^/]+/?$"               $binary_remote_addr;
+    "~^POST /api/chapters/imports/moodle/?$"   $binary_remote_addr;
+    default                                    "";
+}
+limit_req_zone $upload_limit_key zone=upload:10m rate=10r/m;
+
+# Starting a quiz attempt (startQuizAttempt) and submitting it (submitQuizAttempt): a whole class
+# at once is legitimate, a loop is not.
+map "$request_method $uri" $submit_limit_key {
+    "~^POST /api/attempts(/.*)?$"  $binary_remote_addr;
+    "~^POST /api/results/?$"       $binary_remote_addr;
+    default                        "";
+}
+limit_req_zone $submit_limit_key zone=submit:10m rate=20r/s;
+
+# Plain HTTP: only the container healthcheck and a redirect to the one public URL. Redirecting to
+# EXTERNAL_BASE_URL instead of $host keeps a forged Host header out of the Location.
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 301 ${EXTERNAL_BASE_URL}$request_uri;
+    }
+}
+
+# HTTPS for any other Host: refuse. The MISH server below then only ever sees its own hostname,
+# so $host (passed on as X-Forwarded-Host) cannot be chosen by the client.
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/ssl/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/privkey.pem;
+
+    return 421;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${EXTERNAL_HOSTNAME};
+
+    ssl_certificate     /etc/nginx/ssl/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # Small by default; only the upload paths accept large bodies.
+    client_max_body_size 1m;
+    client_body_timeout 30s;
+
+    set $app_upstream http://${APP_UPSTREAM};
+    set $keycloak_upstream http://${KEYCLOAK_UPSTREAM};
+
+    # --- Static frontend ------------------------------------------------------------------------
+    # The current release is a symlink (release-init in compose.yaml); nginx resolves it on every
+    # request, so switching it switches the whole release at once (MF-04). For that to hold in the
+    # browser too, every file with a stable name must be revalidated (no-cache), and only
+    # content-hashed files may be cached for good.
+    root /srv/releases/current;
+
+    location = /robots.txt {
+        root /etc/nginx/static;
+        include /etc/nginx/snippets/headers-common.conf;
+    }
+
+    # Hashed build output of the shell (Rsbuild: static/js/[name].[contenthash].js, …). A missing
+    # file is a 404, never the shell's index.html (that would surface as a MIME error).
+    # Cache-Control without `always`: it applies to 2xx/3xx only, so a 404 is never cached as immutable.
+    location ^~ /static/ {
+        try_files $uri =404;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # Remotes of the same release: /remotes/<name>/remoteEntry.js and mf-manifest.json have fixed
+    # names and must be revalidated, or a browser runs the new shell against an old remote whose
+    # chunks are gone; /remotes/<name>/static/** is hashed and immutable.
+    location ^~ /remotes/ {
+        try_files $uri =404;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+        add_header Cache-Control "no-cache" always;
+
+        location ~ ^/remotes/[^/]+/static/ {
+            try_files $uri =404;
+            include /etc/nginx/snippets/headers-common.conf;
+            include /etc/nginx/snippets/headers-page.conf;
+            add_header Cache-Control "public, max-age=31536000, immutable";
+        }
+    }
+
+    # SPA: everything else is either a root file of the release (index.html, favicon, …) or a
+    # client-side route that the shell owns. None of these names is hashed: always revalidate.
+    location / {
+        try_files $uri $uri/ /index.html;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # --- API → app (NestJS). The full /api/... URI is passed on unchanged. ------------------------
+    location /api/ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=submit burst=300 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # Upload paths: 150 MB model limit (nfr.md) plus multipart overhead, and their own rate limit.
+    location ~ ^/api/(models(/[^/]+)?|chapters/imports/moodle)/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=upload burst=5 nodelay;
+        client_max_body_size 160m;
+        client_body_timeout 60s;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # --- Keycloak ---------------------------------------------------------------------------------
+    # The admin console and the master realm are not reachable through the public gateway;
+    # administration goes through kcadm.sh inside the container (runbook).
+    location ^~ /auth/admin/ {
+        return 404;
+    }
+    location ~ ^/auth/realms/master(/|$) {
+        return 404;
+    }
+
+    # Password form posts and the token endpoint: rate-limited (T-B5-03).
+    location ~ ^/auth/realms/[^/]+/(login-actions/|protocol/openid-connect/token$) {
+        limit_req zone=login burst=300 nodelay;
+        proxy_pass $keycloak_upstream;
+        include /etc/nginx/snippets/keycloak.conf;
+    }
+
+    # Everything else of Keycloak (login pages, OIDC discovery, certs).
+    location /auth/ {
+        proxy_pass $keycloak_upstream;
+        include /etc/nginx/snippets/keycloak.conf;
+    }
+}

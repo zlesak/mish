@@ -1,0 +1,233 @@
+# MISH v1 stack: one VM, one compose file (ADR 0001, ADR 0002).
+#
+#   cp infra/.env.example infra/.env
+#   docker compose -f infra/compose.yaml up -d --wait
+#   infra/scripts/smoke.sh
+#
+# Every credential is required and has no default: compose refuses to start and names the missing
+# variable instead of bringing the stack up with a well-known password. Non-secret settings (ports,
+# upstream addresses) do have defaults. The runbook is docs/runbooks/local-stack.md.
+#
+# The project name differs from the old system's stack ("mish"), so both can run side by side and
+# their volumes never mix.
+name: mishv1
+
+services:
+  # ---------------------------------------------------------------------------------------------
+  # MongoDB 8 as a single-node replica set. Multi-document transactions (the outbox) and change
+  # streams do not work on a standalone mongod (ADR 0001, "Mongo musí běžet jako replica set").
+  #
+  # A replica set with authentication needs a keyfile for internal auth, even with one member.
+  # mongo-keyfile writes a random one into a volume on first start and leaves it alone afterwards.
+  mongo-keyfile:
+    image: mongo:8.0.38
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        test -s /keyfile/key || head -c 756 /dev/urandom | base64 > /keyfile/key;
+        chmod 400 /keyfile/key && chown 999:999 /keyfile/key
+    volumes:
+      - mongo-keyfile:/keyfile
+
+  mongo:
+    image: mongo:8.0.38
+    restart: unless-stopped
+    command: ["--replSet", "rs0", "--bind_ip_all", "--keyFile", "/keyfile/key"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER in infra/.env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in infra/.env}
+      # Read by mongo/init-app-user.js on the first start: the application gets one user with
+      # readWrite on its own database only, never root (#94: one Mongo user, isolation by lint).
+      MONGO_DB: ${MONGO_DB:?set MONGO_DB in infra/.env}
+      MONGO_APP_USER: ${MONGO_APP_USER:?set MONGO_APP_USER in infra/.env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD in infra/.env}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-keyfile:/keyfile:ro
+      - ./mongo/init-app-user.js:/docker-entrypoint-initdb.d/10-init-app-user.js:ro
+      - ./mongo/healthcheck.js:/scripts/healthcheck.js:ro
+    depends_on:
+      mongo-keyfile:
+        condition: service_completed_successfully
+    # The healthcheck also initiates the replica set (mongo/healthcheck.js).
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "/scripts/healthcheck.js"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  # ---------------------------------------------------------------------------------------------
+  # Keycloak 26 and its PostgreSQL.
+  keycloak-db:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in infra/.env}
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # The start command has no default, like in the old system:
+  #   local / staging-like: start-dev --import-realm  (imports keycloak/realm-mish.json on first start)
+  #   production:           start                     (strict checks on, the test realm with its
+  #                                                    demo users and the mish-e2e client stays out)
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.2
+    restart: unless-stopped
+    command: ${KEYCLOAK_COMMAND:?set KEYCLOAK_COMMAND in infra/.env}
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER in infra/.env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in infra/.env}
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in infra/.env}
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # TLS ends at nginx. Keycloak advertises the fixed browser-facing URL, so the issuer, login
+      # redirects and the discovery document cannot be steered by a forged Host header.
+      KC_HOSTNAME: ${EXTERNAL_BASE_URL:?set EXTERNAL_BASE_URL in infra/.env}/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/realm-mish.json:/opt/keycloak/data/import/realm-mish.json:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    # The image has neither curl nor wget; bash's /dev/tcp asks the management port (9000) whether
+    # Keycloak is ready, which includes the database connection.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status": *"UP"' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  # ---------------------------------------------------------------------------------------------
+  # clamd: called directly by the model-processing operation as its VIRUS_SCAN step (ADR 0001, D3).
+  # The upload limit is 150 MB (nfr.md); clamd's default StreamMaxLength (25M) would refuse such a
+  # stream, and MaxFileSize (100M) would skip scanning it. 160M leaves headroom over the limit.
+  # AlertExceedsMax turns "too big to scan completely" into a FOUND verdict
+  # (Heuristics.Limits.Exceeded.*) instead of a silent OK: a file clamd did not fully check must not
+  # pass as clean (D3: "nezkontrolovaný soubor se nikde nepoužije").
+  # The image ships signatures and freshclam keeps them current while the container runs.
+  # clamav-debian, not clamav/clamav: only the Debian variant is published for arm64 (Apple Silicon).
+  clamd:
+    image: clamav/clamav-debian:1.5.5
+    restart: unless-stopped
+    environment:
+      CLAMD_CONF_StreamMaxLength: 160M
+      CLAMD_CONF_MaxFileSize: 160M
+      CLAMD_CONF_MaxScanSize: 400M
+      CLAMD_CONF_AlertExceedsMax: "yes"
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+  # ---------------------------------------------------------------------------------------------
+  # The application. Until apps/api has an image (W11) this is a stand-in with the real app's
+  # contract: /api/health → {"status":"UP"}, 503 problem+json for the rest of /api, 404 outside it.
+  # To swap it, override this service's image (and command) in a second compose file, or point
+  # nginx elsewhere with APP_UPSTREAM; the healthcheck already targets /api/health.
+  app:
+    image: nginx:1.30.8-alpine
+    restart: unless-stopped
+    volumes:
+      - ./app-placeholder/default.conf:/etc/nginx/conf.d/default.conf:ro
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------------------------------------
+  # nginx: TLS, gateway (/api → app, /auth → Keycloak) and the static frontend.
+  #
+  # cert-init creates a self-signed certificate on first run only; put a real one into the
+  # gateway-certs volume and it is left alone (runbook). The mongo image is reused because it
+  # already carries the openssl CLI, so no extra image is pulled.
+  cert-init:
+    image: mongo:8.0.38
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        test -f /certs/fullchain.pem ||
+        openssl req -x509 -nodes -days 825 -newkey rsa:2048
+        -subj "/O=MISH local/CN=${EXTERNAL_HOSTNAME:?set EXTERNAL_HOSTNAME in infra/.env}"
+        -addext "subjectAltName=DNS:${EXTERNAL_HOSTNAME},DNS:localhost,IP:127.0.0.1"
+        -keyout /certs/privkey.pem -out /certs/fullchain.pem
+    volumes:
+      - gateway-certs:/certs
+
+  # Releases live in /srv/releases/<version>/ and nginx serves /srv/releases/current, a symlink.
+  # Switching a release is replacing the symlink in one rename, so a shell never meets remotes from
+  # another build (MF-04). Until the shell exists (W8) release-init installs the placeholder page as
+  # the "placeholder" release and points current at it, but only when no release is current yet.
+  release-init:
+    image: nginx:1.30.8-alpine
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        rm -rf /srv/releases/placeholder && mkdir -p /srv/releases/placeholder &&
+        cp -R /placeholder/. /srv/releases/placeholder/ &&
+        { test -e /srv/releases/current || ln -s placeholder /srv/releases/current; }
+    volumes:
+      - releases:/srv/releases
+      - ./nginx/placeholder:/placeholder:ro
+
+  nginx:
+    image: nginx:1.30.8-alpine
+    restart: unless-stopped
+    environment:
+      # Substituted into templates/default.conf.template by the image's entrypoint.
+      EXTERNAL_BASE_URL: ${EXTERNAL_BASE_URL:?set EXTERNAL_BASE_URL in infra/.env}
+      EXTERNAL_HOSTNAME: ${EXTERNAL_HOSTNAME:?set EXTERNAL_HOSTNAME in infra/.env}
+      APP_UPSTREAM: ${APP_UPSTREAM:-app:3000}
+      KEYCLOAK_UPSTREAM: ${KEYCLOAK_UPSTREAM:-keycloak:8080}
+      NGINX_ENVSUBST_FILTER: ^(EXTERNAL_BASE_URL|EXTERNAL_HOSTNAME|APP_UPSTREAM|KEYCLOAK_UPSTREAM)$$
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/robots.txt:/etc/nginx/static/robots.txt:ro
+      - gateway-certs:/etc/nginx/ssl:ro
+      - releases:/srv/releases:ro
+    ports:
+      - "${HTTP_PORT:-9080}:80"
+      - "${HTTPS_PORT:-9443}:443"
+    depends_on:
+      cert-init:
+        condition: service_completed_successfully
+      release-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mongo-data:
+  mongo-keyfile:
+  keycloak-db-data:
+  gateway-certs:
+  releases:
