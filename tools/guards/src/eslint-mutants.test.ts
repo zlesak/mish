@@ -1,0 +1,156 @@
+// Each mutant is a virtual file placed at a real path in the monorepo and linted with the root eslint.config.js.
+// The file never exists on disk, so `eslint .` stays green, while this test fails if a rule stops firing
+// (deleted, renamed, mis-scoped by a glob, or the boundaries element patterns drift from the folder layout).
+import { ESLint } from 'eslint';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { inRepo, repoRoot } from './repo';
+
+let eslint: ESLint;
+beforeAll(() => {
+  eslint = new ESLint({ cwd: repoRoot });
+});
+
+async function lint(relativePath: string, code: string): Promise<ESLint.LintResult> {
+  const [result] = await eslint.lintText(code, { filePath: inRepo(relativePath) });
+  if (!result) throw new Error(`no lint result for ${relativePath}`);
+  // A parse error would also produce an error; make sure the mutant is valid code and the rule is what fires.
+  expect(result.messages.filter((m) => m.fatal)).toEqual([]);
+  return result;
+}
+
+const ruleIds = (result: ESLint.LintResult): (string | null)[] => result.messages.map((m) => m.ruleId);
+
+interface Mutant {
+  rule: string;
+  name: string;
+  file: string;
+  code: string;
+  expectRule: string;
+}
+
+const mutants: Mutant[] = [
+  {
+    rule: 'AR-03',
+    name: 'backend module imports another module internals',
+    file: 'apps/api/src/modules/other/other.service.ts',
+    code: "import { PingService } from '../ping/ping.service';\nexport const service = PingService;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'AR-03',
+    name: 'app root imports a module file other than index.ts',
+    file: 'apps/api/src/other.module.ts',
+    code: "import { PingModule } from './modules/ping/ping.module';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-02',
+    name: 'remote imports another remote',
+    file: 'apps/chapters/src/App.tsx',
+    code: "import ModelsApp from '../../models/src/App';\nexport const Remote = ModelsApp;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-02',
+    name: 'remote imports from the shell',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { remotes } from '../../shell/src/remotes';\nexport const all = remotes;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-03',
+    name: 'shell imports a remote by path instead of Module Federation',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import ModelsApp from '../../models/src/App';\nexport const Remote = ModelsApp;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'boundaries',
+    name: 'frontend imports backend code',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { PingModule } from '../../api/src/modules/ping';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'FE-06',
+    name: 'literal text in JSX',
+    file: 'apps/models/src/Mutant.tsx',
+    code: 'export function Mutant() {\n  return <p>Modely</p>;\n}\n',
+    expectRule: 'i18next/no-literal-string',
+  },
+  {
+    rule: 'FE-06',
+    name: 'literal user-visible attribute in JSX',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: 'export function Mutant() {\n  return <button type="button" aria-label="Zavřít" />;\n}\n',
+    expectRule: 'i18next/no-literal-string',
+  },
+  {
+    rule: 'KD-01',
+    name: 'explicit any',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: 'export const identity = (value: any) => value;\n',
+    expectRule: '@typescript-eslint/no-explicit-any',
+  },
+  {
+    rule: 'KD-01',
+    name: 'empty catch',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {}\n}\n',
+    expectRule: 'no-empty',
+  },
+  {
+    rule: 'KD-01',
+    name: 'catch with only a comment',
+    file: 'apps/shell/src/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'VO-04',
+    name: 'dangerouslySetInnerHTML',
+    file: 'apps/models/src/Mutant.tsx',
+    code: 'export function Mutant({ html }: { html: string }) {\n  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n',
+    expectRule: '@eslint-react/dom-no-dangerously-set-innerhtml',
+  },
+  {
+    rule: 'DS-01',
+    name: 'Redux import',
+    file: 'apps/models/src/store.ts',
+    code: "import { configureStore } from '@reduxjs/toolkit';\nexport const store = configureStore;\n",
+    expectRule: 'no-restricted-imports',
+  },
+];
+
+describe('ESLint guards fire on mutants', () => {
+  it.each(mutants)('$rule: $name ($file)', async ({ file, code, expectRule }) => {
+    const result = await lint(file, code);
+    expect(ruleIds(result)).toContain(expectRule);
+  });
+});
+
+describe('ESLint guards accept the allowed form (controls)', () => {
+  it('AR-03: import through the module public API', async () => {
+    const result = await lint(
+      'apps/api/src/modules/other/other.service.ts',
+      "import { PingService } from '../ping';\nexport const service = PingService;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('MF-02: a remote imports its own files', async () => {
+    const result = await lint(
+      'apps/models/src/Mutant.tsx',
+      "import ModelsApp from './App';\nexport const Own = ModelsApp;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('FE-06: text from a message catalogue, not a literal', async () => {
+    const result = await lint(
+      'apps/models/src/Mutant.tsx',
+      'const t = (key: string) => key;\nexport function Mutant() {\n  return <p className="x">{t(\'models.title\')}</p>;\n}\n',
+    );
+    expect(result.messages).toEqual([]);
+  });
+});

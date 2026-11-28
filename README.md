@@ -15,22 +15,49 @@ jen je hlídá lint místo sítě. Proč, a co by rozhodnutí změnilo, je v ADR
 - [Nefunkční požadavky v1](docs/nfr.md) (výkon, kapacita, dostupnost, prohlížeče)
 - [Vývojové zásady](docs/development-guidelines.md) a [slovník pojmů](docs/glossary.md) (schváleno, #123)
 
-## Plánovaná struktura (v1)
+## Struktura (v1)
 
-Přesné rozložení balíčků určí volba monorepa (Nx nebo pnpm + Turborepo, #13).
+Monorepo: pnpm workspaces + Turborepo, Node 24 LTS (`.nvmrc`). Co je už založené, je označené ✓; ostatní přibude
+v dalších úkolech M1.
 
 ```
-apps/shell/  host MF (React): layout, routing, přihlášení (OIDC PKCE), lišta cookies
-apps/models/, apps/chapters/, apps/quiz-authoring/, apps/assessment/
-             remoty MF, jeden za řez; staví se a nasazují spolu se shellem, jedna verze
-apps/api/    NestJS modulární monolit: moduly models, chapters, quizzes, assessment, search, docs, courses
-packages/    sdílené: ui, 3d-viewer, auth, api-client, i18n (ve frontendu sdílené singletony),
-             service-kit (outbox, logy, health)
-infra/       docker compose, Keycloak, nginx, clamd
-e2e/         Playwright, axe, perf a usability testy (akceptační testy přenosu)
-perf/        k6 scénáře s prahy z docs/nfr.md
-docs/        ADR, kontrakty API, katalog doménových pravidel
+apps/api/      ✓ NestJS modulární monolit; moduly ve složkách src/modules/<modul> (models, chapters, quizzes,
+                 assessment, search, docs, courses, operations), mezi sebou jen přes index.ts (AR-03);
+                 všechny cesty pod /api, zatím ukázkový modul ping a /api/health
+apps/shell/    ✓ host MF (React, Rsbuild): layout, routing, přihlášení (OIDC PKCE), lišta cookies
+apps/models/   ✓ remote MF; další remoty apps/chapters/, apps/quiz-authoring/, apps/assessment/ (jeden za řez),
+                 stavěné a nasazované spolu se shellem, jedna verze (MF-04)
+packages/      sdílené: ui, 3d-viewer, auth, api-client, i18n (ve frontendu sdílené singletony),
+               service-kit (outbox, logy, health); konvence v packages/README.md
+tools/         ✓ nastavení MF společné aplikacím (mf-config) a mutanty kontrol CI (guards)
+infra/         docker compose, Keycloak, nginx, clamd
+e2e/           Playwright, axe, perf a usability testy (akceptační testy přenosu)
+perf/          k6 scénáře s prahy z docs/nfr.md
+docs/          ADR, kontrakty API, katalog doménových pravidel
+prototypes/    prototyp Module Federation (#5), jen jako reference; mimo workspace
 ```
+
+## Vývoj
+
+```sh
+nvm use                       # Node 24 podle .nvmrc
+corepack enable               # pnpm ve verzi z package.json (packageManager)
+pnpm install
+pnpm turbo run lint typecheck test build
+pnpm format:check
+```
+
+Lokální běh: API na portu 3100, shell na 3000 (realm Keycloaku počítá s `http://localhost:3000/*`; když je port
+obsazený, dev server skončí chybou místo přesunu na 3001) a `/api` z něj jde proxy na API, stejně jako v nginx.
+
+```sh
+pnpm --filter @mish/api build && pnpm --filter @mish/api start   # http://localhost:3100/api/health
+pnpm --filter @mish/shell dev                                    # http://localhost:3000, /api → :3100
+```
+
+CI (`.github/workflows/ci.yml`) spouští totéž: na PR jen pro dotčené balíčky (`--affected`, build vždy celý), na
+`main` vše; navíc commitlint (Conventional Commits, PR-01), gitleaks a `pnpm audit` (blokuje jen PR, který mění
+závislosti; ostatní hlásí noční `audit-nightly.yml` do issue se štítkem `security`).
 
 Moduly backendu ani remoty na sebe nesahají jinak než přes veřejné API; události mezi moduly
 jdou přes outbox v Mongu.

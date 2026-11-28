@@ -1,0 +1,28 @@
+{
+  "name": "@mish/shell",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Module Federation host: layout, routing, sign-in. Built and released together with every remote (MF-04).",
+  "type": "module",
+  "scripts": {
+    "dev": "rsbuild dev",
+    "build": "rsbuild build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.7"
+  },
+  "devDependencies": {
+    "@mish/mf-config": "workspace:*",
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

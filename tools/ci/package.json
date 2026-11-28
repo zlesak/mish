@@ -1,0 +1,12 @@
+{
+  "name": "@mish/ci",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Helpers used by .github/workflows (dependency audit policy), tested like any other code.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

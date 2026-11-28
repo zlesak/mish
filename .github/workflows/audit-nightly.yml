@@ -1,0 +1,64 @@
+name: Dependency audit (nightly)
+
+# Policy (M1): PRs are blocked by the audit only when they change dependencies (ci.yml). Advisories published later
+# for dependencies already on main are found here and tracked in one open issue labelled `security`, which this job
+# creates, updates and closes; the job fails only when the audit itself cannot run.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: audit-nightly
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: pnpm audit on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE_TITLE: 'Dependency audit: high/critical advisories on main'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Audit
+        id: audit
+        run: |
+          # pnpm exits non-zero when it finds advisories; audit-report.mjs decides (and exits 2 on a broken report).
+          pnpm audit --audit-level high --json > "$RUNNER_TEMP/audit.json" || true
+          count="$(node tools/ci/audit-report.mjs "$RUNNER_TEMP/audit.json" "$RUNNER_TEMP/body.md")"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "high/critical advisories: $count"
+      - name: Open or update the security issue
+        if: steps.audit.outputs.count != '0'
+        run: |
+          gh label create security --color B60205 --description 'Security findings' --force
+          {
+            cat "$RUNNER_TEMP/body.md"
+            echo
+            echo "Poslední běh: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > "$RUNNER_TEMP/issue.md"
+          number="$(gh issue list --state open --label security --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number // empty')"
+          if [[ -n "$number" ]]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$ISSUE_TITLE" --label security --body-file "$RUNNER_TEMP/issue.md"
+          fi
+      - name: Close the security issue when the audit is clean
+        if: steps.audit.outputs.count == '0'
+        run: |
+          number="$(gh issue list --state open --label security --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number // empty')"
+          if [[ -n "$number" ]]; then
+            gh issue close "$number" --comment "Noční audit ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} už nic nenašel."
+          fi
