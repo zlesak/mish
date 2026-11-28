@@ -1,0 +1,10 @@
+{
+  "app": { "name": "MISH" },
+  "nav": { "home": "Home", "models": "Models" },
+  "home": { "title": "MISH" },
+  "remote": {
+    "loading": "Loading…",
+    "failed": "This part of the application could not be loaded. Try reloading the page."
+  },
+  "notFound": { "title": "Page not found" }
+}

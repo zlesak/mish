@@ -34,4 +34,20 @@ describe('MF-01 shared singletons', () => {
   it('rejects an app that does not pin a singleton', () => {
     expect(() => sharedSingletons({ name: 'mutant', dependencies: { react: '^19.2.0' } })).toThrow(/exact dependency/);
   });
+
+  // Workspace packages (@mish/*) are shared without a version check, but an app that does not declare one would bundle
+  // its own copy (two i18n instances, MF-01), so a missing declaration still fails.
+  it('rejects an app that does not declare an internal singleton', () => {
+    const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
+    const { '@mish/i18n': _dropped, ...rest } = shell.dependencies ?? {};
+    expect(() => sharedSingletons({ name: 'mutant', dependencies: rest })).toThrow(/@mish\/i18n .*workspace:\*/);
+    expect(() => sharedSingletons({ name: 'mutant', dependencies: { ...rest, '@mish/i18n': '^0.0.0' } })).toThrow(
+      /@mish\/i18n/,
+    );
+  });
+
+  it('shares an internal singleton declared as workspace:* without a version check', () => {
+    const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
+    expect(sharedSingletons(shell)['@mish/i18n']).toEqual({ singleton: true, requiredVersion: false });
+  });
 });

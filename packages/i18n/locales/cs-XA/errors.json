@@ -1,0 +1,17 @@
+{
+  "REQUEST_INVALID": "⟦Póóžáďáávěk šěě ňěpóóďářííló žpřááčóvááť. Óbňóóvťě šťřááňků áá žkůšťěě ťó žňóóvů.⟧",
+  "UNAUTHENTICATED": "⟦Váášě přííhlášěěňí výýpřšělóó. Příhláášťě šěě přóšíím žňóvůů.⟧",
+  "ROLE_REQUIRED": "⟦Ňáá ťůťóó ákčíí ňěmááťě póóťřěbňóóů řóólí.⟧",
+  "NOT_PERMITTED": "⟦Ňáá ťůťóó ákčíí ňěmááťě óópřávňěěňí.⟧",
+  "NOT_FOUND": "⟦Hlěěďáňýý óbšááh ňěěěxíšťůůjě ňěěbó k ňěěmů ňěěmáťěě příšťůůp.⟧",
+  "VERSION_CONFLICT": "⟦ÓÓbšáh měěžíťíím ůpřáávíl ňěěkďó jííňý. Ňááčťěťěě ákťůůálňíí věřžíí á žměěňý přóóvěďťěě žňóvůů.⟧",
+  "MODEL_IN_USE": "⟦Móóďěl ňěělžě šmáážáť, přóóťóžěě hó póóůžíívá {chaptersCount,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól}} áá {quizzesCount,plural,one{# kvííž} few{# kvíížý} other{# kvíížů}}.⟧",
+  "VALIDATION_FAILED": "⟦Ňěěkťěřéé úďáájě ňěějšóůů výplňěěňé špřáávňě. ÓÓpřávťěě óžňááčěňáá pólěě.⟧",
+  "ATTEMPT_NOT_STARTED": "⟦Póókůš óó kvíž jěěšťě ňěěžáčáál.⟧",
+  "ATTEMPT_EXPIRED": "⟦Čááš ňá póókůš óó kvíž výýpřšěl, óóďpóvěěďí ůůž ňějďěě óďěěvžďáť.⟧",
+  "GROUP_SYNCED": "⟦Škůůpíňůů šýňčhřóóňížóóváňóóů ž Móóóďlůů ňělžěě ůpřáávóvááť řůčňěě.⟧",
+  "GRANT_INHERITED": "⟦Ťóóťó žpřííšťůpňěěňí jěě žďěďěěňé ž kůůřžů. Žřůůšíť hóó lžě jěěň v kůřžůů.⟧",
+  "IDEMPOTENCY_KEY_MISMATCH": "⟦Póóžáďáávěk šěě ňěpóóďářííló žpřááčóvááť, přóťóóžě šěě líšíí óď přěěďčhóžííhó óóďěšlááňí. ÓÓbňóvťěě šťřáňkůů á žkůůšťě ťóó žňóvůů.⟧",
+  "OPERATION_FINISHED": "⟦ÓÓpěřááčě ůůž škóňčíílá, ňěělžě jíí žřůšííť.⟧",
+  "INTERNAL_ERROR": "⟦Ňěěčó šěě pókáážílóó ňá ňááší šťřááňě. Žkůůšťě ťóó přóšíím póžďěějí; póókůď čhýýbá ťřváá, kóňťáákťůjťěě špřávčěě áplííkáčěě.⟧"
+}

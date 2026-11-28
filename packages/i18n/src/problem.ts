@@ -1,0 +1,33 @@
+// User text of an API error comes from the catalog by `code` + `params` (KD-02, FE-06); `detail` is for developers and
+// logs only and is never shown.
+import type { i18n } from 'i18next';
+import { problemCodes, type ProblemCode } from './generated/problem-codes';
+
+export { problemCodes, type ProblemCode };
+
+/** The part of `Problem` (docs/api/common.yaml) the UI text is built from. */
+export interface ProblemLike {
+  code: string;
+  params?: Readonly<Record<string, unknown>>;
+}
+
+export const isProblemCode = (value: unknown): value is ProblemCode =>
+  typeof value === 'string' && (problemCodes as readonly string[]).includes(value);
+
+/** Catalog key of a code's text (namespace `errors`); check:i18n guarantees one cs text per ProblemCode. */
+export const problemKey = (code: ProblemCode) => `errors:${code}` as const;
+
+/** ICU values from `params`: the params themselves plus `<name>Count` for every list (`chapters` → `chaptersCount`). */
+export function problemValues(params: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  const values: Record<string, unknown> = { ...params };
+  for (const [name, value] of Object.entries(params)) {
+    if (Array.isArray(value)) values[`${name}Count`] = value.length;
+  }
+  return values;
+}
+
+/** The user's text for a problem; an unknown code (contract newer than the UI) gets the INTERNAL_ERROR text. */
+export function problemMessage(instance: Pick<i18n, 't'>, problem: ProblemLike): string {
+  const code: ProblemCode = isProblemCode(problem.code) ? problem.code : 'INTERNAL_ERROR';
+  return instance.t(problemKey(code), problemValues(problem.params));
+}

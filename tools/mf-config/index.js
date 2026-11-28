@@ -4,8 +4,7 @@
 
 /**
  * Shared singletons (MF-01). The value is the package whose installed version the entry uses.
- * Added with their packages in later items: @mish/ui (#19), @mish/i18n (#109), @mish/auth (#21),
- * @mish/3d-viewer and three (#20).
+ * Added with their packages in later items: @mish/ui (#19), @mish/auth (#21), @mish/3d-viewer and three (#20).
  * @type {Readonly<Record<string, string>>}
  */
 export const singletons = Object.freeze({
@@ -15,21 +14,29 @@ export const singletons = Object.freeze({
   'react-dom/client': 'react-dom',
   'react-router': 'react-router',
   '@tanstack/react-query': '@tanstack/react-query',
+  '@mish/i18n': '@mish/i18n',
 });
 
 /**
  * `shared` for @module-federation/rsbuild-plugin. Versions are the exact pins from the app's package.json; every
  * frontend app pins the same ones (one lockfile, checked by tools/guards), so `strictVersion` never trips at runtime.
+ * Our own packages (`@mish/*`) are `workspace:*` dependencies built in the same release (MF-04), so they are shared
+ * without a version check (`requiredVersion: false`); every frontend app still declares them like any singleton.
  * @param {{ name: string, dependencies?: Record<string, string> }} appPackage the app's package.json
  */
 export function sharedSingletons(appPackage) {
-  /** @type {Record<string, { singleton: true, requiredVersion: string, strictVersion: true, version: string }>} */
+  /** @type {Record<string, import('./index.d.ts').SharedSingleton>} */
   const shared = {};
   for (const [entry, pkg] of Object.entries(singletons)) {
     const version = appPackage.dependencies?.[pkg];
+    if (pkg.startsWith('@mish/') && version === 'workspace:*') {
+      shared[entry] = { singleton: true, requiredVersion: false };
+      continue;
+    }
     if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
+      const expected = pkg.startsWith('@mish/') ? 'workspace:*' : 'an exact version';
       throw new Error(
-        `${appPackage.name}: shared singleton ${pkg} must be an exact dependency (got ${version ?? 'none'})`,
+        `${appPackage.name}: shared singleton ${pkg} must be an exact dependency, ${expected} (got ${version ?? 'none'})`,
       );
     }
     shared[entry] = { singleton: true, requiredVersion: version, strictVersion: true, version };

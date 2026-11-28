@@ -1,10 +1,17 @@
 export declare const singletons: Readonly<Record<string, string>>;
-export interface SharedSingleton {
+/** Third-party singleton: exact version, strictly checked. */
+export interface VersionedSingleton {
   singleton: true;
   requiredVersion: string;
   strictVersion: true;
   version: string;
 }
+/** Workspace package (`@mish/*`, `workspace:*`): same release, no version check. */
+export interface WorkspaceSingleton {
+  singleton: true;
+  requiredVersion: false;
+}
+export type SharedSingleton = VersionedSingleton | WorkspaceSingleton;
 export declare function sharedSingletons(appPackage: {
   name: string;
   dependencies?: Record<string, string>;

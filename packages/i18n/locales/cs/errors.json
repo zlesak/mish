@@ -1,0 +1,17 @@
+{
+  "REQUEST_INVALID": "Požadavek se nepodařilo zpracovat. Obnovte stránku a zkuste to znovu.",
+  "UNAUTHENTICATED": "Vaše přihlášení vypršelo. Přihlaste se prosím znovu.",
+  "ROLE_REQUIRED": "Na tuto akci nemáte potřebnou roli.",
+  "NOT_PERMITTED": "Na tuto akci nemáte oprávnění.",
+  "NOT_FOUND": "Hledaný obsah neexistuje nebo k němu nemáte přístup.",
+  "VERSION_CONFLICT": "Obsah mezitím upravil někdo jiný. Načtěte aktuální verzi a změny proveďte znovu.",
+  "MODEL_IN_USE": "Model nelze smazat, protože ho používá {chaptersCount, plural, one {# kapitola} few {# kapitoly} other {# kapitol}} a {quizzesCount, plural, one {# kvíz} few {# kvízy} other {# kvízů}}.",
+  "VALIDATION_FAILED": "Některé údaje nejsou vyplněné správně. Opravte označená pole.",
+  "ATTEMPT_NOT_STARTED": "Pokus o kvíz ještě nezačal.",
+  "ATTEMPT_EXPIRED": "Čas na pokus o kvíz vypršel, odpovědi už nejde odevzdat.",
+  "GROUP_SYNCED": "Skupinu synchronizovanou z Moodlu nelze upravovat ručně.",
+  "GRANT_INHERITED": "Toto zpřístupnění je zděděné z kurzu. Zrušit ho lze jen v kurzu.",
+  "IDEMPOTENCY_KEY_MISMATCH": "Požadavek se nepodařilo zpracovat, protože se liší od předchozího odeslání. Obnovte stránku a zkuste to znovu.",
+  "OPERATION_FINISHED": "Operace už skončila, nelze ji zrušit.",
+  "INTERNAL_ERROR": "Něco se pokazilo na naší straně. Zkuste to prosím později; pokud chyba trvá, kontaktujte správce aplikace."
+}

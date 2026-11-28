@@ -14,6 +14,7 @@ jen je hlídá lint místo sítě. Proč, a co by rozhodnutí změnilo, je v ADR
 - [ADR 0002 – Hosting v1](docs/adr/0002-hosting.md)
 - [Nefunkční požadavky v1](docs/nfr.md) (výkon, kapacita, dostupnost, prohlížeče)
 - [Vývojové zásady](docs/development-guidelines.md) a [slovník pojmů](docs/glossary.md) (schváleno, #123)
+- [Texty, překlady a formáty](docs/i18n.md) (`@mish/i18n`: jak přidat text, chybu z API, číslo nebo datum)
 
 ## Struktura (v1)
 

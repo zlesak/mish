@@ -1,0 +1,35 @@
+// Public API of @mish/i18n (MF singleton, MF-01). Texts: i18next + ICU (ADR 0004 R12); formats: Intl (R11).
+export { I18nextProvider, Trans, useTranslation } from 'react-i18next';
+export type { i18n as I18n, TFunction } from 'i18next';
+export { createI18n, platformNamespaces, type CreateI18nOptions } from './i18n';
+export { loadCatalog } from './catalog';
+export {
+  defaultLanguage,
+  isUiLanguage,
+  languages,
+  pseudoLanguage,
+  uiLanguages,
+  type Language,
+  type UiLanguage,
+} from './languages';
+export {
+  browserTimeZone,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatPercentage,
+  formattersFor,
+  toInstant,
+  useFormat,
+  type FormatContext,
+} from './format';
+export { dayRangeToUtc, endOfLocalDay, startOfLocalDay, type DayRange } from './day-range';
+export {
+  isProblemCode,
+  problemCodes,
+  problemKey,
+  problemMessage,
+  problemValues,
+  type ProblemCode,
+  type ProblemLike,
+} from './problem';

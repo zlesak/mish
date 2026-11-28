@@ -223,6 +223,14 @@ Odpověď na #76 (katalog, otevřené otázky 10 a 11).
 - **Otevřít znovu:** `@mish/i18n` s pluginem překročí rezervu rozpočtu singletonů (17 kB nad
   změřeným stavem, ADR 0001), nebo `i18next-icu` přestane být udržovaný (žádné vydání 12 měsíců
   a otevřená chyba, která nás blokuje).
+- **Spouštěč otevření nastal (28. 11. 2026, W5):** build shellu, který `@mish/i18n` importuje, ukázal sdílený
+  chunk 118,6 kB po minifikaci, **38,2 kB gzip** (i18next ~15,7 kB, intl-messageformat s parserem ~9,7 kB,
+  i18next-icu ~2,7 kB, zbytek react-i18next a vlastní kód; sdílené moduly se netreeshakují) proti rezervě 17 kB.
+  **Rozhodnutí uživatele:** R12 platí dál (i18next + ICU); rozpočet sdílených singletonů v [`nfr.md`](../nfr.md)
+  se zvyšuje ze 150 na **210 kB gzip** (stále k potvrzení; rozpočty rout a LCP beze změny) a balíček se zmenšil
+  drobnostmi: pseudo-locale se generuje předem do katalogu, ne za běhu tiskárnou ICU (~1,5 kB). Lingui (kompilace
+  katalogu, runtime ~3 kB) zůstává variantou, pokud by rozpočet rout nevyšel. Nový spouštěč: sdílené singletony
+  překročí 210 kB nebo první načtení routy bez scény 350 kB (MF-05) a hlavní podíl má `@mish/i18n`.
 
 ### R13 – Nástroj na správu textů: ve v1 žádný
 

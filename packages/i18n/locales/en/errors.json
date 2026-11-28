@@ -1,0 +1,17 @@
+{
+  "REQUEST_INVALID": "The request could not be processed. Reload the page and try again.",
+  "UNAUTHENTICATED": "Your session has expired. Please sign in again.",
+  "ROLE_REQUIRED": "You do not have the role this action requires.",
+  "NOT_PERMITTED": "You are not allowed to do this.",
+  "NOT_FOUND": "The content does not exist or you do not have access to it.",
+  "VERSION_CONFLICT": "Someone else changed this content in the meantime. Load the current version and make your changes again.",
+  "MODEL_IN_USE": "The model cannot be deleted because {chaptersCount, plural, one {# chapter} other {# chapters}} and {quizzesCount, plural, one {# quiz} other {# quizzes}} use it.",
+  "VALIDATION_FAILED": "Some fields are not filled in correctly. Fix the highlighted fields.",
+  "ATTEMPT_NOT_STARTED": "The quiz attempt has not started yet.",
+  "ATTEMPT_EXPIRED": "The time for this quiz attempt is up; answers can no longer be submitted.",
+  "GROUP_SYNCED": "A group synchronised from Moodle cannot be edited manually.",
+  "GRANT_INHERITED": "This access grant is inherited from a course. It can only be removed in the course.",
+  "IDEMPOTENCY_KEY_MISMATCH": "The request could not be processed because it differs from the previous submission. Reload the page and try again.",
+  "OPERATION_FINISHED": "The operation has already finished and cannot be cancelled.",
+  "INTERNAL_ERROR": "Something went wrong on our side. Please try again later; if the problem persists, contact the administrator."
+}
