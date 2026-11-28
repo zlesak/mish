@@ -1,0 +1,120 @@
+// FE-04 / #39 / #20: for every story axe in the light and the dark mode and no horizontal scrolling at 320 CSS px (as
+// in @mish/ui), and for stories tagged `webgl-render` proof that the model was really drawn: the viewer reports the
+// rendered model (data-rendered-model, set with the `mish:model-rendered` perf mark) and a screenshot of the canvas
+// shows the model, not an empty stage. Full Chromium (test-runner-jest.config.js): the headless shell has no WebGL.
+import { AxeBuilder } from '@axe-core/playwright';
+import { getStoryContext, type TestRunnerConfig } from '@storybook/test-runner';
+import type { Page } from 'playwright';
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+// A lone component in Storybook is not a page.
+const PAGE_RULES = ['landmark-one-main', 'page-has-heading-one', 'region'];
+/** A drawn model has shading; an empty or failed canvas is one flat colour (plus anti-aliasing at the border). */
+const MIN_DISTINCT_COLOURS = 50;
+
+/** Distinct colours in a screenshot of the canvas, decoded in the page (no PNG decoder in the repo). */
+async function canvasColours(page: Page): Promise<number> {
+  // Only the middle of the canvas, where the fitted model is: the control panel overlaps the bottom-right corner
+  // and would add colours of its own.
+  const box = await page.locator('canvas[role="application"]').boundingBox();
+  if (!box) return 0;
+  const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const colours = new Set<number>();
+    for (let i = 0; i < pixels.length; i += 4) colours.add((pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!);
+    return colours.size;
+  }, png);
+}
+
+/**
+ * Every icon-button tooltip, shown by keyboard focus, lies inside the scene stage (which clips with overflow: hidden):
+ * a clipped tooltip loses the start or the end of its text (DEVCR-V3 T1).
+ */
+async function clippedTooltips(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const problems: string[] = [];
+    for (const button of document.querySelectorAll<HTMLElement>('[data-tip-anchor] button')) {
+      if (!button.offsetParent) continue; // panel collapsed or hidden
+      button.focus();
+      await frame();
+      const tip = button.closest('[data-tip-anchor]')?.querySelector<HTMLElement>('[data-tooltip]');
+      const bounds = button.closest('[data-tip-bounds]')?.getBoundingClientRect();
+      if (!tip || tip.hidden || !bounds) {
+        problems.push(`tooltip of "${button.getAttribute('aria-label')}" not shown on focus`);
+        continue;
+      }
+      const r = tip.getBoundingClientRect();
+      if (r.left < bounds.left - 0.5 || r.right > bounds.right + 0.5 || r.top < bounds.top - 0.5) {
+        problems.push(
+          `tooltip "${tip.textContent}" clipped: ${Math.round(r.left)}..${Math.round(r.right)} outside ${Math.round(bounds.left)}..${Math.round(bounds.right)}`,
+        );
+      }
+      button.blur();
+    }
+    return problems;
+  });
+}
+
+const config: TestRunnerConfig = {
+  tags: { skip: ['skip-test'] },
+  async postVisit(page, context) {
+    const problems: string[] = [];
+    const { tags } = await getStoryContext(page, context);
+
+    if (tags.includes('webgl-render')) {
+      await page.locator('[data-rendered-model]').waitFor({ timeout: 30_000 });
+      const marks = await page.evaluate(() => performance.getEntriesByName('mish:model-rendered').length);
+      if (marks < 1) problems.push('[webgl] no mish:model-rendered performance mark');
+      const colours = await canvasColours(page);
+      if (colours < MIN_DISTINCT_COLOURS) problems.push(`[webgl] canvas looks empty (${colours} distinct colours)`);
+    }
+    if (tags.includes('settled')) {
+      await page
+        .locator('[data-viewer-state="idle"], [data-viewer-state="error"], [data-viewer-state="fallback"]')
+        .first()
+        .waitFor();
+    }
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      // The canvas is drawn by WebGL; axe cannot read colours inside it and must not try (no false contrast hits).
+      const axe = new AxeBuilder({ page }).withTags(WCAG_TAGS).disableRules(PAGE_RULES);
+      const { violations } = await axe.analyze();
+      for (const v of violations) {
+        problems.push(
+          `[${colorScheme}] ${v.impact} ${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`,
+        );
+      }
+    }
+
+    for (const p of await clippedTooltips(page)) problems.push(`[default width] ${p}`);
+
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: viewport?.height ?? 720 });
+    const overflow = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+              resolve(document.documentElement.scrollWidth - document.documentElement.clientWidth),
+            ),
+          ),
+        ),
+    );
+    if (overflow > 0) problems.push(`[320px] horizontal overflow of ${overflow}px (WCAG 1.4.10)`);
+    for (const p of await clippedTooltips(page)) problems.push(`[320px] ${p}`);
+    if (viewport) await page.setViewportSize(viewport);
+
+    if (problems.length) throw new Error(`${context.id}:\n${problems.join('\n')}`);
+  },
+};
+
+export default config;

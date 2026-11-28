@@ -1,0 +1,330 @@
+import { isAbortError, linkSignals } from './download';
+import { ThreeJSScene } from './ThreeJSScene';
+import type { BackgroundSpec, SceneCallbacks } from './types';
+
+/** A texture of a model as the host describes it. */
+export interface ViewerTexture {
+  id: string;
+  url: string;
+}
+
+/** A model as the host describes it; the viewer downloads it only when it is shown. */
+export interface ViewerModel {
+  id: string;
+  /** Model file URL (GLB, glTF or OBJ), downloaded with the token (R16). */
+  url: string;
+  /** Shown when the requested model is unknown. */
+  main?: boolean;
+  questionId?: string | null;
+  /** Main texture URL. */
+  mainTextureUrl?: string | null;
+  /** Other textures (area masks); their colours identify areas. */
+  textures?: readonly ViewerTexture[];
+}
+
+/** What the scene should show: the active model, which of its textures, and an area highlight. */
+export interface ViewerSelection {
+  activeModelId: string | null;
+  /** `null` = main texture. */
+  textureId?: string | null;
+  highlight?: { textureId: string; color: string } | null;
+}
+
+/** For tests and diagnostics (port of the old `getThreeDebugState`). */
+export interface ViewerDebugState {
+  hasInstance: boolean;
+  currentModelId: string | null;
+  hasCurrentModelLoader: boolean;
+  sceneChildrenCount: number;
+  sceneContainsCurrentModelLoader: boolean;
+}
+
+type SceneFactory = (callbacks: SceneCallbacks) => ThreeJSScene;
+type SceneInternals = {
+  modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
+  scene?: { children: unknown[] } | null;
+};
+
+const sameTextures = (a: readonly ViewerTexture[] = [], b: readonly ViewerTexture[] = []) =>
+  a.length === b.length && a.every((t, i) => t.id === b[i]?.id && t.url === b[i]?.url);
+
+/**
+ * Drives one {@link ThreeJSScene}: runs its operations one after another (port of the old `three-javascript.ts`
+ * bridge with its per-element queue, without `window` globals) and reconciles the declarative props of the React
+ * component (`models`, selection) into those operations.
+ *
+ * A failed operation does not stop the queue; a cancelled download (leaving the page, the cancel button, removing the
+ * model being loaded) is not an error.
+ */
+export class ViewerController {
+  private scene: ThreeJSScene | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+  private known = new Map<string, ViewerModel>();
+  private shown: ViewerSelection = { activeModelId: null, textureId: null, highlight: null };
+  /**
+   * Cancel scopes (DEVCR-V3 F1). Each model's loading operations (textures, display) carry the signal of that model
+   * and of the current load generation: removing a model aborts only its own operations, the cancel button aborts the
+   * running one and skips the rest of the queued loads – nothing else.
+   */
+  private modelAborts = new Map<string, AbortController>();
+  private generation = new AbortController();
+  /** Models with loading operations queued or running, per number of operations. */
+  private pendingLoads = new Map<string, number>();
+  /** Area highlight strength 0–1 (the old `window.THREEJS_MASK_OPACITY`). */
+  maskOpacity = 0.5;
+
+  constructor(
+    private readonly callbacks: SceneCallbacks & { onError?: (error: unknown) => void } = {},
+    private readonly createScene: SceneFactory = (cb) => new ThreeJSScene(cb),
+  ) {}
+
+  /** Creates the scene on `canvas` (disposing a previous one). */
+  init(canvas: HTMLCanvasElement): Promise<void> {
+    this.scene?.dispose();
+    const scene = this.createScene(this.callbacks);
+    this.scene = scene;
+    this.known.clear();
+    this.shown = { activeModelId: null, textureId: null, highlight: null };
+    this.generation = new AbortController();
+    this.modelAborts.clear();
+    this.pendingLoads.clear();
+    return this.enqueue(() => scene.init(canvas));
+  }
+
+  /** Leaving the page: cancels downloads, frees the GPU; queued operations then do nothing. */
+  dispose(): void {
+    this.scene?.dispose();
+    this.scene = null;
+    this.known.clear();
+    this.generation.abort();
+    this.modelAborts.clear();
+  }
+
+  /**
+   * The cancel button: aborts the running download and skips every queued loading operation. The models concerned are
+   * forgotten, so the next {@link sync} (or retry) loads them completely again instead of leaving them half loaded.
+   */
+  cancelLoading(): void {
+    this.generation.abort();
+    this.generation = new AbortController();
+    for (const id of this.pendingLoads.keys()) {
+      this.known.delete(id);
+      if (this.shown.activeModelId === id) this.shown = { activeModelId: null, textureId: null, highlight: null };
+    }
+  }
+
+  /** Aborts the loading operations of one model (running or queued); other models are untouched. */
+  private abortModel(id: string): void {
+    this.modelAborts.get(id)?.abort();
+    this.modelAborts.delete(id);
+  }
+
+  private loadSignal(modelId: string) {
+    let controller = this.modelAborts.get(modelId);
+    if (!controller) {
+      controller = new AbortController();
+      this.modelAborts.set(modelId, controller);
+    }
+    return linkSignals(controller.signal, this.generation.signal);
+  }
+
+  /** A loading operation of `modelId`: skipped when cancelled before it starts, aborted when cancelled while running. */
+  private load(modelId: string, operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>) {
+    const { signal, release } = this.loadSignal(modelId);
+    this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
+    return this.enqueue(async () => {
+      try {
+        const scene = this.scene;
+        if (scene && !signal.aborted) await operation(scene, signal);
+      } finally {
+        release();
+        const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
+        if (left > 0) this.pendingLoads.set(modelId, left);
+        else this.pendingLoads.delete(modelId);
+      }
+    });
+  }
+
+  getCameraActions() {
+    return this.scene?.getCameraActions() ?? null;
+  }
+
+  // ---- imperative API (the old window.* bridge functions) ----
+
+  loadModel(url: string, id: string, main: boolean, questionId: string | null) {
+    return this.run((s) => s.loadModel(url, id, main, questionId));
+  }
+  /** Removes a model; its own downloads still running or queued are aborted first. */
+  removeModel(id: string) {
+    this.abortModel(id);
+    return this.run((s) => s.removeModel(id));
+  }
+  clearModel(id: string, questionId: string, force: boolean) {
+    return this.run((s) => s.clearModel(id, questionId, force));
+  }
+  addOtherTexture(url: string, textureId: string, modelId: string) {
+    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal));
+  }
+  removeOtherTexture(modelId: string, textureId: string) {
+    return this.run((s) => s.removeOtherTexture(modelId, textureId));
+  }
+  addMainTexture(url: string, modelId: string) {
+    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal));
+  }
+  removeMainTexture(modelId: string) {
+    return this.run((s) => s.removeMainTexture(modelId));
+  }
+  switchToMainTexture(modelId: string) {
+    return this.run((s) => s.switchToMainTexture(modelId));
+  }
+  switchOtherTexture(modelId: string, textureId: string) {
+    return this.run((s) => s.switchOtherTexture(modelId, textureId));
+  }
+  showModel(modelId: string) {
+    return this.load(modelId, (s, signal) => s.showModelById(modelId, signal));
+  }
+  /** Highlights an area; `opacity` defaults to {@link maskOpacity}. */
+  applyMaskToMainTexture(modelId: string, textureId: string, maskColor: string, opacity?: number) {
+    return this.run((s) => s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity));
+  }
+  /** Changes the highlight strength and re-applies the current highlight with it. */
+  setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {
+    this.maskOpacity = opacity;
+    if (current) void this.applyMaskToMainTexture(current.modelId, current.textureId, current.color);
+  }
+  setBackground(spec: BackgroundSpec) {
+    return this.run((s) => s.setBackground(spec));
+  }
+  restoreDefaultBackground() {
+    return this.run((s) => s.restoreDefaultBackground());
+  }
+  /** Not queued, like the old bridge: the scene waits for running operations itself. */
+  async getThumbnail(modelId: string, width: number, height: number): Promise<string | undefined> {
+    return this.scene?.getThumbnail(modelId, width, height);
+  }
+
+  /** Waits until every queued operation has finished. */
+  idle(): Promise<void> {
+    return this.queue.then(() => undefined);
+  }
+
+  getDebugState(): ViewerDebugState {
+    const scene = this.scene as unknown as SceneInternals | null;
+    if (!scene) {
+      return {
+        hasInstance: false,
+        currentModelId: null,
+        hasCurrentModelLoader: false,
+        sceneChildrenCount: 0,
+        sceneContainsCurrentModelLoader: false,
+      };
+    }
+    const current = scene.modelManager?.getCurrentModel?.() ?? null;
+    const children = scene.scene?.children ?? [];
+    return {
+      hasInstance: true,
+      currentModelId: current?.id ?? null,
+      hasCurrentModelLoader: !!current?.modelLoader,
+      sceneChildrenCount: children.length,
+      sceneContainsCurrentModelLoader: !!current?.modelLoader && children.includes(current.modelLoader),
+    };
+  }
+
+  // ---- declarative reconciliation (React props → operations) ----
+
+  /**
+   * Brings the scene to `models` + `selection`: removed models are removed (aborting their own downloads if they are
+   * being loaded), new or changed ones registered with their textures, and the active model shown again whenever it
+   * is not the one on screen — including a model that was removed and added back with the same id
+   * (mishappfrontend#77).
+   */
+  sync(models: readonly ViewerModel[], selection: ViewerSelection): void {
+    if (!this.scene) return;
+    const next = new Map(models.map((m) => [m.id, m]));
+    let activeChanged = false;
+
+    for (const [id, previous] of this.known) {
+      const model = next.get(id);
+      if (model && model.url === previous.url) continue;
+      void this.removeModel(id);
+      this.known.delete(id);
+    }
+
+    for (const model of models) {
+      const previous = this.known.get(model.id);
+      if (!previous) {
+        void this.loadModel(model.url, model.id, !!model.main, model.questionId ?? null);
+        if (model.mainTextureUrl) void this.addMainTexture(model.mainTextureUrl, model.id);
+        for (const t of model.textures ?? []) void this.addOtherTexture(t.url, t.id, model.id);
+        // A model added back under the id on screen (removed in this or an earlier update) must be shown again.
+        if (this.shown.activeModelId === model.id) activeChanged = true;
+      } else {
+        this.syncTextures(previous, model);
+      }
+      this.known.set(model.id, model);
+    }
+
+    const { activeModelId } = selection;
+    if (activeModelId && next.has(activeModelId) && (activeChanged || activeModelId !== this.shown.activeModelId)) {
+      void this.showModel(activeModelId);
+      this.shown = { activeModelId, textureId: null, highlight: null };
+    } else if (!activeModelId || !next.has(activeModelId)) {
+      this.shown = { activeModelId: null, textureId: null, highlight: null };
+      return;
+    }
+
+    this.syncSelection(activeModelId, selection);
+  }
+
+  private syncTextures(previous: ViewerModel, model: ViewerModel): void {
+    if ((previous.mainTextureUrl ?? null) !== (model.mainTextureUrl ?? null)) {
+      if (previous.mainTextureUrl) void this.removeMainTexture(model.id);
+      if (model.mainTextureUrl) void this.addMainTexture(model.mainTextureUrl, model.id);
+      if (this.shown.activeModelId === model.id) void this.switchToMainTexture(model.id);
+    }
+    if (sameTextures(previous.textures, model.textures)) return;
+    const nextIds = new Map((model.textures ?? []).map((t) => [t.id, t]));
+    for (const t of previous.textures ?? []) {
+      if (nextIds.get(t.id)?.url !== t.url) void this.removeOtherTexture(model.id, t.id);
+    }
+    const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
+    for (const t of model.textures ?? []) {
+      if (prevIds.get(t.id)?.url !== t.url) void this.addOtherTexture(t.url, t.id, model.id);
+    }
+  }
+
+  private syncSelection(modelId: string, selection: ViewerSelection): void {
+    const textureId = selection.textureId ?? null;
+    const highlight = selection.highlight ?? null;
+    const previousHighlight = this.shown.highlight ?? null;
+    const highlightChanged =
+      highlight?.textureId !== previousHighlight?.textureId || highlight?.color !== previousHighlight?.color;
+
+    if (highlight && highlightChanged) {
+      void this.applyMaskToMainTexture(modelId, highlight.textureId, highlight.color);
+    } else if ((!highlight && previousHighlight) || textureId !== (this.shown.textureId ?? null)) {
+      void (textureId ? this.switchOtherTexture(modelId, textureId) : this.switchToMainTexture(modelId));
+    }
+    this.shown = { activeModelId: modelId, textureId, highlight };
+  }
+
+  private run(operation: (scene: ThreeJSScene) => Promise<unknown>): Promise<void> {
+    return this.enqueue(async () => {
+      const scene = this.scene;
+      if (scene) await operation(scene);
+    });
+  }
+
+  private enqueue(operation: () => Promise<unknown>): Promise<void> {
+    const next = this.queue.then(operation).then(
+      () => undefined,
+      (error: unknown) => {
+        if (isAbortError(error)) return;
+        console.error('3D viewer operation failed:', error);
+        this.callbacks.onError?.(error);
+      },
+    );
+    this.queue = next;
+    return next;
+  }
+}

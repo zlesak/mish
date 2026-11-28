@@ -1,0 +1,336 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { Model } from './Model';
+import { download } from './download';
+import type { AuthHeaders, ModelSwitchResult, ProgressCallback } from './types';
+
+/** Downloaded bytes of a model file, kept per model so showing it again does not download it again. */
+export interface ModelSource {
+  src: string;
+  data: ArrayBuffer;
+  isGltf: boolean;
+}
+
+type ObjParser = { parse(text: string): THREE.Group };
+type GltfParser = {
+  parse(
+    data: ArrayBuffer,
+    path: string,
+    onLoad: (gltf: { scene: THREE.Group }) => void,
+    onError?: (error: unknown) => void,
+  ): void;
+};
+
+/** Directory of a model URL: relative resources of a .gltf (buffers, images) resolve against it. */
+const resourcePath = (url: string): string => {
+  const cut = url.split(/[?#]/)[0] ?? url;
+  return cut.slice(0, cut.lastIndexOf('/') + 1);
+};
+
+/**
+ * Model registry and display (ported from the old `core/ModelManager.ts`). Models are registered as lightweight
+ * {@link Model}s and downloaded only when shown; one model is in the scene at a time; GLB, glTF and OBJ are told apart
+ * by their bytes, not by the URL.
+ *
+ * Downloads go through `fetch` with the `Authorization` header and an `AbortSignal` (R16), and the bytes are parsed
+ * directly. The old manager put them into a `blob:` URL and let the loader fetch that URL again; removing a model
+ * revoked the URL, which a load still in flight then failed to read.
+ */
+export class ModelManager {
+  private models: Model[] = [];
+  private scene: THREE.Scene | null;
+  private currentModel: Model | null = null;
+  private readonly modelSourceCache = new Map<string, ModelSource>();
+
+  /**
+   * Bumped by whatever changes what should be on screen: a new display request or a removal. A display that finishes
+   * after its generation is stale must neither add its object to the scene nor overwrite `model.modelLoader`.
+   */
+  private displayGeneration = 0;
+  /** Cancels the download of the display in flight when it becomes stale. */
+  private displayAbort: AbortController | null = null;
+
+  constructor(scene: THREE.Scene | null) {
+    this.scene = scene;
+  }
+
+  setScene(scene: THREE.Scene): void {
+    this.scene = scene;
+  }
+
+  /**
+   * Registers a model, links another question to it, or (no question) replaces its source file. Nothing is downloaded
+   * here.
+   */
+  async loadModel(modelUrl: string, modelId: string, isMainModel: boolean, questionId: string | null): Promise<void> {
+    const existing = this.findModel(modelId);
+    if (!existing) {
+      this.models.push(new Model(modelId, modelUrl, isMainModel, questionId));
+    } else if (questionId) {
+      existing.addQuestion(questionId);
+    } else {
+      existing.model = modelUrl;
+      existing.clearBaseMaterials();
+      this.modelSourceCache.delete(modelId);
+    }
+  }
+
+  async removeQuestionId(modelId: string, questionId: string): Promise<void> {
+    this.findModel(modelId)?.removeQuestion(questionId);
+  }
+
+  /**
+   * Takes a model out of the scene and disposes its GPU resources; it stays registered (quiz questions put it back).
+   * A display of any model still in flight is invalidated and its download cancelled.
+   */
+  async removeModel(modelId: string, disposeObjectFn: (obj: THREE.Object3D) => void): Promise<void> {
+    this.invalidateDisplay();
+    const model = this.findModel(modelId);
+    if (model?.modelLoader) {
+      disposeObjectFn(model.modelLoader);
+      this.scene?.remove(model.modelLoader);
+      model.modelLoader = null;
+      model.clearBaseMaterials();
+    }
+    if (this.currentModel?.id === modelId) this.currentModel = null;
+  }
+
+  /** Forgets a model entirely (registration and downloaded bytes): the user deleted its file. */
+  forgetModel(modelId: string): void {
+    this.removeFromList(modelId);
+  }
+
+  /**
+   * Shows a model (falls back to the main model when the id is unknown). Downloads and parses it, then adds it to the
+   * scene, unless a removal or another display request came in the meantime.
+   */
+  async showModelById(
+    modelId: string,
+    centerCameraFn: (model: Model) => void,
+    auth: AuthHeaders,
+    onProgress?: ProgressCallback,
+    signal?: AbortSignal,
+  ): Promise<ModelSwitchResult<Model | null>> {
+    const generation = this.invalidateDisplay();
+    const abort = new AbortController();
+    this.displayAbort = abort;
+    const onOuterAbort = () => abort.abort(signal?.reason);
+    signal?.addEventListener('abort', onOuterAbort, { once: true });
+    if (signal?.aborted) onOuterAbort();
+
+    try {
+      const targetModel = this.findModel(modelId) ?? this.models.find((m) => m.main) ?? null;
+      if (!targetModel) return { model: this.currentModel, lastSelectedTextureId: null };
+
+      if (this.currentModel?.modelLoader) this.scene?.remove(this.currentModel.modelLoader);
+
+      const source = await this.getOrCreateModelSource(targetModel, auth, abort.signal, onProgress);
+      if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
+
+      const loaded = source.isGltf
+        ? await this.loadGltfModel(targetModel, auth, source, onProgress)
+        : await this.loadObjModel(targetModel, auth, source, onProgress);
+
+      // Between the removal above and here the file may have been removed or another model asked for. A stale result
+      // must not touch the model: assigning it to modelLoader would replace the object that a newer display already
+      // put into the scene, and the scene and the model would then disagree (mishappfrontend#77).
+      if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
+
+      if (targetModel.modelLoader && targetModel.modelLoader !== loaded) {
+        // Shown again after another model (A → B → A): the bytes were parsed anew, so the previous object is
+        // garbage – but its GPU buffers stay in the renderer until disposed (DEVCR-V3 F3).
+        this.scene?.remove(targetModel.modelLoader);
+        disposeReplacedObject(targetModel.modelLoader, targetModel);
+        // Only the replaced meshes: the new object's file materials were captured while its main texture was applied
+        // and must survive, or removing the main texture would not restore them (DEVCR-V3 H1).
+        targetModel.forgetBaseMaterialsOf(targetModel.modelLoader);
+      }
+      targetModel.modelLoader = loaded;
+      if (this.scene) {
+        this.scene.add(loaded);
+        centerCameraFn(targetModel);
+      }
+      this.currentModel = targetModel;
+      return { model: targetModel, lastSelectedTextureId: null };
+    } finally {
+      signal?.removeEventListener('abort', onOuterAbort);
+      if (this.displayAbort === abort) this.displayAbort = null;
+    }
+  }
+
+  /** Makes every display in flight stale and cancels its download; returns the new generation. */
+  private invalidateDisplay(): number {
+    this.displayAbort?.abort();
+    this.displayAbort = null;
+    return ++this.displayGeneration;
+  }
+
+  private async loadObjModel(
+    model: Model,
+    auth: AuthHeaders,
+    source: ModelSource,
+    onProgress?: ProgressCallback,
+  ): Promise<THREE.Object3D> {
+    onProgress?.(50, 'parsing-model');
+    try {
+      const obj = (this.createObjLoader(auth) as ObjParser).parse(new TextDecoder().decode(source.data));
+      this.applyMainTexture(model, obj);
+      onProgress?.(100, 'model-loaded');
+      return obj;
+    } catch (error) {
+      console.error('Error loading OBJ model:', error);
+      onProgress?.(0, 'error');
+      throw error;
+    }
+  }
+
+  /** Parses GLB/glTF; centres the geometry of the first child like the old viewer did. */
+  private async loadGltfModel(
+    model: Model,
+    auth: AuthHeaders,
+    source: ModelSource,
+    onProgress?: ProgressCallback,
+  ): Promise<THREE.Object3D> {
+    onProgress?.(50, 'parsing-model');
+    const loader = this.createGltfLoader(auth) as GltfParser;
+    const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+      loader.parse(source.data, resourcePath(source.src), resolve, (error) => {
+        console.error('Error loading GLTF model:', error);
+        onProgress?.(0, 'error');
+        reject(error instanceof Error ? error : new Error(String(error)));
+      });
+    });
+    const first = gltf.scene.children[0] as THREE.Mesh | undefined;
+    if (first?.geometry) {
+      try {
+        first.geometry.center();
+      } catch (e) {
+        console.error('Error centering GLTF geometry:', e);
+      }
+    }
+    this.applyMainTexture(model, gltf.scene);
+    onProgress?.(100, 'model-loaded');
+    return gltf.scene;
+  }
+
+  /**
+   * Applies the model's main texture to a freshly parsed object without making it the model's object yet (that
+   * happens only once the display is known not to be stale).
+   */
+  private applyMainTexture(model: Model, object: THREE.Object3D): void {
+    if (!model.loadedMainTexture) return;
+    const previous = model.modelLoader;
+    model.modelLoader = object;
+    try {
+      model.applyTexture(model.loadedMainTexture);
+    } finally {
+      model.modelLoader = previous;
+    }
+  }
+
+  /** Download progress maps to 0–50 %, parsing to 50–100 %. */
+  private async fetchModelData(
+    modelSrc: string,
+    auth: AuthHeaders,
+    signal?: AbortSignal,
+    onProgress?: ProgressCallback,
+  ): Promise<ArrayBuffer> {
+    onProgress?.(0, 'preparing');
+    return download(modelSrc, auth, signal, (loaded, total) => {
+      if (!Number.isFinite(total)) onProgress?.(-1, 'downloading-model');
+      else onProgress?.(Math.max(1, Math.min(50, Math.round((loaded / total) * 50))), 'downloading-model');
+    });
+  }
+
+  private async getOrCreateModelSource(
+    model: Model,
+    auth: AuthHeaders,
+    signal?: AbortSignal,
+    onProgress?: ProgressCallback,
+  ): Promise<ModelSource> {
+    const cached = this.modelSourceCache.get(model.id);
+    if (cached && cached.src === model.model) {
+      onProgress?.(50, 'cached-model');
+      return cached;
+    }
+    const src = model.model;
+    const data = await this.fetchModelData(src, auth, signal, onProgress);
+    const prepared: ModelSource = { src, data, isGltf: this.isGltfFormat(data) };
+    this.modelSourceCache.set(model.id, prepared);
+    return prepared;
+  }
+
+  /** GLB magic `glTF`, or JSON with `asset.version`; anything else is treated as OBJ. */
+  private isGltfFormat(modelData: ArrayBuffer): boolean {
+    const bytes = new Uint8Array(modelData);
+    if (bytes.length >= 4 && bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46) {
+      return true;
+    }
+    const sample = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 2048))).trim();
+    return sample.startsWith('{') && sample.includes('"asset"') && sample.includes('"version"');
+  }
+
+  /** OBJ has no external resources; the header is set for symmetry with the glTF loader (R16). */
+  private createObjLoader(auth: AuthHeaders): ObjParser {
+    const loader = new OBJLoader();
+    loader.setRequestHeader(auth);
+    return loader;
+  }
+
+  /** External resources of a .gltf (buffers, images) are fetched by the loader itself, with the same header (R16). */
+  private createGltfLoader(auth: AuthHeaders): GltfParser {
+    const loader = new GLTFLoader();
+    loader.setRequestHeader(auth);
+    return loader;
+  }
+
+  findModel(modelId: string): Model | null {
+    return this.models.find((m) => m.id === modelId) ?? null;
+  }
+
+  getCurrentModel(): Model | null {
+    return this.currentModel;
+  }
+
+  getAllModels(): Model[] {
+    return this.models;
+  }
+
+  /** Drops a model from the registry together with its downloaded bytes (no GPU cleanup; see removeModel). */
+  removeFromList(modelId: string): void {
+    const index = this.models.findIndex((m) => m.id === modelId);
+    if (index !== -1) this.models.splice(index, 1);
+    this.modelSourceCache.delete(modelId);
+  }
+
+  /** Disposes every model, cancels a display in flight and empties the registry. */
+  clear(): void {
+    this.invalidateDisplay();
+    this.models.forEach((model) => model.dispose());
+    this.models = [];
+    this.currentModel = null;
+    this.modelSourceCache.clear();
+  }
+}
+
+/**
+ * Frees the geometries, materials and file textures of an object that a new parse replaced. Textures the model owns
+ * (main and other textures, applied to the old materials too) stay: the new object shows them.
+ */
+function disposeReplacedObject(object: THREE.Object3D, model: Model): void {
+  const owned = new Set<THREE.Texture>(model.otherTextures.map((t) => t.texture));
+  if (model.loadedMainTexture) owned.add(model.loadedMainTexture);
+  object.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry?.dispose();
+    for (const material of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as THREE.Material[]) {
+      for (const value of Object.values(material)) {
+        const texture = value as THREE.Texture | null;
+        if (texture?.isTexture && !owned.has(texture)) texture.dispose();
+      }
+      material.dispose();
+    }
+  });
+}

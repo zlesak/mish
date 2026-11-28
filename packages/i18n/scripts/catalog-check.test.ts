@@ -1,7 +1,7 @@
 // Mutants for check:i18n (#109): each check must fail on a deliberately broken catalog or source file. The CLI tests
 // run the real script against a copy of the repository files with one mutant, as CI would see it.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -265,7 +265,11 @@ describe('check:i18n CLI (pnpm check:i18n)', { timeout: 60_000 }, () => {
   function runOnCopy(mutate: (root: string) => void): { status: number; output: string } {
     const root = mkdtempSync(path.join(tmpdir(), 'mish-i18n-'));
     copy = root;
-    for (const dir of ['docs/api', 'packages/i18n/locales', 'packages/i18n/src', 'apps']) {
+    // Sources of every package (texts of a shared package such as @mish/3d-viewer are used only there).
+    const packageSources = readdirSync(path.join(defaultRepoRoot, 'packages'))
+      .map((name) => `packages/${name}/src`)
+      .filter((dir) => existsSync(path.join(defaultRepoRoot, dir)));
+    for (const dir of ['docs/api', 'packages/i18n/locales', ...packageSources, 'apps']) {
       cpSync(path.join(defaultRepoRoot, dir), path.join(root, dir), {
         recursive: true,
         filter: (from) => !from.includes('node_modules') && !from.includes(`${path.sep}dist`),

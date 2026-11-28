@@ -1,0 +1,182 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ThreeJSScene } from './ThreeJSScene';
+import { ViewerController } from './ViewerController';
+
+// Ported from the old three-javascript.test.ts (3 tests): the window.* bridge with a per-element queue became
+// ViewerController, one per scene, with the same forwarding and the same "missing instance is a no-op" rule.
+
+function sceneMock() {
+  return {
+    init: vi.fn(async () => undefined),
+    dispose: vi.fn(),
+    getCameraActions: vi.fn(() => null),
+    loadModel: vi.fn(async () => undefined),
+    removeModel: vi.fn(async () => undefined),
+    clearModel: vi.fn(async () => undefined),
+    addOtherTexture: vi.fn(async () => undefined),
+    removeOtherTexture: vi.fn(async () => undefined),
+    addMainTexture: vi.fn(async () => undefined),
+    removeMainTexture: vi.fn(async () => undefined),
+    switchToMainTexture: vi.fn(async () => undefined),
+    switchOtherTexture: vi.fn(async () => undefined),
+    showModelById: vi.fn(async () => undefined),
+    applyMaskToMainTexture: vi.fn(async () => undefined),
+    setBackground: vi.fn(async () => undefined),
+    restoreDefaultBackground: vi.fn(async () => undefined),
+    getThumbnail: vi.fn(async () => 'thumb-data'),
+  };
+}
+type SceneMock = ReturnType<typeof sceneMock>;
+
+function controllerWithMocks() {
+  const instances: SceneMock[] = [];
+  const controller = new ViewerController({}, () => {
+    const scene = sceneMock();
+    instances.push(scene);
+    return scene as unknown as ThreeJSScene;
+  });
+  return { controller, instances };
+}
+
+describe('ViewerController (old three-javascript bridge)', () => {
+  it('creates, reuses and disposes scene instances', async () => {
+    const { controller, instances } = controllerWithMocks();
+    const canvas = document.createElement('canvas');
+
+    await controller.init(canvas);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]!.init).toHaveBeenCalledWith(canvas);
+
+    await controller.init(canvas);
+    expect(instances).toHaveLength(2);
+    expect(instances[0]!.dispose).toHaveBeenCalledTimes(1);
+
+    controller.dispose();
+    expect(instances[1]!.dispose).toHaveBeenCalledTimes(1);
+    expect(controller.getDebugState().hasInstance).toBe(false);
+  });
+
+  it('forwards public operations to the scene in order and uses the mask opacity setting', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+
+    void controller.loadModel('/models/femur.glb', 'model-1', true, 'q-1');
+    void controller.showModel('model-1');
+    await controller.applyMaskToMainTexture('model-1', 'texture-1', '#ff0000');
+    const thumbnail = await controller.getThumbnail('model-1', 100, 80);
+
+    expect(scene.loadModel).toHaveBeenCalledWith('/models/femur.glb', 'model-1', true, 'q-1');
+    expect(scene.showModelById).toHaveBeenCalledWith('model-1', expect.any(AbortSignal));
+    expect(scene.loadModel.mock.invocationCallOrder[0]).toBeLessThan(scene.showModelById.mock.invocationCallOrder[0]!);
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('model-1', 'texture-1', '#ff0000', 0.5);
+    expect(thumbnail).toBe('thumb-data');
+
+    controller.maskOpacity = 0.25;
+    await controller.applyMaskToMainTexture('model-1', 'texture-1', '#00ff00');
+    expect(scene.applyMaskToMainTexture).toHaveBeenLastCalledWith('model-1', 'texture-1', '#00ff00', 0.25);
+  });
+
+  it('forwards the remaining operations, keeps going after a failure and ignores a missing scene', async () => {
+    const onError = vi.fn();
+    const instances: SceneMock[] = [];
+    const controller = new ViewerController({ onError }, () => {
+      const scene = sceneMock();
+      instances.push(scene);
+      return scene as unknown as ThreeJSScene;
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    scene.switchToMainTexture.mockRejectedValueOnce(new Error('404'));
+
+    void controller.addOtherTexture('/textures/mask.png', 'mask-1', 'model-1');
+    void controller.removeOtherTexture('model-1', 'mask-1');
+    void controller.addMainTexture('/textures/main.png', 'model-1');
+    void controller.removeMainTexture('model-1');
+    void controller.switchToMainTexture('model-1');
+    void controller.switchOtherTexture('model-1', 'mask-1');
+    void controller.removeModel('model-1');
+    await controller.clearModel('model-1', 'q-1', true);
+
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: '404' }));
+    // removeModel('model-1') aborts the model's own queued loads (DEVCR-V3 F1): its texture downloads are skipped.
+    expect(scene.addOtherTexture).not.toHaveBeenCalled();
+    expect(scene.addMainTexture).not.toHaveBeenCalled();
+    expect(scene.removeOtherTexture).toHaveBeenCalledWith('model-1', 'mask-1');
+    expect(scene.removeMainTexture).toHaveBeenCalledWith('model-1');
+    expect(scene.switchToMainTexture).toHaveBeenCalledWith('model-1');
+    expect(scene.switchOtherTexture).toHaveBeenCalledWith('model-1', 'mask-1');
+    expect(scene.removeModel).toHaveBeenCalledWith('model-1');
+    expect(scene.clearModel).toHaveBeenCalledWith('model-1', 'q-1', true);
+
+    const missing = new ViewerController();
+    await expect(missing.showModel('unknown')).resolves.toBeUndefined();
+    await expect(missing.loadModel('/x', 'x', false, null)).resolves.toBeUndefined();
+    await expect(missing.getThumbnail('x', 1, 1)).resolves.toBeUndefined();
+  });
+});
+
+describe('ViewerController.sync (React props → operations)', () => {
+  const model = { id: 'm1', url: '/m1.glb', mainTextureUrl: '/main.png', textures: [{ id: 't1', url: '/t1.png' }] };
+
+  it('registers a new model with its textures and shows it when active', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+
+    controller.sync([model], { activeModelId: 'm1' });
+    await controller.idle();
+
+    expect(scene.loadModel).toHaveBeenCalledWith('/m1.glb', 'm1', false, null);
+    expect(scene.addMainTexture).toHaveBeenCalledWith('/main.png', 'm1', expect.any(AbortSignal));
+    expect(scene.addOtherTexture).toHaveBeenCalledWith('/t1.png', 't1', 'm1', expect.any(AbortSignal));
+    expect(scene.showModelById).toHaveBeenCalledWith('m1', expect.any(AbortSignal));
+    expect(scene.addOtherTexture.mock.invocationCallOrder[0]).toBeLessThan(
+      scene.showModelById.mock.invocationCallOrder[0]!,
+    );
+
+    controller.sync([model], { activeModelId: 'm1' });
+    await controller.idle();
+    expect(scene.showModelById).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches texture, highlights an area and goes back to the main texture', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([model], { activeModelId: 'm1' });
+
+    controller.sync([model], { activeModelId: 'm1', textureId: 't1' });
+    controller.sync([model], {
+      activeModelId: 'm1',
+      textureId: 't1',
+      highlight: { textureId: 't1', color: '#ff0000' },
+    });
+    controller.sync([model], { activeModelId: 'm1', textureId: null });
+    await controller.idle();
+
+    expect(scene.switchOtherTexture).toHaveBeenCalledWith('m1', 't1');
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('m1', 't1', '#ff0000', 0.5);
+    expect(scene.switchToMainTexture).toHaveBeenLastCalledWith('m1');
+  });
+
+  it('cancels the download of a model removed while it is loading', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    let finish: () => void = () => undefined;
+    scene.showModelById.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (finish = () => resolve(undefined))),
+    );
+
+    controller.sync([model], { activeModelId: 'm1' });
+    await vi.waitFor(() => expect(scene.showModelById).toHaveBeenCalled());
+    controller.sync([], { activeModelId: null });
+    finish();
+    await controller.idle();
+
+    expect((scene.showModelById.mock.calls[0] as unknown[])[1]).toHaveProperty('aborted', true);
+    expect(scene.removeModel).toHaveBeenCalledWith('m1');
+  });
+});

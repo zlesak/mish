@@ -1,0 +1,59 @@
+{
+  "scene": {
+    "label": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá⟧",
+    "labelWithName": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá: {name}⟧",
+    "hint": "⟦Kláávěšňííčě: šíípký óóťáčěějí móóďělěěm, + á − přííblížůůjí, Ř výýčěňťřůůjě.⟧"
+  },
+  "controls": {
+    "group": "⟦ÓÓvláďááňí móóďělůů⟧",
+    "hide": "⟦Škřýýť óvlááďáňíí móďěělů⟧",
+    "show": "⟦Žóóbřážííť óvlááďáňíí móďěělů⟧",
+    "rotateUp": "⟦ÓÓťóčííť ňáhóóřů⟧",
+    "rotateDown": "⟦ÓÓťóčííť ďólůů⟧",
+    "rotateLeft": "⟦ÓÓťóčííť vlěvóó⟧",
+    "rotateRight": "⟦ÓÓťóčííť vpřávóó⟧",
+    "zoomIn": "⟦Přííblížííť⟧",
+    "zoomOut": "⟦ÓÓďďálííť⟧",
+    "reset": "⟦Výýčěňťřóóváť kááměřůů ňá móóďěl⟧"
+  },
+  "appearance": {
+    "show": "⟦Žóóbřážííť vžhlěď⟧",
+    "hide": "⟦Škřýýť vžhlěď⟧",
+    "opacity": "⟦Přůůhlěďňóóšť žvýřáážňěňíí⟧",
+    "opacityValue": "⟦{value, number} %⟧",
+    "background": "⟦Póóžáďíí⟧",
+    "backgroundDefault": "⟦Výýčhóžíí⟧",
+    "backgroundColor": "⟦Báářvá⟧",
+    "backgroundImage": "⟦ÓÓbřážěěk⟧",
+    "color": "⟦Báářvá póóžáďíí⟧",
+    "image": "⟦ÓÓbřážěěk póžááďí⟧"
+  },
+  "progress": {
+    "label": "⟦Přůůběh ňááčíťááňí móóďělůů⟧",
+    "preparing": "⟦Příípřávůůjě šěě šťáhóóváňíí…⟧",
+    "downloadingModel": "⟦Šťááhůjěě šě móóďěl…⟧",
+    "cachedModel": "⟦Móóďěl jěě ůž šťáážěňýý…⟧",
+    "parsingModel": "⟦Žpřááčóváává šěě móďěěl…⟧",
+    "downloadingTexture": "⟦Šťááhůjěě šě ťěěxťůřáá…⟧",
+    "working": "⟦Ňááčíťáá šě…⟧",
+    "cancel": "⟦Žřůůšíť ňááčíťááňí⟧"
+  },
+  "cancelled": {
+    "title": "⟦Ňááčíťááňí móóďělůů býlóó žřůšěěňó⟧",
+    "retry": "⟦Ňááčíšť žňóóvů⟧"
+  },
+  "error": {
+    "title": "⟦Móóďěl šěě ňěpóóďářííló žóóbřážííť⟧",
+    "body": "⟦Žkůůšťě ťóó žňóvůů. Óšťááťňí óóbšáh šťřááňký fůůňgůjěě ďál.⟧",
+    "retry": "⟦Žkůůšíť žňóóvů⟧"
+  },
+  "fallback": {
+    "title": "⟦3Ď ščééňů ňěělžě žóóbřážííť⟧",
+    "body": "⟦Vááš přóhlíížěč ňěěpóďpóóřůjěě WěbGL 2, kťěěřé 3Ď ščééňá póóťřěbůůjě. Póóůžííjťě áákťůáálňí Čhřóómě, ĚĚďgě, Fíířěfóóx ňěbóó Šáfááří. ÓÓblášťíí móďěělů můůžěťěě výbíířáť v šěěžňámůů.⟧"
+  },
+  "areas": {
+    "label": "⟦ÓÓblášťíí móďěělů⟧",
+    "selected": "⟦Výýbřáňáá óbláášť: {name}⟧",
+    "picked": "⟦Klííkňůťíím výbřááňá báářvá ňěěóďpóóvíďáá žáďňéé óbláášťí.⟧"
+  }
+}

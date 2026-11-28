@@ -1,0 +1,59 @@
+{
+  "scene": {
+    "label": "Interaktivní 3D scéna",
+    "labelWithName": "Interaktivní 3D scéna: {name}",
+    "hint": "Klávesnice: šipky otáčejí modelem, + a − přibližují, R vycentruje."
+  },
+  "controls": {
+    "group": "Ovládání modelu",
+    "hide": "Skrýt ovládání modelu",
+    "show": "Zobrazit ovládání modelu",
+    "rotateUp": "Otočit nahoru",
+    "rotateDown": "Otočit dolů",
+    "rotateLeft": "Otočit vlevo",
+    "rotateRight": "Otočit vpravo",
+    "zoomIn": "Přiblížit",
+    "zoomOut": "Oddálit",
+    "reset": "Vycentrovat kameru na model"
+  },
+  "appearance": {
+    "show": "Zobrazit vzhled",
+    "hide": "Skrýt vzhled",
+    "opacity": "Průhlednost zvýraznění",
+    "opacityValue": "{value, number} %",
+    "background": "Pozadí",
+    "backgroundDefault": "Výchozí",
+    "backgroundColor": "Barva",
+    "backgroundImage": "Obrázek",
+    "color": "Barva pozadí",
+    "image": "Obrázek pozadí"
+  },
+  "progress": {
+    "label": "Průběh načítání modelu",
+    "preparing": "Připravuje se stahování…",
+    "downloadingModel": "Stahuje se model…",
+    "cachedModel": "Model je už stažený…",
+    "parsingModel": "Zpracovává se model…",
+    "downloadingTexture": "Stahuje se textura…",
+    "working": "Načítá se…",
+    "cancel": "Zrušit načítání"
+  },
+  "cancelled": {
+    "title": "Načítání modelu bylo zrušeno",
+    "retry": "Načíst znovu"
+  },
+  "error": {
+    "title": "Model se nepodařilo zobrazit",
+    "body": "Zkuste to znovu. Ostatní obsah stránky funguje dál.",
+    "retry": "Zkusit znovu"
+  },
+  "fallback": {
+    "title": "3D scénu nelze zobrazit",
+    "body": "Váš prohlížeč nepodporuje WebGL 2, které 3D scéna potřebuje. Použijte aktuální Chrome, Edge, Firefox nebo Safari. Oblasti modelu můžete vybírat v seznamu."
+  },
+  "areas": {
+    "label": "Oblasti modelu",
+    "selected": "Vybraná oblast: {name}",
+    "picked": "Kliknutím vybraná barva neodpovídá žádné oblasti."
+  }
+}
