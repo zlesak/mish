@@ -62,7 +62,11 @@ export class TokenVerifier {
         requiredClaims: ['exp', 'sub'],
       });
       if (typeof payload.sub !== 'string' || payload.sub === '') return reject('no-subject');
-      return ok({ sub: payload.sub, roles: rolesFromClaims(payload) });
+      return ok({
+        sub: payload.sub,
+        roles: rolesFromClaims(payload),
+        ...(typeof payload.exp === 'number' ? { expiresAt: payload.exp } : {}),
+      });
     } catch (e) {
       return reject(classify(e));
     }

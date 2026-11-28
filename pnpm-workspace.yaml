@@ -12,6 +12,11 @@ allowBuilds:
   # verify or rebuild them, so they stay off.
   '@parcel/watcher': false
   esbuild: false
+  # Testcontainers (integration tests, W7): docker-modem pulls ssh2 and its optional native cpu-features; protobufjs only
+  # prints a notice. Both work without their install scripts (the Docker socket needs no ssh).
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
 minimumReleaseAge: 1440
 # Refuse to install with a Node outside package.json "engines" (Node 24 LTS, .nvmrc).
 engineStrict: true

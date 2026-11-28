@@ -1,0 +1,118 @@
+# @mish/service-kit
+
+Sdílené jádro backendu modulárního monolitu (`apps/api`, #17). Moduly importují jen z `@mish/service-kit`
+(veřejné API v `src/index.ts`); testovací pomůcky jsou v `@mish/service-kit/testing` a
+`@mish/service-kit/testing/mongo` a lint je mimo `*.test.ts` nepustí.
+
+| Oblast | Kde | Pravidla |
+|---|---|---|
+| JWT, matice oprávnění, `@Operation` | `src/auth`, `src/authz`, `src/nest` | AUTH-021 `checkOrder`, D2, D6, D7 ([`docs/security/README.md`](../../docs/security/README.md)) |
+| `Result` / `Problem`, konfigurace, ECS logy, audit, health, odolnost | `src/result`, `src/config`, `src/logging`, `src/audit`, `src/health`, `src/resilience` | KD-02, KD-05, R8, R9, AS-07 |
+| Outbox a události | `src/events`, `src/outbox` | AS-03, AS-04, T-B3-04 |
+| Fronta úloh | `src/queue` | AS-02, R17, T-B3-05, T-B4-07 |
+| `Idempotency-Key` | `src/idempotency` | OPS-006, AS-04 |
+| Antivirus (krok `VIRUS_SCAN`) | `src/antivirus` | ADR 0001, D3, T-B4-01..03 |
+| Úklid | `src/async/cleanup.ts` | AS-06 (kostra) |
+
+## Asynchronní jádro (W7)
+
+Všechno běží v procesu app (ADR 0001: žádná sedmá komponenta). Mongo musí být replica set: transakce
+přes více dokumentů jinak nefungují (integrační testy proto pouští replica set v Testcontainers).
+
+**Události (outbox).** Modul zapíše data a událost v jedné transakci:
+`publisher.publish(session, { type: 'ModelProcessed', version: 1, aggregate: { type: 'model', id }, data })`.
+Mimo transakci `publish` odmítne. Obálka nese `eventId`, `type`, `version` (verze schématu události),
+`occurredAt` a `correlationId` (z požadavku). Data nesou ID, ne obsah psaný uživatelem (T-B3-06).
+Relay v procesu (`OutboxRelay`) bere čekající události podle pořadí s lhůtou (lease) a doručuje je
+konzumentům zaregistrovaným v `onModuleInit` (`relay.register({ name, types, handle })`). Doručení je
+„aspoň jednou“; konzument je v účinku „právě jednou“, protože jeho zápisy a záznam o zpracování
+(`name` + `eventId`) jdou v jedné transakci přes předanou `session`. Proto se `name` konzumenta nemění.
+Po `maxAttempts` selháních jde událost do stavu `dead` a do logu řádek `error` s `event.action: dead-letter`
+(podklad pro alert, #96). Selhání je **každá** chyba konzumenta, i duplicitní klíč z jeho vlastních zápisů; jako
+„už zpracováno“ platí jen nalezený záznam o zpracování (DEVCR M3). Zveřejněné události maže TTL index po 7 dnech.
+
+**Pořadí není zaručené.** Relay bere události podle `availableAt` a `createdAt`; událost, která čeká na nový
+pokus (backoff), předběhnou pozdější události, i stejného agregátu. Konzument proto nesmí na pořadí spoléhat:
+musí být na pořadí nezávislý, nebo porovnat verzi (např. `version` agregátu v `data`) a starší změnu přeskočit.
+
+**Pool.** Relay a konzumenti běží na poolu požadavků (`KIT_MONGO`), ne na poolu workeru: konzumenti mají být
+lehcí (zápis do vlastní kolekce, založení úlohy). Těžkou práci konzument předá do fronty (`queue.enqueue` se
+stejnou `session`), ta běží na odděleném poolu.
+
+**Fronta úloh.** `queue.enqueue({ kind, payload }, { session })` ve stejné transakci jako data. `QueueWorker`
+bere úlohy atomicky s lhůtou, kterou za běhu prodlužuje; úlohu mrtvého workeru po vypršení lhůty převezme
+jiný. Neúspěch = nový pokus po `base · 2^(n−1)` (strop), po `maxAttempts` (výchozí 3) stav `dead`, alertový
+řádek a háček `onDead`. Každý druh má vlastní limit souběhu (`QUEUE_MODEL_PROCESSING_CONCURRENCY` pro těžké
+zpracování modelu) a všechny dohromady `QUEUE_MAX_CONCURRENCY`; worker má vlastní pool spojení do Monga
+(`QUEUE_POOL_SIZE`), oddělený od obsluhy požadavků (bulkhead). Pokus nad `timeoutMs` se zruší signálem a
+počítá se jako selhání – ale až když handler skončí: do té doby drží slot i lhůtu, takže se úloha nikdy
+nespustí dvakrát souběžně a limity souběhu platí i pro handler, který signál ignoruje (DEVCR M2; takový handler
+je chyba, log ho hlásí). Úlohu, kterou mezitím převzal jiný worker, původní worker už nezapíše jako selhanou ani
+`dead` (DEVCR m1). **Fencing:** finální zápisy handleru patří do transakce s `job.fence(session)`; ta selže,
+když lhůtu drží někdo jiný, takže zastaralý pokus nic nepotvrdí (operace to dělají pro svůj koncový stav).
+**Zaseknutý handler** (ignoruje signál a nikdy neskončí – porušení AS-07, každé externí volání má mít timeout):
+po `timeoutMs` + `stuckGraceMs` (výchozí 2 × `timeoutMs`) zapíše worker jednou řádek `error` s
+`event.action: job-stuck` (podklad pro alert, #96). Slot zůstane obsazený: uvolnit ho by znamenalo spustit další
+pokus vedle stále běžícího (M2), tedy dvojí zpracování a porušený limit souběhu. Zaseknutý handler proto stojí jeden
+slot svého druhu až do restartu procesu; alert je signál k restartu. Při vypnutí aplikace dostanou běžící úlohy
+lhůtu `QUEUE_SHUTDOWN_GRACE_MS` (7 s, pod výchozími 10 s `docker stop`), pak se zruší a vrátí do fronty bez
+započítaného pokusu; kdo ani po zrušení do `abortWaitMs` (1 s) neskončí, toho `stop()` nechá být: neobnovuje mu
+lhůtu ani nezapíše jeho výsledek a před návratem počká na zápisy, které už odeslal (obnovy lhůty, výsledky; DEVCR r3-1), takže úlohu po vypršení lhůty převezme jiná instance (DEVCR n1). Lhůta úlohy
+nese i číslo pokusu, takže zastaralý pokus téhož workeru nic nezapíše ani přes `fence` (DEVCR n2). `WORKERS_ENABLED=false` vypne relay, worker i
+úklid (nástroje, testy).
+
+**Operace.** Zdroj `/operations` (stav, SSE, zrušení) je modul `apps/api/src/modules/operations`; modul,
+který operaci spouští, zavolá `OperationsService.start(session, …)` ve své transakci a vrátí `202` +
+`Location`. Co druh operace dělá, registruje `OperationsService.registerKind(kind, { run, cancellable, … })`.
+
+**`Idempotency-Key`.** `@Operation(op, { idempotency: 'required' | 'optional' })` podle kontraktu
+(`IdempotencyKeyRequired` / `IdempotencyKey`). Interceptor běží po guardu, takže oprávnění je první
+(AUTH-021). Klíč platí pro dvojici uživatel + klíč 24 h (TTL); stejný požadavek vrátí uloženou odpověď
+s `Idempotent-Replay: true` bez druhého zápisu, jiný požadavek se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH`,
+chybějící povinný klíč `400`. Ukládají se jen úspěšné odpovědi; neúspěšný pokus klíč uvolní. Souběžný
+duplikát počká na první požadavek (`waitMs`). Běžící požadavek prodlužuje zámek klíče každou třetinu `lockMs`,
+takže i dlouhé nahrávání si klíč drží; převzít jde jen zámek, který se přestal prodlužovat (požadavek zemřel), a
+zápisy původního požadavku jsou pak oplocené tokenem zámku (DEVCR m2). Otisk zahrnuje i query string. **Mez:**
+kdyby heartbeat nefungoval déle než `lockMs` (např. výpadek Monga přes 60 s) a požadavek přitom dál běžel, opakování
+klíč převezme a zápis modulu proběhne dvakrát; token zabrání jen tomu, aby se uložila odpověď zastaralého požadavku.
+Plně to vyřeší jen modul, který uloží odpověď ve své transakci, nebo přirozený klíč (DEVCR n4).
+
+**Antivirus.** `ClamdScanner` posílá soubor clamd přes `INSTREAM` s timeoutem a circuit breakerem.
+Čistý je jen přesně `stream: OK` ukončené NUL, které přišlo až po konci proudu. `FOUND` = zavirovaný;
+`INSTREAM size limit exceeded` a `Heuristics.Limits.Exceeded.* FOUND` (AlertExceedsMax) = `size-limit` (soubor
+nikdy neprojde); odpověď bez NUL, useknutá, neznámá nebo předčasná odpověď, výpadek, timeout a otevřený obvod =
+chyba (DEVCR M1). `virusScanStep` z chyby (kromě `size-limit`) udělá výjimku, takže fronta úlohu zopakuje a
+nakonec ji pošle do dead-letter; cesta „chyba → čistý“ neexistuje (T-B4-02, T-B4-03). Skutečné nahrávání
+přijde s modulem `models` (M2).
+
+**Úklid (AS-06).** Moduly registrují úklidové úlohy do `CleanupRegistry`; kit je spouští v opakované úloze
+`kit.cleanup` (`CLEANUP_INTERVAL_S`). Selhání jedné nezastaví ostatní, ale úloha pak selže, aby opakované
+selhání skončilo alertem.
+
+## Podmínky kontrolované až při zápisu
+
+`checkOrder` matice končí krokem `write` (409). Některé podmínky buněk závisí na stavu, který se mění
+souběžně, a rozhodnout je jde jen atomicky se zápisem: `cancellable` (operace je `queued`/`running`,
+stav mění úloha) a `not-in-use` (model, M2). Pro ně platí (rozhodnutí W7-B):
+
+1. Loader je pro autorizaci uvádí jako splněné (`conditions: { cancellable: true }`). Guard tedy rozhoduje
+   jen o tom, *kdo* akci smí (role, `initiator`, `owner`…).
+2. Modul je ověří podmíněným zápisem (`findOneAndUpdate` s podmínkou na stav) a při nesplnění vrátí 409
+   (`OPERATION_FINISHED`, `MODEL_IN_USE`).
+3. Generátor případů to ví z volby `writeStepConditions`: případ, kterému k povolení chybí jen taková
+   podmínka, čeká 409, ne 403/404 (`cellCases(matrix, 'cancelOperation', { writeStepConditions: ['cancellable'] })`).
+   Kdo neprojde guardem z jiného důvodu (cizí operace), dostane dál 403/404 podle buňky.
+
+Poznámka u podmínky v `docs/security/permissions.yaml` (`conditions.cancellable.note`) říká totéž.
+
+## Lokální testy
+
+`pnpm --filter @mish/service-kit test` (a testy `apps/api`) spustí jeden kontejner Mongo replica set
+(Testcontainers, `mongo:8.0.38` jako v `infra/compose.yaml`). Na Macu s Colimou:
+
+```sh
+export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+```
+
+`MISH_TEST_MONGO_URL` místo kontejneru použije existující replica set (např. při opakovaném spouštění).

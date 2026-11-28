@@ -98,7 +98,11 @@ stejný kód, jaký počítá bránu rolí v aplikaci) ve workflow `.github/work
    `PERM chapter.edit-others/teacher: …`. Kit je spouští nad celou maticí; modul je spouští přes HTTP
    pro své operace a ověřuje i to, že se nic nezměnilo (AUTH-011) a že vznikl auditní záznam.
    Případ, který na úrovni operace přebije jiná akce téže operace, generátor označí (`shadowedBy`)
-   a test ho vypíše jako přeskočený. Nová buňka tak bez testu nevznikne.
+   a test ho vypíše jako přeskočený. Nová buňka tak bez testu nevznikne. Podmínky, které rozhoduje až
+   atomický zápis (`cancellable`, `not-in-use`, krok `write` v `checkOrder`), loader pro guard uvádí jako
+   splněné a modul při jejich nesplnění vrátí 409; generátor je dostane ve volbě `writeStepConditions` a
+   pro případ, kterému chybí jen taková podmínka, čeká 409 (rozhodnutí W7,
+   [`packages/service-kit/README.md`](../../packages/service-kit/README.md#podmínky-kontrolované-až-při-zápisu)).
 
 ## Matice
 
@@ -192,7 +196,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `operation.read-own` | `listOperations`, `getOperation`, `streamOperationEvents` | **ano** – spustil ji | **ano** – spustil ji | **ano** – spustil ji | Nové ve v1 – starý systém dlouhé operace dělá synchronně. |
 | `operation.read-others` | `listOperations`, `getOperation`, `streamOperationEvents` | ne (404) | ne (404) | **ano** |  |
 | `operation.cancel-own` | `cancelOperation` | **ano** – spustil ji, jde zrušit | **ano** – spustil ji, jde zrušit | **ano** – spustil ji, jde zrušit |  |
-| `operation.cancel-others` | `cancelOperation` | ne | ne | **ano** – jde zrušit |  |
+| `operation.cancel-others` | `cancelOperation` | ne (404) | ne (404) | **ano** – jde zrušit |  |
 | `search.reindex` | `reindexSearch` | ne | ne | **ano** | Nové ve v1. |
 | `documentation.read` | – (mimo API) | **ano** – role návodu | **ano** – role návodu | **ano** – role návodu |  |
 | `documentation.edit` | – (mimo API) | nikdo | nikdo | nikdo |  |

@@ -15,6 +15,15 @@ describe('loadConfig (KD-05)', () => {
     expect(c.NODE_ENV).toBe('production');
   });
 
+  it('async defaults: workers on, model-processing 1 at a time, shutdown grace below docker’s 10 s stop timeout', () => {
+    const c = loadConfig(valid);
+    expect(c.WORKERS_ENABLED).toBe(true);
+    expect(c.QUEUE_MODEL_PROCESSING_CONCURRENCY).toBe(1);
+    expect(c.QUEUE_SHUTDOWN_GRACE_MS).toBeLessThan(10_000);
+    expect(loadConfig({ ...valid, WORKERS_ENABLED: 'false' }).WORKERS_ENABLED).toBe(false);
+    expect(() => loadConfig({ ...valid, WORKERS_ENABLED: 'yes' })).toThrow(/WORKERS_ENABLED/);
+  });
+
   it('keeps PORT off the shell dev port 3000 by default (Keycloak redirect URI belongs to the shell)', () => {
     expect(loadConfig(valid).PORT).not.toBe(3000);
     expect(loadConfig({ ...valid, PORT: '8081' }).PORT).toBe(8081);

@@ -101,6 +101,11 @@ conditions:
     description: Přihlášený operaci spustil (operation.initiatorId == token.sub).
   cancellable:
     description: Operace je ve stavu queued nebo running a její druh zrušení dovoluje; jinak 409 OPERATION_FINISHED (OPS-004).
+    note: >-
+      Kontroluje se až v kroku write (jako not-in-use a version), ne v kroku condition: stav operace mění úloha
+      souběžně, takže ho rozhodne až atomický podmíněný zápis zrušení. Loader operace proto pro autorizaci uvádí
+      cancellable = true a o přístupu rozhodují jen role a initiator; neplatná podmínka znamená 409 OPERATION_FINISHED
+      od toho, kdo operaci smí rušit, ne 403 (rozhodnutí W7, docs/security/README.md).
   join-code-valid:
     description: Kód kurzu pro samozápis existuje a je v době platnosti (#120).
   show-correct-answers:
@@ -665,9 +670,14 @@ objects:
           admin:   { effect: allow, when: [initiator, cancellable] }
       cancel-others:
         operations: [cancelOperation]
-        basis: ['#123', OPS-004]
+        basis: ['#123', OPS-004, OPS-003]
         cells:
+          student: { effect: deny, denyAs: 404 }
+          teacher: { effect: deny, denyAs: 404 }
           admin: { effect: allow, when: [cancellable] }
+        note: >-
+          Cizí operaci student ani učitel nevidí (read-others 404), proto ani zrušení nesmí prozradit, že existuje:
+          404 jako u čtení (D7, rozhodnutí W7).
 
   search:
     contract: docs/api/search.yaml

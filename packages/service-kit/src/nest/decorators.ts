@@ -31,6 +31,11 @@ export interface OperationOptions {
   readonly actions?: readonly string[];
   /** Audit verb and entity type for denied/failed (and module-recorded successful) calls, e.g. { action: 'delete', entity: 'chapter' }. */
   readonly audit?: { readonly action: string; readonly entity: string };
+  /**
+   * `Idempotency-Key` handling (OPS-006): `required` where the contract uses IdempotencyKeyRequired (missing → 400),
+   * `optional` where it uses IdempotencyKey. Checked after authorization; the same key + request replays the response.
+   */
+  readonly idempotency?: 'required' | 'optional';
 }
 
 export interface OperationMetadata extends OperationOptions {
