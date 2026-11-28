@@ -35,7 +35,7 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | Část | Rozpočet | Stav |
 |---|---|---|
 | Shell (vlastní kód, bez sdílených singletonů) | ≤ 80 kB | k potvrzení |
-| Sdílené singletony bez Three.js (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/ui`, `@mish/i18n`, `@mish/auth`) | ≤ 210 kB | k potvrzení; původně ≤ 150 kB, zvýšeno 28. 11. 2026 kvůli `@mish/i18n` (naměřeno 38,2 kB, [ADR 0004](adr/0004-nastroje-platformy-v1.md#r12--knihovna-textů-i18next--icu) R12) |
+| Sdílený **JavaScript** jedné routy bez Three.js: singletony (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/i18n`, `@mish/auth`) + vstupní body `@mish/ui`, které routa vykreslí; CSS se nepočítá | ≤ 225 kB na routu | rozhodnuto 28. 11. 2026 (uživatel) pod podmínkou, že uživatelské menu v hlavičce stáhne kód popoveru až při prvním otevření; původně ≤ 150 kB, pak ≤ 210 kB pro všechny singletony najednou |
 | `@mish/3d-viewer` včetně `three` (jen routy se scénou, stáhne se jednou) | ≤ 250 kB | k potvrzení |
 | `remoteEntry` jednoho remotu | ≤ 15 kB | rozhodnuto ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15); původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
 | Vstupní chunk jednoho remotu (bez sdílených) | ≤ 100 kB | k potvrzení |
@@ -45,11 +45,33 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
 (měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné kromě `remoteEntry` (10 → 15 kB
 28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí) a
-sdílených singletonů (150 → 210 kB 28. 11. 2026, rozhodnutí uživatele k ADR 0004 R12). Důvod zvýšení: prototyp naměřil
-132,8 kB singletonů bez `@mish/i18n` a `@mish/auth` (rezerva 17 kB), samotný `@mish/i18n` (i18next, react-i18next,
-i18next-icu, intl-messageformat s parserem ICU) má 38,2 kB gzip, protože sdílené moduly se netreeshakují; zbytek
-nového rozpočtu je rezerva pro `@mish/auth` a `@mish/ui`. Rozpočty celé routy (350 / 600 kB) a cíle LCP se nemění
-a zůstávají závazné: víc pro singletony znamená méně pro vlastní kód shellu a remotů.
+sdílených singletonů. Ty se měnily dvakrát:
+
+- **150 → 210 kB** (28. 11. 2026, rozhodnutí uživatele k ADR 0004 R12): prototyp naměřil 132,8 kB singletonů bez
+  `@mish/i18n` a `@mish/auth`, samotný `@mish/i18n` (i18next, react-i18next, i18next-icu, intl-messageformat
+  s parserem ICU) má 38,2 kB gzip, protože sdílené moduly se netreeshakují.
+- **210 kB pro všechny singletony → 225 kB sdíleného kódu na routu** (28. 11. 2026, rozhodnutí uživatele po
+  přeměření s `@mish/ui`, #19). `@mish/ui` jako jeden singleton měl 72,1 kB gzip a všechny singletony dohromady
+  253 kB. Proto se `@mish/ui` sdílí po komponentách (`@mish/ui/button`, `@mish/ui/dialog`, …; poskytuje je jen shell)
+  a routa stáhne jen ty, které vykreslí. Rozpočet se tím počítá **na routu**: základ, který potřebuje každá routa,
+  plus vstupní body `@mish/ui` té routy. Naměřeno (gzip): základ 183,0 kB (`react` a `react-dom` 69,9, `react-router`
+  61,3, TanStack Query 13,5, `@mish/i18n` 38,2), k tomu `@mish/ui` pro stránku jen s tlačítkem 26,4 kB (celkem
+  209,4 kB) a pro typický výpis (šablona stránky, hlavička, patička, pole, hlášení, skeleton, prázdný stav,
+  stránkování, toasty) 38,0 kB (celkem 221,0 kB).
+- **Počítá se jen JavaScript** (gzip), stejně jako u ostatních řádků tabulky. CSS se do tohoto rozpočtu
+  nepočítá: tokeny, globální CSS a CSS Modules komponent `@mish/ui` mají na typickém výpisu ~7,5 kB gzip
+  (naměřeno 7 479 B), s nimi by výpis vyšel na ~228,5 kB. CSS hlídá rozpočet celé routy (350 kB) a LCP.
+- **Známé riziko:** zbývá ~4 kB a `@mish/auth` (#21, klient OIDC s PKCE) se do nich velmi pravděpodobně nevejde. Až
+  se změří (W10), rozpočet se otevře znovu s naměřeným číslem; není to schválená rezerva.
+- **Podmínka:** uživatelské menu v hlavičce stáhne kód popoveru (zásobník overlay z React Aria, ~38 kB) až při
+  prvním otevření. Kdyby se načítalo s hlavičkou, typický výpis vyjde na 259 kB a rozpočet neplatí. Líné menu
+  dodá shell (#18).
+
+Rozpočty celé routy (350 / 600 kB) a cíle LCP se nemění a zůstávají závazné: víc pro sdílený kód znamená méně pro
+vlastní kód shellu a remotů. Rozpočet 225 kB hlídá zatím test na fixture host + remote v `packages/ui`
+(`test-mf`, se změřeným základem jako konstantou); kontrolu na skutečném shellu po routách zapne MF-05 v #18. Ta
+musí měřit ze statistik buildu nebo mapy chunků: `mf-manifest.json` shellu u sdílených vstupů `@mish/ui` žádné
+soubory neuvádí, takže součet podle manifestu by `@mish/ui` vynechal.
 
 Kontrola v CI: rozpočet po routách a po remotech včetně `remoteEntry` (MF-05) zapíná shell a platforma MF (#18), CI běží v #13; `three` a ostatní singletony se v manifestu
 buildu smějí objevit jen jednou (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)).

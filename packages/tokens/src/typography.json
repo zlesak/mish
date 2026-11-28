@@ -1,0 +1,308 @@
+{
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "display": {
+        "$value": "\"Plus Jakarta Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "$description": "Headings h1–h3; display only on the home page."
+      },
+      "sans": {
+        "$value": "\"Source Sans 3\", \"Segoe UI\", system-ui, sans-serif",
+        "$description": "The whole interface."
+      },
+      "serif": {
+        "$value": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
+        "$description": "Study text of chapters, image captions."
+      },
+      "mono": {
+        "$value": "\"JetBrains Mono\", ui-monospace, Menlo, monospace",
+        "$description": "File names, technical values."
+      }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400,
+        "$description": "Body text."
+      },
+      "semibold": {
+        "$value": 600,
+        "$description": "Labels, body-strong, h3."
+      },
+      "bold": {
+        "$value": 700,
+        "$description": "Headings h1, h2, display, overline."
+      }
+    }
+  },
+  "text": {
+    "$description": "Text styles 1:1 from the #19 design system (size and line height as in the design, converted to rem).",
+    "display": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.display}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "2.5rem",
+        "$description": "40 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "3rem",
+        "$description": "48 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.bold}"
+      },
+      "letter-spacing": {
+        "$type": "dimension",
+        "$value": "-0.01em"
+      },
+      "$description": "Home page only."
+    },
+    "h1": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.display}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "1.875rem",
+        "$description": "30 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "2.375rem",
+        "$description": "38 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.bold}"
+      },
+      "letter-spacing": {
+        "$type": "dimension",
+        "$value": "-0.005em"
+      },
+      "$description": "One per page: title of the listing or entity."
+    },
+    "h2": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.display}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "1.375rem",
+        "$description": "22 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.875rem",
+        "$description": "30 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.bold}"
+      },
+      "$description": "Page section, panel heading."
+    },
+    "h3": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.display}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "1.125rem",
+        "$description": "18 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.625rem",
+        "$description": "26 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.semibold}"
+      },
+      "$description": "Subsection, title of a list row."
+    },
+    "body": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.sans}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "1rem",
+        "$description": "16 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.5rem",
+        "$description": "24 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.regular}"
+      },
+      "$description": "Default interface text."
+    },
+    "body-strong": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.sans}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "1rem",
+        "$description": "16 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.5rem",
+        "$description": "24 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.semibold}"
+      },
+      "$description": "Values, emphasis."
+    },
+    "small": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.sans}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "0.875rem",
+        "$description": "14 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.25rem",
+        "$description": "20 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.regular}"
+      },
+      "$description": "Row metadata, hints under fields. Smallest text for continuous reading."
+    },
+    "label": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.sans}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "0.875rem",
+        "$description": "14 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.25rem",
+        "$description": "20 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.semibold}"
+      },
+      "$description": "Labels of fields and buttons."
+    },
+    "overline": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.sans}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "0.8125rem",
+        "$description": "13 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.125rem",
+        "$description": "18 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.bold}"
+      },
+      "letter-spacing": {
+        "$type": "dimension",
+        "$value": "0.06em"
+      },
+      "$description": "Short uppercase labels. Never a sentence."
+    },
+    "reading": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.serif}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "1.125rem",
+        "$description": "18 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.875rem",
+        "$description": "30 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.regular}"
+      },
+      "$description": "Study text of chapters; line at most size.measure."
+    },
+    "reading-caption": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.serif}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "0.9375rem",
+        "$description": "15 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.375rem",
+        "$description": "22 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.regular}"
+      },
+      "style": {
+        "$value": "italic"
+      },
+      "$description": "Captions of images in a chapter."
+    },
+    "mono": {
+      "family": {
+        "$type": "fontFamily",
+        "$value": "{font.family.mono}"
+      },
+      "size": {
+        "$type": "dimension",
+        "$value": "0.875rem",
+        "$description": "14 px."
+      },
+      "line-height": {
+        "$type": "dimension",
+        "$value": "1.25rem",
+        "$description": "20 px."
+      },
+      "weight": {
+        "$type": "fontWeight",
+        "$value": "{font.weight.regular}"
+      },
+      "$description": "File names, technical values."
+    }
+  }
+}

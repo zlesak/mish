@@ -1,0 +1,106 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid transparent;
+  border-radius: var(--mish-radius-md);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  text-align: center;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      background-color var(--mish-motion-duration-fast),
+      color var(--mish-motion-duration-fast);
+  }
+}
+
+.button[data-focus-visible] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.button[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.button[data-pending] {
+  cursor: progress;
+}
+
+.primary {
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.primary[data-hovered],
+.primary[data-pressed] {
+  background: var(--mish-color-navy-strong);
+}
+
+.accent {
+  background: var(--mish-color-red);
+  color: var(--mish-color-on-red);
+}
+
+.accent[data-hovered],
+.accent[data-pressed] {
+  background: var(--mish-color-red-strong);
+}
+
+.secondary {
+  border-color: var(--mish-color-border-strong);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+}
+
+.secondary[data-hovered],
+.secondary[data-pressed] {
+  background: var(--mish-color-surface-tint);
+}
+
+.quiet {
+  background: transparent;
+  color: var(--mish-color-navy);
+}
+
+.quiet[data-hovered],
+.quiet[data-pressed] {
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-navy-strong);
+}
+
+.spinner {
+  inline-size: 1em;
+  block-size: 1em;
+  border: var(--mish-focus-width) solid currentcolor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pendingText {
+  opacity: 0.85;
+}

@@ -231,6 +231,10 @@ Odpověď na #76 (katalog, otevřené otázky 10 a 11).
   drobnostmi: pseudo-locale se generuje předem do katalogu, ne za běhu tiskárnou ICU (~1,5 kB). Lingui (kompilace
   katalogu, runtime ~3 kB) zůstává variantou, pokud by rozpočet rout nevyšel. Nový spouštěč: sdílené singletony
   překročí 210 kB nebo první načtení routy bez scény 350 kB (MF-05) a hlavní podíl má `@mish/i18n`.
+- **Aktualizace (28. 11. 2026, #19):** rozpočet 210 kB pro všechny singletony nahradil rozpočet **225 kB sdíleného
+  JavaScriptu na routu** (základní singletony + vstupní body `@mish/ui`, které routa vykreslí; podmínkou je uživatelské
+  menu načítané až při otevření), viz [`nfr.md`](../nfr.md). Spouštěč R12 tedy zní: sdílený JavaScript některé routy
+  překročí 225 kB nebo první načtení routy bez scény 350 kB (MF-05) a hlavní podíl má `@mish/i18n`.
 
 ### R13 – Nástroj na správu textů: ve v1 žádný
 

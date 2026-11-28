@@ -155,6 +155,41 @@ const mutants: Mutant[] = [
     code: "import { configureStore } from '@reduxjs/toolkit';\nexport const store = configureStore;\n",
     expectRule: 'no-restricted-imports',
   },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui root import (would share the whole design system as one chunk)',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { Button } from '@mish/ui';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui internals import',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import { Button } from '@mish/ui/src/primitives/Button/Button';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui root import in an app test file',
+    file: 'apps/models/src/Mutant.test.tsx',
+    code: "import { Button } from '@mish/ui';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'app production code imports the service-kit test helpers next to the @mish/ui rule',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'DS-01',
+    name: 'Redux import still banned in apps next to the @mish/ui rule',
+    file: 'apps/shell/src/store.ts',
+    code: "import { createStore } from 'redux';\nexport const store = createStore;\n",
+    expectRule: 'no-restricted-imports',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
@@ -185,6 +220,22 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     const result = await lint(
       'packages/service-kit/src/auth/mutant.test.ts',
       "import { createTestIssuer } from '../testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS + MF-01: an app test may import the service-kit test helpers next to the @mish/ui rule', async () => {
+    const result = await lint(
+      'apps/api/src/modules/ping/mutant.test.ts',
+      "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('MF-01: a component from its @mish/ui entry point', async () => {
+    const result = await lint(
+      'apps/models/src/Mutant.tsx',
+      "import { Button } from '@mish/ui/button';\nexport const B = Button;\n",
     );
     expect(result.messages).toEqual([]);
   });

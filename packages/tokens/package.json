@@ -1,0 +1,22 @@
+{
+  "name": "@mish/tokens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Design tokens of MISH (FE-09): one definition in src/*.json, Style Dictionary generates CSS variables, TS and docs in generated/.",
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/build.mjs",
+    "contrast": "node scripts/contrast.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./generated/tokens.ts",
+    "./tokens.css": "./generated/tokens.css"
+  },
+  "devDependencies": {
+    "prettier": "3.10.1",
+    "style-dictionary": "5.8.0"
+  }
+}

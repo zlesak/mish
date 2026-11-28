@@ -12,7 +12,8 @@ export default defineConfig({
       filename: 'remoteEntry.js',
       // MF-03: one expose, the typed page component; the shell never reaches into anything else.
       exposes: { './App': './src/App.tsx' },
-      shared: sharedSingletons(pkg),
+      // Remote: @mish/ui comes only from the shell (hostOnly in @mish/mf-config).
+      shared: sharedSingletons(pkg, { role: 'remote' }),
       ...federationDefaults,
       experiments: remoteExperiments,
     }),

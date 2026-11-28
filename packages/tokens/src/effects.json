@@ -1,0 +1,23 @@
+{
+  "shadow": {
+    "raised": {
+      "$value": "0 1px 2px #00223514, 0 4px 12px #0022350f",
+      "$description": "Floating elements only: dialog, menu, toast, scene control panel.",
+      "$extensions": { "mish": { "dark": "0 1px 2px #00000066, 0 4px 12px #0000004d" } }
+    }
+  },
+  "motion": {
+    "duration": {
+      "fast": {
+        "$value": "150ms",
+        "$description": "Hover, focus and small state changes. Animations are off under prefers-reduced-motion (FE-05)."
+      },
+      "slow": { "$value": "1.5s", "$description": "Skeleton pulse." }
+    }
+  },
+  "z": {
+    "header": { "$value": 10, "$description": "Sticky header." },
+    "overlay": { "$value": 100, "$description": "Modal dialog and its backdrop, popovers." },
+    "toast": { "$value": 200, "$description": "Toast region, above dialogs." }
+  }
+}

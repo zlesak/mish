@@ -1,0 +1,55 @@
+.skeleton {
+  min-inline-size: 0;
+}
+
+.shapes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-3);
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-2);
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.title,
+.meta,
+.line {
+  display: block;
+  block-size: 1em;
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface-tint);
+}
+
+.title {
+  inline-size: 60%;
+  block-size: 1.25em;
+}
+
+.meta {
+  inline-size: 35%;
+}
+
+.line:last-child {
+  inline-size: 70%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .title,
+  .meta,
+  .line {
+    animation: pulse var(--mish-motion-duration-slow) ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

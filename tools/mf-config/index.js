@@ -1,10 +1,13 @@
 // @ts-check
 // Module Federation settings for the shell and every remote, taken from the prototype (prototypes/mf, zlesak/mish#5).
 // One object for all apps, so a singleton cannot be shared in one app and bundled in another (MF-01).
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
 /**
  * Shared singletons (MF-01). The value is the package whose installed version the entry uses.
- * Added with their packages in later items: @mish/ui (#19), @mish/auth (#21), @mish/3d-viewer and three (#20).
+ * Added with their packages in later items: @mish/auth (#21), @mish/3d-viewer and three (#20).
  * @type {Readonly<Record<string, string>>}
  */
 export const singletons = Object.freeze({
@@ -15,7 +18,32 @@ export const singletons = Object.freeze({
   'react-router': 'react-router',
   '@tanstack/react-query': '@tanstack/react-query',
   '@mish/i18n': '@mish/i18n',
+  // Design system (#19): one entry per component, so a route downloads only the components it renders. Every
+  // subpath of @mish/ui `exports` is listed here (checked by tools/guards); the shell provides them all (`hostOnly`).
+  '@mish/ui/button': '@mish/ui',
+  '@mish/ui/text-field': '@mish/ui',
+  '@mish/ui/select': '@mish/ui',
+  '@mish/ui/dialog': '@mish/ui',
+  '@mish/ui/menu': '@mish/ui',
+  '@mish/ui/tabs': '@mish/ui',
+  '@mish/ui/notification': '@mish/ui',
+  '@mish/ui/pagination': '@mish/ui',
+  '@mish/ui/status-badge': '@mish/ui',
+  '@mish/ui/skeleton': '@mish/ui',
+  '@mish/ui/empty-state': '@mish/ui',
+  '@mish/ui/toast': '@mish/ui',
+  '@mish/ui/app-header': '@mish/ui',
+  '@mish/ui/app-footer': '@mish/ui',
+  '@mish/ui/page': '@mish/ui',
 });
+
+/**
+ * Packages only the shell provides. Remotes consume them (`import: false`) and never build a fallback, so every
+ * component and the React Aria internals behind it (focus scopes, overlay stack, toast queue) exist once, from the
+ * shell build, whichever remote renders them.
+ * @type {readonly string[]}
+ */
+export const hostOnly = Object.freeze(['@mish/ui']);
 
 /**
  * `shared` for @module-federation/rsbuild-plugin. Versions are the exact pins from the app's package.json; every
@@ -23,14 +51,25 @@ export const singletons = Object.freeze({
  * Our own packages (`@mish/*`) are `workspace:*` dependencies built in the same release (MF-04), so they are shared
  * without a version check (`requiredVersion: false`); every frontend app still declares them like any singleton.
  * @param {{ name: string, dependencies?: Record<string, string> }} appPackage the app's package.json
+ * @param {{ role: 'host' | 'remote' }} options required: the shell is the host and provides the `hostOnly` packages; a
+ *   remote consumes them. No default, so a remote cannot silently become a second provider.
  */
-export function sharedSingletons(appPackage) {
+export function sharedSingletons(appPackage, options) {
+  const role = options?.role;
+  if (role !== 'host' && role !== 'remote') {
+    throw new Error(`${appPackage.name}: sharedSingletons needs { role: 'host' | 'remote' } (got ${String(role)})`);
+  }
   /** @type {Record<string, import('./index.d.ts').SharedSingleton>} */
   const shared = {};
   for (const [entry, pkg] of Object.entries(singletons)) {
     const version = appPackage.dependencies?.[pkg];
     if (pkg.startsWith('@mish/') && version === 'workspace:*') {
-      shared[entry] = { singleton: true, requiredVersion: false };
+      if (!hostOnly.includes(pkg)) shared[entry] = { singleton: true, requiredVersion: false };
+      // Remote: consume only. Host: provide by absolute path, because MF provides a module given by a bare name only
+      // when the host's own code imports it, and the shell does not render every component that a remote may need.
+      // Version from the workspace package (one release, MF-04); consumers accept any version.
+      else if (role === 'remote') shared[entry] = { singleton: true, requiredVersion: false, import: false };
+      else shared[entry] = { singleton: true, requiredVersion: false, ...resolveWorkspaceEntry(entry) };
       continue;
     }
     if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
@@ -53,6 +92,45 @@ export function sharedSingletons(appPackage) {
 export const federationDefaults = Object.freeze({
   shareStrategy: /** @type {const} */ ('loaded-first'),
   dts: false,
+});
+
+/**
+ * Absolute path and version of a workspace entry point (`@mish/ui/button` → packages/ui/src/entries/button.ts and the
+ * version in packages/ui/package.json), resolved through the package's own `exports` (self-reference), so it does not
+ * depend on the directory the build runs in.
+ * @param {string} entry
+ * @returns {{ import: string, version: string }}
+ */
+function resolveWorkspaceEntry(entry) {
+  const name = entry.split('/')[1] ?? '';
+  const packageJson = path.resolve(import.meta.dirname, '../../packages', name, 'package.json');
+  const { version } = JSON.parse(readFileSync(packageJson, 'utf8'));
+  return { import: createRequire(packageJson).resolve(entry), version };
+}
+
+/**
+ * Chunk splitting of the shell. Like 'all-in-one' (every shared fallback is one self-contained chunk, prototype
+ * finding #5), except the React Aria internals and @mish/ui's own shared code: those are split by usage across the
+ * @mish/ui entries, so a route that renders Button and Dialog downloads the common React Aria code once and a route
+ * that renders only Button never downloads Dialog's overlay code.
+ */
+export const hostChunkSplit = Object.freeze({
+  strategy: /** @type {const} */ ('custom'),
+  splitChunks: {
+    chunks: /** @type {const} */ ('async'),
+    minSize: 10_000,
+    cacheGroups: {
+      default: /** @type {const} */ (false),
+      defaultVendors: /** @type {const} */ (false),
+      mishUi: {
+        test: /[\\/](react-aria|react-aria-components|react-stately|@react-aria|@react-stately|@react-types|@internationalized|@swc[\\/]helpers|client-only|use-sync-external-store)[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]/,
+        chunks: /** @type {const} */ ('async'),
+        minChunks: 2,
+        reuseExistingChunk: true,
+        priority: 10,
+      },
+    },
+  },
 });
 
 /** The shell provides the MF runtime core once (smaller remoteEntry). */

@@ -1,6 +1,7 @@
 // FE-02: CSS Modules + CSS custom properties from tokens; no raw colours or px outside the token source.
-// FE-05: no `outline: none` (visible focus). Tokens themselves arrive with @mish/ui (#19, W6) in packages/tokens or
-// packages/ui/src/tokens; those files are the only place allowed to define raw values.
+// FE-05: no `outline: none` in any spelling (visible focus; WCAG 2.4.7). A replacement ring must itself be an outline
+// (`outline: var(--mish-focus-width) solid var(--mish-color-focus)`): box-shadow rings vanish in forced-colors mode.
+// Tokens live in packages/tokens (#19): its generated CSS is the only place allowed to define raw values.
 /** @type {import('stylelint').Config} */
 export default {
   extends: ['stylelint-config-standard'],
@@ -17,11 +18,15 @@ export default {
       ['/color$/', 'fill', 'stroke', 'background', 'box-shadow', 'z-index'],
       { ignoreValues: ['currentcolor', 'transparent', 'inherit', 'initial', 'unset', 'none', '0'] },
     ],
-    'declaration-property-value-disallowed-list': { outline: ['none', '0'], 'outline-width': ['0'] },
+    'declaration-property-value-disallowed-list': {
+      outline: ['/^0(\\s|$)/', '/(^|\\s)none(\\s|$)/'],
+      'outline-style': ['none'],
+      'outline-width': ['/^0[a-z]*$/'],
+    },
   },
   overrides: [
     {
-      files: ['packages/tokens/**/*.css', 'packages/ui/src/tokens/**/*.css'],
+      files: ['packages/tokens/**/*.css'],
       rules: {
         'color-no-hex': null,
         'color-named': null,

@@ -1,0 +1,94 @@
+name: Storybook
+
+# @mish/ui and @mish/tokens (#19): axe on every story in light and dark plus 320 px reflow (FE-04, #39), visual
+# regression of every story in light and dark (TS-07), and the per-component MF split on a fixture host + remote
+# (MF-01: one copy from the shell, a Button-only page loads no other component; MF-05: route budgets). Runs only when the design system or its inputs change, so the
+# main CI (ci.yml) stays fast; the token checks (generated files match the definition, contrast) run there in
+# `turbo test`.
+on:
+  pull_request:
+    paths:
+      - packages/ui/**
+      - packages/tokens/**
+      - stylelint.config.js
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - package.json
+      - .nvmrc
+      - tools/mf-config/**
+      - .github/workflows/storybook.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/ui/**
+      - packages/tokens/**
+      - stylelint.config.js
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - package.json
+      - .nvmrc
+      - tools/mf-config/**
+      - .github/workflows/storybook.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storybook-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  storybook:
+    name: Storybook axe and visual regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The same image renders the committed baselines (packages/ui/visual/docker.sh); keep its tag equal to the
+    # @playwright/test version in packages/ui/package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      STORYBOOK_DISABLE_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version matches the image
+        run: test "$(node -p "require('./packages/ui/node_modules/@playwright/test/package.json').version")" = 1.65.1
+      - name: Build Storybook
+        run: pnpm --filter @mish/ui build-storybook
+      - name: axe in light and dark, reflow at 320 px (test-storybook)
+        working-directory: packages/ui
+        run: |
+          node visual/serve.mjs 6007 &
+          for _ in $(seq 30); do
+            node -e "fetch('http://127.0.0.1:6007/index.json').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && break
+            sleep 1
+          done
+          pnpm test-storybook --maxWorkers=2
+      - name: Visual regression in light and dark (TS-07)
+        working-directory: packages/ui
+        run: pnpm test-visual
+        env:
+          CI: 'true'
+      - name: MF split of @mish/ui (fixture host + remote, MF-01/MF-05)
+        working-directory: packages/ui
+        run: |
+          pnpm build-mf-fixture
+          pnpm test-mf
+        env:
+          CI: 'true'
+      - name: Upload visual diffs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-diffs
+          path: |
+            packages/ui/test-results/
+            packages/ui/playwright-report/
+          retention-days: 7

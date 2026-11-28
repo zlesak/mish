@@ -1,0 +1,224 @@
+{
+  "color": {
+    "$type": "color",
+    "bg": {
+      "$value": "#f5f7f9",
+      "$description": "Page background.",
+      "$extensions": {
+        "mish": {
+          "dark": "#0a1721"
+        }
+      }
+    },
+    "surface": {
+      "$value": "#ffffff",
+      "$description": "Content surfaces: list rows, panels, dialogs, form fields.",
+      "$extensions": {
+        "mish": {
+          "dark": "#11222f"
+        }
+      }
+    },
+    "surface-tint": {
+      "$value": "#e6ebee",
+      "$description": "Tinted surface from the LFHK identity: footer, highlighted section, row hover.",
+      "$extensions": {
+        "mish": {
+          "dark": "#17303f"
+        }
+      }
+    },
+    "surface-sunken": {
+      "$value": "#edf1f4",
+      "$description": "Sunken surfaces: 3D scene background outside the model, code blocks, skeleton.",
+      "$extensions": {
+        "mish": {
+          "dark": "#071119"
+        }
+      }
+    },
+    "border": {
+      "$value": "#d3dbe1",
+      "$description": "Decorative dividers between rows and sections. Never the boundary of a control.",
+      "$extensions": {
+        "mish": {
+          "dark": "#24394a"
+        }
+      }
+    },
+    "border-strong": {
+      "$value": "#6b8293",
+      "$description": "Boundaries of fields, selects and secondary buttons; at least 3:1 against surface in both modes.",
+      "$extensions": {
+        "mish": {
+          "dark": "#6f8799"
+        }
+      }
+    },
+    "ink": {
+      "$value": "#0e2433",
+      "$description": "Main text on bg, surface and surface-tint.",
+      "$extensions": {
+        "mish": {
+          "dark": "#e9eff3"
+        }
+      }
+    },
+    "ink-muted": {
+      "$value": "#4a5f6e",
+      "$description": "Secondary text: row metadata, labels, hints. At least 4.5:1 on bg, surface and surface-tint.",
+      "$extensions": {
+        "mish": {
+          "dark": "#a9bac6"
+        }
+      }
+    },
+    "navy": {
+      "$value": "#003657",
+      "$description": "Primary colour of the LFHK identity: primary button, app header, links, active navigation.",
+      "$extensions": {
+        "mish": {
+          "dark": "#8ec3e6"
+        }
+      }
+    },
+    "navy-strong": {
+      "$value": "#002235",
+      "$description": "Hover and press of the primary button and links.",
+      "$extensions": {
+        "mish": {
+          "dark": "#b5d8ef"
+        }
+      }
+    },
+    "on-navy": {
+      "$value": "#ffffff",
+      "$description": "Text and icons on navy (button, header).",
+      "$extensions": {
+        "mish": {
+          "dark": "#062033"
+        }
+      }
+    },
+    "steel": {
+      "$value": "#43718b",
+      "$description": "Supplementary blue from the LFHK web: illustrations, charts, category icons. Text only from 18 px.",
+      "$extensions": {
+        "mish": {
+          "dark": "#8fb0c6"
+        }
+      }
+    },
+    "red": {
+      "$value": "#d22d40",
+      "$description": "LFHK accent. The one main call to action per screen, current pagination page, focus ring. Never the only carrier of an error.",
+      "$extensions": {
+        "mish": {
+          "dark": "#f0687a"
+        }
+      }
+    },
+    "red-strong": {
+      "$value": "#a81f31",
+      "$description": "Hover and press of the accent button.",
+      "$extensions": {
+        "mish": {
+          "dark": "#f48a98"
+        }
+      }
+    },
+    "on-red": {
+      "$value": "#ffffff",
+      "$description": "Text on red.",
+      "$extensions": {
+        "mish": {
+          "dark": "#1a0509"
+        }
+      }
+    },
+    "focus": {
+      "$value": "{color.red}",
+      "$description": "Focus ring (focus-width with focus-offset); at least 3:1 against bg and surface."
+    },
+    "focus-on-navy": {
+      "$value": "{color.on-navy}",
+      "$description": "Focus ring on navy surfaces (app header): red has only about 2.5:1 there."
+    },
+    "success": {
+      "$value": "#1e7a46",
+      "$description": "Success: correct answer, saved. Always with an icon or text.",
+      "$extensions": {
+        "mish": {
+          "dark": "#5fc48a"
+        }
+      }
+    },
+    "success-bg": {
+      "$value": "#e3f2e9",
+      "$description": "Background of a success notification; text on it is ink.",
+      "$extensions": {
+        "mish": {
+          "dark": "#10301f"
+        }
+      }
+    },
+    "warning": {
+      "$value": "#8a5a00",
+      "$description": "Warning: one minute left in a quiz, unsaved changes.",
+      "$extensions": {
+        "mish": {
+          "dark": "#e3b25a"
+        }
+      }
+    },
+    "warning-bg": {
+      "$value": "#fbf0d9",
+      "$description": "Background of a warning notification.",
+      "$extensions": {
+        "mish": {
+          "dark": "#33270c"
+        }
+      }
+    },
+    "danger": {
+      "$value": "#a81f31",
+      "$description": "Error: invalid field, wrong answer, irreversible delete.",
+      "$extensions": {
+        "mish": {
+          "dark": "#f48a98"
+        }
+      }
+    },
+    "danger-bg": {
+      "$value": "#fbe4e7",
+      "$description": "Background of an error notification.",
+      "$extensions": {
+        "mish": {
+          "dark": "#3a1218"
+        }
+      }
+    },
+    "info": {
+      "$value": "{color.navy}",
+      "$description": "Information: icon and border of an information notification."
+    },
+    "info-bg": {
+      "$value": "#e1edf5",
+      "$description": "Background of an information notification; icon in navy.",
+      "$extensions": {
+        "mish": {
+          "dark": "#102a3c"
+        }
+      }
+    },
+    "scrim": {
+      "$value": "#0e243380",
+      "$description": "Backdrop behind a modal dialog (ink at 50 %). Decorative, no contrast requirement.",
+      "$extensions": {
+        "mish": {
+          "dark": "#000000a6"
+        }
+      }
+    }
+  }
+}

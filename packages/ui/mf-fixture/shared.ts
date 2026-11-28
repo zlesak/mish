@@ -1,0 +1,21 @@
+// The fixture shares React and @mish/ui exactly as the real apps do, through the same @mish/mf-config (host = shell
+// role, remote = remote role). React pins come from this package (the same exact versions as the apps; one
+// lockfile). Router, TanStack Query and i18n are not used by the fixture: they get placeholder pins only to satisfy
+// sharedSingletons' checks and are then left out.
+import { sharedSingletons, singletons } from '@mish/mf-config';
+import ui from '../package.json' with { type: 'json' };
+
+const pins: Record<string, string> = {};
+for (const pkg of new Set(Object.values(singletons))) {
+  pins[pkg] = pkg.startsWith('@mish/')
+    ? 'workspace:*'
+    : ((ui.devDependencies as Record<string, string>)[pkg] ?? '0.0.0');
+}
+
+const relevant = (entry: string) =>
+  entry === 'react' || entry.startsWith('react/') || entry.startsWith('react-dom') || entry.startsWith('@mish/ui/');
+
+export function fixtureShared(role: 'host' | 'remote') {
+  const all = sharedSingletons({ name: `mf-fixture-${role}`, dependencies: pins }, { role });
+  return Object.fromEntries(Object.entries(all).filter(([entry]) => relevant(entry)));
+}

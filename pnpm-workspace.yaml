@@ -8,6 +8,10 @@ packages:
 # least a day before pnpm installs it (Renovate waits 7 days, renovate.json).
 allowBuilds:
   '@swc/core': true
+  # Storybook (@mish/ui): both ship prebuilt platform binaries as optional dependencies; their install scripts only
+  # verify or rebuild them, so they stay off.
+  '@parcel/watcher': false
+  esbuild: false
 minimumReleaseAge: 1440
 # Refuse to install with a Node outside package.json "engines" (Node 24 LTS, .nvmrc).
 engineStrict: true

@@ -1,0 +1,60 @@
+.chevron {
+  inline-size: 0.45em;
+  block-size: 0.45em;
+  border-block-end: var(--mish-border-width-strong) solid currentcolor;
+  border-inline-end: var(--mish-border-width-strong) solid currentcolor;
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.onNavy {
+  border-color: var(--mish-color-on-navy);
+  background: transparent;
+  color: var(--mish-color-on-navy);
+}
+
+.onNavy[data-hovered],
+.onNavy[data-pressed] {
+  background: var(--mish-color-navy-strong);
+}
+
+.onNavy[data-focus-visible] {
+  outline-color: var(--mish-color-focus-on-navy);
+}
+
+.popover {
+  min-inline-size: 12rem;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.menu {
+  padding: var(--mish-space-1);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border-radius: var(--mish-radius-sm);
+  color: var(--mish-color-ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item[data-focused],
+.item[data-hovered] {
+  background: var(--mish-color-surface-tint);
+}
+
+.item[data-focus-visible] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.item[data-disabled] {
+  color: var(--mish-color-ink-muted);
+  cursor: not-allowed;
+}

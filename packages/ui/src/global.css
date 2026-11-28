@@ -1,0 +1,86 @@
+/* Global CSS of MISH (FE-02): tokens, a small reset and the typographic base. Nothing else is global; components
+   style themselves with CSS Modules. The shell imports this once (`@mish/ui/global.css`). */
+@import url('@mish/tokens/tokens.css');
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--mish-color-bg);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-body-family);
+  font-size: var(--mish-text-body-size);
+  font-weight: var(--mish-text-body-weight);
+  line-height: var(--mish-text-body-line-height);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+}
+
+h1 {
+  font-family: var(--mish-text-h1-family);
+  font-size: var(--mish-text-h1-size);
+  font-weight: var(--mish-text-h1-weight);
+  line-height: var(--mish-text-h1-line-height);
+  letter-spacing: var(--mish-text-h1-letter-spacing);
+}
+
+h2 {
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: var(--mish-text-h2-weight);
+  line-height: var(--mish-text-h2-line-height);
+}
+
+h3 {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--mish-color-navy);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  color: var(--mish-color-navy-strong);
+}
+
+:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+img,
+svg {
+  max-inline-size: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

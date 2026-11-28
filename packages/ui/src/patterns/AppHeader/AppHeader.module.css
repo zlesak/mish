@@ -1,0 +1,108 @@
+.skipLink {
+  position: absolute;
+  inset-block-start: var(--mish-space-2);
+  inset-inline-start: var(--mish-space-2);
+  z-index: var(--mish-z-toast);
+  padding: var(--mish-space-2) var(--mish-space-4);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+  font-weight: var(--mish-text-body-strong-weight);
+  transform: translateY(-200%);
+}
+
+.skipLink:focus {
+  transform: none;
+}
+
+.header {
+  container-type: inline-size;
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-6);
+  align-items: center;
+  max-inline-size: var(--mish-size-content-max);
+  margin-inline: auto;
+  padding: var(--mish-space-2) var(--mish-space-4);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  color: var(--mish-color-on-navy);
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: var(--mish-text-h2-weight);
+  line-height: var(--mish-text-h2-line-height);
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--mish-color-on-navy);
+}
+
+.nav {
+  order: 3;
+  flex-basis: 100%;
+  min-inline-size: 0;
+}
+
+.navList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border-block-end: var(--mish-border-width-strong) solid transparent;
+  color: var(--mish-color-on-navy);
+  font-weight: var(--mish-text-body-strong-weight);
+  text-decoration: none;
+}
+
+.navLink:hover {
+  border-block-end-color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.current {
+  border-block-end-color: var(--mish-color-on-navy);
+  border-block-end-width: calc(2 * var(--mish-border-width-strong));
+}
+
+.brand:focus-visible,
+.navLink:focus-visible {
+  outline-color: var(--mish-color-focus-on-navy);
+}
+
+.actions {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+@container (min-width: 48rem) {
+  .inner {
+    flex-wrap: nowrap;
+    padding-inline: var(--mish-space-6);
+  }
+
+  .nav {
+    order: 0;
+    flex-basis: auto;
+  }
+}
