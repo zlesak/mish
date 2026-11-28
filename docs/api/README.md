@@ -45,7 +45,8 @@ reindex, výmaz dat) odpoví po synchronních kontrolách `202 Accepted`, hlavi�
 `/operations/{operationId}` a tělem `Operation` (`common.yaml`): `kind`, `state`
 (`queued`/`running`/`succeeded`/`failed`/`cancelled`), `progress` (`percent`, `step` jako kód),
 `resource` (zdroj, kterého se týká) a u `failed` `error` ve tvaru `Problem`. Průběh se sleduje přes
-SSE `/operations/{operationId}/events`, záložně dotazováním na detail s `Retry-After`; zrušení
+SSE `/operations/{operationId}/events` čtené přes `fetch` se streamem a hlavičkou `Authorization`
+(ne `EventSource`, rozhodnutí 23), záložně dotazováním na detail s `Retry-After`; zrušení
 `POST /operations/{operationId}/cancel` (zlesak/mish#117, #123, pravidla OPS-*). Operace mají vlastní
 soubor, protože jsou společné všem modulům: UI má jednoho klienta a jeden proud událostí a modul jen
 založí úlohu ve frontě.
@@ -89,7 +90,9 @@ z Jackson `@JsonSubTypes` (`MultipleChoiceQuestionData`, `SingleChoiceAnswerData
 (`InputFileDesc`, JSON strom souborů, kořen `MODEL`), `modelMetadata` (`description`,
 `isAdvanced`, u nahrazení `version`) a `files` (binární soubory spárované podle
 `originalFileName`). Stažení je `GET /models/{modelId}/files/{fileId}` s
-`Content-Disposition` podle RFC 5987.
+`Content-Disposition` podle RFC 5987, hlavičkou `Authorization` jako každá jiná operace a s cache
+podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu a
+`Cache-Control: private, max-age=31536000, immutable` (rozhodnutí 23).
 
 **Chyby.** Všechny 4xx/5xx jsou `application/problem+json` podle RFC 9457 (`Problem` v
 `common.yaml`) s rozšířením podle zlesak/mish#109 (validace F06):
@@ -140,8 +143,10 @@ role realmu, má ji každý), `teacher` (skupina `MISH-ucitele`), `admin` (skupi
 Kdo smí co, určuje matice [`docs/security/permissions.yaml`](../security/README.md). Každá operace
 nese `x-mish-roles` (hrubá brána: role, které mají v matici pro operaci buňku povolenou nebo
 nerozhodnutou; `[]` = kdokoli přihlášený) a `x-mish-permission` (akce matice, podle kterých modul
-rozhoduje o konkrétním objektu). Oprávnění se kontroluje před validací (#80). Tvar obou rozšíření
-vynucuje `.spectral.yaml`.
+rozhoduje o konkrétním objektu). Oprávnění se kontroluje před validací (#80, AUTH-021). Tvar obou rozšíření
+vynucuje `.spectral.yaml`. Prohlížeč drží access i refresh token **jen v paměti** (`@mish/auth`) a
+posílá ho vždy v hlavičce `Authorization: Bearer`, i u stažení souboru modelu a proudu SSE; token
+nikdy není v URL, cookie ani `localStorage` (rozhodnutí 23, [ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81)).
 
 ## Mapování `api.contracts` → operace
 
@@ -262,12 +267,24 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
 22. **Model se nahrává asynchronně** (`202` + operace) místo dnešního `201` s modelem, protože
     antivirus (#86), kontroly souborů (#44) a výpočet textur trvají déle, než je rozumné držet
     požadavek; výsledný model je v `resource` operace.
+23. **Token v hlavičce i pro soubory a SSE, cache podle obsahu** (zlesak/mish#81,
+    [ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16). Přihlášení
+    Authorization Code + PKCE (`S256`), tokeny jen v paměti `@mish/auth`. `downloadModelFile` i
+    `/operations/{operationId}/events` vyžadují `Authorization: Bearer` stejně jako ostatní operace:
+    `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth` (Three.js parsuje stažená data,
+    `FileLoader.setRequestHeader` jen kde loader jinou cestu nemá) a proud SSE čte klient přes `fetch`
+    se streamem, po přerušení se připojí znovu s aktuálním tokenem a `Last-Event-ID`. Podepsaná URL
+    ani token v dotazu se nepoužívají: skončily by v logu nginx, historii a `Referer` a jejich
+    platnost by musela pokrýt načtení největšího modelu. Ztrátu cache, kterou dřív dávala session
+    cookie, nahrazuje neměnná adresa souboru: náhrada souborů modelu vytvoří nové `fileId`, odpověď
+    má `ETag` (SHA-256 obsahu) a `Cache-Control: private, max-age=31536000, immutable`; sdílená cache
+    (nginx) soubory neukládá.
 
 ## Otevřené otázky
 
-1. **Načítání modelu v Three.js s JWT.** Dnes prohlížeč stahuje soubory přes session cookie. Nový
-   prohlížeč musí poslat `Authorization` (Three.js `FileLoader.setRequestHeader`), nebo je potřeba
-   krátkodobá podepsaná URL. Rozhodnout v řezu Models.
+1. ~~Načítání modelu v Three.js s JWT~~ – rozhodnuto v zlesak/mish#81 ([ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16):
+   hlavička `Authorization` přes `fetch` z `@mish/auth`, žádná podepsaná URL; cache podle neměnné
+   adresy souboru (rozhodnutí 23).
 2. ~~Smazání modelu použitého v kapitole~~ – rozhodnuto v zlesak/mish#82: blokovat (`409 model-in-use`).
 3. ~~Oprávnění k cizím modelům~~ – rozhodnuto (D1, #45 varianta B): cizí kapitolu, model i kvíz
    upravuje, publikuje, maže a předává jen vlastník a správce.
@@ -289,9 +306,8 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
 10. **Stav pokusu bez čtení kvízu.** Dnes jediný způsob, jak zjistit zbývající čas, je znovu
     zavolat `startQuizAttempt`. Pokud bude potřeba stav pokusu bez kvízu (`GET /attempts/{quizId}`),
     je to nová operace mimo `api.contracts`.
-11. **Token u SSE.** Prohlížečový `EventSource` neumí poslat hlavičku `Authorization`. Návrh: klient
-    čte proud přes `fetch` se streamem (hlavička jde poslat); alternativa je krátkodobý podepsaný
-    token v URL, který ale skončí v logách nginx. Rozhodnout s #81 (stejný problém u stahování modelu).
+11. ~~Token u SSE~~ – rozhodnuto s zlesak/mish#81 ([ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16): klient čte proud přes
+    `fetch` se streamem a hlavičkou `Authorization`, ne `EventSource` ani token v URL (rozhodnutí 23).
 
 ## Lint
 
