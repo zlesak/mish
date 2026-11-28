@@ -42,6 +42,9 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | **Celkem pro první načtení routy bez scény** | ≤ 350 kB | k potvrzení |
 | **Celkem pro první načtení routy se scénou** | ≤ 600 kB | k potvrzení |
 
+Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
+(měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné.
+
 Kontrola v CI (#13): rozpočet po routách a po remotech; `three` a ostatní singletony se v manifestu
 buildu smějí objevit jen jednou (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)).
 

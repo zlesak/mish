@@ -1,0 +1,16 @@
+:root {
+  --mish-color-bg: #ffffff;
+  --mish-color-fg: #1a1a1a;
+  --mish-color-muted: #4a4a4a;
+  --mish-color-accent: #0b5cad;
+  --mish-color-accent-fg: #ffffff;
+  --mish-color-border: #c9c9c9;
+  --mish-color-stage: #eef1f5;
+  --mish-space-1: 0.25rem;
+  --mish-space-2: 0.5rem;
+  --mish-space-3: 1rem;
+  --mish-space-4: 1.5rem;
+  --mish-radius: 0.375rem;
+  --mish-content-width: 64rem;
+  --mish-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}

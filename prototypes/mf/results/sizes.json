@@ -1,0 +1,429 @@
+{
+  "measuredAt": "2026-11-28T00:03:37.275Z",
+  "unit": "kB = 1000 B, gzip level 6 as served by scripts/serve.mjs (encoded body size from Playwright)",
+  "budgetKB": {
+    "shell": 80,
+    "singletons": 150,
+    "viewer+three": 250,
+    "remoteEntry": 10,
+    "remote": 100,
+    "routeNoScene": 350,
+    "routeScene": 600
+  },
+  "routes": [
+    {
+      "route": "/",
+      "scene": false,
+      "jsFiles": 9,
+      "totalJsKB": 166.9,
+      "budgetKB": 350,
+      "cssKB": 0.9,
+      "shellKB": 34.1,
+      "singletonsKB": 132.8,
+      "viewerThreeKB": 0,
+      "remotes": {},
+      "files": [
+        {
+          "path": "/static/js/index.2a889f947c.js",
+          "bucket": "shell",
+          "kB": 32.6
+        },
+        {
+          "path": "/static/js/async/1.01de5bc2d7.js",
+          "bucket": "shell",
+          "kB": 1.5
+        },
+        {
+          "path": "/static/js/async/v.707997b223.js",
+          "bucket": "singletons",
+          "shared": "@mish/ui",
+          "kB": 0.5
+        },
+        {
+          "path": "/static/js/async/a6.a126e4e0cb.js",
+          "bucket": "singletons",
+          "shared": "react-dom",
+          "kB": 1.4
+        },
+        {
+          "path": "/static/js/async/7.cfbb655365.js",
+          "bucket": "singletons",
+          "shared": "react/jsx-runtime",
+          "kB": 0.4
+        },
+        {
+          "path": "/static/js/async/a.34bfcdaa2c.js",
+          "bucket": "singletons",
+          "shared": "@tanstack/react-query",
+          "kB": 13.1
+        },
+        {
+          "path": "/static/js/async/sj.74f1486842.js",
+          "bucket": "singletons",
+          "shared": "react",
+          "kB": 2.9
+        },
+        {
+          "path": "/static/js/async/n.9ffaf38809.js",
+          "bucket": "singletons",
+          "shared": "react-dom/client",
+          "kB": 56.5
+        },
+        {
+          "path": "/static/js/async/sf.4bfd10f962.js",
+          "bucket": "singletons",
+          "shared": "react-router",
+          "kB": 58.2
+        }
+      ]
+    },
+    {
+      "route": "/models",
+      "scene": false,
+      "jsFiles": 11,
+      "totalJsKB": 182.1,
+      "budgetKB": 350,
+      "cssKB": 0.9,
+      "shellKB": 34.1,
+      "singletonsKB": 132.8,
+      "viewerThreeKB": 0,
+      "remotes": {
+        "models": {
+          "remoteEntryKB": 14.2,
+          "entryChunkKB": 1
+        }
+      },
+      "files": [
+        {
+          "path": "/static/js/index.2a889f947c.js",
+          "bucket": "shell",
+          "kB": 32.6
+        },
+        {
+          "path": "/static/js/async/1.01de5bc2d7.js",
+          "bucket": "shell",
+          "kB": 1.5
+        },
+        {
+          "path": "/static/js/async/v.707997b223.js",
+          "bucket": "singletons",
+          "shared": "@mish/ui",
+          "kB": 0.5
+        },
+        {
+          "path": "/static/js/async/a6.a126e4e0cb.js",
+          "bucket": "singletons",
+          "shared": "react-dom",
+          "kB": 1.4
+        },
+        {
+          "path": "/static/js/async/7.cfbb655365.js",
+          "bucket": "singletons",
+          "shared": "react/jsx-runtime",
+          "kB": 0.4
+        },
+        {
+          "path": "/static/js/async/a.34bfcdaa2c.js",
+          "bucket": "singletons",
+          "shared": "@tanstack/react-query",
+          "kB": 13.1
+        },
+        {
+          "path": "/static/js/async/sj.74f1486842.js",
+          "bucket": "singletons",
+          "shared": "react",
+          "kB": 2.9
+        },
+        {
+          "path": "/static/js/async/n.9ffaf38809.js",
+          "bucket": "singletons",
+          "shared": "react-dom/client",
+          "kB": 56.5
+        },
+        {
+          "path": "/static/js/async/sf.4bfd10f962.js",
+          "bucket": "singletons",
+          "shared": "react-router",
+          "kB": 58.2
+        },
+        {
+          "path": "/remotes/models/remoteEntry.js",
+          "bucket": "remoteEntry",
+          "kB": 14.2
+        },
+        {
+          "path": "/remotes/models/static/js/async/__federation_expose_App.5660199ebe.js",
+          "bucket": "remote",
+          "kB": 1
+        }
+      ]
+    },
+    {
+      "route": "/chapters",
+      "scene": false,
+      "jsFiles": 11,
+      "totalJsKB": 182.1,
+      "budgetKB": 350,
+      "cssKB": 0.9,
+      "shellKB": 34.1,
+      "singletonsKB": 132.8,
+      "viewerThreeKB": 0,
+      "remotes": {
+        "chapters": {
+          "remoteEntryKB": 14.2,
+          "entryChunkKB": 1
+        }
+      },
+      "files": [
+        {
+          "path": "/static/js/index.2a889f947c.js",
+          "bucket": "shell",
+          "kB": 32.6
+        },
+        {
+          "path": "/static/js/async/1.01de5bc2d7.js",
+          "bucket": "shell",
+          "kB": 1.5
+        },
+        {
+          "path": "/static/js/async/v.707997b223.js",
+          "bucket": "singletons",
+          "shared": "@mish/ui",
+          "kB": 0.5
+        },
+        {
+          "path": "/static/js/async/a6.a126e4e0cb.js",
+          "bucket": "singletons",
+          "shared": "react-dom",
+          "kB": 1.4
+        },
+        {
+          "path": "/static/js/async/7.cfbb655365.js",
+          "bucket": "singletons",
+          "shared": "react/jsx-runtime",
+          "kB": 0.4
+        },
+        {
+          "path": "/static/js/async/sj.74f1486842.js",
+          "bucket": "singletons",
+          "shared": "react",
+          "kB": 2.9
+        },
+        {
+          "path": "/static/js/async/a.34bfcdaa2c.js",
+          "bucket": "singletons",
+          "shared": "@tanstack/react-query",
+          "kB": 13.1
+        },
+        {
+          "path": "/static/js/async/n.9ffaf38809.js",
+          "bucket": "singletons",
+          "shared": "react-dom/client",
+          "kB": 56.5
+        },
+        {
+          "path": "/static/js/async/sf.4bfd10f962.js",
+          "bucket": "singletons",
+          "shared": "react-router",
+          "kB": 58.2
+        },
+        {
+          "path": "/remotes/chapters/remoteEntry.js",
+          "bucket": "remoteEntry",
+          "kB": 14.2
+        },
+        {
+          "path": "/remotes/chapters/static/js/async/__federation_expose_App.b6e90ca3ae.js",
+          "bucket": "remote",
+          "kB": 1
+        }
+      ]
+    },
+    {
+      "route": "/models/ukazka",
+      "scene": true,
+      "jsFiles": 13,
+      "totalJsKB": 382,
+      "budgetKB": 600,
+      "cssKB": 1.2,
+      "shellKB": 34.1,
+      "singletonsKB": 132.8,
+      "viewerThreeKB": 199.9,
+      "remotes": {
+        "models": {
+          "remoteEntryKB": 14.2,
+          "entryChunkKB": 1
+        }
+      },
+      "files": [
+        {
+          "path": "/static/js/index.2a889f947c.js",
+          "bucket": "shell",
+          "kB": 32.6
+        },
+        {
+          "path": "/static/js/async/1.01de5bc2d7.js",
+          "bucket": "shell",
+          "kB": 1.5
+        },
+        {
+          "path": "/static/js/async/v.707997b223.js",
+          "bucket": "singletons",
+          "shared": "@mish/ui",
+          "kB": 0.5
+        },
+        {
+          "path": "/static/js/async/a6.a126e4e0cb.js",
+          "bucket": "singletons",
+          "shared": "react-dom",
+          "kB": 1.4
+        },
+        {
+          "path": "/static/js/async/7.cfbb655365.js",
+          "bucket": "singletons",
+          "shared": "react/jsx-runtime",
+          "kB": 0.4
+        },
+        {
+          "path": "/static/js/async/a.34bfcdaa2c.js",
+          "bucket": "singletons",
+          "shared": "@tanstack/react-query",
+          "kB": 13.1
+        },
+        {
+          "path": "/static/js/async/sj.74f1486842.js",
+          "bucket": "singletons",
+          "shared": "react",
+          "kB": 2.9
+        },
+        {
+          "path": "/static/js/async/n.9ffaf38809.js",
+          "bucket": "singletons",
+          "shared": "react-dom/client",
+          "kB": 56.5
+        },
+        {
+          "path": "/static/js/async/sf.4bfd10f962.js",
+          "bucket": "singletons",
+          "shared": "react-router",
+          "kB": 58.2
+        },
+        {
+          "path": "/remotes/models/remoteEntry.js",
+          "bucket": "remoteEntry",
+          "kB": 14.2
+        },
+        {
+          "path": "/remotes/models/static/js/async/__federation_expose_App.5660199ebe.js",
+          "bucket": "remote",
+          "kB": 1
+        },
+        {
+          "path": "/remotes/models/static/js/async/f.4bbfeee255.js",
+          "bucket": "viewer+three",
+          "shared": "@mish/3d-viewer",
+          "kB": 20.5
+        },
+        {
+          "path": "/remotes/models/static/js/async/8.c5a1bc5465.js",
+          "bucket": "viewer+three",
+          "shared": "three",
+          "kB": 179.4
+        }
+      ]
+    },
+    {
+      "route": "/chapters/kosti-dolni-koncetiny",
+      "scene": true,
+      "jsFiles": 13,
+      "totalJsKB": 382,
+      "budgetKB": 600,
+      "cssKB": 1.2,
+      "shellKB": 34.1,
+      "singletonsKB": 132.8,
+      "viewerThreeKB": 199.9,
+      "remotes": {
+        "chapters": {
+          "remoteEntryKB": 14.2,
+          "entryChunkKB": 1
+        }
+      },
+      "files": [
+        {
+          "path": "/static/js/index.2a889f947c.js",
+          "bucket": "shell",
+          "kB": 32.6
+        },
+        {
+          "path": "/static/js/async/1.01de5bc2d7.js",
+          "bucket": "shell",
+          "kB": 1.5
+        },
+        {
+          "path": "/static/js/async/v.707997b223.js",
+          "bucket": "singletons",
+          "shared": "@mish/ui",
+          "kB": 0.5
+        },
+        {
+          "path": "/static/js/async/a6.a126e4e0cb.js",
+          "bucket": "singletons",
+          "shared": "react-dom",
+          "kB": 1.4
+        },
+        {
+          "path": "/static/js/async/a.34bfcdaa2c.js",
+          "bucket": "singletons",
+          "shared": "@tanstack/react-query",
+          "kB": 13.1
+        },
+        {
+          "path": "/static/js/async/7.cfbb655365.js",
+          "bucket": "singletons",
+          "shared": "react/jsx-runtime",
+          "kB": 0.4
+        },
+        {
+          "path": "/static/js/async/sj.74f1486842.js",
+          "bucket": "singletons",
+          "shared": "react",
+          "kB": 2.9
+        },
+        {
+          "path": "/static/js/async/n.9ffaf38809.js",
+          "bucket": "singletons",
+          "shared": "react-dom/client",
+          "kB": 56.5
+        },
+        {
+          "path": "/static/js/async/sf.4bfd10f962.js",
+          "bucket": "singletons",
+          "shared": "react-router",
+          "kB": 58.2
+        },
+        {
+          "path": "/remotes/chapters/remoteEntry.js",
+          "bucket": "remoteEntry",
+          "kB": 14.2
+        },
+        {
+          "path": "/remotes/chapters/static/js/async/__federation_expose_App.b6e90ca3ae.js",
+          "bucket": "remote",
+          "kB": 1
+        },
+        {
+          "path": "/remotes/chapters/static/js/async/fn.30379d0bc4.js",
+          "bucket": "viewer+three",
+          "shared": "@mish/3d-viewer",
+          "kB": 20.5
+        },
+        {
+          "path": "/remotes/chapters/static/js/async/8.cc17196405.js",
+          "bucket": "viewer+three",
+          "shared": "three",
+          "kB": 179.4
+        }
+      ]
+    }
+  ]
+}

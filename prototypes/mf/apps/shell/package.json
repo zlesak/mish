@@ -1,0 +1,28 @@
+{
+  "name": "@mish-proto/shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rsbuild build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mish/3d-viewer": "workspace:*",
+    "@mish/ui": "workspace:*",
+    "@tanstack/react-query": "5.90.5",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-router": "7.9.4",
+    "three": "0.182.0"
+  },
+  "devDependencies": {
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@types/three": "0.182.0",
+    "typescript": "5.9.3"
+  }
+}

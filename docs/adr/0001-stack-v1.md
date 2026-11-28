@@ -1,6 +1,6 @@
 # 0001 – Stack a architektura v1
 
-- **Stav:** přijato; frontend změněn 27. 11., antivirus upřesněn 28. 11. (viz [Historie změn](#historie-změn))
+- **Stav:** přijato; frontend změněn 27. 11., antivirus upřesněn 28. 11., frontend ověřen prototypem 28. 11. (viz [Historie změn](#historie-změn))
 - **Datum:** 2026-11-27
 - **Issue:** #5 (validace stacku), rozhodnutí zapsané v jeho těle v sekci „Rozhodnutí“
 - **Navazuje na:** epic #1, návrh služeb #2, Kafka #3, analytika #4, hosting [0002](0002-hosting.md),
@@ -64,8 +64,9 @@ služby, ale soubory jednoho vydání.
 - **Jedna verze:** shell a všechny remoty se staví v jedné pipeline a nasazují jako jedno vydání do
   adresáře s verzí; nginx přepne na nové vydání najednou, takže se nepotká starý shell s novým
   remotem.
-- **Nástroj:** Module Federation 2 (např. `@module-federation/vite` nebo `@module-federation/enhanced`
-  s Rspack) — vybere #13 / #18 podle prototypu.
+- **Nástroj:** Module Federation 2 přes `@module-federation/enhanced` s Rspack (Rsbuild +
+  `@module-federation/rsbuild-plugin`), ověřeno prototypem ([Výsledek prototypu](#výsledek-prototypu));
+  #13 / #18 ho převezmou, pokud nenajdou důvod pro `@module-federation/vite`.
 
 ### Co znamená „hranice hlídané lintem“
 
@@ -198,6 +199,82 @@ blokoval obsluhu ostatních požadavků. Dlouhé operace mají ve v1 jeden vzor 
   nasazení. Hranice z lintu to zmírňují.
 - Analytika učení začne až po v1; data z pilotu a prvního semestru se pro ni nezachytí (F04, #29).
 
+## Výsledek prototypu
+
+Prototyp shellu + remotů `models` a `chapters` se sdíleným `@mish/3d-viewer` (28. 11. 2026, #5):
+[`prototypes/mf/`](../../prototypes/mf/README.md). Je jednorázový (monorepo řeší #13) a **bez
+backendu**: data jsou statické JSON, modely jsou testovací soubory starého systému (GLB 3,9 MB;
+OBJ + JPG 12,9 MB). Čísla jsou z jednoho běhu `pnpm build && npx playwright test` v
+`prototypes/mf` (Chromium 1208, Apple Silicon Mac, server na localhostu, síť emulovaná přes CDP,
+bez škrcení CPU, 5 běhů se studenou cache, p75); surová data v `prototypes/mf/results/`.
+
+**Nástroj:** Rsbuild 2.3 (Rspack) + `@module-federation/rsbuild-plugin` 2.9.4
+(`@module-federation/enhanced`). Referenční implementace MF 2 s manifestem, `shareStrategy` a externím
+runtime; `@module-federation/vite` emuluje sdílení nad Rollupem a nebyl zkoušen.
+
+| Co | Naměřeno | Cíl ([`nfr.md`](../nfr.md)) | |
+|---|---|---|---|
+| `three` při průchodu shell → models → chapters → models | kód jádra `three` stažen v **1** souboru (179,4 kB gzip, sdílený chunk); podle mapy modulů z Rspack stats je v buildu jen ve sdílených chuncích | jednou | ✅ |
+| React, ReactDOM, router, `@mish/ui`, `QueryClient`, kontext ze shellu | jedna instance ve všech aplikacích; každý singleton z jednoho poskytovatele a v jedné verzi ve všech manifestech; data modelů stažena 1× pro oba remoty | jedna | ✅ |
+| Shell bez singletonů (gzip) | 34,1 kB | ≤ 80 kB | ✅ |
+| Singletony bez Three.js | 132,8 kB (bez `@mish/i18n` a `@mish/auth`) | ≤ 150 kB | ✅, rezerva 17 kB |
+| `@mish/3d-viewer` + `three` | 199,9 kB | ≤ 250 kB | ✅ |
+| `remoteEntry` jednoho remotu | **14,2 kB** | ≤ 10 kB | ❌ |
+| Vstupní chunk remotu | 1,0 kB (remoty prototypu jsou malé) | ≤ 100 kB | neověřeno |
+| První načtení routy bez scény / se scénou | 182,1 kB / 382,0 kB | ≤ 350 / ≤ 600 kB | ✅ |
+| LCP (10 Mbit/s, 40 ms) | 680–688 ms na výpisu a detailech s remotem, 332 ms na úvodu | < 2,5 s | ✅ |
+| CLS | ≤ 0,0021 | ≤ 0,1 | ✅ |
+| První zobrazení modelu (50 Mbit/s, 20 ms), přímé otevření URL | 1 607 ms (GLB 3,9 MB), 3 196 ms (OBJ + JPG 12,9 MB) | < 5 s | ✅ |
+| Klik ve výpisu → první snímek modelu | 1 164 ms / 2 730 ms | < 5 s | ✅ |
+| INP orientačně (kliky, které načtou remote) | 32 ms | ≤ 200 ms | ✅ |
+| axe `serious`/`critical` (5 stránek vč. obou scén) | 0 (žádné porušení) | 0 | ✅ |
+| Nedostupný `remoteEntry` | hláška ve shellu, druhý remote funguje (MF-06) | — | ✅ |
+
+**Na co se narazilo** (vyřešeno v konfiguraci prototypu, převzít do #13 / #18):
+
+- Každý `remoteEntry.js` si přibalí runtime MF (~34 kB gzip). Shell ho poskytuje
+  (`experiments.provideExternalRuntime`), remoty ho nepřibalují (`experiments.externalRuntime`) a
+  `optimization: { disableSnapshot, target: 'web' }` → 14,2 kB. Zbytek je bundler runtime a metadata
+  sdílení; 10 kB se tím nedosáhne.
+- Výchozí `shareStrategy: 'version-first'` stahuje při startu `remoteEntry` **všech** remotů; s jednou
+  verzí z lockfile je správně `'loaded-first'`.
+- Výchozí dělení chunků dá `three/examples` (loadery, `OrbitControls`) mimo sdílený chunk prohlížeče
+  a manifest je přiřadí remotu; `chunkSplit: 'all-in-one'` drží sdílené moduly a `expose` ucelené,
+  takže kontrola rozpočtu nad manifestem počítá správně.
+- Sdílené moduly se netreeshakují: `three` jde celé (179,4 kB). Do rozpočtu se vejde, ale rezerva
+  250 kB je hlavně na kód prohlížeče.
+- Error boundary kolem remotu potřebuje `key` podle remotu, jinak chyba jednoho remotu „ulpí“ i na
+  dalším (chytil test MF-06).
+- Kontrola „jeden React“ musí porovnávat funkce, ne jmenný prostor `import * as React` (ten je
+  v každém buildu jiný objekt).
+- Kontrola jen nad soubory, které manifest MF označí jako sdílené, kopii `three` mimo ně nevidí.
+  Review (DEVCR) to ukázalo dvěma mutanty: remote bez sdílení `three` (vlastní kopie 154,9 kB) a
+  hluboký import `three/src/math/*` do kódu remotu (7,7 kB) prošly. Proto plugin
+  `prototypes/mf/scripts/module-map.mjs` zapisuje ze stats buildu, kód kterých balíčků každý soubor
+  obsahuje (včetně modulů spojených scope hoistingem), a test kontroluje každý stažený soubor. Oba
+  mutanty teď test shodí („kód jádra `three` ve 2 souborech“); z toho má vzniknout kontrola MF-01 v CI (#13).
+
+**Platí rozhodnutí?** Ano. Spouštěč „zpět k jedné SPA“ (MF nedrží rozpočty LCP nebo velikosti, nebo
+singletony nejdou spolehlivě udržet) **nenastal**: LCP má rezervu přes 1,8 s, celkové velikosti rout
+jsou na 52 % a 64 % rozpočtu, Three.js i React se stáhnou jednou a kontrola nad síťovým logem a
+mapou modulů ze stats buildu to umí hlídat automaticky (ověřeno dvěma mutanty, viz výše). Jediné překročení je `remoteEntry` (14,2 proti 10 kB), tj. ~4 kB
+navíc na remote, které se do rozpočtu routy vejdou; rozpočet v `nfr.md` je „k potvrzení“ a
+prototyp ho měl zkalibrovat, návrh je **15 kB** (rozhodne uživatel v #112). Cena MF proti jedné SPA
+je vidět v LCP: přechod na routu remotu přidá na referenční síti ~350 ms (řetězec `remoteEntry` →
+`expose` → data), v absolutních číslech daleko od cíle.
+
+Srovnání se starým systémem nebylo možné: `e2e/model-load.perf.spec.ts` a
+`e2e/threejs-canvas-perf.spec.ts` mají jen prahy (např. 10 s „open-to-canvas“), uložená naměřená čísla
+v repu nejsou.
+
+Výhrady: laboratorní běh na localhostu a rychlém CPU (staging #15 a RUM #96 to musí potvrdit); síť
+je emulace CDP, tj. zpoždění přidané ke každému požadavku přes HTTP/1.1 na localhostu bez TLS a bez
+skutečných handshaků a RTT, takže LCP na stagingu bude vyšší než naměřených ~0,7 s (rezerva do 2,5 s
+to unese);
+remoty mají ~1 kB vlastního kódu, `@mish/i18n` a `@mish/auth` chybí (rezerva singletonů 17 kB),
+největší model 12,9 MB místo referenčních „do 20 MB“ a backend, lint hranic ani outbox prototyp
+nepokrývá.
+
 ## Kdy rozhodnutí otevřít znovu
 
 - **Kafka (#16):** začne se sbírat analytika učení (fáze 3), přibude další fakulta nebo škola, nebo
@@ -211,6 +288,12 @@ blokoval obsluhu ostatních požadavků. Dlouhé operace mají ve v1 jeden vzor 
 
 ## Zbývá
 
+- [x] **Frontendová část prototypu MF** (shell + `models` + `chapters`, sdílený `@mish/3d-viewer`) —
+  hotovo bez backendu, měření v [Výsledku prototypu](#výsledek-prototypu). Zbývá z bodu níže: řez nad
+  NestJS modulem `models`, výběr oblastí ve scéně, lint hranic a outbox (`ModelDeleted`), pracnost proti
+  odhadu, **jeden kontext `@mish/i18n` / `@mish/auth` napříč remoty** (ověřen jen zástupný
+  `UiProvider` z `@mish/ui`) a **srovnání se starým systémem** (jeho perf testy nemají uložená čísla;
+  změřit je, nebo srovnání vypustit).
 - [ ] **Prototyp vertikálního řezu jako MF:** shell + **dva remoty** (`models`: výpis a detail se
   scénou Three.js a výběrem oblastí; druhý remote se scénou, např. `chapters`) sdílející
   `@mish/3d-viewer`, nad NestJS modulem `models`. Ověřit a zapsat do #5:
@@ -251,3 +334,4 @@ blokoval obsluhu ostatních požadavků. Dlouhé operace mají ve v1 jeden vzor 
 | 2026-11-27 | Přijato: modulární monolit, **jedna React SPA**, outbox bez Kafky, synchronní clamd, bez analytiky, compose na jednom VM. | validace roadmapy F01, F19, F22, sekce 5 |
 | 2026-11-27 | **Frontend změněn** (rozhodnutí uživatele v #5): místo jedné SPA **Module Federation hned** — shell + remote za řez, sdílené singletony, stavěné a nasazované společně, jedna verze. Původní varianta je teď A2. Backend beze změny. | ověřit architekturu MF už ve v1 bez režie nezávislých verzí |
 | 2026-11-28 | **Antivirus upřesněn** (rozhodnutí uživatele [D3](README.md#rozhodnutí-m0)): clamd přímým voláním jako krok `VIRUS_SCAN` asynchronní operace zpracování modelu, ne uvnitř HTTP požadavku nahrání. Původní znění je varianta E2. | jeden vzor pro dlouhé operace (#123, #117); 150MB soubor nesmí držet HTTP požadavek |
+| 2026-11-28 | **Výsledek prototypu MF** doplněn: nástroj Rsbuild + `@module-federation/enhanced`, Three.js a React se stahují jednou, rozpočty LCP, CLS a velikostí rout drženy, `remoteEntry` 14,2 kB nad rozpočtem 10 kB (návrh 15 kB); rozhodnutí platí. | prototyp v `prototypes/mf/` (#5) |

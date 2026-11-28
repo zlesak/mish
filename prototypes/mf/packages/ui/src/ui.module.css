@@ -1,0 +1,27 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: 1px solid var(--mish-color-accent);
+  border-radius: var(--mish-radius);
+  background: var(--mish-color-accent);
+  color: var(--mish-color-accent-fg);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:focus-visible {
+  outline: 3px solid var(--mish-color-fg);
+  outline-offset: 2px;
+}
+.card {
+  border: 1px solid var(--mish-color-border);
+  border-radius: var(--mish-radius);
+  padding: var(--mish-space-3);
+  background: var(--mish-color-bg);
+}
+.cardTitle {
+  margin: 0 0 var(--mish-space-2);
+  font-size: 1.125rem;
+}

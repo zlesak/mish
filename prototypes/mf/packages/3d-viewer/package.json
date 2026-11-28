@@ -1,0 +1,18 @@
+{
+  "name": "@mish/3d-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prototype stand-in for the 3D viewer: load one model (GLB, or OBJ + texture), render, orbit. Shared as an MF singleton together with three.",
+  "main": "src/index.tsx",
+  "types": "src/index.tsx",
+  "peerDependencies": {
+    "react": "19.2.0",
+    "three": "0.182.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/three": "0.182.0",
+    "react": "19.2.0",
+    "three": "0.182.0"
+  }
+}
