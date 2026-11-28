@@ -1,0 +1,20 @@
+{
+  "name": "@mish/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The one e2e suite of MISH v1 (#15, W14): Playwright + playwright-bdd (Czech Gherkin) against the compose stack, sweeps over every route (axe, title/h1, security headers, LCP/CLS) and the network checks of MF-01.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint . --ignore-pattern .features-gen --ignore-pattern playwright-report --ignore-pattern test-results",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "bddgen && playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@mish/mf-config": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "playwright-bdd": "9.2.1"
+  }
+}

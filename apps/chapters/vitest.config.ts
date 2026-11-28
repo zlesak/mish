@@ -1,3 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({ test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] } });
+// .glb files are assets (URLs), as in the Rsbuild build.
+export default defineConfig({
+  assetsInclude: ['**/*.glb'],
+  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] },
+});

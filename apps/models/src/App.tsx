@@ -5,6 +5,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { ModelCreate } from './ModelCreate';
 import { ModelDetail } from './ModelDetail';
+import { routes } from './routes';
 import { SAMPLE_MODEL_ID } from './sample';
 
 /** Placeholder of the models slice: the page template from the shell, one @mish/ui component and a toast. */
@@ -34,8 +35,8 @@ export default function ModelsApp(props: RemoteAppProps) {
     <div data-remote="models" data-base-path={props.basePath}>
       <Routes>
         <Route index element={<ModelsPage {...props} />} />
-        <Route path="novy" element={<ModelCreate {...props} />} />
-        <Route path=":modelId" element={<ModelDetail {...props} />} />
+        <Route path={routes.create.path} element={<ModelCreate {...props} />} />
+        <Route path={routes.detail.path} element={<ModelDetail {...props} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </div>

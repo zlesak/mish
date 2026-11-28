@@ -163,16 +163,21 @@ je úkol na M4 spolu s VM.
 
 ## M1 exit (ověření)
 
-Po nasazení:
+Po nasazení (vydání ve svazku je `current`; sada čte mapy chunků téhož vydání, proto ho nejdřív vybalí z image):
 
 ```bash
-STAGING_URL=https://localhost:9543 pnpm --filter @mish/shell test:e2e:staging
+docker create --name w mish-web:<verze> && docker cp w:/release/<verze> release/<verze> \
+  && docker cp w:/release/meta/<verze> release/meta/<verze>; docker rm w
+cd e2e && pnpm exec bddgen
+BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> pnpm exec playwright test --project=chromium --project=chromium-bdd -g @stack
 ```
 
-Playwright (`apps/shell/e2e-staging`) ověří, že vydání servíruje shell a oba remoty z téhož vydání,
-`/api/health` hlásí commit z `release.json`, `/api/ping` odpovídá, a že `alice` (teacher) a `bart`
-(student) se přihlásí přes Keycloak stagingu (klient `mish-spa`, authorization code + PKCE, stejný tok,
-jaký použije `@mish/auth` z W10).
+Testy se značkou `@stack` v jediné e2e sadě (`e2e/`, W14; dřív `apps/shell/e2e-staging`) ověří, že vydání
+servíruje shell a oba remoty z téhož vydání, `/api/health` hlásí commit z `release.json`, `/api/ping` odpovídá,
+že `alice` (teacher) a `bart` (student) se přihlásí přes Keycloak stagingu (klient `mish-spa`, authorization
+code + PKCE; `e2e/specs/release-stack.spec.ts` i přes přihlášení v shellu, `e2e/features/prihlaseni.feature`)
+a hlavičky a přístupnost všech rout. Celou sadu proti vlastnímu stacku se stejným `deploy.sh` spouští
+`e2e/scripts/stack.sh` (CI `e2e.yml`), viz [e2e.md](e2e.md).
 
 ## Výjimky „bez roota“
 

@@ -1,0 +1,114 @@
+// The route with a 3D scene (@mish/3d-viewer + three, #20) on the release: three and the viewer exist once on the page
+// (MF-01 at network level, as the prototype checked), the page is accessible, and the list never loads the scene.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { apps, catalogText, recordJs, texts } from '../lib/release';
+import { expectTexturedModel, modelRendered } from '../lib/scene';
+
+/** Downloaded script files that contain code of `pkg` (chunk maps of the release); workers excluded. */
+function filesWith(requested: readonly string[], pkg: string): string[] {
+  return [...new Set(requested)].filter((file) => {
+    const app = apps.find((a) => file.startsWith(a.base) && (a.role === 'remote' || !file.startsWith('/remotes/')));
+    const info = app?.chunkMap[file.slice(app.base.length)];
+    return !!info && !info.worker && info.packages.includes(pkg);
+  });
+}
+
+test(
+  'the list leads to the scene; three, its addons and the viewer are downloaded once',
+  { tag: ['@models', '@platform'] },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await page.goto('/models');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
+    await page.waitForLoadState('networkidle');
+    expect(filesWith(requested, 'three'), 'three on the list').toEqual([]);
+
+    await page.getByRole('link', { name: texts.models.sample.open }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    await modelRendered(page);
+    await page.waitForLoadState('networkidle');
+    // Back to the list and into the scene again: nothing of the scene is fetched a second time.
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
+    await page.getByRole('link', { name: texts.models.sample.open }).click();
+    await expect(page.getByRole('application')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    expect(filesWith(requested, 'three'), 'three core').toHaveLength(1);
+    expect(filesWith(requested, 'three/examples'), 'three addons').toHaveLength(1);
+    expect(filesWith(requested, '@mish/3d-viewer'), 'viewer').toHaveLength(1);
+    // The addons sit inside the viewer chunk, not next to three or in a remote's own code.
+    expect(filesWith(requested, 'three/examples')).toEqual(filesWith(requested, '@mish/3d-viewer'));
+    expect(requested.length, 'no script downloaded twice').toBe(new Set(requested).size);
+  },
+);
+
+test(
+  'the scene route has one h1, its own title and no serious or critical axe violation',
+  { tag: ['@models'] },
+  async ({ page }) => {
+    await page.goto('/models/ukazka');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    await expectTexturedModel(page);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page).toHaveTitle(`${texts.models.sample.name} – ${texts.shell.app.name}`);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  },
+);
+
+test('an unknown model id is the shell 404 page', { tag: ['@models'] }, async ({ page }) => {
+  await page.goto('/models/neznamy');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
+});
+
+test(
+  'MF-01 over both remotes: the scenes of models and chapters share one three and one viewer',
+  { tag: ['@models', '@chapters', '@platform'] },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    const nav = page.getByRole('navigation', { name: texts.shell.nav.label });
+    await page.goto('/models');
+    await page.getByRole('link', { name: texts.models.sample.open }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    await modelRendered(page);
+    // To the other remote's scene within the same page (client-side navigation, the shell stays).
+    await nav.getByRole('link', { name: texts.shell.nav.chapters }).click();
+    await page.getByRole('link', { name: texts.chapters.sample.open }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.chapters.sample.title);
+    await modelRendered(page, 2);
+    await expectTexturedModel(page);
+    await page.waitForLoadState('networkidle');
+
+    const three = filesWith(requested, 'three');
+    expect(three, 'three core: one file for both remotes').toHaveLength(1);
+    expect(filesWith(requested, '@mish/3d-viewer'), 'viewer: one file for both remotes').toHaveLength(1);
+    // Which app's shared chunk serves it is Module Federation's choice (the first provider loaded); a remote that
+    // bundles its own copy shows up as a second file (the W14 mutant).
+    console.log(`three served once from ${three.join(', ')}`);
+    expect(requested.length, 'no script downloaded twice').toBe(new Set(requested).size);
+  },
+);
+
+test(
+  'the scene route in this browser: the textured model with WebGL 2, otherwise the no-WebGL notice',
+  { tag: ['@models', '@cross-browser'] },
+  async ({ page, browserName }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/models/ukazka');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.info().annotations.push({ type: 'webgl2', description: `${browserName}: ${webgl2}` });
+    // Expected per engine (DEVCR-V5 m4): Chromium (SwiftShader on Linux) and WebKit draw the scene; headless Firefox
+    // on a GPU-less Linux runner has no WebGL 2 (not even with webgl.force-enabled), so there the viewer's notice is
+    // what a user gets and what is checked. An engine losing WebGL 2 fails here instead of passing on the notice.
+    expect(webgl2, `WebGL 2 in ${browserName}`).toBe(browserName !== 'firefox');
+    if (webgl2) await expectTexturedModel(page);
+    else await expect(page.getByText(catalogText('viewer:fallback.title'))).toBeVisible();
+    expect(errors).toEqual([]);
+  },
+);

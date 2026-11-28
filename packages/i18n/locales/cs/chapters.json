@@ -3,5 +3,12 @@
     "title": "Kapitoly",
     "empty": "Zatím tu nejsou žádné kapitoly",
     "emptyText": "Výpis kapitol přibude s řezem kapitol."
+  },
+  "sample": {
+    "title": "Ukázková kapitola",
+    "open": "Otevřít ukázkovou kapitolu",
+    "intro": "Kapitola ukazuje model, o kterém vypráví.",
+    "loading": "Načítám prohlížeč modelu…",
+    "model": "Ukázkový model kapitoly"
   }
 }

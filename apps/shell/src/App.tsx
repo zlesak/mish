@@ -7,6 +7,7 @@ import { HomePage } from './pages/HomePage';
 import { InfoPage } from './pages/InfoPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SignInPage } from './auth/SignInPage';
+import { paths } from './paths';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
 
@@ -18,7 +19,7 @@ export function App() {
     <>
       <NavigationFocusRequest />
       <Routes>
-        <Route index element={<HomePage />} />
+        <Route path={paths.landing} element={<HomePage />} />
         {remoteList.map((name) => (
           <Route
             key={name}
@@ -26,8 +27,8 @@ export function App() {
             element={<RemoteRoute name={name} remote={lazyRemotes[name]} events={events} />}
           />
         ))}
-        <Route path="/informace" element={<InfoPage />} />
-        <Route path="/prihlaseni" element={<SignInPage />} />
+        <Route path={paths.info} element={<InfoPage />} />
+        <Route path={paths.signIn} element={<SignInPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>

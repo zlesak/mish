@@ -23,5 +23,20 @@ export default defineConfig({
   performance: { chunkSplit: { strategy: 'all-in-one' } },
   // Served from the same release as the shell, under /remotes/chapters/ (MF-04). No HTML page of its own.
   output: { assetPrefix: remotePublicPath('chapters'), distPath: { root: 'dist' } },
-  tools: { htmlPlugin: false, rspack: { plugins: [new ChunkMapPlugin()] } },
+  tools: {
+    htmlPlugin: false,
+    rspack: {
+      plugins: [new ChunkMapPlugin()],
+      // GLB models as files of the release (the sample chapter's model, W14; as in apps/models).
+      module: {
+        rules: [
+          {
+            test: /\.glb$/,
+            type: 'asset/resource',
+            generator: { filename: 'static/model/[name].[contenthash:10][ext]' },
+          },
+        ],
+      },
+    },
+  },
 });

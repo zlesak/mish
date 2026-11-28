@@ -4,6 +4,11 @@ import { defineConfig } from 'vitest/config';
 // CI runs the same tests per package through Turborepo (`turbo run test`), so caching and --affected apply.
 export default defineConfig({
   test: {
-    projects: ['apps/*/vitest.config.{ts,mts}', 'packages/*/vitest.config.{ts,mts}', 'tools/*/vitest.config.{ts,mts}'],
+    projects: [
+      'apps/*/vitest.config.{ts,mts}',
+      'packages/*/vitest.config.{ts,mts}',
+      'tools/*/vitest.config.{ts,mts}',
+      'e2e/vitest.config.ts',
+    ],
   },
 });

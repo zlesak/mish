@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "types": ["node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "lib",
+    "specs",
+    "steps",
+    "setup",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "../apps/shell/src/remote-modules.d.ts"
+  ]
+}

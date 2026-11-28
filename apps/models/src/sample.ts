@@ -2,5 +2,5 @@
 // asset of this remote (/remotes/models/static/...), so it is part of the one release like any other file.
 import sampleModel from '../../../packages/3d-viewer/fixtures/sample_model.glb';
 
-export const SAMPLE_MODEL_ID = 'ukazka';
+export { SAMPLE_MODEL_ID } from './routes';
 export const sampleModelUrl: string = sampleModel;

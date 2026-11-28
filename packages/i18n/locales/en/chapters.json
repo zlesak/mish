@@ -3,5 +3,12 @@
     "title": "Chapters",
     "empty": "There are no chapters yet",
     "emptyText": "The list of chapters comes with the chapters slice."
+  },
+  "sample": {
+    "title": "Sample chapter",
+    "open": "Open the sample chapter",
+    "intro": "A chapter shows the model it talks about.",
+    "loading": "Loading the model viewer…",
+    "model": "Sample model of the chapter"
   }
 }

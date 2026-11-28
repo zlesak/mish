@@ -1,0 +1,27 @@
+// The route list the sweeps are driven by (W14, DEVCR-V5 M2): the shell's own paths (apps/shell/src/paths.ts) and
+// every remote's routes (apps/<remote>/src/routes.ts) under the base path the shell mounts it at. The apps own the
+// lists and render from them; a new remote must be added to `remoteRoutes` below or the suite refuses to load.
+import { paths } from '../../apps/shell/src/paths';
+import { remoteList, remotes } from '../../apps/shell/src/remotes';
+import { routes as models } from '../../apps/models/src/routes';
+import { routes as chapters } from '../../apps/chapters/src/routes';
+import { listedRoutes, type ListedRemoteRoute } from './routes';
+
+const remoteRoutes: Record<string, Record<string, ListedRemoteRoute>> = { models, chapters };
+const missing = remoteList.filter((name) => !remoteRoutes[name]);
+if (missing.length) throw new Error(`no route list for remote(s) ${missing.join(', ')} in e2e/lib/route-list.ts`);
+
+export const routeList = listedRoutes(
+  paths,
+  Object.fromEntries(
+    remoteList.map((name) => [name, { basePath: remotes[name].basePath, routes: remoteRoutes[name]! }]),
+  ),
+);
+
+/**
+ * Listed routes the page sweep does not open, with the test that covers them instead. Kept short and explicit: the
+ * coverage check fails on a listed route that is neither swept nor here, and on an entry here that is not listed.
+ */
+export const notSwept: Record<string, string> = {
+  [paths.signIn]: 'starts the Keycloak sign-in (no page of its own on the stack): features/prihlaseni.feature',
+};

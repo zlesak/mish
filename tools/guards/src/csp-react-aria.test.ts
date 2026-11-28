@@ -1,6 +1,6 @@
 // VO-04 / T-B1-02: the page CSP has no 'unsafe-inline'; it allows only the exact <style> texts React Aria injects
 // (hashes), computed here from the installed package. A React Aria upgrade that changes a text fails this test; the
-// shell e2e (zero CSP violations on the release, apps/shell/e2e) is the second net.
+// e2e route sweep (zero CSP violations on every route of the release, e2e/specs/sweep.spec.ts) is the second net.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { getAccessToken } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import slot from './SceneSlot.module.css';
 import { SAMPLE_MODEL_ID, sampleModelUrl } from './sample';
 
 // The viewer and three load only on a route with a scene (nfr.md: 250 kB row, 600 kB route), never on the list.
@@ -19,7 +20,13 @@ export function ModelDetail({ Page, NotFound }: RemoteAppProps) {
   const name = t('sample.name');
   return (
     <Page title={name}>
-      <Suspense fallback={<p role="status">{t('sample.loading')}</p>}>
+      <Suspense
+        fallback={
+          <div className={slot.slot}>
+            <p role="status">{t('sample.loading')}</p>
+          </div>
+        }
+      >
         <ModelViewer
           models={[{ id: SAMPLE_MODEL_ID, url: sampleModelUrl, main: true }]}
           activeModelId={SAMPLE_MODEL_ID}

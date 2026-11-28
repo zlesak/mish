@@ -18,7 +18,8 @@
     "./chunk-map": "./src/chunk-map.ts",
     "./checks": "./src/checks.ts",
     "./contract": "./src/contract.ts",
-    "./release": "./src/release-layout.ts"
+    "./release": "./src/release-layout.ts",
+    "./route-table": "./src/route-table.ts"
   },
   "devDependencies": {
     "@module-federation/rsbuild-plugin": "2.9.4",
