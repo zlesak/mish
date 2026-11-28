@@ -37,15 +37,16 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | Shell (vlastní kód, bez sdílených singletonů) | ≤ 80 kB | k potvrzení |
 | Sdílené singletony bez Three.js (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/ui`, `@mish/i18n`, `@mish/auth`) | ≤ 150 kB | k potvrzení |
 | `@mish/3d-viewer` včetně `three` (jen routy se scénou, stáhne se jednou) | ≤ 250 kB | k potvrzení |
-| `remoteEntry` jednoho remotu | ≤ 10 kB | k potvrzení |
+| `remoteEntry` jednoho remotu | ≤ 15 kB | rozhodnuto ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15); původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
 | Vstupní chunk jednoho remotu (bez sdílených) | ≤ 100 kB | k potvrzení |
 | **Celkem pro první načtení routy bez scény** | ≤ 350 kB | k potvrzení |
 | **Celkem pro první načtení routy se scénou** | ≤ 600 kB | k potvrzení |
 
 Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
-(měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné.
+(měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné kromě `remoteEntry` (10 → 15 kB
+28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí).
 
-Kontrola v CI (#13): rozpočet po routách a po remotech; `three` a ostatní singletony se v manifestu
+Kontrola v CI: rozpočet po routách a po remotech včetně `remoteEntry` (MF-05) zapíná shell a platforma MF (#18), CI běží v #13; `three` a ostatní singletony se v manifestu
 buildu smějí objevit jen jednou (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)).
 
 ### Referenční síť a referenční model
@@ -135,7 +136,7 @@ dotyk), na skutečném zařízení se ověřuje v pilotu (#103).
 
 ## Odkazy
 
-- #112 (zdroj čísel), #95 a #15 (k6, perf testy), #13 (rozpočty v CI), #96 (monitoring, RUM), #93 (zálohy), #99 a
+- #112 (zdroj čísel), #95 a #15 (k6, perf testy), #13 (CI), #18 (rozpočty MF v CI), #96 (monitoring, RUM), #93 (zálohy), #99 a
   [ADR 0002](adr/0002-hosting.md) (dimenzování VM), [ADR 0001](adr/0001-stack-v1.md) (komponenty v1),
   #39 (přístupnost), #103 (pilot), #114 (dohoda s provozovatelem).
 - Validace roadmapy (27. 11. 2026): F03.

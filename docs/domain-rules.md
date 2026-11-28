@@ -94,12 +94,12 @@ a **co** je špatně (která otázka, který soubor). Přesné znění je závaz
 | Oprávnění (`AUTH`) | 24 | 0 | 3 + 4 e2e: `CurrentUserProviderTest`, `SecurityConfigTest`, `LogoutControllerWebMvcTest`; `e2e/auth-role-guard`, `student-no-teacher-routes`, `student-access`, `public-routes` |
 | Kurzy a přístup (`CRS`) | 13 | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003) |
 | Asynchronní operace (`OPS`) | 7 | 0 | 0 (nová doména, zdroj: zlesak/mish#117, #123) |
-| Audit (`AUD`) | 8 | 1 | 0 vlastních (audit ověřuje `QuizBackendServiceTest`, započtený u `QZ`) |
+| Audit (`AUD`) | 9 | 1 | 0 vlastních (audit ověřuje `QuizBackendServiceTest`, započtený u `QZ`) |
 | Navigace (`NAV`) | 4 | 2 | 3: `ErrorViewsTest`, `ChapterDetailViewKaribuTest`, `ModelDetailViewKaribuTest` |
 | Data (`DATA`) | 4 | 2 | 0 (zdroj: issue #96, `docs/backend-migration.md`) |
-| Texty (`I18N`) | 5 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
+| Texty (`I18N`) | 7 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
-| **Celkem** | **237** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **240** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes
@@ -153,7 +153,7 @@ zobrazí stránkování), je uvedený.
 | FILE-016 | Uvozovka v názvu souboru nerozbije hlavičku `Content-Disposition`. | název `eviL"; download; x="a.glb` → hlavička začíná `attachment;`, obsahuje právě 2 znaky `"` a neobsahuje `"; download` | `ModelDownloadControllerTest#doesNotLetAQuoteInTheFileNameBreakTheHeader`; commit `8ccaef6` | platí |
 | FILE-017 | Název s diakritikou se pošle v parametru `filename*` kódovaném v UTF-8 (RFC 5987). | `lebka-příčná.glb` → hlavička obsahuje `filename*=UTF-8''` a `p%C5%99%C3%AD%C4%8Dn%C3%A1` | `ModelDownloadControllerTest#sendsANameWithDiacriticsInADeclaredEncoding`; commit `8ccaef6` | platí |
 | FILE-018 | Soubor uložený bez názvu se stáhne s hlavičkou `Content-Disposition: attachment` bez názvu; typ obsahu je uložený typ, jinak `application/octet-stream`. | název `null` → `attachment` | `ModelDownloadControllerTest#stillWorksForAFileStoredWithoutAName`; `ModelDownloadController.download` | platí |
-| FILE-019 | Stažení ověří, že soubor patří do stromu modelu, ke kterému má volající přístup; jinak je odmítnuto a zapsáno do auditu jako `denied`. | student zná ObjectId souboru, který nepatří žádnému modelu, k němuž má přístup → 403 + auditní záznam `download/denied` | zlesak/mishappfrontend#74 (převzato do zlesak/mish#23); dnes stáhne kdokoli přihlášený cokoli, viz `ModelDownloadController` | bug ve starém systému |
+| FILE-019 | Stažení ověří, že soubor patří do stromu modelu, ke kterému má volající přístup; jinak je odmítnuto a zapsáno do auditu jako `denied`. | student zná ObjectId souboru, který nepatří žádnému modelu, k němuž má přístup → 404 (neprozradí existenci, rozhodnutí 7 v [kontraktech](api/README.md#rozhodnutí)) + auditní záznam `download/denied` (AUD-009) | zlesak/mishappfrontend#74 (převzato do zlesak/mish#23); dnes stáhne kdokoli přihlášený cokoli, viz `ModelDownloadController` | bug ve starém systému |
 | FILE-020 | Adresa souboru pro prohlížeč je `/api/model/download/{id}`; id, které by mohlo opustit cestu, se odmítne. | `"6a6b821c95b2ddc6bb4aa8d1"` → `/api/model/download/6a6b821c95b2ddc6bb4aa8d1`; `"../../etc/passwd"`, `"id?x=1"`, `null` → chyba | `ModelFileUrlTest#buildsTheDownloadUrlForAStoredFile`, `#refusesAnIdThatCouldEscapeTheDownloadPath` | platí |
 | FILE-021 | Z adresy se id souboru přečte jako úsek za `/api/model/download/` do `?` nebo `/`; adresa mimo tuto cestu nebo s prázdným id dá `null`. | `https://mish/api/model/download/file-1?v=2` → `file-1`; `/api/model/download/file-1/preview` → `file-1`; `/api/model/download/` → `null`; `https://example.org/image.png` → `null` | `ModelFileUrlTest#readsTheFileIdBackOutOfAUrl`, `#reportsNothingForUrlsThatDoNotPointAtAStoredFile` | platí |
 
@@ -411,6 +411,7 @@ požadavku. Tvar je v [`docs/api/operations.yaml`](api/operations.yaml) a `Opera
 | AUD-006 | Korelační id požadavku se převezme z hlavičky `X-Request-Id`, má-li nejvýš 64 znaků z `A–Z a–z 0–9 . _ -`; jinak se vygeneruje nové. Vrací se v odpovědi ve stejné hlavičce. | `X-Request-Id: abc-123` → `trace.id = abc-123`, odpověď `X-Request-Id: abc-123`; `X-Request-Id: a b` nebo 65 znaků → nové UUID | `LoggingContextFilter`; `docs/logging.md` | platí, netestováno |
 | AUD-007 | Každý řádek logu v rámci požadavku nese `trace.id` a `user.id` přihlášeného (identifikátor, nikdy jméno). | požadavek `bart-sub` → všechny řádky mají `user.id: bart-sub` | `LoggingContextFilter`; `docs/logging.md` | platí, netestováno |
 | AUD-008 | Autor se ve výpisech ukazuje jménem, nikdy svým id; obsah bez zaznamenaného jména autora autora neukazuje. | `{creatorId: "c417f207-…", creatorName: "alice"}` → „alice“; `{creatorName: null}` → autor se nezobrazí | `AbstractEntity.displayCreator`; commit `1187daf` | platí |
+| AUD-009 | Stažení souboru modelu se audituje jen při neúspěchu: zamítnutí (soubor mimo strom modelu nebo model bez přístupu) jako `download` / `denied`, chyba čtení z úložiště jako `download` / `failure`. Úspěšné stažení auditní záznam nevytváří. Audit je proud ECS logu `mish.audit`, ne kolekce. | `bart` stáhne texturu publikovaného modelu → žádný auditní záznam; `bart` zkusí `fileId` cizího stromu → 404 a `{event.action: download, event.outcome: denied, mish.entity.type: model}`; GridFS vrátí chybu → 500 a `download/failure` | zlesak/mish#77; [ADR 0004](adr/0004-nastroje-platformy-v1.md) R8, R9; dnes `AuditLog.Action.DOWNLOAD` nikdo nevolá | nové ve v1 |
 
 ## Navigace a chybové stavy (`NAV`)
 
@@ -438,7 +439,9 @@ požadavku. Tvar je v [`docs/api/operations.yaml`](api/operations.yaml) a `Opera
 | I18N-002 | Každý klíč použitý v kódu má český text; uživatel nikdy nevidí název klíče. | `chapter.delete.failed`, `model.delete.failed`, `quiz.delete.failed`, `error.modelLoadFailed`, `error.editorDataRetrievalFailed`, `error.editorInitializationFailed`, `error.unexpectedChapterCreationError`, `notification.loading` → každý má text (dnes chybí; neznámý klíč se vrací jako text) | zlesak/mishappfrontend#59 → zlesak/mish#21; `docs/status.md`; `CustomI18NProviderTest#getTranslation_shouldFallbackToKeyForUnknownOrUnsupportedLocale` | bug ve starém systému |
 | I18N-003 | Hlášky při neúspěšném uložení kvízu mají český text. | `quiz.create.error`, `quiz.update.error`, `quiz.validation.question.invalid` → text ≠ klíč | `CustomI18NProviderTest#everyMessageShownWhenSavingAQuizFailsIsTranslated`; commit `22c486c` | platí |
 | I18N-004 | Počet bodů se skloňuje podle čísla: 1 bod, 2–4 body, 0 a 5 a více bodů. | 0 → „0 bodů“; 1 → „1 bod“; 3 → „3 body“; 5 → „5 bodů“ | zlesak/mishappfrontend#93 → zlesak/mish#21; dnes vždy „bodů“ | bug ve starém systému |
-| I18N-005 | Datum a čas se zobrazují jako `dd.MM.yyyy HH:mm`. | `2024-01-02T03:04:00Z` při zóně UTC → `02.01.2024 03:04` | `DateFormaterTest#formatDate_shouldUseSystemDefaultZoneAndExpectedPattern` | platí |
+| I18N-005 | Datum a čas se zobrazují jako `dd.MM.yyyy HH:mm`. | `2024-01-02T03:04:00Z` při zóně UTC → `02.01.2024 03:04` | `DateFormaterTest#formatDate_shouldUseSystemDefaultZoneAndExpectedPattern` | platí; zóna uživatele místo zóny serveru podle I18N-006, vzor přes `Intl` pro `cs` určí #109 |
+| I18N-006 | API posílá a přijímá čas jen v UTC (ISO 8601 se `Z`); UI zobrazuje datum a čas v časové zóně prohlížeče a formátuje přes `Intl` podle locale z `@mish/i18n`. Filtr podle dne převede UI na okamžiky v UTC podle zóny uživatele. | `created: 2026-03-01T23:30:00Z`, zóna `Europe/Prague` → zobrazí 2. 3. 2026 0:30; filtr „od 2. 3. 2026“ v Praze → `createdFrom=2026-03-01T23:00:00Z` | zlesak/mish#76; [ADR 0004](adr/0004-nastroje-platformy-v1.md) R11; dnes zóna JVM (otevřená otázka 11) | nové ve v1 |
+| I18N-007 | Čísla a procenta přicházejí z API jako čísla a formátuje je UI přes `Intl.NumberFormat` podle locale uživatele; desetinný oddělovač nezávisí na serveru. | `percentage: 33.333…`, locale `cs` → „33,33 %“; locale `en` → „33.33%“ | zlesak/mish#76; [ADR 0004](adr/0004-nastroje-platformy-v1.md) R11; dnes `String.format` s locale JVM (otevřená otázka 10) | nové ve v1 |
 
 ## Dokumentace podle rolí (`DOC`)
 
@@ -497,21 +500,19 @@ dřív, než se z příslušného pravidla napíše test.
 9. **Validace popisu a limitu kvízu je jen v UI.** Formulář vyžaduje popis a vyplněný limit (QZ-003),
    server ne (QZ-002). Podobně název modelu (MOD-007) a CSV oblastí (FILE-010 kontroluje jen klient při
    zobrazení, server CSV uloží bez kontroly). Kam patří tato pravidla v novém systému?
-10. **Formát procent.** `QuizScoreCardComponent` formátuje procento `String.format("%.2f%%", …)` s výchozím
-    locale JVM, takže oddělovač (`33,33` vs. `33.33`) závisí na serveru. Netestováno.
-11. **Datum v zóně serveru.** `DateFormater` formátuje v zóně JVM (UTC v kontejneru), zatímco filtr data
-    pracuje v zóně prohlížeče (SRC-015). Položka vytvořená 00:30 pražského času se zobrazí s předchozím
-    dnem. Nový systém by měl zobrazovat v zóně uživatele.
-12. **Akce `download` v auditu.** `AuditLog.Action.DOWNLOAD` existuje a `docs/logging.md` ji uvádí,
-    ale nic ji nezapisuje, ani při úspěchu. Pravidlo AUD-005 ji zahrnuje; má se zapisovat i úspěšné
-    stažení (každý snímek scény stahuje několik souborů)?
+10. ~~Formát procent~~ – rozhodnuto (zlesak/mish#76, [ADR 0004](adr/0004-nastroje-platformy-v1.md) R11): procenta formátuje UI
+    přes `Intl` podle locale uživatele, API posílá číslo; pravidlo I18N-007.
+11. ~~Datum v zóně serveru~~ – rozhodnuto (zlesak/mish#76, [ADR 0004](adr/0004-nastroje-platformy-v1.md) R11): API v UTC, UI
+    v zóně prohlížeče a locale z `@mish/i18n`; pravidlo I18N-006.
+12. ~~Akce `download` v auditu~~ – rozhodnuto (zlesak/mish#77, [ADR 0004](adr/0004-nastroje-platformy-v1.md) R8, R9): úspěšné stažení se
+    nezapisuje, zamítnutí a selhání ano, do proudu `mish.audit`; pravidlo AUD-009.
 13. **Filtr výsledků podle kapitoly.** `QuizResultFilter` má `chapterId`, ale `QuizResultBackendService.list`
     ho ignoruje. Mrtvé pole, nebo chybějící funkce?
 14. **Kontrola existence u kliku do textury.** Validátor ověřuje `modelId` a `textureId` otázky proti
     úložišti **souborů** (GridFS id), ne proti kolekci modelů. Nový systém s oddělenými moduly bude
     potřebovat dotaz na veřejné API modulu models; pravidlo QZ-024 je zapsané podle dnešního chování.
 15. ~~Pořadí kontrol při úpravě~~ – rozhodnuto (zlesak/mish#80): oprávnění první ve všech modulech,
-    pravidlo AUTH-021.
+    pravidlo AUTH-021; jedno pořadí pro všechny moduly v `@mish/service-kit` ([ADR 0004](adr/0004-nastroje-platformy-v1.md) R10).
 16. ~~Souběžná úprava a cizí obsah~~ – rozhodnuto. Souběh: validace F18 (`version` a 409 pro kapitolu,
     model i kvíz; CH-023, MOD-018, QZ-033). Cizí obsah: jen vlastník a správce (D1, AUTH-007).
 

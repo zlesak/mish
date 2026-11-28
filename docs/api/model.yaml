@@ -247,7 +247,19 @@ paths:
       description: |
         `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
         Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
-        (zlesak/mishappfrontend#74); soubor mimo strom je `404`. Dostupné každému přihlášenému.
+        (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
+        `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+
+        **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
+        `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`
+        (i textury a soubory, na které model odkazuje); podepsaná URL ani token v dotazu se
+        nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
+        tokenu doběhne.
+
+        **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
+        modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+        obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
+        soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
       responses:
         '200':
           description: Obsah souboru, typ podle uloženého `contentType`, jinak `application/octet-stream`.
@@ -261,6 +273,19 @@ paths:
               schema:
                 type: integer
                 format: int64
+            ETag:
+              description: Silný validátor s hashem obsahu souboru (SHA-256), v uvozovkách podle RFC 9110 (zlesak/mish#81, ADR 0004 R16).
+              schema:
+                type: string
+                pattern: '^"[0-9a-f]{64}"$'
+                examples: ['"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"']
+            Cache-Control:
+              description: |
+                Vždy `private, max-age=31536000, immutable`: adresa je neměnná podle obsahu (nové `fileId`
+                při náhradě), prohlížeč soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
+              schema:
+                type: string
+                const: private, max-age=31536000, immutable
           content:
             application/octet-stream:
               schema:

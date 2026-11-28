@@ -1,0 +1,170 @@
+# Analýza hrozeb v1 (STRIDE)
+
+- **Stav:** první verze, 2026-11-28 (#94, M1). Aktualizuje se s každou změnou hranic důvěry
+  (nová komponenta, nový externí systém, nový druh vstupu) a před penetračním testem (M5).
+- **Rozsah:** podoba v1 podle [ADR 0001](../adr/0001-stack-v1.md) a [0002](../adr/0002-hosting.md):
+  šest komponent v docker compose na jednom VM. Kafka, služby a k8s z původního textu #94 ve v1
+  nejsou a analýza je nepokrývá (plán M1, §1).
+- **Navazuje na:** [ADR 0004](../adr/0004-nastroje-platformy-v1.md) (R9 audit, R16 tokeny,
+  R17 fronta, R23 RUM), [matice oprávnění](permissions.yaml), [registr rizik](../risks.md),
+  [ASVS L2 checklist](asvs-l2.md), [vývojové zásady](../development-guidelines.md).
+
+## Proč a jak
+
+Systém drží výsledky studentů (osobní údaje, R-03) a přijímá soubory od uživatelů (R-07). Jeden
+vývojář nemá bezpečnostní tým, takže hrozby musí být sepsané předem a každá musí mít **issue, které
+ji ošetří**, jinak se na ni zapomene. Analýza jde po hranicích důvěry (místo, kde data přecházejí
+mezi částmi s různou mírou důvěry) a u každé prochází STRIDE:
+
+| Písmeno | Hrozba | Porušená vlastnost |
+|---|---|---|
+| **S** | Spoofing – vydávání se za někoho jiného | autenticita |
+| **T** | Tampering – neoprávněná změna dat nebo kódu | integrita |
+| **R** | Repudiation – popření provedené akce | nepopiratelnost |
+| **I** | Information disclosure – únik informací | důvěrnost |
+| **D** | Denial of service – odepření služby | dostupnost |
+| **E** | Elevation of privilege – získání vyšších oprávnění | autorizace |
+
+**Stav** hrozby: `hotovo` (ošetření je v repu a ověřené), `rozhodnuto` (ošetření je rozhodnuté
+v ADR / kontraktu / matici, implementace v uvedeném issue), `v řešení` (implementace právě vzniká
+v rozpracované položce M1), `otevřené` (ošetření není rozhodnuté),
+`přijaté` (zbytkové riziko vědomě přijaté, s důvodem). **Vlastník** je issue, ve kterém ošetření
+vznikne a otestuje se; řádek bez issue není dovolený.
+
+## Systém a hranice důvěry
+
+```mermaid
+flowchart LR
+  U[Prohlížeč<br/>shell + remoty]
+  subgraph VM[VM, docker compose]
+    N[nginx<br/>TLS, statický frontend, /api]
+    A[app<br/>NestJS monolit + fronta + outbox]
+    M[(MongoDB<br/>replica set, GridFS)]
+    C[clamd]
+    K[Keycloak]
+    P[(PostgreSQL<br/>Keycloaku)]
+  end
+  U -- "B1 HTTPS" --> N
+  N -- "B2 HTTP /api" --> A
+  A -- "B3 driver" --> M
+  A -- "B4 INSTREAM" --> C
+  U -- "B5 OIDC (PKCE)" --> K
+  A -- "B5 JWKS" --> K
+  K --> P
+  N -- "B6 remoteEntry, chunky" --> U
+```
+
+| Hranice | Co přes ni jde | Kdo je na straně „méně důvěryhodné“ |
+|---|---|---|
+| **B1** prohlížeč ↔ nginx | statický frontend, `/api/**` s bearer tokenem, SSE, nahrávání (multipart až 150 MB), RUM | kdokoli na internetu, i přihlášený student |
+| **B2** nginx ↔ app | požadavky `/api` po ukončení TLS, hlavičky `X-Forwarded-*`, `X-Request-Id` | nginx (konfigurace) a vše, co propustí z B1 |
+| **B3** app ↔ Mongo (vč. outboxu a fronty) | dokumenty modulů, GridFS, outbox, úlohy fronty, dead-letter | data zapsaná podle vstupu uživatele |
+| **B4** nahrávání + clamd | soubory modelu, textury, CSV; volání clamd v kroku `VIRUS_SCAN` | obsah souboru od učitele (i kompromitovaného účtu) |
+| **B5** app / prohlížeč ↔ Keycloak | přihlášení (Authorization Code + PKCE), tokeny, JWKS, odhlášení | prohlížeč, útočník s ukradeným tokenem nebo heslem |
+| **B6** načítání remotů (MF) | `remoteEntry.js`, chunky remotů a sdílené singletony z adresáře vydání | kdokoli, kdo může změnit soubory vydání nebo jejich doručení |
+
+Mimo hranice v1 (pokryje se, až vzniknou): Moodle / LTI (#121, #52, po v1), univerzitní IdP (#100,
+M4), monitoring mimo VM (#96), úložiště záloh (#93, M4).
+
+## Hrozby
+
+### B1 – prohlížeč ↔ nginx
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B1-01 | I, T | Odposlech nebo změna provozu (síť kampusu, Wi-Fi), downgrade na HTTP. | Jen HTTPS, HTTP → 301 na HTTPS; TLS 1.2+ (1.3 preferováno), moderní sady; HSTS `max-age ≥ 1 rok`. V M1 lokální CA, veřejný certifikát s doménou v M4 ([R19/R20](../adr/0004-nastroje-platformy-v1.md#r19-a-r20--staging-a-doména-v-m1-jen-lokálně)). | #14 (W2), #100 | rozhodnuto |
+| T-B1-02 | T, E | XSS: skript v obsahu kapitoly (Editor.js, import z Moodlu), v názvu entity nebo v chybové hlášce ukradne token z paměti nebo jedná za uživatele. | Obsah kapitol se vykresluje z bloků jako komponenty, nikdy `dangerouslySetInnerHTML` (VO-04, ESLint `@eslint-react/dom-no-dangerously-set-innerhtml`); přísné CSP bez `unsafe-inline` a `unsafe-eval`, `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`; tokeny jen v paměti `@mish/auth` (R16), ne v `localStorage`. | #14 (CSP v nginx), #18 (shell), #25, #115 | rozhodnuto |
+| T-B1-03 | T | Clickjacking: stránka MISH v rámu cizího webu (odevzdání kvízu, smazání). | `frame-ancestors 'none'` v CSP + `X-Frame-Options: DENY` (hlavičku doplňuje W2, kolo 2). | #14 | v řešení |
+| T-B1-04 | I | Únik přes hlavičky a cache: `Referer` s ID, citlivé odpovědi API v cache prohlížeče nebo proxy. | `Referrer-Policy: strict-origin-when-cross-origin` (nebo `no-referrer`); odpovědi `/api` s JSON `Cache-Control: no-store`; výjimka jen soubory modelu `private, immutable` (R16, nejsou osobní údaje); `X-Content-Type-Options: nosniff`. | #14, #17 | rozhodnuto |
+| T-B1-05 | D | Zahlcení: hromadné požadavky, pomalé nahrávání (slowloris), mnoho otevřených SSE proudů. | `limit_req` v nginx po IP a zvlášť přísnější pro nahrávání, odevzdání kvízu a RUM; `client_max_body_size` jen pro cestu nahrávání (150 MB + rezerva), jinde malý; timeouty čtení těla; limit souběžných SSE na uživatele v app. Přihlášení limituje Keycloak (T-B5-03). `limit_req` doplňuje W2 (kolo 2). | #14 (nginx), #17 (SSE), #95 | v řešení (nginx), rozhodnuto (SSE) |
+| T-B1-06 | S, D | RUM endpoint bez tokenu (`sendBeacon` neumí `Authorization`, R23): podvržené metriky, zahlcení logů, vkládání textu do logu. | Přísné zod schéma (jen známá pole, enum názvů metrik, šablona routy), max. velikost těla (8 kB), `limit_req`, odmítnutí s `400` bez zápisu; data jsou orientační, ne podklad pro rozhodnutí o uživateli. | #96 (W12) | rozhodnuto |
+| T-B1-07 | I | Prozrazení verzí a vnitřků: `Server` hlavička, výpis adresáře, `.git`, source mapy, stack trace v chybě. | `server_tokens off`, bez `autoindex`; source mapy remotů se nenasazují veřejně (nahrávají se do monitoringu nebo jsou za přihlášením); `Problem.detail` bez stack trace v produkci (KD-02). | #14, #18, #17 | rozhodnuto |
+
+### B2 – nginx ↔ app
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B2-01 | S | Přímý přístup k app mimo nginx (obejde TLS, limity a hlavičky). | Port app není publikovaný z compose; app poslouchá jen ve vnitřní síti compose; nginx jediný vstup. Vnitřní síť bez TLS a autentizace je přijatá odchylka [R-24](../risks.md#přijatá-rizika). | #14 | rozhodnuto |
+| T-B2-02 | S, R | Podvržené `X-Forwarded-For` / `X-Request-Id`: falešná IP v logu a audit s cizím korelačním ID. | nginx hlavičky `X-Forwarded-*` přepisuje (ne připojuje); app důvěřuje proxy jen z vnitřní sítě (`trust proxy` na jednu adresu); `X-Request-Id` se přijme jen ve tvaru podle AUD-006, jinak nové. | #14, #17 | rozhodnuto |
+| T-B2-03 | E | App věří hlavičce s identitou, kterou nastavil někdo jiný (např. `X-User`). | Identita jen z ověřeného JWT v `Authorization` (podpis, `iss`, `aud = mish-api`, `exp`); žádná hlavička s identitou z proxy. | #17 | rozhodnuto |
+| T-B2-04 | D | Buffering nginx u SSE a velkých odpovědí drží paměť, nebo SSE spadne na timeout proxy. | Pro `/api/operations/*/events` `proxy_buffering off`, delší `proxy_read_timeout` s heartbeat; pro stažení souborů streamování z GridFS bez načtení do paměti; nginx bez `proxy_cache` pro `/api` (R16). | #14, #17 | rozhodnuto |
+| T-B2-05 | T | Request smuggling / nesoulad parsování mezi nginx a Node. | Aktuální nginx a Node (R2), HTTP/1.1 s keep-alive k upstreamu, odmítnutí nejednoznačných `Content-Length` / `Transfer-Encoding` (výchozí chování obou); aktualizace podle skenování (T-X-03). | #14, #13 | rozhodnuto |
+
+### B3 – app ↔ MongoDB (včetně outboxu a fronty)
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B3-01 | T, I | NoSQL injection: operátory (`$ne`, `$where`, `$regex`) z JSON těla nebo dotazu se dostanou do filtru. | Každý vstup ověřený zod schématem na hranici (KD-03), filtry stavěné z typovaných hodnot, `name`/`searchText` jako doslovný řetězec (escapovaný regex, SRC); `$where` a JS na serveru Monga zakázané (`--noscripting`). | #17, #14 | rozhodnuto |
+| T-B3-02 | E, I | Modul čte nebo mění cizí kolekci (obejití kontroly přístupu jiného modulu, např. výsledky z `assessment` mimo matici). | Kolekce s prefixem modulu, přístup jen přes repozitář modulu; lint hranic (R3) a test v integračních testech (AR-02). Jeden uživatel Monga pro app (plán M1, §1, #94); izolaci mezi moduly hlídá lint, ne databáze. | #13, #17 | rozhodnuto |
+| T-B3-03 | S, I | Přístup k Mongu z jiného kontejneru nebo zvenku; výchozí účet bez hesla. | Mongo bez publikovaného portu, autentizace zapnutá (SCRAM), uživatel app jen s rolí `readWrite` na databázi MISH, správcovský účet jen pro migrace a zálohy; hesla jako tajemství (T-X-01). | #14, #93 | rozhodnuto |
+| T-B3-04 | T, R | Ztráta nebo dvojí zpracování události z outboxu nebo úlohy z fronty (pád mezi zápisem a odesláním, opakování). | Zápis dat, outboxu a úlohy v jedné transakci (replica set); konzument deduplikuje podle `eventId`, úloha je idempotentní (AS-03, AS-04); dead-letter s alertem (AS-02, #96). | #17 (W7) | rozhodnuto |
+| T-B3-05 | D | Jedna těžká nebo „otrávená“ úloha (poškozený model) blokuje frontu nebo opakuje se donekonečna. | Limit pokusů a backoff, dead-letter, limit souběhu podle druhu, oddělený pool (bulkhead, AS-02, R17); timeout úlohy. | #17 (W7), #95 | rozhodnuto |
+| T-B3-06 | I | Osobní údaje v datech outboxu, fronty nebo dead-letter zůstanou déle, než dovolí retence, nebo se dostanou do logu. | Událost nese ID, ne obsah psaný uživatelem (AS-03, AUD-003); zpracované záznamy outboxu se mažou (TTL index); retence dead-letter a výmaz osobních dat podle #110. | #17, #110 | rozhodnuto (retence otevřená v #110) |
+| T-B3-07 | I | Únik databáze přes zálohu (nešifrovaná, na stejném VM). | Šifrované zálohy mimo VM, 3-2-1 (#93); v M1 jen lokální dump bez ostrých dat (D8, seed data). | #93 | rozhodnuto (mimo VM v M4) |
+| T-B3-08 | T | Souběžný zápis přepíše cizí změnu (lost update). | `version` a podmíněný zápis, `409 VERSION_CONFLICT` (validace F18, AUTH-021 krok zápis). | #17, řezy | rozhodnuto |
+
+### B4 – nahrávání souborů + clamd
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B4-01 | T, E | Malware v souboru modelu nebo textury se dostane ke studentům. | Nahrání vrací `202`, úloha volá clamd **přímo** jako krok `VIRUS_SCAN`; soubor, který kontrolou neprošel nebo ještě neprošel, se nikde nepoužije a nejde stáhnout (D3, OPS-007). | #86, #17 | rozhodnuto |
+| T-B4-02 | D | clamd nedostupný nebo pomalý → buď se soubor použije bez kontroly (fail-open), nebo se zastaví všechna nahrávání. | **Fail-closed:** bez výsledku clamd operace čeká na opakování nebo selže, soubor se nepoužije (AS-07); timeout a circuit breaker; alert na opakovaná selhání (#96). | #86, #95 | rozhodnuto |
+| T-B4-03 | D, E | Soubor větší než `StreamMaxLength` clamd projde jako „OK“ nebo chyba velikosti se vyloží jako čistý soubor. | `StreamMaxLength ≥ 150 MB` (+ rezerva), `MaxFileSize`/`MaxScanSize` odpovídající; odpověď clamd jiná než `OK` (včetně `INSTREAM size limit exceeded`) = neprošlo. Test se souborem nad limitem a s EICAR. | #14 (W2), #86 | rozhodnuto |
+| T-B4-04 | D | ZIP bomba, hluboký strom souborů, obří počet textur; vyčerpání disku GridFS. | Limit 150 MB na soubor, limit počtu souborů a hloubky stromu (8 úrovní, `InputFileDesc`), archivy rozbalovat s limitem velikosti a poměru komprese (#115); kvóta úložiště na uživatele (k rozhodnutí). | #44, #115 | rozhodnuto (kvóta otevřená) |
+| T-B4-05 | T, E | Soubor s jiným obsahem, než říká přípona (HTML/SVG se skriptem jako textura), nebo path traversal v názvu souboru. | Typ podle obsahu (magic bytes), ne podle přípony; jen povolené typy (GLB/OBJ/MTL, obrázky textur, CSV); název souboru je jen metadata (nikdy cesta), stahování vždy jako `attachment` s enkódovaným názvem (FILE-016–018), `nosniff`; SVG ve v1 nepovoleno (#115). | #44, #115, #23 | rozhodnuto |
+| T-B4-06 | I, E | IDOR u stažení: student stáhne soubor cizího nebo nezveřejněného modelu podle `fileId`. | Soubor se ověří proti stromu modelu z cesty a přístupu k modelu; mimo strom `404` a audit `download/denied` (FILE-019, AUD-009, R8). | #23, #17 | rozhodnuto |
+| T-B4-07 | D | Výpočet textur 150MB modelu zpomalí studenty, kteří píšou kvíz. | Oddělený pool pro těžké úlohy (bulkhead, AS-02), limit souběhu operací zpracování modelu. | #17, #95 | rozhodnuto |
+| T-B4-08 | R | Učitel popře, že nahrál škodlivý soubor. | Operace a model nesou `creatorId`; auditní záznam vytvoření modelu (AUD-001) s `user.id` a výsledek kontroly clamd v logu operace. | #17, #86 | rozhodnuto |
+
+### B5 – app / prohlížeč ↔ Keycloak
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B5-01 | S | Krádež autorizačního kódu nebo tokenu při přesměrování (podvržené `redirect_uri`, otevřené přesměrování). | Authorization Code + PKCE `S256` (realm: `mish-spa`, implicitní flow vypnutý); `redirectUris` v produkčním realmu jen přesná adresa aplikace (žádné `*` a `localhost`), `webOrigins` jen ta adresa; `state` a `nonce` ověřené v `@mish/auth`. | #21 (W10), #100 | rozhodnuto (realm pro produkci upravit, dnes dev hodnoty) |
+| T-B5-02 | S, E | Přijetí podvrženého nebo cizího tokenu (jiný realm, jiný klient, `alg: none`, vypršelý). | App ověřuje podpis podle JWKS realmu (jen RS256/ES256), `iss`, `aud = mish-api`, `exp`/`nbf` s malou tolerancí; JWKS z vnitřní sítě s cache a obnovou při neznámém `kid`. Role jen z `realm_access.roles` (AUTH-001). | #17 (W4) | rozhodnuto |
+| T-B5-03 | S | Hádání hesel, credential stuffing na přihlašovací stránce Keycloaku. | `bruteForceProtected: true` v realmu, rate limit na `/realms/*/login-actions` v nginx; politika hesel (délka ≥ 12, kontrola proti uniklým heslům) – v realmu zatím chybí; po M4 přihlášení přes univerzitní IdP. | #94, #100 | otevřené (politika hesel) |
+| T-B5-04 | E | Ukradený token (XSS, zařízení) použitý dlouho. | Access token 5 min (`accessTokenLifespan: 300`), tokeny jen v paměti (R16), rotace refresh tokenu (`revokeRefreshToken`) k zapnutí, SSO session idle 30 min / max 10 h; SSE končí s `exp` (R16, návrh). | #21, #17, #100 | rozhodnuto (rotace k zapnutí) |
+| T-B5-05 | E | Testovací klient `mish-e2e` s direct grant (heslo přes API) a testovací uživatelé v produkčním realmu. | Produkční realm se generuje bez `mish-e2e` a bez seed uživatelů; kontrola v release skriptu, že realm pro produkci tyto položky nemá. | #100, #101, #15 | otevřené |
+| T-B5-06 | E | Administrační konzole Keycloaku dostupná z internetu; správce bez druhého faktoru. | `/admin` Keycloaku se přes veřejný nginx nevystavuje (blokované na bráně, W2; správa jen tunelem / správcovskou sítí); OTP povinné pro účty skupiny `MISH-spravci` a pro master realm. | #14, #94 | v řešení (konzole blokovaná na bráně, #14), otevřené (OTP, #94) |
+| T-B5-07 | D | Výpadek Keycloaku: nikdo se nepřihlásí; app bez JWKS neověří tokeny. | Health check a restart v compose, JWKS cache v app (platné tokeny fungují dál do `exp`), monitoring (#96); R-08. | #95, #96 | rozhodnuto |
+| T-B5-08 | R | Uživatel popře akci provedenou pod jeho účtem. | Audit s `user.id` (`sub`) a `trace.id` (AUD-003); události přihlášení v Keycloaku (`eventsEnabled`) s uchováním podle #110. | #17, #100 | rozhodnuto (události Keycloaku k zapnutí) |
+| T-B5-09 | I | Únik e-mailu a jména přes token nebo API (`preferred_username` v odpovědích). | Do UI a výpisů jen jméno autora (AUD-008), `sub` v logu, ne jméno (AUD-007); token nese jen nutné claimy (scopes klienta). | #17, #100 | rozhodnuto |
+
+### B6 – načítání remotů (Module Federation)
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B6-01 | T, E | Podvržený `remoteEntry.js` nebo chunk (z jiného originu, z cache po změně) spustí cizí kód s přístupem k tokenu. | Remoty se načítají jen ze **stejného originu** z adresáře vydání (seznam remotů je v buildu shellu, ne v datech nebo URL); CSP `script-src 'self'` bez CDN; soubory vydání jsou jen ke čtení (kontejner nginx s read-only mountem). | #18 (W8), #14 | rozhodnuto |
+| T-B6-02 | T | Nesoulad verzí: starý shell s novým remotem (rozbitý stav, obejití kontroly v UI). | Jedno vydání do adresáře s verzí, atomické přepnutí (MF-04, #101); `remoteEntry` s hashem v názvu nebo `no-cache` u manifestu, chunky `immutable`. Kontrola v UI je jen pohodlí, rozhoduje server (AUTH-012). | #18, #101 | rozhodnuto |
+| T-B6-03 | T | Kompromitovaná závislost (npm) v buildu shellu nebo remotu. | Lockfile, `pnpm install --frozen-lockfile`, skenování závislostí v CI, Renovate s review; žádné skripty `postinstall` mimo povolený seznam (pnpm 12 `allowBuilds`); SBOM rozhodnuto, implementace W15 (#94). | #13 (W1), #94 | rozhodnuto |
+| T-B6-04 | D | Nedostupný nebo poškozený remote shodí celou aplikaci. | Error boundary kolem remotu s `key` podle remotu (MF-06, ověřeno prototypem). | #18 | rozhodnuto |
+| T-B6-05 | I | Remote čte data jiného remotu nebo token mimo `@mish/auth`. | Remote nesahá do jiného remotu (MF-02, lint R3); token jen přes API `@mish/auth`, které ho nevystavuje jako globální proměnnou; ve v1 jsou všechny remoty z jednoho repa a jednoho vydání (stejná důvěra). | #13, #21 | přijaté (stejná důvěra ve v1; otevřít s nezávislými remoty po v1) |
+
+### Napříč hranicemi
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-X-01 | I | Tajemství (hesla Monga, klient `mish-api`, klíče záloh) v repu, image nebo logu. | Žádná tajemství v repu, skener tajemství v CI (KD-05); na VM soubory šifrované **sops + age** (plán M1, §1), předané jako Docker secrets / soubory, ne v `environment` image; rotace popsaná v runbooku. | #13, #94, #100 | rozhodnuto |
+| T-X-02 | E | Kontejner s rootem nebo zapisovatelným FS rozšíří průnik na VM. | Kontejnery bez roota (`user`), `read_only: true` kde jde, `cap_drop: [ALL]`, `no-new-privileges`; jen nginx publikuje porty. | #14 (W2), #94 | rozhodnuto |
+| T-X-03 | T, E | Zranitelná závislost nebo základní image (R-06). | Skenování závislostí a image v CI, Renovate; aktualizace v rámci vydání (#101); SBOM rozhodnuto, implementace W15 (#94). | #13, #94 | rozhodnuto |
+| T-X-04 | R, I | Audit nejde dohledat nebo ho lze změnit; audit obsahuje osobní obsah. | Audit jako ECS proud `mish.audit` (R9) odesílaný mimo VM do úložiště logů (#96), kde ho app nemůže měnit; bez obsahu psaného uživatelem (AUD-003); úspěšná stažení se neaudituje (R8). | #17, #96 | rozhodnuto (úložiště logů mimo VM v M4) |
+| T-X-05 | E | Chybná buňka matice nebo chybějící kontrola u nové operace (IDOR, eskalace). | Matice jako jediný zdroj pravdy, `x-mish-roles` / `x-mish-permission` u každé operace (Spectral), generované testy povoleno / zakázáno pro každou buňku, `undecided` = `deny`. | #17 (W4), #111 | rozhodnuto |
+| T-X-06 | I | Klíč odpovědí kvízu se dostane ke studentovi (R-16). | Kvízy kapitoly bez otázek a odpovědí, `with-answers` jen vlastník a správce (AUTH-013). | #73, #26 | rozhodnuto |
+
+## Co z analýzy plyne pro M1
+
+- **W2 (#14):** T-B1-01, -03, -04, -05, -07, T-B2-01, -02, -04, T-B3-01, -03, T-B4-03, T-B6-01,
+  T-X-02 jsou konfigurace nginx, clamd a compose; testy hlaviček proti lokálnímu nginx.
+- **W4 / W7 (#17):** T-B2-03, T-B3-04, -05, T-B5-02, T-X-05.
+- **Otevřené** (bez rozhodnutí, vlastník je musí vyřešit do konce M1, jinak zapsat jako přijaté
+  riziko v [registru](../risks.md)): T-B5-03 politika hesel, T-B5-05 produkční realm bez e2e klienta
+  (obojí s T-B5-01 a T-B5-04 jako [R-23](../risks.md#registr)),
+  T-B5-06 OTP správců (konzole Keycloaku je blokovaná na bráně), kvóta úložiště v T-B4-04.
+
+## Kdy analýzu aktualizovat
+
+- nová komponenta nebo externí systém (Moodle / LTI, univerzitní IdP, monitoring mimo VM, úložiště
+  záloh, Kafka po v1);
+- nový druh vstupu od uživatele (obrázky v kapitole #51, import z Moodlu #52);
+- nezávisle vydávané remoty (B6 přestane platit „stejná důvěra“);
+- před penetračním testem (M5) a po každém bezpečnostním incidentu.
