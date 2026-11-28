@@ -225,6 +225,22 @@ for path in /static/js/missing.0000.js /remotes/placeholder/static/js/missing.00
 done
 check "unknown client route falls back to the shell's index.html" \
   bash -c 'grep -q "<title>MISH</title>" <<<"$1"' _ "$("${CURL[@]}" "$BASE/some/client/route")"
+# W10: the silent-renew callback page is the only thing the shell may frame (frame-ancestors 'self',
+# X-Frame-Options SAMEORIGIN); every other page keeps 'none' / DENY. The placeholder release carries both files.
+for path in /auth-callback.html /auth-callback.js; do
+  H="$(headers "$BASE$path")"
+  echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Security-Policy "$H")"
+  check "$path: 200, CSP frame-ancestors 'self' and X-Frame-Options SAMEORIGIN, no-cache" bash -c \
+    '[[ "$1" == "HTTP/2 200"* ]] && grep -q "frame-ancestors '"'"'self'"'"'" <<<"$2" && [ "$3" = SAMEORIGIN ] && [ "$4" = no-cache ] && [ "$5" = 1 ]' \
+    _ "$(head -1 <<<"$H")" "$(hval Content-Security-Policy "$H")" "$(hval X-Frame-Options "$H")" "$(hval Cache-Control "$H")" \
+    "$(hcount Content-Security-Policy "$H")"
+done
+for path in / /index.html /some/client/route /auth-callback.htm /Auth-Callback.html /api/health; do
+  H="$(headers "$BASE$path")"
+  check "$path: frame-ancestors 'none' and X-Frame-Options DENY (only the callback may be framed)" bash -c \
+    'grep -q "frame-ancestors '"'"'none'"'"'" <<<"$1" && ! grep -q "frame-ancestors '"'"'self'"'"'" <<<"$1" && [ "$2" = DENY ]' \
+    _ "$(hval Content-Security-Policy "$H")" "$(hval X-Frame-Options "$H")"
+done
 check "robots.txt disallows /api/" bash -c 'grep -qx "Disallow: /api/" <<<"$1"' _ "$("${CURL[@]}" "$BASE/robots.txt")"
 
 for path in /auth/admin/ /auth/realms/master /auth/realms/master/ /auth/realms/master/.well-known/openid-configuration; do
