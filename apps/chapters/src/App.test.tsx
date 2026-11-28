@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
-import type { RemotePageProps, ShellEventBus } from '@mish/mf-config/contract';
+import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import ChaptersApp from './App';
 
 let i18n: I18n;
@@ -17,6 +17,7 @@ const Page = ({ title, children }: RemotePageProps) => (
   </main>
 );
 const NotFound = () => <h1>not found</h1>;
+const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
 describe('chapters remote', () => {
@@ -27,7 +28,15 @@ describe('chapters remote', () => {
           <Routes>
             <Route
               path="/chapters/*"
-              element={<ChaptersApp basePath="/chapters" Page={Page} NotFound={NotFound} events={events} />}
+              element={
+                <ChaptersApp
+                  basePath="/chapters"
+                  Page={Page}
+                  NotFound={NotFound}
+                  RequireRole={RequireRole}
+                  events={events}
+                />
+              }
             />
           </Routes>
         </MemoryRouter>
@@ -44,7 +53,15 @@ describe('chapters remote', () => {
           <Routes>
             <Route
               path="/chapters/*"
-              element={<ChaptersApp basePath="/chapters" Page={Page} NotFound={NotFound} events={events} />}
+              element={
+                <ChaptersApp
+                  basePath="/chapters"
+                  Page={Page}
+                  NotFound={NotFound}
+                  RequireRole={RequireRole}
+                  events={events}
+                />
+              }
             />
           </Routes>
         </MemoryRouter>

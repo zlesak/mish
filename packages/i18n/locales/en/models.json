@@ -9,5 +9,9 @@
     "name": "Sample model",
     "open": "Open the sample model",
     "loading": "Loading the model viewer…"
+  },
+  "create": {
+    "title": "New model",
+    "pending": "The model upload form comes with the models module (#23)."
   }
 }

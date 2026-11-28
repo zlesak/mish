@@ -17,6 +17,7 @@ export const problemCodes = [
   'IDEMPOTENCY_KEY_MISMATCH',
   'OPERATION_FINISHED',
   'INTERNAL_ERROR',
+  'SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ProblemCode = (typeof problemCodes)[number];

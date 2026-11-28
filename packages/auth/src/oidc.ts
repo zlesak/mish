@@ -1,0 +1,95 @@
+// OidcPort over oidc-client-ts (ADR 0004 R16). Only `OidcClient` (the protocol: authorization request with PKCE S256,
+// code exchange, refresh, end-session URL), not `UserManager`: its silent-renew iframe, popups and user store are 6.6
+// kB more on every route (nfr.md shared-JS budget), and the session in ./session needs none of them.
+import {
+  OidcClient,
+  WebStorageStateStore,
+  type RefreshState,
+  type SigninResponse,
+  type UserProfile,
+} from 'oidc-client-ts';
+import type { OidcPort, SigninMode, TokenSet } from './session';
+
+export interface OidcSettings {
+  /** Realm URL, e.g. https://mish.example/auth/realms/mish. */
+  authority: string;
+  /** Public client of the realm (`mish-spa`). */
+  clientId: string;
+  /** This app's origin. */
+  origin: string;
+  /** Full-page sign-in comes back here. */
+  callbackPath: string;
+  /** Hidden-frame restore and the re-login popup come back to this static page, which hands the URL to the app. */
+  framePath: string;
+}
+
+export function createOidcPort(settings: OidcSettings): OidcPort {
+  const client = new OidcClient({
+    authority: settings.authority,
+    client_id: settings.clientId,
+    redirect_uri: settings.origin + settings.callbackPath,
+    post_logout_redirect_uri: `${settings.origin}/`,
+    response_type: 'code',
+    // The code and state come back in the URL fragment: never sent to nginx (access log) nor in a Referer (DEVCR-V4).
+    response_mode: 'fragment',
+    scope: 'openid',
+    // The PKCE verifier and `state` survive the redirect in this tab's sessionStorage and are deleted by the callback;
+    // they are not tokens. The default store (localStorage) would share them with every tab.
+    stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
+    loadUserInfo: false,
+  });
+  /** Claims of the last id token: oidc-client-ts checks that a refreshed id token belongs to the same `sub`. */
+  let profile: UserProfile | undefined;
+
+  const toTokens = (response: SigninResponse): TokenSet => {
+    profile = response.profile;
+    return {
+      accessToken: response.access_token,
+      ...(response.refresh_token === undefined ? {} : { refreshToken: response.refresh_token }),
+      ...(response.id_token === undefined ? {} : { idToken: response.id_token }),
+      // Keycloak always sends expires_in; without it assume the realm's 5 minutes rather than "already expired", which
+      // would refresh in a loop.
+      expiresAt: response.expires_at === undefined ? Date.now() + 300_000 : response.expires_at * 1000,
+    };
+  };
+
+  const redirectUri = (mode: SigninMode) =>
+    settings.origin + (mode === 'redirect' ? settings.callbackPath : settings.framePath);
+
+  return {
+    async signinUrl({ returnTo, mode }) {
+      const request = await client.createSigninRequest({
+        state: { returnTo },
+        redirect_uri: redirectUri(mode),
+        // Restore must never show Keycloak's login page in the hidden frame: no session = error login_required.
+        ...(mode === 'silent' ? { prompt: 'none' } : {}),
+      });
+      return request.url;
+    },
+    async completeSignin(url) {
+      const response = await client.processSigninResponse(url);
+      const state = response.userState as { returnTo?: unknown } | undefined;
+      return { tokens: toTokens(response), returnTo: typeof state?.returnTo === 'string' ? state.returnTo : '/' };
+    },
+    async refresh(refreshToken) {
+      // RefreshState is only a type in the package's runtime exports; the token client reads these fields.
+      const state: RefreshState = {
+        refresh_token: refreshToken,
+        session_state: null,
+        scope: 'openid',
+        profile: profile ?? ({} as UserProfile),
+      };
+      return toTokens(await client.useRefreshToken({ state }));
+    },
+    async clearStaleState() {
+      await client.clearStaleState();
+    },
+    async signoutUrl(idToken) {
+      const request = await client.createSignoutRequest({
+        ...(idToken === undefined ? {} : { id_token_hint: idToken }),
+        post_logout_redirect_uri: `${settings.origin}/`,
+      });
+      return request.url;
+    },
+  };
+}

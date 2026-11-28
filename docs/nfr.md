@@ -35,7 +35,7 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | Část | Rozpočet | Stav |
 |---|---|---|
 | Shell (vlastní kód, bez sdílených singletonů) | ≤ 80 kB | k potvrzení |
-| Sdílený **JavaScript** jedné routy bez Three.js: singletony (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/i18n`, `@mish/auth`) + vstupní body `@mish/ui`, které routa vykreslí; CSS se nepočítá | ≤ 225 kB na routu | rozhodnuto 28. 11. 2026 (uživatel) pod podmínkou, že uživatelské menu v hlavičce stáhne kód popoveru až při prvním otevření; původně ≤ 150 kB, pak ≤ 210 kB pro všechny singletony najednou |
+| Sdílený **JavaScript** jedné routy bez Three.js: singletony (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/i18n`, `@mish/auth`) + vstupní body `@mish/ui`, které routa vykreslí; CSS se nepočítá | ≤ 245 kB na routu | rozhodnuto 28. 11. 2026 (uživatel, W10/W12) pod podmínkou, že uživatelské menu v hlavičce stáhne kód popoveru až při prvním otevření; původně ≤ 150 kB, pak ≤ 210 kB pro všechny singletony najednou, pak ≤ 225 kB, pak ≤ 235 kB; v 245 kB je i `@mish/rum` (~4,3 kB) a `@mish/flags/web` (~8,4 kB), které shell načítá na každé routě |
 | `@mish/3d-viewer` včetně `three` (jen routy se scénou, stáhne se jednou) | ≤ 250 kB | k potvrzení |
 | `remoteEntry` jednoho remotu | ≤ 15 kB | rozhodnuto ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15); původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
 | Vstupní chunk jednoho remotu (bez sdílených) | ≤ 100 kB | k potvrzení |
@@ -45,7 +45,7 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
 (měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné kromě `remoteEntry` (10 → 15 kB
 28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí) a
-sdílených singletonů. Ty se měnily dvakrát:
+sdílených singletonů. Ty se měnily čtyřikrát:
 
 - **150 → 210 kB** (28. 11. 2026, rozhodnutí uživatele k ADR 0004 R12): prototyp naměřil 132,8 kB singletonů bez
   `@mish/i18n` a `@mish/auth`, samotný `@mish/i18n` (i18next, react-i18next, i18next-icu, intl-messageformat
@@ -61,8 +61,21 @@ sdílených singletonů. Ty se měnily dvakrát:
 - **Počítá se jen JavaScript** (gzip), stejně jako u ostatních řádků tabulky. CSS se do tohoto rozpočtu
   nepočítá: tokeny, globální CSS a CSS Modules komponent `@mish/ui` mají na typickém výpisu ~7,5 kB gzip
   (naměřeno 7 479 B), s nimi by výpis vyšel na ~228,5 kB. CSS hlídá rozpočet celé routy (350 kB) a LCP.
-- **Známé riziko:** zbývá ~4 kB a `@mish/auth` (#21, klient OIDC s PKCE) se do nich velmi pravděpodobně nevejde. Až
-  se změří (W10), rozpočet se otevře znovu s naměřeným číslem; není to schválená rezerva.
+- **225 → 235 → 245 kB** (28. 11. 2026, dvě rozhodnutí uživatele po změření `@mish/auth` ve W10 a příchodu
+  `@mish/flags/web` z W12). Rezerva 225 kB byla po odečtení `@mish/rum` (W12, 4,3 kB, shell ho načítá na každé routě)
+  jen 7,6 kB na routě se scénou a 9,4–10,5 kB jinde. Klient OIDC naměřený ve skutečném shellu: celý `UserManager` z
+  `oidc-client-ts` +17,0 kB, samotný `OidcClient` (požadavek s PKCE, výměna kódu, obnova tokenu) +10,4 kB.
+  Přihlášení se proto načítá hned při startu (obnova relace z SSO Keycloaku ve skrytém rámu pro každého návštěvníka,
+  ADR 0004 R16), ale jen s `OidcClient`; tichou obnovu a přihlášení v okně si dělá `@mish/auth` sám. Tím vznikl
+  rozpočet 235 kB. Potom uživatel rozhodl, že shell načte na každé routě i webové SDK OpenFeature
+  (`@mish/flags/web`, 8,4 kB, D4), a rozpočet zvýšil na **245 kB**. Složení přírůstku proti 225 kB: `@mish/auth`
+  +14,2 kB (`OidcClient` 10,4 + vlastní kód ~3,8), `@mish/rum` 4,3 kB, `@mish/flags/web` 8,4 kB. Naměřeno na vydání
+  (gzip, s `@mish/auth`, ještě bez `@mish/rum` a `@mish/flags/web`): sdílený JS `/` 224,4 kB, `/models` 225,4,
+  `/chapters` 225,5, `/models/ukazka` 227,3 kB (před W10 210,2–213,1). S oběma balíčky W12 vychází nejhorší routa
+  odhadem ~240,0 kB ≤ 245. Varianta bez obnovy při startu (klient OIDC až po kliknutí na přihlášení) by ušetřila
+  ~10 kB, ale po obnovení stránky by přihlášený uživatel vypadal jako nepřihlášený; vlastní klient PKCE místo
+  `oidc-client-ts` by odporoval R16. Generovaný `@mish/api-client` (funkce, hooky, zod) do prvního načtení
+  nepatří: stahuje ho jen remote, který ho použije, ve svém vlastním kódu.
 - **Podmínka:** uživatelské menu v hlavičce stáhne kód popoveru (zásobník overlay z React Aria, ~38 kB) až při
   prvním otevření. Kdyby se načítalo s hlavičkou, typický výpis vyjde na 259 kB a rozpočet neplatí. Líné menu
   dodá shell (#18).
@@ -78,21 +91,26 @@ neuvádí). Velikost = gzip -9 souboru z vydání. Překročení kteréhokoli ř
 remotu, sdílený JS, prohlížeč + `three`, celá routa) shodí CI; každý řádek je ověřený mutantem (W8). **První
 načtení** = všechny skripty vyžádané do chvíle, kdy je síť nečinná; skript vyžádaný ještě 3 s potom test shodí
 (kód, který se má načíst později, čeká na akci uživatele jako uživatelské menu). Naměřeno 28. 11. 2026 na vydání se
-shellem, `models` a `chapters` (zástupné stránky):
+shellem, `models` a `chapters` (zástupné stránky), po W10 s `@mish/auth` (obnova relace při startu; za nginx a s
+Keycloakem stacku, nepřihlášený návštěvník; `@mish/rum` a `@mish/flags/web` ještě nejsou zapojené):
 
 | Routa | Shell | Sdílený JS (základ + `@mish/ui`) | `remoteEntry` | Remote | Celkem |
 |---|---|---|---|---|---|
-| `/` (úvod, také `/informace`, 404) | 37,0 | 210,2 | – | – | 247,1 |
-| `/models` (podstránka 404 stejně) | 37,0 | 211,1 | 14,3 | 0,7 | 263,1 |
-| `/chapters` (podstránka 404: 262,1) | 37,0 | 211,3 | 13,6 | 0,4 | 262,3 |
-| `/models/ukazka` (scéna) | 37,0 | 213,1 | 14,3 | 0,7 | **484,5** (z toho `three` 184,5 + prohlížeč s addony 35,0 = **219,5**) |
+| `/` (úvod, také `/informace`, 404) | 38,9 | 224,4 | – | – | 263,2 |
+| `/models` (podstránka 404 stejně) | 38,9 | 225,4 | 14,3 | 0,8 | 279,4 |
+| `/chapters` (podstránka 404: 278,2) | 38,9 | 225,5 | 13,6 | 0,4 | 278,4 |
+| `/models/ukazka` (scéna) | 38,9 | 227,3 | 14,3 | 0,8 | **500,8** (z toho `three` 184,5 + prohlížeč s addony 35,0 = **219,5**) |
+
+Před W10 byl sdílený JS 210,2 / 211,1 / 211,3 / 213,1 kB a shell 37,0 kB. Shell nese navíc obrazovky přihlášení,
+dialog pro nové přihlášení (líně načítaný) a skript návratové stránky přihlášení (`/auth-callback.js`, 0,4 kB), který se
+stáhne ve skrytém rámu obnovy relace.
 
 Základ (183,1 kB: `react`, `react-dom`, `react-router`, TanStack Query, `@mish/i18n` s katalogem shellu) je teď
 změřený na skutečném shellu místo konstanty z fixture. `@mish/ui` na každé routě = šablona stránky, hlavička,
 patička a oblast toastů (27,0 kB); uživatelské menu v hlavičce se stahuje až při prvním otevření (podmínka
-rozpočtu 225 kB je splněná a hlídaná testem). Routa se scénou (`/models/ukazka`, zástupný detail s testovacím
+rozpočtu je splněná a hlídaná testem). Routa se scénou (`/models/ukazka`, zástupný detail s testovacím
 modelem `@mish/3d-viewer`) se měří po vykreslení modelu: řádek prohlížeče a `three` 219,5 kB ≤ 250, celá routa
-484,5 kB ≤ 600; routy bez scény kód scény nestahují (test). Worker prohlížeče (maska oblastí, 12,3 kB) se stahuje až
+500,8 kB ≤ 600; routy bez scény kód scény nestahují (test). Worker prohlížeče (maska oblastí, 12,3 kB) se stahuje až
 při výběru oblasti a patří do řádku scény.
 
 Singletony (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)): `pnpm build:release` selže, když je kód

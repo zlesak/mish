@@ -41,9 +41,9 @@ export class AuthGuard implements CanActivate {
     if (!verified.ok) {
       if (verified.error.rejection === 'keys-unavailable') {
         // Keycloak's keys cannot be had: an outage, not the user's fault. 503 lets the UI say so instead of signing
-        // the user out (W4-7). ProblemCode has no outage code yet, so INTERNAL_ERROR with status 503.
+        // the user out (W4-7), with its own code so the UI tells an outage from an error (W10).
         this.logger.error({ 'event.reason': 'keys-unavailable' }, 'token not checked: realm keys unavailable');
-        throw new ProblemException({ code: 'INTERNAL_ERROR', status: 503, retryAfterSeconds: 30 });
+        throw new ProblemException({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: 30 });
       }
       this.logger.warn({ 'event.reason': verified.error.rejection }, 'authentication failed');
       throw new ProblemException({ code: 'UNAUTHENTICATED' });

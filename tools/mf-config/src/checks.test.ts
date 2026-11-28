@@ -112,6 +112,13 @@ describe('MF-01 singleton placement (build stats)', () => {
     ]);
   });
 
+  it('mutant: the OIDC client bundled by a remote instead of using the shared @mish/auth', () => {
+    const models = remote('models', { 'static/js/expose.js': { packages: ['oidc-client-ts'], uiEntries: [] } });
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([
+      'models: /remotes/models/static/js/expose.js contains oidc-client-ts code outside a shared chunk of @mish/auth',
+    ]);
+  });
+
   it('mutant: a private dependency of a singleton imported directly (react-i18next in a remote)', () => {
     const models = remote('models', { 'static/js/expose.js': { packages: ['react-i18next'], uiEntries: [] } });
     expect(checkSingletonPlacement([shell(), models], config)).toHaveLength(1);
@@ -197,6 +204,13 @@ describe('MF-05 route budgets', () => {
     expect(cls('/api/health')).toBeUndefined();
   });
 
+  it("a hand-written script at the shell's root (public/auth-callback.js, W10) is the shell's own code", () => {
+    expect(cls('/auth-callback.js')).toEqual({ app: 'shell', kind: 'shell' });
+    // Only the shell's root: a remote's root script or a nested unknown file stays unknown.
+    expect(cls('/remotes/models/stray.js')).toBeUndefined();
+    expect(cls('/static/js/missing.js')).toBeUndefined();
+  });
+
   const file = (path: string, gzip: number): MeasuredFile => ({ path, gzip, ...cls(path)! });
   const route = (extra: MeasuredFile[] = []) => [
     file('/static/js/index.js', 40_000),
@@ -224,9 +238,14 @@ describe('MF-05 route budgets', () => {
     expect(checkRouteBudget('/models', files).violations).toEqual(['/models: remoteEntry of models 15.0 kB > 15 kB']);
   });
 
-  it('mutant: shared JavaScript over 225 kB (e.g. the user menu loaded with the header)', () => {
-    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 116_000 } : f));
-    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: shared JavaScript 226.0 kB > 225 kB']);
+  it('mutant: shared JavaScript over 245 kB (e.g. the user menu loaded with the header)', () => {
+    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 136_000 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: shared JavaScript 246.0 kB > 245 kB']);
+  });
+
+  it('shared JavaScript of 244.9 kB is within the 245 kB row (@mish/auth, @mish/rum and @mish/flags/web included)', () => {
+    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 134_900 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual([]);
   });
 
   it('mutant: a remote whose own code is over 100 kB', () => {
@@ -275,7 +294,7 @@ describe('MF-05 route budgets', () => {
       shell: 80_000,
       remoteEntry: 15_000,
       remote: 100_000,
-      shared: 225_000,
+      shared: 245_000,
       scene: 250_000,
       routeWithoutScene: 350_000,
       routeWithScene: 600_000,

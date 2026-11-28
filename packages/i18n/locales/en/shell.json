@@ -11,7 +11,10 @@
   "account": {
     "menu": "Account",
     "signIn": "Sign in",
-    "menuFailed": "The account menu could not be loaded. Reload the page."
+    "menuFailed": "The account menu could not be loaded. Reload the page.",
+    "signOut": "Sign out",
+    "signedInAs": "Account: {name}",
+    "signOutFailed": "Signing out did not work. Please try again in a moment."
   },
   "home": {
     "title": "Home",
@@ -29,7 +32,7 @@
   },
   "signIn": {
     "title": "Sign in",
-    "pending": "Sign-in is being prepared."
+    "redirecting": "Redirecting to sign-in…"
   },
   "info": {
     "title": "About the application",
@@ -51,5 +54,21 @@
   "error": {
     "title": "Something went wrong",
     "text": "The application ran into an error. Reload the page or go to the home page."
+  },
+  "auth": {
+    "checking": "Checking sign-in…"
+  },
+  "forbidden": {
+    "title": "Access denied",
+    "home": "Go to the home page"
+  },
+  "session": {
+    "expiredTitle": "Your session has expired",
+    "expiredText": "Your unsaved work stays on the page. Sign in again in a new window, then continue.",
+    "signInAgain": "Sign in again",
+    "later": "Close",
+    "close": "Close dialog",
+    "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",
+    "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again."
   }
 }

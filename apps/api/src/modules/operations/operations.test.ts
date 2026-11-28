@@ -506,13 +506,27 @@ describe('model-processing concurrency and terminal states', () => {
   it('never runs more model-processing operations at once than QUEUE_MODEL_PROCESSING_CONCURRENCY (and does use it)', async () => {
     let now = 0;
     let peak = 0;
+    // The jobs hold until all six operations are started, so the queue has more work than the limit whatever the
+    // runner's speed: on a loaded CI runner a 60 ms job used to end before the next start arrived (peak 1, W10 CI).
+    const allStarted = gate();
     kind.script = async () => {
       peak = Math.max(peak, ++now);
+      await allStarted.opened;
       await new Promise((r) => setTimeout(r, 60));
       now--;
     };
     const ids: string[] = [];
-    for (let i = 0; i < 6; i++) ids.push((await startSample('alice', `conc${i}`)).body.id as string);
+    try {
+      for (let i = 0; i < 6; i++) ids.push((await startSample('alice', `conc${i}`)).body.id as string);
+      // The limit is used: two run at once while four wait…
+      await expect.poll(() => now, { timeout: 3_000 }).toBeGreaterThanOrEqual(2);
+      // …and not exceeded: several poll intervals (QUEUE_POLL_MS 20) pass without a third worker taking a job.
+      await new Promise((r) => setTimeout(r, 200));
+      expect(now).toBe(2);
+    } finally {
+      // Never leave held jobs behind for the next test, also when an assertion above failed.
+      allStarted.open();
+    }
     for (const id of ids) await expect.poll(() => stateOf(id), { timeout: 10_000 }).toBe('succeeded');
     expect(peak).toBe(2);
   });
@@ -669,9 +683,13 @@ describe('cancel (OPS-004, decision W7-B)', () => {
       await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
       const headers = await auth('alice');
       const cancels = Promise.all([0, 1, 2].map(() => http().post(`/api/operations/${id}/cancel`).set(headers)));
-      // The job finishes 0–9 ms after the cancels were sent; every fifth run 50 ms later, so the cancel surely wins.
-      setTimeout(g.open, i % 5 === 0 ? 50 : (i * 7) % 10);
+      // The job finishes 0–9 ms after the cancels were sent (a real race); every fifth run only after the cancels were
+      // answered, so the cancel surely wins. A fixed 50 ms was not "surely" on a loaded CI runner, where the cancels
+      // took longer than that to arrive and the cancelling path was never taken (W10 CI).
+      const cancelWins = i % 5 === 0;
+      if (!cancelWins) setTimeout(g.open, (i * 7) % 10);
       const responses = await cancels;
+      if (cancelWins) g.open();
       await expect.poll(() => stateOf(id), { timeout: 5_000 }).toMatch(/^(succeeded|cancelled)$/);
       const doc = (await ops().findOne({ _id: id }))!;
       for (const r of responses) {

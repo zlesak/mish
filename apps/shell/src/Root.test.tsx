@@ -2,7 +2,9 @@
 import { render, screen } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { configureAuth } from '@mish/auth';
 import { createI18n, type I18n } from '@mish/i18n';
+import { fakeKeycloak } from './test/auth';
 
 // Any render error of the app below Root (here: App itself throws).
 vi.mock('./App', () => ({
@@ -15,6 +17,7 @@ const { Root } = await import('./Root');
 let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell'] });
+  configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
 
 describe('Root', () => {

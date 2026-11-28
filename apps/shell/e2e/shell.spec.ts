@@ -93,7 +93,15 @@ test('the account menu loads @mish/ui/menu on first open and works with the keyb
 
   await page.getByRole('button', { name: texts.shell.account.menu }).press('Enter');
   await page.getByRole('menuitem', { name: texts.shell.account.signIn }).press('Enter');
+  // Sign-in returns to the page it started from: on the stack it goes on to Keycloak's login form (e2e/auth.spec.ts
+  // signs in); on the local release server there is no Keycloak and the page says the service is unavailable.
+  if (process.env['BASE_URL']) {
+    await page.waitForURL(/\/auth\/realms\/mish\/protocol\/openid-connect\/auth\?/);
+    return;
+  }
+  await expect(page).toHaveURL('/prihlaseni?navrat=%2F');
   await expect(h1(page)).toHaveText(texts.shell.signIn.title);
+  await expect(page.getByRole('alert')).toHaveText(texts.errors.SERVICE_UNAVAILABLE);
 });
 
 test('a toast from a remote appears in the shell region; remotes carry no @mish/ui code', async ({ page }) => {

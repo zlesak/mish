@@ -124,6 +124,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | odevzdání bez běžícího pokusu / po limitu | 422 | `/problems/attempt-not-started`, `/problems/attempt-expired` | `ATTEMPT_NOT_STARTED`, `ATTEMPT_EXPIRED` | – |
 | neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
+| (nové) výpadek závislosti, např. nedostupné klíče Keycloaku (hlavička `Retry-After`); UI nabídne zkusit to znovu, neodhlašuje | 503 | `about:blank` | `SERVICE_UNAVAILABLE` | – |
 
 Kódy pravidel validace v `errors[].code` (např. `QUESTION_TOO_FEW_OPTIONS` pro QZ-012) vznikají
 s katalogem textů (#109) a generovaným typem v `@mish/api-client`; kontrakt předepisuje jen tvar

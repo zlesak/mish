@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useParams } from 'react-router';
+import { getAccessToken } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { SAMPLE_MODEL_ID, sampleModelUrl } from './sample';
@@ -23,6 +24,7 @@ export function ModelDetail({ Page, NotFound }: RemoteAppProps) {
           models={[{ id: SAMPLE_MODEL_ID, url: sampleModelUrl, main: true }]}
           activeModelId={SAMPLE_MODEL_ID}
           modelName={name}
+          getToken={getAccessToken}
         />
       </Suspense>
     </Page>

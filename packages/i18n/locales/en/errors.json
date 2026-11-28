@@ -13,5 +13,6 @@
   "GRANT_INHERITED": "This access grant is inherited from a course. It can only be removed in the course.",
   "IDEMPOTENCY_KEY_MISMATCH": "The request could not be processed because it differs from the previous submission. Reload the page and try again.",
   "OPERATION_FINISHED": "The operation has already finished and cannot be cancelled.",
-  "INTERNAL_ERROR": "Something went wrong on our side. Please try again later; if the problem persists, contact the administrator."
+  "INTERNAL_ERROR": "Something went wrong on our side. Please try again later; if the problem persists, contact the administrator.",
+  "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again in a moment."
 }

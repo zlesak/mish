@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
-import type { RemotePageProps, ShellEventBus } from '@mish/mf-config/contract';
+import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import ModelsApp from './App';
 
 let i18n: I18n;
@@ -17,6 +17,7 @@ const Page = ({ title, children }: RemotePageProps) => (
   </main>
 );
 const NotFound = () => <h1>not found</h1>;
+const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
 describe('models remote', () => {
@@ -27,7 +28,15 @@ describe('models remote', () => {
           <Routes>
             <Route
               path="/models/*"
-              element={<ModelsApp basePath="/models" Page={Page} NotFound={NotFound} events={events} />}
+              element={
+                <ModelsApp
+                  basePath="/models"
+                  Page={Page}
+                  NotFound={NotFound}
+                  RequireRole={RequireRole}
+                  events={events}
+                />
+              }
             />
           </Routes>
         </MemoryRouter>
@@ -44,12 +53,46 @@ describe('models remote', () => {
           <Routes>
             <Route
               path="/models/*"
-              element={<ModelsApp basePath="/models" Page={Page} NotFound={NotFound} events={events} />}
+              element={
+                <ModelsApp
+                  basePath="/models"
+                  Page={Page}
+                  NotFound={NotFound}
+                  RequireRole={RequireRole}
+                  events={events}
+                />
+              }
             />
           </Routes>
         </MemoryRouter>
       </I18nextProvider>,
     );
     expect(html).toContain('<h1>not found</h1>');
+  });
+
+  it('/models/novy is a teacher-only page behind the shell guard (W10)', () => {
+    const html = renderToString(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/models/novy']}>
+          <Routes>
+            <Route
+              path="/models/*"
+              element={
+                <ModelsApp
+                  basePath="/models"
+                  Page={Page}
+                  NotFound={NotFound}
+                  RequireRole={RequireRole}
+                  events={events}
+                />
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    expect(html).toContain(
+      `<div data-require-role="teacher"><main><h1>${i18n.t('create.title', { ns: 'models' })}</h1>`,
+    );
   });
 });
