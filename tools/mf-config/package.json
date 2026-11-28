@@ -1,0 +1,16 @@
+{
+  "name": "@mish/mf-config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Module Federation settings shared by the shell and every remote (MF-01 singletons, loaded-first, external runtime).",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  }
+}

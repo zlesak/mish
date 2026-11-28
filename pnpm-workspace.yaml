@@ -1,0 +1,13 @@
+# prototypes/ is a throwaway reference (zlesak/mish#5) with its own workspace and lockfile; it is not part of this one.
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+
+# Supply-chain hardening: install scripts run only for packages approved here, and a version must be public for at
+# least a day before pnpm installs it (Renovate waits 7 days, renovate.json).
+allowBuilds:
+  '@swc/core': true
+minimumReleaseAge: 1440
+# Refuse to install with a Node outside package.json "engines" (Node 24 LTS, .nvmrc).
+engineStrict: true
