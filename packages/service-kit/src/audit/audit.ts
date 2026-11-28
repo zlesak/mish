@@ -1,0 +1,66 @@
+import { currentContext } from '../logging/context';
+import type { Logger } from '../logging/logger';
+
+/** AUD-003: lower-case action and outcome. */
+export type AuditOutcome = 'success' | 'denied' | 'failure';
+
+export interface AuditEntity {
+  readonly type: string;
+  readonly id?: string;
+  /** Entity name only, never content the user wrote (AUD-003). */
+  readonly name?: string;
+}
+
+export interface AuditEvent {
+  /** e.g. create, update, delete, submit, download, or the operationId when no domain verb applies. */
+  readonly action: string;
+  readonly outcome: AuditOutcome;
+  readonly entity?: AuditEntity;
+  /** Why it was denied or failed (AUD-003): a ProblemCode or a short technical reason. */
+  readonly reason?: string;
+  /** Matrix actions the decision was about, e.g. chapter.edit-others. */
+  readonly permissions?: readonly string[];
+  /** Overrides the request context, e.g. for jobs that run without one. */
+  readonly userId?: string;
+}
+
+export const AUDIT_DATASET = 'mish.audit';
+
+/**
+ * AUD-009 / R8: a successful file download is not audited (it would bury the writes the audit exists for); denied and
+ * failed downloads are.
+ */
+export function isAudited(event: Pick<AuditEvent, 'action' | 'outcome'>): boolean {
+  return !(event.action === 'download' && event.outcome === 'success');
+}
+
+/**
+ * The audit trail is an ECS log stream with event.dataset = mish.audit (R9), not a collection: same channel and
+ * correlation id as the other logs, kept and filtered separately by the log store (#96).
+ */
+export class AuditLog {
+  private readonly logger: Logger;
+
+  constructor(logger: Logger) {
+    // Fixed level, independent of LOG_LEVEL: warn/error/silent must not drop denied and failure records (AUD-005, R9).
+    this.logger = logger.child({ 'event.dataset': AUDIT_DATASET, 'event.kind': 'event' }, { level: 'info' });
+  }
+
+  record(event: AuditEvent): void {
+    if (!isAudited(event)) return;
+    const userId = event.userId ?? currentContext()?.userId;
+    const fields: Record<string, unknown> = {
+      'event.action': event.action.toLowerCase(),
+      'event.outcome': event.outcome,
+    };
+    if (userId !== undefined) fields['user.id'] = userId;
+    if (event.entity !== undefined) {
+      fields['mish.entity.type'] = event.entity.type;
+      if (event.entity.id !== undefined) fields['mish.entity.id'] = event.entity.id;
+      if (event.entity.name !== undefined) fields['mish.entity.name'] = event.entity.name;
+    }
+    if (event.reason !== undefined) fields['mish.reason'] = event.reason;
+    if (event.permissions !== undefined) fields['mish.permissions'] = [...event.permissions];
+    this.logger.info(fields, `audit ${fields['event.action'] as string} ${event.outcome}`);
+  }
+}

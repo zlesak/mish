@@ -1,0 +1,45 @@
+name: Security matrix
+
+# docs/security/permissions.yaml is the single source of truth for permissions (#111); the contracts repeat part of it
+# (x-mish-roles, x-mish-permission). This keeps them equal (#17) and proves the check can fail (canary).
+on:
+  pull_request:
+    paths:
+      - 'docs/security/**'
+      - 'docs/api/**'
+      - 'packages/service-kit/**'
+      - 'scripts/security/**'
+      - '.github/workflows/security-matrix.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/security/**'
+      - 'docs/api/**'
+      - 'packages/service-kit/**'
+      - 'scripts/security/**'
+      - '.github/workflows/security-matrix.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: Matrix vs. contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the kit (the check is its CLI)
+        run: pnpm --filter @mish/service-kit build
+      - name: Check fires on a changed x-mish-roles (canary)
+        run: scripts/security/check-matrix-canary.sh
+      - name: Matrix vs. contracts
+        run: scripts/security/check-matrix.sh

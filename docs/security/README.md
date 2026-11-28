@@ -57,9 +57,10 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
   - `change` – co se mění proti starému systému.
 - Identifikátor akce je `<objekt>.<akce>` (např. `chapter.edit-others`).
 
-**`undecided`** znamená, že issues buňku nerozhodují. Do rozhodnutí ji modul vynucuje jako
-`deny` (výchozí zamítnutí) a test se pro ni nepíše; zapíše se jako `it.todo` s odkazem na otázku.
-Po rozhodnutí se buňka přepíše na `allow`/`deny` a otázka se odstraní.
+**`undecided`** znamená, že issues buňku nerozhodují. Do rozhodnutí ji `@mish/service-kit` vynucuje
+jako `deny` (výchozí zamítnutí) a generátor pro ni vytvoří test zamítnutí, který v názvu nese otázku
+(`PERM chapter.read-others/teacher: undecided (Q10) → denied …`). Po rozhodnutí se buňka přepíše na
+`allow`/`deny`, otázka se odstraní a vygenerovaný test se změní s ní.
 
 ## Vazba na kontrakty
 
@@ -73,22 +74,31 @@ Každá operace v `docs/api/*.yaml` nese dvě rozšíření:
 
 Spectral (`.spectral.yaml`) hlídá, že obě rozšíření jsou u každé operace a mají známý tvar. Shodu
 `x-mish-roles` s maticí a to, že každá operace míří na existující akci a akce zpět na operaci, ověřuje
-zatím kontrolní skript mimo repo (výsledek v M0: 55 operací, 70 akcí, shoda); do CI ho přenese
-#13 / #17 spolu s generátorem.
+[`scripts/security/check-matrix.sh`](../../scripts/security/check-matrix.sh) (CLI `@mish/service-kit`,
+stejný kód, jaký počítá bránu rolí v aplikaci) ve workflow `.github/workflows/security-matrix.yml`;
+`check-matrix-canary.sh` tam dokazuje, že kontrola na změněném `x-mish-roles` selže.
 
 ## Jak matici použijí moduly, UI a testy
 
-1. **Moduly backendu (#17).** `@mish/service-kit` načte matici při sestavení a vygeneruje typovaný strážce
-   `can(user, action, resource)`. Dekorátor operace bere `x-mish-roles` a `x-mish-permission` z
-   kontraktu, kontroluje v pořadí `checkOrder` a zamítnutí zapisuje do auditu (`denied`, AUD-005).
-   Výpisy nevracejí 403: buňky s podmínkou se převedou na filtr dotazu (student dostane jen
-   publikované a jen své výsledky).
+1. **Moduly backendu (#17).** `@mish/service-kit` načte matici při startu jako data (chybná matice =
+   aplikace nenaběhne). Trasa nese `@Operation('<operationId>', { load })`; brána rolí (= `x-mish-roles`)
+   a akce operace (= `x-mish-permission`) se počítají z matice, shodu s kontrakty hlídá CI. Guard
+   kontroluje v pořadí `checkOrder` (401 → 403 `ROLE_REQUIRED` → načtení 404 → buňka 403 / `denyAs`
+   404), validace těla až po něm, a zamítnutí zapisuje do auditu (`denied`, AUD-005). Podmínky
+   `owner`/`not-owner` počítá kit z `ownerId`, ostatní dodá loader modulu; nedodaná podmínka neplatí.
+   Výpisy nevracejí 403: trasa `GET` s `{ filter: true }` dostane čekající podmínky (`@ListFilter()`)
+   a převede je na filtr dotazu (student dostane jen publikované a jen své výsledky). Trasa, jejíž
+   operace má buňku s podmínkou a nemá ani `load`, ani `filter`, zastaví start aplikace.
 2. **UI.** Stejný strážce rozhodne, zda se akce (Upravit, Smazat, Publikovat, Změnit vlastníka)
    vůbec ukáže. Skrytí v UI je pohodlí, ne ochrana; rozhoduje server.
-3. **Testy.** Každá buňka dostane test: `allow` = povoleno, když podmínky platí, a zamítnuto, když
-   některá neplatí; `deny` = 403 (nebo `denyAs`); chybějící role = `deny`. Test se jmenuje podle
-   akce a role, např. `it('PERM chapter.edit-others/teacher: …')`, a ověřuje i to, že se nic
-   nezměnilo (AUTH-011). Testy se generují z matice, takže nová buňka bez testu neprojde CI.
+3. **Testy.** Generátor `cellCases` / `allActionCellCases` z `@mish/service-kit` udělá z každé
+   buňky případy: `allow` = povoleno, když podmínky platí, a zamítnuto, když kterákoli z nich neplatí;
+   `deny` = 403 (nebo `denyAs`); `undecided` = zamítnuto; chybějící role = zamítnuto. Očekávání čte
+   z buňky, ne z rozhodovacího kódu. Případ se jmenuje podle akce a role, např.
+   `PERM chapter.edit-others/teacher: …`. Kit je spouští nad celou maticí; modul je spouští přes HTTP
+   pro své operace a ověřuje i to, že se nic nezměnilo (AUTH-011) a že vznikl auditní záznam.
+   Případ, který na úrovni operace přebije jiná akce téže operace, generátor označí (`shadowedBy`)
+   a test ho vypíše jako přeskočený. Nová buňka tak bez testu nevznikne.
 
 ## Matice
 

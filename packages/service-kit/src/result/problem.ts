@@ -1,0 +1,124 @@
+import { HttpException } from '@nestjs/common';
+
+/**
+ * Error codes from docs/api/common.yaml (`ProblemCode`). The UI picks the user-facing text by `code` and fills it with
+ * `params` (#109, #117); a test keeps this list equal to the contract enum.
+ */
+export const PROBLEM_CODES = [
+  'REQUEST_INVALID',
+  'UNAUTHENTICATED',
+  'ROLE_REQUIRED',
+  'NOT_PERMITTED',
+  'NOT_FOUND',
+  'VERSION_CONFLICT',
+  'MODEL_IN_USE',
+  'VALIDATION_FAILED',
+  'ATTEMPT_NOT_STARTED',
+  'ATTEMPT_EXPIRED',
+  'GROUP_SYNCED',
+  'GRANT_INHERITED',
+  'IDEMPOTENCY_KEY_MISMATCH',
+  'OPERATION_FINISHED',
+  'INTERNAL_ERROR',
+] as const;
+
+export type ProblemCode = (typeof PROBLEM_CODES)[number];
+
+/** One field error of a validation failure (`ProblemFieldError` in common.yaml). */
+export interface ProblemFieldError {
+  readonly pointer?: string;
+  readonly parameter?: string;
+  readonly code: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+}
+
+/** An expected failure carried in a `Result` (KD-02). `detail` is for developers and logs, never personal data. */
+export interface AppError {
+  readonly code: ProblemCode;
+  /** Only for a dependency outage: 503 instead of the code's status (INTERNAL_ERROR), with Retry-After. */
+  readonly status?: 503;
+  readonly retryAfterSeconds?: number;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly detail?: string;
+  readonly errors?: readonly ProblemFieldError[];
+}
+
+/** RFC 9457 problem with `code` and `params` (common.yaml `Problem`). */
+export interface Problem {
+  readonly type: string;
+  readonly title: string;
+  readonly status: number;
+  readonly code: ProblemCode;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly detail?: string;
+  readonly instance?: string;
+  readonly errors?: readonly ProblemFieldError[];
+}
+
+interface ProblemKind {
+  readonly status: number;
+  readonly type: string;
+  readonly title: string;
+}
+
+/** HTTP status and problem type per code; the types are the values listed in common.yaml `Problem.type`. */
+const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
+  REQUEST_INVALID: { status: 400, type: '/problems/validation', title: 'Bad request' },
+  UNAUTHENTICATED: { status: 401, type: '/problems/unauthorized', title: 'Unauthorized' },
+  ROLE_REQUIRED: { status: 403, type: '/problems/forbidden', title: 'Forbidden' },
+  NOT_PERMITTED: { status: 403, type: '/problems/forbidden', title: 'Forbidden' },
+  NOT_FOUND: { status: 404, type: '/problems/not-found', title: 'Not found' },
+  VERSION_CONFLICT: { status: 409, type: '/problems/stale-update', title: 'Stale update' },
+  MODEL_IN_USE: { status: 409, type: '/problems/model-in-use', title: 'Model in use' },
+  VALIDATION_FAILED: { status: 422, type: '/problems/validation', title: 'Validation failed' },
+  ATTEMPT_NOT_STARTED: { status: 422, type: '/problems/attempt-not-started', title: 'Attempt not started' },
+  ATTEMPT_EXPIRED: { status: 422, type: '/problems/attempt-expired', title: 'Attempt expired' },
+  GROUP_SYNCED: { status: 409, type: '/problems/group-synced', title: 'Group synced' },
+  GRANT_INHERITED: { status: 409, type: '/problems/grant-inherited', title: 'Grant inherited' },
+  IDEMPOTENCY_KEY_MISMATCH: {
+    status: 422,
+    type: '/problems/idempotency-key-mismatch',
+    title: 'Idempotency key mismatch',
+  },
+  OPERATION_FINISHED: { status: 409, type: '/problems/operation-finished', title: 'Operation finished' },
+  INTERNAL_ERROR: { status: 500, type: 'about:blank', title: 'Internal server error' },
+};
+
+const UNAVAILABLE: ProblemKind = { status: 503, type: 'about:blank', title: 'Service unavailable' };
+
+export function statusOf(code: ProblemCode): number {
+  return KINDS[code].status;
+}
+
+/** Converts an expected failure into the HTTP problem body; `instance` is the request's correlation id. */
+export function toProblem(error: AppError, instance?: string): Problem {
+  const kind = error.status === 503 ? UNAVAILABLE : KINDS[error.code];
+  return {
+    type: kind.type,
+    title: kind.title,
+    status: kind.status,
+    code: error.code,
+    ...(error.params === undefined ? {} : { params: error.params }),
+    ...(error.detail === undefined ? {} : { detail: error.detail }),
+    ...(instance === undefined ? {} : { instance }),
+    ...(error.errors === undefined ? {} : { errors: error.errors }),
+  };
+}
+
+/**
+ * Carries an `AppError` through Nest's exception path (guards cannot return a Result). The problem filter renders it;
+ * module code should prefer returning a Result and calling `unwrap` at the controller.
+ */
+export class ProblemException extends HttpException {
+  constructor(readonly appError: AppError) {
+    super(appError.detail ?? appError.code, appError.status ?? statusOf(appError.code));
+  }
+}
+
+/** Controller helper: the value of an ok Result, or the error rendered as a Problem. */
+export function unwrap<T>(
+  result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: AppError },
+): T {
+  if (result.ok) return result.value;
+  throw new ProblemException(result.error);
+}

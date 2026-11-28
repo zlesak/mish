@@ -1,0 +1,57 @@
+# Test fixture in the format of docs/security/permissions.yaml for the sample ping items (not part of the real matrix,
+# whose objects all have contracts in docs/api). It mirrors real patterns: published/draft with denyAs 404 (D7),
+# create for teacher only (D2), edit own vs. others (D1, D6), and an undecided cell (denied until decided).
+schemaVersion: 1
+roles:
+  anonymous: {}
+  student: {}
+  teacher: {}
+  admin: {}
+conditions:
+  owner: { description: token.sub == ownerId (D6) }
+  not-owner: { description: not the owner, or no owner (AUTH-009) }
+  published: { description: state published }
+  draft: { description: state draft }
+checkOrder:
+  - { step: authenticate, onFail: 401 UNAUTHENTICATED }
+  - { step: role, onFail: 403 ROLE_REQUIRED }
+  - { step: load, onFail: 404 NOT_FOUND }
+  - { step: condition, onFail: 403 NOT_PERMITTED }
+  - { step: validate, onFail: 400 REQUEST_INVALID / 422 VALIDATION_FAILED }
+  - { step: write, onFail: 409 }
+questions:
+  QP1: { question: May a teacher review ping items? }
+objects:
+  ping-item:
+    actions:
+      read-published:
+        operations: [getPingItem]
+        cells:
+          student: { effect: allow, when: [published] }
+          teacher: { effect: allow, when: [published] }
+          admin: { effect: allow }
+      read-draft:
+        operations: [getPingItem]
+        cells:
+          student: { effect: deny, when: [draft], denyAs: 404 }
+          teacher: { effect: allow, when: [draft, owner] }
+          admin: { effect: allow, when: [draft] }
+      create:
+        operations: [createPingItem]
+        cells:
+          teacher: { effect: allow }
+          admin: { effect: deny, note: 'D2: admin does not include teacher' }
+      edit-own:
+        operations: [updatePingItem]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+      edit-others:
+        operations: [updatePingItem]
+        cells:
+          teacher: { effect: deny, when: [not-owner] }
+          admin: { effect: allow, when: [not-owner] }
+      review:
+        operations: [reviewPingItem]
+        cells:
+          teacher: { effect: undecided, question: QP1 }
+          admin: { effect: allow }

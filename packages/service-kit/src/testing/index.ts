@@ -1,0 +1,108 @@
+// Test helpers for modules using the kit (@mish/service-kit/testing): a local issuer with its own keys, a valid
+// config and a logger that captures its JSON lines. No live Keycloak or Mongo needed.
+import {
+  createLocalJWKSet,
+  exportJWK,
+  generateKeyPair,
+  SignJWT,
+  type JWK,
+  type JWTPayload,
+  type JWTVerifyGetKey,
+} from 'jose';
+import type { Role } from '../auth/principal';
+import { loadConfig, type AppConfig } from '../config/config';
+import { createLogger, type Logger } from '../logging/logger';
+
+export const TEST_ISSUER = 'https://localhost:9443/auth/realms/mish';
+export const TEST_AUDIENCE = 'mish-api';
+
+export function testConfig(overrides: Readonly<Record<string, string>> = {}): AppConfig {
+  return loadConfig({
+    NODE_ENV: 'test',
+    LOG_LEVEL: 'info',
+    OIDC_ISSUER: TEST_ISSUER,
+    OIDC_JWKS_URI: 'http://127.0.0.1:9/realms/mish/protocol/openid-connect/certs',
+    MONGO_URL: 'mongodb://127.0.0.1:9/mish',
+    OUTBOUND_TIMEOUT_MS: '300',
+    ...overrides,
+  });
+}
+
+export interface TokenOptions {
+  readonly sub?: string;
+  readonly roles?: readonly (Role | string)[];
+  readonly issuer?: string;
+  readonly audience?: string;
+  /** Seconds from now; negative = already expired. */
+  readonly expiresIn?: number;
+  readonly notBefore?: number;
+  readonly claims?: JWTPayload;
+  /** Leave out the exp claim (a token that never expires must be rejected). */
+  readonly withoutExp?: boolean;
+}
+
+export interface TestIssuer {
+  /** Pass as ServiceKitOptions.keys. */
+  readonly keys: JWTVerifyGetKey;
+  readonly jwks: { keys: JWK[] };
+  /** A token signed by the realm key. */
+  token(options?: TokenOptions): Promise<string>;
+  /** Same claims, signed by a key the realm does not publish under the realm's kid (forged signature). */
+  forgedToken(options?: TokenOptions): Promise<string>;
+}
+
+type PrivateKey = Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+
+async function sign(key: PrivateKey, kid: string, o: TokenOptions): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const jwt = new SignJWT({ realm_access: { roles: [...(o.roles ?? ['student'])] }, ...o.claims })
+    .setProtectedHeader({ alg: 'RS256', kid, typ: 'JWT' })
+    .setSubject(o.sub ?? 'bart-sub')
+    .setIssuer(o.issuer ?? TEST_ISSUER)
+    .setAudience(o.audience ?? TEST_AUDIENCE)
+    .setIssuedAt(now);
+  if (o.withoutExp !== true) jwt.setExpirationTime(now + (o.expiresIn ?? 300));
+  if (o.notBefore !== undefined) jwt.setNotBefore(now + o.notBefore);
+  return jwt.sign(key);
+}
+
+export async function createTestIssuer(options: { readonly kid?: string } = {}): Promise<TestIssuer> {
+  const realm = await generateKeyPair('RS256', { extractable: true });
+  const foreign = await generateKeyPair('RS256', { extractable: true });
+  const kid = options.kid ?? 'test-realm-key';
+  const jwk = { ...(await exportJWK(realm.publicKey)), kid, alg: 'RS256', use: 'sig' };
+  const jwks = { keys: [jwk] };
+  return {
+    keys: createLocalJWKSet(jwks),
+    jwks,
+    token: (o = {}) => sign(realm.privateKey, kid, o),
+    forgedToken: (o = {}) => sign(foreign.privateKey, kid, o),
+  };
+}
+
+export interface CapturedLogger {
+  readonly logger: Logger;
+  /** Raw output, exactly as it would reach stdout. */
+  raw(): string;
+  /** Every line parsed as JSON (throws if one is not). */
+  lines(): Record<string, unknown>[];
+}
+
+export function captureLogger(level = 'info'): CapturedLogger {
+  const chunks: string[] = [];
+  const logger = createLogger({
+    level,
+    serviceName: 'mish-api',
+    destination: { write: (s: string) => void chunks.push(s) },
+  });
+  const raw = () => chunks.join('');
+  return {
+    logger,
+    raw,
+    lines: () =>
+      raw()
+        .split('\n')
+        .filter((l) => l !== '')
+        .map((l) => JSON.parse(l) as Record<string, unknown>),
+  };
+}

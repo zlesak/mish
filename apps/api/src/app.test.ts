@@ -1,27 +1,51 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from './app.module';
-import { configureApp } from './configure-app';
+import { ConfigError, keycloakCheck, mongoCheck, type HealthCheck } from '@mish/service-kit';
+import { captureLogger, createTestIssuer } from '@mish/service-kit/testing';
+import { MongoClient } from 'mongodb';
+import { createApp } from './create-app';
+
+// The app as main.ts builds it (createApp: config from the environment, real matrix, real Mongo client), with only the
+// JWKS, the logger and, per test, the health checks swapped.
+const env = {
+  NODE_ENV: 'test',
+  OIDC_ISSUER: 'https://localhost:9443/auth/realms/mish',
+  OIDC_JWKS_URI: 'http://127.0.0.1:9/auth/realms/mish/protocol/openid-connect/certs',
+  // Nothing listens on port 9 (discard): this Mongo is "down".
+  MONGO_URL: 'mongodb://127.0.0.1:9/mish',
+  OUTBOUND_TIMEOUT_MS: '300',
+};
+const up: HealthCheck = { name: 'keycloak', check: async () => undefined };
+
+async function start(healthChecks?: readonly HealthCheck[]): Promise<INestApplication> {
+  const issuer = await createTestIssuer();
+  const { app } = await createApp(env, {
+    keys: issuer.keys,
+    logger: captureLogger().logger,
+    ...(healthChecks ? { healthChecks } : {}),
+  });
+  await app.init();
+  return app;
+}
 
 describe('api app', () => {
   let app: INestApplication;
-
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = configureApp(moduleRef.createNestApplication());
-    await app.init();
+    app = await start();
   });
+  afterAll(() => app.close());
 
-  afterAll(async () => {
-    await app.close();
-  });
-
-  // nginx (infra, W2) forwards the full /api/... path and probes /api/health for {"status":"UP"}.
+  // nginx (infra, W2) forwards the full /api/... path and the compose healthcheck + smoke probe /api/health.
   it('GET /api/health returns 200 {status:"UP"}', async () => {
     const res = await request(app.getHttpServer()).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'UP' });
+  });
+
+  it('GET /api/health/live returns 200 {status:"UP"} without any dependency', async () => {
+    const res = await request(app.getHttpServer()).get('/api/health/live');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'UP' });
   });
@@ -35,5 +59,91 @@ describe('api app', () => {
     const res = await request(app.getHttpServer()).get('/api/ping');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ pong: true });
+  });
+
+  it('every response carries X-Request-Id', async () => {
+    const res = await request(app.getHttpServer()).get('/api/health').set('X-Request-Id', 'abc-123');
+    expect(res.headers['x-request-id']).toBe('abc-123');
+  });
+});
+
+describe('readiness GET /api/health/ready', () => {
+  it('503 DOWN when Mongo does not answer (real driver, nothing on the port), Keycloak up', async () => {
+    const client = new MongoClient(env.MONGO_URL, { serverSelectionTimeoutMS: 300 });
+    const app = await start([mongoCheck(client), up]);
+    const res = await request(app.getHttpServer()).get('/api/health/ready');
+    expect(res.status).toBe(503);
+    // Only UP/DOWN: the endpoint is anonymous, so no error class names or messages (W4-4).
+    expect(res.body).toEqual({ status: 'DOWN', checks: { mongo: 'DOWN', keycloak: 'UP' } });
+    await client.close();
+    await app.close();
+  });
+
+  it('503 when Keycloak JWKS does not answer', async () => {
+    const app = await start([{ name: 'mongo', check: async () => undefined }, keycloakCheck(env.OIDC_JWKS_URI)]);
+    const res = await request(app.getHttpServer()).get('/api/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.checks.keycloak).toBe('DOWN');
+    expect(JSON.stringify(res.body)).not.toMatch(/Error|fetch|ECONN/);
+    await app.close();
+  });
+
+  it('200 UP when every dependency answers', async () => {
+    const app = await start([{ name: 'mongo', check: async () => undefined }, up]);
+    const res = await request(app.getHttpServer()).get('/api/health/ready');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'UP', checks: { mongo: 'UP', keycloak: 'UP' } });
+    await app.close();
+  });
+
+  it('caches the result for ~2 s, so anonymous probes cannot drive a Mongo ping and JWKS fetch per request (W4-4)', async () => {
+    let calls = 0;
+    const counted: HealthCheck = { name: 'mongo', check: async () => void calls++ };
+    const app = await start([counted, up]);
+    for (let i = 0; i < 5; i++) expect((await request(app.getHttpServer()).get('/api/health/ready')).status).toBe(200);
+    expect(calls).toBe(1);
+    await app.close();
+  });
+
+  it('concurrent probes share one run of the checks (single-flight, R2-5)', async () => {
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow: HealthCheck = {
+      name: 'mongo',
+      check: async () => {
+        calls++;
+        await gate;
+      },
+    };
+    const app = await start([slow, up]);
+    const pending = Array.from({ length: 5 }, () =>
+      request(app.getHttpServer())
+        .get('/api/health/ready')
+        .then((r) => r.status),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    expect(await Promise.all(pending)).toEqual([200, 200, 200, 200, 200]);
+    expect(calls).toBe(1);
+    await app.close();
+  });
+
+  it('the default checks (no override) are Mongo and Keycloak, and report DOWN here', async () => {
+    const app = await start();
+    const res = await request(app.getHttpServer()).get('/api/health/ready');
+    expect(res.status).toBe(503);
+    expect(Object.keys(res.body.checks).sort()).toEqual(['keycloak', 'mongo']);
+    await app.close();
+  });
+});
+
+describe('startup with a bad environment (KD-05)', () => {
+  it.each([
+    ['missing OIDC_ISSUER', { ...env, OIDC_ISSUER: undefined }],
+    ['MONGO_URL not a Mongo URL', { ...env, MONGO_URL: 'localhost' }],
+    ['PORT out of range', { ...env, PORT: '0' }],
+  ])('refuses to start: %s', async (_, bad) => {
+    await expect(createApp(bad)).rejects.toBeInstanceOf(ConfigError);
   });
 });

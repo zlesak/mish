@@ -1,0 +1,45 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { REPO_ROOT } from '../testing/repo';
+import { PROBLEM_CODES, toProblem, unwrap, ProblemException } from './problem';
+import { err, ok } from './result';
+
+describe('Problem (KD-02, docs/api/common.yaml)', () => {
+  it('knows exactly the ProblemCode enum of the contract', () => {
+    const common = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/api/common.yaml'), 'utf8')) as {
+      components: { schemas: { ProblemCode: { enum: string[] } } };
+    };
+    expect([...PROBLEM_CODES].sort()).toEqual([...common.components.schemas.ProblemCode.enum].sort());
+  });
+
+  it('renders ROLE_REQUIRED as the contract example: 403, /problems/forbidden, params.roles', () => {
+    expect(toProblem({ code: 'ROLE_REQUIRED', params: { roles: ['teacher'] } }, 'req-1')).toEqual({
+      type: '/problems/forbidden',
+      title: 'Forbidden',
+      status: 403,
+      code: 'ROLE_REQUIRED',
+      params: { roles: ['teacher'] },
+      instance: 'req-1',
+    });
+  });
+
+  it.each([
+    ['REQUEST_INVALID', 400],
+    ['UNAUTHENTICATED', 401],
+    ['NOT_PERMITTED', 403],
+    ['NOT_FOUND', 404],
+    ['VERSION_CONFLICT', 409],
+    ['MODEL_IN_USE', 409],
+    ['VALIDATION_FAILED', 422],
+    ['INTERNAL_ERROR', 500],
+  ] as const)('%s → %i', (code, status) => {
+    expect(toProblem({ code }).status).toBe(status);
+  });
+
+  it('unwrap returns the value of ok and throws the error of err as ProblemException', () => {
+    expect(unwrap(ok(5))).toBe(5);
+    expect(() => unwrap(err({ code: 'VERSION_CONFLICT', params: { currentVersion: 7 } }))).toThrow(ProblemException);
+  });
+});

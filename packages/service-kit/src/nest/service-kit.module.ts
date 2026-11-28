@@ -1,0 +1,165 @@
+import {
+  Global,
+  Inject,
+  Injectable,
+  Module,
+  type DynamicModule,
+  type INestApplication,
+  type OnApplicationShutdown,
+  type Provider,
+} from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
+import type { JWTVerifyGetKey } from 'jose';
+import { MongoClient } from 'mongodb';
+import { AuditLog } from '../audit/audit';
+import { remoteKeys } from '../auth/jwks';
+import { TokenVerifier } from '../auth/token-verifier';
+import { loadMatrix, type PermissionMatrix } from '../authz/matrix';
+import type { AppConfig } from '../config/config';
+import {
+  healthPolicies,
+  keycloakCheck,
+  mongoCheck,
+  readiness,
+  type HealthCheck,
+  type Readiness,
+} from '../health/health';
+import { requestContextMiddleware } from '../logging/http';
+import { createLogger, type Logger } from '../logging/logger';
+import { AuthGuard } from './auth.guard';
+import { deferredJsonParser, MalformedBodyInterceptor } from './body';
+import { NestLogger } from './nest-logger';
+import { ProblemFilter } from './problem.filter';
+import { RouteCheck } from './route-check';
+import {
+  KIT_AUDIT,
+  KIT_CONFIG,
+  KIT_HEALTH_CHECKS,
+  KIT_LOGGER,
+  KIT_MATRIX,
+  KIT_MONGO,
+  KIT_TOKEN_VERIFIER,
+} from './tokens';
+
+export interface ServiceKitOptions {
+  readonly config: AppConfig;
+  /** Default: the matrix shipped with the kit (docs/security/permissions.yaml). Tests pass a fixture. */
+  readonly matrix?: PermissionMatrix;
+  /** Default: ECS JSON to stdout at config.LOG_LEVEL. Tests pass one writing to a buffer. */
+  readonly logger?: Logger;
+  /** Default: the realm JWKS from config.OIDC_JWKS_URI (cached, timeout + breaker). Tests pass a local key set. */
+  readonly keys?: JWTVerifyGetKey;
+  /** Default: Mongo ping and Keycloak JWKS. */
+  readonly healthChecks?: readonly HealthCheck[];
+}
+
+/**
+ * Readiness of the app's dependencies (GET /api/health/ready). The probe is anonymous, so the result is cached for
+ * READINESS_CACHE_MS and concurrent probes share one run: requests cannot drive a Mongo ping and a JWKS fetch each.
+ */
+export const READINESS_CACHE_MS = 2_000;
+
+@Injectable()
+export class HealthService {
+  private readonly policies;
+  private last: { at: number; value: Readiness } | undefined;
+  private inflight: Promise<Readiness> | undefined;
+
+  constructor(
+    @Inject(KIT_HEALTH_CHECKS) private readonly checks: readonly HealthCheck[],
+    @Inject(KIT_CONFIG) config: AppConfig,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
+  ) {
+    this.policies = healthPolicies(checks, config.OUTBOUND_TIMEOUT_MS);
+  }
+
+  readiness(): Promise<Readiness> {
+    if (this.last !== undefined && Date.now() - this.last.at < READINESS_CACHE_MS)
+      return Promise.resolve(this.last.value);
+    this.inflight ??= readiness(this.checks, this.policies)
+      .then(({ readiness: value, failures }) => {
+        for (const [name, error] of Object.entries(failures)) {
+          this.logger.warn(
+            { 'event.dataset': 'mish.health', 'mish.check': name, 'error.type': error },
+            'readiness check failed',
+          );
+        }
+        this.last = { at: Date.now(), value };
+        return value;
+      })
+      .finally(() => (this.inflight = undefined));
+    return this.inflight;
+  }
+}
+
+@Injectable()
+class MongoLifecycle implements OnApplicationShutdown {
+  constructor(@Inject(KIT_MONGO) private readonly client: MongoClient) {}
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.client.close();
+  }
+}
+
+/**
+ * The kit as one global Nest module: config, ECS logger, audit, JWT verification, the matrix guard (APP_GUARD), the
+ * problem filter (APP_FILTER), startup route check and readiness. Import it once in the app root:
+ * `ServiceKitModule.forRoot({ config: loadConfig(process.env) })`, then call `applyServiceKit(app)`.
+ */
+@Global()
+@Module({})
+export class ServiceKitModule {
+  static forRoot(options: ServiceKitOptions): DynamicModule {
+    const { config } = options;
+    const logger = options.logger ?? createLogger({ level: config.LOG_LEVEL, serviceName: config.SERVICE_NAME });
+    const providers: Provider[] = [
+      { provide: KIT_CONFIG, useValue: config },
+      { provide: KIT_LOGGER, useValue: logger },
+      { provide: KIT_MATRIX, useFactory: () => options.matrix ?? loadMatrix() },
+      { provide: KIT_AUDIT, useValue: new AuditLog(logger) },
+      {
+        provide: KIT_TOKEN_VERIFIER,
+        useFactory: () =>
+          new TokenVerifier({
+            issuer: config.OIDC_ISSUER,
+            audience: config.OIDC_AUDIENCE,
+            clockToleranceSeconds: config.OIDC_CLOCK_TOLERANCE_S,
+            keys: options.keys ?? remoteKeys({ jwksUri: config.OIDC_JWKS_URI, timeoutMs: config.OUTBOUND_TIMEOUT_MS }),
+          }),
+      },
+      {
+        provide: KIT_MONGO,
+        // The driver connects lazily on first use, so a missing Mongo does not stop startup; readiness reports it.
+        useFactory: () => new MongoClient(config.MONGO_URL, { serverSelectionTimeoutMS: config.OUTBOUND_TIMEOUT_MS }),
+      },
+      {
+        provide: KIT_HEALTH_CHECKS,
+        inject: [KIT_MONGO],
+        useFactory: (mongo: MongoClient) =>
+          options.healthChecks ?? [mongoCheck(mongo), keycloakCheck(config.OIDC_JWKS_URI)],
+      },
+      MongoLifecycle,
+      HealthService,
+      RouteCheck,
+      { provide: APP_GUARD, useClass: AuthGuard },
+      { provide: APP_FILTER, useClass: ProblemFilter },
+      { provide: APP_INTERCEPTOR, useClass: MalformedBodyInterceptor },
+    ];
+    return {
+      module: ServiceKitModule,
+      imports: [DiscoveryModule],
+      providers,
+      exports: [KIT_CONFIG, KIT_LOGGER, KIT_MATRIX, KIT_AUDIT, KIT_MONGO, HealthService],
+    };
+  }
+}
+
+/** HTTP wiring that has to happen on the app instance before init: ECS logger for Nest, request context first. */
+export function applyServiceKit<T extends INestApplication>(app: T): T {
+  const logger = app.get<Logger>(KIT_LOGGER);
+  app.useLogger(new NestLogger(logger));
+  app.use(requestContextMiddleware(logger));
+  // Before Nest's body parser: malformed JSON must not be answered before authentication (AUTH-021).
+  app.use(deferredJsonParser());
+  return app;
+}
