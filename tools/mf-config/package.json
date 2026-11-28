@@ -2,15 +2,28 @@
   "name": "@mish/mf-config",
   "version": "0.0.0",
   "private": true,
-  "description": "Module Federation settings shared by the shell and every remote (MF-01 singletons, loaded-first, external runtime).",
+  "description": "Module Federation platform of the frontend: shared singletons (MF-01), remote contract (MF-03), one release (MF-04), build-stats checks and route budgets (MF-01, MF-05).",
   "type": "module",
   "scripts": {
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:release": "node src/check-release.ts"
   },
   "exports": {
     ".": {
       "types": "./index.d.ts",
       "default": "./index.js"
-    }
+    },
+    "./chunk-map": "./src/chunk-map.ts",
+    "./checks": "./src/checks.ts",
+    "./contract": "./src/contract.ts",
+    "./release": "./src/release-layout.ts"
+  },
+  "devDependencies": {
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@types/react": "19.3.3",
+    "three": "0.187.0"
   }
 }

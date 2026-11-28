@@ -2,7 +2,7 @@
 // 1. a remote's showToast() lands in the shell's region (one module state of @mish/ui/toast),
 // 2. a Button-only page downloads no Dialog / Menu / Select / TextField code or CSS,
 // 3. the remote build contains no @mish/ui code (consume only, MF-01),
-// 4. the @mish/ui JavaScript of the route stays within its budget (MF-05).
+// 4. the @mish/ui JavaScript of the route stays within its budget (MF-05; the whole route: apps/shell/e2e).
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
@@ -24,15 +24,6 @@ const isUi = ({ components, packages }: ChunkInfo) =>
 const BUTTON_ROUTE_UI_BUDGET = 30_000;
 /** gzip budget for the @mish/ui part of a typical listing route (template, header with menu, footer, #66 states). */
 const LISTING_ROUTE_UI_BUDGET = 80_000;
-/**
- * docs/nfr.md: shared code per route ≤ 225 kB gzip = base singletons + the @mish/ui the route uses, provided the header
- * user menu loads on first open (W8). Base measured on the shell build (react, react-dom, react-router, TanStack
- * Query: 144,8 kB) plus @mish/i18n (38,2 kB, W5); the fixture does not load router, Query or i18n, so it adds this
- * constant to the @mish/ui it measures. Re-measure when a base singleton changes.
- */
-const ROUTE_SHARED_BUDGET = 225_000;
-const BASE_SINGLETONS_GZIP = 183_000;
-
 test('a Button-only remote page: toast in the shell region, no other component downloaded', async ({ page }) => {
   const requested: string[] = [];
   page.on('request', (request) => requested.push(new URL(request.url()).pathname.slice(1)));
@@ -80,29 +71,8 @@ test('a typical listing route: measured for the singleton budget, no Dialog/Sele
   expect(uiGzip).toBeLessThanOrEqual(LISTING_ROUTE_UI_BUDGET);
 });
 
-test('nfr.md budget: listing route without the user menu ≤ 225 kB shared code', async ({ page }) => {
-  const requested: string[] = [];
-  page.on('request', (request) => requested.push(new URL(request.url()).pathname.slice(1)));
-  await page.goto('/?page=listing-plain');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.list.title);
-  await expect(page.getByRole('navigation', { name: texts.list.pagination })).toBeVisible();
-
-  const hostFiles = requested.filter((file) => file in hostChunks);
-  const components = new Set(hostFiles.flatMap((file) => hostChunks[file]?.components ?? []));
-  expect(components.has('menu'), 'menu downloaded on a route without the user menu').toBe(false);
-  const uiGzip = hostFiles
-    .filter((f) => f.endsWith('.js') && isUi(hostChunks[f]!))
-    .reduce((sum, f) => sum + gzipSync(read(f), { level: 9 }).length, 0);
-  console.log(
-    `@mish/ui JS on the listing route without menu: ${uiGzip} B; route shared total ${BASE_SINGLETONS_GZIP + uiGzip} B`,
-  );
-  // The budget counts JavaScript only; CSS (tokens, global, component modules) is reported, not budgeted (nfr.md).
-  const cssGzip = requested
-    .filter((f) => f.endsWith('.css'))
-    .reduce((sum, f) => sum + gzipSync(read(f), { level: 9 }).length, 0);
-  console.log(`CSS on the listing route without menu: ${cssGzip} B gzip`);
-  expect(BASE_SINGLETONS_GZIP + uiGzip).toBeLessThanOrEqual(ROUTE_SHARED_BUDGET);
-});
+// The nfr.md budget (225 kB shared JavaScript per route) is measured on the real shell and remotes since #18:
+// apps/shell/e2e/budgets.spec.ts, from the release's chunk maps instead of a constant base.
 
 test('the remote build contains no @mish/ui code', () => {
   const withUi = Object.entries(remoteChunks).filter(([, info]) => isUi(info));

@@ -7,7 +7,7 @@ import path from 'node:path';
 
 /**
  * Shared singletons (MF-01). The value is the package whose installed version the entry uses.
- * Added with their packages in later items: @mish/auth (#21), @mish/3d-viewer and three (#20).
+ * Added with its package in a later item: @mish/auth (#21).
  * @type {Readonly<Record<string, string>>}
  */
 export const singletons = Object.freeze({
@@ -18,6 +18,11 @@ export const singletons = Object.freeze({
   'react-router': 'react-router',
   '@tanstack/react-query': '@tanstack/react-query',
   '@mish/i18n': '@mish/i18n',
+  // The 3D scene (#20): one three and one viewer for every remote with a scene (two copies would be megabytes and two
+  // scenes without a shared cache). Not host-only: the shell renders no scene, so the first remote that shows one
+  // provides both (loaded-first); three's addons (loaders, OrbitControls) live inside the viewer chunk.
+  three: 'three',
+  '@mish/3d-viewer': '@mish/3d-viewer',
   // Design system (#19): one entry per component, so a route downloads only the components it renders. Every
   // subpath of @mish/ui `exports` is listed here (checked by tools/guards); the shell provides them all (`hostOnly`).
   '@mish/ui/button': '@mish/ui',
@@ -144,6 +149,13 @@ export const remoteExperiments = Object.freeze({
   externalRuntime: true,
   optimization: { disableSnapshot: true, target: /** @type {const} */ ('web') },
 });
+
+/**
+ * Every remote of the release (glossary: modules and remotes). The shell's `remotes`, the release layout and the
+ * route checks come from this list; tools/guards checks it equals the apps/* with a Module Federation config.
+ * @type {readonly string[]}
+ */
+export const remoteNames = Object.freeze(['models', 'chapters']);
 
 /**
  * Path of a remote inside the one release (MF-04): shell at /, each remote at /remotes/<name>/.

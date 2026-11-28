@@ -7,7 +7,8 @@
     "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
     "noEmit": true,
-    "types": []
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "rsbuild.config.ts", "vitest.config.ts"]
+  "include": ["src", "e2e", "rsbuild.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

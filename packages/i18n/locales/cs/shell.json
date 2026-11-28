@@ -1,10 +1,55 @@
 {
-  "app": { "name": "MISH" },
-  "nav": { "home": "Úvod", "models": "Modely" },
-  "home": { "title": "MISH" },
+  "app": {
+    "name": "MISH"
+  },
+  "skipLink": "Přeskočit na obsah",
+  "nav": {
+    "label": "Hlavní navigace",
+    "chapters": "Kapitoly",
+    "models": "Modely"
+  },
+  "account": {
+    "menu": "Účet",
+    "signIn": "Přihlásit se",
+    "menuFailed": "Nabídku účtu se nepodařilo načíst. Obnovte stránku."
+  },
+  "home": {
+    "title": "Úvod",
+    "intro": "Kapitoly, 3D modely a kvízy z anatomie na jednom místě."
+  },
   "remote": {
     "loading": "Načítám…",
+    "failedTitle": "Část aplikace není dostupná",
     "failed": "Tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit."
   },
-  "notFound": { "title": "Stránka nenalezena" }
+  "notFound": {
+    "title": "Stránka nenalezena",
+    "text": "Stránka na této adrese neexistuje.",
+    "home": "Přejít na úvod"
+  },
+  "signIn": {
+    "title": "Přihlášení",
+    "pending": "Přihlášení se připravuje."
+  },
+  "info": {
+    "title": "Informace o aplikaci",
+    "pending": "Text se připravuje.",
+    "contact": "Kontakt",
+    "accessibility": "Prohlášení o přístupnosti",
+    "privacy": "Ochrana osobních údajů",
+    "cookies": "Cookies",
+    "licences": "Licence a autorství"
+  },
+  "footer": {
+    "label": "Informace o aplikaci",
+    "operator": "Provozovatel: Univerzita Hradec Králové, Fakulta informatiky a managementu, ve spolupráci s Lékařskou fakultou v Hradci Králové Univerzity Karlovy"
+  },
+  "toast": {
+    "region": "Oznámení",
+    "close": "Zavřít oznámení"
+  },
+  "error": {
+    "title": "Něco se pokazilo",
+    "text": "Aplikace narazila na chybu. Obnovte stránku nebo pokračujte na úvod."
+  }
 }

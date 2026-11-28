@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "build:release": "turbo run build --filter=@mish/shell... --filter=./apps/* --filter=!@mish/api && node tools/mf-config/src/release.ts",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",

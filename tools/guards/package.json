@@ -13,6 +13,7 @@
     "@commitlint/lint": "21.2.4",
     "@commitlint/load": "21.2.4",
     "@mish/api": "workspace:*",
+    "@mish/chapters": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@mish/models": "workspace:*",
     "@mish/shell": "workspace:*",
