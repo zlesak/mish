@@ -2,7 +2,8 @@ name: Release
 
 # R21 (ADR 0004): release-please keeps one version for the whole monorepo (MF-04) from Conventional Commits (PR-01).
 # On every push to main it opens or updates a release PR (version + CHANGELOG.md); merging that PR tags the commit
-# (v<version>) and creates the GitHub release. Nothing is built, pushed or deployed here: M1 has no registry and no
+# (v<version>) and creates the GitHub release; the sbom job then attaches the SBOM of the release images (W15).
+# Nothing is pushed or deployed here: M1 has no registry and no
 # server (PLAN §6, local staging-like only); the release images are built by images.yml and deployed with
 # infra/deploy (docs/runbooks/deploy.md). Configuration: release-please-config.json, .release-please-manifest.json.
 #
@@ -16,9 +17,8 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
+# Nothing by default; each job asks for what it needs (W15, DEVCR-V5 m3).
+permissions: {}
 
 concurrency:
   group: release-please
@@ -29,8 +29,93 @@ jobs:
     name: Release PR and tag
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: googleapis/release-please-action@v5
+      - id: release
+        uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # SBOM as a release artifact (W15, #94): the two images are built from the tagged commit exactly as images.yml builds
+  # them (nothing pushed), syft lists every package they ship (SPDX JSON, infra/security/sbom.sh) and the files are
+  # attached to the GitHub release next to the changelog. The vulnerability gate itself is security-scan.yml.
+  # Two jobs (DEVCR-V5 m3): the build runs the whole repository (pnpm install and build inside docker, syft with the
+  # Docker socket) with a read-only token that is not kept on the runner; only the small upload job, which runs no
+  # repository code and checks nothing out, may write to the release.
+  sbom:
+    name: SBOM of the release images
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      SYFT_IN_DOCKER: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - name: Version
+        run: |
+          commit="$(git rev-parse HEAD)"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "VERSION=$(date -u +%Y.%m.%d)-${commit:0:7}" >> "$GITHUB_ENV"
+      - name: Build mish-app
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/app.Dockerfile
+          build-args: |
+            RELEASE_COMMIT=${{ env.COMMIT }}
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-app:${{ env.VERSION }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=mish-app
+      - name: Build mish-web
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/web.Dockerfile
+          build-args: |
+            RELEASE_COMMIT=${{ env.COMMIT }}
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-web:${{ env.VERSION }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=mish-web
+      - name: SBOM (syft, SPDX JSON)
+        run: infra/security/sbom.sh sbom "mish-app:$VERSION" "mish-web:$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-sbom
+          path: sbom/
+          if-no-files-found: error
+
+  sbom-upload:
+    name: Attach the SBOM to the release
+    needs: [release-please, sbom]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-sbom
+          path: sbom
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" sbom/*.spdx.json --clobber --repo "$GITHUB_REPOSITORY"

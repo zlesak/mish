@@ -1,0 +1,122 @@
+name: Security scan
+
+# Vulnerability gate and SBOM (W15, #94). infra/security/trivy-gate.sh fails on every CRITICAL finding that
+# .trivyignore.yaml does not accept with a statement and an expiry (tools/ci checks the file); HIGH and lower are
+# reported only. Three jobs, so a red run says at once what is affected:
+#   dependencies  pnpm-lock.yaml, dev dependencies included (they run in the build)
+#   images        mish-app and mish-web built from this commit, plus their SBOM (syft, SPDX) as an artifact
+#   third-party   every other image infra/compose.yaml runs (mongo, postgres, Keycloak, clamav, nginx)
+# The weekly run catches CVEs published after the last change: the images do not change, the database does.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+# Read-only, and no job keeps the token on the runner (persist-credentials: false): trivy and syft get the Docker
+# socket, which is root on the runner.
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TRIVY_IN_DOCKER: '1'
+  TRIVY_CACHE_DIR: ${{ github.workspace }}/.trivy-cache
+
+jobs:
+  dependencies:
+    name: Dependencies (pnpm-lock.yaml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+      - name: Trivy gate (CRITICAL fails)
+        run: infra/security/trivy-gate.sh deps
+
+  images:
+    name: Release images (mish-app, mish-web) and SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+      - uses: docker/setup-buildx-action@v4
+      - name: Version
+        run: echo "VERSION=$(date -u +%Y.%m.%d)-${COMMIT:0:7}" >> "$GITHUB_ENV"
+      # Same builds and cache scopes as images.yml: on a warm cache this only loads the layers.
+      - name: Build mish-app
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/app.Dockerfile
+          build-args: |
+            RELEASE_COMMIT=${{ env.COMMIT }}
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-app:${{ env.VERSION }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=mish-app
+      - name: Build mish-web
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/web.Dockerfile
+          build-args: |
+            RELEASE_COMMIT=${{ env.COMMIT }}
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-web:${{ env.VERSION }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=mish-web
+      - name: SBOM (syft, SPDX JSON)
+        run: infra/security/sbom.sh sbom "mish-app:$VERSION" "mish-web:$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ env.VERSION }}
+          path: sbom/
+          if-no-files-found: error
+      - name: Trivy gate (CRITICAL fails)
+        run: infra/security/trivy-gate.sh image "mish-app:$VERSION" "mish-web:$VERSION"
+
+  third-party:
+    name: Third-party images of infra/compose.yaml
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+      - name: Trivy gate (CRITICAL fails)
+        run: |
+          set -euo pipefail
+          # The image list comes from compose itself, so a new service or a bumped tag is scanned without editing
+          # this file. The example env file only satisfies the required variables.
+          mapfile -t images < <(docker compose -f infra/compose.yaml --env-file infra/.env.example config --images | sort -u)
+          printf '%s\n' "${images[@]}"
+          infra/security/trivy-gate.sh image "${images[@]}"

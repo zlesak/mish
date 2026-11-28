@@ -51,7 +51,9 @@ curl --cacert /Users/$USER/mish-ca.pem -I https://localhost:9443/
 ```
 
 Skutečný certifikát (staging, produkce) se nahraje do stejného svazku jako `fullchain.pem` a
-`privkey.pem` a pak `docker compose -f infra/compose.yaml restart nginx`.
+`privkey.pem` a pak `docker compose -f infra/compose.yaml up -d --force-recreate nginx`: nginx běží bez roota
+jako uid 101 (W15) a `cert-init`, který se při `up` spustí znovu, oba soubory předá uid 101 (klíč 0400). Po
+pouhém `restart nginx` by klíč patřící rootu nginx nepřečetl.
 
 ## Uživatelé (testovací realm)
 
@@ -113,7 +115,7 @@ správce (`KEYCLOAK_ADMIN_*`) je jen pro první start; pak se nahradí trvalým 
 | `keycloak`, `keycloak-db` | přihlášení, role, uživatelé; Postgres 17 | `/auth/health/ready` na portu 9000 |
 | `clamd` | antivirus pro krok `VIRUS_SCAN` (D3), TCP 3310 | `PING` → `PONG` |
 | `app` | **zástupce** `apps/api` se stejným kontraktem: `/api/health` vrací `{"status":"UP"}` (skutečná app přidá `version` = commit), zbytek `/api` 503, mimo `/api` 404; skutečný image nasazuje [deploy.md](deploy.md) | `/api/health` |
-| `nginx` | TLS, `/api` → app, `/auth` → Keycloak, frontend z `/srv/releases/current` | `/healthz` na portu 80 |
+| `nginx` | TLS, `/api` → app, `/auth` → Keycloak, frontend z `/srv/releases/current`; běží celý jako uid 101, uvnitř kontejneru porty 8080/8443, read-only FS (W15) | `/healthz` na portu 8080 |
 | `cert-init`, `release-init` | jednorázově: self-signed certifikát, zástupné vydání | skončí 0 |
 
 **Mongo.** Replica set se iniciuje v healthchecku (`rs.initiate` při `NotYetInitialized`). Aplikace se
@@ -193,7 +195,7 @@ hodnoty jsou první odhad, **k potvrzení (k6, #130)**.
 | Zóna | Na co | Rychlost / nárazově (k potvrzení, k6 #130) |
 |---|---|---|
 | `api` | každý požadavek na `/api/` | 100/s, burst 500 |
-| `login` | `/auth/realms/*/login-actions/…` a token endpoint (heslo, výměna a obnova tokenu) | 30/s, burst 300 (třída 300 studentů ≈ 600 požadavků) |
+| `login` | `/auth/realms/*/login-actions/…` a token endpoint (heslo, výměna a obnova tokenu), bez ohledu na velikost písmen a koncové lomítko | 30/s, burst 300 (třída 300 studentů ≈ 600 požadavků; ne „10 za minutu“, [T-B5-03](../security/threat-model.md)) |
 | `upload` | `POST /api/models`, `PUT /api/models/{id}`, `POST /api/chapters/imports/moodle` | 10/min, burst 5 |
 | `submit` | `POST /api/attempts…` (spuštění pokusu) a `POST /api/results` (odevzdání) | 20/s, burst 300 |
 

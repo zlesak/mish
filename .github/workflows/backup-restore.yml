@@ -1,0 +1,46 @@
+name: Backup and restore
+
+# The backup → restore test (W15, #93): on a compose stack of its own (mongo, keycloak-db, keycloak) it seeds data,
+# runs infra/backup/backup.sh (age-encrypted to a key pair generated in the test, never stored), removes the stack
+# with `down -v`, runs infra/backup/restore.sh into the clean stack and compares the documents of every collection,
+# the GridFS files (count, chunks, content hash) and the realm users, then restores one module on its own.
+# Runbook: docs/runbooks/backup-restore.md. Same script locally: infra/backup/test/backup-restore-test.sh.
+on:
+  pull_request:
+    paths:
+      - infra/backup/**
+      - infra/compose.yaml
+      - infra/mongo/**
+      - infra/keycloak/**
+      - .github/workflows/backup-restore.yml
+  push:
+    branches: [main]
+    paths:
+      - infra/backup/**
+      - infra/compose.yaml
+      - infra/mongo/**
+      - infra/keycloak/**
+      - .github/workflows/backup-restore.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-restore-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backup-restore:
+    name: Seed → backup → down -v → restore → counts match
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          age --version
+      - name: Backup → restore test
+        run: infra/backup/test/backup-restore-test.sh

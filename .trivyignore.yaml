@@ -1,0 +1,53 @@
+# Accepted trivy findings (W15, .github/workflows/security-scan.yml). The scan fails on every CRITICAL finding that is
+# not listed here, and this list is not a place to park findings: each entry names one CVE in one place, says why it
+# is not reachable or what limits it, and expires after at most ~90 days, after which the scan fails again and the
+# finding has to be looked at anew (tools/ci/src/hardening-config.test.ts enforces id, statement, paths and
+# expired_at ≤ 92 days ahead of the day it was last reviewed). Fix by upgrading whenever a fixed image exists.
+vulnerabilities:
+  # Go standard library compiled into gosu of the mongo and postgres images (both put it at usr/local/bin/gosu).
+  - id: CVE-2025-68121
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Not reachable. crypto/tls session resumption with a Config mutated between handshakes. gosu only drops
+      privileges and execs the database at container start; it never opens a TLS connection, and neither mongod nor
+      postgres is a Go program. Reviewed 2026-11-28 (W15); remove when mongo/postgres images ship gosu built with
+      Go >= 1.24.13.
+    expired_at: 2027-02-26
+
+  # libxml2 of the clamav-debian image (Debian 13 package, no fixed version published).
+  - id: CVE-2026-6653
+    purls:
+      - pkg:deb/debian/libxml2
+    statement: >-
+      Reachable in principle, impact limited. libclamav parses XML inside scanned files (XML documents, XAR, DMG), and
+      model uploads and Moodle imports are scanned, so a crafted upload could crash clamd (use-after-free, rated a
+      denial of service). Uploads need a signed-in teacher and are rate-limited (nginx zone=upload); a crashed clamd
+      makes the scan step fail closed (D3: an unchecked file is never used) and compose restarts it. No Debian fix
+      exists yet. Reviewed 2026-11-28 (W15); upgrade clamav-debian as soon as its libxml2 is fixed.
+    expired_at: 2027-02-26
+
+  # UBI9 base of quay.io/keycloak/keycloak:26.7.5 (and of every published 26.7/26.8 image on 2026-11-28). Accepted by
+  # the project owner on 2026-11-28 (W15) with a 30-day expiry; threat model T-X-07. M4: re-check both before the real
+  # VM and remove them as soon as a Keycloak image with the fixed packages exists.
+  - id: CVE-2026-114406
+    purls:
+      - pkg:rpm/redhat/ca-certificates
+    statement: >-
+      Not reachable. The fix distrusts eMudhra intermediate CAs in the system trust store. Keycloak here makes no
+      outbound TLS connection (the database, JWKS and the gateway are plain HTTP/JDBC on the internal compose
+      network; no identity brokering, no SMTP over TLS configured), so the trust store is never consulted. Reviewed
+      2026-11-28 (W15); re-check when an identity provider or mail server is configured (M4).
+    expired_at: 2026-12-28
+  - id: CVE-2026-114938
+    purls:
+      - pkg:rpm/redhat/java-21-openjdk-headless
+    statement: >-
+      Mitigated, not unreachable. Remote code execution via memory corruption in JIT code that uses AVX-512 VBMI on
+      x86-64. infra/compose.yaml starts Keycloak with -XX:UseAVX=2, which caps HotSpot at AVX2 so no AVX-512 code is
+      generated. On amd64 (emulated) the flag is accepted and reaches the JVM (jcmd VM.flags: UseAVX=2 from the
+      command line), but the effect is not observable under emulation, whose CPU has no AVX-512 (the default is 2
+      there as well); confirm on the real AVX-512 VM in M4 that the default is 3 and the flag lowers it to 2. arm64
+      JVMs do not have the option and ignore it (IgnoreUnrecognizedVMOptions); the CVE is x86-only. Reviewed 2026-11-28 (W15); remove the entry
+      and the flag as soon as a Keycloak image ships java-21-openjdk >= 21.0.13.1.2.
+    expired_at: 2026-12-28
