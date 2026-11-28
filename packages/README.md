@@ -21,6 +21,18 @@ Sdílené knihovny monorepa.
   (peer dependency, stejná přesná verze ve shellu i remotech). Texty v jmenném prostoru `viewer` katalogu
   `@mish/i18n`. Storybook s axe a kontrolou, že WebGL model opravdu vykreslí.
 
+- `auth/` (`@mish/auth`, #21, #81, ADR 0004 R16): přihlášení OIDC Authorization Code + PKCE (`OidcClient` z
+  `oidc-client-ts`), tokeny jen v paměti, obnova tokenu minutu před vypršením, obnova relace po načtení stránky ve
+  skrytém rámu (`prompt=none`), odhlášení, role jen z `realm_access` (D2), `useAuth`, `authFetch` (hlavička
+  `Authorization` a `X-Request-Id`) a `getAccessToken`. Když relace vyprší uprostřed práce, požadavky počkají na nové
+  přihlášení v okně a zopakují se (shell ukáže dialog, stránka zůstane). Sdílený singleton MF, poskytuje ho jen shell
+  (`configureAuth` + `startAuth` v `bootstrap`).
+- `api-client/` (`@mish/api-client`, #21, ADR 0004 R18, DS-03): klient API generovaný orvalem z `docs/api/*.yaml`,
+  jeden vstupní bod na modul (`@mish/api-client/quizzes`: typy, funkce, hooky TanStack Query;
+  `@mish/api-client/quizzes/zod`: schémata zod), požadavky přes `authFetch`, chyby jako `ApiError` ve tvaru `Problem`
+  (`ProblemCode`), průběh operací přes SSE (`followOperation`, pravidla události `closed`). Není singleton: remote si
+  přibalí jen svůj modul. Po změně kontraktu `pnpm --filter @mish/api-client generate`; `check:generated` (v `lint`)
+  shodí build, když vygenerovaný kód neodpovídá kontraktům.
 - `flags/` (`@mish/flags`, D4, PR-02, R22): typovaný seznam příznaků funkcí, provider OpenFeature z konfigurace
   (`FEATURE_FLAGS`, ověřená při startu) pro server (`@mish/flags/server`) a web (`@mish/flags/web`:
   `initWebFlags` načte `GET /api/flags` s časovým limitem 3 s, hook `useFlag` překreslí i po pozdním načtení,
@@ -32,8 +44,6 @@ Sdílené knihovny monorepa.
   vydání, třída chyby – a čištění textu chyby; sdílí ho i app). Načítá se na každé routě, proto test hlídá
   velikost (≤ 5 000 B gzip, dnes 4 601 B).
   Do shellu ho zapojí W13.
-
-Další přibudou: `@mish/auth` a `@mish/api-client` (#21).
 
 ## Konvence
 

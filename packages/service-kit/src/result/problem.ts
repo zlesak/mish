@@ -20,6 +20,7 @@ export const PROBLEM_CODES = [
   'IDEMPOTENCY_KEY_MISMATCH',
   'OPERATION_FINISHED',
   'INTERNAL_ERROR',
+  'SERVICE_UNAVAILABLE',
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
@@ -35,7 +36,7 @@ export interface ProblemFieldError {
 /** An expected failure carried in a `Result` (KD-02). `detail` is for developers and logs, never personal data. */
 export interface AppError {
   readonly code: ProblemCode;
-  /** Only for a dependency outage: 503 instead of the code's status (INTERNAL_ERROR), with Retry-After. */
+  /** 503 instead of the code's status, with Retry-After: an INTERNAL_ERROR the client should retry (a busy key). */
   readonly status?: 503;
   readonly retryAfterSeconds?: number;
   readonly params?: Readonly<Record<string, unknown>>;
@@ -82,6 +83,8 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   },
   OPERATION_FINISHED: { status: 409, type: '/problems/operation-finished', title: 'Operation finished' },
   INTERNAL_ERROR: { status: 500, type: 'about:blank', title: 'Internal server error' },
+  // A dependency is down (Keycloak's keys): not the user's fault and not a bug, so the UI says "try again shortly".
+  SERVICE_UNAVAILABLE: { status: 503, type: 'about:blank', title: 'Service unavailable' },
 };
 
 const UNAVAILABLE: ProblemKind = { status: 503, type: 'about:blank', title: 'Service unavailable' };

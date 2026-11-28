@@ -248,6 +248,7 @@ components:
         - IDEMPOTENCY_KEY_MISMATCH
         - OPERATION_FINISHED
         - INTERNAL_ERROR
+        - SERVICE_UNAVAILABLE
 
     Problem:
       type: object

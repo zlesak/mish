@@ -34,8 +34,18 @@ describe('Problem (KD-02, docs/api/common.yaml)', () => {
     ['MODEL_IN_USE', 409],
     ['VALIDATION_FAILED', 422],
     ['INTERNAL_ERROR', 500],
+    ['SERVICE_UNAVAILABLE', 503],
   ] as const)('%s → %i', (code, status) => {
     expect(toProblem({ code }).status).toBe(status);
+  });
+
+  it('SERVICE_UNAVAILABLE is an outage: 503 "Service unavailable" with no extra status needed', () => {
+    expect(toProblem({ code: 'SERVICE_UNAVAILABLE' })).toEqual({
+      type: 'about:blank',
+      title: 'Service unavailable',
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+    });
   });
 
   it('unwrap returns the value of ok and throws the error of err as ProblemException', () => {

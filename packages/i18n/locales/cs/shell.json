@@ -11,7 +11,10 @@
   "account": {
     "menu": "Účet",
     "signIn": "Přihlásit se",
-    "menuFailed": "Nabídku účtu se nepodařilo načíst. Obnovte stránku."
+    "menuFailed": "Nabídku účtu se nepodařilo načíst. Obnovte stránku.",
+    "signOut": "Odhlásit se",
+    "signedInAs": "Účet: {name}",
+    "signOutFailed": "Odhlásit se nepodařilo. Zkuste to prosím za chvíli znovu."
   },
   "home": {
     "title": "Úvod",
@@ -29,7 +32,7 @@
   },
   "signIn": {
     "title": "Přihlášení",
-    "pending": "Přihlášení se připravuje."
+    "redirecting": "Přesměrovávám na přihlášení…"
   },
   "info": {
     "title": "Informace o aplikaci",
@@ -51,5 +54,21 @@
   "error": {
     "title": "Něco se pokazilo",
     "text": "Aplikace narazila na chybu. Obnovte stránku nebo pokračujte na úvod."
+  },
+  "auth": {
+    "checking": "Ověřuji přihlášení…"
+  },
+  "forbidden": {
+    "title": "Přístup odepřen",
+    "home": "Přejít na úvod"
+  },
+  "session": {
+    "expiredTitle": "Přihlášení vypršelo",
+    "expiredText": "Rozpracovaný obsah na stránce zůstane. Přihlaste se znovu v novém okně a pak pokračujte.",
+    "signInAgain": "Přihlásit se znovu",
+    "later": "Zavřít",
+    "close": "Zavřít dialog",
+    "failed": "Přihlášení se nepodařilo dokončit. Povolte vyskakovací okna pro tuto stránku a zkuste to znovu.",
+    "dismissedText": "Rozpracovaný obsah zůstal na stránce. Uložit ho půjde po novém přihlášení."
   }
 }

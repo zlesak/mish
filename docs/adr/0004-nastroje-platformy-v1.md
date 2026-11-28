@@ -235,6 +235,11 @@ Odpověď na #76 (katalog, otevřené otázky 10 a 11).
   JavaScriptu na routu** (základní singletony + vstupní body `@mish/ui`, které routa vykreslí; podmínkou je uživatelské
   menu načítané až při otevření), viz [`nfr.md`](../nfr.md). Spouštěč R12 tedy zní: sdílený JavaScript některé routy
   překročí 225 kB nebo první načtení routy bez scény 350 kB (MF-05) a hlavní podíl má `@mish/i18n`.
+- **Aktualizace (28. 11. 2026, W10, W12):** rozpočet sdíleného JavaScriptu na routu je **245 kB** (rozhodnutí
+  uživatele: nejdřív 235 kB po změření `@mish/auth` s `OidcClient` z `oidc-client-ts`, +14,2 kB, a `@mish/rum`
+  4,3 kB; pak 245 kB kvůli `@mish/flags/web`, 8,4 kB, na každé routě), viz [`nfr.md`](../nfr.md). Spouštěč R12:
+  sdílený JavaScript některé routy překročí 245 kB nebo první načtení routy bez scény 350 kB (MF-05) a hlavní podíl
+  má `@mish/i18n`.
 
 ### R13 – Nástroj na správu textů: ve v1 žádný
 
@@ -278,6 +283,9 @@ Rozhodnuto odložit (plán M1, §4).
   pro tuto kalibraci (#112).
 - **Otevřít znovu:** kterýkoli `remoteEntry` přesáhne 15 kB (rozpočet se nezvedá, hledá se příčina),
   nebo nová verze MF runtime srazí `remoteEntry` pod 10 kB → rozpočet snížit.
+- **Poznámka (28. 11. 2026, W10):** rozpočet `remoteEntry` se nemění (13,6–14,3 kB). Změnil se jen sousední řádek
+  sdíleného JavaScriptu na routu: 225 → 235 → **245 kB** kvůli klientovi OIDC v `@mish/auth` (R16), `@mish/rum`
+  a `@mish/flags/web` (D4), viz [`nfr.md`](../nfr.md).
 
 ### R16 – Tokeny v prohlížeči, soubory modelu a SSE (#81)
 
@@ -325,6 +333,19 @@ Odpověď na #81 a otevřenou otázku 11 v [kontraktech](../api/README.md#otevř
   hlavičky cache; odvolání přístupu se nevztahuje na soubor, který už má uživatel v cache svého
   prohlížeče (přijaté: stejný uživatel, stejné zařízení). Hrozby a jejich ošetření jsou v
   [analýze hrozeb](../security/threat-model.md).
+- **Provedení (W10, 28. 11. 2026):** `@mish/auth` používá z `oidc-client-ts` jen `OidcClient` (protokol), ne
+  `UserManager` (+6,6 kB na každé routě). Po načtení stránky se relace obnoví bez opuštění stránky: požadavek
+  `prompt=none` ve skrytém rámu, návrat na statickou stránku `/auth-callback.html`, která URL předá oknu aplikace
+  přes `postMessage` jen na vlastní origin (příjemce kontroluje origin, zdroj i `state`) a kód hned smaže z adresy.
+  Tato jediná cesta má v nginx `frame-ancestors 'self'`, ostatní stránky dál `'none'`. Po vypršení relace uprostřed
+  práce se uživatel přihlásí znovu v okně (popup) z dialogu bez navigace a čekající požadavky se zopakují; jiný
+  uživatel je nezdědí. Stav PKCE (`code_verifier`, `state`) je do návratu v `sessionStorage` záložky (není to token)
+  a návrat ho smaže. Návratová adresa je jen cesta vlastního originu (ochrana proti open redirect, i po rozložení
+  `..` a kódovaných lomítek). Kód a `state` se vracejí ve fragmentu (`response_mode=fragment`), takže nejsou v logu
+  nginx ani v hlavičce `Referer`. Obnovu tokenu ukončí jen `invalid_grant`; výpadek Keycloaku nebo sítě se zkouší
+  znovu s odstupem až do `exp`. Požadavek patří uživateli, pod kterým vznikl: po novém přihlášení jiného uživatele
+  se neodešle znovu (`SessionUserChangedError`). Do logu jde z chyby přihlášení jen `name`, `error` a
+  `error_description` (formulář s refresh tokenem nebo kódem nikdy).
 - **Otevřít znovu:** nález XSS nebo kompromitované závislosti, kterou CSP nezastavilo (→ BFF s cookie),
   napojení univerzitního IdP, které vyžaduje jiný flow, nebo měření ukáže, že načítání přes `fetch`
   zpomalí první zobrazení modelu nad cíl z [`nfr.md`](../nfr.md).
@@ -356,6 +377,10 @@ Odpověď na #81 a otevřenou otázku 11 v [kontraktech](../api/README.md#otevř
   mezi soubory; první krok #21 je vygenerovat klienta z dnešních kontraktů a zkontrolovat tyto typy.
 - **Otevřít znovu:** orval nevygeneruje správně diskriminované sjednocení nebo odkazy mezi soubory
   a obejití je víc než malá úprava kontraktu → `openapi-typescript` + samostatný generátor zod.
+- **Ověřeno (W10, 28. 11. 2026):** orval 8.48 vygeneroval všech 7 kontraktů včetně odkazů na `common.yaml` a mezi
+  kontrakty (stačí povolit soubory v `parserOptions.externalRefs.allow`). Otázky a odpovědi s `_class` jsou v TS
+  diskriminované sjednocení a zod je ověřuje (sjednocení větví s literálem `_class` a `type`; test odmítá smíšené
+  varianty). Spouštěč otevření nenastal.
 
 ### R19 a R20 – Staging a doména: v M1 jen lokálně
 
@@ -464,7 +489,7 @@ jeden proces.
 - [ ] #17: R7–R10, R16 (SSE, `exp`), R17 v `@mish/service-kit`.
 - [ ] #18: R5, kontrola rozpočtu R15 (MF-05) v CI. #19: R14. #20: R16 (stahování ve vieweru). #21: R11, R12, R16 (`@mish/auth`), R18.
 - [ ] #96: R23 (kontrakt `/api/rum`). #101: R21, R22. #100: R19 / R20 lokální „staging-like“.
-- [ ] Produkční realm bez klienta `mish-e2e` s direct grant, s politikou hesel a rotací refresh tokenu (R16 bod 1, [analýza hrozeb](../security/threat-model.md), riziko [R-23](../risks.md#registr)).
+- [ ] Produkční realm bez klienta `mish-e2e` s direct grant, s politikou hesel a rotací refresh tokenu (R16 bod 1, [analýza hrozeb](../security/threat-model.md), riziko [R-23](../risks.md#registr)); rotaci vyzkoušet se dvěma záložkami (`@mish/auth` má v každé záložce vlastní řetěz tokenů, W10).
 
 ## Odkazy
 

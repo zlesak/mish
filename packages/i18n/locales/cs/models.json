@@ -9,5 +9,9 @@
     "name": "Ukázkový model",
     "open": "Otevřít ukázkový model",
     "loading": "Načítám prohlížeč modelu…"
+  },
+  "create": {
+    "title": "Nový model",
+    "pending": "Formulář pro nahrání modelu přijde s modulem models (#23)."
   }
 }

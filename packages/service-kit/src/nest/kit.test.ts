@@ -674,7 +674,8 @@ describe('JWKS outage (W4-7)', () => {
     const res = await request(down.getHttpServer()).get('/samples/s-pub').set(as('bart'));
     expect(res.status).toBe(503);
     expect(res.headers['retry-after']).toBe('30');
-    expect(res.body).toMatchObject({ status: 503, code: 'INTERNAL_ERROR', title: 'Service unavailable' });
+    // Own code (W10): the UI tells an outage ("try again shortly") from an error in our code.
+    expect(res.body).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', title: 'Service unavailable' });
     // No token at all is still 401: the outage only matters when there is something to check.
     expect((await request(down.getHttpServer()).get('/samples/s-pub')).status).toBe(401);
     await down.close();

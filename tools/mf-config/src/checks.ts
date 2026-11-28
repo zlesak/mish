@@ -57,6 +57,8 @@ const PRIVATE_DEPENDENCIES: readonly [RegExp, readonly string[]][] = [
     ['@mish/ui'],
   ],
   [/^@mish\/tokens$/, ['@mish/ui']],
+  // The OIDC client: one session per page, so only inside the shell-provided @mish/auth.
+  [/^(oidc-client-ts|jwt-decode)$/, ['@mish/auth']],
   // three addons (loaders, OrbitControls) belong inside the viewer chunk, or a shared three that bundled them.
   [/^three\/examples$/, ['@mish/3d-viewer', 'three']],
 ];
@@ -143,8 +145,8 @@ export const budgets = Object.freeze({
   remoteEntry: 15_000,
   /** Own code of one remote on a route (its entry chunk, without shared code). */
   remote: 100_000,
-  /** Shared JavaScript of one route without three: base singletons + the @mish/ui entries it renders. */
-  shared: 225_000,
+  /** Shared JavaScript of one route without three: base singletons (incl. @mish/auth) + the @mish/ui entries it renders. */
+  shared: 245_000,
   /** @mish/3d-viewer with three (routes with a scene). */
   scene: 250_000,
   routeWithoutScene: 350_000,
@@ -166,6 +168,9 @@ export function classifyFile(
   if (!app) return undefined;
   const file = urlPath.slice(app.base.length);
   const info = app.chunkMap[file];
+  // A hand-written script copied from the shell's public/ to the release root (the sign-in callback page's script,
+  // W10) is not in the build stats; it is the shell's own code.
+  if (!info && app.role === 'host' && isJs(file) && !file.includes('/')) return { app: app.name, kind: 'shell' };
   if (!info || !isJs(file)) return undefined;
   if (app.role === 'remote' && file === 'remoteEntry.js') return { app: app.name, kind: 'remoteEntry' };
   const singletonPackages = new Set(Object.values(config.singletons));
