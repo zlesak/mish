@@ -50,7 +50,7 @@ požadavek univerzity / auditora na 5.0.
 | 1.5.2 | Žádná serializace objektů s nedůvěryhodným klientem | Jen JSON s validací schématem; žádná nativní serializace | #17 | návrh |
 | 1.5.3 | Validace vstupu na důvěryhodné vrstvě | zod na hranici HTTP v app (KD-03), ne jen ve formuláři | #17 | návrh |
 | 1.5.4 | Kódování výstupu blízko interpretu | React escapuje text; obsah kapitol jako komponenty z bloků (VO-04) | #18, #25 | návrh |
-| 1.6.1 | Politika správy klíčů | Klíče podpisu tokenů spravuje Keycloak (rotace v realmu); klíče záloh a sops/age v runbooku | #94, #93 | mezera |
+| 1.6.1 | Politika správy klíčů | Klíče podpisu tokenů spravuje Keycloak (rotace v realmu); klíče záloh (age, soukromý jen u správců mimo VM) a sops/age pro tajemství VM v [runbooku záloh](../runbooks/backup-restore.md) (W15) | #94, #93 | splněno (popis), M4 (soubory sops na VM) |
 | 1.6.2 | Klíče chráněné (vault, API) | Tajemství na VM šifrovaná sops + age, předaná jako soubory (T-X-01) | #94, #100 | návrh |
 | 1.6.3 | Klíče a hesla jdou vyměnit | Rotace hesel Monga, klienta a klíčů realmu bez změny kódu (12-factor, KD-05) | #94 | návrh |
 | 1.6.4 | Tajemství na klientovi se nepovažují za bezpečná | `mish-spa` je veřejný klient bez tajemství; v buildu frontendu žádné klíče | #21 | návrh |
@@ -90,7 +90,7 @@ od M4 případně přes univerzitní IdP (#100), kde je převezme univerzita. Ap
 | 2.1.10 | Žádná periodická změna hesla | Politika bez `forceExpiredPasswordChange` | #94 | návrh |
 | 2.1.11 | Vkládání a správci hesel povoleni | Výchozí stránka Keycloaku | – | splněno |
 | 2.1.12 | Možnost zobrazit zadávané heslo | Výchozí téma Keycloaku 26 má přepínač | – | splněno |
-| 2.2.1 | Ochrana proti automatizovaným útokům | `bruteForceProtected: true` v realmu; `limit_req` na přihlášení v nginx (T-B5-03, doplňuje W2, kolo 2) | #14 | splněno (realm), v řešení (nginx) |
+| 2.2.1 | Ochrana proti automatizovaným útokům | `bruteForceProtected: true` v realmu (statický test); `limit_req` na přihlášení v nginx dimenzovaný na třídu za NAT, ověřený proti běžícímu nginx (T-B5-03, W15) | #14, #94 | splněno |
 | 2.2.2 | Slabé autentizátory (SMS, e-mail) jen jako druhý faktor | Nepoužívají se | – | N/A |
 | 2.2.3 | Upozornění po změně přihlašovacích údajů | E-mail Keycloaku při změně hesla / OTP (SMTP realmu) | #100 | mezera |
 | 2.3.1 | Počáteční hesla náhodná, krátká platnost | Účty zakládá správce s „Update Password“ při prvním přihlášení | #100 | návrh |
@@ -205,7 +205,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
 |---|---|---|---|---|
 | 8.1.1 | Citlivá data se necachují na serverových komponentách | nginx bez `proxy_cache` pro `/api` (R16) | #14 | návrh |
-| 8.1.2 | Dočasné kopie citlivých dat chráněné nebo smazané | Dočasné soubory nahrávání se mažou po operaci (AS-06); dumpy záloh šifrované | #17, #93 | návrh |
+| 8.1.2 | Dočasné kopie citlivých dat chráněné nebo smazané | Dočasné soubory nahrávání se mažou po operaci (AS-06); dumpy záloh šifrované age už při streamování, nešifrované na disk nejdou (W15) | #17, #93 | splněno (zálohy), návrh (nahrávání) |
 | 8.1.3 | Minimum parametrů v požadavku | Kontrakty bez skrytých polí; identita jen z tokenu | #8 | návrh |
 | 8.1.4 | Detekce a alert na neobvyklý počet požadavků | Rate limit v nginx + alert z monitoringu (#96) | #96 | mezera (M4) |
 | 8.2.1 | Hlavičky proti cachování citlivých dat v prohlížeči | `/api` JSON `Cache-Control: no-store`; výjimka soubory modelu `private, immutable` (učební obsah, ne osobní údaje, R16) | #17, #14 | návrh |
@@ -276,12 +276,12 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 14.1.1 | Opakovatelný a bezpečný build a nasazení | CI (#13), release skript a vydání podle verze (#101), compose v repu | #13, #101 | návrh |
 | 14.1.2 | Přepínače kompilátoru proti přetečení (nativní kód) | Bez vlastního nativního kódu | – | N/A |
 | 14.1.3 | Konfigurace serverů zpevněná podle doporučení | nginx, Mongo, Keycloak, clamd podle T-B*; kontejnery bez roota (T-X-02) | #14, #94 | návrh |
-| 14.1.4 | Aplikaci jde znovu nasadit skripty z runbooku, nebo obnovit ze zálohy | Release skript a „staging-like“ v M1 (R19), runbook obnovy (#93) | #101, #93 | návrh |
+| 14.1.4 | Aplikaci jde znovu nasadit skripty z runbooku, nebo obnovit ze zálohy | Release skript a „staging-like“ v M1 (R19); [runbook obnovy](../runbooks/backup-restore.md) a test záloha → obnova v CI (W15) | #101, #93 | splněno (M1), RTO v M4 |
 | 14.2.1 | Komponenty aktuální, kontrola závislostí v buildu | Skenování v CI, Renovate (T-X-03) | #13, #94 | návrh |
 | 14.2.2 | Odstraněné nepotřebné funkce, ukázky a dokumentace | Image app jen s produkčními závislostmi; Keycloak bez ukázkových klientů (`mish-e2e`, T-B5-05); Storybook se nenasazuje | #14, #100 | návrh |
 | 14.2.3 | SRI u zdrojů z CDN | CDN se nepoužívá (vše ze stejného originu) | – | N/A |
 | 14.2.4 | Komponenty z důvěryhodných a udržovaných repozitářů | npm registry, oficiální image (Docker Hub / Quay pro Keycloak) s pinem verze | #13, #14 | návrh |
-| 14.2.5 | Inventář komponent (SBOM) | SBOM v CI pro app i frontend; rozhodnuto, implementace W15 | #94 | návrh |
+| 14.2.5 | Inventář komponent (SBOM) | SBOM (syft, SPDX) obou image jako artefakt vydání (`release.yml`) a CI (`security-scan.yml`), W15 | #94 | splněno |
 | 14.2.6 | Omezení plochy útoku izolací knihoven třetích stran | Parsování modelů a textur v odděleném poolu úloh (R17), ne v obsluze požadavků; hlubší izolace (sandbox procesu) ve v1 ne | #17 | odchylka: otevřít, pokud se parsování modelů ukáže jako zdroj zranitelností |
 | 14.3.2 | Ladicí režimy v produkci vypnuté | `NODE_ENV=production`, bez `Problem.detail` se stack trace, Keycloak bez `start-dev` | #14, #17 | návrh |
 | 14.3.3 | Hlavičky neprozrazují verze komponent | `server_tokens off`, Nest bez `X-Powered-By` | #14, #17 | návrh |

@@ -44,7 +44,10 @@ limit_req_zone $binary_remote_addr zone=api:10m rate=100r/s;
 # Password checks and token exchange/refresh at Keycloak. Per-user guessing is stopped by the
 # realm's brute-force detection; this caps one address trying many users (credential stuffing).
 # Sized for a class of 300 signing in at once (~2 zone requests each: password post + code
-# exchange), which still caps one address at ~1 attempt per 33 ms.
+# exchange), which still caps one address at ~1 attempt per 33 ms. A per-address limit of 10 a minute (the literal
+# wording of #93/#94's "11th login per minute → 429") would lock a whole classroom out; the deviation is recorded
+# next to T-B5-03 in the threat model. smoke.sh reads rate and burst from the running config and proves that the
+# first request over them is 429 (W15).
 limit_req_zone $binary_remote_addr zone=login:10m rate=30r/s;
 
 # RUM beacons (POST /api/rum, W12): about one per page view and route change. Sized like the other zones for a class
@@ -71,10 +74,13 @@ map "$request_method $uri" $submit_limit_key {
 }
 limit_req_zone $submit_limit_key zone=submit:10m rate=20r/s;
 
+# nginx runs unprivileged (uid 101, compose.yaml, W15): no process of the container is root, so it cannot bind
+# ports below 1024 and listens on 8080/8443 inside the container; compose publishes them as HTTP_PORT/HTTPS_PORT.
+#
 # Plain HTTP: only the container healthcheck and a redirect to the one public URL. Redirecting to
 # EXTERNAL_BASE_URL instead of $host keeps a forged Host header out of the Location.
 server {
-    listen 80 default_server;
+    listen 8080 default_server;
     server_name _;
 
     location = /healthz {
@@ -91,7 +97,7 @@ server {
 # HTTPS for any other Host: refuse. The MISH server below then only ever sees its own hostname,
 # so $host (passed on as X-Forwarded-Host) cannot be chosen by the client.
 server {
-    listen 443 ssl default_server;
+    listen 8443 ssl default_server;
     http2 on;
     server_name _;
 
@@ -102,7 +108,7 @@ server {
 }
 
 server {
-    listen 443 ssl;
+    listen 8443 ssl;
     http2 on;
     server_name ${EXTERNAL_HOSTNAME};
 
@@ -267,8 +273,10 @@ server {
         return 404;
     }
 
-    # Password form posts and the token endpoint: rate-limited (T-B5-03).
-    location ~ ^/auth/realms/[^/]+/(login-actions/|protocol/openid-connect/token$) {
+    # Password form posts and the token endpoint: rate-limited (T-B5-03). Case-insensitive and with an optional
+    # trailing slash, so no other spelling of the same endpoint reaches Keycloak around the zone (W15; smoke.sh probes
+    # the variants against the live limits).
+    location ~* ^/auth/realms/[^/]+/(login-actions/|protocol/openid-connect/token/?$) {
         limit_req zone=login burst=300 nodelay;
         proxy_pass $keycloak_upstream;
         include /etc/nginx/snippets/keycloak.conf;

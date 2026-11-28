@@ -18,8 +18,9 @@
 #   5. nginx follow-ups (W11): gzip for JS/CSS/JSON/SVG and proxied JSON, never for text/event-stream; the SSE
 #      location is unbuffered and outlives the 15 s heartbeat (real template in front of infra/scripts/sse-probe.mjs);
 #      .glb served as model/gltf-binary; only /api/health is public, /api/health/* answers 404.
-#   6. Rate limits answer 429 for login (even with a different X-Forwarded-For per request), upload,
-#      quiz start and quiz submission floods (run last: they exhaust the zones for a few seconds).
+#   6. Rate limits answer 429 for login (exactly at the limit read from the running config, per peer address even
+#      with a different X-Forwarded-For per request, for every spelling of the login endpoints), upload, quiz start
+#      and quiz submission floods (run last: they exhaust the zones for a few seconds).
 #
 # Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
 # Needs: docker compose, curl, jq, python3. Reads infra/.env. Exit code = number of failed checks.
@@ -288,9 +289,11 @@ docker run -d --rm --name "$GATE" --network "$NET" --volumes-from "$NGINX_CID" \
   -e EXTERNAL_BASE_URL="$BASE" -e EXTERNAL_HOSTNAME="$EXTERNAL_HOSTNAME" -e APP_UPSTREAM="$PROBE:3000" \
   -e KEYCLOAK_UPSTREAM=keycloak:8080 \
   -e 'NGINX_ENVSUBST_FILTER=^(EXTERNAL_BASE_URL|EXTERNAL_HOSTNAME|APP_UPSTREAM|KEYCLOAK_UPSTREAM)$' \
-  nginx:1.30.8-alpine >/dev/null
-for _ in $(seq 1 20); do docker exec "$GATE" wget -q -O /dev/null http://127.0.0.1/healthz 2>/dev/null && break; sleep 0.5; done
-SSE="$(docker exec "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE" "$EXTERNAL_HOSTNAME" 2>&1 || true)"
+  --user 101:101 --read-only --tmpfs /run:uid=101,gid=101 --tmpfs /var/cache/nginx:uid=101,gid=101 \
+  --tmpfs /etc/nginx/conf.d:uid=101,gid=101 --tmpfs /tmp:uid=101,gid=101 \
+  "$(docker inspect -f '{{.Config.Image}}' "$NGINX_CID")" >/dev/null
+for _ in $(seq 1 20); do docker exec "$GATE" wget -q -O /dev/null http://127.0.0.1:8080/healthz 2>/dev/null && break; sleep 0.5; done
+SSE="$(docker exec "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE:8443" "$EXTERNAL_HOSTNAME" 2>&1 || true)"
 sse_cleanup
 echo "  SSE through nginx: $SSE"
 check "SSE location answers 200 text/event-stream" \
@@ -328,23 +331,26 @@ flood() {
   for ((i = 0; i < n; i++)); do args+=("$@"); done
   "${CURL[@]}" -o /dev/null -w '%{http_code}\n' "${args[@]}" | grep -c '^429$' | sed "s|\$|/$n|" || true
 }
-# flood_xff <count> <curl args…>: like flood, but every request carries a different forged
-# X-Forwarded-For. A limit keyed on the peer address still answers 429; one keyed on a client
-# header would see <count> different clients and never would.
-flood_xff() {
-  local n="$1"; shift
-  local args=() i
-  for ((i = 0; i < n; i++)); do
-    [ "$i" -eq 0 ] || args+=(--next)
-    args+=(-sS --max-time 20 --cacert "$TMP/ca.pem" -o /dev/null -w '%{http_code}\n'
-      -H "X-Forwarded-For: 198.51.$((i / 250)).$((i % 250 + 1))" "$@")
-  done
-  curl "${args[@]}" | grep -c '^429$' | sed "s|\$|/$n|" || true
-}
-# Login zone: 30 r/s, burst 300 — 700 requests are well over what one address may send.
-R="$(flood_xff 700 -d grant_type=password -d client_id=smoke-none -d username=nobody -d password=x "$TOKEN_URL")"
-echo "  login: 700 token requests, each with a different X-Forwarded-For -> $R answered 429"
-check "login endpoint is rate-limited per peer address, not per X-Forwarded-For (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+# Login zone (T-B5-03, W15): rate-limit-probe.mjs reads rate and burst from the running nginx (nginx -T), waits for
+# the zone to refill, then proves the limit exactly: every request under it passes, the first one over it is 429,
+# although each request carries a different X-Forwarded-For; and every other spelling of the login endpoints lands
+# in the same zone. Sized for a class behind one NAT address, not "10 a minute" (threat model T-B5-03).
+LOGIN="$(dc exec -T nginx nginx -T 2>/dev/null | docker run -i --rm --network "$NET" -v "$INFRA/scripts:/scripts:ro" \
+  "$NODE_IMAGE" node /scripts/rate-limit-probe.mjs "https://$(docker inspect -f '{{.Name}}' "$NGINX_CID" | tr -d /):8443" \
+  "$EXTERNAL_HOSTNAME" mish 2>&1 || true)"
+echo "  login: $LOGIN"
+check "login zone found in the running config ($(jq -r '"rate \(.rate), burst \(.burst), nodelay \(.nodelay)"' <<<"$LOGIN" 2>/dev/null))" \
+  bash -c '[ "$(jq -r "(.rate != null) and (.burst != null) and .nodelay" <<<"$1" 2>/dev/null)" = true ]' _ "$LOGIN"
+check "login: all requests under the limit (1 + burst) pass, none is 429" \
+  test "$(jq -r .under429 <<<"$LOGIN" 2>/dev/null)" = 0
+check "login: the first request over the limit is 429, per peer address despite a different X-Forwarded-For each" \
+  bash -c '[ "$(jq -r "(.first429 != null) and .first429 >= .burst + 2 and .first429 <= .allowance" <<<"$1" 2>/dev/null)" = true ]' _ "$LOGIN"
+for path in $(jq -r '.variants // {} | keys[]' <<<"$LOGIN" 2>/dev/null); do
+  check "login: $path hits the same zone (>= 15 of 20 concurrent answered 429)" \
+    bash -c '[ "$(jq -r --arg p "$2" ".variants[\$p]" <<<"$1")" -ge 15 ]' _ "$LOGIN" "$path"
+done
+check "login: 5 other spellings of the login endpoints were probed" \
+  test "$(jq -r '.variants // {} | length' <<<"$LOGIN" 2>/dev/null)" = 5
 R="$(flood 20 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/models")"
 echo "  upload: 20 POST /api/models -> $R answered 429"
 check "model upload is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"

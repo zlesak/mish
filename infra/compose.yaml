@@ -78,11 +78,19 @@ services:
   #   local / staging-like: start-dev --import-realm  (imports keycloak/realm-mish.json on first start)
   #   production:           start                     (strict checks on, the test realm with its
   #                                                    demo users and the mish-e2e client stays out)
+  #
+  # 26.7.5 pinned by digest (W15): 26.6.2 had 7 CRITICAL findings (trivy), among them keycloak-services
+  # CVE-2026-18963. Two remain in the UBI9 base of every published 26.7/26.8 image (threat model T-X-07). One of
+  # them, OpenJDK CVE-2026-114938, needs the JIT's AVX-512 VBMI intrinsics on x86-64: UseAVX=2 caps HotSpot at AVX2,
+  # so they are never generated (accepted by the JVM; the effect is to be confirmed on the real AVX-512 VM in M4).
+  # The option exists only in x86 JVMs; IgnoreUnrecognizedVMOptions lets the same compose file start on arm64 (this
+  # Mac), where the CVE does not apply. Drop both with a fixed image.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.6.2
+    image: quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85
     restart: unless-stopped
     command: ${KEYCLOAK_COMMAND:?set KEYCLOAK_COMMAND in infra/.env}
     environment:
+      JAVA_OPTS_APPEND: -XX:+IgnoreUnrecognizedVMOptions -XX:UseAVX=2
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER in infra/.env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in infra/.env}
       KC_DB: postgres
@@ -164,8 +172,9 @@ services:
   # nginx: TLS, gateway (/api → app, /auth → Keycloak) and the static frontend.
   #
   # cert-init creates a self-signed certificate on first run only; put a real one into the
-  # gateway-certs volume and it is left alone (runbook). The mongo image is reused because it
-  # already carries the openssl CLI, so no extra image is pulled.
+  # gateway-certs volume and it is left alone (runbook), except that both files are handed to uid 101, the
+  # unprivileged nginx (key 0400). The mongo image is reused because it already carries the openssl CLI, so no
+  # extra image is pulled.
   cert-init:
     image: mongo:8.0.38
     entrypoint: ["sh", "-c"]
@@ -175,7 +184,8 @@ services:
         openssl req -x509 -nodes -days 825 -newkey rsa:2048
         -subj "/O=MISH local/CN=${EXTERNAL_HOSTNAME:?set EXTERNAL_HOSTNAME in infra/.env}"
         -addext "subjectAltName=DNS:${EXTERNAL_HOSTNAME},DNS:localhost,IP:127.0.0.1"
-        -keyout /certs/privkey.pem -out /certs/fullchain.pem
+        -keyout /certs/privkey.pem -out /certs/fullchain.pem;
+        chown 101:101 /certs/privkey.pem /certs/fullchain.pem && chmod 400 /certs/privkey.pem
     volumes:
       - gateway-certs:/certs
 
@@ -198,9 +208,26 @@ services:
       - releases:/srv/releases
       - ./nginx/placeholder:/placeholder:ro
 
+  # nginx runs unprivileged (W15): every process as uid 101 (`nginx` of the image), so it listens on 8080/8443 inside
+  # the container and has no root master process (threat model T-X-02). The stock image, not
+  # nginxinc/nginx-unprivileged: that one is published only up to 1.30.6, which has CRITICAL nginx CVEs fixed in
+  # 1.30.7 (trivy, W15). The root filesystem is read-only; the entrypoint renders the template into a tmpfs conf.d,
+  # the pid file goes to a tmpfs /run and the request temp files to a tmpfs /var/cache/nginx (the image's `user`
+  # directive is ignored without root, with a warning). cert-init hands the key to uid 101 (0400, only nginx reads it).
   nginx:
     image: nginx:1.30.8-alpine
     restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    tmpfs:
+      - /run:uid=101,gid=101,mode=0755
+      - /var/cache/nginx:uid=101,gid=101,mode=0700
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+      - /tmp:uid=101,gid=101,mode=0700
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       # Substituted into templates/default.conf.template by the image's entrypoint.
       EXTERNAL_BASE_URL: ${EXTERNAL_BASE_URL:?set EXTERNAL_BASE_URL in infra/.env}
@@ -215,15 +242,15 @@ services:
       - gateway-certs:/etc/nginx/ssl:ro
       - releases:/srv/releases:ro
     ports:
-      - "${HTTP_PORT:-9080}:80"
-      - "${HTTPS_PORT:-9443}:443"
+      - "${HTTP_PORT:-9080}:8080"
+      - "${HTTPS_PORT:-9443}:8443"
     depends_on:
       cert-init:
         condition: service_completed_successfully
       release-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 5s
       timeout: 3s
       retries: 10

@@ -71,12 +71,12 @@ for image in app web; do
   user="$(docker image inspect -f '{{.Config.User}}' "${MISH_REGISTRY}mish-$image:$VERSION" 2>/dev/null)"
   check "image mish-$image:$VERSION declares a non-root USER ($user)" bash -c '[ -n "$1" ] && [[ ! "$1" =~ ^(root|0)(:|$) ]]' _ "$user"
 done
-# Every process of every long-running service runs as non-root, except two documented ones (docs/runbooks/deploy.md,
-# threat model): the stock nginx master (binds 80/443, its workers run as nginx; W15: nginx-unprivileged) and the
-# clamav image's `tail -F` of the clamd log in its entrypoint (clamd and freshclam themselves run as clamav).
+# Every process of every long-running service runs as non-root, except one documented one (docs/runbooks/deploy.md,
+# threat model T-X-02): the clamav image's `tail -F` of the clamd log in its entrypoint (clamd and freshclam
+# themselves run as clamav). nginx has no exception since W15: the stock nginx image runs with `user: 101:101`
+# (infra/compose.yaml), master process included.
 root_exception() { # <service> <args>
   case "$1" in
-    nginx) [[ "$2" == "nginx: master process"* ]] ;;
     clamd) [[ "$2" == tail* ]] ;;
     *) false ;;
   esac

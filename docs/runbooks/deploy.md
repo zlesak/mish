@@ -90,7 +90,7 @@ skript nastartuje předchozí app a skončí kódem 130.
 `verify.sh` kontroluje: popisek commitu obou image = `version` z `/api/health` přes nginx = `commit`
 z `/release.json`; aktuální vydání ve svazku; `remoteEntry.js` každého remotu z `release.json`; `GET
 /api/ping` (prázdný modul M1); ready UP uvnitř sítě a 404 zvenku; záznam migrací v Mongu; app a oba
-image bez roota; žádný proces služeb jako root kromě dvou výjimek níže. Návratový kód = počet chyb.
+image bez roota; žádný proces služeb jako root kromě jediné výjimky níže. Návratový kód = počet chyb.
 
 Během výměny kontejneru app odpovídá `/api` krátce 502: **typicky 1–2 s, déle, když se start nového
 kontejneru zdrží** (jednou naměřeno 24,6 s při studeném stacku hned po startu Colimy); stránka frontendu
@@ -176,10 +176,9 @@ jaký použije `@mish/auth` z W10).
 
 ## Výjimky „bez roota“
 
-Vlastní image běží jako `node`. Z ostatních služeb běží jako root jen:
+Vlastní image běží jako `node`. nginx od W15 běží celý jako uid 101 (`user: 101:101`, uvnitř kontejneru
+porty 8080/8443, na hostiteli beze změny; read-only FS). Z ostatních služeb běží jako root jen:
 
-- **hlavní proces nginx** (oficiální image otevírá porty 80/443; workery běží jako `nginx`). Náhrada:
-  `nginxinc/nginx-unprivileged` s porty 8080/8443 uvnitř kontejneru – úkol W15 (hardening).
 - **`tail -f /dev/null` ve vstupním skriptu image clamav** (drží kontejner naživu); `clamd` a
   `freshclam` běží jako `clamav`.
 
@@ -211,7 +210,8 @@ Předpoklady na VM: Linux x86-64, Docker Engine s Compose **≥ 2.24** (`!reset`
 `read:packages`) jednou pro uživatele, pod kterým běží nasazení. `verify.sh` bere jako CA `fullchain.pem`
 z brány; s certifikátem od Let's Encrypt musí soubor obsahovat celý řetězec.
 
-Stejné soubory a skripty. Rozdíly: `staging.env` s doménou VM a porty 80/443, hesla generovaná
+Stejné soubory a skripty. Rozdíly: `staging.env` s doménou VM a porty 80/443 (na hostiteli; nginx v kontejneru
+dál poslouchá na 8080/8443 bez roota), hesla generovaná
 (`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu), skutečný certifikát
 ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
 `start` s produkčním realmem. Verze a changelog vydání dělá release-please (R21,
