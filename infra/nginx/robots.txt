@@ -1,0 +1,4 @@
+# Nothing behind the login is meant for search engines; the API and Keycloak never are.
+User-agent: *
+Disallow: /api/
+Disallow: /auth/

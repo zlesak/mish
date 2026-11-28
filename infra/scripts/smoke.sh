@@ -1,0 +1,299 @@
+#!/usr/bin/env bash
+# Smoke test of the running infra stack (infra/compose.yaml). Proves what the platform promises the
+# application, not merely that containers are up:
+#
+#   1. MongoDB is a replica set with a PRIMARY, and a transaction across two collections commits
+#      (and an aborted one leaves nothing behind) — as the application user, not root.
+#   2. alice logs in through nginx and her token carries realm role `teacher`, issued for the
+#      public URL; 6 wrong passwords lock the account (brute-force detection), unlock restores it;
+#      a forged X-Forwarded-For does not reach Keycloak's records; the SPA client accepts the
+#      gateway's redirect URI.
+#   3. nginx: security headers (HSTS, CSP without 'unsafe-inline', X-Frame-Options, nosniff,
+#      Referrer-Policy, Permissions-Policy) on pages, release assets and /api; release caching
+#      (no-cache for fixed names, immutable for hashed assets, 404 for missing assets); robots.txt;
+#      /api via the app upstream; Keycloak admin and master realm hidden; foreign Host refused;
+#      HTTP redirected to the public URL.
+#   4. clamd, reached over the network with the INSTREAM protocol like the application will,
+#      detects EICAR, accepts a 150 MB stream and refuses one over its StreamMaxLength.
+#   5. Rate limits answer 429 for login (even with a different X-Forwarded-For per request), upload,
+#      quiz start and quiz submission floods (run last: they exhaust the zones for a few seconds).
+#
+# Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
+# Needs: docker compose, curl, jq, python3. Reads infra/.env. Exit code = number of failed checks.
+set -euo pipefail
+
+INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${ENV_FILE:-$INFRA/.env}"
+[ -f "$ENV_FILE" ] || { echo "missing $ENV_FILE (cp infra/.env.example infra/.env)" >&2; exit 2; }
+# Read KEY=VALUE lines like compose does, without evaluating them as shell (values contain spaces).
+while IFS= read -r line || [ -n "$line" ]; do
+  [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+  value="${line#*=}"; value="${value%\"}"; value="${value#\"}"
+  export "${line%%=*}=$value"
+done < "$ENV_FILE"
+
+BASE="${EXTERNAL_BASE_URL:?}"
+HTTP_PORT="${HTTP_PORT:-9080}"
+dc() { docker compose -f "$INFRA/compose.yaml" --env-file "$ENV_FILE" "$@"; }
+
+TMP="$(mktemp -d)"
+FAILED=0
+ALICE_ID=""
+cleanup() {
+  # Never leave alice locked, whatever failed above.
+  if [ -n "$ALICE_ID" ]; then kc delete "attack-detection/brute-force/users/$ALICE_ID" -r mish >/dev/null 2>&1 || true; fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+pass() { printf '  ok    %s\n' "$1"; }
+fail() { printf '  FAIL  %s\n' "$1"; FAILED=$((FAILED + 1)); }
+check() { # check <description> <command...>
+  local d="$1"; shift
+  if "$@"; then pass "$d"; else fail "$d"; fi
+}
+
+# The gateway's own certificate is the trust anchor, so curl verifies TLS instead of using -k.
+dc exec -T nginx cat /etc/nginx/ssl/fullchain.pem > "$TMP/ca.pem"
+CURL=(curl -sS --max-time 20 --cacert "$TMP/ca.pem")
+
+# --------------------------------------------------------------------------------------------------
+echo "== MongoDB replica set and transactions"
+# Credentials are read from the mongo container's own environment (process.env), so no password
+# appears on a command line.
+RS_STATE="$(dc exec -T mongo mongosh --quiet --norc --eval \
+  'db.getSiblingDB("admin").auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD);
+   const s = rs.status(); print(JSON.stringify({set: s.set, members: s.members.map(m => ({name: m.name, stateStr: m.stateStr}))}))' 2>&1 || true)"
+echo "  rs.status(): $RS_STATE"
+check "replica set rs0 has a PRIMARY" \
+  test "$(jq -r '[.set, (.members[] | select(.stateStr == "PRIMARY") | .name)] | join(" ")' <<<"$RS_STATE" 2>/dev/null)" = "rs0 mongo:27017"
+
+TXN="$(dc exec -T mongo mongosh --quiet --norc "mongodb://mongo:27017/$MONGO_DB?replicaSet=rs0" --eval '
+  db.auth(process.env.MONGO_APP_USER, process.env.MONGO_APP_PASSWORD);
+  const a = db.getCollection("smoke_txn_a"), b = db.getCollection("smoke_txn_b");
+  const committed = new ObjectId(), aborted = new ObjectId();
+  const session = db.getMongo().startSession();
+  const sa = session.getDatabase(db.getName()).getCollection(a.getName());
+  const sb = session.getDatabase(db.getName()).getCollection(b.getName());
+  let result = {};
+  try {
+    session.startTransaction({ writeConcern: { w: "majority" } });
+    sa.insertOne({ _id: committed });
+    sb.insertOne({ _id: committed });
+    result.insideBeforeCommitVisibleOutside = a.countDocuments({ _id: committed });
+    session.commitTransaction();
+    result.committed = [a.countDocuments({ _id: committed }), b.countDocuments({ _id: committed })];
+
+    session.startTransaction();
+    sa.insertOne({ _id: aborted });
+    sb.insertOne({ _id: aborted });
+    session.abortTransaction();
+    result.aborted = [a.countDocuments({ _id: aborted }), b.countDocuments({ _id: aborted })];
+  } catch (e) {
+    result.error = e.message;
+  } finally {
+    session.endSession();
+    a.drop(); b.drop();
+  }
+  print(JSON.stringify(result))' 2>&1 || true)"
+echo "  transaction: $TXN"
+check "transaction across 2 collections commits (as app user)" \
+  test "$(jq -c '.committed' <<<"$TXN" 2>/dev/null)" = "[1,1]"
+check "uncommitted writes are invisible outside the transaction" \
+  test "$(jq -c '.insideBeforeCommitVisibleOutside' <<<"$TXN" 2>/dev/null)" = "0"
+check "aborted transaction leaves both collections untouched" \
+  test "$(jq -c '.aborted' <<<"$TXN" 2>/dev/null)" = "[0,0]"
+
+# --------------------------------------------------------------------------------------------------
+echo "== Keycloak through nginx"
+TOKEN_URL="$BASE/auth/realms/mish/protocol/openid-connect/token"
+login() { # login <user> <password> [curl args…] -> prints HTTP status, body in $TMP/login.json
+  local user="$1" password="$2"; shift 2
+  "${CURL[@]}" -o "$TMP/login.json" -w '%{http_code}' -d grant_type=password -d client_id=mish-e2e \
+    --data-urlencode "username=$user" --data-urlencode "password=$password" "$@" "$TOKEN_URL"
+}
+FORGED_IP=203.0.113.66   # TEST-NET-3, never a real client
+jwt_payload() { python3 -c 'import sys,json,base64; p=sys.argv[1].split(".")[1]; print(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)).decode())' "$1"; }
+
+# Admin operations go through kcadm.sh inside the container: the admin API is not exposed on nginx.
+dc exec -T keycloak /opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm.config \
+  --server http://localhost:8080/auth --realm master \
+  --user "$KEYCLOAK_ADMIN_USER" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null 2>&1
+kc() { dc exec -T keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+ALICE_ID="$(kc get users -r mish -q username=alice -q exact=true --fields id | jq -r '.[0].id')"
+kc delete "attack-detection/brute-force/users/$ALICE_ID" -r mish >/dev/null   # start from a clean count
+
+STATUS="$(login alice password)"
+check "alice logs in with the right password (HTTP $STATUS)" test "$STATUS" = 200
+if [ "$STATUS" = 200 ]; then
+  PAYLOAD="$(jwt_payload "$(jq -r .access_token "$TMP/login.json")")"
+  echo "  access token: $(jq -c '{iss, azp, aud, preferred_username, realm_access}' <<<"$PAYLOAD")"
+  check "token realm_access.roles contains teacher" \
+    test "$(jq '.realm_access.roles | index("teacher") != null' <<<"$PAYLOAD")" = true
+  check "token issuer is the public URL" \
+    test "$(jq -r .iss <<<"$PAYLOAD")" = "$BASE/auth/realms/mish"
+fi
+
+# Space the attempts beyond quickLoginCheckMilliSeconds (1 s), so the lock comes from
+# failureFactor, not from the separate "too fast" rule. Each attempt also carries a forged
+# X-Forwarded-For: nginx must replace it, so Keycloak records the real peer address.
+for i in 1 2 3 4 5 6; do
+  STATUS="$(login alice "wrong-password-$i" -H "X-Forwarded-For: $FORGED_IP" -H "Forwarded: for=$FORGED_IP")"
+  echo "  wrong password #$i -> HTTP $STATUS $(jq -c '{error, error_description}' "$TMP/login.json")"
+  sleep 1.2
+done
+LOCK="$(kc get "attack-detection/brute-force/users/$ALICE_ID" -r mish)"
+echo "  attack-detection: $(jq -c . <<<"$LOCK")"
+check "6 wrong passwords lock alice" test "$(jq .disabled <<<"$LOCK")" = true
+LAST_IP="$(jq -r '.lastIPFailure // ""' <<<"$LOCK")"
+check "forged X-Forwarded-For is not what Keycloak records (lastIPFailure=$LAST_IP)" \
+  bash -c '[ -n "$1" ] && [ "$1" != "$2" ]' _ "$LAST_IP" "$FORGED_IP"
+STATUS="$(login alice password)"
+check "locked alice is refused even with the right password (HTTP $STATUS)" test "$STATUS" != 200
+kc delete "attack-detection/brute-force/users/$ALICE_ID" -r mish >/dev/null
+STATUS="$(login alice password)"
+check "after unlock alice logs in again (HTTP $STATUS)" test "$STATUS" = 200
+AUTH_URL="$BASE/auth/realms/mish/protocol/openid-connect/auth?client_id=mish-spa&response_type=code&scope=openid&code_challenge=0123456789abcdefghij0123456789abcdefghij012&code_challenge_method=S256&redirect_uri=$(jq -rn --arg u "$BASE/" '$u|@uri')"
+check "mish-spa accepts the gateway's redirect URI ($BASE/*) and shows the login form" \
+  bash -c 'grep -q "id=\"kc-form-login\"" <<<"$1"' _ "$("${CURL[@]}" "$AUTH_URL")"
+
+# --------------------------------------------------------------------------------------------------
+echo "== nginx: headers and routing"
+headers() { "${CURL[@]}" -o /dev/null -D - "$1" | tr -d '\r'; }
+hval() { grep -i "^$1:" <<<"$2" | head -1 | cut -d: -f2- | sed 's/^ *//'; }
+hcount() { grep -ci "^$1:" <<<"$2" || true; }
+status() { "${CURL[@]}" -o /dev/null -w '%{http_code}' "$@"; }
+
+# security_headers <label> <headers> [page]: the common set on every response; with "page", also
+# the page policy (CSP, X-Frame-Options) that frontend files and the API carry.
+security_headers() {
+  local label="$1" h="$2" csp
+  check "$label: Strict-Transport-Security max-age >= 1 year, once" bash -c \
+    '[[ "$1" =~ max-age=([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge 31536000 ] && [ "$2" = 1 ]' \
+    _ "$(hval Strict-Transport-Security "$h")" "$(hcount Strict-Transport-Security "$h")"
+  check "$label: X-Content-Type-Options: nosniff" test "$(hval X-Content-Type-Options "$h")" = nosniff
+  check "$label: Referrer-Policy" test "$(hval Referrer-Policy "$h")" = strict-origin-when-cross-origin
+  check "$label: Permissions-Policy" bash -c 'grep -q "camera=()" <<<"$1"' _ "$(hval Permissions-Policy "$h")"
+  [ "${3:-}" = page ] || return 0
+  csp="$(hval Content-Security-Policy "$h")"
+  check "$label: CSP present, without 'unsafe-inline'/'unsafe-eval'" \
+    bash -c '[ -n "$1" ] && ! grep -q "unsafe-inline\|unsafe-eval" <<<"$1"' _ "$csp"
+  check "$label: CSP script-src 'self', base-uri 'none', frame-ancestors 'none'" bash -c \
+    'grep -q "script-src '"'"'self'"'"';" <<<"$1" && grep -q "base-uri '"'"'none'"'"'" <<<"$1" && grep -q "frame-ancestors '"'"'none'"'"'" <<<"$1"' _ "$csp"
+  check "$label: X-Frame-Options: DENY" test "$(hval X-Frame-Options "$h")" = DENY
+}
+
+H="$(headers "$BASE/")"
+sed 's/^/  /' <<<"$H"
+security_headers "/" "$H" page
+check "/: text/html; charset=utf-8" test "$(hval Content-Type "$H")" = "text/html; charset=utf-8"
+check "/: Cache-Control no-cache (the shell entry point is always revalidated)" test "$(hval Cache-Control "$H")" = no-cache
+check "index.html: Cache-Control no-cache" test "$(hval Cache-Control "$(headers "$BASE/index.html")")" = no-cache
+
+API_H="$(headers "$BASE/api/health")"
+security_headers "/api/health" "$API_H" page
+API="$("${CURL[@]}" "$BASE/api/health")"
+echo "  GET /api/health -> $API"
+check "/api is proxied to the app upstream" test "$(jq -r .status <<<"$API")" = UP
+
+# Release assets. The placeholder release carries a hashed stylesheet and a fake remote
+# (remotes/placeholder/) so these rules are exercised before the real shell exists.
+CSS_PATH="$("${CURL[@]}" "$BASE/" | grep -o '/static/css/[^"]*\.css' | head -1)"
+EXPOSE_PATH="/remotes/placeholder/static/js/$(dc exec -T nginx ls /srv/releases/current/remotes/placeholder/static/js | head -1 | tr -d '\r')"
+IMMUTABLE="public, max-age=31536000, immutable"
+for path in "$CSS_PATH" "$EXPOSE_PATH"; do
+  H="$(headers "$BASE$path")"
+  echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Type "$H") | $(hval Cache-Control "$H")"
+  check "$path: 200, immutable" bash -c '[[ "$1" == "HTTP/2 200"* ]] && [ "$2" = "$3" ]' _ "$(head -1 <<<"$H")" "$(hval Cache-Control "$H")" "$IMMUTABLE"
+  security_headers "$path" "$H" page
+done
+for path in /remotes/placeholder/remoteEntry.js /remotes/placeholder/mf-manifest.json; do
+  H="$(headers "$BASE$path")"
+  echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Type "$H") | $(hval Cache-Control "$H")"
+  check "$path: 200, no-cache (fixed name, must follow a release switch)" \
+    bash -c '[[ "$1" == "HTTP/2 200"* ]] && [ "$2" = no-cache ]' _ "$(head -1 <<<"$H")" "$(hval Cache-Control "$H")"
+  security_headers "$path" "$H" page
+done
+check "remoteEntry.js is served as JavaScript" bash -c '[[ "$1" == *javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/remotes/placeholder/remoteEntry.js")")"
+for path in /static/js/missing.0000.js /remotes/placeholder/static/js/missing.0000.js /remotes/nope/remoteEntry.js; do
+  check "missing asset $path -> 404, not the shell's index.html" test "$(status "$BASE$path")" = 404
+  check "missing asset $path: the 404 is not marked immutable" \
+    bash -c '! grep -qi "^cache-control:.*immutable" <<<"$1"' _ "$(headers "$BASE$path")"
+done
+check "unknown client route falls back to the shell's index.html" \
+  bash -c 'grep -q "<title>MISH</title>" <<<"$1"' _ "$("${CURL[@]}" "$BASE/some/client/route")"
+check "robots.txt disallows /api/" bash -c 'grep -qx "Disallow: /api/" <<<"$1"' _ "$("${CURL[@]}" "$BASE/robots.txt")"
+
+for path in /auth/admin/ /auth/realms/master /auth/realms/master/ /auth/realms/master/.well-known/openid-configuration; do
+  check "Keycloak $path is not exposed (404)" test "$(status "$BASE$path")" = 404
+done
+KC_H="$(headers "$BASE/auth/realms/mish/.well-known/openid-configuration")"
+security_headers "Keycloak discovery" "$KC_H"
+check "Host header other than ${EXTERNAL_HOSTNAME} is refused (421)" \
+  test "$(status -H 'Host: evil.example' "$BASE/")" = 421
+REDIRECT="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://localhost:$HTTP_PORT/x?y=1")"
+check "HTTP redirects to the public HTTPS URL ($REDIRECT)" test "$REDIRECT" = "301 $BASE/x?y=1"
+
+# --------------------------------------------------------------------------------------------------
+echo "== clamd over the network (as the app will call it)"
+# A throwaway client container on the compose network speaks INSTREAM to clamd:3310 with
+# clamd-instream.pl (not clamdscan, which silently truncates the stream to its own limit).
+instream() { dc run --rm --no-deps -T -v "$INFRA/scripts:/scripts:ro" --entrypoint perl clamd \
+  /scripts/clamd-instream.pl clamd 3310 "$1" 2>/dev/null; }
+EICAR='X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+OUT="$(printf '%s' "$EICAR" | instream - || true)"
+echo "  EICAR (68 bytes):          $OUT"
+check "clamd detects the EICAR test string" grep -q 'Eicar.* FOUND$' <<<"$OUT"
+OUT="$(instream 157286400 || true)"
+echo "  150 MiB (157286400 bytes): $OUT"
+check "clamd accepts and scans a 150 MB stream" test "$OUT" = "stream: OK"
+OUT="$(instream 178257920 || true)"
+echo "  170 MiB (178257920 bytes): $OUT"
+check "clamd refuses a stream over StreamMaxLength (the limit is real)" grep -q 'size limit exceeded' <<<"$OUT"
+
+# --------------------------------------------------------------------------------------------------
+echo "== Rate limits (429)"
+# flood <count> <curl args…>: <count> requests over one connection, prints "<n429>/<count>".
+flood() {
+  local n="$1"; shift
+  local args=() i
+  for ((i = 0; i < n; i++)); do args+=("$@"); done
+  "${CURL[@]}" -o /dev/null -w '%{http_code}\n' "${args[@]}" | grep -c '^429$' | sed "s|\$|/$n|" || true
+}
+# flood_xff <count> <curl args…>: like flood, but every request carries a different forged
+# X-Forwarded-For. A limit keyed on the peer address still answers 429; one keyed on a client
+# header would see <count> different clients and never would.
+flood_xff() {
+  local n="$1"; shift
+  local args=() i
+  for ((i = 0; i < n; i++)); do
+    [ "$i" -eq 0 ] || args+=(--next)
+    args+=(-sS --max-time 20 --cacert "$TMP/ca.pem" -o /dev/null -w '%{http_code}\n'
+      -H "X-Forwarded-For: 198.51.$((i / 250)).$((i % 250 + 1))" "$@")
+  done
+  curl "${args[@]}" | grep -c '^429$' | sed "s|\$|/$n|" || true
+}
+# Login zone: 30 r/s, burst 300 — 700 requests are well over what one address may send.
+R="$(flood_xff 700 -d grant_type=password -d client_id=smoke-none -d username=nobody -d password=x "$TOKEN_URL")"
+echo "  login: 700 token requests, each with a different X-Forwarded-For -> $R answered 429"
+check "login endpoint is rate-limited per peer address, not per X-Forwarded-For (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+R="$(flood 20 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/models")"
+echo "  upload: 20 POST /api/models -> $R answered 429"
+check "model upload is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+# Submission first, on a fresh submit zone; then wait until the general api zone (100 r/s, burst
+# 500) has refilled, so a 429 for /api/attempts can only come from the submit zone.
+R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/results")"
+echo "  submit: 400 POST /api/results (submitQuizAttempt) -> $R answered 429"
+check "quiz submission is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+sleep 6
+R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/attempts")"
+echo "  submit: 400 POST /api/attempts (startQuizAttempt) -> $R answered 429"
+check "quiz attempt start is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+R="$(flood 20 "$BASE/api/health")"
+echo "  control: 20 GET /api/health -> $R answered 429"
+check "ordinary API traffic is not limited (0 of 20 answered 429)" test "$R" = "0/20"
+
+# --------------------------------------------------------------------------------------------------
+echo
+if [ "$FAILED" -eq 0 ]; then echo "SMOKE OK"; else echo "SMOKE FAILED: $FAILED check(s)"; fi
+exit "$FAILED"

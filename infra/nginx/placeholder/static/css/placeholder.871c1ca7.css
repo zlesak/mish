@@ -1,0 +1,3 @@
+/* Hashed name and external on purpose: the CSP has no 'unsafe-inline', so inline styles would be blocked. */
+body { margin: 0; font-family: system-ui, sans-serif; background: #fff; color: #1a1a1a; }
+main { max-width: 40rem; margin: 4rem auto; padding: 0 1rem; }
