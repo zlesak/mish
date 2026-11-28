@@ -11,6 +11,7 @@ import {
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import type { JWTVerifyGetKey } from 'jose';
 import { MongoClient } from 'mongodb';
+import { ASYNC_KIT_EXPORTS, asyncKitProviders } from '../async/async-kit';
 import { AuditLog } from '../audit/audit';
 import { remoteKeys } from '../auth/jwks';
 import { TokenVerifier } from '../auth/token-verifier';
@@ -24,6 +25,7 @@ import {
   type HealthCheck,
   type Readiness,
 } from '../health/health';
+import { IdempotencyInterceptor, KIT_IDEMPOTENCY_OPTIONS, type IdempotencyOptions } from '../idempotency/idempotency';
 import { requestContextMiddleware } from '../logging/http';
 import { createLogger, type Logger } from '../logging/logger';
 import { AuthGuard } from './auth.guard';
@@ -51,6 +53,8 @@ export interface ServiceKitOptions {
   readonly keys?: JWTVerifyGetKey;
   /** Default: Mongo ping and Keycloak JWKS. */
   readonly healthChecks?: readonly HealthCheck[];
+  /** Idempotency-Key waiting and locking (tests shorten them). */
+  readonly idempotency?: IdempotencyOptions;
 }
 
 /**
@@ -103,7 +107,8 @@ class MongoLifecycle implements OnApplicationShutdown {
 
 /**
  * The kit as one global Nest module: config, ECS logger, audit, JWT verification, the matrix guard (APP_GUARD), the
- * problem filter (APP_FILTER), startup route check and readiness. Import it once in the app root:
+ * problem filter (APP_FILTER), startup route check, readiness, Idempotency-Key, and the async core: outbox publisher and
+ * relay, job queue and worker, recurring cleanup (W7). Import it once in the app root:
  * `ServiceKitModule.forRoot({ config: loadConfig(process.env) })`, then call `applyServiceKit(app)`.
  */
 @Global()
@@ -144,12 +149,16 @@ export class ServiceKitModule {
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: APP_FILTER, useClass: ProblemFilter },
       { provide: APP_INTERCEPTOR, useClass: MalformedBodyInterceptor },
+      // After the malformed-body backstop: a key is reserved only for a request that parsed (OPS-006).
+      { provide: KIT_IDEMPOTENCY_OPTIONS, useValue: options.idempotency ?? {} },
+      { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+      ...asyncKitProviders(config),
     ];
     return {
       module: ServiceKitModule,
       imports: [DiscoveryModule],
       providers,
-      exports: [KIT_CONFIG, KIT_LOGGER, KIT_MATRIX, KIT_AUDIT, KIT_MONGO, HealthService],
+      exports: [KIT_CONFIG, KIT_LOGGER, KIT_MATRIX, KIT_AUDIT, KIT_MONGO, HealthService, ...ASYNC_KIT_EXPORTS],
     };
   }
 }

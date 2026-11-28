@@ -23,7 +23,11 @@ export interface CellCase {
   readonly holding: readonly string[];
   /** Builds the resource for a caller with the given sub. */
   readonly resource: (sub: string) => ResourceFacts;
-  readonly expected: { readonly allowed: true } | { readonly allowed: false; readonly status: 403 | 404 };
+  readonly expected:
+    | { readonly allowed: true }
+    | { readonly allowed: false; readonly status: 403 | 404 }
+    /** Allowed by the matrix, refused at the write step because a write-step condition does not hold (409). */
+    | { readonly allowed: false; readonly status: 409; readonly writeStep: string };
   /** Another action of the operation allows this caller anyway; the case is not observable through the operation. */
   readonly shadowedBy?: string;
 }
@@ -35,6 +39,12 @@ export interface CaseOptions {
    * resource is one the module can actually produce. owner / not-owner is always such a pair (derived from ownerId).
    */
   readonly complementary?: readonly (readonly [string, string])[];
+  /**
+   * Conditions decided at the write step, not by the guard (permissions.yaml checkOrder `write`): the loader reports
+   * them true and the module's conditional write answers 409 (`cancellable` → OPERATION_FINISHED, `not-in-use` →
+   * MODEL_IN_USE). A case whose only missing piece for an allow cell is such a condition expects 409, not 403/404.
+   */
+  readonly writeStepConditions?: readonly string[];
 }
 
 const DERIVED = new Set(['owner', 'not-owner', 'self', 'initiator']);
@@ -119,6 +129,21 @@ function casesFor(
         });
         const allowing = applicable.find((x) => x.cell.effect === 'allow' && x.action !== action.id);
         const status: 403 | 404 = applicable.some((x) => x.cell.denyAs === 404) ? 404 : 403;
+        // The guard sees write-step conditions as true. A case goes to the write step (409) only if an allow cell of the
+        // role needs nothing but write-step conditions that do not hold here (DEVCR m5: the cell must itself contain
+        // the missing condition, an unrelated write-step condition elsewhere does not count).
+        const writeStep = new Set(options.writeStepConditions ?? []);
+        let missingWriteStep: string | undefined;
+        for (const a of actions) {
+          const c = a.cells[role];
+          if (c?.effect !== 'allow') continue;
+          const missing = c.when.filter((w) => !holding.has(w));
+          if (missing.length > 0 && missing.every((w) => writeStep.has(w))) {
+            missingWriteStep = missing[0];
+            break;
+          }
+        }
+        const passesGuard = missingWriteStep !== undefined;
         cases.push({
           name: `PERM ${action.id}/${role}: ${v.label} [${operationId}]`,
           operationId,
@@ -128,7 +153,11 @@ function casesFor(
           ...(cell?.question === undefined ? {} : { question: cell.question }),
           holding: [...holding].sort(),
           resource: resourceFor(holding, conditionNames),
-          expected: v.expectAllow ? { allowed: true } : { allowed: false, status },
+          expected: v.expectAllow
+            ? { allowed: true }
+            : passesGuard
+              ? { allowed: false, status: 409, writeStep: missingWriteStep! }
+              : { allowed: false, status },
           ...(!v.expectAllow && allowing !== undefined ? { shadowedBy: allowing.action } : {}),
         });
       }

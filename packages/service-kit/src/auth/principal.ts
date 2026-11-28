@@ -6,6 +6,8 @@ export type Role = (typeof ROLES)[number];
 export interface Principal {
   readonly sub: string;
   readonly roles: ReadonlySet<Role>;
+  /** Token expiry (`exp`, epoch seconds). Long-lived responses (SSE) end by then (R16 point 4). */
+  readonly expiresAt?: number;
 }
 
 /**

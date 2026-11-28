@@ -1,0 +1,403 @@
+import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import type { ClientSession, Collection, Db, Filter, MongoClient } from 'mongodb';
+import {
+  err,
+  JobQueue,
+  KIT_CONFIG,
+  KIT_LOGGER,
+  KIT_MONGO,
+  ok,
+  QueueWorker,
+  toProblem,
+  type AppConfig,
+  type AppError,
+  type JobContext,
+  type Logger,
+  type PendingFilter,
+  type Principal,
+  type Result,
+} from '@mish/service-kit';
+import {
+  OPERATIONS_COLLECTION,
+  STEP,
+  toView,
+  type ListQuery,
+  type OperationDocument,
+  type OperationKind,
+  type OperationProgress,
+  type OperationResource,
+  type OperationView,
+} from './operation';
+
+/** What a kind's job sees: the operation, progress reporting, and a signal that fires on cancel, timeout or shutdown. */
+export interface OperationContext<P> {
+  readonly operationId: string;
+  readonly payload: P;
+  readonly attempt: number;
+  /** Aborted when cancelling was requested (reason OperationCancelledError), on timeout and on shutdown. */
+  readonly signal: AbortSignal;
+  /** Step code and percent (never decreases, OPS-002); percent null = cannot be estimated. */
+  progress(percent: number | null, step?: string, params?: Record<string, unknown>): Promise<void>;
+  /** The worker's own pool (bulkhead). */
+  readonly client: MongoClient;
+  readonly db: Db;
+  /** Lease fencing for the kind's own transactional writes (see JobContext.fence): call it inside the transaction. */
+  fence(session?: ClientSession): Promise<void>;
+}
+
+export interface OperationKindDefinition<P> {
+  /**
+   * Does the work. Return the resulting resource (or nothing); throw OperationFailedError for a final failure the
+   * user sees (`failed` with error code); any other error is retried by the queue with backoff and, when attempts run
+   * out, ends the operation as failed INTERNAL_ERROR. On cancel the signal aborts: clean up what was written
+   * (compensation, OPS-004) and throw.
+   */
+  run(context: OperationContext<P>): Promise<OperationResource | void>;
+  /** The kind allows cancelling (OPS-004). */
+  readonly cancellable: boolean;
+  readonly concurrency?: number;
+  readonly maxAttempts?: number;
+  readonly timeoutMs?: number;
+  readonly backoffBaseMs?: number;
+}
+
+/** A final failure of an operation (`failed`, error = Problem with code and params). Not retried. */
+export class OperationFailedError extends Error {
+  constructor(readonly error: AppError) {
+    super(`operation failed: ${error.code}`);
+    this.name = 'OperationFailedError';
+  }
+}
+
+export class OperationCancelledError extends Error {
+  constructor() {
+    super('operation cancelled');
+    this.name = 'OperationCancelledError';
+  }
+}
+
+export const operationJobKind = (kind: OperationKind): string => `operation:${kind}`;
+
+interface OperationJobPayload {
+  readonly operationId: string;
+  readonly input: unknown;
+}
+
+/** How often a running job looks for a cancel request made by another process (in-process requests are immediate). */
+const CANCEL_POLL_MS = 1_000;
+
+/**
+ * The operations module's core (AS-01, OPS-001..006): modules start an operation in their transaction (the operation
+ * document and its job commit with their data), register what a kind does, and the module serves reading, SSE and
+ * cancelling. Every state change is a conditional write on a non-terminal state, so exactly one terminal state wins
+ * any race (worker finish vs. cancel) and a terminal state never changes (OPS-002).
+ */
+@Injectable()
+export class OperationsService implements OnModuleInit {
+  private readonly changes = new EventEmitter().setMaxListeners(0);
+  private readonly kinds = new Map<OperationKind, OperationKindDefinition<unknown>>();
+
+  constructor(
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
+    @Inject(KIT_CONFIG) private readonly config: AppConfig,
+    private readonly queue: JobQueue,
+    private readonly worker: QueueWorker,
+  ) {}
+
+  private get collection(): Collection<OperationDocument> {
+    return this.mongo.db().collection<OperationDocument>(OPERATIONS_COLLECTION);
+  }
+
+  async onModuleInit(): Promise<void> {
+    // Index creation must not block startup when Mongo is down (readiness reports it); the list query works without.
+    void this.collection
+      .createIndexes([{ key: { initiatorId: 1, created: -1 } }, { key: { created: -1 } }])
+      .catch((e: unknown) =>
+        this.logger.warn({ 'event.dataset': 'mish.operations', err: e }, 'operation indexes not created'),
+      );
+  }
+
+  /** Called by a module in its onModuleInit. */
+  registerKind<P>(kind: OperationKind, definition: OperationKindDefinition<P>): void {
+    if (this.kinds.has(kind)) throw new Error(`operation kind ${kind} registered twice`);
+    this.kinds.set(kind, definition as OperationKindDefinition<unknown>);
+    this.worker.register<OperationJobPayload>(operationJobKind(kind), (job) => this.runJob(kind, job), {
+      // The heavy kind takes its limit from the config (T-B4-07) unless the definition sets one.
+      concurrency:
+        definition.concurrency ?? (kind === 'model-processing' ? this.config.QUEUE_MODEL_PROCESSING_CONCURRENCY : 1),
+      ...(definition.maxAttempts === undefined ? {} : { maxAttempts: definition.maxAttempts }),
+      ...(definition.timeoutMs === undefined ? {} : { timeoutMs: definition.timeoutMs }),
+      ...(definition.backoffBaseMs === undefined ? {} : { backoffBaseMs: definition.backoffBaseMs }),
+      onDead: async (job) => {
+        const { operationId } = job.payload as OperationJobPayload;
+        await this.finish(operationId, 'failed', { error: toProblem({ code: 'INTERNAL_ERROR' }) });
+      },
+    });
+  }
+
+  /**
+   * OPS-001: creates the operation (`queued`) and its job. Pass the module's transaction session, so the operation,
+   * the job and the module's data commit together; the HTTP route then answers 202 + Location.
+   */
+  async start<P>(
+    session: ClientSession | undefined,
+    input: {
+      readonly kind: OperationKind;
+      readonly initiatorId: string;
+      readonly input: P;
+      readonly resource?: OperationResource;
+    },
+  ): Promise<OperationView> {
+    const definition = this.kinds.get(input.kind);
+    if (definition === undefined) throw new Error(`operation kind ${input.kind} has no registered job`);
+    const doc: OperationDocument = {
+      _id: randomUUID(),
+      kind: input.kind,
+      state: 'queued',
+      progress: null,
+      resource: input.resource ?? null,
+      error: null,
+      kindCancellable: definition.cancellable,
+      cancelRequested: false,
+      initiatorId: input.initiatorId,
+      created: new Date(),
+      updated: null,
+      finished: null,
+      seq: 1,
+    };
+    const options = session === undefined ? {} : { session };
+    await this.collection.insertOne(doc, options);
+    await this.queue.enqueue<OperationJobPayload>(
+      { kind: operationJobKind(input.kind), payload: { operationId: doc._id, input: input.input } },
+      options,
+    );
+    return toView(doc);
+  }
+
+  get(id: string): Promise<OperationDocument | null> {
+    return this.collection.findOne({ _id: id });
+  }
+
+  /** Listing as a filter (README "výpisy nevracejí 403", OPS-003): own operations, or all for an unrestricted caller. */
+  async list(
+    query: ListQuery,
+    filter: PendingFilter,
+    principal: Principal,
+  ): Promise<{ elements: OperationView[]; total: number; page: number }> {
+    const where: Filter<OperationDocument> = {};
+    if (!filter.unrestricted) {
+      const alternatives = filter.anyOf.map(({ when }) => {
+        const clause: Filter<OperationDocument> = {};
+        for (const condition of when) {
+          if (condition === 'initiator') clause.initiatorId = principal.sub;
+          // Fail closed: a condition this list cannot express would otherwise be dropped.
+          else throw new Error(`listOperations cannot filter by condition ${condition}`);
+        }
+        return clause;
+      });
+      if (alternatives.length === 0) return { elements: [], total: 0, page: query.page };
+      where.$or = alternatives;
+    }
+    if (query.state !== undefined) where.state = query.state;
+    if (query.kind !== undefined) where.kind = query.kind;
+    const [docs, total] = await Promise.all([
+      this.collection
+        .find(where)
+        .sort({ created: -1, _id: -1 })
+        .skip(query.page * query.size)
+        .limit(query.size)
+        .toArray(),
+      this.collection.countDocuments(where),
+    ]);
+    return { elements: docs.map(toView), total, page: query.page };
+  }
+
+  /**
+   * OPS-004, decision W7-B: the `cancellable` condition is decided here, atomically with the write, not in the guard.
+   * queued → cancelled at once; running → cancel requested (the job compensates, then `cancelled`); a repeated request
+   * or an already cancelled operation → accepted again (idempotent); succeeded/failed, or a kind that cannot be
+   * cancelled → 409 OPERATION_FINISHED.
+   */
+  async requestCancel(id: string): Promise<Result<OperationDocument, AppError>> {
+    const now = new Date();
+    const queued = await this.collection.findOneAndUpdate(
+      { _id: id, state: 'queued', kindCancellable: true },
+      { $set: { state: 'cancelled', cancelRequested: true, updated: now, finished: now }, $inc: { seq: 1 } },
+      { returnDocument: 'after' },
+    );
+    if (queued !== null) {
+      this.changed(id);
+      return ok(queued);
+    }
+    const running = await this.collection.findOneAndUpdate(
+      { _id: id, state: 'running', kindCancellable: true, cancelRequested: false },
+      { $set: { cancelRequested: true, updated: now }, $inc: { seq: 1 } },
+      { returnDocument: 'after' },
+    );
+    if (running !== null) {
+      this.changed(id);
+      return ok(running);
+    }
+    const current = await this.collection.findOne({ _id: id });
+    if (current === null) return err({ code: 'NOT_FOUND' });
+    if (
+      current.kindCancellable &&
+      (current.state === 'cancelled' || (current.state === 'running' && current.cancelRequested))
+    )
+      return ok(current);
+    return err({ code: 'OPERATION_FINISHED', params: { state: current.state } });
+  }
+
+  /** Subscribe to changes of one operation (SSE); returns the unsubscribe function. */
+  onChange(id: string, listener: () => void): () => void {
+    this.changes.on(id, listener);
+    return () => this.changes.off(id, listener);
+  }
+
+  private changed(id: string): void {
+    this.changes.emit(id);
+  }
+
+  /** Conditional terminal write: only from a non-terminal state, so a terminal state never changes (OPS-002). */
+  private async finish(
+    id: string,
+    state: 'succeeded' | 'failed' | 'cancelled',
+    extra: { error?: OperationDocument['error']; resource?: OperationResource | null } = {},
+    job?: JobContext<OperationJobPayload>,
+  ): Promise<boolean> {
+    const now = new Date();
+    const write = (collection: Collection<OperationDocument>, session?: ClientSession) =>
+      collection.updateOne(
+        { _id: id, state: { $in: ['queued', 'running'] } },
+        {
+          $set: {
+            state,
+            updated: now,
+            finished: now,
+            ...(extra.error === undefined ? {} : { error: extra.error }),
+            ...(extra.resource === undefined || extra.resource === null ? {} : { resource: extra.resource }),
+          },
+          $inc: { seq: 1 },
+        },
+        session === undefined ? {} : { session },
+      );
+    let modified: number;
+    if (job === undefined) {
+      modified = (await write(this.collection)).modifiedCount;
+    } else {
+      // Fenced (DEVCR M2): the outcome of an attempt commits only while this worker still holds the job's lease, so a
+      // stale attempt (lease lost) never overwrites what the attempt that took over decides.
+      const session = job.client.startSession();
+      try {
+        modified = await session.withTransaction(async () => {
+          await job.fence(session);
+          return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), session)).modifiedCount;
+        });
+      } finally {
+        await session.endSession();
+      }
+    }
+    if (modified === 1) this.changed(id);
+    return modified === 1;
+  }
+
+  private async runJob(kind: OperationKind, job: JobContext<OperationJobPayload>): Promise<void> {
+    const definition = this.kinds.get(kind);
+    if (definition === undefined) throw new Error(`operation kind ${kind} is not registered`);
+    const id = job.payload.operationId;
+    const now = new Date();
+    const op = await this.collection.findOneAndUpdate(
+      { _id: id, state: { $in: ['queued', 'running'] } },
+      [
+        {
+          $set: {
+            state: 'running',
+            updated: now,
+            seq: { $cond: [{ $eq: ['$state', 'queued'] }, { $add: ['$seq', 1] }, '$seq'] },
+          },
+        },
+      ],
+      { returnDocument: 'after' },
+    );
+    if (op === null) return; // already terminal (cancelled while queued): nothing to do
+    this.changed(id);
+    if (op.cancelRequested) {
+      await this.finish(id, 'cancelled');
+      return;
+    }
+
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([job.signal, cancel.signal]);
+    const requestCancel = () => {
+      if (!cancel.signal.aborted) cancel.abort(new OperationCancelledError());
+    };
+    const unsubscribe = this.onChange(id, () => {
+      void this.collection.findOne({ _id: id }, { projection: { cancelRequested: 1 } }).then((d) => {
+        if (d?.cancelRequested === true) requestCancel();
+      });
+    });
+    const poll = setInterval(() => {
+      void this.collection.findOne({ _id: id }, { projection: { cancelRequested: 1 } }).then((d) => {
+        if (d?.cancelRequested === true) requestCancel();
+      });
+    }, CANCEL_POLL_MS);
+
+    try {
+      const resource = await definition.run({
+        operationId: id,
+        payload: job.payload.input,
+        attempt: job.attempt,
+        signal,
+        client: job.client,
+        db: job.db,
+        fence: (session) => job.fence(session),
+        progress: (percent, step, params) => this.progress(id, percent, step, params),
+      });
+      // Success wins only while the operation is still running; a cancel that came too late does not undo finished work.
+      await this.finish(id, 'succeeded', { resource: resource ?? null }, job);
+    } catch (e) {
+      if (e instanceof OperationFailedError) {
+        await this.finish(id, 'failed', { error: toProblem(e.error) }, job);
+        return;
+      }
+      if (cancel.signal.aborted && !job.signal.aborted) {
+        await this.finish(id, 'cancelled', {}, job);
+        return;
+      }
+      throw e; // retried by the queue; dead-letter ends the operation as failed (onDead)
+    } finally {
+      clearInterval(poll);
+      unsubscribe();
+    }
+  }
+
+  private async progress(
+    id: string,
+    percent: number | null,
+    step?: string,
+    params?: Record<string, unknown>,
+  ): Promise<void> {
+    if (percent !== null && (!Number.isInteger(percent) || percent < 0 || percent > 100))
+      throw new Error(`progress percent must be an integer 0..100, got ${percent}`);
+    if (step !== undefined && !STEP.test(step)) throw new Error(`progress step must match ${STEP}, got ${step}`);
+    const next: Record<string, unknown> = {
+      // OPS-002: percent never decreases; null keeps the last estimate.
+      percent:
+        percent === null
+          ? { $ifNull: ['$progress.percent', null] }
+          : { $max: [{ $ifNull: ['$progress.percent', 0] }, percent] },
+    };
+    if (step !== undefined) next['step'] = step;
+    else next['step'] = '$progress.step';
+    if (params !== undefined) next['params'] = { $literal: params };
+    const r = await this.collection.updateOne({ _id: id, state: 'running' }, [
+      { $set: { progress: next, updated: new Date(), seq: { $add: ['$seq', 1] } } },
+    ]);
+    if (r.modifiedCount === 1) this.changed(id);
+  }
+}
+
+export type { OperationProgress };

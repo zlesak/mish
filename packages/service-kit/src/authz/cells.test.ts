@@ -51,3 +51,40 @@ describe('permission matrix, every cell (docs/security/permissions.yaml)', () =>
     expect(unlessPublished?.expected).toEqual({ allowed: false, status: 404 });
   });
 });
+
+describe('write-step conditions (decision W7-B: cancellable, like not-in-use)', () => {
+  const cancel = cellCases(matrix, 'cancelOperation', { writeStepConditions: ['cancellable'] });
+  const byName = (part: string) => cancel.filter((c) => c.name.includes(part));
+
+  it('a caller the guard lets through, missing only cancellable, expects 409 at the write step', () => {
+    const initiator = byName('operation.cancel-own/student: denied unless cancellable');
+    expect(initiator).toHaveLength(1);
+    expect(initiator[0]?.expected).toEqual({ allowed: false, status: 409, writeStep: 'cancellable' });
+    const admin = byName('operation.cancel-others/admin: denied unless cancellable');
+    expect(admin[0]?.expected).toEqual({ allowed: false, status: 409, writeStep: 'cancellable' });
+  });
+
+  it('a caller the guard refuses keeps 403/404: a non-initiator student or teacher gets 404 (D7, W7)', () => {
+    for (const role of ['student', 'teacher']) {
+      const c = byName(`operation.cancel-own/${role}: denied unless initiator`)[0];
+      expect(c?.expected).toEqual({ allowed: false, status: 404 });
+      expect(byName(`operation.cancel-others/${role}: denied`)[0]?.expected).toEqual({ allowed: false, status: 404 });
+    }
+  });
+
+  it('a read case is never sent to the write step: the allow cell must contain the missing condition (DEVCR m5)', () => {
+    for (const op of ['getOperation', 'streamOperationEvents']) {
+      const reads = cellCases(matrix, op, { writeStepConditions: ['cancellable'] });
+      expect(reads.filter((c) => !c.expected.allowed && c.expected.status === 409)).toEqual([]);
+      const adminReadOwn = reads.find((c) => c.name.includes('operation.read-own/admin: denied unless initiator'));
+      expect(adminReadOwn?.expected).toEqual({ allowed: false, status: 403 });
+    }
+  });
+
+  it('without the option the same case is the guard’s 403 (the option is what moves it to the write step)', () => {
+    const plain = cellCases(matrix, 'cancelOperation').find((c) =>
+      c.name.includes('operation.cancel-others/admin: denied unless cancellable'),
+    );
+    expect(plain?.expected).toEqual({ allowed: false, status: 403 });
+  });
+});

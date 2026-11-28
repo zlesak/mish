@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
@@ -13,5 +14,11 @@ export default defineConfig({
       },
     }),
   ],
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+    // The operations module's integration tests need a Mongo replica set (Testcontainers, one per run).
+    globalSetup: [fileURLToPath(import.meta.resolve('@mish/service-kit/testing/mongo'))],
+    hookTimeout: 120_000,
+  },
 });

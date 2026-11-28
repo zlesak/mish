@@ -51,6 +51,7 @@ export {
   requiredRoles,
   type Decision,
   type Denial,
+  type PendingFilter,
   type ResourceFacts,
 } from './authz/engine';
 export {
@@ -104,3 +105,55 @@ export {
 } from './nest/service-kit.module';
 export { MALFORMED_BODY } from './nest/body';
 export { KIT_AUDIT, KIT_CONFIG, KIT_LOGGER, KIT_MATRIX, KIT_MONGO } from './nest/tokens';
+// Async core (W7): outbox, queue, idempotency, antivirus step, cleanup.
+export {
+  DomainEventPublisher,
+  eventInputSchema,
+  OUTBOX_COLLECTION,
+  OutsideTransactionError,
+  type DomainEventInput,
+  type EventEnvelope,
+  type OutboxDocument,
+} from './events/events';
+export {
+  CONSUMED_COLLECTION,
+  isDuplicateKey,
+  OutboxRelay,
+  type EventConsumer,
+  type OutboxRelayOptions,
+} from './outbox/relay';
+export {
+  backoffMs,
+  DEFAULT_JOB_OPTIONS,
+  JOBS_COLLECTION,
+  JobQueue,
+  JobTimeoutError,
+  LeaseLostError,
+  QueueWorker,
+  type EnqueueInput,
+  type JobContext,
+  type JobDocument,
+  type JobHandler,
+  type JobKindOptions,
+  type JobState,
+  type QueueWorkerOptions,
+} from './queue/queue';
+export {
+  canonicalJson,
+  IDEMPOTENCY_COLLECTION,
+  IDEMPOTENCY_KEY,
+  IDEMPOTENT_REPLAY_HEADER,
+  type IdempotencyMode,
+  type IdempotencyOptions,
+} from './idempotency/idempotency';
+export {
+  ClamdScanner,
+  parseClamdReply,
+  virusScanStep,
+  VirusScanUnavailableError,
+  type ClamdOptions,
+  type ScanVerdict,
+  type VirusScanner,
+} from './antivirus/clamd';
+export { CLEANUP_JOB, CleanupRegistry, type CleanupTask } from './async/cleanup';
+export { KIT_WORKER_MONGO } from './async/async-kit';

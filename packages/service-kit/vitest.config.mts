@@ -12,5 +12,11 @@ export default defineConfig({
       },
     }),
   ],
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+    // Integration tests (outbox, queue, idempotency) need a Mongo replica set: one Testcontainers container per run.
+    globalSetup: ['./src/testing/mongo.ts'],
+    hookTimeout: 120_000,
+  },
 });

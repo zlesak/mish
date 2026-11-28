@@ -1,0 +1,834 @@
+import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Inject,
+  Injectable,
+  Module,
+  Post,
+  Res,
+  type INestApplication,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import type { Response } from 'express';
+import type { MongoClient } from 'mongodb';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { parse } from 'yaml';
+import { z } from 'zod';
+import {
+  applyServiceKit,
+  cellCases,
+  CurrentPrincipal,
+  defaultMatrixPath,
+  JOBS_COLLECTION,
+  KIT_MONGO,
+  Operation,
+  parseMatrix,
+  ServiceKitModule,
+  ZodBody,
+  type CellCase,
+  type Principal,
+} from '@mish/service-kit';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import {
+  OperationFailedError,
+  OperationsModule,
+  OperationsService,
+  operationLocation,
+  type OperationContext,
+} from './index';
+import { OPERATIONS_COLLECTION, type OperationDocument } from './operation';
+import { OperationEvents } from './operation-events';
+
+// The operations module end to end on a Testcontainers Mongo replica set (W7 Done): a sample operation answers 202 +
+// Location, SSE over fetch with Authorization delivers running and succeeded, polling has Retry-After, the bodies match
+// docs/api/operations.yaml, every matrix cell of the module's operations is checked over HTTP, and cancel races the
+// worker to exactly one terminal state.
+
+// ---------------------------------------------------------------------------------------------------------------- setup
+
+const repoRoot = path.resolve(__dirname, '../../../../..');
+// The real matrix plus one test-only operation that starts a sample operation (like ping-items' fixture).
+const matrix = parseMatrix(
+  fs.readFileSync(defaultMatrixPath(), 'utf8') +
+    `
+  sample-operation:
+    contract: null
+    actions:
+      start:
+        operations: [startSampleOperation]
+        cells:
+          teacher: { effect: allow }
+`,
+);
+
+/** What the sample job does next; each test sets it. */
+type Script = (ctx: OperationContext<{ name: string }>) => Promise<{ type: 'model'; id: string } | void>;
+
+@Injectable()
+class SampleKind implements OnModuleInit {
+  script: Script = async () => undefined;
+  runs = 0;
+  constructor(private readonly operations: OperationsService) {}
+  onModuleInit(): void {
+    this.operations.registerKind<{ name: string }>('model-processing', {
+      cancellable: true,
+      maxAttempts: 2,
+      backoffBaseMs: 10,
+      run: (ctx) => {
+        this.runs++;
+        return this.script(ctx);
+      },
+    });
+  }
+}
+
+@Controller('sample-operations')
+class SampleController {
+  constructor(
+    private readonly operations: OperationsService,
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+  ) {}
+
+  /** How an owning module starts an operation: its data, the operation and the job in one transaction (OPS-001). */
+  @Post()
+  @HttpCode(202)
+  @Operation('startSampleOperation', { idempotency: 'required' })
+  async start(
+    @Body(new ZodBody(z.strictObject({ name: z.string().min(1) }))) body: { name: string },
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<unknown> {
+    const session = this.mongo.startSession();
+    try {
+      const view = await session.withTransaction(async () => {
+        const modelId = `model-${body.name}`;
+        await this.mongo
+          .db()
+          .collection('models_sample')
+          .insertOne({ _id: modelId as never }, { session });
+        return this.operations.start(session, {
+          kind: 'model-processing',
+          initiatorId: principal.sub,
+          input: { name: body.name },
+          resource: { type: 'model', id: modelId },
+        });
+      });
+      res.setHeader('Location', operationLocation(view.id));
+      res.setHeader('Retry-After', '1');
+      return view;
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+
+@Module({ imports: [OperationsModule], controllers: [SampleController], providers: [SampleKind] })
+class SampleModule {}
+
+let t: TestDatabase;
+let app: INestApplication;
+let issuer: TestIssuer;
+let kind: SampleKind;
+let baseUrl: string;
+const log = captureLogger();
+
+beforeAll(async () => {
+  t = await testDatabase(inject('mongoUrl'));
+  issuer = await createTestIssuer();
+  const ref = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({
+        config: testConfig({
+          MONGO_URL: t.url,
+          QUEUE_POLL_MS: '20',
+          OUTBOX_POLL_MS: '20',
+          OPERATION_POLL_S: '1',
+          SSE_HEARTBEAT_S: '1',
+          SSE_MAX_STREAMS_PER_USER: '2',
+          QUEUE_MODEL_PROCESSING_CONCURRENCY: '2',
+          QUEUE_MAX_CONCURRENCY: '8',
+        }),
+        matrix,
+        logger: log.logger,
+        keys: issuer.keys,
+      }),
+      OperationsModule,
+      SampleModule,
+    ],
+  }).compile();
+  app = applyServiceKit(ref.createNestApplication({ logger: false }));
+  app.setGlobalPrefix('api');
+  await app.listen(0, '127.0.0.1');
+  baseUrl = await app.getUrl();
+  kind = app.get(SampleKind);
+});
+afterAll(async () => {
+  await app.close();
+  await t.close();
+});
+beforeEach(async () => {
+  kind.script = async () => undefined;
+  kind.runs = 0;
+  for (const c of [OPERATIONS_COLLECTION, JOBS_COLLECTION, 'models_sample', 'kit_idempotency'])
+    await t.db.collection(c).deleteMany({});
+});
+
+const http = () => request(app.getHttpServer());
+const auth = async (sub: string, roles: string[] = ['teacher'], expiresIn?: number) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles, ...(expiresIn === undefined ? {} : { expiresIn }) })}`,
+});
+let keyN = 0;
+const startSample = async (sub = 'alice', name = `n${++keyN}`) =>
+  http()
+    .post('/api/sample-operations')
+    .set(await auth(sub))
+    .set('Idempotency-Key', `sample-key-${keyN}-${name}`)
+    .send({ name });
+const ops = () => t.db.collection<OperationDocument>(OPERATIONS_COLLECTION);
+const stateOf = async (id: string) => (await ops().findOne({ _id: id }))?.state;
+const gate = () => {
+  let open!: () => void;
+  const opened = new Promise<void>((r) => (open = r));
+  return { open, opened };
+};
+
+interface SseEvent {
+  id?: string;
+  event?: string;
+  data?: string;
+}
+/** fetch with Authorization reading text/event-stream (R16: no EventSource, no token in the URL). */
+async function readSse(
+  url: string,
+  headers: Record<string, string>,
+  onEvent: (e: SseEvent, all: SseEvent[]) => void = () => undefined,
+): Promise<{ status: number; contentType: string | null; events: SseEvent[]; comments: number }> {
+  const res = await fetch(url, { headers });
+  const events: SseEvent[] = [];
+  let comments = 0;
+  if (res.body === null || res.status !== 200)
+    return { status: res.status, contentType: res.headers.get('content-type'), events, comments };
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const chunk of res.body) {
+    buffer += decoder.decode(chunk as Uint8Array, { stream: true });
+    let end: number;
+    while ((end = buffer.indexOf('\n\n')) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      if (block.startsWith(':')) {
+        comments++;
+        continue;
+      }
+      const e: SseEvent = {};
+      for (const line of block.split('\n')) {
+        const i = line.indexOf(': ');
+        const [k, v] = [line.slice(0, i), line.slice(i + 2)];
+        if (k === 'id' || k === 'event' || k === 'data') e[k] = v;
+      }
+      events.push(e);
+      onEvent(e, events);
+    }
+  }
+  return { status: res.status, contentType: res.headers.get('content-type'), events, comments };
+}
+const states = (events: SseEvent[]) => events.map((e) => (JSON.parse(e.data ?? '{}') as { state: string }).state);
+
+// ------------------------------------------------------------------------------------------------------ contract (ajv)
+
+const ajv = new Ajv2020({ strict: false, allErrors: true });
+addFormats.default(ajv);
+ajv.addFormat('int32', true).addFormat('int64', true);
+for (const file of ['common.yaml', 'operations.yaml']) {
+  ajv.addSchema({
+    $id: `https://mish.test/api/${file}`,
+    ...parse(fs.readFileSync(path.join(repoRoot, 'docs/api', file), 'utf8')),
+  });
+}
+const schema = (ref: string) => {
+  const v = ajv.getSchema(`https://mish.test/api/${ref}`);
+  if (v === undefined) throw new Error(`no schema ${ref}`);
+  return v;
+};
+const expectShape = (ref: string, body: unknown) => {
+  const validate = schema(ref);
+  expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+};
+const OPERATION = 'common.yaml#/components/schemas/Operation';
+const PROBLEM = 'common.yaml#/components/schemas/Problem';
+const PAGE = 'operations.yaml#/components/schemas/OperationPage';
+
+// ------------------------------------------------------------------------------------------------------------- tests
+
+describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', () => {
+  it('answers 202 with Location and a queued operation in the contract shape', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const res = await startSample();
+    expect(res.status).toBe(202);
+    expect(res.headers['location']).toBe(`/api/operations/${res.body.id}`);
+    expect(res.headers['retry-after']).toBe('1');
+    expect(res.body).toMatchObject({ kind: 'model-processing', state: 'queued', initiatorId: 'alice' });
+    expectShape(OPERATION, res.body);
+    g.open();
+  });
+
+  it('SSE (fetch + Authorization) delivers the current state, running with progress, then succeeded, and closes', async () => {
+    const g = gate();
+    kind.script = async (ctx) => {
+      await ctx.progress(40, 'VIRUS_SCAN');
+      await g.opened;
+      await ctx.progress(80, 'TEXTURES', { done: 3, total: 4 });
+      return { type: 'model', id: 'model-x' };
+    };
+    const started = await startSample();
+    const id = started.body.id as string;
+    await expect
+      .poll(async () => (await ops().findOne({ _id: id }))?.progress?.step, { timeout: 5_000 })
+      .toBe('VIRUS_SCAN');
+    const stream = await readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice'), (e) => {
+      if (e.data?.includes('"VIRUS_SCAN"')) g.open();
+    });
+    expect(stream.status).toBe(200);
+    expect(stream.contentType).toMatch(/^text\/event-stream/);
+    expect(stream.events.every((e) => e.event === 'operation')).toBe(true);
+    const seen = states(stream.events);
+    expect(seen[0]).toBe('running');
+    expect(seen).toContain('running');
+    expect(seen.at(-1)).toBe('succeeded');
+    const ids = stream.events.map((e) => Number(e.id));
+    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+    for (const e of stream.events) expectShape(OPERATION, JSON.parse(e.data!));
+    const last = JSON.parse(stream.events.at(-1)!.data!);
+    expect(last.resource).toEqual({ type: 'model', id: 'model-x' });
+    expect(last.cancellable).toBe(false);
+    const percents = stream.events.map((e) => JSON.parse(e.data!).progress?.percent ?? 0);
+    expect(percents).toEqual([...percents].sort((a, b) => a - b));
+  });
+
+  it('Last-Event-ID: a reconnect gets only newer states; a finished operation it has seen closes at once', async () => {
+    const started = await startSample();
+    const id = started.body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+    const all = await readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice'));
+    expect(states(all.events)).toEqual(['succeeded']);
+    const resumed = await readSse(`${baseUrl}/api/operations/${id}/events`, {
+      ...(await auth('alice')),
+      'Last-Event-ID': all.events[0]!.id!,
+    });
+    expect(resumed.status).toBe(200);
+    expect(resumed.events).toEqual([]);
+  });
+
+  it('polling: a running operation has Retry-After, a finished one does not', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+    const running = await http()
+      .get(`/api/operations/${id}`)
+      .set(await auth('alice'));
+    expect(running.status).toBe(200);
+    expect(running.headers['retry-after']).toBe('1');
+    expectShape(OPERATION, running.body);
+    g.open();
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+    const done = await http()
+      .get(`/api/operations/${id}`)
+      .set(await auth('alice'));
+    expect(done.headers['retry-after']).toBeUndefined();
+    expect(done.body.state).toBe('succeeded');
+  });
+
+  it('the SSE stream ends when the token expires (R16), even while the operation runs', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+    const t0 = Date.now();
+    const stream = await readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice', ['teacher'], 2));
+    expect(Date.now() - t0).toBeLessThan(4_000);
+    expect(states(stream.events.filter((e) => e.event === 'operation'))).toEqual(['running']);
+    // The last event says why (decision m6): the client reconnects with a fresh token.
+    expect(stream.events.at(-1)).toEqual({ event: 'closed', data: '{"reason":"expired"}' });
+    expect(await stateOf(id)).toBe('running');
+    g.open();
+  });
+
+  it('a token valid for 30 days does not close the stream at once (timer clamped below 2^31 ms)', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+    const events = app.get(OperationEvents);
+    const stream = readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice', ['teacher'], 30 * 24 * 3600));
+    await expect.poll(() => events.openStreams('alice')).toBe(1);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(events.openStreams('alice')).toBe(1);
+    g.open();
+    expect(states((await stream).events).at(-1)).toBe('succeeded');
+  });
+
+  it('sends heartbeat comments while nothing changes (T-B2-04)', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+    setTimeout(g.open, 2_300);
+    const stream = await readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice'));
+    expect(stream.comments).toBeGreaterThanOrEqual(2);
+    expect(states(stream.events).at(-1)).toBe('succeeded');
+  });
+
+  it('a user has at most SSE_MAX_STREAMS_PER_USER open streams: a new one closes the oldest (T-B1-05)', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+    const events = app.get(OperationEvents);
+    const url = `${baseUrl}/api/operations/${id}/events`;
+    const first = readSse(url, await auth('alice'));
+    await expect.poll(() => events.openStreams('alice')).toBe(1);
+    const second = readSse(url, await auth('alice'));
+    await expect.poll(() => events.openStreams('alice')).toBe(2);
+    const third = readSse(url, await auth('alice'));
+    // Closed by the third, with a last event saying so: the client must not reconnect on its own (decision m6).
+    expect((await first).events.map((e) => e.event)).toEqual(['operation', 'closed']);
+    expect((await first).events.at(-1)?.data).toBe('{"reason":"superseded"}');
+    expect(events.openStreams('alice')).toBe(2);
+    g.open();
+    const rest = await Promise.all([second, third]);
+    // A normal end (terminal state) has no `closed` event.
+    for (const r of rest) expect(r.events.some((e) => e.event === 'closed')).toBe(false);
+    expect(events.openStreams('alice')).toBe(0);
+  });
+
+  it('P-S1: a client that disconnects mid-stream releases its stream at once (timers, listener, slot)', async () => {
+    const g = gate();
+    kind.script = () => g.opened;
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+    const events = app.get(OperationEvents);
+    const ac = new AbortController();
+    const res = await fetch(`${baseUrl}/api/operations/${id}/events`, {
+      headers: await auth('alice'),
+      signal: ac.signal,
+    });
+    expect(res.status).toBe(200);
+    await expect.poll(() => events.openStreams('alice')).toBe(1);
+    ac.abort();
+    await expect.poll(() => events.openStreams('alice'), { timeout: 3_000 }).toBe(0);
+    g.open();
+  });
+
+  it('a job that throws OperationFailedError ends failed with the error in Problem shape', async () => {
+    kind.script = async () => {
+      throw new OperationFailedError({ code: 'VALIDATION_FAILED', errors: [{ code: 'MALWARE_FOUND' }] });
+    };
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('failed');
+    const res = await http()
+      .get(`/api/operations/${id}`)
+      .set(await auth('alice'));
+    expect(res.body.error).toMatchObject({ code: 'VALIDATION_FAILED', status: 422 });
+    expectShape(OPERATION, res.body);
+    expect(kind.runs).toBe(1);
+  });
+
+  it('a job that keeps crashing is retried, dead-lettered, and the operation ends failed INTERNAL_ERROR', async () => {
+    kind.script = async () => {
+      throw new Error('textures exploded');
+    };
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('failed');
+    expect(kind.runs).toBe(2);
+    expect((await ops().findOne({ _id: id }))?.error).toMatchObject({ code: 'INTERNAL_ERROR' });
+    expect((await t.db.collection(JOBS_COLLECTION).findOne({}))?.state).toBe('dead');
+  });
+
+  it('progress percent never decreases (OPS-002), step and params are kept', async () => {
+    const g = gate();
+    kind.script = async (ctx) => {
+      await ctx.progress(40, 'TEXTURES');
+      await ctx.progress(30, 'TEXTURES', { file: 2 });
+      await g.opened;
+    };
+    const id = (await startSample()).body.id as string;
+    await expect
+      .poll(async () => (await ops().findOne({ _id: id }))?.progress?.params, { timeout: 5_000 })
+      .toEqual({ file: 2 });
+    expect((await ops().findOne({ _id: id }))?.progress).toEqual({
+      percent: 40,
+      step: 'TEXTURES',
+      params: { file: 2 },
+    });
+    g.open();
+  });
+
+  it('the operation and its job commit with the module’s data: a rolled-back start leaves neither', async () => {
+    const operations = app.get(OperationsService);
+    const mongo = app.get<MongoClient>(KIT_MONGO);
+    const session = mongo.startSession();
+    await expect(
+      session.withTransaction(async () => {
+        await operations.start(session, { kind: 'model-processing', initiatorId: 'alice', input: { name: 'x' } });
+        throw new Error('module rule failed');
+      }),
+    ).rejects.toThrow('module rule failed');
+    await session.endSession();
+    expect(await ops().countDocuments()).toBe(0);
+    expect(await t.db.collection(JOBS_COLLECTION).countDocuments()).toBe(0);
+  });
+
+  it('the same Idempotency-Key starts the operation once (OPS-006)', async () => {
+    const headers = { ...(await auth('alice')), 'Idempotency-Key': 'once-once' };
+    const a = await http().post('/api/sample-operations').set(headers).send({ name: 'once' });
+    const b = await http().post('/api/sample-operations').set(headers).send({ name: 'once' });
+    expect(b.status).toBe(202);
+    expect(b.body.id).toBe(a.body.id);
+    expect(b.headers['location']).toBe(a.headers['location']);
+    expect(b.headers['idempotent-replay']).toBe('true');
+    expect(await ops().countDocuments()).toBe(1);
+    expect(await t.db.collection('models_sample').countDocuments()).toBe(1);
+  });
+});
+
+describe('model-processing concurrency and terminal states', () => {
+  it('never runs more model-processing operations at once than QUEUE_MODEL_PROCESSING_CONCURRENCY (and does use it)', async () => {
+    let now = 0;
+    let peak = 0;
+    kind.script = async () => {
+      peak = Math.max(peak, ++now);
+      await new Promise((r) => setTimeout(r, 60));
+      now--;
+    };
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) ids.push((await startSample('alice', `conc${i}`)).body.id as string);
+    for (const id of ids) await expect.poll(() => stateOf(id), { timeout: 10_000 }).toBe('succeeded');
+    expect(peak).toBe(2);
+  });
+
+  it('a late duplicate job of a finished operation that dead-letters does not change its terminal state (OPS-002)', async () => {
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+    const before = await ops().findOne({ _id: id });
+    // E.g. a job taken over after a lost lease: attempts already used up, so it dead-letters at once (onDead → failed).
+    await t.db.collection(JOBS_COLLECTION).insertOne({
+      _id: 'dup-job' as never,
+      kind: 'operation:model-processing',
+      payload: { operationId: id, input: { name: 'dup' } },
+      state: 'running',
+      attempts: 2,
+      runAt: new Date(),
+      leaseUntil: new Date(Date.now() - 1),
+      leaseOwner: 'dead-worker',
+      correlationId: 'c',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      failures: [],
+    });
+    await expect
+      .poll(async () => (await t.db.collection(JOBS_COLLECTION).findOne({ _id: 'dup-job' as never }))?.state, {
+        timeout: 5_000,
+      })
+      .toBe('dead');
+    expect(await ops().findOne({ _id: id })).toEqual(before);
+  });
+});
+
+describe('fencing (DEVCR M2)', () => {
+  it('an attempt that lost its lease cannot write the operation’s outcome: the attempt that took over decides', async () => {
+    let finished = false;
+    kind.script = async () => {
+      // Another worker took the job over while this attempt was paused.
+      await t.db
+        .collection(JOBS_COLLECTION)
+        .updateOne({ kind: 'operation:model-processing' }, { $set: { leaseOwner: 'other-worker' } });
+      finished = true;
+      return { type: 'model', id: 'stale' };
+    };
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => finished, { timeout: 5_000 }).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    const doc = await ops().findOne({ _id: id });
+    expect(doc?.state).toBe('running');
+    expect(doc?.resource?.id).not.toBe('stale');
+    const job = await t.db.collection(JOBS_COLLECTION).findOne({ kind: 'operation:model-processing' });
+    expect(job?.['leaseOwner']).toBe('other-worker');
+  });
+});
+
+describe('cancel (OPS-004, decision W7-B)', () => {
+  it('queued → cancelled at once, the job then does nothing', async () => {
+    const operations = app.get(OperationsService);
+    // Hold the job back so the operation is certainly still queued when the cancel arrives (deterministic).
+    const mongo = app.get<MongoClient>(KIT_MONGO);
+    const session = mongo.startSession();
+    const view = await session.withTransaction(async () => {
+      const v = await operations.start(session, {
+        kind: 'model-processing',
+        initiatorId: 'alice',
+        input: { name: 'q' },
+      });
+      await mongo
+        .db()
+        .collection(JOBS_COLLECTION)
+        .updateOne({ 'payload.operationId': v.id }, { $set: { runAt: new Date(Date.now() + 3_600_000) } }, { session });
+      return v;
+    });
+    await session.endSession();
+    const res = await http()
+      .post(`/api/operations/${view.id}/cancel`)
+      .set(await auth('alice'));
+    expect(res.status).toBe(202);
+    expect(res.body.state).toBe('cancelled');
+    expectShape(OPERATION, res.body);
+    // Release the job: it finds a terminal operation and does nothing.
+    await t.db
+      .collection(JOBS_COLLECTION)
+      .updateOne({ 'payload.operationId': view.id }, { $set: { runAt: new Date() } });
+    await expect
+      .poll(
+        async () => (await t.db.collection(JOBS_COLLECTION).findOne({ 'payload.operationId': view.id }))?.['state'],
+        {
+          timeout: 5_000,
+        },
+      )
+      .toBe('succeeded');
+    expect(kind.runs).toBe(0);
+    expect(await stateOf(view.id)).toBe('cancelled');
+  });
+
+  it('running → cancel requested (202), the job sees the signal, compensates and the operation is cancelled', async () => {
+    let compensated = false;
+    kind.script = async (ctx) => {
+      await ctx.progress(10, 'VIRUS_SCAN');
+      await new Promise<void>((_, reject) =>
+        ctx.signal.addEventListener(
+          'abort',
+          () => {
+            compensated = true; // e.g. delete the uploaded files (OPS-004)
+            reject(ctx.signal.reason);
+          },
+          { once: true },
+        ),
+      );
+    };
+    const id = (await startSample()).body.id as string;
+    await expect
+      .poll(async () => (await ops().findOne({ _id: id }))?.progress?.step, { timeout: 5_000 })
+      .toBe('VIRUS_SCAN');
+    const res = await http()
+      .post(`/api/operations/${id}/cancel`)
+      .set(await auth('alice'));
+    expect(res.status).toBe(202);
+    expect(res.body.state).toBe('running');
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('cancelled');
+    expect(compensated).toBe(true);
+    // Repeated cancel is idempotent.
+    const again = await http()
+      .post(`/api/operations/${id}/cancel`)
+      .set(await auth('alice'));
+    expect(again.status).toBe(202);
+    expect(again.body.state).toBe('cancelled');
+  });
+
+  it('a finished operation → 409 OPERATION_FINISHED from the initiator (not 403)', async () => {
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+    const res = await http()
+      .post(`/api/operations/${id}/cancel`)
+      .set(await auth('alice'));
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'OPERATION_FINISHED', type: '/problems/operation-finished' });
+    expectShape(PROBLEM, res.body);
+  });
+
+  it('race: cancels in flight while a signal-honouring job finishes, at staggered moments → one terminal state, invariants hold (DEVCR m3)', async () => {
+    const outcomes = new Map<string, number>();
+    for (let i = 0; i < 40; i++) {
+      const g = gate();
+      // The job honours its signal: a cancel that comes first really cancels it.
+      kind.script = (ctx) =>
+        Promise.race([
+          g.opened,
+          new Promise<never>((_, reject) =>
+            ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason), { once: true }),
+          ),
+        ]);
+      const id = (await startSample('alice', `race${i}`)).body.id as string;
+      await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
+      const headers = await auth('alice');
+      const cancels = Promise.all([0, 1, 2].map(() => http().post(`/api/operations/${id}/cancel`).set(headers)));
+      // The job finishes 0–9 ms after the cancels were sent; every fifth run 50 ms later, so the cancel surely wins.
+      setTimeout(g.open, i % 5 === 0 ? 50 : (i * 7) % 10);
+      const responses = await cancels;
+      await expect.poll(() => stateOf(id), { timeout: 5_000 }).toMatch(/^(succeeded|cancelled)$/);
+      const doc = (await ops().findOne({ _id: id }))!;
+      for (const r of responses) {
+        expect([202, 409]).toContain(r.status);
+        // 409 OPERATION_FINISHED only when the job won; a cancelled operation never answered 409.
+        if (r.status === 409) expect(doc.state).toBe('succeeded');
+      }
+      // cancelled ⇒ some cancel was accepted.
+      if (doc.state === 'cancelled') expect(responses.some((r) => r.status === 202)).toBe(true);
+      // The terminal state stays: no later write changes it.
+      await new Promise((r) => setTimeout(r, 30));
+      const later = (await ops().findOne({ _id: id }))!;
+      expect([later.state, later.seq, later.finished]).toEqual([doc.state, doc.seq, doc.finished]);
+      const key = `${doc.state}:${responses
+        .map((r) => r.status)
+        .sort()
+        .join(',')}`;
+      outcomes.set(key, (outcomes.get(key) ?? 0) + 1);
+    }
+    // The cancelling path is exercised (the slow runs guarantee it); which way the close races go depends on timing,
+    // the invariants above hold for every one of them.
+    expect([...outcomes.keys()].some((k) => k.startsWith('cancelled:'))).toBe(true);
+    log.logger.info({ 'mish.test.outcomes': Object.fromEntries(outcomes) }, 'cancel race outcomes');
+  }, 120_000);
+});
+
+describe('listOperations (filter, OPS-003)', () => {
+  it('a user sees only their own operations, an admin all; page shape per contract; bad query → 400', async () => {
+    await startSample('alice');
+    await startSample('alice');
+    await startSample('bob');
+    const alice = await http()
+      .get('/api/operations?size=10')
+      .set(await auth('alice'));
+    expect(alice.status).toBe(200);
+    expectShape(PAGE, alice.body);
+    expect(alice.body.total).toBe(2);
+    expect(alice.body.elements.every((o: { initiatorId: string }) => o.initiatorId === 'alice')).toBe(true);
+    const admin = await http()
+      .get('/api/operations')
+      .set(await auth('carol', ['admin']));
+    expect(admin.body.total).toBe(3);
+    const filtered = await http()
+      .get('/api/operations?kind=search-reindex')
+      .set(await auth('carol', ['admin']));
+    expect(filtered.body.total).toBe(0);
+    const bad = await http()
+      .get('/api/operations?size=1000')
+      .set(await auth('alice'));
+    expect(bad.status).toBe(400);
+    expectShape(PROBLEM, bad.body);
+    const badId = await http()
+      .get('/api/operations/not%20an%20id')
+      .set(await auth('alice'));
+    expect(badId.status).toBe(400);
+  });
+});
+
+// --------------------------------------------------------------------------------------------- generated matrix cells
+
+/** Seeds operation op-1 with the case's facts: initiator, and a finished operation when cancellable does not hold. */
+async function seed(c: CellCase, sub: string): Promise<void> {
+  const facts = c.resource(sub);
+  const cancellable = facts.conditions?.['cancellable'] !== false;
+  await ops().insertOne({
+    _id: 'op-1',
+    kind: 'model-processing',
+    state: c.operationId === 'cancelOperation' && cancellable ? 'running' : 'succeeded',
+    progress: null,
+    resource: null,
+    error: null,
+    kindCancellable: true,
+    cancelRequested: false,
+    initiatorId: facts.initiatorId ?? 'someone-else',
+    created: new Date(),
+    updated: null,
+    finished: null,
+    seq: 1,
+  });
+}
+
+async function seedAndCall(c: CellCase) {
+  const sub = `${c.role}-sub`;
+  await seed(c, sub);
+  const headers = await auth(sub, [c.role]);
+  const doc = await ops().findOne({ _id: 'op-1' });
+  const res =
+    c.operationId === 'getOperation'
+      ? await http().get('/api/operations/op-1').set(headers)
+      : c.operationId === 'streamOperationEvents'
+        ? await http().get('/api/operations/op-1/events').set(headers)
+        : await http().post('/api/operations/op-1/cancel').set(headers);
+  return { doc, res };
+}
+
+const moduleOps = ['getOperation', 'streamOperationEvents', 'cancelOperation'];
+const cases = moduleOps.flatMap((op) => cellCases(matrix, op, { writeStepConditions: ['cancellable'] }));
+
+describe('operations: every matrix cell over HTTP (generated)', () => {
+  it.each(cases.filter((c) => c.shadowedBy === undefined).map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const before = await seedAndCall(c);
+    const res = before.res;
+    if (c.expected.allowed) {
+      expect(res.status).toBeLessThan(300);
+      return;
+    }
+    expect(res.status).toBe(c.expected.status);
+    expect(res.body.code).toBe(
+      c.expected.status === 404 ? 'NOT_FOUND' : c.expected.status === 409 ? 'OPERATION_FINISHED' : 'NOT_PERMITTED',
+    );
+    // A refused call changes nothing (AUTH-011).
+    expect(await ops().findOne({ _id: 'op-1' })).toEqual(before.doc);
+  });
+
+  // Not observable on its own: another action of the operation allows the caller (e.g. admin reads a foreign operation
+  // through read-others). Assert that outcome instead of skipping the case (DEVCR NIT).
+  it.each(
+    cases.filter((c) => c.shadowedBy !== undefined).map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
+  )('%s', async (_, c) => {
+    expect((await seedAndCall(c)).res.status).toBeLessThan(300);
+  });
+
+  it('a non-initiator student or teacher gets the same 404 for read and cancel (D7: no existence leak)', async () => {
+    await seed(
+      cases.find((c) => c.operationId === 'getOperation')!,
+      'nobody',
+    );
+    for (const role of ['student', 'teacher']) {
+      const headers = await auth(`${role}-other`, [role]);
+      const read = await http().get('/api/operations/op-1').set(headers);
+      const cancel = await http().post('/api/operations/op-1/cancel').set(headers);
+      const missing = await http().post('/api/operations/op-404/cancel').set(headers);
+      expect([read.status, cancel.status, missing.status]).toEqual([404, 404, 404]);
+      expect({ ...cancel.body, instance: undefined }).toEqual({ ...missing.body, instance: undefined });
+    }
+  });
+
+  it('anonymous gets 401 on every operations route (AUTH-017)', async () => {
+    for (const r of [
+      http().get('/api/operations'),
+      http().get('/api/operations/op-1'),
+      http().get('/api/operations/op-1/events'),
+      http().post('/api/operations/op-1/cancel'),
+    ]) {
+      expect((await r).status).toBe(401);
+    }
+  });
+
+  it('covers every cell of the module’s actions, including the write-step 409 cases', () => {
+    const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
+    expect(covered).toEqual(
+      new Set(
+        ['operation.read-own', 'operation.read-others', 'operation.cancel-own', 'operation.cancel-others'].flatMap(
+          (a) => ['student', 'teacher', 'admin'].map((r) => `${a}/${r}`),
+        ),
+      ),
+    );
+    expect(cases.filter((c) => !c.expected.allowed && c.expected.status === 409).length).toBeGreaterThan(0);
+  });
+});

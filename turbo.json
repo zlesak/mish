@@ -17,7 +17,9 @@
     },
     "lint": {},
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      // Integration tests start Mongo in Testcontainers (W7): the Docker endpoint must reach them (Colima on a Mac).
+      "passThroughEnv": ["DOCKER_HOST", "TESTCONTAINERS_*", "MISH_TEST_MONGO_URL"]
     }
   }
 }
