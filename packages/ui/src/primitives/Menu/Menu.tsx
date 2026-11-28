@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button as AriaButton,
   Menu as AriaMenu,
@@ -31,6 +31,11 @@ export interface MenuButtonProps {
   onNavy?: boolean;
   /** Open on first render (stories, tests). */
   defaultOpen?: boolean;
+  /**
+   * Open on mount with focus on the first item, as if the user had opened it from the keyboard: for a menu whose code
+   * loads only when the user presses a stand-in trigger (the shell's account menu, nfr.md 225 kB condition).
+   */
+  openOnMount?: boolean;
 }
 
 /** Menu button over React Aria `MenuTrigger` + `Menu` (arrow keys, typeahead, Escape, focus return). */
@@ -41,12 +46,24 @@ export function MenuButton({
   variant = 'secondary',
   onNavy,
   defaultOpen,
+  openOnMount,
   ...aria
 }: MenuButtonProps) {
   const disabledKeys = items.filter((i) => i.isDisabled).map((i) => i.id);
+  // openOnMount: the trigger takes focus first and the menu opens right after mount, so closing it returns focus to
+  // the trigger (the popover remembers the element focused when it opened; the stand-in trigger is gone by then).
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(Boolean(defaultOpen));
+  useEffect(() => {
+    if (!openOnMount) return;
+    triggerRef.current?.focus();
+    const frame = requestAnimationFrame(() => setIsOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, [openOnMount]);
   return (
-    <MenuTrigger defaultOpen={defaultOpen}>
+    <MenuTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
       <AriaButton
+        ref={triggerRef}
         aria-label={aria['aria-label']}
         className={cx(buttonStyles.button, buttonStyles[variant], onNavy && styles.onNavy)}
       >
@@ -54,7 +71,13 @@ export function MenuButton({
         <span className={styles.chevron} aria-hidden="true" />
       </AriaButton>
       <Popover className={styles.popover} placement="bottom end">
-        <AriaMenu items={items} onAction={onAction} disabledKeys={disabledKeys} className={styles.menu}>
+        <AriaMenu
+          items={items}
+          onAction={onAction}
+          disabledKeys={disabledKeys}
+          autoFocus={openOnMount ? 'first' : undefined}
+          className={styles.menu}
+        >
           {(item) => (
             <MenuItem id={item.id} href={item.href} textValue={item.label} className={styles.item}>
               {item.label}

@@ -43,4 +43,6 @@ export declare const remoteExperiments: Readonly<{
   externalRuntime: true;
   optimization: { disableSnapshot: true; target: 'web' };
 }>;
+/** Every remote of the release (apps/<name>), shell excluded. */
+export declare const remoteNames: readonly string[];
 export declare const remotePublicPath: (name: string) => string;

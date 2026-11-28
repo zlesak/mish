@@ -1,3 +1,13 @@
 {
-  "page": { "title": "Models" }
+  "page": {
+    "title": "Models",
+    "intro": "The list of models comes with the models slice.",
+    "refresh": "Reload",
+    "refreshed": "The list of models is up to date"
+  },
+  "sample": {
+    "name": "Sample model",
+    "open": "Open the sample model",
+    "loading": "Loading the model viewer…"
+  }
 }

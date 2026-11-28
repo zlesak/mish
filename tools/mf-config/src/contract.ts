@@ -1,0 +1,53 @@
+// MF-03: the whole contract between the shell and a remote, in one place both sides import (types only; the shell
+// must not import a remote and a remote must not import the shell, MF-02). With one release (MF-04) the compiler
+// checks it; after v1 it can become a versioned contract without a rewrite.
+import type { ComponentType, ReactNode } from 'react';
+
+/** Props of the page template the shell hands to a remote: the shell's header, footer, landmarks and title. */
+export interface RemotePageProps {
+  /** The one `h1` of the route and the start of the document title (`Modely – MISH`). Must not be empty. */
+  title: string;
+  /** Page actions next to the h1. */
+  actions?: ReactNode;
+  /** Content; headings inside start at h2. */
+  children: ReactNode;
+}
+
+/**
+ * Events remotes may announce to each other through the shell (MF-02: no imports between remotes, no shared store).
+ * Keep it small: data goes through the URL and the one QueryClient; the bus is only for "something happened".
+ */
+export interface ShellEvents {
+  /** Content was created, changed or deleted; another remote showing it may refresh or invalidate its queries. */
+  'content:changed': { kind: 'model' | 'chapter' | 'quiz'; id: string };
+}
+
+export type ShellEventName = keyof ShellEvents;
+export type ShellEventListener<E extends ShellEventName> = (payload: ShellEvents[E]) => void;
+
+/** The typed event bus of the shell. */
+export interface ShellEventBus {
+  emit<E extends ShellEventName>(event: E, payload: ShellEvents[E]): void;
+  /** Subscribes; returns the unsubscribe function (call it in the effect's cleanup). */
+  on<E extends ShellEventName>(event: E, listener: ShellEventListener<E>): () => void;
+}
+
+/** Props the shell passes to every remote's `./App`. */
+export interface RemoteAppProps {
+  /** Route prefix the shell mounted the remote under, e.g. "/models". The remote's routes are relative to it. */
+  basePath: string;
+  /** Page template of the shell: every remote page renders inside it (one h1, unique title, landmarks). */
+  Page: ComponentType<RemotePageProps>;
+  /**
+   * The shell's 404 page (header, footer, one h1, title). A remote renders it for every path under its base path it
+   * does not know (`<Route path="*" element={<NotFound />} />`), so a mistyped or stale deep link is never blank.
+   */
+  NotFound: ComponentType;
+  /** Event bus between remotes. */
+  events: ShellEventBus;
+}
+
+/** Module shape of a remote's single expose `./App`. */
+export interface RemoteModule {
+  default: ComponentType<RemoteAppProps>;
+}

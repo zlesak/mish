@@ -1,10 +1,55 @@
 {
-  "app": { "name": "MISH" },
-  "nav": { "home": "Home", "models": "Models" },
-  "home": { "title": "MISH" },
+  "app": {
+    "name": "MISH"
+  },
+  "skipLink": "Skip to content",
+  "nav": {
+    "label": "Main navigation",
+    "chapters": "Chapters",
+    "models": "Models"
+  },
+  "account": {
+    "menu": "Account",
+    "signIn": "Sign in",
+    "menuFailed": "The account menu could not be loaded. Reload the page."
+  },
+  "home": {
+    "title": "Home",
+    "intro": "Anatomy chapters, 3D models and quizzes in one place."
+  },
   "remote": {
     "loading": "Loading…",
+    "failedTitle": "Part of the application is unavailable",
     "failed": "This part of the application could not be loaded. Try reloading the page."
   },
-  "notFound": { "title": "Page not found" }
+  "notFound": {
+    "title": "Page not found",
+    "text": "There is no page at this address.",
+    "home": "Go to the home page"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "pending": "Sign-in is being prepared."
+  },
+  "info": {
+    "title": "About the application",
+    "pending": "The text is being prepared.",
+    "contact": "Contact",
+    "accessibility": "Accessibility statement",
+    "privacy": "Privacy",
+    "cookies": "Cookies",
+    "licences": "Licences and authorship"
+  },
+  "footer": {
+    "label": "About the application",
+    "operator": "Operator: University of Hradec Králové, Faculty of Informatics and Management, in cooperation with the Faculty of Medicine in Hradec Králové, Charles University"
+  },
+  "toast": {
+    "region": "Notifications",
+    "close": "Close notification"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "text": "The application ran into an error. Reload the page or go to the home page."
+  }
 }

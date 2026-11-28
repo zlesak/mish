@@ -1,7 +1,7 @@
 // MF-01 at the source level: every frontend app pins the same exact version of each shared singleton, so the
 // shared config built from each app's package.json agrees. The build-manifest check (mf-manifest.json) comes in #18.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { sharedSingletons, singletons } from '@mish/mf-config';
+import { remoteNames, sharedSingletons, singletons } from '@mish/mf-config';
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { inRepo } from './repo';
@@ -40,6 +40,20 @@ const frontendApps = readdirSync(inRepo('apps'))
 describe('MF-01 shared singletons', () => {
   it('finds the shell and at least one remote', () => {
     expect(frontendApps.map((p) => p.name)).toEqual(expect.arrayContaining(['@mish/shell', '@mish/models']));
+  });
+
+  // MF-04: the release, the shell's remotes and the route checks all come from remoteNames; an app with a Module
+  // Federation config that is not listed would be built but never released or mounted.
+  it('remoteNames lists exactly the apps with a Module Federation config, shell excluded', () => {
+    const dirs = readdirSync(inRepo('apps')).filter((dir) => existsSync(inRepo(`apps/${dir}/rsbuild.config.ts`)));
+    const unlisted = (names: readonly string[]) => ({
+      notListed: dirs.filter((dir) => dir !== 'shell' && !names.includes(dir)),
+      noApp: names.filter((name) => !dirs.includes(name)),
+    });
+    expect(unlisted(remoteNames)).toEqual({ notListed: [], noApp: [] });
+    // mutants of the list itself: a remote app nobody listed, a listed remote without an app
+    expect(unlisted(remoteNames.filter((name) => name !== 'chapters')).notListed).toEqual(['chapters']);
+    expect(unlisted([...remoteNames, 'quizzes']).noApp).toEqual(['quizzes']);
   });
 
   it.each(frontendApps.map((p) => [p.name, p] as const))('%s pins every singleton exactly', (_name, pkg) => {

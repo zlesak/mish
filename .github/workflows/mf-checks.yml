@@ -1,0 +1,75 @@
+name: MF checks
+
+# Module Federation platform (#18) on the assembled release, as nginx would serve it (MF-04):
+# - MF-01: `pnpm build:release` fails when singleton code sits outside a declared shared chunk or a singleton has two
+#   versions (build stats, @mish/mf-config/checks); the three mutants of the prototype run in `turbo test` (ci.yml).
+# - MF-05: first load of every route against the nfr.md budget rows (shell 80 kB, remoteEntry 15 kB, remote 100 kB,
+#   shared JS 225 kB, route 350 / 600 kB), measured from the chunk maps, not from mf-manifest.json.
+# - MF-06, #39, CSP: unreachable remoteEntry, one h1 and unique title, axe, the lazy account menu, toasts from a
+#   remote, self-hosted fonts, zero CSP violations under the production policy (infra/nginx/snippets).
+# Runs when anything that ends up in the release changes; ci.yml keeps building every app on every PR. Because of the
+# path filter, this workflow must not be a required check (a PR that touches none of the paths would wait forever);
+# drop the filter first if it ever becomes one.
+on:
+  pull_request:
+    paths:
+      - apps/shell/**
+      - apps/models/**
+      - apps/chapters/**
+      - packages/**
+      - tools/mf-config/**
+      - tools/guards/** # the e2e reads the React Aria style hashes from tools/guards
+      - infra/nginx/snippets/**
+      - turbo.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - package.json
+      - .nvmrc
+      - .github/workflows/mf-checks.yml
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mf-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  release:
+    name: Release build, MF-01 and route budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Full Chromium from the pinned Playwright image (same tag as @mish/ui; keep it equal to @playwright/test).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version matches the image
+        run: test "$(node -p "require('./apps/shell/node_modules/@playwright/test/package.json').version")" = 1.65.1
+      - name: One release (MF-04) and MF-01 from build stats
+        run: pnpm build:release
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+      - name: Route budgets, resilience, axe, CSP (Playwright on the release)
+        run: pnpm --filter @mish/shell test:e2e
+      - name: Upload route budgets and report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mf-checks
+          path: |
+            apps/shell/test-results/
+            apps/shell/playwright-report/
+          retention-days: 14

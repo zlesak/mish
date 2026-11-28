@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import { useTranslation } from '@mish/i18n';
+import type { MenuButtonProps } from '@mish/ui/menu';
+import { showToast } from '@mish/ui/toast';
+import { ErrorBoundary } from '../ErrorBoundary';
+import styles from './AccountMenu.module.css';
+
+// nfr.md (225 kB per route): MenuButton pulls React Aria's popover/overlay stack (~38 kB gzip), so the header renders
+// a plain button and loads @mish/ui/menu only when the user opens the menu (or points at / focuses the trigger).
+const loadMenu = () => import('@mish/ui/menu');
+type MenuModule = Awaited<ReturnType<typeof loadMenu>>;
+
+/** Renders the loaded MenuButton (the module comes in props, so no component is created during render). */
+function LoadedMenu({ module, ...props }: MenuButtonProps & { module: MenuModule }) {
+  const { MenuButton } = module;
+  return <MenuButton {...props} />;
+}
+
+/**
+ * Account menu in the header. Sign-in is a placeholder until @mish/auth (#21) replaces the items.
+ * The menu code is loaded by hand, not with React.lazy: a failed load (a tab still open after a release switch asks
+ * for a chunk that is gone, or a flaky network) must not throw during render. It shows a toast from the catalog that
+ * asks for a reload (Module Federation caches the failed shared-module load) and keeps the stand-in trigger. A render
+ * error of the loaded menu falls back to the trigger.
+ */
+export function AccountMenu() {
+  const { t } = useTranslation('shell');
+  const [menuModule, setMenuModule] = useState<MenuModule | null>(null);
+  const [loading, setLoading] = useState(false);
+  const label = t('account.menu');
+  const open = () => {
+    if (loading) return;
+    setLoading(true);
+    loadMenu().then(
+      (module) => {
+        setMenuModule(module);
+        setLoading(false);
+      },
+      (error: unknown) => {
+        console.error('account menu failed to load', error);
+        showToast({ tone: 'danger', title: t('account.menuFailed') });
+        setLoading(false);
+      },
+    );
+  };
+  const prefetch = () => {
+    loadMenu().catch(() => undefined);
+  };
+  const trigger = (
+    <button
+      type="button"
+      className={styles.trigger}
+      aria-haspopup="menu"
+      aria-expanded={false}
+      onClick={open}
+      onPointerEnter={prefetch}
+      onFocus={prefetch}
+    >
+      {label}
+      <span className={styles.chevron} aria-hidden="true" />
+    </button>
+  );
+  if (!menuModule) return trigger;
+  return (
+    <ErrorBoundary name="account menu" fallback={trigger}>
+      <LoadedMenu
+        module={menuModule}
+        items={[{ id: 'sign-in', label: t('account.signIn'), href: '/prihlaseni' }]}
+        onNavy
+        openOnMount
+      >
+        {label}
+      </LoadedMenu>
+    </ErrorBoundary>
+  );
+}

@@ -1,35 +1,35 @@
-import { lazy, Suspense } from 'react';
-import { Link, Route, Routes } from 'react-router';
-import { messages } from './messages';
-import { RemoteBoundary } from './RemoteBoundary';
-import { remotes } from './remotes';
+import { useState } from 'react';
+import { Route, Routes, useNavigate } from 'react-router';
+import { createEventBus } from './events';
+import { NavigationFocusRequest } from './layout/navigationFocus';
+import { useLinkNavigation } from './layout/useLinkNavigation';
+import { HomePage } from './pages/HomePage';
+import { InfoPage } from './pages/InfoPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { SignInPage } from './pages/SignInPage';
+import { lazyRemotes, RemoteRoute } from './RemoteRoute';
+import { remoteList, remotes } from './remotes';
 
-const ModelsApp = lazy(remotes.models.load);
-
+/** Routes of the shell: its own pages and every remote under its base path (routing through the URL, DS-02). */
 export function App() {
+  const [events] = useState(createEventBus);
+  useLinkNavigation(useNavigate());
   return (
     <>
-      <header>
-        <nav>
-          <Link to="/">{messages.navHome}</Link> <Link to={remotes.models.basePath}>{messages.navModels}</Link>
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route index element={<h1>{messages.homeTitle}</h1>} />
+      <NavigationFocusRequest />
+      <Routes>
+        <Route index element={<HomePage />} />
+        {remoteList.map((name) => (
           <Route
-            path={`${remotes.models.basePath}/*`}
-            element={
-              <RemoteBoundary name="models">
-                <Suspense fallback={<p role="status">{messages.loadingRemote}</p>}>
-                  <ModelsApp basePath={remotes.models.basePath} />
-                </Suspense>
-              </RemoteBoundary>
-            }
+            key={name}
+            path={`${remotes[name].basePath}/*`}
+            element={<RemoteRoute name={name} remote={lazyRemotes[name]} events={events} />}
           />
-          <Route path="*" element={<h1>{messages.notFound}</h1>} />
-        </Routes>
-      </main>
+        ))}
+        <Route path="/informace" element={<InfoPage />} />
+        <Route path="/prihlaseni" element={<SignInPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
     </>
   );
 }

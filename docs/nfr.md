@@ -68,13 +68,39 @@ sdílených singletonů. Ty se měnily dvakrát:
   dodá shell (#18).
 
 Rozpočty celé routy (350 / 600 kB) a cíle LCP se nemění a zůstávají závazné: víc pro sdílený kód znamená méně pro
-vlastní kód shellu a remotů. Rozpočet 225 kB hlídá zatím test na fixture host + remote v `packages/ui`
-(`test-mf`, se změřeným základem jako konstantou); kontrolu na skutečném shellu po routách zapne MF-05 v #18. Ta
-musí měřit ze statistik buildu nebo mapy chunků: `mf-manifest.json` shellu u sdílených vstupů `@mish/ui` žádné
-soubory neuvádí, takže součet podle manifestu by `@mish/ui` vynechal.
+vlastní kód shellu a remotů.
 
-Kontrola v CI: rozpočet po routách a po remotech včetně `remoteEntry` (MF-05) zapíná shell a platforma MF (#18), CI běží v #13; `three` a ostatní singletony se v manifestu
-buildu smějí objevit jen jednou (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)).
+**Kontrola v CI (MF-05, #18):** workflow `mf-checks.yml` složí vydání (`pnpm build:release`), otevře každou routu
+v Chromiu (úvod, stránky shellu a u každého remotu jeho úvodní stránku i podstránku) a každý stažený skript zařadí do
+řádku tabulky podle **mapy chunků ze statistik buildu**
+(`chunk-map.json`, `@mish/mf-config/checks`), ne podle `mf-manifest.json` (ten u vstupů `@mish/ui` žádné soubory
+neuvádí). Velikost = gzip -9 souboru z vydání. Překročení kteréhokoli řádku (shell, `remoteEntry`, vlastní kód
+remotu, sdílený JS, prohlížeč + `three`, celá routa) shodí CI; každý řádek je ověřený mutantem (W8). **První
+načtení** = všechny skripty vyžádané do chvíle, kdy je síť nečinná; skript vyžádaný ještě 3 s potom test shodí
+(kód, který se má načíst později, čeká na akci uživatele jako uživatelské menu). Naměřeno 28. 11. 2026 na vydání se
+shellem, `models` a `chapters` (zástupné stránky):
+
+| Routa | Shell | Sdílený JS (základ + `@mish/ui`) | `remoteEntry` | Remote | Celkem |
+|---|---|---|---|---|---|
+| `/` (úvod, také `/informace`, 404) | 37,0 | 210,2 | – | – | 247,1 |
+| `/models` (podstránka 404 stejně) | 37,0 | 211,1 | 14,3 | 0,7 | 263,1 |
+| `/chapters` (podstránka 404: 262,1) | 37,0 | 211,3 | 13,6 | 0,4 | 262,3 |
+| `/models/ukazka` (scéna) | 37,0 | 213,1 | 14,3 | 0,7 | **484,5** (z toho `three` 184,5 + prohlížeč s addony 35,0 = **219,5**) |
+
+Základ (183,1 kB: `react`, `react-dom`, `react-router`, TanStack Query, `@mish/i18n` s katalogem shellu) je teď
+změřený na skutečném shellu místo konstanty z fixture. `@mish/ui` na každé routě = šablona stránky, hlavička,
+patička a oblast toastů (27,0 kB); uživatelské menu v hlavičce se stahuje až při prvním otevření (podmínka
+rozpočtu 225 kB je splněná a hlídaná testem). Routa se scénou (`/models/ukazka`, zástupný detail s testovacím
+modelem `@mish/3d-viewer`) se měří po vykreslení modelu: řádek prohlížeče a `three` 219,5 kB ≤ 250, celá routa
+484,5 kB ≤ 600; routy bez scény kód scény nestahují (test). Worker prohlížeče (maska oblastí, 12,3 kB) se stahuje až
+při výběru oblasti a patří do řádku scény.
+
+Singletony (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)): `pnpm build:release` selže, když je kód
+singletonu (včetně jeho závislostí, např. React Aria pod `@mish/ui`) v souboru, který manifest dané aplikace
+neuvádí jako jeho sdílený chunk, nebo když má singleton ve vydání dvě verze. Oba mutanty z prototypu (remote bez
+sdílení `three`, hluboký import `three/src/math/*`) hlídá test na fixture se `three` v `tools/mf-config` a ověřené jsou
+i na skutečném buildu `models`. Na vydání je jádro `three` v jediném souboru (sdílený chunk `three`) a addony jen
+uvnitř chunku `@mish/3d-viewer`; e2e ověřuje, že se při průchodu výpis → scéna → zpět → scéna stáhnou jednou.
 
 ### Referenční síť a referenční model
 

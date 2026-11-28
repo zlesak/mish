@@ -1,0 +1,33 @@
+// Which package a bundled module belongs to, from its path (Rspack stats `name` / `nameForCondition` / identifier).
+// Taken from the prototype (prototypes/mf/scripts/module-map.mjs) and extended to pnpm's store layout.
+
+const NODE_MODULES = /node_modules[\\/]/g;
+
+/**
+ * npm package (`react-dom`, `@tanstack/query-core`) or workspace package (`@mish/ui` for packages/ui/…) of a module
+ * path; `three` core and its addons (`three/examples`) are told apart, because the addons belong to the viewer.
+ * Undefined for app code and bundler runtime.
+ */
+export function packageOf(modulePath: string | undefined): string | undefined {
+  if (!modulePath) return undefined;
+  const path = modulePath.replace(/\\/g, '/');
+  const matches = [...path.matchAll(NODE_MODULES)];
+  const last = matches.at(-1);
+  if (last?.index !== undefined) {
+    const rest = path.slice(last.index + last[0].length).split('/');
+    const scoped = rest[0]?.startsWith('@') ?? false;
+    const name = scoped ? `${rest[0]}/${rest[1]}` : rest[0];
+    if (!name || name.startsWith('.')) return undefined;
+    if (name === 'three') return rest[1] === 'examples' ? 'three/examples' : 'three';
+    return name;
+  }
+  // Text catalogs of @mish/i18n: one data chunk per language and namespace, loaded by whichever i18n copy runs.
+  if (/(?:^|\/)packages\/i18n\/locales\//.test(path)) return '@mish/i18n/locales';
+  const workspace = /(?:^|\/)packages\/([a-z0-9-]+)\//.exec(path);
+  return workspace ? `@mish/${workspace[1]}` : undefined;
+}
+
+/** `@mish/ui` entry point (`button`, `text-field`) of a module path, from packages/ui/src/entries/<entry>.ts. */
+export function uiEntryOf(modulePath: string | undefined): string | undefined {
+  return /packages[\\/]ui[\\/]src[\\/]entries[\\/]([a-z0-9-]+)\.ts/.exec(modulePath ?? '')?.[1];
+}

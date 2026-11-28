@@ -1,0 +1,224 @@
+// MF-01 and MF-05 checks over a built release: which file holds code of which package (chunk map from Rspack stats,
+// ./chunk-map.ts) against what each app's mf-manifest.json declares as a shared chunk. The manifest alone is not
+// enough (prototype finding #8, DEVCR W6): it lists no files for the @mish/ui entries the shell provides by path, and
+// it cannot see a singleton's code that leaked into an expose chunk.
+
+export interface ChunkInfo {
+  /** npm and workspace packages whose modules the file contains (./package-of.ts). */
+  packages: string[];
+  /** `@mish/ui` entry points (`button`, `menu`) the file contains. */
+  uiEntries: string[];
+  /**
+   * Entry of a Web Worker (an async entry chunk: `new Worker(new URL(…))`, e.g. the viewer's texture-mask worker). A
+   * worker is its own JavaScript realm: it cannot use shared modules, so the code it bundles is not a second copy of a
+   * singleton on the page. It is emitted by whichever copy of its package is built and loaded by the one in use.
+   */
+  worker?: boolean;
+}
+/** File (relative to the app's dist) → its contents. */
+export type ChunkMap = Record<string, ChunkInfo>;
+
+export interface ManifestShared {
+  name: string;
+  version: string;
+  assets: { js: { sync: string[]; async: string[] } };
+}
+export interface Manifest {
+  shared: ManifestShared[];
+}
+
+export interface AppBuild {
+  name: string;
+  /** URL path of the app inside the release: `/` for the shell, `/remotes/<name>/` for a remote. */
+  base: string;
+  role: 'host' | 'remote';
+  manifest: Manifest;
+  chunkMap: ChunkMap;
+}
+
+export interface CheckConfig {
+  /** Shared entry → package (`@mish/mf-config` `singletons`). */
+  singletons: Readonly<Record<string, string>>;
+  /** Packages only the host provides (`@mish/mf-config` `hostOnly`). */
+  hostOnly: readonly string[];
+}
+
+/**
+ * Packages a singleton brings along: their code is allowed only where the singleton's is (a remote importing
+ * react-i18next or React Aria directly would get its own copy). Generic helpers used by app code too
+ * (`@swc/helpers`, `use-sync-external-store`) are left out.
+ */
+const PRIVATE_DEPENDENCIES: readonly [RegExp, readonly string[]][] = [
+  [/^scheduler$/, ['react-dom']],
+  [/^@tanstack\/query-core$/, ['@tanstack/react-query']],
+  [/^(i18next|react-i18next|i18next-icu|intl-messageformat|@formatjs\/.+)$/, ['@mish/i18n']],
+  [
+    /^(react-aria|react-aria-components|react-stately|@react-aria\/.+|@react-stately\/.+|@react-types\/.+|@internationalized\/.+)$/,
+    ['@mish/ui'],
+  ],
+  [/^@mish\/tokens$/, ['@mish/ui']],
+  // three addons (loaders, OrbitControls) belong inside the viewer chunk, or a shared three that bundled them.
+  [/^three\/examples$/, ['@mish/3d-viewer', 'three']],
+];
+
+/**
+ * Data chunks of a shared package (text catalogs of @mish/i18n, one per language and namespace). They are emitted as
+ * async chunks of whichever copy of the package imports them and contain no code, so MF-01 does not place them; on a
+ * route they count as shared.
+ */
+const SHARED_DATA = new Set(['@mish/i18n/locales']);
+
+/** Packages counted against the 3D budget row (viewer + three), not the shared row. */
+const SCENE_PACKAGES = new Set(['three', '@mish/3d-viewer']);
+
+function ownersOf(pkg: string, singletonPackages: ReadonlySet<string>): readonly string[] | undefined {
+  if (singletonPackages.has(pkg)) return [pkg];
+  return PRIVATE_DEPENDENCIES.find(([pattern]) => pattern.test(pkg))?.[1];
+}
+
+/** File → packages it is declared a shared chunk of, from the manifest. */
+function declaredShared(app: AppBuild, singletons: CheckConfig['singletons']): Map<string, Set<string>> {
+  const declared = new Map<string, Set<string>>();
+  for (const shared of app.manifest.shared) {
+    const pkg = singletons[shared.name] ?? shared.name;
+    for (const file of [...shared.assets.js.sync, ...shared.assets.js.async]) {
+      const set = declared.get(file) ?? new Set<string>();
+      set.add(pkg);
+      declared.set(file, set);
+    }
+  }
+  return declared;
+}
+
+const isJs = (file: string) => file.endsWith('.js') || file.endsWith('.mjs');
+
+/**
+ * MF-01: code of a singleton (and of its private dependencies) may sit only in files the app's manifest declares as
+ * that singleton's shared chunk. Host-only packages (@mish/ui) are provided by path and appear in no manifest: the
+ * host may hold them anywhere, a remote nowhere. Catches a remote that does not share a singleton, a deep import
+ * (`three/src/math/*`) and a host-only package bundled into a remote.
+ */
+export function checkSingletonPlacement(apps: readonly AppBuild[], config: CheckConfig): string[] {
+  const singletonPackages = new Set(Object.values(config.singletons));
+  const violations: string[] = [];
+  for (const app of apps) {
+    const declared = declaredShared(app, config.singletons);
+    for (const [file, info] of Object.entries(app.chunkMap)) {
+      if (!isJs(file) || info.worker) continue;
+      for (const pkg of info.packages) {
+        const owners = ownersOf(pkg, singletonPackages);
+        if (!owners) continue;
+        if (owners.some((owner) => declared.get(file)?.has(owner))) continue;
+        if (app.role === 'host' && owners.some((owner) => config.hostOnly.includes(owner))) continue;
+        violations.push(
+          `${app.name}: ${app.base}${file} contains ${pkg} code outside a shared chunk of ${owners.join(' or ')}`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
+/** MF-01: every shared module has one version in all manifests (one lockfile). */
+export function checkSingletonVersions(apps: readonly AppBuild[]): string[] {
+  const versions = new Map<string, Set<string>>();
+  for (const app of apps) {
+    for (const shared of app.manifest.shared) {
+      const set = versions.get(shared.name) ?? new Set<string>();
+      // `*`: a remote that only consumes a host-only entry (import: false) declares no version of its own.
+      if (shared.version !== '*') set.add(shared.version);
+      versions.set(shared.name, set);
+    }
+  }
+  return [...versions]
+    .filter(([, set]) => set.size > 1)
+    .map(([name, set]) => `${name}: versions ${[...set].sort().join(', ')} across manifests`);
+}
+
+/** Budget rows of docs/nfr.md (gzip JavaScript, 1 kB = 1000 B). */
+export const budgets = Object.freeze({
+  /** Shell own code, without shared singletons (incl. the MF runtime it provides). */
+  shell: 80_000,
+  /** remoteEntry.js of one remote (ADR 0004 R15). */
+  remoteEntry: 15_000,
+  /** Own code of one remote on a route (its entry chunk, without shared code). */
+  remote: 100_000,
+  /** Shared JavaScript of one route without three: base singletons + the @mish/ui entries it renders. */
+  shared: 225_000,
+  /** @mish/3d-viewer with three (routes with a scene). */
+  scene: 250_000,
+  routeWithoutScene: 350_000,
+  routeWithScene: 600_000,
+});
+export type Budgets = typeof budgets;
+
+export type FileKind = 'shell' | 'remoteEntry' | 'remote' | 'shared' | 'scene';
+
+/** Which app a downloaded URL path belongs to and which budget row it counts against; undefined if not a built JS file. */
+export function classifyFile(
+  urlPath: string,
+  apps: readonly AppBuild[],
+  config: CheckConfig,
+): { app: string; kind: FileKind } | undefined {
+  const app = [...apps]
+    .sort((a, b) => b.base.length - a.base.length)
+    .find((candidate) => urlPath.startsWith(candidate.base));
+  if (!app) return undefined;
+  const file = urlPath.slice(app.base.length);
+  const info = app.chunkMap[file];
+  if (!info || !isJs(file)) return undefined;
+  if (app.role === 'remote' && file === 'remoteEntry.js') return { app: app.name, kind: 'remoteEntry' };
+  const singletonPackages = new Set(Object.values(config.singletons));
+  const owners = info.packages.flatMap((pkg) => ownersOf(pkg, singletonPackages) ?? []);
+  if (owners.some((owner) => SCENE_PACKAGES.has(owner))) return { app: app.name, kind: 'scene' };
+  const declared = declaredShared(app, config.singletons).has(file);
+  if (declared || owners.length > 0 || info.packages.some((pkg) => SHARED_DATA.has(pkg))) {
+    return { app: app.name, kind: 'shared' };
+  }
+  return { app: app.name, kind: app.role === 'host' ? 'shell' : 'remote' };
+}
+
+export interface MeasuredFile {
+  path: string;
+  /** gzip size in bytes. */
+  gzip: number;
+  app: string;
+  kind: FileKind;
+}
+
+export interface RouteResult {
+  route: string;
+  totals: Record<FileKind | 'total', number>;
+  violations: string[];
+}
+
+const kb = (bytes: number) => `${(Math.floor(bytes / 100) / 10).toFixed(1)} kB`;
+
+/** MF-05: one route's first load against every budget row of docs/nfr.md. */
+export function checkRouteBudget(
+  route: string,
+  files: readonly MeasuredFile[],
+  limits: Budgets = budgets,
+): RouteResult {
+  const totals: RouteResult['totals'] = { shell: 0, remoteEntry: 0, remote: 0, shared: 0, scene: 0, total: 0 };
+  const perRemote = new Map<string, number>();
+  const violations: string[] = [];
+  for (const file of files) {
+    totals[file.kind] += file.gzip;
+    totals.total += file.gzip;
+    if (file.kind === 'remote') perRemote.set(file.app, (perRemote.get(file.app) ?? 0) + file.gzip);
+    if (file.kind === 'remoteEntry' && file.gzip > limits.remoteEntry) {
+      violations.push(`${route}: remoteEntry of ${file.app} ${kb(file.gzip)} > ${limits.remoteEntry / 1000} kB`);
+    }
+  }
+  const over = (label: string, value: number, limit: number) => {
+    if (value > limit) violations.push(`${route}: ${label} ${kb(value)} > ${limit / 1000} kB`);
+  };
+  over('shell own code', totals.shell, limits.shell);
+  for (const [app, bytes] of perRemote) over(`own code of ${app}`, bytes, limits.remote);
+  over('shared JavaScript', totals.shared, limits.shared);
+  over('3D viewer and three', totals.scene, limits.scene);
+  if (totals.scene > 0) over('route with a scene', totals.total, limits.routeWithScene);
+  else over('route without a scene', totals.total, limits.routeWithoutScene);
+  return { route, totals, violations };
+}

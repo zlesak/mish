@@ -2,6 +2,7 @@ import { defineConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
 import { federationDefaults, remoteExperiments, remotePublicPath, sharedSingletons } from '@mish/mf-config';
+import { ChunkMapPlugin } from '@mish/mf-config/chunk-map';
 import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
@@ -10,7 +11,7 @@ export default defineConfig({
     pluginModuleFederation({
       name: 'models',
       filename: 'remoteEntry.js',
-      // MF-03: one expose, the typed page component; the shell never reaches into anything else.
+      // MF-03: one expose, the page component typed by @mish/mf-config/contract; the shell never reaches into anything else.
       exposes: { './App': './src/App.tsx' },
       // Remote: @mish/ui comes only from the shell (hostOnly in @mish/mf-config).
       shared: sharedSingletons(pkg, { role: 'remote' }),
@@ -22,5 +23,20 @@ export default defineConfig({
   performance: { chunkSplit: { strategy: 'all-in-one' } },
   // Served from the same release as the shell, under /remotes/models/ (MF-04). No HTML page of its own.
   output: { assetPrefix: remotePublicPath('models'), distPath: { root: 'dist' } },
-  tools: { htmlPlugin: false },
+  tools: {
+    htmlPlugin: false,
+    rspack: {
+      plugins: [new ChunkMapPlugin()],
+      // GLB models as files of the release (the sample model until the models API, #23).
+      module: {
+        rules: [
+          {
+            test: /\.glb$/,
+            type: 'asset/resource',
+            generator: { filename: 'static/model/[name].[contenthash:10][ext]' },
+          },
+        ],
+      },
+    },
+  },
 });

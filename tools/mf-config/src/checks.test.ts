@@ -1,0 +1,284 @@
+import { describe, expect, it } from 'vitest';
+import {
+  budgets,
+  checkRouteBudget,
+  checkSingletonPlacement,
+  checkSingletonVersions,
+  classifyFile,
+  type AppBuild,
+  type MeasuredFile,
+} from './checks.ts';
+
+const singletons = {
+  react: 'react',
+  'react-dom/client': 'react-dom',
+  '@mish/i18n': '@mish/i18n',
+  '@mish/ui/button': '@mish/ui',
+  '@mish/ui/menu': '@mish/ui',
+  three: 'three',
+  '@mish/3d-viewer': '@mish/3d-viewer',
+};
+const config = { singletons, hostOnly: ['@mish/ui'] };
+
+const shared = (name: string, js: string[], version = '1.0.0') => ({
+  name,
+  version,
+  assets: { js: { sync: js, async: [] as string[] } },
+});
+
+function shell(): AppBuild {
+  return {
+    name: 'shell',
+    base: '/',
+    role: 'host',
+    manifest: {
+      shared: [
+        shared('react', ['static/js/react.js']),
+        shared('react-dom/client', ['static/js/dom.js']),
+        shared('@mish/i18n', ['static/js/i18n.js']),
+        shared('@mish/ui/button', []),
+      ],
+    },
+    chunkMap: {
+      'static/js/index.js': { packages: ['@module-federation/runtime-core'], uiEntries: [] },
+      'static/js/react.js': { packages: ['react'], uiEntries: [] },
+      'static/js/dom.js': { packages: ['react-dom', 'scheduler'], uiEntries: [] },
+      'static/js/i18n.js': { packages: ['@mish/i18n', 'i18next', 'react-i18next'], uiEntries: [] },
+      'static/js/button.js': { packages: ['@mish/ui', 'react-aria-components'], uiEntries: ['button'] },
+      'static/js/app.js': { packages: [], uiEntries: [] },
+      'static/css/x.css': { packages: ['@mish/ui'], uiEntries: [] },
+    },
+  };
+}
+
+function remote(name: string, chunkMap: AppBuild['chunkMap'], extraShared: ReturnType<typeof shared>[] = []): AppBuild {
+  return {
+    name,
+    base: `/remotes/${name}/`,
+    role: 'remote',
+    manifest: { shared: [shared('react', ['static/js/react.js']), ...extraShared] },
+    chunkMap: {
+      'remoteEntry.js': { packages: ['@module-federation/webpack-bundler-runtime'], uiEntries: [] },
+      'static/js/react.js': { packages: ['react'], uiEntries: [] },
+      ...chunkMap,
+    },
+  };
+}
+
+const goodModels = () =>
+  remote(
+    'models',
+    {
+      'static/js/expose.js': { packages: [], uiEntries: [] },
+      'static/js/three.js': { packages: ['three'], uiEntries: [] },
+      'static/js/viewer.js': { packages: ['@mish/3d-viewer', 'three/examples'], uiEntries: [] },
+    },
+    [shared('three', ['static/js/three.js'], '0.187.0'), shared('@mish/3d-viewer', ['static/js/viewer.js'])],
+  );
+
+describe('MF-01 singleton placement (build stats)', () => {
+  it('accepts singleton code only in the shared chunks the manifest declares', () => {
+    expect(checkSingletonPlacement([shell(), goodModels()], config)).toEqual([]);
+  });
+
+  it('mutant: a remote that does not share three (its own copy in the expose chunk)', () => {
+    const models = remote('models', { 'static/js/expose.js': { packages: ['three'], uiEntries: [] } });
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([
+      'models: /remotes/models/static/js/expose.js contains three code outside a shared chunk of three',
+    ]);
+  });
+
+  it('mutant: a deep import three/src/math/* lands in the expose chunk next to the shared three', () => {
+    const models = goodModels();
+    models.chunkMap['static/js/expose.js'] = { packages: ['three'], uiEntries: [] };
+    expect(checkSingletonPlacement([shell(), models], config)).toHaveLength(1);
+  });
+
+  it('mutant: three addons bundled by a remote outside the viewer chunk', () => {
+    const models = goodModels();
+    models.chunkMap['static/js/expose.js'] = { packages: ['three/examples'], uiEntries: [] };
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([
+      'models: /remotes/models/static/js/expose.js contains three/examples code outside a shared chunk of @mish/3d-viewer or three',
+    ]);
+  });
+
+  it('mutant: a remote bundles @mish/ui or React Aria (host-only)', () => {
+    const models = remote('models', {
+      'static/js/expose.js': { packages: ['@mish/ui', 'react-aria-components'], uiEntries: ['button'] },
+    });
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([
+      'models: /remotes/models/static/js/expose.js contains @mish/ui code outside a shared chunk of @mish/ui',
+      'models: /remotes/models/static/js/expose.js contains react-aria-components code outside a shared chunk of @mish/ui',
+    ]);
+  });
+
+  it('mutant: a private dependency of a singleton imported directly (react-i18next in a remote)', () => {
+    const models = remote('models', { 'static/js/expose.js': { packages: ['react-i18next'], uiEntries: [] } });
+    expect(checkSingletonPlacement([shell(), models], config)).toHaveLength(1);
+  });
+
+  it('mutant: the shell inlines React into its entry instead of the shared chunk', () => {
+    const host = shell();
+    host.chunkMap['static/js/index.js'] = { packages: ['react'], uiEntries: [] };
+    expect(checkSingletonPlacement([host], config)).toEqual([
+      'shell: /static/js/index.js contains react code outside a shared chunk of react',
+    ]);
+  });
+
+  it('text catalogs are data chunks of @mish/i18n: allowed anywhere, counted as shared', () => {
+    const models = remote('models', { 'static/js/cs-models.js': { packages: ['@mish/i18n/locales'], uiEntries: [] } });
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([]);
+    expect(classifyFile('/remotes/models/static/js/cs-models.js', [shell(), models], config)).toEqual({
+      app: 'models',
+      kind: 'shared',
+    });
+  });
+
+  it('a Web Worker chunk of the viewer is its own realm: not a misplaced singleton, counted with the scene', () => {
+    const models = goodModels();
+    models.chunkMap['static/js/worker.js'] = {
+      packages: ['@mish/3d-viewer', '@module-federation/runtime'],
+      uiEntries: [],
+      worker: true,
+    };
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([]);
+    expect(classifyFile('/remotes/models/static/js/worker.js', [shell(), models], config)).toEqual({
+      app: 'models',
+      kind: 'scene',
+    });
+  });
+
+  it('mutant: the same chunk not marked as a worker is a misplaced copy of the viewer', () => {
+    const models = goodModels();
+    models.chunkMap['static/js/worker.js'] = { packages: ['@mish/3d-viewer'], uiEntries: [] };
+    expect(checkSingletonPlacement([shell(), models], config)).toHaveLength(1);
+  });
+
+  it('ignores CSS and packages that are not singletons', () => {
+    const models = remote('models', { 'static/js/expose.js': { packages: ['clsx', 'zod'], uiEntries: [] } });
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([]);
+  });
+});
+
+describe('MF-01 one version per singleton', () => {
+  it('accepts one version across manifests', () => {
+    expect(checkSingletonVersions([shell(), goodModels()])).toEqual([]);
+  });
+  it('a remote that only consumes a host-only entry declares no version (*)', () => {
+    const models = goodModels();
+    models.manifest.shared.push(shared('@mish/ui/button', [], '*'));
+    expect(checkSingletonVersions([shell(), models])).toEqual([]);
+  });
+
+  it('mutant: two versions of react', () => {
+    const models = goodModels();
+    models.manifest.shared[0] = shared('react', ['static/js/react.js'], '1.0.1');
+    expect(checkSingletonVersions([shell(), models])).toEqual(['react: versions 1.0.0, 1.0.1 across manifests']);
+  });
+});
+
+describe('MF-05 route budgets', () => {
+  const apps = [shell(), goodModels()];
+  const cls = (path: string) => classifyFile(path, apps, config);
+
+  it('classifies downloaded files by app and budget row', () => {
+    expect(cls('/static/js/index.js')).toEqual({ app: 'shell', kind: 'shell' });
+    expect(cls('/static/js/app.js')).toEqual({ app: 'shell', kind: 'shell' });
+    expect(cls('/static/js/react.js')).toEqual({ app: 'shell', kind: 'shared' });
+    expect(cls('/static/js/i18n.js')).toEqual({ app: 'shell', kind: 'shared' });
+    // @mish/ui chunks are not in the shell manifest; the chunk map tells.
+    expect(cls('/static/js/button.js')).toEqual({ app: 'shell', kind: 'shared' });
+    expect(cls('/remotes/models/remoteEntry.js')).toEqual({ app: 'models', kind: 'remoteEntry' });
+    expect(cls('/remotes/models/static/js/expose.js')).toEqual({ app: 'models', kind: 'remote' });
+    expect(cls('/remotes/models/static/js/three.js')).toEqual({ app: 'models', kind: 'scene' });
+    expect(cls('/remotes/models/static/js/viewer.js')).toEqual({ app: 'models', kind: 'scene' });
+    expect(cls('/remotes/models/static/js/react.js')).toEqual({ app: 'models', kind: 'shared' });
+    expect(cls('/static/js/missing.js')).toBeUndefined();
+    expect(cls('/api/health')).toBeUndefined();
+  });
+
+  const file = (path: string, gzip: number): MeasuredFile => ({ path, gzip, ...cls(path)! });
+  const route = (extra: MeasuredFile[] = []) => [
+    file('/static/js/index.js', 40_000),
+    file('/static/js/react.js', 70_000),
+    file('/static/js/i18n.js', 40_000),
+    file('/static/js/button.js', 30_000),
+    file('/remotes/models/remoteEntry.js', 14_000),
+    file('/remotes/models/static/js/expose.js', 10_000),
+    ...extra,
+  ];
+
+  it('passes a route within every budget and reports the totals', () => {
+    const result = checkRouteBudget('/models', route());
+    expect(result.violations).toEqual([]);
+    expect(result.totals).toMatchObject({ shell: 40_000, shared: 140_000, scene: 0, total: 204_000 });
+  });
+
+  it('mutant: shell own code over 80 kB', () => {
+    const result = checkRouteBudget('/', [...route(), file('/static/js/app.js', 41_000)]);
+    expect(result.violations).toEqual(['/: shell own code 81.0 kB > 80 kB']);
+  });
+
+  it('mutant: remoteEntry over 15 kB', () => {
+    const files = route().map((f) => (f.kind === 'remoteEntry' ? { ...f, gzip: 15_001 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: remoteEntry of models 15.0 kB > 15 kB']);
+  });
+
+  it('mutant: shared JavaScript over 225 kB (e.g. the user menu loaded with the header)', () => {
+    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 116_000 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: shared JavaScript 226.0 kB > 225 kB']);
+  });
+
+  it('mutant: a remote whose own code is over 100 kB', () => {
+    const files = route().map((f) => (f.path.endsWith('expose.js') ? { ...f, gzip: 100_001 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: own code of models 100.0 kB > 100 kB']);
+  });
+
+  it('mutant: a route without a scene over 350 kB', () => {
+    const files = [
+      ...route(),
+      file('/remotes/models/static/js/expose.js', 90_000),
+      file('/static/js/app.js', 39_000),
+      file('/static/js/react.js', 20_000),
+    ];
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: route without a scene 353.0 kB > 350 kB']);
+  });
+
+  it('a route with a scene gets 600 kB and the viewer its 250 kB', () => {
+    const ok = [
+      ...route(),
+      file('/remotes/models/static/js/three.js', 180_000),
+      file('/remotes/models/static/js/viewer.js', 30_000),
+    ];
+    expect(checkRouteBudget('/models/x', ok).violations).toEqual([]);
+    const tooBig = [...ok, file('/remotes/models/static/js/viewer.js', 41_000)];
+    expect(checkRouteBudget('/models/x', tooBig).violations).toEqual([
+      '/models/x: 3D viewer and three 251.0 kB > 250 kB',
+    ]);
+  });
+
+  it('mutant: a route with a scene over 600 kB', () => {
+    const files = [
+      ...route(),
+      file('/remotes/models/static/js/three.js', 240_000),
+      file('/remotes/models/static/js/expose.js', 90_000),
+      file('/static/js/app.js', 39_000),
+      file('/static/js/react.js', 30_000),
+    ];
+    expect(checkRouteBudget('/models/x', files).violations).toEqual([
+      '/models/x: route with a scene 603.0 kB > 600 kB',
+    ]);
+  });
+
+  it('budgets mirror docs/nfr.md', () => {
+    expect(budgets).toEqual({
+      shell: 80_000,
+      remoteEntry: 15_000,
+      remote: 100_000,
+      shared: 225_000,
+      scene: 250_000,
+      routeWithoutScene: 350_000,
+      routeWithScene: 600_000,
+    });
+  });
+});

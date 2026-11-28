@@ -1,15 +1,41 @@
-import { messages } from './messages';
+import { Link, Route, Routes } from 'react-router';
+import { Button } from '@mish/ui/button';
+import { showToast } from '@mish/ui/toast';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { ModelDetail } from './ModelDetail';
+import { SAMPLE_MODEL_ID } from './sample';
 
-/** Props the shell passes to every remote (MF-03); the shell declares the same shape in remote-modules.d.ts. */
-export interface ModelsAppProps {
-  /** Route prefix the shell mounted the remote under, e.g. "/models". */
-  basePath: string;
+/** Placeholder of the models slice: the page template from the shell, one @mish/ui component and a toast. */
+function ModelsPage({ Page, events }: RemoteAppProps) {
+  const { t } = useTranslation('models');
+  const refresh = () => {
+    events.emit('content:changed', { kind: 'model', id: '*' });
+    showToast({ tone: 'success', title: t('page.refreshed') });
+  };
+  return (
+    <Page title={t('page.title')} actions={<Button onPress={refresh}>{t('page.refresh')}</Button>}>
+      <p>{t('page.intro')}</p>
+      <p>
+        <Link to={SAMPLE_MODEL_ID}>{t('sample.open')}</Link>
+      </p>
+    </Page>
+  );
 }
 
-export default function ModelsApp({ basePath }: ModelsAppProps) {
+/**
+ * MF-03: the one expose of the remote; routes are relative to the base path the shell mounted it under, and any other
+ * path is the shell's 404 page.
+ */
+export default function ModelsApp(props: RemoteAppProps) {
+  const { NotFound } = props;
   return (
-    <section data-remote="models" data-base-path={basePath}>
-      <h1>{messages.title}</h1>
-    </section>
+    <div data-remote="models" data-base-path={props.basePath}>
+      <Routes>
+        <Route index element={<ModelsPage {...props} />} />
+        <Route path=":modelId" element={<ModelDetail {...props} />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </div>
   );
 }
