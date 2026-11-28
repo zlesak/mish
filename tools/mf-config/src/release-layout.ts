@@ -32,6 +32,8 @@ export interface AssembleOptions {
   /** Where release/<version> goes. */
   outDir?: string;
   remotes?: readonly string[];
+  /** Full git SHA of the build; release.json carries it so a deploy can check what is served (infra/deploy, W11). */
+  commit?: string;
 }
 
 /** Build metadata: read by the checks, not served (it would publish the package map of the release). */
@@ -54,7 +56,11 @@ export function assembleRelease({
   root = repoRoot,
   outDir = path.join(root, 'release'),
   remotes = remoteNames,
+  commit,
 }: AssembleOptions): string {
+  if (commit !== undefined && !/^[0-9a-f]{40}$/.test(commit)) {
+    throw new Error(`invalid release commit "${commit}": a full 40-character git SHA is expected`);
+  }
   if (!/^[\w.-]+$/.test(version) || version === 'current' || version === 'meta') {
     throw new Error(`invalid release version "${version}"`);
   }
@@ -83,7 +89,10 @@ export function assembleRelease({
         if (existsSync(path.join(dist, meta))) cpSync(path.join(dist, meta), path.join(tmpMeta, into, meta));
       }
     }
-    writeFileSync(path.join(tmp, 'release.json'), `${JSON.stringify({ version, remotes: [...remotes] }, null, 2)}\n`);
+    writeFileSync(
+      path.join(tmp, 'release.json'),
+      `${JSON.stringify({ version, ...(commit ? { commit } : {}), remotes: [...remotes] }, null, 2)}\n`,
+    );
     // The release directory decides whether a version exists; metadata without it is left over from a failed
     // assembly (nothing serves or reads it) and is replaced.
     rmSync(metaTarget, { recursive: true, force: true });

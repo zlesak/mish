@@ -112,7 +112,7 @@ správce (`KEYCLOAK_ADMIN_*`) je jen pro první start; pak se nahradí trvalým 
 | `mongo-keyfile` | jednorázově vytvoří keyfile pro replica set | skončí 0 |
 | `keycloak`, `keycloak-db` | přihlášení, role, uživatelé; Postgres 17 | `/auth/health/ready` na portu 9000 |
 | `clamd` | antivirus pro krok `VIRUS_SCAN` (D3), TCP 3310 | `PING` → `PONG` |
-| `app` | **zástupce** `apps/api` se stejným kontraktem: `/api/health` vrací `{"status":"UP"}`, zbytek `/api` 503, mimo `/api` 404 | `/api/health` |
+| `app` | **zástupce** `apps/api` se stejným kontraktem: `/api/health` vrací `{"status":"UP"}` (skutečná app přidá `version` = commit), zbytek `/api` 503, mimo `/api` 404; skutečný image nasazuje [deploy.md](deploy.md) | `/api/health` |
 | `nginx` | TLS, `/api` → app, `/auth` → Keycloak, frontend z `/srv/releases/current` | `/healthz` na portu 80 |
 | `cert-init`, `release-init` | jednorázově: self-signed certifikát, zástupné vydání | skončí 0 |
 
@@ -217,3 +217,12 @@ jako poslední krok (zóny se pak pár sekund doplňují).
   `http://localhost:3000/*` (vývojový server Rsbuild); web origins a odhlášení se odvozují z nich (`+`).
 - **Zamčená `alice`:** spadne-li `smoke.sh` uprostřed, `trap` ji odemkne; jinak viz „Ochrana proti
   hrubé síle“.
+
+## Doplňky W11 (nginx)
+
+Zvenku je veřejná jen sonda `/api/health`; `/api/health/ready` a `/live` vrací 404 (healthcheck compose
+volá app uvnitř sítě). nginx komprimuje JS, CSS, JSON, SVG a JSON z API (ne `text/event-stream`),
+SSE `/api/operations/{id}/events` jde bez bufferu s `proxy_read_timeout 60s` a `.glb` má typ
+`model/gltf-binary`. Zástupné vydání proto nese i `static/probe/probe.0000w11.*`, na kterých to
+`smoke.sh` ověřuje; SSE testuje druhým kontejnerem nginx se stejnou šablonou před
+`infra/scripts/sse-probe.mjs` (~22 s). Nasazení skutečného vydání a rollback: [deploy.md](deploy.md).

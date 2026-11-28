@@ -6,11 +6,16 @@ import { FlagsModule } from './modules/flags';
 import { OperationsModule } from './modules/operations';
 import { PingModule } from './modules/ping';
 import { RumModule } from './modules/rum';
+import { RELEASE_COMMIT } from './version/release-commit';
 
 /** App root: the service kit (config, auth, matrix guard, logs, audit, health) once, then the modules. */
 @Module({})
 export class AppModule {
-  static register(kit: ServiceKitOptions, flags: FlagValues = defaultFlagValues()): DynamicModule {
+  static register(
+    kit: ServiceKitOptions,
+    release: { readonly commit: string },
+    flags: FlagValues = defaultFlagValues(),
+  ): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -21,6 +26,7 @@ export class AppModule {
         RumModule.register(),
       ],
       controllers: [HealthController],
+      providers: [{ provide: RELEASE_COMMIT, useValue: release.commit }],
     };
   }
 }

@@ -1,0 +1,18 @@
+# Build context of infra/docker/*.Dockerfile (the repo root). Everything is built inside the image from sources and
+# the lockfile; local installs, build output and secrets never enter it.
+.git
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/storybook-static
+release
+prototypes
+**/.env
+**/.env.*
+!**/.env.example
+infra/.deploy
+.DS_Store
+infra/staging.env

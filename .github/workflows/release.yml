@@ -1,0 +1,36 @@
+name: Release
+
+# R21 (ADR 0004): release-please keeps one version for the whole monorepo (MF-04) from Conventional Commits (PR-01).
+# On every push to main it opens or updates a release PR (version + CHANGELOG.md); merging that PR tags the commit
+# (v<version>) and creates the GitHub release. Nothing is built, pushed or deployed here: M1 has no registry and no
+# server (PLAN §6, local staging-like only); the release images are built by images.yml and deployed with
+# infra/deploy (docs/runbooks/deploy.md). Configuration: release-please-config.json, .release-please-manifest.json.
+#
+# Requires the repository setting Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+# requests" (API: can_approve_pull_request_reviews: true; enabled in zlesak/mish on 2026-11-28). Without it every run
+# fails with "GitHub Actions is not permitted to create or approve pull requests".
+# A release PR opened with GITHUB_TOKEN triggers no workflows, so CI does not run on it by itself: main is unprotected,
+# so the PR can be merged, but get CI to run on it first by hand: close and reopen the PR (a person's event triggers
+# ci.yml) or push a commit to its branch. M4: a GitHub App or fine-grained token instead of GITHUB_TOKEN makes CI run.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

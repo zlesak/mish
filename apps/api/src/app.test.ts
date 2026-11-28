@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConfigError, keycloakCheck, mongoCheck, type HealthCheck } from '@mish/service-kit';
 import { captureLogger, createTestIssuer } from '@mish/service-kit/testing';
 import { MongoClient } from 'mongodb';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createApp } from './create-app';
 
 // The app as main.ts builds it (createApp: config from the environment, real matrix, real Mongo client), with only the
@@ -38,10 +39,54 @@ describe('api app', () => {
   afterAll(() => app.close());
 
   // nginx (infra, W2) forwards the full /api/... path and the compose healthcheck + smoke probe /api/health.
-  it('GET /api/health returns 200 {status:"UP"}', async () => {
+  // version = RELEASE_COMMIT, the git SHA the image was built from (infra/docker, W11); "dev" outside an image.
+  it('GET /api/health returns 200 {status:"UP", version}', async () => {
     const res = await request(app.getHttpServer()).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'UP' });
+    expect(res.body).toEqual({ status: 'UP', version: 'dev' });
+  });
+
+  it('trusts X-Forwarded-For of exactly one proxy hop (nginx, T-B2-02)', () => {
+    const express = (app as NestExpressApplication).getHttpAdapter().getInstance();
+    const trust = express.get('trust proxy fn') as (addr: string, hop: number) => boolean;
+    // hop 0 = the TCP peer (nginx), hop 1 = whatever the client wrote into X-Forwarded-For before nginx.
+    expect(trust('172.18.0.5', 0)).toBe(true);
+    expect(trust('203.0.113.7', 1)).toBe(false);
+  });
+
+  // nginx hides /api/health/* from outside; a differently cased path must not reach the probes either (DEVCR-V4 M1).
+  it.each([
+    '/api/Health/ready',
+    '/api/HEALTH/live',
+    '/api/HEALTH',
+    '/API/health',
+    '/api/Ping',
+    '/api/ping/',
+    '/api/health/',
+  ])('routes case- and slash-sensitively (DEVCR-V4 M1, r2-m3): %s is 404', async (path) => {
+    expect((await request(app.getHttpServer()).get(path)).status).toBe(404);
+  });
+
+  // W12's public routes under W11's strict, case-sensitive routing: exact spellings resolve, others are 404.
+  it('GET /api/flags resolves exactly; /api/flags/ and /api/Flags are 404', async () => {
+    expect((await request(app.getHttpServer()).get('/api/flags')).status).toBe(200);
+    expect((await request(app.getHttpServer()).get('/api/flags/')).status).toBe(404);
+    expect((await request(app.getHttpServer()).get('/api/Flags')).status).toBe(404);
+  });
+
+  it('POST /api/rum reaches the RUM intake (not 404) and keeps its 8 kB body limit; /api/rum/ and /api/RUM are 404', async () => {
+    const http = request(app.getHttpServer());
+    expect((await http.post('/api/rum').send({})).status).not.toBe(404);
+    expect(
+      (
+        await http
+          .post('/api/rum')
+          .set('Content-Type', 'application/json')
+          .send(`{"x":"${'a'.repeat(9000)}"}`)
+      ).status,
+    ).toBe(413);
+    expect((await http.post('/api/rum/').send({})).status).toBe(404);
+    expect((await http.post('/api/RUM').send({})).status).toBe(404);
   });
 
   it('GET /api/health/live returns 200 {status:"UP"} without any dependency', async () => {
@@ -138,11 +183,27 @@ describe('readiness GET /api/health/ready', () => {
   });
 });
 
+describe('version in GET /api/health', () => {
+  it('is RELEASE_COMMIT and nothing else is added', async () => {
+    const sha = '2bd33ca0123456789abcdef0123456789abcdef0';
+    const issuer = await createTestIssuer();
+    const { app } = await createApp(
+      { ...env, RELEASE_COMMIT: sha },
+      { keys: issuer.keys, logger: captureLogger().logger },
+    );
+    await app.init();
+    const res = await request(app.getHttpServer()).get('/api/health');
+    expect(res.body).toEqual({ status: 'UP', version: sha });
+    await app.close();
+  });
+});
+
 describe('startup with a bad environment (KD-05)', () => {
   it.each([
     ['missing OIDC_ISSUER', { ...env, OIDC_ISSUER: undefined }],
     ['MONGO_URL not a Mongo URL', { ...env, MONGO_URL: 'localhost' }],
     ['PORT out of range', { ...env, PORT: '0' }],
+    ['RELEASE_COMMIT not a full git SHA', { ...env, RELEASE_COMMIT: 'abc1234' }],
   ])('refuses to start: %s', async (_, bad) => {
     await expect(createApp(bad)).rejects.toBeInstanceOf(ConfigError);
   });

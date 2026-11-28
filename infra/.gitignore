@@ -1,2 +1,5 @@
 # Local credentials; start from .env.example.
 .env
+# Staging-like / VM: credentials (start from staging.env.example) and the deploy state (infra/deploy).
+staging.env
+.deploy/

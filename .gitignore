@@ -9,4 +9,5 @@ coverage/
 .DS_Store
 test-results/
 playwright-report/
-release/
+# Root only: the assembled releases of `pnpm build:release` (a directory named release elsewhere is source).
+/release/

@@ -54,6 +54,24 @@ describe('release assembly', () => {
     expect(readFileSync(path.join(root, 'release/current/index.html'), 'utf8')).toBe('shell\n');
   });
 
+  // W11: the deploy compares release.json `commit` with the SHA it deployed (infra/deploy/verify.sh).
+  it('release.json names the version, the remotes and the full commit it was built from', () => {
+    const root = fakeRoot();
+    const commit = '2bd33ca0123456789abcdef0123456789abcdef0';
+    const dir = assembleRelease({ version: 'v1', root, remotes: ['models'], commit });
+    expect(JSON.parse(readFileSync(path.join(dir, 'release.json'), 'utf8'))).toEqual({
+      version: 'v1',
+      commit,
+      remotes: ['models'],
+    });
+  });
+
+  it('refuses a commit that is not a full git SHA', () => {
+    expect(() => assembleRelease({ version: 'v1', root: fakeRoot(), remotes: ['models'], commit: 'abc1234' })).toThrow(
+      /commit/,
+    );
+  });
+
   it('refuses to overwrite an existing version and leaves it untouched', () => {
     const root = fakeRoot();
     assemble(root, 'v1');
