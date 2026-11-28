@@ -1,0 +1,273 @@
+{
+  "measuredAt": "2026-11-28T00:03:31.777Z",
+  "flow": "shell / -> models list -> models/ukazka (GLB) -> chapters list -> chapters/kosti-dolni-koncetiny (OBJ) -> models list -> models/femur",
+  "threeDownloads": [
+    {
+      "path": "/remotes/models/static/js/async/8.c5a1bc5465.js",
+      "encodedBytes": 179384
+    }
+  ],
+  "threeCoreFiles": [
+    {
+      "path": "/remotes/models/static/js/async/8.c5a1bc5465.js",
+      "app": "models",
+      "shared": "three",
+      "encodedBytes": 179384
+    }
+  ],
+  "packageSources": {
+    "react": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "react-dom": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "scheduler": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "react-router": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "@tanstack/react-query": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "@tanstack/query-core": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "@mish/ui": {
+      "apps": [
+        "shell"
+      ],
+      "undeclared": []
+    },
+    "@mish/3d-viewer": {
+      "apps": [
+        "models"
+      ],
+      "undeclared": []
+    },
+    "three": {
+      "apps": [
+        "models"
+      ],
+      "undeclared": []
+    },
+    "three/examples": {
+      "apps": [
+        "models"
+      ],
+      "undeclared": []
+    }
+  },
+  "unmapped": [],
+  "providers": {
+    "@mish/ui": [
+      "shell"
+    ],
+    "react-dom": [
+      "shell"
+    ],
+    "react/jsx-runtime": [
+      "shell"
+    ],
+    "react": [
+      "shell"
+    ],
+    "@tanstack/react-query": [
+      "shell"
+    ],
+    "react-dom/client": [
+      "shell"
+    ],
+    "react-router": [
+      "shell"
+    ],
+    "@mish/3d-viewer": [
+      "models"
+    ],
+    "three": [
+      "models"
+    ]
+  },
+  "duplicateFiles": [],
+  "build": {
+    "declaredThree": [
+      "/remotes/models/static/js/async/8.c5a1bc5465.js",
+      "/remotes/chapters/static/js/async/8.cc17196405.js"
+    ],
+    "filesWithThree": [
+      "/remotes/chapters/static/js/async/8.cc17196405.js",
+      "/remotes/models/static/js/async/8.c5a1bc5465.js"
+    ],
+    "buildThreeCore": [
+      "/remotes/models/static/js/async/8.c5a1bc5465.js",
+      "/remotes/chapters/static/js/async/8.cc17196405.js"
+    ],
+    "sharedVersions": {
+      "@mish/ui": [
+        "0.1.0"
+      ],
+      "@tanstack/react-query": [
+        "5.90.5"
+      ],
+      "react-dom/client": [
+        "19.2.0"
+      ],
+      "react-dom": [
+        "19.2.0"
+      ],
+      "react-router": [
+        "7.9.4"
+      ],
+      "react/jsx-runtime": [
+        "19.2.0"
+      ],
+      "react": [
+        "19.2.0"
+      ],
+      "@mish/3d-viewer": [
+        "0.1.0"
+      ],
+      "three": [
+        "0.182.0"
+      ]
+    }
+  },
+  "identity": {
+    "apps": [
+      "shell",
+      "models",
+      "chapters"
+    ],
+    "react": true,
+    "reactDom": true,
+    "router": true,
+    "ui": true,
+    "queryClient": true,
+    "uiContextFromShell": true,
+    "reactVersion": "19.2.0"
+  },
+  "dataRequests": [
+    "/mock-api/models.json",
+    "/mock-api/chapters.json"
+  ],
+  "jsDownloads": [
+    {
+      "path": "/static/js/index.2a889f947c.js",
+      "app": "shell",
+      "bucket": "shell",
+      "encodedBytes": 32577
+    },
+    {
+      "path": "/static/js/async/1.01de5bc2d7.js",
+      "app": "shell",
+      "bucket": "shell",
+      "encodedBytes": 1503
+    },
+    {
+      "path": "/static/js/async/v.707997b223.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "@mish/ui",
+      "encodedBytes": 461
+    },
+    {
+      "path": "/static/js/async/a6.a126e4e0cb.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "react-dom",
+      "encodedBytes": 1372
+    },
+    {
+      "path": "/static/js/async/7.cfbb655365.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "react/jsx-runtime",
+      "encodedBytes": 354
+    },
+    {
+      "path": "/static/js/async/sj.74f1486842.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "react",
+      "encodedBytes": 2913
+    },
+    {
+      "path": "/static/js/async/a.34bfcdaa2c.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "@tanstack/react-query",
+      "encodedBytes": 13098
+    },
+    {
+      "path": "/static/js/async/n.9ffaf38809.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "react-dom/client",
+      "encodedBytes": 56478
+    },
+    {
+      "path": "/static/js/async/sf.4bfd10f962.js",
+      "app": "shell",
+      "bucket": "singletons",
+      "shared": "react-router",
+      "encodedBytes": 58167
+    },
+    {
+      "path": "/remotes/models/remoteEntry.js",
+      "app": "models",
+      "bucket": "remoteEntry",
+      "encodedBytes": 14155
+    },
+    {
+      "path": "/remotes/models/static/js/async/__federation_expose_App.5660199ebe.js",
+      "app": "models",
+      "bucket": "remote",
+      "encodedBytes": 1022
+    },
+    {
+      "path": "/remotes/models/static/js/async/f.4bbfeee255.js",
+      "app": "models",
+      "bucket": "viewer+three",
+      "shared": "@mish/3d-viewer",
+      "encodedBytes": 20481
+    },
+    {
+      "path": "/remotes/models/static/js/async/8.c5a1bc5465.js",
+      "app": "models",
+      "bucket": "viewer+three",
+      "shared": "three",
+      "encodedBytes": 179384
+    },
+    {
+      "path": "/remotes/chapters/remoteEntry.js",
+      "app": "chapters",
+      "bucket": "remoteEntry",
+      "encodedBytes": 14160
+    },
+    {
+      "path": "/remotes/chapters/static/js/async/__federation_expose_App.b6e90ca3ae.js",
+      "app": "chapters",
+      "bucket": "remote",
+      "encodedBytes": 1027
+    }
+  ]
+}

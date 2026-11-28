@@ -1,0 +1,19 @@
+[
+  {
+    "id": "kosti-dolni-koncetiny",
+    "title": "Kosti dolní končetiny",
+    "modelId": "femur",
+    "paragraphs": [
+      "Stehenní kost je nejdelší a nejsilnější kost lidského těla. Model vpravo jde otáčet tažením myši nebo prstem a přibližovat kolečkem.",
+      "Text kapitoly je mock bez backendu; v prototypu slouží jen k tomu, aby stránka měla obsah, který se vykreslí dřív než scéna."
+    ]
+  },
+  {
+    "id": "uvod",
+    "title": "Úvod do práce s modely",
+    "modelId": "ukazka",
+    "paragraphs": [
+      "Kapitola, která používá stejný model jako remote models; data modelu se berou ze sdílené cache TanStack Query."
+    ]
+  }
+]

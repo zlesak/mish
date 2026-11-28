@@ -1,0 +1,31 @@
+{
+  "measuredAt": "2026-11-28T00:03:27.904Z",
+  "tags": "wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice",
+  "pages": {
+    "/": {
+      "violations": [],
+      "passes": 30,
+      "axeVersion": "4.14.1"
+    },
+    "/models": {
+      "violations": [],
+      "passes": 30,
+      "axeVersion": "4.14.1"
+    },
+    "/models/ukazka": {
+      "violations": [],
+      "passes": 35,
+      "axeVersion": "4.14.1"
+    },
+    "/chapters": {
+      "violations": [],
+      "passes": 30,
+      "axeVersion": "4.14.1"
+    },
+    "/chapters/kosti-dolni-koncetiny": {
+      "violations": [],
+      "passes": 35,
+      "axeVersion": "4.14.1"
+    }
+  }
+}

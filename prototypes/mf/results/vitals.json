@@ -1,0 +1,346 @@
+{
+  "measuredAt": "2026-11-28T00:06:25.886Z",
+  "runsPerCase": 5,
+  "cpuThrottling": "none (Apple Silicon Mac, see README)",
+  "cache": "cold: new context + cache disabled per run",
+  "lcpCls": {
+    "network": "10 Mbit/s, 40 ms RTT",
+    "pages": {
+      "/": {
+        "lcpMs": {
+          "runs": [
+            332,
+            336,
+            328,
+            320,
+            332
+          ],
+          "p75": 332,
+          "min": 320,
+          "max": 336
+        },
+        "cls": {
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "p75": 0
+        },
+        "lcpElements": [
+          "P:Shell (host) načítá remoty Modely a Kapi"
+        ]
+      },
+      "/models": {
+        "lcpMs": {
+          "runs": [
+            680,
+            688,
+            684,
+            684,
+            680
+          ],
+          "p75": 684,
+          "min": 680,
+          "max": 688
+        },
+        "cls": {
+          "runs": [
+            0.0021,
+            0.0021,
+            0.0021,
+            0.0021,
+            0.0021
+          ],
+          "p75": 0.0021
+        },
+        "lcpElements": [
+          "P:Model z testovacích dat starého systému "
+        ]
+      },
+      "/models/ukazka": {
+        "lcpMs": {
+          "runs": [
+            684,
+            696,
+            688,
+            672,
+            676
+          ],
+          "p75": 688,
+          "min": 672,
+          "max": 696
+        },
+        "cls": {
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "p75": 0
+        },
+        "lcpElements": [
+          "H1:Ukázkový model (GLB s texturou)"
+        ]
+      },
+      "/chapters/kosti-dolni-koncetiny": {
+        "lcpMs": {
+          "runs": [
+            676,
+            684,
+            680,
+            680,
+            668
+          ],
+          "p75": 680,
+          "min": 668,
+          "max": 684
+        },
+        "cls": {
+          "runs": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "p75": 0
+        },
+        "lcpElements": [
+          "P:Stehenní kost je nejdelší a nejsilnější "
+        ]
+      }
+    }
+  },
+  "modelRender": {
+    "network": "50 Mbit/s, 20 ms RTT",
+    "targetMs": 5000,
+    "cases": {
+      "cold /models/ukazka": {
+        "runs": [
+          1600,
+          1607,
+          1605,
+          1597,
+          1607
+        ],
+        "p75": 1607,
+        "min": 1597,
+        "max": 1607
+      },
+      "cold /chapters/kosti-dolni-koncetiny": {
+        "runs": [
+          3189,
+          3208,
+          3194,
+          3194,
+          3196
+        ],
+        "p75": 3196,
+        "min": 3189,
+        "max": 3208
+      },
+      "click list -> Ukázkový": {
+        "runs": [
+          1165,
+          1155,
+          1164,
+          1161,
+          1156
+        ],
+        "p75": 1164,
+        "min": 1155,
+        "max": 1165
+      },
+      "click list -> Stehenní": {
+        "runs": [
+          2724,
+          2711,
+          2730,
+          2735,
+          2727
+        ],
+        "p75": 2730,
+        "min": 2711,
+        "max": 2735
+      }
+    }
+  },
+  "inp": {
+    "note": "max Event Timing duration per run over 2 clicks; 0 = no event >= 16 ms",
+    "runs": [
+      32,
+      32,
+      24,
+      32,
+      32
+    ],
+    "p75": 32,
+    "events": [
+      [
+        {
+          "name": "pointerdown",
+          "duration": 32,
+          "t": 804.8000000715256
+        },
+        {
+          "name": "pointerup",
+          "duration": 32,
+          "t": 804.9000000953674
+        },
+        {
+          "name": "click",
+          "duration": 32,
+          "t": 804.9000000953674
+        },
+        {
+          "name": "pointerdown",
+          "duration": 24,
+          "t": 1170.1000000238419
+        },
+        {
+          "name": "pointerup",
+          "duration": 24,
+          "t": 1170.1000000238419
+        },
+        {
+          "name": "click",
+          "duration": 24,
+          "t": 1170.1000000238419
+        }
+      ],
+      [
+        {
+          "name": "pointerdown",
+          "duration": 32,
+          "t": 805.2999999523163
+        },
+        {
+          "name": "pointerup",
+          "duration": 32,
+          "t": 805.2999999523163
+        },
+        {
+          "name": "click",
+          "duration": 32,
+          "t": 805.2999999523163
+        },
+        {
+          "name": "pointerdown",
+          "duration": 24,
+          "t": 1170.7000000476837
+        },
+        {
+          "name": "pointerup",
+          "duration": 24,
+          "t": 1170.7000000476837
+        },
+        {
+          "name": "click",
+          "duration": 24,
+          "t": 1170.7000000476837
+        }
+      ],
+      [
+        {
+          "name": "pointerdown",
+          "duration": 24,
+          "t": 807.6000000238419
+        },
+        {
+          "name": "pointerup",
+          "duration": 24,
+          "t": 807.6000000238419
+        },
+        {
+          "name": "click",
+          "duration": 24,
+          "t": 807.6000000238419
+        },
+        {
+          "name": "pointerdown",
+          "duration": 24,
+          "t": 1165.6000000238419
+        },
+        {
+          "name": "pointerup",
+          "duration": 24,
+          "t": 1165.6000000238419
+        },
+        {
+          "name": "click",
+          "duration": 24,
+          "t": 1165.6000000238419
+        }
+      ],
+      [
+        {
+          "name": "pointerdown",
+          "duration": 32,
+          "t": 803
+        },
+        {
+          "name": "pointerup",
+          "duration": 32,
+          "t": 803.1000000238419
+        },
+        {
+          "name": "click",
+          "duration": 32,
+          "t": 803.1000000238419
+        },
+        {
+          "name": "pointerdown",
+          "duration": 24,
+          "t": 1167.6000000238419
+        },
+        {
+          "name": "pointerup",
+          "duration": 24,
+          "t": 1167.6000000238419
+        },
+        {
+          "name": "click",
+          "duration": 24,
+          "t": 1167.6000000238419
+        }
+      ],
+      [
+        {
+          "name": "pointerdown",
+          "duration": 32,
+          "t": 805
+        },
+        {
+          "name": "pointerup",
+          "duration": 32,
+          "t": 805.1000000238419
+        },
+        {
+          "name": "click",
+          "duration": 32,
+          "t": 805.1000000238419
+        },
+        {
+          "name": "pointerdown",
+          "duration": 24,
+          "t": 1161.8999999761581
+        },
+        {
+          "name": "pointerup",
+          "duration": 24,
+          "t": 1161.8999999761581
+        },
+        {
+          "name": "click",
+          "duration": 24,
+          "t": 1161.8999999761581
+        }
+      ]
+    ]
+  }
+}

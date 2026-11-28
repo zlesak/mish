@@ -1,0 +1,58 @@
+.skip {
+  position: absolute;
+  left: var(--mish-space-2);
+  top: -3rem;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  background: var(--mish-color-fg);
+  color: var(--mish-color-bg);
+}
+.skip:focus {
+  top: var(--mish-space-2);
+}
+.header {
+  border-bottom: 1px solid var(--mish-color-border);
+}
+.headerInner,
+.main {
+  max-width: var(--mish-content-width);
+  margin: 0 auto;
+  padding: var(--mish-space-3);
+}
+.headerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mish-space-4);
+}
+.brand {
+  font-weight: 700;
+  color: var(--mish-color-fg);
+  text-decoration: none;
+}
+.nav ul {
+  display: flex;
+  gap: var(--mish-space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nav a {
+  color: var(--mish-color-accent);
+}
+.nav a[aria-current='page'] {
+  font-weight: 700;
+}
+/* Reserve height while a remote loads so its arrival does not shift the footer (CLS). */
+.remoteSlot {
+  min-height: 60vh;
+}
+:global(body) {
+  margin: 0;
+  font-family: var(--mish-font);
+  color: var(--mish-color-fg);
+  background: var(--mish-color-bg);
+}
+:global(a:focus-visible) {
+  outline: 3px solid var(--mish-color-fg);
+  outline-offset: 2px;
+}

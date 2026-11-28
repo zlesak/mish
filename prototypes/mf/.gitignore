@@ -1,0 +1,7 @@
+node_modules/
+dist/
+release/
+fixtures/
+test-results/
+playwright-report/
+

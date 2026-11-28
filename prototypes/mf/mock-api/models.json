@@ -1,0 +1,14 @@
+[
+  {
+    "id": "ukazka",
+    "name": "Ukázkový model (GLB s texturou)",
+    "description": "Model z testovacích dat starého systému (simple_model.glb, 3,9 MB).",
+    "source": { "format": "glb", "url": "/fixtures/simple_model.glb" }
+  },
+  {
+    "id": "femur",
+    "name": "Stehenní kost (OBJ + textura)",
+    "description": "Model z testovacích dat starého systému (femur.obj 10,9 MB + femur.1001.jpg 2,0 MB).",
+    "source": { "format": "obj", "url": "/fixtures/femur/femur.obj", "textureUrl": "/fixtures/femur/femur.1001.jpg" }
+  }
+]
