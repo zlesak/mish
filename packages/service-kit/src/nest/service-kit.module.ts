@@ -164,10 +164,20 @@ export class ServiceKitModule {
 }
 
 /** HTTP wiring that has to happen on the app instance before init: ECS logger for Nest, request context first. */
-export function applyServiceKit<T extends INestApplication>(app: T): T {
+export interface ApplyServiceKitOptions {
+  /**
+   * Smaller JSON body limits for some paths (full path as requested, global prefix included), e.g. a public route that
+   * must not read 100 kB from anyone (T-B1-06: RUM ≤ 8 kB). A body over the limit gets 413 before the default parser.
+   */
+  readonly bodyLimits?: Readonly<Record<string, string>>;
+}
+
+export function applyServiceKit<T extends INestApplication>(app: T, options: ApplyServiceKitOptions = {}): T {
   const logger = app.get<Logger>(KIT_LOGGER);
   app.useLogger(new NestLogger(logger));
   app.use(requestContextMiddleware(logger));
+  // A path's own parser runs first; once it has read the body, the default parser below skips it.
+  for (const [path, limit] of Object.entries(options.bodyLimits ?? {})) app.use(path, deferredJsonParser(limit));
   // Before Nest's body parser: malformed JSON must not be answered before authentication (AUTH-021).
   app.use(deferredJsonParser());
   return app;

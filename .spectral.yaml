@@ -4,11 +4,13 @@ extends: ["spectral:oas"]
 
 rules:
   # Každá operace musí říct, jaké role vyžaduje (prázdné pole = jakýkoli přihlášený uživatel).
+  # Výjimka platí jen pro operaci s x-mish-public: true (seznam public v matici, R22/R23), ne pro celý soubor;
+  # shodu se seznamem hlídá check-matrix, výjimku po operacích scripts/api/spectral-canary.sh.
   mish-operation-roles:
-    description: Operace musí deklarovat x-mish-roles.
+    description: Operace musí deklarovat x-mish-roles (kromě veřejných, x-mish-public).
     message: "Operace nemá x-mish-roles (role z Keycloaku, [] = jakýkoli přihlášený)."
     severity: error
-    given: "$.paths[*][get,put,post,delete,patch]"
+    given: "$.paths[*][?(@property.match(/^(get|put|post|delete|patch)$/) && @['x-mish-public'] !== true)]"
     then:
       field: x-mish-roles
       function: truthy
@@ -27,7 +29,7 @@ rules:
     description: Operace musí deklarovat x-mish-permission (akce z matice oprávnění).
     message: "Operace nemá x-mish-permission (<objekt>.<akce> z docs/security/permissions.yaml)."
     severity: error
-    given: "$.paths[*][get,put,post,delete,patch]"
+    given: "$.paths[*][?(@property.match(/^(get|put|post|delete|patch)$/) && @['x-mish-public'] !== true)]"
     then:
       field: x-mish-permission
       function: truthy
@@ -50,11 +52,11 @@ rules:
       field: application/problem+json
       function: truthy
 
-  # Každá operace vrací 401 (všechno jde přes JWT).
+  # Každá operace kromě veřejných vrací 401 (všechno ostatní jde přes JWT).
   mish-unauthorized-response:
     description: Operace musí popsat odpověď 401.
     severity: error
-    given: "$.paths[*][get,put,post,delete,patch].responses"
+    given: "$.paths[*][?(@property.match(/^(get|put|post|delete|patch)$/) && @['x-mish-public'] !== true)].responses"
     then:
       field: "401"
       function: truthy

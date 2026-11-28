@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: MISH – příjem RUM
+  version: 0.1.0
+  summary: Web-vitals a chyby z prohlížeče do ECS logu (FE-07, ADR 0004 R23, zlesak/mish#96).
+  description: |
+    Frontend (balíček `@mish/rum`, do shellu ho zapojí W13) posílá přes `navigator.sendBeacon`
+    dávku událostí: web-vitals (LCP, INP, CLS, FCP, TTFB) po šabloně routy a remotu a chyby
+    z `window.onerror`, `unhandledrejection` a error boundary (VO-03, MF-06). App dávku ověří
+    schématem a každou událost zapíše jako jeden ECS řádek s `event.dataset: mish.rum`; nic se
+    neukládá do databáze.
+
+    **Bez tokenu.** `sendBeacon` neumí poslat hlavičku `Authorization` a chyby vznikají i před
+    přihlášením, proto je operace veřejná (`x-mish-public: true`, seznam `public` v
+    [matici](../security/permissions.yaml)); role `anonymous` přitom žádnou buňku nemá. Ochrany
+    podle [analýzy hrozeb](../security/threat-model.md) T-B1-06: přísné schéma (jen známá pole,
+    výčet metrik, šablona routy), tělo nejvýš 8 kB, omezení počtu požadavků (app celková pojistka
+    3 000 událostí = řádků logu za minutu, po IP `limit_req zone=rum` v nginx), odmítnutí `400` bez zápisu. Data jsou orientační, ne
+    podklad pro rozhodnutí o uživateli.
+
+    **Bez osobních údajů (FE-07).** Událost nenese `sub`, jméno, e-mail, obsah formulářů, cookies
+    ani plnou URL: `route` je šablona (`/chapters/:id`), dotaz, fragment a hodnota, která vypadá
+    jako ID (ObjectId, UUID, číslo) nebo slug s číslicí, se odmítnou. Zapisované pole mají uzavřený formát
+    (verze vydání, šablona routy, třída chyby jako identifikátor, jinak `Other`); jediný volný text, text
+    chyby, se před zápisem očistí (e-mail i s diakritikou a `%40`, URL, cesta, telefon, ID, token →
+    zástupný znak) a zkrátí. Prohlížeč (rodina a hlavní verze) odvodí app
+    z `User-Agent`; samotný `User-Agent` ani IP se nezapisují.
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+tags:
+  - name: rum
+    description: Měření ze skutečných prohlížečů (Real User Monitoring).
+paths:
+  /rum:
+    post:
+      tags: [rum]
+      operationId: ingestRumEvents
+      summary: Přijmout dávku RUM událostí
+      description: |
+        Celá dávka se přijme, nebo celá odmítne (`400`, nic se nezapíše). Odpověď prohlížeč
+        nečte (`sendBeacon`), slouží testům a ladění.
+      x-mish-public: true
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RumBatch'
+      responses:
+        '204':
+          description: Dávka přijata a zapsána do logu.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '413':
+          description: Tělo je větší než 8 kB (`REQUEST_INVALID`, titulek `Payload too large`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '429':
+          description: |
+            Překročen limit požadavků (`REQUEST_INVALID`, titulek `Too many requests`), hlavička
+            `Retry-After`. Dávka se zahodí.
+          headers:
+            Retry-After:
+              $ref: './common.yaml#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+components:
+  schemas:
+    RumBatch:
+      type: object
+      additionalProperties: false
+      required: [release, route, events]
+      properties:
+        release:
+          type: string
+          description: |
+            Verze vydání frontendu (R21): semver z release-please (`1.4.0`, `2.0.0-rc.1`) nebo verze
+            sestavení `<rrrr.mm.dd>-<sha7>` (případně `-dirty.<hhmmss>`). Jiný text se odmítne.
+          pattern: '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-(rc|beta|alpha)\.[0-9]{1,4})?|[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}(-dirty\.[0-9]{6})?)$'
+        route:
+          type: string
+          description: |
+            Šablona routy, ne skutečná cesta: statický segment jsou slova z malých písmen spojená jednou
+            pomlčkou (`moje-studium`, nejvýš 30 znaků), parametr jako `:jmeno`. Číslice, velká písmena, `.`,
+            `_`, dvojitá pomlčka nebo pomlčka na kraji se odmítnou (číslice dělají z cesty ID nebo slug).
+          maxLength: 120
+          pattern: '^/(((?=[a-z-]{1,30}(/|$))[a-z]+(-[a-z]+)*|:[a-z][a-zA-Z0-9]{0,30})(/((?=[a-z-]{1,30}(/|$))[a-z]+(-[a-z]+)*|:[a-z][a-zA-Z0-9]{0,30}))*)?$'
+          examples: ['/chapters/:chapterId']
+        remote:
+          type: string
+          description: |
+            Kdo routu vykresluje: `shell` nebo remote Module Federation (`remoteNames` v
+            `tools/mf-config`). Uzavřený výčet; kolektor neznámé jméno pošle jako `Other`, jiná hodnota
+            je `400`.
+          enum: [shell, models, chapters, Other]
+        events:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/RumVital'
+              - $ref: '#/components/schemas/RumError'
+            discriminator:
+              propertyName: type
+    RumVital:
+      type: object
+      additionalProperties: false
+      required: [type, name, value, rating]
+      properties:
+        type:
+          const: vital
+        name:
+          type: string
+          enum: [LCP, INP, CLS, FCP, TTFB]
+        value:
+          type: number
+          minimum: 0
+          maximum: 600000
+          description: Milisekundy (CLS bez jednotky).
+        rating:
+          type: string
+          enum: [good, needs-improvement, poor]
+    RumError:
+      type: object
+      additionalProperties: false
+      required: [type, source, name]
+      properties:
+        type:
+          const: error
+        source:
+          type: string
+          enum: [error, unhandledrejection, boundary]
+          description: '`window.onerror`, `unhandledrejection`, nebo error boundary (VO-03, MF-06).'
+        name:
+          type: string
+          description: |
+            Třída chyby (`TypeError`, `ChunkLoadError`, …). Uzavřený formát: identifikátor
+            `^[A-Za-z][A-Za-z0-9_]{0,39}$` bez dlouhé hex nebo číselné řady, jinak app zapíše `Other`
+            (volný text se do `error.type` nedostane).
+          maxLength: 100
+        message:
+          type: string
+          maxLength: 500
+          description: |
+            Text chyby; app ho očistí (e-mail, URL, cesta i Windows, IPv4, telefon, ID, token, dvojice
+            `token=`/`access_token=`/`code=`/…) a zkrátí na 200 znaků. Čištění je best effort.

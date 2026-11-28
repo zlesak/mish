@@ -6,6 +6,7 @@ on:
       - 'docs/api/**'
       - '.spectral.yaml'
       - '.github/workflows/api-lint.yml'
+      - 'scripts/api/**'
       - '.nvmrc'
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - 'docs/api/**'
       - '.spectral.yaml'
       - '.github/workflows/api-lint.yml'
+      - 'scripts/api/**'
       - '.nvmrc'
 
 permissions:
@@ -29,3 +31,5 @@ jobs:
           node-version-file: .nvmrc
       - name: Lint docs/api
         run: npx --yes @stoplight/spectral-cli@6.17.1 lint docs/api/*.yaml --fail-severity=warn
+      - name: Canary (public exemption is per operation)
+        run: scripts/api/spectral-canary.sh

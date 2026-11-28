@@ -19,6 +19,13 @@ checkOrder:
   - { step: write, onFail: 409 }
 questions:
   Q1: { question: May a teacher review foreign samples? }
+# Operations without a token (R23 pattern): anonymous still has no cells, the route is @Public('ingestSamples').
+public:
+  ingestSamples:
+    method: POST
+    path: /samples/ingest
+    basis: [R23]
+    mitigations: [strict schema, body limit, rate limit]
 objects:
   sample:
     actions:

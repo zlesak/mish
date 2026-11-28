@@ -1,16 +1,25 @@
 import { Module, type DynamicModule } from '@nestjs/common';
+import { defaultFlagValues, type FlagValues } from '@mish/flags';
 import { ServiceKitModule, type ServiceKitOptions } from '@mish/service-kit';
 import { HealthController } from './health/health.controller';
+import { FlagsModule } from './modules/flags';
 import { OperationsModule } from './modules/operations';
 import { PingModule } from './modules/ping';
+import { RumModule } from './modules/rum';
 
 /** App root: the service kit (config, auth, matrix guard, logs, audit, health) once, then the modules. */
 @Module({})
 export class AppModule {
-  static register(kit: ServiceKitOptions): DynamicModule {
+  static register(kit: ServiceKitOptions, flags: FlagValues = defaultFlagValues()): DynamicModule {
     return {
       module: AppModule,
-      imports: [ServiceKitModule.forRoot(kit), PingModule, OperationsModule],
+      imports: [
+        ServiceKitModule.forRoot(kit),
+        FlagsModule.forRoot(flags),
+        PingModule,
+        OperationsModule,
+        RumModule.register(),
+      ],
       controllers: [HealthController],
     };
   }

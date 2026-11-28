@@ -14,6 +14,8 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`search.yaml`](search.yaml) | `search` | `/search/**` |
 | [`course.yaml`](course.yaml) | `courses` (nový modul, #119) | `/courses/**`, `/groups/**`, `/enrollments` |
 | [`operations.yaml`](operations.yaml) | `operations` (společný zdroj pro všechny moduly) | `/operations/**`, zástupně `/personal-data/**` |
+| [`rum.yaml`](rum.yaml) | `rum` (veřejné, R23) | `/rum` |
+| [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
 Označení D1–D8 v textu jsou rozhodnutí M0 zapsaná v issues, přehled v
