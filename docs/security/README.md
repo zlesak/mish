@@ -33,7 +33,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 
 ## Formát `permissions.yaml`
 
-- **`roles`** – řádky matice: `anonymous` (bez tokenu; nesmí nic, každá operace vyžaduje JWT,
+- **`roles`** – řádky matice: `anonymous` (bez tokenu; nesmí nic, každá operace kromě seznamu `public` vyžaduje JWT,
   AUTH-017), `student`, `teacher`, `admin`. **Role se sčítají:** uživatel ve více skupinách má
   sjednocení oprávnění. `student` má každý (výchozí role realmu), takže učitel si může vyzkoušet
   kvíz a vidí své vlastní výsledky.
@@ -56,6 +56,12 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
   - `basis` – pravidla katalogu (`docs/domain-rules.md`) a issues, ze kterých buňky plynou.
   - `change` – co se mění proti starému systému.
 - Identifikátor akce je `<objekt>.<akce>` (např. `chapter.edit-others`).
+- **`public`** – operace, které přijímají požadavek **bez tokenu**, každá s `method` a `path` (její jediná
+  route podle kontraktu, bez `/api`), `basis` (rozhodnutí) a `mitigations` (čím je omezená). Nejsou to buňky: `anonymous` dál žádnou buňku mít nesmí (kit takovou matici
+  odmítne) a veřejná operace nesmí být v žádné akci. Ve v1 jen `ingestRumEvents` (RUM přes `sendBeacon`, který
+  neumí `Authorization`; [ADR 0004 R23](../adr/0004-nastroje-platformy-v1.md), T-B1-06) a `getWebFlags`
+  (hodnoty příznaků pro web i před přihlášením, R22, [příznaky](../feature-flags.md)). Nová veřejná operace
+  potřebuje rozhodnutí (ADR nebo D*) a záznam v [analýze hrozeb](threat-model.md).
 
 **`undecided`** znamená, že issues buňku nerozhodují. Do rozhodnutí ji `@mish/service-kit` vynucuje
 jako `deny` (výchozí zamítnutí) a generátor pro ni vytvoří test zamítnutí, který v názvu nese otázku
@@ -77,6 +83,16 @@ Spectral (`.spectral.yaml`) hlídá, že obě rozšíření jsou u každé opera
 [`scripts/security/check-matrix.sh`](../../scripts/security/check-matrix.sh) (CLI `@mish/service-kit`,
 stejný kód, jaký počítá bránu rolí v aplikaci) ve workflow `.github/workflows/security-matrix.yml`;
 `check-matrix-canary.sh` tam dokazuje, že kontrola na změněném `x-mish-roles` selže.
+
+**Veřejné operace** nesou místo obou rozšíření **`x-mish-public: true`** (a `security: []`). check-matrix hlídá,
+že operace s `x-mish-public` jsou přesně seznam `public` matice a nemají `x-mish-roles` ani
+`x-mish-permission`, a že `method` a `path` záznamu v `public` jsou metoda a cesta operace v kontraktu. V app má
+taková route `@Public('<operationId>')` na metodě (ne na třídě); start app (RouteCheck v kitu) odmítne
+`@Public(op)` mimo seznam `public`, na jiné metodě nebo cestě, než říká záznam, na víc než jedné route a na
+třídě controlleru (DEVCR-V4 F1), a holé `@Public()` mimo sondy `GET health`, `health/live`, `health/ready`
+a `ping` (`PROBE_ROUTES`) nebo s víc cestami najednou. Spectral nevyžaduje `x-mish-roles`, `x-mish-permission`
+ani odpověď `401` jen u operace s `x-mish-public: true` (výjimka po operacích, ne po souborech; hlídá
+`scripts/api/spectral-canary.sh` ve workflow API lint).
 
 ## Jak matici použijí moduly, UI a testy
 
@@ -107,7 +123,7 @@ stejný kód, jaký počítá bránu rolí v aplikaci) ve workflow `.github/work
 ## Matice
 
 Legenda: **ano** = povoleno (za pomlčkou podmínky), ne = zakázáno (403, v závorce jiný status),
-**? Qn** = nerozhodnuto, do rozhodnutí zakázáno. `anonymous` nesmí nic (není ve sloupcích).
+**? Qn** = nerozhodnuto, do rozhodnutí zakázáno. `anonymous` nesmí nic (není ve sloupcích); veřejné operace jsou mimo tabulku v seznamu `public`.
 Podmínky (generováno ze stejné mapy jako tabulka):
 
 - *vlastník* (`owner`) – přihlášený je vlastníkem (`ownerId`, D6)

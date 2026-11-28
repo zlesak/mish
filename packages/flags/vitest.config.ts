@@ -1,0 +1,4 @@
+import { defineConfig } from 'vitest/config';
+
+// web.test.ts runs in jsdom (per-file `@vitest-environment`), the rest in node.
+export default defineConfig({ test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] } });

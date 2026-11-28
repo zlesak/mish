@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { requiredRoles } from './engine';
-import type { PermissionMatrix } from './matrix';
+import { routeOfContractPath, type PermissionMatrix } from './matrix';
 
 const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options', 'trace']);
 
@@ -11,6 +11,11 @@ export interface ContractOperation {
   readonly file: string;
   readonly roles: readonly string[] | undefined;
   readonly permissions: readonly string[] | undefined;
+  /** `x-mish-public: true`: takes no token; must be in the matrix `public:` list and carry no roles/permissions. */
+  readonly public: boolean;
+  /** Upper-case HTTP method and the contract path (e.g. POST /rum). */
+  readonly method: string;
+  readonly path: string;
 }
 
 /** Every operation in docs/api/*.yaml with its x-mish-roles and x-mish-permission. */
@@ -23,7 +28,7 @@ export function loadContractOperations(apiDir: string): ContractOperation[] {
     const doc = parse(fs.readFileSync(path.join(apiDir, file), 'utf8')) as {
       paths?: Record<string, Record<string, unknown>>;
     };
-    for (const item of Object.values(doc.paths ?? {})) {
+    for (const [route, item] of Object.entries(doc.paths ?? {})) {
       for (const [method, op] of Object.entries(item ?? {})) {
         if (!METHODS.has(method) || typeof op !== 'object' || op === null) continue;
         const o = op as Record<string, unknown>;
@@ -33,6 +38,9 @@ export function loadContractOperations(apiDir: string): ContractOperation[] {
           file,
           roles: Array.isArray(o['x-mish-roles']) ? (o['x-mish-roles'] as string[]) : undefined,
           permissions: Array.isArray(o['x-mish-permission']) ? (o['x-mish-permission'] as string[]) : undefined,
+          public: o['x-mish-public'] === true,
+          method: method.toUpperCase(),
+          path: route,
         });
       }
     }
@@ -51,7 +59,8 @@ export interface ConsistencyReport {
 /**
  * The matrix and the contracts must agree (docs/security/README.md "Vazba na kontrakty"): every operation's
  * x-mish-permission names existing actions and each of those actions lists the operation back; x-mish-roles equals the
- * role gate computed from the matrix (roles with an allow or undecided cell, [] when that is every role).
+ * role gate computed from the matrix (roles with an allow or undecided cell, [] when that is every role). Public
+ * operations (x-mish-public, R23) are exactly the matrix `public:` list and carry neither extension.
  */
 export function checkConsistency(matrix: PermissionMatrix, ops: readonly ContractOperation[]): ConsistencyReport {
   const errors: string[] = [];
@@ -68,8 +77,28 @@ export function checkConsistency(matrix: PermissionMatrix, ops: readonly Contrac
         errors.push(`${action.id}: ${opId} does not list it in x-mish-permission`);
     }
   }
+  for (const opId of matrix.publicOperations) {
+    const op = byId.get(opId);
+    if (op === undefined) errors.push(`public ${opId}: operation is not in docs/api`);
+    else if (!op.public) errors.push(`${opId} (${op.file}): in the matrix public list but not x-mish-public`);
+    else {
+      const route = matrix.publicRoutes.get(opId);
+      if (route !== undefined && (route.method !== op.method || route.path !== routeOfContractPath(op.path))) {
+        errors.push(
+          `${opId} (${op.file}): matrix public says ${route.method} /${route.path}, contract has ${op.method} ${op.path}`,
+        );
+      }
+    }
+  }
   for (const op of ops) {
     const where = `${op.operationId} (${op.file})`;
+    if (op.public) {
+      if (!matrix.publicOperations.has(op.operationId))
+        errors.push(`${where}: x-mish-public but not in the matrix public list`);
+      if (op.roles !== undefined || op.permissions !== undefined)
+        errors.push(`${where}: public operation must not have x-mish-roles or x-mish-permission`);
+      continue;
+    }
     if (op.roles === undefined) errors.push(`${where}: missing x-mish-roles`);
     if (op.permissions === undefined || op.permissions.length === 0) {
       errors.push(`${where}: missing x-mish-permission`);

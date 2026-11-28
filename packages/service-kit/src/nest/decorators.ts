@@ -1,4 +1,4 @@
-import { createParamDecorator, SetMetadata, type ExecutionContext, type Type } from '@nestjs/common';
+import { applyDecorators, createParamDecorator, SetMetadata, type ExecutionContext, type Type } from '@nestjs/common';
 import type { Request } from 'express';
 import type { Principal } from '../auth/principal';
 import type { PendingFilter, ResourceFacts } from '../authz/engine';
@@ -44,13 +44,23 @@ export interface OperationMetadata extends OperationOptions {
 
 export const OPERATION_KEY = 'mish:operation';
 export const PUBLIC_KEY = 'mish:public';
+export const PUBLIC_OPERATION_KEY = 'mish:public-operation';
 
 /** Binds a route to an operationId of docs/api and the permission matrix. Every route has this or @Public(). */
 export const Operation = (operationId: string, options: OperationOptions = {}) =>
   SetMetadata(OPERATION_KEY, { operationId, ...options } satisfies OperationMetadata);
 
-/** A route without authentication (health probes only). Everything else needs a JWT (AUTH-017). */
-export const Public = () => SetMetadata(PUBLIC_KEY, true);
+/**
+ * A route without authentication. Everything else needs a JWT (AUTH-017). Two forms, both checked at startup
+ * (RouteCheck):
+ * - `@Public()` – a probe: only GET on PROBE_ROUTES (health, health/live, health/ready, ping); returns no data.
+ * - `@Public('<operationId>')` – an operation from the matrix `public:` list (x-mish-public in docs/api, e.g. RUM
+ *   intake, R23). The token is ignored; the route itself must limit body size, shape and rate.
+ */
+export const Public = (operationId?: string) =>
+  operationId === undefined
+    ? SetMetadata(PUBLIC_KEY, true)
+    : applyDecorators(SetMetadata(PUBLIC_KEY, true), SetMetadata(PUBLIC_OPERATION_KEY, operationId));
 
 /** What the guard attaches to the request. */
 export interface KitRequestState {

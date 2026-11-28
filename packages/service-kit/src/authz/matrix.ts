@@ -25,12 +25,26 @@ const actionSchema = z.strictObject({
   change: z.string().optional(),
 });
 
+/**
+ * An operation that takes no token (R23: RUM via sendBeacon, which cannot send Authorization). It is not a cell:
+ * anonymous still may not do anything the matrix decides; the entry records why the route is open and what limits it.
+ */
+const publicOperationSchema = z.strictObject({
+  /** The contract operation's method and path (docs/api, without /api): the one route @Public(op) may bind. */
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  path: z.string().regex(/^(\/([A-Za-z0-9_-]+|\{[A-Za-z][A-Za-z0-9]*\}))+$/),
+  basis: z.array(z.string()).min(1),
+  mitigations: z.array(z.string()).min(1),
+  note: z.string().optional(),
+});
+
 const matrixSchema = z.object({
   schemaVersion: z.literal(1),
   roles: z.record(z.string(), z.unknown()),
   conditions: z.record(z.string(), z.object({ description: z.string() }).loose()),
   checkOrder: z.array(z.object({ step: z.string(), onFail: z.union([z.string(), z.number()]) })),
   questions: z.record(z.string(), z.unknown()),
+  public: z.record(z.string(), publicOperationSchema).default({}),
   objects: z.record(
     z.string(),
     z.object({ contract: z.string().nullish(), actions: z.record(z.string(), actionSchema) }),
@@ -61,8 +75,26 @@ export interface PermissionMatrix {
   readonly actions: ReadonlyMap<string, Action>;
   /** operationId → matrix actions that cover it (the reverse of `operations`). */
   readonly operations: ReadonlyMap<string, readonly string[]>;
+  /** operationIds that take no token (`public:`, x-mish-public in docs/api); never part of an action. */
+  readonly publicOperations: ReadonlySet<string>;
+  /** operationId → its one route, as Nest sees it: method and path without the leading slash, `{id}` → `:id`. */
+  readonly publicRoutes: ReadonlyMap<string, PublicRoute>;
   /** The checkOrder steps as written; the kit enforces them in this order (AUTH-021, R10). */
   readonly checkOrder: readonly string[];
+}
+
+export interface PublicRoute {
+  readonly method: string;
+  readonly path: string;
+}
+
+/** `/samples/{id}` (contract) → `samples/:id` (Nest route path without the global prefix). */
+export function routeOfContractPath(path: string): string {
+  return path
+    .split('/')
+    .filter((p) => p !== '')
+    .map((p) => p.replace(/^\{(.+)\}$/, ':$1'))
+    .join('/');
 }
 
 export class MatrixError extends Error {
@@ -126,8 +158,15 @@ export function parseMatrix(text: string): PermissionMatrix {
       for (const op of action.operations) operations.set(op, [...(operations.get(op) ?? []), id]);
     }
   }
+  const publicOperations = new Set(Object.keys(raw.public));
+  const publicRoutes = new Map(
+    Object.entries(raw.public).map(([op, p]) => [op, { method: p.method, path: routeOfContractPath(p.path) }]),
+  );
+  for (const op of publicOperations) {
+    for (const id of operations.get(op) ?? []) problems.push(`public operation ${op} is also in ${id}`);
+  }
   if (problems.length > 0) throw new MatrixError(problems);
-  return { conditions, questions, actions, operations, checkOrder };
+  return { conditions, questions, actions, operations, publicOperations, publicRoutes, checkOrder };
 }
 
 /** dist/permissions.yaml (copied at build), or the repository's docs/ when running from source (tests). */

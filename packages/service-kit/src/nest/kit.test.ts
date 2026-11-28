@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Body, Controller, Get, Injectable, Module, Post, Put, type INestApplication } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Injectable, Module, Post, Put, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
 import request from 'supertest';
@@ -108,14 +108,25 @@ class SampleController {
     throw new Error('database password is hunter2');
   }
 
-  @Get('open/probe')
-  @Public()
+  // A public operation (matrix `public:` list, R23): no token, still bound to an operationId.
+  @Post('ingest')
+  @Public('ingestSamples')
+  ingest(@Body() body: unknown) {
+    return { got: body };
+  }
+}
+
+// A bare @Public() is for probes only: GET health, health/live, health/ready and ping.
+@Controller('health')
+@Public()
+class ProbeController {
+  @Get()
   open() {
     return { status: 'UP' };
   }
 }
 
-@Module({ controllers: [SampleController], providers: [Samples, SampleLoader] })
+@Module({ controllers: [SampleController, ProbeController], providers: [Samples, SampleLoader] })
 class SampleModule {}
 
 let app: INestApplication;
@@ -267,8 +278,11 @@ describe('checkOrder (AUTH-021) through the guard', () => {
     expect((await http().get('/samples').set(as('alice'))).body).toEqual({ unrestricted: true, anyOf: [] });
   });
 
-  it('public routes need no token', async () => {
-    expect((await http().get('/samples/open/probe')).body).toEqual({ status: 'UP' });
+  it('public routes need no token: a probe and an operation from the matrix public list', async () => {
+    expect((await http().get('/health')).body).toEqual({ status: 'UP' });
+    const res = await http().post('/samples/ingest').send({ a: 1 });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ got: { a: 1 } });
   });
 });
 
@@ -327,7 +341,7 @@ describe('logs and audit', () => {
   });
 
   it('an invalid X-Request-Id is replaced by a fresh one and returned (AUD-006)', async () => {
-    const res = await http().get('/samples/open/probe').set('X-Request-Id', 'has space');
+    const res = await http().get('/health').set('X-Request-Id', 'has space');
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -421,7 +435,152 @@ describe('startup route check (fail closed)', () => {
   @Module({ controllers: [FilteredWriteController] })
   class FilteredWriteModule {}
 
+  // Bare @Public() outside the probe paths: an open route nobody listed (R23 made public routes explicit).
+  @Controller('samples')
+  class OpenController {
+    @Get('open/probe')
+    @Public()
+    get() {
+      return 'open';
+    }
+  }
+  @Module({ controllers: [OpenController] })
+  class OpenModule {}
+
+  // The probe path, but not GET: still not a probe.
+  @Controller('health')
+  class ProbePostController {
+    @Post()
+    @Public()
+    post() {
+      return 'open write';
+    }
+  }
+  @Module({ controllers: [ProbePostController] })
+  class ProbePostModule {}
+
+  @Controller('unlisted')
+  class UnlistedController {
+    @Get()
+    @Public('listSamples')
+    get() {
+      return 'not in the public list';
+    }
+  }
+  @Module({ controllers: [UnlistedController] })
+  class UnlistedModule {}
+
+  @Controller('both')
+  class BothController {
+    @Post()
+    @Public('ingestSamples')
+    @Operation('createSample')
+    post() {
+      return 'both';
+    }
+  }
+  @Module({ controllers: [BothController] })
+  class BothModule {}
+
+  // F1 (DEVCR-V4): a listed public operation binds exactly its contract route (POST samples/ingest), once.
+  @Controller('samples')
+  class PublicWrongMethodController {
+    @Get('ingest')
+    @Public('ingestSamples')
+    get() {
+      return 'GET instead of POST';
+    }
+  }
+  @Module({ controllers: [PublicWrongMethodController] })
+  class PublicWrongMethodModule {}
+
+  @Controller('samples')
+  class PublicWrongPathController {
+    @Delete(':id')
+    @Public('ingestSamples')
+    remove() {
+      return 'a destructive route borrowing the public operation';
+    }
+  }
+  @Module({ controllers: [PublicWrongPathController] })
+  class PublicWrongPathModule {}
+
+  @Controller('samples')
+  class IngestAController {
+    @Post('ingest')
+    @Public('ingestSamples')
+    a() {
+      return 'first';
+    }
+  }
+  @Controller('samples')
+  class IngestBController {
+    @Post('ingest')
+    @Public('ingestSamples')
+    b() {
+      return 'second';
+    }
+  }
+  @Module({ controllers: [IngestAController, IngestBController] })
+  class PublicTwiceModule {}
+
+  @Controller('samples')
+  @Public('ingestSamples')
+  class PublicClassController {
+    @Post('ingest')
+    ingest() {
+      return 'every method of the class would be anonymous';
+    }
+  }
+  @Module({ controllers: [PublicClassController] })
+  class PublicClassModule {}
+
+  // A bare @Public() with an array path: checked as "health/live", really GET /health and GET /live.
+  @Controller()
+  class ArrayProbeController {
+    @Get(['health', 'live'])
+    @Public()
+    get() {
+      return 'array';
+    }
+  }
+  @Module({ controllers: [ArrayProbeController] })
+  class ArrayProbeModule {}
+
   it.each([
+    [
+      'a bare @Public() outside the probe paths',
+      OpenModule,
+      /OpenController.get \(GET\): @Public\(\) without an operation is only for the probes/,
+    ],
+    [
+      'a bare @Public() on a probe path but not GET',
+      ProbePostModule,
+      /ProbePostController.post \(POST\): @Public\(\) without an operation/,
+    ],
+    [
+      '@Public on an operation missing from the matrix public list',
+      UnlistedModule,
+      /UnlistedController.get \(GET\): listSamples is not in the matrix public list/,
+    ],
+    [
+      '@Public(op) on another method than the contract',
+      PublicWrongMethodModule,
+      /PublicWrongMethodController.get \(GET\): ingestSamples is POST samples\/ingest in the matrix public list, not GET samples\/ingest/,
+    ],
+    [
+      '@Public(op) on another path than the contract',
+      PublicWrongPathModule,
+      /PublicWrongPathController.remove \(DELETE\): ingestSamples is POST samples\/ingest in the matrix public list, not DELETE samples\/:id/,
+    ],
+    ['one public operation on two routes', PublicTwiceModule, /ingestSamples is bound by 2 routes/],
+    ['@Public(op) on a class', PublicClassModule, /PublicClassController: @Public\(op\) only on a method/],
+    [
+      'a bare @Public() with an array path',
+      ArrayProbeModule,
+      /ArrayProbeController.get \(GET\): a public route must have one path/,
+    ],
+    ['both @Public and @Operation', BothModule, /BothController.post \(POST\): both @Public and @Operation/],
     ['a conditional operation without load or filter', UnloadedModule, /updateSample has conditional cells.*add load/],
     ['filter on a non-GET route', FilteredWriteModule, /filter is only for GET list routes/],
     [
@@ -467,6 +626,33 @@ describe('startup route check (fail closed)', () => {
       expect.objectContaining({ 'event.dataset': 'mish.audit', 'event.outcome': 'denied', 'user.id': 'dave-sub' }),
     );
     await bypassed.close();
+  });
+});
+
+describe('per-path body limit (public routes, T-B1-06)', () => {
+  it('a smaller limit for one path refuses a larger body there with 413, other paths keep the default', async () => {
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({ config: testConfig(), matrix, logger: captureLogger().logger, keys: issuer.keys }),
+        SampleModule,
+      ],
+    }).compile();
+    const limited = applyServiceKit(ref.createNestApplication({ logger: false }), {
+      bodyLimits: { '/samples/ingest': '1kb' },
+    });
+    await limited.init();
+    const post = (path: string, size: number) =>
+      request(limited.getHttpServer())
+        .post(path)
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ big: 'x'.repeat(size) }));
+    const big = await post('/samples/ingest', 2_000);
+    expect(big.status).toBe(413);
+    expect(big.body).toMatchObject({ status: 413, title: 'Payload too large', code: 'REQUEST_INVALID' });
+    expect((await post('/samples/ingest', 500)).status).toBe(201);
+    // Elsewhere the default (100 kB) still applies: the raw route gets past the parser to the guard (401).
+    expect((await post('/samples/s-alice/raw', 2_000)).status).toBe(401);
+    await limited.close();
   });
 });
 

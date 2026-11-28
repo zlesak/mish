@@ -99,6 +99,7 @@ export { ZodBody } from './nest/zod-body.pipe';
 export {
   applyServiceKit,
   HealthService,
+  type ApplyServiceKitOptions,
   READINESS_CACHE_MS,
   ServiceKitModule,
   type ServiceKitOptions,

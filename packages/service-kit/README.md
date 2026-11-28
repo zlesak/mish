@@ -89,6 +89,28 @@ přijde s modulem `models` (M2).
 `kit.cleanup` (`CLEANUP_INTERVAL_S`). Selhání jedné nezastaví ostatní, ale úloha pak selže, aby opakované
 selhání skončilo alertem.
 
+## Veřejné routy (`@Public`)
+
+Každá route má `@Operation` nebo `@Public`, jinak app nenaběhne (RouteCheck). `@Public` má dvě podoby:
+
+- **`@Public()`** – sonda bez dat, jen `GET` na cestách z `PROBE_ROUTES` (`health`, `health/live`,
+  `health/ready`, `ping`; bez globálního prefixu). Jinde zastaví start.
+- **`@Public('<operationId>')`** – operace ze seznamu `public` matice (v kontraktu `x-mish-public: true`), např.
+  `ingestRumEvents` (R23) a `getWebFlags` (R22). Token se nečte. Záznam v `public` nese `method` a `path` operace
+  a route ji musí mít přesně tu (bez globálního prefixu), jen na metodě, ne na třídě, a jen jednou; jinak start
+  zastaví (`matrix.publicRoutes`). Shodu `method`/`path` se seznamem a kontrakty hlídá check-matrix
+  ([`docs/security/README.md`](../../docs/security/README.md#vazba-na-kontrakty)).
+- Cesta zadaná polem (`@Get(['a', 'b'])`) je víc rout najednou, proto ji veřejná route mít nesmí.
+- RouteCheck porovnává cestu bez globálního prefixu a **bez verze**: s `enableVersioning(VersioningType.URI)` by
+  veřejná operace vázaná na `samples/ingest` odpovídala i na `/v9/samples/ingest` (pořád jedna route a pořád
+  operace ze seznamu). App verzování URI nepoužívá; kdyby ho zavedla, musí ho RouteCheck i záznamy `public` znát.
+- Operace ze seznamu `public`, kterou žádná route neváže, start nezastaví: je jen nedosažitelná (selže zavřeně,
+  `404`). Povinnou vazbu kit nevynucuje, protože testy kitu i modulů skládají app jen z části controllerů; že
+  `getWebFlags` a `ingestRumEvents` v app opravdu odpovídají, hlídají testy modulů `flags` a `rum`.
+
+Veřejná route si musí sama omezit tvar a velikost vstupu. `applyServiceKit(app, { bodyLimits: { '/api/rum': '8kb' } })`
+dá cestě menší limit těla než výchozích 100 kB (větší tělo = `413` ještě před parsováním).
+
 ## Podmínky kontrolované až při zápisu
 
 `checkOrder` matice končí krokem `write` (409). Některé podmínky buněk závisí na stavu, který se mění

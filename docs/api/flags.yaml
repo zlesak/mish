@@ -1,0 +1,66 @@
+openapi: 3.1.0
+info:
+  title: MISH – příznaky funkcí pro web
+  version: 0.1.0
+  summary: Hodnoty příznaků funkcí, které potřebuje frontend (D4, PR-02, ADR 0004 R22).
+  description: |
+    Příznaky funkcí má app z konfigurace vydání (proměnná `FEATURE_FLAGS`, ověřená schématem při
+    startu, R22). Web je nedrží sám: provider OpenFeature v prohlížeči (`@mish/flags/web`) si
+    hodnoty načte odsud, takže backend i frontend rozhodují podle jedné pravdy. Seznam příznaků
+    je v [`docs/feature-flags.md`](../feature-flags.md).
+
+    **Bez tokenu.** Některé příznaky platí i před přihlášením (vypínač RUM, který sbírá chyby
+    i z úvodní stránky), proto je operace veřejná (`x-mish-public: true`, seznam `public`
+    v [matici](../security/permissions.yaml)); `anonymous` žádnou buňku nemá. Odpověď je pro
+    každého stejná: jen příznaky označené `web: true`, jen hodnoty, nikdy pravidla cílení ani nic
+    o konkrétním uživateli, takže nic neprozradí a dá se cachovat (`Cache-Control: public,
+    max-age=60`). Když požadavek selže, web použije výchozí hodnoty z typovaného seznamu.
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+tags:
+  - name: flags
+    description: Příznaky funkcí (D4).
+paths:
+  /flags:
+    get:
+      tags: [flags]
+      operationId: getWebFlags
+      summary: Hodnoty příznaků pro web
+      description: |
+        Stejná odpověď pro každého volajícího (token se ignoruje). Klíč = název příznaku,
+        hodnota = aktuální hodnota z konfigurace vydání.
+      x-mish-public: true
+      security: []
+      responses:
+        '200':
+          description: "Hodnoty příznaků označených `web: true`."
+          headers:
+            Cache-Control:
+              description: '`public, max-age=60` – příznak se mění jen s vydáním nebo restartem.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebFlags'
+              examples:
+                default:
+                  value: { rum: true }
+
+components:
+  schemas:
+    WebFlags:
+      type: object
+      description: Název příznaku → hodnota (boolean, řetězec nebo číslo).
+      additionalProperties:
+        oneOf:
+          - type: boolean
+          - type: string
+          - type: number

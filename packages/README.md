@@ -21,6 +21,18 @@ Sdílené knihovny monorepa.
   (peer dependency, stejná přesná verze ve shellu i remotech). Texty v jmenném prostoru `viewer` katalogu
   `@mish/i18n`. Storybook s axe a kontrolou, že WebGL model opravdu vykreslí.
 
+- `flags/` (`@mish/flags`, D4, PR-02, R22): typovaný seznam příznaků funkcí, provider OpenFeature z konfigurace
+  (`FEATURE_FLAGS`, ověřená při startu) pro server (`@mish/flags/server`) a web (`@mish/flags/web`:
+  `initWebFlags` načte `GET /api/flags` s časovým limitem 3 s, hook `useFlag` překreslí i po pozdním načtení,
+  při chybě výchozí hodnoty). Web se načítá na každé routě, proto test hlídá velikost (≤ 9 000 B gzip, dnes
+  8 530 B). Přehled: [`docs/feature-flags.md`](../docs/feature-flags.md). Do shellu ho zapojí W13 (sdílený
+  singleton MF).
+- `rum/` (`@mish/rum`, FE-07, R23): web-vitals a chyby z prohlížeče jako malé dávky přes `navigator.sendBeacon`
+  na `POST /api/rum`, bez osobních údajů a cookies (`@mish/rum/privacy`: uzavřené formáty – šablona routy, verze
+  vydání, třída chyby – a čištění textu chyby; sdílí ho i app). Načítá se na každé routě, proto test hlídá
+  velikost (≤ 5 000 B gzip, dnes 4 601 B).
+  Do shellu ho zapojí W13.
+
 Další přibudou: `@mish/auth` a `@mish/api-client` (#21).
 
 ## Konvence

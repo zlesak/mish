@@ -189,6 +189,30 @@ questions:
       cizí kvíz neupraví, klíč tedy k úpravě nepotřebuje.
     proposal: ne (jen vlastník a správce)
 
+# Veřejné operace: přijímají požadavek bez tokenu. Nejsou to buňky (anonymous dál nesmí nic, co matice
+# rozhoduje) a nesmí být v žádné akci. V kontraktu nesou x-mish-public: true místo x-mish-roles a
+# x-mish-permission; route v app má @Public('<operationId>') právě na jedné route s method a path z kontraktu
+# (bez /api). Shodu s kontrakty hlídá check-matrix, vazbu na route start app (RouteCheck).
+public:
+  ingestRumEvents:
+    method: POST
+    path: /rum
+    basis: [R23, T-B1-06, FE-07]
+    mitigations:
+      - přísné zod schéma (jen známá pole, výčet metrik, šablona routy), jinak 400 bez zápisu
+      - tělo nejvýš 8 kB (413)
+      - limit objemu (app = celková pojistka 3000 událostí/min, po IP limit_req zone=rum v nginx, W11)
+      - bez osobních údajů – uzavřené formáty (šablona routy, verze, třída chyby), sub, e-mail, plná URL s ID a dotaz se odmítnou, text chyby se očistí
+    note: sendBeacon neumí hlavičku Authorization a chyby vznikají i před přihlášením (ADR 0004 R23).
+  getWebFlags:
+    method: GET
+    path: /flags
+    basis: [R22, D4]
+    mitigations:
+      - jen příznaky s web true, jen hodnoty – žádná pravidla cílení ani nic o uživateli
+      - stejná odpověď pro každého volajícího (token se ignoruje), Cache-Control public, max-age=60
+    note: Vypínač RUM a další příznaky platí i před přihlášením; web dostane hodnoty od app (R22).
+
 # Objekty a akce. operations = operationId z docs/api/*.yaml; prázdný seznam = operace v kontraktu
 # zatím není (contractGap říká proč). Buňky: allow | deny | undecided; chybějící role = deny.
 objects:
