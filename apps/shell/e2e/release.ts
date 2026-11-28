@@ -9,6 +9,7 @@ import { remoteNames } from '@mish/mf-config';
 import shellCs from '../../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
 import modelsCs from '../../../packages/i18n/locales/cs/models.json' with { type: 'json' };
 import chaptersCs from '../../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
+import errorsCs from '../../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 
 export const releaseDir = path.resolve(
   import.meta.dirname,
@@ -16,7 +17,7 @@ export const releaseDir = path.resolve(
   process.env['RELEASE_DIR'] ?? 'release/current',
 );
 export const apps = readRelease(releaseDir);
-export const texts = { shell: shellCs, models: modelsCs, chapters: chaptersCs };
+export const texts = { shell: shellCs, models: modelsCs, chapters: chaptersCs, errors: errorsCs };
 /** cs catalog of every remote of the release (its namespace has the remote's name): each start page has `page.title`. */
 export const remoteTexts: Record<string, { page: { title: string } }> = Object.fromEntries(
   remoteNames.map((name) => [

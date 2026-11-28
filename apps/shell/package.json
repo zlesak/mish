@@ -19,6 +19,7 @@
     "@fontsource/source-sans-3": "5.3.1",
     "@fontsource/source-serif-4": "5.3.1",
     "@mish/3d-viewer": "workspace:*",
+    "@mish/auth": "workspace:*",
     "@mish/i18n": "workspace:*",
     "@mish/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",

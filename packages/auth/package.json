@@ -1,0 +1,32 @@
+{
+  "name": "@mish/auth",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sign-in of MISH (ADR 0004 R16): OIDC authorization code + PKCE (oidc-client-ts), tokens only in memory, refresh, sign-out, roles from realm_access (D2), authFetch with Authorization and X-Request-Id, re-login without navigation. MF singleton provided by the shell (MF-01).",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "dependencies": {
+    "oidc-client-ts": "3.5.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3"
+  }
+}

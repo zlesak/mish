@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider, useTranslation, type I18n } from '@mish/i18n';
 import { ToastRegion } from '@mish/ui/toast';
 import { App } from './App';
+import { SessionExpiredDialog } from './auth/SessionExpiredDialog';
 import { AppError } from './AppError';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -30,6 +31,8 @@ export function Root({ i18n, queryClient }: { i18n: I18n; queryClient: QueryClie
             </BrowserRouter>
           </ErrorBoundary>
           <Toasts />
+          {/* Outside the router and the page: a re-login never unmounts what the user is working on. */}
+          <SessionExpiredDialog />
         </QueryClientProvider>
       </I18nextProvider>
     </StrictMode>

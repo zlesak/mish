@@ -1,0 +1,77 @@
+// API errors as `Problem` (RFC 9457 + `code`, docs/api/common.yaml, KD-02). The UI text comes from the catalog by
+// `code` + `params` (@mish/i18n problemMessage); `detail` is for developers and logs only.
+
+/** Fields of `Problem` the client relies on (the generated types carry the full shape per module). */
+export interface ProblemBody {
+  type: string;
+  title: string;
+  status: number;
+  code: string;
+  params?: Record<string, unknown>;
+  detail?: string;
+  instance?: string;
+  errors?: { pointer?: string; parameter?: string; code: string; params?: Record<string, unknown> }[];
+}
+
+/** A failed API call. Structurally a `Problem`, so TanStack Query's `error` (typed `Problem` by orval) is this. */
+export class ApiError extends Error implements ProblemBody {
+  readonly type: string;
+  readonly title: string;
+  readonly status: number;
+  readonly code: string;
+  readonly params?: Record<string, unknown>;
+  readonly detail?: string;
+  readonly instance?: string;
+  readonly errors?: ProblemBody['errors'];
+
+  constructor(problem: ProblemBody) {
+    super(`${problem.status} ${problem.code}`);
+    this.name = 'ApiError';
+    this.type = problem.type;
+    this.title = problem.title;
+    this.status = problem.status;
+    this.code = problem.code;
+    if (problem.params !== undefined) this.params = problem.params;
+    if (problem.detail !== undefined) this.detail = problem.detail;
+    if (problem.instance !== undefined) this.instance = problem.instance;
+    if (problem.errors !== undefined) this.errors = problem.errors;
+  }
+}
+
+export const isApiError = (error: unknown): error is ApiError => error instanceof ApiError;
+
+const isProblemBody = (value: unknown): value is ProblemBody => {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v['code'] === 'string' && typeof v['status'] === 'number';
+};
+
+/**
+ * The error of a non-2xx response. A problem+json body is kept as it is; anything else (a gateway page, an empty
+ * body) gets a code by status: 502/503/504 = SERVICE_UNAVAILABLE (an outage: "try again shortly"), 401 =
+ * UNAUTHENTICATED, other = INTERNAL_ERROR. The correlation id (`X-Request-Id`) becomes `instance` when missing.
+ */
+export async function toApiError(response: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    // Not JSON (nginx error page, empty body): classified by status below.
+    console.warn(`[@mish/api-client] ${response.status} without a problem body`, (error as Error | undefined)?.name);
+  }
+  const instance = response.headers.get('X-Request-Id') ?? undefined;
+  if (isProblemBody(body)) return new ApiError({ ...body, ...(body.instance || !instance ? {} : { instance }) });
+  const code =
+    response.status === 401
+      ? 'UNAUTHENTICATED'
+      : [502, 503, 504].includes(response.status)
+        ? 'SERVICE_UNAVAILABLE'
+        : 'INTERNAL_ERROR';
+  return new ApiError({
+    type: 'about:blank',
+    title: response.statusText || 'Error',
+    status: response.status,
+    code,
+    ...(instance === undefined ? {} : { instance }),
+  });
+}

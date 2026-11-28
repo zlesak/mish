@@ -3,6 +3,7 @@ import { Button } from '@mish/ui/button';
 import { showToast } from '@mish/ui/toast';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { ModelCreate } from './ModelCreate';
 import { ModelDetail } from './ModelDetail';
 import { SAMPLE_MODEL_ID } from './sample';
 
@@ -33,6 +34,7 @@ export default function ModelsApp(props: RemoteAppProps) {
     <div data-remote="models" data-base-path={props.basePath}>
       <Routes>
         <Route index element={<ModelsPage {...props} />} />
+        <Route path="novy" element={<ModelCreate {...props} />} />
         <Route path=":modelId" element={<ModelDetail {...props} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

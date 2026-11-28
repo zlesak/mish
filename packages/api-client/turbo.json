@@ -1,0 +1,14 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  // check:generated (run by lint) regenerates from docs/api, which lives outside the package: a contract change must
+  // invalidate the cached lint result (DS-03).
+  "tasks": {
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/api/**"]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/api/**"]
+    }
+  }
+}

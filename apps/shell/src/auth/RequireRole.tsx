@@ -1,0 +1,30 @@
+import type { ReactNode } from 'react';
+import { useAuth, type Role } from '@mish/auth';
+import { useTranslation } from '@mish/i18n';
+import { AuthPending } from './AuthPending';
+import { ForbiddenPage } from './ForbiddenPage';
+import { SessionExpiredNotice } from './SessionExpiredNotice';
+import { SignInUnavailable } from './SignInUnavailable';
+import { useSignInRedirect } from './useSignInRedirect';
+
+/**
+ * Route guard (shell-provided, `RemoteAppProps.RequireRole`): anonymous → straight to Keycloak and back here; signed
+ * in without the role → 403 page; an expired session keeps the page (and anything typed into it) under the re-login
+ * dialog. Hiding is not protection: the API checks every request (AUTH-012).
+ */
+export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+  const { t } = useTranslation('shell');
+  const { state, hasRole } = useAuth();
+  const anonymous = state.status === 'anonymous';
+  const unavailable = useSignInRedirect(anonymous);
+  if (state.status === 'restoring') return <AuthPending text={t('auth.checking')} />;
+  if (anonymous) return unavailable ? <SignInUnavailable /> : <AuthPending text={t('signIn.redirecting')} />;
+  if (!hasRole(role)) return <ForbiddenPage />;
+  // Same tree shape with and without the notice: the page (and the form state in it) must not remount.
+  return (
+    <>
+      {state.status === 'expired' && state.dismissed === true ? <SessionExpiredNotice /> : null}
+      {children}
+    </>
+  );
+}

@@ -1,14 +1,18 @@
+// @vitest-environment jsdom
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { configureAuth } from '@mish/auth';
 import { remoteNames } from '@mish/mf-config';
 import { App } from './App';
 import { remoteForPath, remoteList } from './remotes';
+import { fakeKeycloak } from './test/auth';
 
 let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell'] });
+  configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
 
 const render = (path: string) =>

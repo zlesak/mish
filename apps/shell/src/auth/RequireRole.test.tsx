@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// Each test imports a fresh @mish/auth (vi.resetModules); on a loaded machine (turbo runs every package at once, a busy
+// Docker VM) the first import can take seconds, which is not a failure of the code under test (DEVCR-V4 MINOR-5).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { freshAuth, tokensFor } from '../test/auth';
+
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell'] });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+async function renderGuarded(user: ReturnType<typeof tokensFor> | null) {
+  const setup = await freshAuth(user);
+  const { RequireRole } = await import('./RequireRole');
+  render(
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter>
+        <RequireRole role="teacher">
+          <p>teacher page</p>
+        </RequireRole>
+      </MemoryRouter>
+    </I18nextProvider>,
+  );
+  return setup;
+}
+
+const h1 = () => screen.getByRole('heading', { level: 1 }).textContent;
+
+describe('RequireRole (shell guard for remotes)', () => {
+  it('while the session is restored: a pending page, nothing protected, no redirect yet', async () => {
+    const { environment } = await renderGuarded(null);
+    expect(h1()).toBe(i18n.t('auth.checking', { ns: 'shell' }));
+    expect(screen.queryByText('teacher page')).toBeNull();
+    expect(environment.navigate).not.toHaveBeenCalled();
+  });
+
+  it('anonymous: straight to Keycloak with this page as returnTo', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    window.history.replaceState(null, '', '/models/novy?x=1');
+    const { client, environment, port } = await renderGuarded(null);
+    await act(() => client.restore());
+    expect(h1()).toBe(i18n.t('signIn.redirecting', { ns: 'shell' }));
+    await vi.waitFor(() => expect(environment.navigate).toHaveBeenCalledWith('https://kc/auth?mode=redirect'));
+    expect(port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models/novy?x=1', mode: 'redirect' });
+    expect(environment.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('anonymous and Keycloak unreachable: the SERVICE_UNAVAILABLE text instead of waiting', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { client, port } = await renderGuarded(null);
+    port.signinUrl.mockRejectedValue(new Error('discovery failed'));
+    await act(() => client.restore());
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      i18n.t('SERVICE_UNAVAILABLE', { ns: 'errors' }),
+    );
+  });
+
+  it('a student: the 403 page with the ROLE_REQUIRED text, not the page', async () => {
+    const { client } = await renderGuarded(tokensFor('bart', ['student']));
+    await act(() => client.restore());
+    expect(h1()).toBe(i18n.t('forbidden.title', { ns: 'shell' }));
+    expect(screen.getByText(i18n.t('ROLE_REQUIRED', { ns: 'errors' }))).toBeTruthy();
+    expect(screen.queryByText('teacher page')).toBeNull();
+  });
+
+  it('a teacher: the page', async () => {
+    const { client } = await renderGuarded(tokensFor('alice', ['teacher', 'student']));
+    await act(() => client.restore());
+    expect(screen.getByText('teacher page')).toBeTruthy();
+  });
+});

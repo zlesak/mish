@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createOidcPort } from './oidc';
+import { fakeJwt } from './test/fake-jwt';
+
+const origin = 'https://app.test';
+const authority = `${origin}/auth/realms/mish`;
+const metadata = {
+  issuer: authority,
+  authorization_endpoint: `${authority}/protocol/openid-connect/auth`,
+  token_endpoint: `${authority}/protocol/openid-connect/token`,
+  end_session_endpoint: `${authority}/protocol/openid-connect/logout`,
+  jwks_uri: `${authority}/protocol/openid-connect/certs`,
+};
+
+let tokenRequests: URLSearchParams[];
+
+function keycloak() {
+  tokenRequests = [];
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/.well-known/openid-configuration')) return Response.json(metadata);
+    if (url === metadata.token_endpoint) {
+      tokenRequests.push(new URLSearchParams(String(init?.body)));
+      const now = Math.floor(Date.now() / 1000);
+      const claims = { iss: authority, aud: 'mish-spa', sub: 'u-1', iat: now, exp: now + 300 };
+      return Response.json({
+        access_token: fakeJwt({ ...claims, realm_access: { roles: ['student'] }, n: tokenRequests.length }),
+        refresh_token: `rt-${tokenRequests.length}`,
+        id_token: fakeJwt(claims),
+        token_type: 'Bearer',
+        expires_in: 300,
+      });
+    }
+    return new Response(null, { status: 404 });
+  });
+}
+
+const port = () =>
+  createOidcPort({
+    authority,
+    clientId: 'mish-spa',
+    origin,
+    callbackPath: '/prihlaseni',
+    framePath: '/auth-callback.html',
+  });
+
+beforeEach(() => vi.stubGlobal('fetch', keycloak()));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
+  it('authorization code + PKCE S256 for the public client; full-page sign-in returns to /prihlaseni', async () => {
+    const url = new URL(await port().signinUrl({ returnTo: '/models', mode: 'redirect' }));
+    expect(url.origin + url.pathname).toBe(metadata.authorization_endpoint);
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('client_id')).toBe('mish-spa');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/);
+    expect(url.searchParams.get('redirect_uri')).toBe(`${origin}/prihlaseni`);
+    expect(url.searchParams.has('prompt')).toBe(false);
+    // DEVCR-V4 NIT 1: the code comes back in the fragment, so it is never in nginx's access log or a Referer.
+    expect(url.searchParams.get('response_mode')).toBe('fragment');
+  });
+
+  it('silent restore asks prompt=none and comes back to the static callback page; the popup too, without prompt', async () => {
+    const silent = new URL(await port().signinUrl({ returnTo: '/', mode: 'silent' }));
+    expect(silent.searchParams.get('prompt')).toBe('none');
+    expect(silent.searchParams.get('redirect_uri')).toBe(`${origin}/auth-callback.html`);
+    const popup = new URL(await port().signinUrl({ returnTo: '/', mode: 'popup' }));
+    expect(popup.searchParams.has('prompt')).toBe(false);
+    expect(popup.searchParams.get('redirect_uri')).toBe(`${origin}/auth-callback.html`);
+  });
+
+  it('the callback exchanges the code with the PKCE verifier, returns tokens and returnTo, and leaves no state behind', async () => {
+    const p = port();
+    const request = new URL(await p.signinUrl({ returnTo: '/models/novy', mode: 'redirect' }));
+    const state = request.searchParams.get('state')!;
+    // The PKCE state lives in this tab's sessionStorage until the callback, never in localStorage.
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(1);
+    const { tokens, returnTo } = await p.completeSignin(`${origin}/prihlaseni#code=abc&state=${state}`);
+    expect(returnTo).toBe('/models/novy');
+    expect(tokens.refreshToken).toBe('rt-1');
+    expect(tokens.expiresAt).toBeGreaterThan(Date.now());
+    expect(tokenRequests[0]!.get('grant_type')).toBe('authorization_code');
+    expect(tokenRequests[0]!.get('code_verifier')).toMatch(/^[\w-]{43,}$/);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('login_required from a silent restore is an error (→ anonymous), no token request', async () => {
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'silent' })).searchParams.get('state')!;
+    await expect(p.completeSignin(`${origin}/auth-callback.html#error=login_required&state=${state}`)).rejects.toThrow(
+      /login_required/,
+    );
+    expect(tokenRequests).toEqual([]);
+  });
+
+  it('a callback whose state this tab never issued is refused', async () => {
+    await expect(port().completeSignin(`${origin}/prihlaseni#code=abc&state=forged`)).rejects.toThrow();
+    expect(tokenRequests).toEqual([]);
+  });
+
+  it('refresh uses the refresh token grant', async () => {
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
+    await p.completeSignin(`${origin}/prihlaseni#code=abc&state=${state}`);
+    const next = await p.refresh('rt-1');
+    expect(tokenRequests[1]!.get('grant_type')).toBe('refresh_token');
+    expect(tokenRequests[1]!.get('refresh_token')).toBe('rt-1');
+    expect(next.refreshToken).toBe('rt-2');
+  });
+
+  it('a token response without expires_in does not give an already-expired token (no refresh loop)', async () => {
+    const keycloakWithoutExpiry = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await keycloak()(input, init);
+      if (String(input) !== metadata.token_endpoint) return res;
+      const body = (await res.json()) as Record<string, unknown>;
+      delete body['expires_in'];
+      return Response.json(body);
+    });
+    vi.stubGlobal('fetch', keycloakWithoutExpiry);
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
+    const { tokens } = await p.completeSignin(`${origin}/prihlaseni#code=abc&state=${state}`);
+    expect(tokens.expiresAt).toBeGreaterThan(Date.now() + 60_000);
+  });
+
+  it('clearStaleState removes PKCE state of abandoned sign-ins (older than 15 minutes)', async () => {
+    const p = port();
+    await p.signinUrl({ returnTo: '/', mode: 'silent' });
+    expect(sessionStorage.length).toBe(1);
+    await p.clearStaleState();
+    expect(sessionStorage.length).toBe(1); // still fresh
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 16 * 60_000);
+    await p.clearStaleState();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('sign-out goes to the end-session endpoint with the id token and back to the home page', async () => {
+    const url = new URL(await port().signoutUrl('id-token'));
+    expect(url.origin + url.pathname).toBe(metadata.end_session_endpoint);
+    expect(url.searchParams.get('id_token_hint')).toBe('id-token');
+    expect(url.searchParams.get('post_logout_redirect_uri')).toBe(`${origin}/`);
+  });
+});

@@ -14,6 +14,17 @@ export function productionCsp(snippet = path.join(repoRoot, 'infra/nginx/snippet
   return match[1];
 }
 
+/** Path of the shell's sign-in callback page and its script: the one page the app frames (@mish/auth, R16). */
+export const AUTH_CALLBACK = /^\/auth-callback\.(html|js)$/;
+
+/** CSP of the callback location in the nginx template (frame-ancestors 'self' there only). */
+export function callbackCsp(template = path.join(repoRoot, 'infra/nginx/templates/default.conf.template')): string {
+  const block = /location ~ \^\/auth-callback[^{]*\{([^}]*)\}/.exec(readFileSync(template, 'utf8'))?.[1];
+  const match = block && /add_header Content-Security-Policy "([^"]+)"/.exec(block);
+  if (!match?.[1]) throw new Error(`no auth-callback location with a Content-Security-Policy in ${template}`);
+  return match[1];
+}
+
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -29,6 +40,7 @@ if (import.meta.main) {
   const port = Number(process.argv[2] ?? 6010);
   const root = path.resolve(process.argv[3] ?? path.join(repoRoot, 'release/current'));
   const csp = productionCsp();
+  const authCallbackCsp = callbackCsp();
   createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let file = path.join(root, decodeURIComponent(url.pathname));
@@ -44,8 +56,9 @@ if (import.meta.main) {
       }
     };
     if (!isFile(file)) {
-      // Like nginx: /static/ and /remotes/ are files or 404; everything else is a route of the SPA.
-      if (/^\/(static|remotes)\//.test(url.pathname) || path.extname(url.pathname)) {
+      // Like nginx: /static/ and /remotes/ are files or 404; everything else is a route of the SPA. /api and /auth
+      // (Keycloak) are proxied by nginx and absent here: 404, as if the upstream were down, never the SPA page.
+      if (/^\/(static|remotes|api|auth)\//.test(url.pathname) || path.extname(url.pathname)) {
         res.writeHead(404).end();
         return;
       }
@@ -53,7 +66,7 @@ if (import.meta.main) {
     }
     res.writeHead(200, {
       'content-type': types[path.extname(file)] ?? 'application/octet-stream',
-      'content-security-policy': csp,
+      'content-security-policy': AUTH_CALLBACK.test(url.pathname) ? authCallbackCsp : csp,
       'cache-control': 'no-store',
     });
     createReadStream(file).pipe(res);

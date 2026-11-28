@@ -7,7 +7,6 @@ import path from 'node:path';
 
 /**
  * Shared singletons (MF-01). The value is the package whose installed version the entry uses.
- * Added with its package in a later item: @mish/auth (#21).
  * @type {Readonly<Record<string, string>>}
  */
 export const singletons = Object.freeze({
@@ -18,6 +17,8 @@ export const singletons = Object.freeze({
   'react-router': 'react-router',
   '@tanstack/react-query': '@tanstack/react-query',
   '@mish/i18n': '@mish/i18n',
+  // Sign-in (#21, R16): one session, one token and one refresh timer for the shell and every remote.
+  '@mish/auth': '@mish/auth',
   // The 3D scene (#20): one three and one viewer for every remote with a scene (two copies would be megabytes and two
   // scenes without a shared cache). Not host-only: the shell renders no scene, so the first remote that shows one
   // provides both (loaded-first); three's addons (loaders, OrbitControls) live inside the viewer chunk.
@@ -45,10 +46,11 @@ export const singletons = Object.freeze({
 /**
  * Packages only the shell provides. Remotes consume them (`import: false`) and never build a fallback, so every
  * component and the React Aria internals behind it (focus scopes, overlay stack, toast queue) exist once, from the
- * shell build, whichever remote renders them.
+ * shell build, whichever remote renders them; and the sign-in session (@mish/auth: tokens, refresh) exists once, the
+ * one the shell configured at start-up.
  * @type {readonly string[]}
  */
-export const hostOnly = Object.freeze(['@mish/ui']);
+export const hostOnly = Object.freeze(['@mish/ui', '@mish/auth']);
 
 /**
  * `shared` for @module-federation/rsbuild-plugin. Versions are the exact pins from the app's package.json; every

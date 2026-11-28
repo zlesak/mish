@@ -6,7 +6,7 @@ import { useLinkNavigation } from './layout/useLinkNavigation';
 import { HomePage } from './pages/HomePage';
 import { InfoPage } from './pages/InfoPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { SignInPage } from './pages/SignInPage';
+import { SignInPage } from './auth/SignInPage';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
 

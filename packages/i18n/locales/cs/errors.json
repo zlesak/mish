@@ -13,5 +13,6 @@
   "GRANT_INHERITED": "Toto zpřístupnění je zděděné z kurzu. Zrušit ho lze jen v kurzu.",
   "IDEMPOTENCY_KEY_MISMATCH": "Požadavek se nepodařilo zpracovat, protože se liší od předchozího odeslání. Obnovte stránku a zkuste to znovu.",
   "OPERATION_FINISHED": "Operace už skončila, nelze ji zrušit.",
-  "INTERNAL_ERROR": "Něco se pokazilo na naší straně. Zkuste to prosím později; pokud chyba trvá, kontaktujte správce aplikace."
+  "INTERNAL_ERROR": "Něco se pokazilo na naší straně. Zkuste to prosím později; pokud chyba trvá, kontaktujte správce aplikace.",
+  "SERVICE_UNAVAILABLE": "Služba je dočasně nedostupná. Zkuste to prosím za chvíli znovu."
 }

@@ -1,0 +1,6 @@
+// Public runtime of @mish/api-client: the request path and errors, and the operation stream. The generated module
+// clients are separate entry points (`@mish/api-client/<module>`, `.../<module>/zod`), so a remote bundles only its
+// own module's functions, hooks and schemas, and nothing of it is on the shell's first load.
+export { apiFetch } from './fetcher';
+export { ApiError, isApiError, toApiError, type ProblemBody } from './problem';
+export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';

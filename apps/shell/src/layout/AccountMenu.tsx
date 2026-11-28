@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import { useLocation } from 'react-router';
+import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import type { MenuButtonProps } from '@mish/ui/menu';
 import { showToast } from '@mish/ui/toast';
+import { RETURN_PARAM } from '../auth/config';
 import { ErrorBoundary } from '../ErrorBoundary';
 import styles from './AccountMenu.module.css';
 
-// nfr.md (225 kB per route): MenuButton pulls React Aria's popover/overlay stack (~38 kB gzip), so the header renders
+// nfr.md (shared JS per route): MenuButton pulls React Aria's popover/overlay stack (~38 kB gzip), so the header renders
 // a plain button and loads @mish/ui/menu only when the user opens the menu (or points at / focuses the trigger).
 const loadMenu = () => import('@mish/ui/menu');
 type MenuModule = Awaited<ReturnType<typeof loadMenu>>;
@@ -17,7 +20,7 @@ function LoadedMenu({ module, ...props }: MenuButtonProps & { module: MenuModule
 }
 
 /**
- * Account menu in the header. Sign-in is a placeholder until @mish/auth (#21) replaces the items.
+ * Account menu in the header: sign-in (back to this page) for a visitor, sign-out for a signed-in user (@mish/auth).
  * The menu code is loaded by hand, not with React.lazy: a failed load (a tab still open after a release switch asks
  * for a chunk that is gone, or a flaky network) must not throw during render. It shows a toast from the catalog that
  * asks for a reload (Module Federation caches the failed shared-module load) and keeps the stand-in trigger. A render
@@ -27,7 +30,18 @@ export function AccountMenu() {
   const { t } = useTranslation('shell');
   const [menuModule, setMenuModule] = useState<MenuModule | null>(null);
   const [loading, setLoading] = useState(false);
-  const label = t('account.menu');
+  const { user, signOut } = useAuth();
+  const { pathname, search, hash } = useLocation();
+  const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
+  const items = user
+    ? [{ id: 'sign-out', label: t('account.signOut') }]
+    : [
+        {
+          id: 'sign-in',
+          label: t('account.signIn'),
+          href: `/prihlaseni?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`,
+        },
+      ];
   const open = () => {
     if (loading) return;
     setLoading(true);
@@ -65,7 +79,12 @@ export function AccountMenu() {
     <ErrorBoundary name="account menu" fallback={trigger}>
       <LoadedMenu
         module={menuModule}
-        items={[{ id: 'sign-in', label: t('account.signIn'), href: '/prihlaseni' }]}
+        items={items}
+        onAction={(id) => {
+          // A sign-out that cannot reach Keycloak keeps the session and says so (DEVCR-V4 NIT 2).
+          if (id === 'sign-out')
+            signOut().catch(() => showToast({ tone: 'danger', title: t('account.signOutFailed') }));
+        }}
         onNavy
         openOnMount
       >

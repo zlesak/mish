@@ -166,6 +166,18 @@ server {
         }
     }
 
+    # Sign-in callback page of the shell (@mish/auth, ADR 0004 R16): the hidden frame that restores the session and
+    # the re-login popup come back here; its script posts the URL to the app window and drops the code. The only page
+    # this origin may frame (frame-ancestors 'self', X-Frame-Options SAMEORIGIN); it has no UI, nothing to click on.
+    # Every other page keeps frame-ancestors 'none' from headers-page.conf.
+    location ~ ^/auth-callback\.(html|js)$ {
+        try_files $uri =404;
+        include /etc/nginx/snippets/headers-common.conf;
+        add_header Content-Security-Policy "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Cache-Control "no-cache" always;
+    }
+
     # SPA: everything else is either a root file of the release (index.html, favicon, …) or a
     # client-side route that the shell owns. None of these names is hashed: always revalidate.
     location / {

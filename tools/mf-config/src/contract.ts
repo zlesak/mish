@@ -32,6 +32,12 @@ export interface ShellEventBus {
   on<E extends ShellEventName>(event: E, listener: ShellEventListener<E>): () => void;
 }
 
+/** Props of the shell's role guard; roles as in docs/security/permissions.yaml (D1, D2). */
+export interface RequireRoleProps {
+  role: 'student' | 'teacher' | 'admin';
+  children: ReactNode;
+}
+
 /** Props the shell passes to every remote's `./App`. */
 export interface RemoteAppProps {
   /** Route prefix the shell mounted the remote under, e.g. "/models". The remote's routes are relative to it. */
@@ -43,6 +49,11 @@ export interface RemoteAppProps {
    * does not know (`<Route path="*" element={<NotFound />} />`), so a mistyped or stale deep link is never blank.
    */
   NotFound: ComponentType;
+  /**
+   * The shell's role guard (@mish/auth, #21): wraps a page only some roles may open. Anonymous → sign-in and back;
+   * signed in without the role → the shell's 403 page. Hiding is not protection: the API checks every request.
+   */
+  RequireRole: ComponentType<RequireRoleProps>;
   /** Event bus between remotes. */
   events: ShellEventBus;
 }
