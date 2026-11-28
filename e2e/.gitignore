@@ -1,0 +1,4 @@
+# playwright-bdd output (bddgen), the warm-up sign-in state (Keycloak cookies of the local test realm), the stack state.
+.features-gen/
+.auth/
+.stack/

@@ -8,8 +8,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { checkRouteBudget, type MeasuredFile, type RouteResult } from '@mish/mf-config/checks';
-import { remoteList, remotes } from '../src/remotes';
-import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from './release';
+import { remoteList, remotes } from '../../apps/shell/src/remotes';
+import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/release';
 
 const SETTLE_MS = 3000;
 /** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
@@ -26,6 +26,7 @@ const routes = [
   ]),
   // A route with a scene (@mish/3d-viewer + three): measured once the model is drawn; 250 kB viewer row, 600 kB route.
   { path: '/models/ukazka', h1: texts.models.sample.name, scene: true },
+  { path: '/chapters/ukazka', h1: texts.chapters.sample.title, scene: true },
 ];
 
 /** One JSON per route in test-results/route-budgets/ (the numbers for the report and the CI artifact). */
@@ -37,7 +38,7 @@ function save(result: RouteResult, files: MeasuredFile[]): void {
 }
 
 for (const route of routes) {
-  test(`route ${route.path} stays within the nfr.md budgets`, async ({ page }) => {
+  test(`route ${route.path} stays within the nfr.md budgets`, { tag: ['@platform'] }, async ({ page }) => {
     const requested = recordJs(page);
     await page.goto(route.path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(route.h1);

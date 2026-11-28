@@ -3,6 +3,8 @@ packages:
   - apps/*
   - packages/*
   - tools/*
+  # One e2e home (W14): Playwright + playwright-bdd against the compose stack, see e2e/playwright.config.ts.
+  - e2e
 
 # Supply-chain hardening: install scripts run only for packages approved here, and a version must be public for at
 # least a day before pnpm installs it (Renovate waits 7 days, renovate.json).

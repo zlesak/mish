@@ -83,7 +83,7 @@ sdílených singletonů. Ty se měnily čtyřikrát:
 Rozpočty celé routy (350 / 600 kB) a cíle LCP se nemění a zůstávají závazné: víc pro sdílený kód znamená méně pro
 vlastní kód shellu a remotů.
 
-**Kontrola v CI (MF-05, #18):** workflow `mf-checks.yml` složí vydání (`pnpm build:release`), otevře každou routu
+**Kontrola v CI (MF-05, #18):** e2e sada (`e2e/specs/budgets.spec.ts`, workflow `e2e.yml` proti compose stacku s nasazeným vydáním; do W14 `mf-checks.yml`) otevře každou routu
 v Chromiu (úvod, stránky shellu a u každého remotu jeho úvodní stránku i podstránku) a každý stažený skript zařadí do
 řádku tabulky podle **mapy chunků ze statistik buildu**
 (`chunk-map.json`, `@mish/mf-config/checks`), ne podle `mf-manifest.json` (ten u vstupů `@mish/ui` žádné soubory

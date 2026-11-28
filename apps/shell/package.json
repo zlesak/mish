@@ -9,9 +9,7 @@
     "build": "rsbuild build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
-    "test:e2e:staging": "playwright test -c playwright.staging.config.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "5.3.0",
@@ -29,10 +27,8 @@
     "three": "0.187.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@mish/mf-config": "workspace:*",
     "@module-federation/rsbuild-plugin": "2.9.4",
-    "@playwright/test": "1.65.1",
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
     "@testing-library/dom": "10.4.2",

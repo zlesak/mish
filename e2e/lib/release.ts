@@ -5,29 +5,11 @@ import { gzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { checkConfig, readRelease } from '@mish/mf-config/release';
 import { classifyFile, type MeasuredFile } from '@mish/mf-config/checks';
-import { remoteNames } from '@mish/mf-config';
-import shellCs from '../../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
-import modelsCs from '../../../packages/i18n/locales/cs/models.json' with { type: 'json' };
-import chaptersCs from '../../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
-import errorsCs from '../../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 
-export const releaseDir = path.resolve(
-  import.meta.dirname,
-  '../../..',
-  process.env['RELEASE_DIR'] ?? 'release/current',
-);
+export { catalogText, remoteTexts, texts } from './texts';
+
+export const releaseDir = path.resolve(import.meta.dirname, '../..', process.env['RELEASE_DIR'] ?? 'release/current');
 export const apps = readRelease(releaseDir);
-export const texts = { shell: shellCs, models: modelsCs, chapters: chaptersCs, errors: errorsCs };
-/** cs catalog of every remote of the release (its namespace has the remote's name): each start page has `page.title`. */
-export const remoteTexts: Record<string, { page: { title: string } }> = Object.fromEntries(
-  remoteNames.map((name) => [
-    name,
-    JSON.parse(
-      readFileSync(path.resolve(import.meta.dirname, `../../../packages/i18n/locales/cs/${name}.json`), 'utf8'),
-    ),
-  ]),
-);
-
 /** gzip -9 of a release file: the size nfr.md budgets (deterministic, independent of the server's level). */
 export const gzipOf = (urlPath: string) => gzipSync(readFileSync(path.join(releaseDir, urlPath)), { level: 9 }).length;
 

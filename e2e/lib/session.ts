@@ -1,0 +1,40 @@
+// Sessions of the test users for the whole run: the warm-up project signs each one in once and keeps the browser state
+// (Keycloak's SSO cookies; the app keeps tokens in memory only, R16). A test that needs a signed-in user adds those
+// cookies and opens the app, which restores the session through its hidden frame like after a reload.
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { BrowserContext, Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { signIn, type TestUser } from './keycloak';
+import { settle } from './routes';
+
+/** One session per user and browser engine: each engine's jobs run its own warm-up (CI installs one engine per job). */
+export const stateFile = (user: TestUser, engine: string) =>
+  path.resolve(import.meta.dirname, `../.auth/${engine}-${user}.json`);
+
+/** Starts the shell's sign-in from `returnTo` and signs `user` in on the Keycloak form; ends back on `returnTo`. */
+export async function signInFromShell(page: Page, user: TestUser, returnTo = '/'): Promise<void> {
+  await page.goto(`/prihlaseni?navrat=${encodeURIComponent(returnTo)}`);
+  await signIn(page, user);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(returnTo);
+  await expectSignedIn(page, user);
+}
+
+/**
+ * The page has finished restoring the session and shows `user`'s account menu. The shell re-renders the account
+ * button when the restore ends; clicking it earlier can hit the old element (DEVCR-V5 m3, WebKit).
+ */
+export async function expectSignedIn(page: Page, user: TestUser): Promise<void> {
+  await settle(page);
+  await expect(page.getByRole('button', { name: new RegExp(user, 'i') })).toBeVisible();
+}
+
+/** Adds the warm-up session of `user` to the context (call before the first page of the test). */
+export async function useSession(context: BrowserContext, user: TestUser): Promise<void> {
+  const file = stateFile(user, context.browser()!.browserType().name());
+  if (!existsSync(file)) throw new Error(`no warm-up session for ${user} (${file}); run the warm-up project first`);
+  const { cookies } = JSON.parse(readFileSync(file, 'utf8')) as {
+    cookies: Parameters<BrowserContext['addCookies']>[0];
+  };
+  await context.addCookies(cookies);
+}

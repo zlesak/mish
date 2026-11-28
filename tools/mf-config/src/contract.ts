@@ -38,6 +38,17 @@ export interface RequireRoleProps {
   children: ReactNode;
 }
 
+/**
+ * One route of a remote, relative to its base path (W14): each remote lists its routes in `src/routes.ts` and renders
+ * them from that list, and the e2e route sweep visits every listed route (e2e/lib/route-list.ts). `example` is the
+ * value a parameter segment is visited with; `role` is the role guard the page sits behind.
+ */
+export interface RemoteRoute {
+  path: string;
+  example?: string;
+  role?: RequireRoleProps['role'];
+}
+
 /** Props the shell passes to every remote's `./App`. */
 export interface RemoteAppProps {
   /** Route prefix the shell mounted the remote under, e.g. "/models". The remote's routes are relative to it. */

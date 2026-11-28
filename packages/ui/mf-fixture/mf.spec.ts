@@ -2,7 +2,7 @@
 // 1. a remote's showToast() lands in the shell's region (one module state of @mish/ui/toast),
 // 2. a Button-only page downloads no Dialog / Menu / Select / TextField code or CSS,
 // 3. the remote build contains no @mish/ui code (consume only, MF-01),
-// 4. the @mish/ui JavaScript of the route stays within its budget (MF-05; the whole route: apps/shell/e2e).
+// 4. the @mish/ui JavaScript of the route stays within its budget (MF-05; the whole route: e2e/specs/budgets.spec.ts).
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
@@ -72,7 +72,7 @@ test('a typical listing route: measured for the singleton budget, no Dialog/Sele
 });
 
 // The nfr.md budget (225 kB shared JavaScript per route) is measured on the real shell and remotes since #18:
-// apps/shell/e2e/budgets.spec.ts, from the release's chunk maps instead of a constant base.
+// e2e/specs/budgets.spec.ts, from the release's chunk maps instead of a constant base.
 
 test('the remote build contains no @mish/ui code', () => {
   const withUi = Object.entries(remoteChunks).filter(([, info]) => isUi(info));

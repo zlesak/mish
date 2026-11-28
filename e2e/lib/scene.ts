@@ -1,0 +1,51 @@
+// The 3D scene on a page (@mish/3d-viewer): waiting for the drawn model and proving its texture is on screen.
+import { expect, type Page } from '@playwright/test';
+
+/** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
+export const MODEL_RENDERED = 'mish:model-rendered';
+/**
+ * The sample model is lit by ambient light only, so its colour variety comes from its texture (a gradient with a grid,
+ * packages/3d-viewer/scripts/make-fixture.mjs): untextured it is one flat colour. Same threshold as the viewer's own
+ * render check (W9, .storybook/test-runner.ts).
+ */
+export const MIN_DISTINCT_COLOURS = 50;
+
+export const sceneCanvas = (page: Page) => page.locator('canvas[role="application"]');
+
+/** Waits until the viewer has drawn `count` models on this page (one per scene visited). */
+export async function modelRendered(page: Page, count = 1): Promise<void> {
+  await expect
+    .poll(() => page.evaluate((mark) => performance.getEntriesByName(mark).length, MODEL_RENDERED), {
+      message: 'the viewer did not report a drawn model',
+      timeout: 30_000,
+    })
+    .toBeGreaterThanOrEqual(count);
+}
+
+/** Distinct colours in the middle of the scene canvas (where the fitted model is), decoded in the page. */
+export async function canvasColours(page: Page): Promise<number> {
+  const box = await sceneCanvas(page).boundingBox();
+  if (!box) return 0;
+  const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const colours = new Set<number>();
+    for (let i = 0; i < pixels.length; i += 4) colours.add((pixels[i]! << 16) | (pixels[i + 1]! << 8) | pixels[i + 2]!);
+    return colours.size;
+  }, png);
+}
+
+/** The model is drawn with its texture: the viewer's mark, then a canvas that is not one flat colour. */
+export async function expectTexturedModel(page: Page): Promise<void> {
+  await modelRendered(page);
+  // The texture may arrive a frame after the mark; poll the picture rather than wait a fixed time.
+  await expect
+    .poll(() => canvasColours(page), { message: 'scene canvas shows no texture (flat colour)', timeout: 15_000 })
+    .toBeGreaterThanOrEqual(MIN_DISTINCT_COLOURS);
+}
