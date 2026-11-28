@@ -20,6 +20,12 @@
       "dependsOn": ["^build"],
       // Integration tests start Mongo in Testcontainers (W7): the Docker endpoint must reach them (Colima on a Mac).
       "passThroughEnv": ["DOCKER_HOST", "TESTCONTAINERS_*", "MISH_TEST_MONGO_URL"]
+    },
+    // tools/ci tests read the release stack (infra/ compose files, Dockerfiles, nginx template, deploy tool; W11):
+    // a change there must not be served from the cache.
+    "@mish/ci#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/**"]
     }
   }
 }

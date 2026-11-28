@@ -183,6 +183,8 @@ services:
   # Switching a release is replacing the symlink in one rename, so a shell never meets remotes from
   # another build (MF-04). Until the shell exists (W8) release-init installs the placeholder page as
   # the "placeholder" release and points current at it, but only when no release is current yet.
+  # The release tool of the deploy (infra/deploy/release-volume.mjs in the mish-web image) runs as uid 1000
+  # (`node`), so the volume's top directory belongs to it; nginx only reads (world-readable files, :ro mount).
   release-init:
     image: nginx:1.30.8-alpine
     entrypoint: ["sh", "-c"]
@@ -190,7 +192,8 @@ services:
       - >
         rm -rf /srv/releases/placeholder && mkdir -p /srv/releases/placeholder &&
         cp -R /placeholder/. /srv/releases/placeholder/ &&
-        { test -e /srv/releases/current || ln -s placeholder /srv/releases/current; }
+        { test -e /srv/releases/current || ln -s placeholder /srv/releases/current; } &&
+        chown 1000:1000 /srv/releases
     volumes:
       - releases:/srv/releases
       - ./nginx/placeholder:/placeholder:ro

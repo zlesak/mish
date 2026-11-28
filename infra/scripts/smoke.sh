@@ -15,7 +15,10 @@
 #      HTTP redirected to the public URL.
 #   4. clamd, reached over the network with the INSTREAM protocol like the application will,
 #      detects EICAR, accepts a 150 MB stream and refuses one over its StreamMaxLength.
-#   5. Rate limits answer 429 for login (even with a different X-Forwarded-For per request), upload,
+#   5. nginx follow-ups (W11): gzip for JS/CSS/JSON/SVG and proxied JSON, never for text/event-stream; the SSE
+#      location is unbuffered and outlives the 15 s heartbeat (real template in front of infra/scripts/sse-probe.mjs);
+#      .glb served as model/gltf-binary; only /api/health is public, /api/health/* answers 404.
+#   6. Rate limits answer 429 for login (even with a different X-Forwarded-For per request), upload,
 #      quiz start and quiz submission floods (run last: they exhaust the zones for a few seconds).
 #
 # Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
@@ -235,6 +238,55 @@ REDIRECT="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://loca
 check "HTTP redirects to the public HTTPS URL ($REDIRECT)" test "$REDIRECT" = "301 $BASE/x?y=1"
 
 # --------------------------------------------------------------------------------------------------
+echo "== nginx: compression, MIME types, health probes, SSE (W11)"
+# The placeholder release carries static/probe/probe.0000w11.* (each over gzip_min_length).
+gz() { "${CURL[@]}" -o /dev/null -D - -H 'Accept-Encoding: gzip' "$1" | tr -d '\r'; }
+for ext in js css json svg; do
+  H="$(gz "$BASE/static/probe/probe.0000w11.$ext")"
+  echo "  probe.$ext -> $(hval Content-Type "$H") | Content-Encoding: $(hval Content-Encoding "$H")"
+  check "static .$ext is sent gzip-compressed" test "$(hval Content-Encoding "$H")" = gzip
+done
+check "static .js keeps its JavaScript type (the MIME map is still the image's)" \
+  bash -c '[[ "$1" == application/javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/static/probe/probe.0000w11.js")")"
+check "static .glb is model/gltf-binary" \
+  test "$(hval Content-Type "$(headers "$BASE/static/probe/probe.0000w11.glb")")" = model/gltf-binary
+
+check "/api/health answers from outside (200)" test "$(status "$BASE/api/health")" = 200
+for path in /api/health/ready /api/health/live /api/health/ /api/health/%72eady "/api/health/ready?x=1" \
+  /api/Health/ready /api/HEALTH/live /API/HEALTH/READY; do
+  check "$path is not reachable from outside (404)" test "$(status "$BASE$path")" = 404
+done
+
+# SSE: the real template in a second nginx container (same volumes as the stack's nginx, same network) in front of
+# infra/scripts/sse-probe.mjs instead of the app, because the placeholder app cannot stream. ~22 s.
+NGINX_CID="$(dc ps -q nginx)"
+NET="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$NGINX_CID" | awk '{print $1}')"
+PROBE="smoke-sse-probe-$$"
+GATE="smoke-sse-nginx-$$"
+NODE_IMAGE="node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5"
+sse_cleanup() { docker rm -f "$PROBE" "$GATE" >/dev/null 2>&1 || true; }
+trap 'sse_cleanup; cleanup' EXIT
+docker run -d --rm --name "$PROBE" --network "$NET" -v "$INFRA/scripts:/scripts:ro" "$NODE_IMAGE" \
+  node /scripts/sse-probe.mjs serve 3000 >/dev/null
+docker run -d --rm --name "$GATE" --network "$NET" --volumes-from "$NGINX_CID" \
+  -e EXTERNAL_BASE_URL="$BASE" -e EXTERNAL_HOSTNAME="$EXTERNAL_HOSTNAME" -e APP_UPSTREAM="$PROBE:3000" \
+  -e KEYCLOAK_UPSTREAM=keycloak:8080 \
+  -e 'NGINX_ENVSUBST_FILTER=^(EXTERNAL_BASE_URL|EXTERNAL_HOSTNAME|APP_UPSTREAM|KEYCLOAK_UPSTREAM)$' \
+  nginx:1.30.8-alpine >/dev/null
+for _ in $(seq 1 20); do docker exec "$GATE" wget -q -O /dev/null http://127.0.0.1/healthz 2>/dev/null && break; sleep 0.5; done
+SSE="$(docker exec "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE" "$EXTERNAL_HOSTNAME" 2>&1 || true)"
+sse_cleanup
+echo "  SSE through nginx: $SSE"
+check "SSE location answers 200 text/event-stream" \
+  test "$(jq -r '"\(.status) \(.contentType)"' <<<"$SSE" 2>/dev/null)" = "200 text/event-stream"
+check "SSE is not compressed even when the client accepts gzip" test "$(jq -r .contentEncoding <<<"$SSE" 2>/dev/null)" = null
+check "SSE is not buffered: the first event arrives at once (< 3 s, upstream sends no X-Accel-Buffering)" \
+  bash -c '[ "$1" != null ] && [ "$1" -lt 3000 ]' _ "$(jq -r .firstMs <<<"$SSE" 2>/dev/null)"
+check "SSE survives 20 s of silence (read timeout > 15 s heartbeat): the second event arrives" \
+  bash -c '[ "$1" != null ] && [ "$1" -ge 19000 ]' _ "$(jq -r .secondMs <<<"$SSE" 2>/dev/null)"
+check "proxied API JSON is gzip-compressed" test "$(jq -r .jsonEncoding <<<"$SSE" 2>/dev/null)" = gzip
+
+# --------------------------------------------------------------------------------------------------
 echo "== clamd over the network (as the app will call it)"
 # A throwaway client container on the compose network speaks INSTREAM to clamd:3310 with
 # clamd-instream.pl (not clamdscan, which silently truncates the stream to its own limit).
@@ -289,6 +341,15 @@ sleep 6
 R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/attempts")"
 echo "  submit: 400 POST /api/attempts (startQuizAttempt) -> $R answered 429"
 check "quiz attempt start is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+# RUM: 20 r/s, burst 100 per address. 400 beacons over one connection outrun it by far; the trailing slash and another
+# letter case must land in the same zone (DEVCR-V4 r2-m3). Each case waits for the zone to refill first (100 / 20 r/s).
+for path in /api/rum /api/rum/ /api/RUM; do
+  sleep 6
+  R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE$path")"
+  echo "  rum: 400 POST $path -> $R answered 429"
+  check "RUM beacons to $path hit the RUM zone (burst 100 at 20 r/s: >= 200 of 400 answered 429)" \
+    bash -c '[ "${1%%/*}" -ge 200 ]' _ "$R"
+done
 R="$(flood 20 "$BASE/api/health")"
 echo "  control: 20 GET /api/health -> $R answered 429"
 check "ordinary API traffic is not limited (0 of 20 answered 429)" test "$R" = "0/20"

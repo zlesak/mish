@@ -1,9 +1,10 @@
 import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import { parseFlagConfig } from '@mish/flags';
 import { loadConfig, type AppConfig, type ServiceKitOptions } from '@mish/service-kit';
 import { AppModule } from './app.module';
-import { configureApp } from './configure-app';
+import { configureApp, createExpress } from './configure-app';
+import { releaseCommit } from './version/release-commit';
 
 /**
  * Builds the app from the environment. The configuration is validated first (KD-05): a bad value throws ConfigError
@@ -14,11 +15,16 @@ export async function createApp(
   kit: Omit<ServiceKitOptions, 'config'> = {},
 ): Promise<{ app: NestExpressApplication; config: AppConfig }> {
   const config = loadConfig(env);
+  const commit = releaseCommit(env);
   const flags = parseFlagConfig(env['FEATURE_FLAGS']);
   // abortOnError: false so a startup failure (matrix, unbound route) reaches main.ts and is logged as ECS, not printed.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.register({ config, ...kit }, flags), {
-    bufferLogs: true,
-    abortOnError: false,
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule.register({ config, ...kit }, { commit }, flags),
+    new ExpressAdapter(createExpress()),
+    {
+      bufferLogs: true,
+      abortOnError: false,
+    },
+  );
   return { app: configureApp(app), config };
 }

@@ -10,5 +10,13 @@
     "types": ["node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "e2e", "rsbuild.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "e2e",
+    "e2e-staging",
+    "rsbuild.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "playwright.staging.config.ts"
+  ]
 }

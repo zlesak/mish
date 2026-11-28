@@ -12,6 +12,6 @@ const dirty = !process.env['RELEASE_COMMIT'] && git('status', '--porcelain') !==
 const version =
   process.env['RELEASE_VERSION'] ??
   `${releaseVersion(now, commit)}${dirty ? `-dirty.${now.toISOString().slice(11, 19).replaceAll(':', '')}` : ''}`;
-const dir = assembleRelease({ version });
+const dir = assembleRelease({ version, commit });
 console.log(`release ${version} assembled in ${dir}`);
 if (!runReleaseChecks(dir)) process.exit(1);

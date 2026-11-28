@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:staging": "playwright test -c playwright.staging.config.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "5.3.0",

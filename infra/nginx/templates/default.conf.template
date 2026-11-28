@@ -11,6 +11,18 @@ charset utf-8;
 # text/html is in charset_types by default; listing it again only produces a startup warning.
 charset_types text/plain text/css text/xml application/javascript application/json;
 
+# --- Compression (W11, follow-up of W8) -----------------------------------------------------------
+# Text assets and API JSON go compressed; text/html is always compressed once gzip is on. text/event-stream is
+# deliberately not listed (and the SSE location switches gzip off): a compressed stream is flushed only in blocks,
+# so heartbeats and operation events would sit in the gzip buffer instead of reaching the browser.
+# gzip_proxied any: compress also for requests that came through another proxy (university NAT/proxies set Via).
+gzip on;
+gzip_vary on;
+gzip_proxied any;
+gzip_comp_level 5;
+gzip_min_length 1024;
+gzip_types text/css text/plain application/javascript application/json application/manifest+json image/svg+xml;
+
 # Docker's DNS. Upstreams are resolved per request (proxy_pass with a variable), so a recreated
 # app or Keycloak container with a new IP is picked up without restarting nginx, and nginx starts
 # even while an upstream is still down.
@@ -34,6 +46,12 @@ limit_req_zone $binary_remote_addr zone=api:10m rate=100r/s;
 # Sized for a class of 300 signing in at once (~2 zone requests each: password post + code
 # exchange), which still caps one address at ~1 attempt per 33 ms.
 limit_req_zone $binary_remote_addr zone=login:10m rate=30r/s;
+
+# RUM beacons (POST /api/rum, W12): about one per page view and route change. Sized like the other zones for a class
+# of 300 behind one NAT address (a page load each within a few seconds), not for one browser: 20 r/s with a burst of
+# 100 per address. It only stops one address from flooding the log stream; the app's global event cap bounds the
+# volume (W12). 1 r/s per address would have blinded RUM exactly under classroom load (DEVCR-V4).
+limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 
 # Model uploads and the Moodle import: few, large, teacher-only (nfr.md: 2 concurrent uploads).
 map "$request_method $uri" $upload_limit_key {
@@ -94,6 +112,13 @@ server {
     ssl_prefer_server_ciphers off;
     ssl_session_cache   shared:SSL:10m;
     ssl_session_timeout 1d;
+
+    # The image's MIME map plus glTF binary (3D models served as static files, e.g. demo scenes of a release). Two
+    # `types` blocks in one context merge; a `types` block alone would replace the whole inherited map.
+    include /etc/nginx/mime.types;
+    types {
+        model/gltf-binary glb;
+    }
 
     # Small by default; only the upload paths accept large bodies.
     client_max_body_size 1m;
@@ -156,6 +181,54 @@ server {
         limit_req zone=submit burst=300 nodelay;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # Health: only the plain liveness answer {"status","version"} is public. /api/health/ready and /live are for the
+    # compose healthcheck inside the network; from outside they would let anyone poll Mongo and Keycloak and learn
+    # which dependency is down (W4 follow-up).
+    location = /api/health {
+        limit_req zone=api burst=500 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+    # Case-insensitive (~*) because nginx compares locations case-sensitively and a backend might not: /api/Health/ready
+    # must not reach the probe either (DEVCR-V4 M1; the app also routes case-sensitively). First regex location, so it
+    # wins over the SSE and upload regexes below; `= /api/health` above is matched before any regex.
+    location ~* ^/api/health/ {
+        include /etc/nginx/snippets/headers-common.conf;
+        return 404;
+    }
+
+    # RUM beacons (W12, POST /api/rum): sent by every page view, so a page or script stuck in a loop could flood the
+    # log stream. Its own zone per address on top of the API floor. A regex, not `= /api/rum`, so /api/rum/ and other
+    # spellings cannot step around the zone (DEVCR-V4 r2-m3; the app also routes strictly, so they answer 404 there).
+    location ~* ^/api/rum/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=rum burst=100 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # Operation progress as Server-Sent Events (W7: GET /api/operations/{id}/events). The app sends
+    # X-Accel-Buffering: no and a heartbeat every SSE_HEARTBEAT_S (15 s); buffering off here too, so an event is
+    # passed on the moment it arrives, and the read timeout is four heartbeats, so a quiet but healthy stream is not
+    # cut while a dead upstream still is. No gzip (see above). Every reconnect (after a network drop or a token
+    # refresh) is a new request in zone=api: 100 r/s per address with a burst of 500 leaves room for a whole class
+    # behind one NAT address reconnecting at once.
+    location ~ ^/api/operations/[^/]+/events$ {
+        limit_req zone=api burst=500 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 60s;
+        gzip off;
         include /etc/nginx/snippets/headers-common.conf;
         include /etc/nginx/snippets/headers-page.conf;
     }

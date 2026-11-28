@@ -1,0 +1,99 @@
+name: Release images
+
+# The two images of a release (W11): mish-app (apps/api) and mish-web (shell + remotes, MF-04), built exactly as
+# infra/deploy/build-images.sh builds them, then checked: non-root USER, the commit label, the app reports the commit
+# and refuses to start without a valid config, the web image carries release.json of that commit. Nothing is pushed:
+# M1 has no registry (GHCR and the VM deploy come with #114 in M4). The full stack run (deploy, rollback, Playwright
+# login) is local only for now, see docs/runbooks/deploy.md; it needs Keycloak and Mongo and would double CI time.
+on:
+  pull_request:
+    paths:
+      - apps/**
+      - packages/**
+      - tools/mf-config/**
+      - infra/docker/**
+      - infra/deploy/**
+      - .dockerignore
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - package.json
+      - .github/workflows/images.yml
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: Build and check release images (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: docker/setup-buildx-action@v4
+      - name: Version
+        run: echo "VERSION=$(date -u +%Y.%m.%d)-${COMMIT:0:7}" >> "$GITHUB_ENV"
+      - name: Build mish-app
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/app.Dockerfile
+          build-args: |
+            RELEASE_COMMIT=${{ env.COMMIT }}
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-app:${{ env.VERSION }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=mish-app
+          cache-to: type=gha,scope=mish-app,mode=max
+      - name: Build mish-web (pnpm build:release + MF-01 inside)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infra/docker/web.Dockerfile
+          build-args: |
+            RELEASE_COMMIT=${{ env.COMMIT }}
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-web:${{ env.VERSION }}
+          load: true
+          push: false
+          cache-from: type=gha,scope=mish-web
+          cache-to: type=gha,scope=mish-web,mode=max
+      - name: Images run as non-root and carry the commit
+        run: |
+          set -euo pipefail
+          for image in app web; do
+            user="$(docker image inspect -f '{{.Config.User}}' "mish-$image:$VERSION")"
+            rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "mish-$image:$VERSION")"
+            echo "mish-$image: user=$user revision=$rev size=$(docker image inspect -f '{{.Size}}' "mish-$image:$VERSION")"
+            [ -n "$user" ] && [ "$user" != root ] && [ "$user" != 0 ]
+            [ "$rev" = "$COMMIT" ]
+          done
+          test "$(docker run --rm --entrypoint id "mish-app:$VERSION" -u)" != 0
+          for image in app web; do
+            # No package managers at runtime (infra/docker, DEVCR-V4 N1).
+            if docker run --rm --entrypoint sh "mish-$image:$VERSION" -c 'command -v npm || command -v yarn || command -v corepack'; then
+              echo "mish-$image contains a package manager"; exit 1
+            fi
+          done
+      - name: The web image holds release.json of this commit with both remotes
+        run: |
+          set -euo pipefail
+          json="$(docker run --rm --entrypoint cat "mish-web:$VERSION" "/release/$VERSION/release.json")"
+          echo "$json"
+          test "$(jq -r '"\(.version) \(.commit) \(.remotes | length)"' <<<"$json")" = "$VERSION $COMMIT 2"
+      - name: The app refuses a bad configuration and logs one ECS line
+        run: |
+          set -euo pipefail
+          out="$(docker run --rm "mish-app:$VERSION" 2>&1 || true)"
+          echo "$out"
+          grep -q '"type":"ConfigError"' <<<"$out"

@@ -147,6 +147,7 @@
       "redirectUris": [
         "http://localhost:3000/*",
         "https://localhost:9443/*",
+        "https://localhost:9543/*",
         "https://localhost/*",
         "https://mish/*"
       ],

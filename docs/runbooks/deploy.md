@@ -1,0 +1,226 @@
+# Nasazení a rollback vydání
+
+Jak se jedno vydání MISH (image aplikace + statické vydání frontendu z jednoho commitu, MF-04) dostane
+na stack a jak se jedním příkazem vrátí. Postup je stejný pro lokální prostředí „staging-like“ (M1, rozhodnutí
+uživatele k R19/R20: skutečný VM a doména přijdou s #114 v M4; [ADR 0002](../adr/0002-hosting.md)) i pro budoucí VM; liší se
+jen soubor s konfigurací. Lokální vývojový stack popisuje [local-stack.md](local-stack.md).
+
+## Z čeho se vydání skládá
+
+| Co | Kde vzniká | Obsah |
+|---|---|---|
+| `mish-app:<verze>` | `infra/docker/app.Dockerfile` | `apps/api` (NestJS) + migrace `apps/api/migrations`, běží jako `node` (uid 1000) |
+| `mish-web:<verze>` | `infra/docker/web.Dockerfile` | výstup `pnpm build:release` (shell v kořeni, `remotes/<jméno>/`, `release.json`) a nástroj `release-volume`, který vydání nahraje do svazku nginx |
+
+Verze má tvar `<RRRR.MM.DD>-<sha7>` (stejně jako `pnpm build:release`), obraz nese plný commit v
+popisku `org.opencontainers.image.revision`. Aplikace ho vrací v `GET /api/health`
+(`{"status":"UP","version":"<sha>"}`) a frontend v `/release.json` (`version`, `commit`, `remotes`).
+Žádný image nemá tag `latest`; základní image jsou připnuté tagem i digestem (Renovate je posouvá).
+
+nginx zůstává oficiální image s konfigurací z `infra/nginx`. Servíruje `/srv/releases/current`, což je
+symlink na adresář vydání ve svazku `releases`. Stará vydání ve svazku zůstávají, proto je rollback
+frontendu jen přepnutí symlinku.
+
+## Soubory
+
+| Soubor | Účel |
+|---|---|
+| `infra/compose.yaml` + `infra/compose.staging.yaml` | stack; druhý soubor nahradí zástupnou `app` skutečným image a přidá službu `release` (profil `tools`, nikdy neběží trvale) |
+| `infra/staging.env` (z `staging.env.example`) | konfigurace prostředí: adresa, porty, hesla, `MISH_REGISTRY` |
+| `infra/.deploy/release.env` | stav: `MISH_VERSION` právě nasazeného vydání (zapisuje `deploy.sh`) |
+| `infra/deploy/compose.sh` | `docker compose` s oběma soubory a oběma env soubory – pro ruční příkazy používejte jen tohle |
+| `infra/deploy/build-images.sh` | postaví oba image z aktuálního commitu (lokálně; na VM se v M4 stahují) |
+| `infra/deploy/deploy.sh <verze>` | nasazení |
+| `infra/deploy/rollback.sh` | návrat na předchozí vydání |
+| `infra/deploy/verify.sh <verze>` | kontrola běžícího vydání (spouští ji i `deploy.sh`) |
+| `<svazek releases>/deployments.log` | jeden řádek JSON na každé přepnutí; z něj `rollback.sh` zjistí předchozí vydání |
+
+## Porty lokálního staging-like prostředí
+
+Projekt `mishv1-staging`, **HTTPS 9543, HTTP 9180** (<https://localhost:9543/>). Může běžet současně s
+vývojovým stackem (`mishv1`, 9443/9080) i se starým systémem (443/80, 8443/8080); svazky se nemíchají.
+Keycloak realmu `mish` má pro `mish-spa` povolenou i adresu `https://localhost:9543/*`.
+
+## První spuštění
+
+```bash
+cp infra/staging.env.example infra/staging.env
+# Proxy s vlastní CA (např. firemní TLS proxy na notebooku): CA jako BuildKit secret, nikdy v repu ani v image
+EXTRA_CA_FILE=/cesta/k/ca.pem infra/deploy/build-images.sh     # vypíše verzi, např. 2026.11.28-e90639d
+infra/deploy/deploy.sh 2026.11.28-e90639d
+```
+
+`build-images.sh` odmítne strom s necommitnutými změnami: image hlásí commit jako svou verzi, musí tedy
+být postavený přesně z něj. Nic se nikam neposílá (registr přijde v M4).
+
+## Jak spouštět
+
+Na VM vždy uvnitř `tmux` nebo `screen` (`tmux new -s deploy`), případně `nohup infra/deploy/deploy.sh <verze> >
+deploy.out 2>&1 &`: výpadek SSH pak nasazení nepřeruší. Když přesto přijde `SIGHUP` (zavřený terminál), `deploy.sh`
+ho zachytí stejně jako Ctrl-C: během startu app nastartuje předchozí app a skončí kódem 130. Každý krok jde i do
+`infra/.deploy/deploy.log`, takže výsledek přerušeného běhu se dá dočíst.
+
+Najednou běží jen jedno nasazení nebo rollback (zámek `infra/.deploy/deploy.lock`, `infra/deploy/lock.sh`). Druhý
+běh hned skončí s „another deploy is running: pid … <čas> <příkaz>“. Zámek po procesu, který už neběží (SIGKILL,
+restart VM), se převezme sám s hláškou „removing stale deploy lock“; ručně (`rm -r infra/.deploy/deploy.lock`) jen
+když držitel prokazatelně neběží. `rollback.sh` zámek drží od plánování a `exec`em ho předá `deploy.sh`, takže po
+přerušení rollbacku nezůstane běžet osiřelý `deploy.sh`.
+
+## Co dělá `deploy.sh`
+
+1. Ověří, že oba image existují (jinak je stáhne z `MISH_REGISTRY`).
+2. `release install`: nahraje frontend vydání do svazku pod jménem verze (zkopíruje do dočasného
+   adresáře a přejmenuje; existující stejné vydání nechá být, jiné se stejným jménem odmítne). Ještě se
+   nic neservíruje.
+3. `compose up -d --wait`: nastartuje novou app a čeká, až je **ready** (healthcheck
+   `/api/health/ready` uvnitř sítě: Mongo a Keycloak odpovídají). App před `listen` spustí migrace
+   indexů (`migrate-mongo`, kolekce `platform_migrations`); selhání migrace = app nenastartuje.
+   Hned jak je app ready, zapíše `infra/.deploy/release.env` (od té chvíle `compose.sh` startuje tuto
+   verzi app, i kdyby skript dál nedoběhl).
+4. `release switch`: přepne `current` jedním `rename` symlinku a zapíše řádek do `deployments.log`.
+5. Spustí `verify.sh`.
+
+Pořadí „nejdřív app, pak frontend“: starý frontend funguje proti novému API, nový frontend se ukáže až
+když jeho API odpovídá. Když nová app nenaběhne, skript nastartuje znovu předchozí image app, frontend
+nepřepne a **ohlásí skutečný výsledek obnovy**: `DEPLOY FAILED: frontend unchanged, previous app … ready`
+(exit 1), nebo `DEPLOY FAILED AND RESTORE FAILED: API DOWN` (exit 3) – pak postup v sekci „Přerušené
+nebo nepovedené nasazení“. Přerušení (Ctrl-C, výpadek SSH, `SIGTERM`) během startu app zachytí `trap`:
+skript nastartuje předchozí app a skončí kódem 130.
+
+`verify.sh` kontroluje: popisek commitu obou image = `version` z `/api/health` přes nginx = `commit`
+z `/release.json`; aktuální vydání ve svazku; `remoteEntry.js` každého remotu z `release.json`; `GET
+/api/ping` (prázdný modul M1); ready UP uvnitř sítě a 404 zvenku; záznam migrací v Mongu; app a oba
+image bez roota; žádný proces služeb jako root kromě dvou výjimek níže. Návratový kód = počet chyb.
+
+Během výměny kontejneru app odpovídá `/api` krátce 502: **typicky 1–2 s, déle, když se start nového
+kontejneru zdrží** (jednou naměřeno 24,6 s při studeném stacku hned po startu Colimy); stránka frontendu
+zůstává 200. Jedna instance app je rozhodnutí v1 (ADR 0001); bez výpadku by bylo nutné provozovat dvě.
+
+## Rollback
+
+```bash
+infra/deploy/rollback.sh
+```
+
+Vrátí se na vydání nasazené před aktuálním (podle `deployments.log`; další spuštění po **dokončeném**
+rollbacku jde o další vydání zpět). Když se app a frontend liší (předchozí rollback nebo nasazení se
+přerušilo nebo selhalo v půli: `infra/.deploy/release.env` ≠ `current` ve svazku), `rollback.sh` nejde
+dál zpět, ale dokončí přechod na vydání, které už servíruje frontend (`deploy.sh <verze> --finish`). Opakovat
+ho je tedy bezpečné. Pořadí je opačné: nejdřív frontend (starý frontend funguje proti novějšímu API), pak předchozí
+image app. **Naměřeno lokálně: 13 s** (třikrát 13 s, 2026-11-28, z toho ~10 s start app a čekání na ready);
+sonda každých ~0,13 s zaznamenala během rollbacku nejvýš jednu odpověď 502 na `/api/health`, stránka
+byla celou dobu 200.
+
+Migrace se při rollbacku **nevracejí** (`down` se nikdy nespouští automaticky). Proto musí každá migrace
+fungovat i se starší verzí app: indexy přidávat, ne měnit význam polí; odstranění pole nebo indexu až
+ve vydání, které po předchozím vydání už nic nečte.
+
+## Přerušené nebo nepovedené nasazení
+
+Stav zjistíte třemi příkazy:
+
+```bash
+cat infra/.deploy/release.env                              # app, kterou compose.sh startuje
+infra/deploy/compose.sh run --rm -T release current        # vydání frontendu, které nginx servíruje
+infra/deploy/compose.sh ps app                             # běží app a je healthy?
+```
+
+| Situace | Co udělat |
+|---|---|
+| `deploy.sh` skončil exit 1 (nová app nenaběhla, předchozí běží) | opravit příčinu (log nové app vypsal skript), nasadit znovu |
+| exit 3 nebo `INTERRUPTED: API DOWN` (ani předchozí app neběží) | `infra/deploy/deploy.sh <verze, která naposledy fungovala>`; když nenaběhne kvůli zámku migrací, viz níže |
+| přerušeno při instalaci nebo přepínání frontendu | `deploy.sh <verze>` znovu: instalace i přepnutí jsou idempotentní |
+| app a frontend se liší (`release.env` ≠ `current`) | `infra/deploy/rollback.sh` (dokončí přechod na verzi frontendu), nebo `deploy.sh <nová verze>` |
+
+### Zámek migrací
+
+Migrace drží zámek (`platform_migrations_lock`, dokument `_id: "migrations"`) **jen když opravdu něco
+migrují**, jako pronájem na 60 s, který běžící start obnovuje každých 15 s. Start bez čekajících migrací
+zámek vůbec nečte, takže předchozí vydání nastartuje vždy. Start s čekajícími migracemi na živý zámek čeká
+až 120 s a pak skončí chybou, která jmenuje držitele (`host:pid`) a tuto sekci; zámek s prošlým
+pronájmem (držitel spadl: OOM, restart VM, `SIGKILL`) převezme sám. Ruční uvolnění je potřeba, jen když
+držitel prokazatelně neběží a nechcete čekat na konec pronájmu:
+
+```bash
+infra/deploy/compose.sh exec mongo mongosh --quiet --norc "mongodb://mongo:27017/mish?replicaSet=rs0" --eval '
+  db.auth(process.env.MONGO_APP_USER, process.env.MONGO_APP_PASSWORD);
+  printjson(db.platform_migrations_lock.findOne()); db.platform_migrations_lock.deleteOne({ _id: "migrations" })'
+```
+
+## Stav a údržba
+
+```bash
+infra/deploy/compose.sh ps                               # služby
+infra/deploy/compose.sh logs -f app                      # logy app (ECS JSON)
+infra/deploy/compose.sh run --rm -T release list         # vydání ve svazku, * = aktuální
+infra/deploy/compose.sh run --rm -T release previous     # kam by šel rollback
+infra/deploy/verify.sh "$(sed -n 's/^MISH_VERSION=//p' infra/.deploy/release.env)"
+infra/deploy/compose.sh --profile tools down -v          # úplný úklid lokálního prostředí
+```
+
+Stará vydání ve svazku zatím nikdo nemaže (jedno vydání má jednotky MB); úklid starších než N vydání
+je úkol na M4 spolu s VM.
+
+## M1 exit (ověření)
+
+Po nasazení:
+
+```bash
+STAGING_URL=https://localhost:9543 pnpm --filter @mish/shell test:e2e:staging
+```
+
+Playwright (`apps/shell/e2e-staging`) ověří, že vydání servíruje shell a oba remoty z téhož vydání,
+`/api/health` hlásí commit z `release.json`, `/api/ping` odpovídá, a že `alice` (teacher) a `bart`
+(student) se přihlásí přes Keycloak stagingu (klient `mish-spa`, authorization code + PKCE, stejný tok,
+jaký použije `@mish/auth` z W10).
+
+## Výjimky „bez roota“
+
+Vlastní image běží jako `node`. Z ostatních služeb běží jako root jen:
+
+- **hlavní proces nginx** (oficiální image otevírá porty 80/443; workery běží jako `nginx`). Náhrada:
+  `nginxinc/nginx-unprivileged` s porty 8080/8443 uvnitř kontejneru – úkol W15 (hardening).
+- **`tail -f /dev/null` ve vstupním skriptu image clamav** (drží kontejner naživu); `clamd` a
+  `freshclam` běží jako `clamav`.
+
+`verify.sh` jiné procesy s rootem hlásí jako chybu ([threat model T-X-02](../security/threat-model.md)).
+
+## nginx: co se týká nasazení
+
+- `/api/health` je jediná veřejná sonda; `/api/health/*` (ready, live) vrací zvenku 404 bez ohledu na
+  velikost písmen (`location ~*`); app navíc směruje s rozlišením velikosti (`/api/Health/ready` → 404).
+- `POST /api/rum` (W12) má vlastní limit `zone=rum`: 20 r/s s burstem 100 na adresu (třída za jednou NAT adresou;
+  objem hlídá strop událostí v app). Platí i pro `/api/rum/` a jinou velikost písmen; app směruje s rozlišením
+  velikosti i koncového lomítka (`/api/ping/` → 404).
+- gzip pro JS, CSS, JSON, SVG a JSON z API; nikdy pro `text/event-stream`.
+- SSE `/api/operations/{id}/events`: bez bufferu, `proxy_read_timeout 60s` (heartbeat app 15 s).
+  Každé znovupřipojení SSE je nový požadavek v `limit_req zone=api` (100 r/s na adresu, burst 500), takže
+  třída za jednou NAT adresou, která se připojí znovu naráz, se do limitu vejde.
+- `.glb` jako `model/gltf-binary`.
+- App důvěřuje `X-Forwarded-For` jen jednoho skoku (`trust proxy` = 1); nginx hlavičku přepisuje.
+- `stop_grace_period: 15s` > `QUEUE_SHUTDOWN_GRACE_MS` (7 s) + rezerva; měnit obojí společně
+  (`tools/ci/src/release-config.test.ts` vztah hlídá).
+
+Vše ověřuje `infra/scripts/smoke.sh` na vývojovém stacku (SSE se skutečnou šablonou nginx před
+`infra/scripts/sse-probe.mjs`).
+
+## Na VM (M4, #114)
+
+Předpoklady na VM: Linux x86-64, Docker Engine s Compose **≥ 2.24** (`!reset` v
+`compose.staging.yaml`), `bash`, `curl`, `jq`, `git`; pro privátní registr `docker login` (GHCR: token s
+`read:packages`) jednou pro uživatele, pod kterým běží nasazení. `verify.sh` bere jako CA `fullchain.pem`
+z brány; s certifikátem od Let's Encrypt musí soubor obsahovat celý řetězec.
+
+Stejné soubory a skripty. Rozdíly: `staging.env` s doménou VM a porty 80/443, hesla generovaná
+(`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu), skutečný certifikát
+ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
+`start` s produkčním realmem. Verze a changelog vydání dělá release-please (R21,
+`.github/workflows/release.yml`, jen PR a tag, nic nenasazuje); image staví a kontroluje
+`.github/workflows/images.yml` (bez push).
+
+**release-please potřebuje nastavení repozitáře** „Allow GitHub Actions to create and approve pull
+requests“ (Settings → Actions → General; v zlesak/mish zapnuto 2026-11-28, API
+`can_approve_pull_request_reviews: true`), jinak každý běh skončí chybou. PR s vydáním otevřený přes
+`GITHUB_TOKEN` nespustí žádný workflow, CI na něm tedy samo neproběhne: `main` není chráněný, takže PR
+jde sloučit, ale CI je potřeba spustit ručně (PR zavřít a znovu otevřít, nebo do jeho větve pushnout
+commit). V M4 GitHub App nebo fine-grained token místo `GITHUB_TOKEN`.
