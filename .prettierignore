@@ -1,0 +1,13 @@
+# Generated / vendored
+pnpm-lock.yaml
+**/dist/
+**/coverage/
+**/.turbo/
+# Owned by other work items or kept as written (Czech prose, tables); Prettier would reflow them.
+**/*.md
+docs/
+infra/
+# Throwaway reference with its own tooling (zlesak/mish#5)
+prototypes/
+# API lint rules are maintained with the contracts (docs/api)
+.spectral.yaml

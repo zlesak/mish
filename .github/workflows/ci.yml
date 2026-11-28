@@ -1,0 +1,111 @@
+name: CI
+
+# One pipeline for the whole monorepo (MF-04). Lint, typecheck and tests run only for affected packages on a PR and for
+# everything on main; the build always covers every app, because shell and remotes ship as one release and a remote
+# change does not show up as a package dependency of the shell.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: commitlint needs the PR range, `turbo --affected` the merge base.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Turborepo cache
+        uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Commit messages (PR-01)
+        if: github.event_name == 'pull_request'
+        run: pnpm commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
+      - name: Formatting (KD-01)
+        run: pnpm format:check
+      - name: Lint, typecheck, test (affected)
+        if: github.event_name == 'pull_request'
+        run: pnpm turbo run lint typecheck test --affected
+        env:
+          TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
+      - name: Lint, typecheck, test (all)
+        if: github.event_name != 'pull_request'
+        run: pnpm turbo run lint typecheck test
+      - name: Build (all apps, one release; MF-04)
+        run: pnpm turbo run build
+
+  secrets:
+    name: Secret scan (KD-05)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Scanner fires on a planted secret
+        run: tools/guards/gitleaks-canary.sh
+      - name: Scan git history
+        run: gitleaks git . --redact --no-banner --exit-code 1
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # GitHub dependency review is available for public repositories (or with GitHub Code Security).
+      - uses: actions/dependency-review-action@v5
+        if: ${{ !github.event.repository.private }}
+        with:
+          fail-on-severity: high
+      # This private repository uses `pnpm audit` instead. Policy (M1): it blocks a PR only when the PR changes
+      # dependencies (pnpm-lock.yaml, pnpm-workspace.yaml or a package.json), so an advisory published for an existing
+      # dependency does not block unrelated work; those are reported by audit-nightly.yml.
+      - name: Did the PR change dependencies?
+        id: deps
+        if: github.event.repository.private
+        run: echo "changed=$(tools/ci/deps-changed.sh "${{ github.event.pull_request.base.sha }}" HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6
+        if: steps.deps.outputs.changed == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.deps.outputs.changed == 'true'
+        with:
+          node-version-file: .nvmrc
+      - name: Audit lockfile (blocking)
+        if: steps.deps.outputs.changed == 'true'
+        run: pnpm audit --audit-level high

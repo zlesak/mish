@@ -1,0 +1,166 @@
+// One flat config for the whole monorepo. Packages run `eslint .` and ESLint finds this file upwards.
+// Rule IDs in comments point to docs/development-guidelines.md. Mutants proving each rule fires live in tools/guards.
+import path from 'node:path';
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import boundaries from 'eslint-plugin-boundaries';
+import i18next from 'eslint-plugin-i18next';
+import eslintReact from '@eslint-react/eslint-plugin';
+import reactHooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
+
+const root = import.meta.dirname;
+const frontendFiles = ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'];
+const backendFiles = ['apps/api/**'];
+// FE-06: JSX attributes that end up in front of the user (or a screen reader).
+const visibleAttributes =
+  '^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|alt|title|placeholder|label|caption|description|heading|message|text|tooltip|[a-z]+Text|[a-z]+Label)$';
+
+// DS-01: server data via TanStack Query; no Redux or other global stores.
+const bannedStores = ['redux', 'react-redux', '@reduxjs/*', 'mobx', 'mobx-*', 'recoil', 'zustand', 'jotai', 'valtio'];
+
+export default tseslint.config(
+  {
+    ignores: [
+      '**/dist/**',
+      '**/coverage/**',
+      '**/.turbo/**',
+      '**/node_modules/**',
+      'prototypes/**',
+      'docs/**',
+      'infra/**',
+    ],
+  },
+  js.configs.recommended,
+  tseslint.configs.recommended,
+  {
+    languageOptions: { globals: { ...globals.node } },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      // KD-01: no `any`, no silent catch.
+      '@typescript-eslint/no-explicit-any': 'error',
+      'no-empty': ['error', { allowEmptyCatch: false }],
+      // no-empty accepts a catch block that holds only a comment; that is still a silent catch.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CatchClause > BlockStatement[body.length=0]',
+          message: 'KD-01: no silent catch; log the error, convert it to a Result, or rethrow.',
+        },
+      ],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: bannedStores, message: 'DS-01: server data via TanStack Query; no Redux or global store.' },
+          ],
+        },
+      ],
+    },
+  },
+
+  // AR-03, MF-02, FE-01: architecture boundaries.
+  {
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
+    plugins: { boundaries },
+    settings: {
+      'boundaries/root-path': root,
+      'boundaries/include': ['apps/**/*', 'packages/**/*'],
+      'boundaries/elements': [
+        // A backend module = folder apps/api/src/modules/<module> (R6); its public API is its index.ts.
+        { type: 'api-module', pattern: 'apps/api/src/modules/*', capture: ['module'] },
+        { type: 'api', pattern: 'apps/api' },
+        { type: 'shell', pattern: 'apps/shell' },
+        // Every other app is a Module Federation remote (one per slice).
+        { type: 'remote', pattern: 'apps/*', capture: ['remote'] },
+        { type: 'package', pattern: 'packages/*', capture: ['package'] },
+      ],
+      'import/resolver': {
+        typescript: {
+          alwaysTryTypes: true,
+          noWarnOnMultipleProjects: true,
+          project: [path.join(root, 'apps/*/tsconfig.json'), path.join(root, 'packages/*/tsconfig.json')],
+        },
+        node: true,
+      },
+    },
+    rules: {
+      'boundaries/dependencies': [
+        'error',
+        {
+          default: 'allow',
+          policies: [
+            {
+              disallow: { to: { element: { type: 'api-module', fileInternalPath: '!index.ts' } } },
+              message:
+                'AR-03: import a backend module only through its public API (apps/api/src/modules/<module>/index.ts).',
+            },
+            {
+              from: { element: { type: 'remote' } },
+              disallow: {
+                to: { element: { type: 'remote', captured: { remote: '!{{ from.element.captured.remote }}' } } },
+              },
+              message: 'MF-02: no imports between remotes; talk via the URL or the shell event bus.',
+            },
+            {
+              from: { element: { type: 'remote' } },
+              disallow: { to: { element: { type: 'shell' } } },
+              message: 'MF-02: a remote must not import from the shell; shared code belongs in packages/.',
+            },
+            {
+              from: { element: { type: 'shell' } },
+              disallow: { to: { element: { type: 'remote' } } },
+              message:
+                'MF-03: the shell loads a remote only through Module Federation (its exposed contract), never by path.',
+            },
+            {
+              from: { element: { types: ['shell', 'remote', 'package'] } },
+              disallow: { to: { element: { types: ['api', 'api-module'] } } },
+              message: 'Frontend code must not import backend code; use the API contract (docs/api).',
+            },
+            {
+              from: { element: { types: ['api', 'api-module'] } },
+              disallow: { to: { element: { types: ['shell', 'remote'] } } },
+              message: 'Backend code must not import frontend apps.',
+            },
+            {
+              from: { element: { type: 'package' } },
+              disallow: { to: { element: { types: ['shell', 'remote', 'api', 'api-module'] } } },
+              message: 'FE-01: packages are lower layers and must not import apps.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Frontend (React): shell, remotes, shared packages.
+  {
+    files: frontendFiles,
+    ignores: backendFiles,
+    ...eslintReact.configs['recommended-typescript'],
+  },
+  {
+    files: frontendFiles,
+    ignores: backendFiles,
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    files: frontendFiles,
+    ignores: backendFiles,
+    plugins: { 'react-hooks': reactHooks, i18next },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      // VO-04: never inject HTML.
+      '@eslint-react/dom-no-dangerously-set-innerhtml': 'error',
+      // FE-06: no hard-coded UI text in JSX (text and user-visible attributes); texts come from @mish/i18n (#109).
+      // Attributes: only the user-visible ones, so technical props (name="models", to="/x") stay allowed.
+      'i18next/no-literal-string': ['error', { mode: 'jsx-only', 'jsx-attributes': { include: [visibleAttributes] } }],
+    },
+  },
+  {
+    files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
+    rules: { 'i18next/no-literal-string': 'off' },
+  },
+);

@@ -14,12 +14,18 @@ nasazované společně, outbox bez Kafky) a používají pojmy ze [slovníku](gl
 
 Každé pravidlo má identifikátor (`AR-01`), na který jde odkázat v review. Sloupec **Hlídá**:
 
-- **CI (#13)** – automatická kontrola, PR bez ní nejde sloučit. Dnes v CI běží jen Spectral nad
-  `docs/api` (`.github/workflows/api-lint.yml`); ostatní kontroly zapíná #13.
+- **CI (#13)** – automatická kontrola, PR bez ní nejde sloučit. V CI (`.github/workflows/ci.yml`) běží lint
+  (hranice modulů a remotů, texty natvrdo, KD-01, VO-04, DS-01, stylelint), Prettier, typecheck, testy, build,
+  commitlint, gitleaks a kontrola závislostí; Spectral nad `docs/api` zvlášť (`.github/workflows/api-lint.yml`).
+  Kontrola závislostí (`pnpm audit`, high a critical) blokuje jen PR, který mění závislosti (`pnpm-lock.yaml`,
+  `pnpm-workspace.yaml` nebo některý `package.json`); nové advisory u závislostí, které už jsou na `main`, hlásí
+  noční běh (`.github/workflows/audit-nightly.yml`) do jednoho otevřeného issue se štítkem `security`.
+  Kontroly, které vyžadují pozdější balíčky (Storybook, rozpočty, e2e, mutační testy), zapínají jejich úkoly.
 - **review** – kontrola v nezávislém review podle šablony PR (`.github/pull_request_template.md`).
 - Číslo issue – kde vzniká nástroj nebo knihovna, která pravidlo umožní.
 
-Kde je uvedeno víc nástrojů („A nebo B“), vybere se jeden při zakládání monorepa (#13) a zapíše sem.
+Kde je uvedeno víc nástrojů („A nebo B“), rozhoduje [ADR 0004](adr/0004-nastroje-platformy-v1.md) (R1–R24); co zůstává
+otevřené, je v [Otevřených bodech](#otevřené-body).
 
 ## Architektura
 
@@ -27,7 +33,7 @@ Kde je uvedeno víc nástrojů („A nebo B“), vybere se jeden při zakládán
 |---|---|---|---|---|
 | AR-01 | **Jeden slovník pojmů** ([`glossary.md`](glossary.md), cs ↔ en) stejně v kódu, kontraktech, testech i UI. Nový pojem se nejdřív zapíše do slovníku. | Dnes se tentýž pojem jmenuje jinak v UI, katalogu a kódu (např. „odpověď“ pro tři různé věci); každý překlad mezi nimi je místo pro chybu. | — | review |
 | AR-02 | **Moduly monolitu jsou ohraničené kontexty** (DDD): `models`, `chapters`, `quizzes`, `assessment`, `search`, `docs`, `courses` ([ADR 0003](adr/0003-kurzy-a-pristup.md)), `operations`; názvy podle [slovníku](glossary.md#moduly-a-remoty). Každý vlastní své kolekce s prefixem modulu, do cizí nesahá. | Jen tak jde modul později vyčlenit do služby (#2) bez přepisu dat. | — | review; kolekce v integračních testech |
-| AR-03 | **Import jen přes veřejné API modulu** (`index.ts` modulu); ve frontendu viz MF-02. | Hranice, které nikdo nehlídá, se do roka rozpadnou (ADR 0001). | `eslint-plugin-boundaries` nebo dependency-cruiser (případně Nx `enforce-module-boundaries`) | **CI (#13)** |
+| AR-03 | **Import jen přes veřejné API modulu** (`index.ts` modulu); ve frontendu viz MF-02. | Hranice, které nikdo nehlídá, se do roka rozpadnou (ADR 0001). | `eslint-plugin-boundaries` (ADR 0004 R3) | **CI (#13)** |
 | AR-04 | **Agregáty drží invarianty v doméně**: model, kapitola, kvíz, pokus, výsledek, kurz, skupina. Změna jde přes metodu / funkci agregátu, ne přes přímý zápis pole z controlleru. | Pravidla z katalogu (`docs/domain-rules.md`) pak mají jedno místo a jeden test. | — | review |
 | AR-05 | **Funkční jádro, imperativní obal:** doménová logika (hodnocení, validace kvízu, výpočet přístupu ke kapitole) jsou čisté funkce bez I/O. Mongo, HTTP, fronta a hodiny jsou na okrajích (porty a adaptéry); čas se předává jako parametr. | Čisté funkce jdou testovat bez Monga a s generovanými vstupy (TS-03) a pravidlo z katalogu se dá ověřit jedním `it()`. | — | review; mutační testy (TS-04) ukážou logiku, která se testem nedá zasáhnout |
 | AR-06 | **SOLID pragmaticky:** malé jednoúčelové třídy, závislosti přes rozhraní a DI NestJS. Ve frontendu jen kde pomáhá; vzor Model-View-Presenter se nezavádí. | Výměna adaptéru (Mongo outbox → Kafka, #16) má být změna jednoho providera. MVP ve Reactu přidává vrstvu bez užitku. | NestJS DI | review |
@@ -45,7 +51,7 @@ Kde je uvedeno víc nástrojů („A nebo B“), vybere se jeden při zakládán
 | FE-06 | **Žádné texty natvrdo** v komponentách; texty z katalogu (`@mish/i18n`) podle klíče, chyby podle `code` + `params` (KD-02). | Jednotné texty a překlady (#109); UI skládá hlášku, server jen kód. | ESLint pravidlo proti literálům v JSX (např. `i18next/no-literal-string` nebo vlastní), pseudo-locale v e2e (#109) | **CI (#13)** |
 | FE-07 | **RUM:** frontend posílá web-vitals (LCP, INP, CLS po routě a remotu) a chyby z prohlížeče do monitoringu, **bez osobních údajů a bez cookies** (žádné `sub`, jméno, obsah formulářů ani plné URL s ID; jen šablona routy, verze vydání, prohlížeč). | Laboratorní měření v CI neukáže pomalé zařízení studenta ani chybu, která nastane jen v Safari; bez osobních údajů a cookies nevzniká potřeba souhlasu (#68, #110). Nejde o analytiku učení (ta se ve v1 nesbírá). | `web-vitals`, `window.onerror` / `unhandledrejection`, odesílání přes `navigator.sendBeacon` na vlastní endpoint | #96; review (kontrola obsahu událostí) |
 | FE-08 | **Kompozice místo konfigurace:** složené komponenty (`<FilterBar><FilterBar.Search/>…</FilterBar>`) místo komponenty s desítkami parametrů. | Komponenta s mnoha přepínači roste s každou obrazovkou a nedá se otestovat ve všech kombinacích; složené části se testují a ukazují ve Storybooku samostatně. | React (kontext složené komponenty) | review; story (FE-04) |
-| FE-09 | **Tokeny z jednoho zdroje:** barvy, typografie, mezery a šířky definované jednou; CSS proměnné, TS typy a dokumentace tokenů se z té definice generují. | Ruční kopie tokenů v CSS a TS se rozejdou; kontrasty (WCAG) a tmavý režim se ověřují nad jednou definicí. | Style Dictionary nebo Tokens Studio — rozhodne #19 | **CI (#13)**: vygenerované soubory odpovídají definici |
+| FE-09 | **Tokeny z jednoho zdroje:** barvy, typografie, mezery a šířky definované jednou; CSS proměnné, TS typy a dokumentace tokenů se z té definice generují. | Ruční kopie tokenů v CSS a TS se rozejdou; kontrasty (WCAG) a tmavý režim se ověřují nad jednou definicí. | Style Dictionary (ADR 0004 R14), #19 | **CI (#13)**: vygenerované soubory odpovídají definici |
 
 ## Data a stav (frontend)
 
@@ -53,7 +59,7 @@ Kde je uvedeno víc nástrojů („A nebo B“), vybere se jeden při zakládán
 |---|---|---|---|---|
 | DS-01 | **Serverová data přes TanStack Query:** cache, invalidace, opakování, optimistické úpravy (odpověď v kvízu) a jednotné stavy načítání a chyby. Globální stav jen přihlášený uživatel a nastavení; Redux ani jiný velký store ne. | Většina „stavu“ v této aplikaci jsou data ze serveru; vlastní cache v každém remotu by se rozcházela a každá obrazovka by znovu řešila načítání a chyby. | TanStack Query (sdílený singleton jako `react`, MF-01) nad `@mish/api-client` | review; ESLint zákaz importu Redux / jiných store knihoven (#13) |
 | DS-02 | **Stav v URL:** filtry, stránka výpisu, podkapitola, otázka kvízu, záložky. | Odkaz jde sdílet a uložit, tlačítko Zpět funguje (starý systém to neuměl, `user-testing-findings.md`); remoty spolu mluví přes URL (MF-02). | router shellu, typované parametry rout | review; e2e „Zpět“ a sdílený odkaz (#15) |
-| DS-03 | **Formuláře: React Hook Form + zod schéma sdílené s backendem** (generované z OpenAPI v `docs/api`), hlášky z katalogu podle `code` (#109). | Pravidla tvaru platí stejně v prohlížeči i na serveru; změna kontraktu se projeví v obou bez ručního přepisu. | React Hook Form, zod, generátor zod schémat z OpenAPI (vybere #13) | **CI (#13)**: vygenerovaná schémata odpovídají `docs/api` |
+| DS-03 | **Formuláře: React Hook Form + zod schéma sdílené s backendem** (generované z OpenAPI v `docs/api`), hlášky z katalogu podle `code` (#109). | Pravidla tvaru platí stejně v prohlížeči i na serveru; změna kontraktu se projeví v obou bez ručního přepisu. | React Hook Form, zod, orval z OpenAPI (ADR 0004 R18) | **CI (#13)**: vygenerovaná schémata odpovídají `docs/api` |
 
 ## Výkon a odolnost (frontend)
 
@@ -62,7 +68,7 @@ Kde je uvedeno víc nástrojů („A nebo B“), vybere se jeden při zakládán
 | VO-01 | **Výkonnostní rozpočty v CI:** LCP, INP, CLS a velikost bundlu po routách s prahy z [`nfr.md`](nfr.md) (#112). | Výkon se zhoršuje po malých krocích, které v review nikdo nevidí. | viz TS-06 a MF-05 | **CI (#13)** |
 | VO-02 | **Rozdělení kódu po routách:** Three.js a Editor.js se načtou jen na routách, které je potřebují (dynamický import). | Výpis kapitol nebo výsledků nesmí čekat na stovky kB knihovny scény nebo editoru (rozpočty v `nfr.md`). | dynamický `import()`, `React.lazy`; kontrola manifestu | **CI (#13)**: rozpočet routy bez scény |
 | VO-03 | **Error boundaries po sekcích stránky,** ne jen kolem remotu (MF-06): pád prohlížeče modelu nezastaví text kapitoly ani kvíz. Chyba jde do RUM (FE-07). | WebGL na slabém zařízení nebo poškozený model jsou nejčastější chyby; student má dál číst a odpovídat. | React error boundary kolem scény, editoru a jiných samostatných sekcí | review; e2e s vynuceným pádem scény (#15) |
-| VO-04 | **Bezpečné vykreslování:** obsah Editor.js se vykresluje jako komponenty z bloků, **nikdy `dangerouslySetInnerHTML`**; přísné CSP bez `unsafe-inline` (#94, #115). | Obsah kapitol píší uživatelé a přichází i z importu z Moodlu; HTML vložené do stránky je cesta pro XSS. | ESLint `react/no-danger`; hlavička CSP z nginx, test hlaviček | **CI (#13)**; test CSP (#94) |
+| VO-04 | **Bezpečné vykreslování:** obsah Editor.js se vykresluje jako komponenty z bloků, **nikdy `dangerouslySetInnerHTML`**; přísné CSP bez `unsafe-inline` (#94, #115). | Obsah kapitol píší uživatelé a přichází i z importu z Moodlu; HTML vložené do stránky je cesta pro XSS. | ESLint `@eslint-react/dom-no-dangerously-set-innerhtml`; hlavička CSP z nginx, test hlaviček | **CI (#13)**; test CSP (#94) |
 | VO-05 | **RUM** podle FE-07: web-vitals a chyby z prohlížeče do monitoringu (#96), bez osobních údajů a cookies. | viz FE-07 | viz FE-07 | #96 |
 | VO-06 | **Bez SSR / Next.js.** Aplikace je za přihlášením; veřejnou úvodní stránku (#116) stačí předgenerovat. | SSR by přidal serverový běh frontendu (další komponenta, ADR 0001) bez užitku pro obsah za přihlášením. | předgenerování úvodní stránky při buildu | review; ADR při odchylce |
 
@@ -106,7 +112,7 @@ Ve v1 shell + jeden remote za řez, **stavěné a nasazované společně, jedna 
 | ID | Pravidlo | Proč | Nástroj | Hlídá |
 |---|---|---|---|---|
 | AS-01 | **Dlouhé operace** (zpracování modelu včetně antiviru a výpočtu textur, import z Moodlu, reindex, výmaz osobních dat #110, po v1 synchronizace z Moodlu #121) vrací **`202 Accepted`** a zdroj **operace** (`/operations/{operationId}`, `docs/api/operations.yaml`). Průběh přes **SSE** (`/operations/{id}/events`), záloha dotazováním podle `Retry-After`. | HTTP požadavek nesmí čekat desítky sekund (timeouty nginx, mobil); uživatel vidí, co se děje, a jedno UI umí všechny druhy operací. | `Operation`, `OperationKind`, `OperationState` v `common.yaml` | Spectral; review |
-| AS-02 | **Fronta úloh v Mongu** s opakováním s exponenciálním backoffem, limitem pokusů, limitem souběhu podle druhu úlohy a **dead-letter** (+ alert, #96). Těžké úlohy běží v **odděleném poolu** od obsluhy požadavků (bulkhead). | Výpočet textur 150MB modelu nesmí zpomalit studenty, kteří zrovna píšou kvíz. | vlastní malá fronta v `@mish/service-kit` nebo knihovna nad Mongem (např. Agenda) — rozhodne #17 | review; integrační test opakování a dead-letter (#17) |
+| AS-02 | **Fronta úloh v Mongu** s opakováním s exponenciálním backoffem, limitem pokusů, limitem souběhu podle druhu úlohy a **dead-letter** (+ alert, #96). Těžké úlohy běží v **odděleném poolu** od obsluhy požadavků (bulkhead). | Výpočet textur 150MB modelu nesmí zpomalit studenty, kteří zrovna píšou kvíz. | vlastní malá fronta v `@mish/service-kit` (ADR 0004 R17), #17 | review; integrační test opakování a dead-letter (#17) |
 | AS-03 | **Události v outboxu s obálkou:** `eventId`, `type`, **`version`** (verze schématu události), `occurredAt`, `correlationId` (+ ID agregátu a data). Zapisují se v jedné transakci s daty. | Po v1 se outbox přesměruje do Kafky (#16) beze změny producentů; verze dovolí měnit tvar události zpětně kompatibilně. | `DomainEventPublisher` v `@mish/service-kit` | review; test v #17 |
 | AS-04 | **Idempotence:** odevzdání kvízu, ukládání odpovědí, nahrávání, synchronizace a každý konzument události. Přirozený klíč, kde existuje (pokus = uživatel + kvíz, ASM-001; odpověď = pokus + otázka; skupina z Moodlu = externí ID), jinak hlavička `Idempotency-Key`; konzument deduplikuje podle `eventId`. | Při výpadku sítě klient opakuje; automatické odeslání při vypršení času (ASM-013) a ruční odeslání se mohou potkat. Fronta i outbox doručují aspoň jednou. | — | test idempotence u každé takové operace (review) |
 | AS-05 | **Konečná konzistence v UI:** pro každý odvozený pohled (index hledání, souhrny, zděděná zpřístupnění) je řečeno, co UI ukáže, než doběhne. **Primární data mají přednost** (detail se čte z modulu, ne z indexu). | Uživatel nesmí vidět „smazanou“ kapitolu ani přijít o právě uloženou. | — | review; BDD scénář u funkce s odvozeným pohledem |
@@ -129,12 +135,26 @@ a soubor se nikde nepoužije, dokud kontrolou neprojde.
 
 ## Otevřené body
 
-- Výběr nástrojů, kde jsou uvedené dva (AR-03, FE-02, FE-09, DS-03, KD-02, AS-02, AS-07, TS-06, TS-07), padne v #13 / #17 / #19.
-- Nástroj Module Federation (`@module-federation/vite` nebo `@module-federation/enhanced` s Rspack) a
-  tvar event busu (MF-02) určí prototyp shellu + 2 remotů (ADR 0001) a #18.
+- Výběry „A nebo B“ rozhodl [ADR 0004](adr/0004-nastroje-platformy-v1.md): AR-03 / FE-01 / MF-02
+  `eslint-plugin-boundaries` (R3), FE-09 Style Dictionary (R14), DS-03 orval se zod (R18), AS-02 vlastní fronta nad Mongem (R17), TS-04 Stryker 70 % nočně (R24), TS-07
+  Playwright `toHaveScreenshot` (R14), rozpočet `remoteEntry` 15 kB gzip (R15). Otevřené zůstávají `Result`
+  (KD-02) a knihovna odolnosti (AS-07), rozhodne #17; stylelint pravidlo přímo nad tokeny (FE-02) #19.
+- **Zvoleno v #13** (monorepo, M1): pnpm workspaces + Turborepo, Node 24 LTS (`.nvmrc`), TypeScript `strict`
+  (`tsconfig.base.json`), ESLint (flat config, `eslint.config.js`) + Prettier, Vitest všude (NestJS přes SWC kvůli
+  metadatům dekorátorů). AR-03, MF-02 a FE-01: **`eslint-plugin-boundaries`** (modul backendu =
+  `apps/api/src/modules/<modul>`, veřejné API = jeho `index.ts`; remote = každá aplikace v `apps/` kromě `api` a
+  `shell`). FE-06: `eslint-plugin-i18next` (`no-literal-string` pro text i viditelné atributy v JSX). VO-04:
+  `@eslint-react` (`dom-no-dangerously-set-innerhtml`; `eslint-plugin-react` nepodporuje ESLint 10). DS-01:
+  `no-restricted-imports` (Redux, MobX, Zustand, Jotai, Recoil, Valtio). KD-01: `no-explicit-any`, `no-empty` a
+  zákaz `catch` jen s komentářem. FE-02 / FE-05: stylelint (`color-no-hex`, `color-named`, zakázané barevné funkce,
+  `px`, `stylelint-declaration-strict-value` pro barvy, zákaz `outline: none`; výjimka jen pro zdroj tokenů).
+  PR-01: commitlint (`@commitlint/config-conventional`). KD-05: gitleaks (historie gitu v CI). Že kontroly
+  zabírají, dokazují mutanty v `tools/guards` (běží s testy v CI).
+- Nástroj Module Federation je rozhodnutý: Rsbuild + `@module-federation/enhanced` (rsbuild-plugin),
+  [ADR 0004](adr/0004-nastroje-platformy-v1.md) R5, podle prototypu `prototypes/mf/`. Tvar event busu (MF-02) určí #18.
 - INP v CI (TS-06) jde měřit jen se skriptovanou interakcí; laboratorní hodnota je orientační,
   rozhoduje RUM (FE-07).
-- Práh mutačních testů 70 % (TS-04) je pracovní hodnota.
+- Práh mutačních testů 70 % (TS-04) potvrdil ADR 0004 (R24, noční běh).
 - Gherkin (TS-02): odchylka od textu #123 — místo „Dané“ `Za předpokladu` (ověřeno v dialektu `cs`);
   potvrdit, případně opravit #123.
 - Bulkhead (AS-02) ve v1 jako oddělený pool v procesu app. Samostatný kontejner workeru (stejný

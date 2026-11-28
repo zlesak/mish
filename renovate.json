@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":pinAllExceptPeerDependencies"],
+  "timezone": "Europe/Prague",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "ignorePaths": ["**/node_modules/**", "prototypes/**"],
+  "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on monday"] },
+  "packageRules": [
+    {
+      "description": "MF-01: shared singletons move together (one version from one lockfile for shell and every remote).",
+      "matchPackageNames": [
+        "react",
+        "react-dom",
+        "@types/react",
+        "@types/react-dom",
+        "react-router",
+        "@tanstack/react-query",
+        "three",
+        "@types/three"
+      ],
+      "groupName": "frontend singletons"
+    },
+    { "matchPackageNames": ["@nestjs/**"], "groupName": "nestjs" },
+    {
+      "matchPackageNames": ["@rsbuild/**", "@module-federation/**", "@rspack/**"],
+      "groupName": "rsbuild and module federation"
+    },
+    {
+      "matchPackageNames": ["eslint", "@eslint/**", "typescript-eslint", "eslint-*", "@eslint-react/**", "globals"],
+      "groupName": "eslint"
+    },
+    { "matchPackageNames": ["vitest", "@vitest/**", "vite", "unplugin-swc", "@swc/**"], "groupName": "vitest" },
+    { "matchPackageNames": ["stylelint", "stylelint-*"], "groupName": "stylelint" },
+    { "matchPackageNames": ["@commitlint/**"], "groupName": "commitlint" },
+    {
+      "description": "Node stays on the LTS line chosen in ADR 0004 (R2); a major bump is a decision, not a dependency update.",
+      "matchDepNames": ["node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}
