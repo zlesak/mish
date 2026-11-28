@@ -11,13 +11,28 @@ import globals from 'globals';
 
 const root = import.meta.dirname;
 const frontendFiles = ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'];
-const backendFiles = ['apps/api/**'];
+// Backend code (NestJS) is not React: no hook/JSX rules there.
+const backendFiles = ['apps/api/**', 'packages/service-kit/**'];
 // FE-06: JSX attributes that end up in front of the user (or a screen reader).
 const visibleAttributes =
   '^(aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|alt|title|placeholder|label|caption|description|heading|message|text|tooltip|[a-z]+Text|[a-z]+Label)$';
 
 // DS-01: server data via TanStack Query; no Redux or other global stores.
 const bannedStores = ['redux', 'react-redux', '@reduxjs/*', 'mobx', 'mobx-*', 'recoil', 'zustand', 'jotai', 'valtio'];
+
+const bannedStoresPattern = {
+  group: bannedStores,
+  message: 'DS-01: server data via TanStack Query; no Redux or global store.',
+};
+
+// KD-01: a catch block with only a comment is still a silent catch (no-empty accepts it).
+const silentCatch = {
+  selector: 'CatchClause > BlockStatement[body.length=0]',
+  message: 'KD-01: no silent catch; log the error, convert it to a Result, or rethrow.',
+};
+const testingMessage = 'Test helpers (@mish/service-kit/testing) only in *.test.ts / *.spec.ts files.';
+const testingImportPattern = { group: ['@mish/service-kit/testing'], message: testingMessage };
+const testFiles = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', 'packages/service-kit/src/testing/**'];
 
 export default tseslint.config(
   {
@@ -41,19 +56,36 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       'no-empty': ['error', { allowEmptyCatch: false }],
       // no-empty accepts a catch block that holds only a comment; that is still a silent catch.
+      'no-restricted-syntax': ['error', silentCatch],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern] }],
+    },
+  },
+  // Test helpers (a local token issuer that signs anything) must never reach production code: static and dynamic
+  // imports of @mish/service-kit/testing anywhere, and relative imports of the kit's own testing/ folder.
+  {
+    files: ['**/*.{ts,tsx}'],
+    ignores: testFiles,
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, testingImportPattern] }],
       'no-restricted-syntax': [
         'error',
-        {
-          selector: 'CatchClause > BlockStatement[body.length=0]',
-          message: 'KD-01: no silent catch; log the error, convert it to a Result, or rethrow.',
-        },
+        silentCatch,
+        { selector: 'ImportExpression[source.value=/service-kit\\/testing/]', message: testingMessage },
       ],
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['packages/service-kit/src/**/*.ts'],
+    ignores: testFiles,
+    rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            { group: bannedStores, message: 'DS-01: server data via TanStack Query; no Redux or global store.' },
+            bannedStoresPattern,
+            testingImportPattern,
+            { group: ['**/testing', '**/testing/*'], message: testingMessage },
           ],
         },
       ],

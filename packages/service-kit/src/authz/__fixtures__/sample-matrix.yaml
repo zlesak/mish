@@ -1,0 +1,53 @@
+# Tiny matrix in the format of docs/security/permissions.yaml, for the kit's own tests.
+schemaVersion: 1
+roles:
+  anonymous: {}
+  student: {}
+  teacher: {}
+  admin: {}
+conditions:
+  owner: { description: token.sub == ownerId }
+  not-owner: { description: not the owner }
+  published: { description: published }
+  draft: { description: draft }
+checkOrder:
+  - { step: authenticate, onFail: 401 }
+  - { step: role, onFail: 403 }
+  - { step: load, onFail: 404 }
+  - { step: condition, onFail: 403 }
+  - { step: validate, onFail: 400 }
+  - { step: write, onFail: 409 }
+questions:
+  Q1: { question: May a teacher review foreign samples? }
+objects:
+  sample:
+    actions:
+      read-published:
+        operations: [getSample, listSamples]
+        cells:
+          student: { effect: allow, when: [published] }
+          teacher: { effect: allow }
+          admin: { effect: allow }
+      read-draft:
+        operations: [getSample, listSamples]
+        cells:
+          student: { effect: deny, when: [draft], denyAs: 404 }
+      create:
+        operations: [createSample]
+        cells:
+          teacher: { effect: allow }
+          admin: { effect: deny }
+      edit-own:
+        operations: [updateSample]
+        cells:
+          teacher: { effect: allow, when: [owner] }
+      edit-others:
+        operations: [updateSample]
+        cells:
+          teacher: { effect: deny, when: [not-owner] }
+          admin: { effect: allow, when: [not-owner] }
+      review:
+        operations: [reviewSample]
+        cells:
+          teacher: { effect: undecided, question: Q1 }
+          admin: { effect: allow }

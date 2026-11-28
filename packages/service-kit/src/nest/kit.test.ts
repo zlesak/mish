@@ -1,0 +1,496 @@
+import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Body, Controller, Get, Injectable, Module, Post, Put, type INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Request } from 'express';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import type { Principal } from '../auth/principal';
+import type { ResourceFacts } from '../authz/engine';
+import { parseMatrix } from '../authz/matrix';
+import { remoteKeys } from '../auth/jwks';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '../testing';
+import {
+  CurrentPrincipal,
+  ListFilter,
+  LoadedResource,
+  Operation,
+  Public,
+  type PendingFilter,
+  type ResourceLoader,
+} from './decorators';
+import { RouteCheck } from './route-check';
+import { applyServiceKit, ServiceKitModule } from './service-kit.module';
+import { ZodBody } from './zod-body.pipe';
+
+const matrix = parseMatrix(fs.readFileSync(path.join(__dirname, '../authz/__fixtures__/sample-matrix.yaml'), 'utf8'));
+
+interface Sample {
+  id: string;
+  name: string;
+  ownerId: string | null;
+  state: 'draft' | 'published';
+}
+
+@Injectable()
+class Samples {
+  readonly items = new Map<string, Sample>();
+}
+
+@Injectable()
+class SampleLoader implements ResourceLoader {
+  constructor(private readonly samples: Samples) {}
+  async load(req: Request): Promise<ResourceFacts | undefined> {
+    const s = this.samples.items.get(String(req.params['id']));
+    if (s === undefined) return undefined;
+    return {
+      entity: s,
+      ownerId: s.ownerId,
+      conditions: { published: s.state === 'published', draft: s.state === 'draft' },
+      audit: { type: 'sample', id: s.id, name: s.name },
+    };
+  }
+}
+
+const nameBody = z.strictObject({ name: z.string().min(1).max(40) });
+
+@Controller('samples')
+class SampleController {
+  constructor(private readonly samples: Samples) {}
+
+  // A list: the guard cannot load "the" object, so the module applies the pending conditions as a query filter.
+  @Get()
+  @Operation('listSamples', { filter: true })
+  list(@ListFilter() filter: PendingFilter) {
+    return filter;
+  }
+
+  @Get(':id')
+  @Operation('getSample', { load: SampleLoader })
+  get(@LoadedResource() r: ResourceFacts) {
+    return r.entity;
+  }
+
+  @Post()
+  @Operation('createSample', { audit: { action: 'create', entity: 'sample' } })
+  create(@Body(new ZodBody(nameBody)) body: z.infer<typeof nameBody>, @CurrentPrincipal() p: Principal) {
+    const s: Sample = { id: `s${this.samples.items.size + 1}`, name: body.name, ownerId: p.sub, state: 'draft' };
+    this.samples.items.set(s.id, s);
+    return s;
+  }
+
+  @Put(':id')
+  @Operation('updateSample', { load: SampleLoader, audit: { action: 'update', entity: 'sample' } })
+  update(@Body(new ZodBody(nameBody)) body: z.infer<typeof nameBody>, @LoadedResource() r: ResourceFacts) {
+    const s = r.entity as Sample;
+    s.name = body.name;
+    return s;
+  }
+
+  // Takes the body raw (no ZodBody): breaks KD-03, but a malformed body must still not reach it as {} (R2-1).
+  @Post(':id/raw')
+  @Operation('updateSample', { load: SampleLoader })
+  raw(@Body() body: unknown) {
+    return { got: body };
+  }
+
+  @Post(':id/review')
+  @Operation('reviewSample', { load: SampleLoader })
+  review() {
+    return { reviewed: true };
+  }
+
+  @Post('explode/now')
+  @Operation('createSample', { audit: { action: 'create', entity: 'sample' } })
+  explode(): never {
+    throw new Error('database password is hunter2');
+  }
+
+  @Get('open/probe')
+  @Public()
+  open() {
+    return { status: 'UP' };
+  }
+}
+
+@Module({ controllers: [SampleController], providers: [Samples, SampleLoader] })
+class SampleModule {}
+
+let app: INestApplication;
+let issuer: TestIssuer;
+let log: ReturnType<typeof captureLogger>;
+let samples: Samples;
+const tokens: Record<string, string> = {};
+
+beforeAll(async () => {
+  issuer = await createTestIssuer();
+  log = captureLogger();
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({ config: testConfig(), matrix, logger: log.logger, keys: issuer.keys }),
+      SampleModule,
+    ],
+  }).compile();
+  app = applyServiceKit(moduleRef.createNestApplication({ logger: false }));
+  await app.init();
+  samples = app.get(Samples);
+  tokens['alice'] = await issuer.token({ sub: 'alice-sub', roles: ['student', 'teacher'] });
+  tokens['dave'] = await issuer.token({ sub: 'dave-sub', roles: ['student', 'teacher'] });
+  tokens['bart'] = await issuer.token({ sub: 'bart-sub', roles: ['student'] });
+  tokens['carol'] = await issuer.token({ sub: 'carol-sub', roles: ['student', 'admin'] });
+});
+afterAll(() => app.close());
+
+beforeEach(() => {
+  samples.items.clear();
+  samples.items.set('s-alice', { id: 's-alice', name: 'Brain', ownerId: 'alice-sub', state: 'draft' });
+  samples.items.set('s-pub', { id: 's-pub', name: 'Heart', ownerId: 'alice-sub', state: 'published' });
+});
+
+const http = () => request(app.getHttpServer());
+const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
+
+describe('checkOrder (AUTH-021) through the guard', () => {
+  it('401 UNAUTHENTICATED without a token, as problem+json', async () => {
+    const res = await http().get('/samples/s-pub');
+    expect(res.status).toBe(401);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.body).toMatchObject({ status: 401, code: 'UNAUTHENTICATED', type: '/problems/unauthorized' });
+  });
+
+  it('401 for a forged signature, an expired token and a foreign issuer', async () => {
+    for (const token of [
+      await issuer.forgedToken({ roles: ['teacher'] }),
+      await issuer.token({ expiresIn: -60 }),
+      await issuer.token({ issuer: 'https://evil.example/realms/mish' }),
+    ]) {
+      expect((await http().get('/samples/s-pub').set('Authorization', `Bearer ${token}`)).status).toBe(401);
+    }
+  });
+
+  it('D2: admin without teacher cannot create → 403 ROLE_REQUIRED params.roles [teacher], before the body is looked at', async () => {
+    const res = await http().post('/samples').set(as('carol')).send({ bogus: true });
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ code: 'ROLE_REQUIRED', params: { roles: ['teacher'] } });
+  });
+
+  it('404 when the object does not exist (load step)', async () => {
+    expect((await http().get('/samples/nope').set(as('alice'))).body).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+  });
+
+  it('AUTH-021: non-owner with an invalid body → 403 NOT_PERMITTED, not 400/422; owner with the same body → 400', async () => {
+    const notOwner = await http().put('/samples/s-alice').set(as('dave')).send({ name: '' });
+    expect(notOwner.status).toBe(403);
+    expect(notOwner.body.code).toBe('NOT_PERMITTED');
+    const owner = await http().put('/samples/s-alice').set(as('alice')).send({ name: '' });
+    expect(owner.status).toBe(400);
+    expect(owner.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '/name' }] });
+    expect(samples.items.get('s-alice')?.name).toBe('Brain');
+  });
+
+  it('D7: a draft is 404 for a student, with nothing that tells it from a missing object', async () => {
+    const draft = await http().get('/samples/s-alice').set(as('bart'));
+    const missing = await http().get('/samples/nope').set(as('bart'));
+    expect(draft.status).toBe(404);
+    const strip = (b: Record<string, unknown>) => ({ ...b, instance: undefined });
+    expect(strip(draft.body)).toEqual(strip(missing.body));
+    expect((await http().get('/samples/s-pub').set(as('bart'))).status).toBe(200);
+  });
+
+  it('an undecided cell (Q1) is denied; the decided admin cell is allowed', async () => {
+    expect((await http().post('/samples/s-alice/review').set(as('alice'))).body.code).toBe('NOT_PERMITTED');
+    expect((await http().post('/samples/s-alice/review').set(as('carol'))).status).toBe(201);
+  });
+
+  it('AUTH-021: malformed JSON is 401 for an anonymous caller and 403 for a non-owner, 400 only for the owner', async () => {
+    const send = (who?: string) => {
+      const r = http().put('/samples/s-alice').set('Content-Type', 'application/json');
+      return (who === undefined ? r : r.set(as(who))).send('{"name": ');
+    };
+    expect((await send()).status).toBe(401);
+    const notOwner = await send('dave');
+    expect(notOwner.status).toBe(403);
+    expect(notOwner.body.code).toBe('NOT_PERMITTED');
+    const owner = await send('alice');
+    expect(owner.status).toBe(400);
+    expect(owner.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MALFORMED_JSON' }] });
+  });
+
+  it('R2-1: malformed JSON never reaches a handler that takes the body raw: 401 / 403 first, then 400', async () => {
+    const send = (who?: string) => {
+      const r = http().post('/samples/s-alice/raw').set('Content-Type', 'application/json');
+      return (who === undefined ? r : r.set(as(who))).send('{"name": ');
+    };
+    expect((await send()).status).toBe(401);
+    expect((await send('dave')).status).toBe(403);
+    const owner = await send('alice');
+    expect(owner.status).toBe(400);
+    expect(owner.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MALFORMED_JSON' }] });
+    // A well-formed body still arrives as sent.
+    expect((await http().post('/samples/s-alice/raw').set(as('alice')).send({ a: 1 })).body).toEqual({ got: { a: 1 } });
+  });
+
+  it('R2-7: a body over the limit is refused before auth with a matching title', async () => {
+    const res = await http()
+      .post('/samples/s-alice/raw')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ big: 'x'.repeat(200_000) }));
+    expect(res.status).toBe(413);
+    expect(res.body).toMatchObject({
+      status: 413,
+      title: 'Payload too large',
+      type: 'about:blank',
+      code: 'REQUEST_INVALID',
+    });
+    const enc = await http()
+      .post('/samples/s-alice/raw')
+      .set('Content-Type', 'application/json; charset=koi8-r')
+      .send('{}');
+    expect(enc.status).toBe(415);
+    expect(enc.body).toMatchObject({ status: 415, title: 'Unsupported media type', type: 'about:blank' });
+  });
+
+  it('the Bearer scheme is case-insensitive (RFC 9110)', async () => {
+    const res = await http().get('/samples/s-pub').set('Authorization', `bearer ${tokens['bart']}`);
+    expect(res.status).toBe(200);
+  });
+
+  it('a list route gets the pending conditions to filter by: student only published, teacher unrestricted', async () => {
+    const student = await http().get('/samples').set(as('bart'));
+    expect(student.status).toBe(200);
+    expect(student.body).toEqual({
+      unrestricted: false,
+      anyOf: [{ action: 'sample.read-published', role: 'student', when: ['published'] }],
+    });
+    expect((await http().get('/samples').set(as('alice'))).body).toEqual({ unrestricted: true, anyOf: [] });
+  });
+
+  it('public routes need no token', async () => {
+    expect((await http().get('/samples/open/probe')).body).toEqual({ status: 'UP' });
+  });
+});
+
+describe('logs and audit', () => {
+  it('a denial writes an audit record "denied" with user.id, trace.id, entity and reason (AUD-005, AUD-003)', async () => {
+    const before = log.lines().length;
+    await http().put('/samples/s-alice').set(as('dave')).set('X-Request-Id', 'req-denied-1').send({ name: 'X' });
+    const audit = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.dataset'] === 'mish.audit');
+    expect(audit).toEqual([
+      expect.objectContaining({
+        'event.action': 'update',
+        'event.outcome': 'denied',
+        'user.id': 'dave-sub',
+        'trace.id': 'req-denied-1',
+        'mish.entity.type': 'sample',
+        'mish.entity.id': 's-alice',
+        'mish.entity.name': 'Brain',
+        'mish.reason': expect.stringContaining('NOT_PERMITTED'),
+      }),
+    ]);
+  });
+
+  it('every line of a request is ECS JSON with trace.id and user.id; the request body never appears', async () => {
+    const before = log.raw().length;
+    const res = await http()
+      .put('/samples/s-alice')
+      .set(as('alice'))
+      .set('X-Request-Id', 'req-body-1')
+      .send({ name: 'SECRET-BODY-MARKER' });
+    expect(res.status).toBe(200);
+    expect(res.headers['x-request-id']).toBe('req-body-1');
+    const raw = log.raw().slice(before);
+    expect(raw).not.toContain('SECRET-BODY-MARKER');
+    expect(raw).not.toContain(tokens['alice']);
+    const lines = raw
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).toMatchObject({ 'ecs.version': '8.11.0', 'trace.id': 'req-body-1', 'user.id': 'alice-sub' });
+      expect(typeof line['@timestamp']).toBe('string');
+      expect(typeof line['log.level']).toBe('string');
+      expect(typeof line['message']).toBe('string');
+    }
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        'http.request.method': 'PUT',
+        'url.path': '/samples/s-alice',
+        'http.response.status_code': 200,
+      }),
+    );
+  });
+
+  it('an invalid X-Request-Id is replaced by a fresh one and returned (AUD-006)', async () => {
+    const res = await http().get('/samples/open/probe').set('X-Request-Id', 'has space');
+    expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('an unexpected error → 500 INTERNAL_ERROR with the correlation id, no internals; logged; audited as failure', async () => {
+    const before = log.lines().length;
+    const res = await http().post('/samples/explode/now').set(as('alice')).set('X-Request-Id', 'req-500');
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({
+      type: 'about:blank',
+      title: 'Internal server error',
+      status: 500,
+      code: 'INTERNAL_ERROR',
+      instance: 'req-500',
+    });
+    const lines = log.lines().slice(before);
+    expect(lines).toContainEqual(
+      expect.objectContaining({ 'log.level': 'error', error: expect.objectContaining({ type: 'Error' }) }),
+    );
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        'event.dataset': 'mish.audit',
+        'event.action': 'create',
+        'event.outcome': 'failure',
+        'user.id': 'alice-sub',
+      }),
+    );
+  });
+
+  it('an unknown route is a 404 problem', async () => {
+    const res = await http().get('/nothing-here');
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('startup route check (fail closed)', () => {
+  @Controller('loose')
+  class LooseController {
+    @Get()
+    get() {
+      return 'no @Operation';
+    }
+  }
+  @Module({ controllers: [LooseController] })
+  class LooseModule {}
+
+  @Controller('wrong')
+  class WrongController {
+    @Get()
+    @Operation('deleteEverything')
+    get() {
+      return 'unknown operation';
+    }
+  }
+  @Module({ controllers: [WrongController] })
+  class WrongModule {}
+
+  // W4-1: without a loader a conditional allow cell would pass every holder of the role; such a route must load the
+  // object, or declare itself a filtered list (GET only).
+  @Controller('unloaded')
+  class UnloadedController {
+    @Put(':id')
+    @Operation('updateSample')
+    update() {
+      return 'forgot load';
+    }
+  }
+  @Module({ controllers: [UnloadedController] })
+  class UnloadedModule {}
+
+  @Controller('filtered-detail')
+  class FilteredDetailController {
+    // filter: true on a detail route that never reads the conditions: they would be silently dropped (R2-4).
+    @Get(':id')
+    @Operation('listSamples', { filter: true })
+    get() {
+      return 'ignores the filter';
+    }
+  }
+  @Module({ controllers: [FilteredDetailController] })
+  class FilteredDetailModule {}
+
+  @Controller('filtered-write')
+  class FilteredWriteController {
+    @Put(':id')
+    @Operation('updateSample', { filter: true })
+    update() {
+      return 'filter on a write';
+    }
+  }
+  @Module({ controllers: [FilteredWriteController] })
+  class FilteredWriteModule {}
+
+  it.each([
+    ['a conditional operation without load or filter', UnloadedModule, /updateSample has conditional cells.*add load/],
+    ['filter on a non-GET route', FilteredWriteModule, /filter is only for GET list routes/],
+    [
+      'filter on a route that does not take @ListFilter()',
+      FilteredDetailModule,
+      /filter: true needs a @ListFilter\(\) parameter/,
+    ],
+    ['a route without @Operation or @Public', LooseModule, /LooseController.get \(GET\): no @Operation or @Public/],
+    [
+      'a route bound to an operation missing from the matrix',
+      WrongModule,
+      /deleteEverything is not in the permission matrix/,
+    ],
+  ])('refuses to start with %s', async (_, mod, message) => {
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({ config: testConfig(), matrix, logger: captureLogger().logger, keys: issuer.keys }),
+        mod,
+      ],
+    }).compile();
+    const bad = ref.createNestApplication({ logger: false });
+    await expect(bad.init()).rejects.toThrow(message);
+    await bad.close();
+  });
+
+  it('R2-2: if the startup check is bypassed, the guard still refuses a conditional decision without load or filter', async () => {
+    const audit = captureLogger();
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({ config: testConfig(), matrix, logger: audit.logger, keys: issuer.keys }),
+        UnloadedModule,
+      ],
+    })
+      .overrideProvider(RouteCheck)
+      .useValue({ onApplicationBootstrap: () => undefined, problems: () => [] })
+      .compile();
+    const bypassed = applyServiceKit(ref.createNestApplication({ logger: false }));
+    await bypassed.init();
+    const res = await request(bypassed.getHttpServer()).put('/unloaded/s-alice').set(as('dave')).send({});
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('NOT_PERMITTED');
+    expect(audit.lines()).toContainEqual(
+      expect.objectContaining({ 'event.dataset': 'mish.audit', 'event.outcome': 'denied', 'user.id': 'dave-sub' }),
+    );
+    await bypassed.close();
+  });
+});
+
+describe('JWKS outage (W4-7)', () => {
+  it('a token that cannot be checked because Keycloak is unreachable → 503 with Retry-After, not 401', async () => {
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({
+          config: testConfig(),
+          matrix,
+          logger: captureLogger().logger,
+          keys: remoteKeys({ jwksUri: 'http://127.0.0.1:9/certs', timeoutMs: 200 }),
+        }),
+        SampleModule,
+      ],
+    }).compile();
+    const down = applyServiceKit(ref.createNestApplication({ logger: false }));
+    await down.init();
+    const res = await request(down.getHttpServer()).get('/samples/s-pub').set(as('bart'));
+    expect(res.status).toBe(503);
+    expect(res.headers['retry-after']).toBe('30');
+    expect(res.body).toMatchObject({ status: 503, code: 'INTERNAL_ERROR', title: 'Service unavailable' });
+    // No token at all is still 401: the outage only matters when there is something to check.
+    expect((await request(down.getHttpServer()).get('/samples/s-pub')).status).toBe(401);
+    await down.close();
+  });
+});

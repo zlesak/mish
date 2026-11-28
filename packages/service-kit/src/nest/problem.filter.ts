@@ -1,0 +1,59 @@
+import { Catch, HttpException, Inject, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import type { AuditLog } from '../audit/audit';
+import { currentContext } from '../logging/context';
+import type { Logger } from '../logging/logger';
+import { ProblemException, toProblem, type AppError, type ProblemCode } from '../result/problem';
+import { kitState } from './decorators';
+import { KIT_AUDIT, KIT_LOGGER } from './tokens';
+
+/**
+ * Every error leaves the app as application/problem+json with `code` (KD-02); `instance` is the correlation id the UI
+ * shows next to a 500 (#64). Unexpected errors are logged with their stack and answered with a bare INTERNAL_ERROR
+ * (no internals in the response); a failed operation that declares an audit verb is audited as failure (AUD-005).
+ */
+@Catch()
+export class ProblemFilter implements ExceptionFilter {
+  constructor(
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
+    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+  ) {}
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const http = host.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
+    const error = this.toAppError(exception);
+    const problem = toProblem(error, currentContext()?.traceId);
+    if (problem.status >= 500 && problem.status !== 503) {
+      this.logger.error({ error: exception }, 'request failed');
+      const operation = kitState(request).operation;
+      if (operation?.audit !== undefined) {
+        const entity = kitState(request).resource?.audit ?? { type: operation.audit.entity };
+        this.audit.record({ action: operation.audit.action, outcome: 'failure', entity, reason: problem.code });
+      }
+    }
+    if (error.retryAfterSeconds !== undefined) response.setHeader('Retry-After', String(error.retryAfterSeconds));
+    response.status(problem.status).type('application/problem+json').json(problem);
+  }
+
+  private toAppError(exception: unknown): AppError {
+    if (exception instanceof ProblemException) return exception.appError;
+    if (exception instanceof HttpException) {
+      // Framework errors: unknown route, malformed JSON, body too large, wrong content type.
+      return {
+        code:
+          CODE_BY_STATUS[exception.getStatus()] ??
+          (exception.getStatus() >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_INVALID'),
+      };
+    }
+    return { code: 'INTERNAL_ERROR' };
+  }
+}
+
+const CODE_BY_STATUS: Readonly<Record<number, ProblemCode>> = {
+  400: 'REQUEST_INVALID',
+  401: 'UNAUTHENTICATED',
+  403: 'NOT_PERMITTED',
+  404: 'NOT_FOUND',
+};

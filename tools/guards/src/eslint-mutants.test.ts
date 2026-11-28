@@ -120,6 +120,41 @@ const mutants: Mutant[] = [
     code: "import { configureStore } from '@reduxjs/toolkit';\nexport const store = configureStore;\n",
     expectRule: 'no-restricted-imports',
   },
+  {
+    rule: 'TS',
+    name: 'production code imports the service-kit test helpers (local token issuer)',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'production code imports the service-kit test helpers dynamically',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: "export const load = () => import('@mish/service-kit/testing');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'TS',
+    name: 'kit source imports its own testing folder relatively',
+    file: 'packages/service-kit/src/auth/mutant.ts',
+    code: "import { createTestIssuer } from '../testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'KD-01',
+    name: 'catch with only a comment, in a file that also has the test-helper syntax rule',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'DS-01',
+    name: 'Redux import is still refused next to the test-helper restriction',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: "import { configureStore } from '@reduxjs/toolkit';\nexport const store = configureStore;\n",
+    expectRule: 'no-restricted-imports',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
@@ -134,6 +169,22 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     const result = await lint(
       'apps/api/src/modules/other/other.service.ts',
       "import { PingService } from '../ping';\nexport const service = PingService;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS: a test file may import the service-kit test helpers', async () => {
+    const result = await lint(
+      'apps/api/src/modules/ping/mutant.test.ts',
+      "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS: a kit test may import its testing folder relatively', async () => {
+    const result = await lint(
+      'packages/service-kit/src/auth/mutant.test.ts',
+      "import { createTestIssuer } from '../testing';\nexport const issuer = createTestIssuer;\n",
     );
     expect(result.messages).toEqual([]);
   });

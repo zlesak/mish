@@ -1,12 +1,15 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { configureApp, resolvePort } from './configure-app';
+import { ConfigError, createLogger } from '@mish/service-kit';
+import { createApp } from './create-app';
 
-// Configuration validated by a schema (KD-05) and structured logs arrive with @mish/service-kit (#17, W4).
 async function bootstrap(): Promise<void> {
-  const app = configureApp(await NestFactory.create(AppModule));
-  await app.listen(resolvePort(process.env));
+  const { app, config } = await createApp(process.env);
+  await app.listen(config.PORT);
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  // The app's logger needs a valid config; a refused start still logs one ECS line, then exits non-zero.
+  const logger = createLogger({ level: 'info', serviceName: 'mish-api' });
+  logger.fatal({ error, 'event.reason': error instanceof ConfigError ? 'config' : 'startup' }, 'not starting');
+  process.exit(1);
+});
