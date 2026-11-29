@@ -9,9 +9,15 @@ type SizedImage = CanvasImageSource & { width: number; height: number };
 /** How long one area highlight may take in the worker (a 4096² texture takes well under a second). */
 export const MASK_TIMEOUT_MS = 15_000;
 
-/** Starts the area-highlight worker; bundlers (Rspack, Vite) emit the worker from this `new URL` form. */
+/**
+ * Starts the area-highlight worker. The worker file is referenced as an asset (`new URL` on its own, not inside
+ * `new Worker(…)`): the apps build it with `pluginIsolatedWorkers` (@mish/mf-config) as a plain script without the
+ * Module Federation runtime, which a `new Worker(new URL(…))` chunk would get injected and which throws in a worker
+ * realm (BUG 1 of the real-model validation). Do not merge the two statements; the release check would fail.
+ */
 export function createMaskWorker(): Worker {
-  return new Worker(new URL('./textureMask.worker.ts', import.meta.url), { type: 'module' });
+  const url = new URL('./textureMask.worker.ts', import.meta.url);
+  return new Worker(url);
 }
 
 /**

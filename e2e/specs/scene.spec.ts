@@ -4,7 +4,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { apps, catalogText, recordJs, texts } from '../lib/release';
-import { expectTexturedModel, modelRendered } from '../lib/scene';
+import { areaHighlights, expectTexturedModel, modelRendered } from '../lib/scene';
+import { AREAS } from '../lib/models';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
@@ -143,6 +144,42 @@ test(
     expect(webgl2, `WebGL 2 in ${browserName}`).toBe(browserName !== 'firefox');
     if (webgl2) await expectTexturedModel(page);
     else await expect(page.getByText(catalogText('viewer:fallback.title'))).toBeVisible();
+    expect(errors).toEqual([]);
+  },
+);
+
+// BUG 1 of the real-model validation: on the release, choosing an area set the button state and the status line, but
+// the area-highlight worker threw on start (the Module Federation runtime bundled into it) and the viewer showed its
+// error instead of the highlight. The viewer's mark appears only once the highlight is drawn on the texture.
+test(
+  'choosing an area draws its highlight on the release: the mask worker runs without the federation runtime',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    const workers: string[] = [];
+    page.on('worker', (worker) => workers.push(new URL(worker.url()).pathname));
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    await expectTexturedModel(page);
+    expect(await areaHighlights(page)).toBe(0);
+
+    const area = AREAS[0];
+    const button = page.getByRole('group', { name: texts.viewer.areas.label }).getByRole('button', { name: area });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect
+      .poll(() => areaHighlights(page), { message: 'the viewer drew no area highlight', timeout: 15_000 })
+      .toBe(1);
+    await expect(page.getByText(catalogText('viewer:error.title'))).toHaveCount(0);
+    // The worker is the isolated script of the release (pluginIsolatedWorkers), not a federated chunk.
+    expect(workers).toEqual([
+      expect.stringMatching(/^\/remotes\/\w+\/static\/js\/worker\/textureMask\.worker\.\w+\.js$/),
+    ]);
     expect(errors).toEqual([]);
   },
 );

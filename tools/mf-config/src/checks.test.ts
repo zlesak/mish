@@ -4,8 +4,10 @@ import {
   unexpectedListingUiEntries,
   budgets,
   checkRouteBudget,
+  checkNoTypeScriptServed,
   checkSingletonPlacement,
   checkSingletonVersions,
+  checkWorkerIsolation,
   classifyFile,
   type AppBuild,
   type MeasuredFile,
@@ -349,5 +351,45 @@ describe('listing first load (M2-3, nfr.md 270 kB)', () => {
       .filter((key) => key.startsWith('@mish/ui/'))
       .map((key) => key.slice('@mish/ui/'.length));
     expect(listingFirstLoadUiEntries.filter((entry) => !entries.includes(entry))).toEqual([]);
+  });
+});
+
+describe('Web Workers without the federation runtime', () => {
+  const worker = (packages: string[], source: string) => ({
+    app: 'models',
+    path: '/remotes/models/static/js/worker/textureMask.worker.abc.js',
+    packages,
+    source,
+  });
+
+  it('accepts a plain worker script', () => {
+    expect(checkWorkerIsolation([worker([], 'self.onmessage=e=>self.postMessage(e.data)')])).toEqual([]);
+  });
+
+  it('mutant: a worker chunk with the federation runtime packages (BUG 1)', () => {
+    expect(checkWorkerIsolation([worker(['@mish/3d-viewer', '@module-federation/runtime'], '')])).toEqual([
+      expect.stringMatching(/^models: worker .+ contains @module-federation\/runtime;/),
+    ]);
+  });
+
+  it('mutant: a worker script with federation runtime code but no chunk-map entry', () => {
+    const source = 'var e=globalThis._FEDERATION_RUNTIME_CORE;e.setGlobalFederationConstructor(t)';
+    expect(checkWorkerIsolation([worker([], source)])).toEqual([
+      expect.stringMatching(/contains Module Federation runtime code;/),
+    ]);
+  });
+});
+
+describe('no TypeScript served as is', () => {
+  it('accepts built scripts', () => {
+    expect(
+      checkNoTypeScriptServed(['index.html', 'remotes/models/static/js/worker/textureMask.worker.abc.js']),
+    ).toEqual([]);
+  });
+
+  it('mutant: an app without pluginIsolatedWorkers copies the worker source verbatim', () => {
+    expect(checkNoTypeScriptServed(['remotes/models/static/assets/textureMask.worker.c40e8117a8.ts'])).toEqual([
+      expect.stringMatching(/^\/remotes\/models\/static\/assets\/textureMask\.worker\.c40e8117a8\.ts is TypeScript/),
+    ]);
   });
 });

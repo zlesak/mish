@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Model } from './Model';
-import { MODEL_RENDERED_MARK, ThreeJSScene } from './ThreeJSScene';
+import { AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK, ThreeJSScene } from './ThreeJSScene';
 import { SceneSetup } from './SceneSetup';
 import type { SceneCallbacks } from './types';
 
@@ -190,6 +190,19 @@ describe('ThreeJSScene', () => {
 
     expect(switchToMainTexture).toHaveBeenCalledWith('model-1');
     expect(switchOtherTexture).toHaveBeenCalledWith('model-1', 'mask-1');
+  });
+
+  it('marks a drawn area highlight, and only a drawn one (BUG 1: a failing worker left no trace but the error)', async () => {
+    const { subject, textureManager } = createSubject();
+    performance.clearMarks(AREA_HIGHLIGHTED_MARK);
+    textureManager.applyMaskToMainTexture.mockRejectedValueOnce(new Error('Worker error'));
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000').catch(() => undefined);
+    expect(performance.getEntriesByName(AREA_HIGHLIGHTED_MARK)).toHaveLength(0);
+
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    const marks = performance.getEntriesByName(AREA_HIGHLIGHTED_MARK) as PerformanceMark[];
+    expect(marks.map((mark) => mark.detail)).toEqual([{ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' }]);
+    performance.clearMarks(AREA_HIGHLIGHTED_MARK);
   });
 
   it('sets color and image backgrounds, rejects a cube map and renders scene', async () => {

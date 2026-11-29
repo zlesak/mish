@@ -3,6 +3,8 @@ import { expect, type Page } from '@playwright/test';
 
 /** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
 export const MODEL_RENDERED = 'mish:model-rendered';
+/** performance mark of @mish/3d-viewer after an area highlight was drawn (AREA_HIGHLIGHTED_MARK). */
+export const AREA_HIGHLIGHTED = 'mish:area-highlighted';
 /**
  * The sample model is lit by ambient light only, so its colour variety comes from its texture (a gradient with a grid,
  * packages/3d-viewer/scripts/make-fixture.mjs): untextured it is one flat colour. Same threshold as the viewer's own
@@ -51,3 +53,7 @@ export async function expectTexturedModel(page: Page): Promise<void> {
     .poll(() => canvasColours(page), { message: 'scene canvas shows no texture (flat colour)', timeout: 15_000 })
     .toBeGreaterThanOrEqual(MIN_DISTINCT_COLOURS);
 }
+
+/** How many area highlights the viewer has drawn on this page. */
+export const areaHighlights = (page: Page): Promise<number> =>
+  page.evaluate((mark) => performance.getEntriesByName(mark).length, AREA_HIGHLIGHTED);

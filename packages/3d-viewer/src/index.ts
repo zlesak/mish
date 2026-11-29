@@ -19,5 +19,5 @@ export {
   type ViewerSelection,
   type ViewerTexture,
 } from './scene/ViewerController';
-export { MODEL_RENDERED_MARK } from './scene/ThreeJSScene';
+export { AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK } from './scene/ThreeJSScene';
 export type { AreaPick, BackgroundSpec, LoadPhase, SceneCallbacks } from './scene/types';
