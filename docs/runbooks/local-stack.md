@@ -154,6 +154,57 @@ Start kontejneru clamd s načtením signatur trvá ~45 s. `AlertExceedsMax` u sk
 na hraně limitu falešný nález nedal. nginx pouští na `/api/models/uploads` nejvýš 151 MiB (150 MiB souboru + rámec
 multipartu) a tělo nebufferuje; větší tělo odmítne `413` jako problem+json `FILE_TOO_LARGE`.
 
+**Převod modelů (M2-12, ADR 0005 R28/R29).** Operace `model-processing` má krok `CONVERT`: soubor modelu (kořen
+stromu) jako OBJ se převede na GLB s kompresí Meshopt (`EXT_meshopt_compression`, pozice a normály kvantované
+`KHR_mesh_quantization`, texturové souřadnice beze změny), GLB se jen znovu zakóduje s Meshopt (už komprimovaný nebo
+nezmenšený zůstane, jak je); textury zůstanou, jak byly nahrané. Originál zůstává souborem modelu ke stažení
+(`model.id`), prohlížeč načte `viewerFileId`. Výpočet běží ve `worker_threads` uvnitř app, jeden převod najednou na
+proces, každý v novém vlákně:
+
+| Proměnná | Výchozí | K čemu |
+|---|---:|---|
+| `MODEL_CONVERSION_TIMEOUT_MS` | 120 000 | nejdelší převod **od žádosti včetně čekání na vlákno** (max. 540 000, pod 10min timeoutem úlohy fronty); 150MB OBJ trvá ~3 s na Macu, na malém VM čekejte ~10 s, 120 s je ~10× rezerva a patologický soubor blokuje frontu nejvýš 2 min |
+| `MODEL_CONVERSION_MAX_HEAP_MB` | 256 | halda V8 vlákna (`resourceLimits`); **minimum 64**: vlákno s 1–2 MB shodí při startu celý proces |
+| `MODEL_CONVERSION_MAX_MEMORY_MB` | 512 | všechny ArrayBuffery převodu (typovaná pole, paměť wasm, kopie zapisovače) se odečtou **před** alokací; halda je nepočítá. Vlákno tak nepřesáhne ~0,9 GB (512 + halda 256 + mladá generace 32 + ~60 kód a wasm), v mezích app 0,5–1 GB (ADR 0002) |
+| `MODEL_CONVERSION_GLB_RECODE_MAX_MB` | 32 | GLB větší než tohle se znovu nekóduje (`unchanged`, servíruje se, jak je; R28: GLB jen optimalizace) |
+| `FEATURE_FLAGS='{"models.conversion":false}'` | zapnuto | vypne převod úplně (D4): modely se servírují, jak byly nahrané |
+
+Selhání převodu (limit, timeout, nečitelný soubor) zpracování nezastaví: model zůstane s originálem, operace
+`succeeded` s upozorněním `MODEL_CONVERSION_FAILED` (`reason`: `TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`)
+v `result.warnings` i v `conversionWarning` modelu; v logu app řádek `event.dataset: mish.models.conversion`.
+Změřeno 29. 11. 2026 (Mac, Node 24, `convert.test.ts`, `convert-processing.test.ts`):
+
+| Soubor | Před | Po (GLB) | Převod |
+|---|---:|---:|---:|
+| `femur.obj` (starý systém, 100 000 trojúhelníků) | 10,9 MB | 0,93 MB | 0,3 s |
+| `simple_model.glb` (starý systém, textura uvnitř beze změny) | 3,9 MB | 3,5 MB | < 0,1 s |
+| generovaný OBJ na hraně limitu (722 500 vrcholů, 1,44 mil. trojúhelníků) | 149,8 MB | 5,2 MB | celé zpracování 2,7–3,3 s |
+
+Během převodu 150MB OBJ odpovídá `GET /api/health/live` nejhůř za 12 ms (p95 9 ms, v klidu p95 2 ms); RSS procesu
+(app i vlákno převodu, v testu s Mongo klientem a Vitestem) vystoupá z ~550 MB na ~820 MB a po převodu vlákno paměť
+vrátí. Na VM počítejte pro app s rezervou ~300 MB na jeden běžící převod.
+
+**Proč se GLB nepřevedl (dotazy učitelů).** U GLB je převod jen optimalizace, takže většina důvodů znamená, že se
+model zobrazí z nahraného souboru, bez upozornění. V logu app je `event.dataset: mish.models.conversion` a
+`mish.conversion.unchanged_reason` nebo `error.message`:
+
+| Výsledek | Důvod | Co učitel vidí |
+|---|---|---|
+| `unchanged` | GLB větší než `MODEL_CONVERSION_GLB_RECODE_MAX_MB` (32 MB) | nic, model z originálu |
+| `unchanged` | GLB už je komprimovaný Meshopt, nebo by po převodu nebyl menší | nic |
+| `unchanged` | rozšíření mimo povolený seznam (např. `EXT_structural_metadata`, `EXT_mesh_features`, `KHR_draco_mesh_compression`, `KHR_accessor_float16/64`, neznámé) | nic |
+| `unchanged` | víc než 64 obrázků | nic |
+| `INVALID_FILE` | GLB s URI (externí soubor, URL, `data:`), dva obrázky na jednom bufferView, klíč nebo hodnota mimo schéma glTF 2.0 (např. přepsaný typ v `sparse.values`), `byteStride` mimo 4–252 / ne násobek 4 / menší než prvek, accessor mimo bufferView, poškozená hlavička nebo JSON | upozornění `MODEL_CONVERSION_FAILED`, model z originálu |
+| `RESOURCE_LIMIT` | deklarované velikosti (accessory, Meshopt, obrázky, zápis) přesahují rozpočet; u OBJ extrémně hustý soubor | upozornění, model z originálu |
+| `TIMEOUT` | převod nad 120 s (včetně čekání na vlákno) | upozornění, model z originálu |
+
+Povolená rozšíření GLB: `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_transform`,
+`KHR_texture_basisu`, `EXT_texture_webp`, `EXT_texture_avif`, `KHR_materials_*`, `KHR_materials_variants`,
+`KHR_lights_punctual`, `KHR_node_visibility`, `KHR_mesh_primitive_restart`, `KHR_xmp_json_ld`. U OBJ se nad 64
+trojúhelníků na vrchol jen vynechá optimalizace vertex cache (soubor se převede, jen o něco méně těsně).
+
+Pro HTML dokumenty má CSP navíc `'wasm-unsafe-eval'` (dekodér Meshopt, viz Bezpečnostní hlavičky).
+
 **Výměna `app`.** Zástupce se nahradí přepsáním služby `app` v druhém compose souboru (image a
 příkaz; healthcheck už míří na `/api/health`), nebo se nginx nasměruje jinam přes `APP_UPSTREAM`. nginx překládá jména
 upstreamů při každém požadavku, takže po znovuvytvoření kontejneru `app` ho není třeba restartovat
@@ -192,9 +243,11 @@ Návrat k předchozímu vydání je totéž s jeho adresářem. Release skript s
 Na každé HTTPS odpovědi (`infra/nginx/snippets/headers-common.conf`): `Strict-Transport-Security`
 (1 rok), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`. Frontend a `/api`
 mají navíc (`headers-page.conf`) CSP bez `'unsafe-inline'` a `'unsafe-eval'` s `base-uri 'none'` a
-`frame-ancestors 'none'` (VO-04, threat model T-B1-02) a `X-Frame-Options: DENY` (T-B1-03). Ve
-snippetu je i postup, jak politiku rozšířit (např. `'wasm-unsafe-eval'` pro dekodér KTX2/Draco ve 3D
-prohlížeči, až bude potřeba). Textové odpovědi mají `charset=utf-8`.
+`frame-ancestors 'none'` (VO-04, threat model T-B1-02) a `X-Frame-Options: DENY` (T-B1-03). HTML dokumenty
+(`location /`: `index.html` a všechny routy shellu) dostávají `headers-document.conf`, tedy stejnou politiku
+s jediným zdrojem navíc, `script-src 'wasm-unsafe-eval'` (M2-12): dekodér Meshopt převedených modelů ve 3D
+prohlížeči kompiluje WebAssembly. Skripty, styly, remoty a `/api` ho nemají; `tools/ci/src/csp-wasm.test.ts`
+hlídá, že se obě politiky jinak neliší. Textové odpovědi mají `charset=utf-8`.
 
 Stránky Keycloaku (`/auth/`) posílají vlastní CSP a `X-Frame-Options: SAMEORIGIN`: přihlašovací
 stránka Keycloaku používá inline obsluhy událostí a jeho SSO iframe potřebuje stejný původ, takže

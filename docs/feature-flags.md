@@ -14,6 +14,7 @@ tato tabulka ho opisuje a mění se ve stejném PR.
 | Příznak | Výchozí | Web | K čemu | Issue | Odstranit, až |
 |---|---|---|---|---|---|
 | `rum` | zapnuto | ano | Vypínač RUM: vypnuto = shell nic neposílá a `POST /api/rum` vrací 404. | #96 | RUM poběží jedno vydání na stagingu, aniž by zahltil logy (výstup M1, W11/W13). |
+| `models.conversion` | zapnuto | ne | Vypínač kroku `CONVERT` operace `model-processing` (OBJ/GLB → GLB s Meshopt, ADR 0005 R28/R29): vypnuto = modely se servírují, jak byly nahrané, `viewerFileId` zůstane `null`. | #140 | Převod poběží jedno vydání na stagingu bez selhaného nebo pomalého zpracování (výstup M2, M2-14). |
 
 ## Jak to funguje
 
@@ -38,6 +39,7 @@ tato tabulka ho opisuje a mění se ve stejném PR.
 
 ## Pravidla
 
+- Jméno: malá písmena, číslice a pomlčky, volitelně s prefixem modulu a tečkou (`models.conversion`).
 - Příznak má vlastníka (issue) a podmínku odstranění. Po splnění se odstraní příznak, větev pro vypnutý stav i
   řádek v tabulce výše (PR-02).
 - Hodnota s `web: true` je veřejná. Do příznaku nepatří tajemství ani nic, co prozradí nehotovou funkci víc než

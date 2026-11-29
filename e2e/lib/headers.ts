@@ -1,7 +1,8 @@
 // Security headers of every app response (#94, T-B2 threat model): the production CSP with frame-ancestors 'none'
 // everywhere except the sign-in callback page and its script, which the app frames itself for the hidden session
 // restore (@mish/auth, R16) and therefore carry frame-ancestors 'self'. The values come from infra/nginx; this is the
-// rule the browser-facing result has to follow, whatever nginx file it comes from.
+// rule the browser-facing result has to follow, whatever nginx file it comes from. HTML documents may also carry
+// script-src 'wasm-unsafe-eval' (Meshopt decoder of converted models, M2-12), nothing else may.
 
 /** The one path family that may be framed (by the app's own origin only). */
 export const AUTH_CALLBACK = /^\/auth-callback\.(html|js)$/;
@@ -33,6 +34,10 @@ export function securityHeaderProblems(path: string, headers: Record<string, str
     const scripts = directives.get('script-src') ?? directives.get('default-src') ?? [];
     for (const unsafe of ["'unsafe-inline'", "'unsafe-eval'", '*'])
       if (scripts.includes(unsafe)) problems.push(`${path}: script-src allows ${unsafe}`);
+    // M2-12: only HTML documents may compile WebAssembly (the Meshopt decoder runs in the page); scripts, styles and
+    // the API keep the plain page policy (infra/nginx/snippets/headers-document.conf vs headers-page.conf).
+    if (scripts.includes("'wasm-unsafe-eval'") && !/^text\/html\b/.test(headers['content-type'] ?? ''))
+      problems.push(`${path}: script-src allows 'wasm-unsafe-eval' outside an HTML document`);
     if (directives.get('object-src')?.join(' ') !== "'none'" && directives.get('default-src')?.join(' ') !== "'none'")
       problems.push(`${path}: CSP has no object-src 'none'`);
   }

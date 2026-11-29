@@ -149,7 +149,10 @@ MOD-010 („Kde se model používá“, `409 MODEL_IN_USE` s výčtem), dopady z
 - **Proč:** jedno vlákno navíc s limitem paměti oddělí převod od obsluhy požadavků (bulkhead AS-02) bez nové komponenty
   (ADR 0001). Hlavní vlákno (c) by blokovalo event loop pro všechny. Nativní binárky by rozšířily image a plochu
   pro zranitelnosti (trivy).
-- **Otevřít znovu, když:** p95 odezvy API během převodu přesáhne dvojnásobek klidového stavu (měření v M2-12); pak b.
+- **Otevřít znovu, když:** p95 odezvy API během převodu přesáhne dvojnásobek klidového stavu **a zároveň 100 ms**
+  (upřesnění uživatele 29. 11. 2026: samotný poměr u jednotek milisekund nic neříká); pak b. Změřeno v M2-12
+  (150MB OBJ, `GET /api/health/live` během převodu): p95 9 ms proti 2 ms v klidu, nejhůř 12 ms, tedy hluboko pod
+  spouštěčem.
 
 ### R30 – Tvar nahrávání (#44, #86)
 

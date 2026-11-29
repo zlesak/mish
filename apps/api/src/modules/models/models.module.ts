@@ -6,6 +6,7 @@ import { ModelLoader } from './model.loader';
 import { ModelsController } from './models.controller';
 import { ModelsService } from './models.service';
 import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER, type ModelsOptions } from './options';
+import { ModelConversion } from './processing/convert/conversion';
 import { ModelsPublicApi } from './public-api';
 import { ModelsPublicApiImpl } from './public-api.impl';
 import { UploadsService } from './uploads.service';
@@ -35,6 +36,7 @@ import { UsageConsumer } from './usage.consumer';
       useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
     ModelsService,
+    ModelConversion,
     UploadsService,
     ModelLoader,
     UsageConsumer,

@@ -88,4 +88,17 @@ describe('securityHeaderProblems', () => {
       '/: Permissions-Policy does not disable microphone=()',
     ]);
   });
+
+  it("allows script-src 'wasm-unsafe-eval' only on an HTML document (M2-12), never 'unsafe-eval'", () => {
+    const wasm = PAGE_CSP.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+    const doc = { ...page, 'content-security-policy': wasm, 'content-type': 'text/html; charset=utf-8' };
+    expect(securityHeaderProblems('/models', doc)).toEqual([]);
+    expect(securityHeaderProblems('/static/js/main.js', { ...doc, 'content-type': 'text/javascript' })).toEqual([
+      "/static/js/main.js: script-src allows 'wasm-unsafe-eval' outside an HTML document",
+    ]);
+    const { 'content-type': _, ...untyped } = doc;
+    expect(securityHeaderProblems('/api/models', untyped)).toContain(
+      "/api/models: script-src allows 'wasm-unsafe-eval' outside an HTML document",
+    );
+  });
 });

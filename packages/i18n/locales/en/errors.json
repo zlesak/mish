@@ -22,6 +22,7 @@
   "MODEL_NOT_PUBLISHED": "{hasParams, select, no {The chapter cannot be published because some of its models are not published. Publish the models first.} other {The chapter cannot be published because {modelsCount, plural, one {# of its models is not published} other {# of its models are not published}}. Publish the models first.}}",
   "CONTENT_INVALID": "The chapter content contains a block that cannot be saved. Fix the highlighted places in the editor.",
   "ARCHIVE_REJECTED": "The archive cannot be imported: {hasParams, select, no {it is damaged or not supported} other {{reason, select, notMoodleExport {it is not a chapter export from Moodle} tooLarge {it would be too large when unpacked} unsafePath {it contains files with an unsafe path} encrypted {it is encrypted} other {it is damaged or not supported}}}}.",
+  "MODEL_CONVERSION_FAILED": "{hasParams, select, no {The model could not be converted for faster display. It is shown from the original file, which may load more slowly.} other {The file {fileName} could not be converted for faster display because {reason, select, TIMEOUT {the conversion took too long} RESOURCE_LIMIT {it is too large to convert} INVALID_FILE {its content cannot be converted} other {something went wrong on our side}}. The model is shown from the original file, which may load more slowly.}}",
   "INTERNAL_ERROR": "Something went wrong on our side. Please try again later; if the problem persists, contact the administrator.",
   "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again in a moment."
 }

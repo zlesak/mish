@@ -1,7 +1,8 @@
 // Static server for an assembled release (stand-in for nginx in e2e): SPA fallback like nginx's `try_files … /index.html`,
 // a missing hashed file is a 404, and every page carries the production Content-Security-Policy read from
-// infra/nginx/snippets/headers-page.conf, so the e2e run fails on anything the CSP would block (inline styles,
-// external fonts). Usage: node tools/mf-config/src/serve.ts <port> <release dir>
+// infra/nginx/snippets/headers-page.conf (the shell's index.html, also as the SPA fallback: headers-document.conf, like
+// nginx's location = /index.html), so the e2e run fails on anything the CSP would block (inline styles, external fonts).
+// Usage: node tools/mf-config/src/serve.ts <port> <release dir>
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -14,6 +15,13 @@ export function productionCsp(snippet = path.join(repoRoot, 'infra/nginx/snippet
   return match[1];
 }
 
+/**
+ * The CSP of the HTML documents (nginx `location /`): the page policy plus 'wasm-unsafe-eval' for the Meshopt decoder of
+ * converted models (M2-12). Every other file keeps productionCsp(), as in nginx.
+ */
+export const documentCsp = (): string =>
+  productionCsp(path.join(repoRoot, 'infra/nginx/snippets/headers-document.conf'));
+
 /** Path of the shell's sign-in callback page and its script: the one page the app frames (@mish/auth, R16). */
 export const AUTH_CALLBACK = /^\/auth-callback\.(html|js)$/;
 
@@ -23,6 +31,17 @@ export function callbackCsp(template = path.join(repoRoot, 'infra/nginx/template
   const match = block && /add_header Content-Security-Policy "([^"]+)"/.exec(block);
   if (!match?.[1]) throw new Error(`no auth-callback location with a Content-Security-Policy in ${template}`);
   return match[1];
+}
+
+/**
+ * Which policy nginx gives a response (infra/nginx/templates/default.conf.template): the sign-in callback its own, the
+ * shell's document (`location = /index.html`, reached by `/` and every client route through the fallback) the document
+ * policy with 'wasm-unsafe-eval', every other file, root files like page-init.js and mf-manifest.json included, the
+ * page policy (DEVCR-M2-12 MAJOR-2: by what is served, not by the extension).
+ */
+export function policyFor(pathname: string, servedFile: string, root: string): 'callback' | 'document' | 'page' {
+  if (AUTH_CALLBACK.test(pathname)) return 'callback';
+  return path.resolve(servedFile) === path.join(path.resolve(root), 'index.html') ? 'document' : 'page';
 }
 
 const types: Record<string, string> = {
@@ -40,6 +59,7 @@ if (import.meta.main) {
   const port = Number(process.argv[2] ?? 6010);
   const root = path.resolve(process.argv[3] ?? path.join(repoRoot, 'release/current'));
   const csp = productionCsp();
+  const htmlCsp = documentCsp();
   const authCallbackCsp = callbackCsp();
   createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -66,7 +86,9 @@ if (import.meta.main) {
     }
     res.writeHead(200, {
       'content-type': types[path.extname(file)] ?? 'application/octet-stream',
-      'content-security-policy': AUTH_CALLBACK.test(url.pathname) ? authCallbackCsp : csp,
+      'content-security-policy': { callback: authCallbackCsp, document: htmlCsp, page: csp }[
+        policyFor(url.pathname, file, root)
+      ],
       'cache-control': 'no-store',
     });
     createReadStream(file).pipe(res);

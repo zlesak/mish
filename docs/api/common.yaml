@@ -228,11 +228,12 @@ components:
         result:
           description: |
             Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
-            `chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný
-            zdroj je v `resource`.
+            `chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`
+            (upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.
           anyOf:
             - $ref: '#/components/schemas/FileCheckResult'
             - $ref: '#/components/schemas/MoodleImportSummary'
+            - $ref: '#/components/schemas/ModelProcessingResult'
             - type: 'null'
         error:
           description: U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`).
@@ -255,6 +256,50 @@ components:
         finished:
           type: [string, 'null']
           format: date-time
+
+    ModelProcessingResult:
+      type: object
+      description: |
+        Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel
+        má vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se
+        zobrazuje z originálu. Bez upozornění je seznam prázdný.
+      required: [warnings]
+      properties:
+        warnings:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/ModelConversionWarning'
+
+    ModelConversionWarning:
+      type: object
+      description: |
+        Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).
+        Není to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`
+        je `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.
+      required: [code, params]
+      properties:
+        code:
+          type: string
+          enum: [MODEL_CONVERSION_FAILED]
+          description: Kód z `ProblemCode`.
+        params:
+          type: object
+          required: [reason, fileName]
+          properties:
+            reason:
+              $ref: '#/components/schemas/ModelConversionFailureReason'
+            fileName:
+              type: string
+              description: Název souboru modelu, jak ho učitel nahrál.
+
+    ModelConversionFailureReason:
+      type: string
+      description: |
+        Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc
+        paměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,
+        např. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.
+      enum: [TIMEOUT, RESOURCE_LIMIT, INVALID_FILE, ERROR]
 
     FileCheckResult:
       type: object
@@ -369,6 +414,7 @@ components:
         - MODEL_NOT_PUBLISHED
         - CONTENT_INVALID
         - ARCHIVE_REJECTED
+        - MODEL_CONVERSION_FAILED
         - INTERNAL_ERROR
         - SERVICE_UNAVAILABLE
 
@@ -392,7 +438,8 @@ components:
             `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
             `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
             `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
-            `/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů
+            `/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.
+            Význam a `params` nových kódů
             v `docs/api/README.md` (tabulka Chyby).
           default: about:blank
         title:

@@ -22,6 +22,14 @@ export const FLAGS = {
     issue: '#96',
     removeWhen: 'RUM has run on staging for a release without flooding the logs (M1 exit, W11/W13).',
   },
+  'models.conversion': {
+    default: true,
+    web: false,
+    description:
+      'Kill switch for the CONVERT step of model-processing (OBJ/GLB → GLB with Meshopt, ADR 0005 R28/R29): off = models are served as uploaded, viewerFileId stays null.',
+    issue: '#140',
+    removeWhen: 'Conversion has run on staging for a release without a failed or slow processing (M2 exit, M2-14).',
+  },
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FlagName = keyof typeof FLAGS;

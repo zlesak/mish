@@ -28,6 +28,7 @@ export const PROBLEM_CODES = [
   'MODEL_NOT_PUBLISHED',
   'CONTENT_INVALID',
   'ARCHIVE_REJECTED',
+  'MODEL_CONVERSION_FAILED',
   'INTERNAL_ERROR',
   'SERVICE_UNAVAILABLE',
 ] as const;
@@ -101,6 +102,12 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   MODEL_NOT_PUBLISHED: { status: 422, type: '/problems/model-not-published', title: 'Model not published' },
   CONTENT_INVALID: { status: 422, type: '/problems/content-invalid', title: 'Content invalid' },
   ARCHIVE_REJECTED: { status: 422, type: '/problems/archive-rejected', title: 'Archive rejected' },
+  // Only ever a warning of a succeeded model-processing (M2-12), never an HTTP response; the row keeps the table total.
+  MODEL_CONVERSION_FAILED: {
+    status: 422,
+    type: '/problems/model-conversion-failed',
+    title: 'Model conversion failed',
+  },
   INTERNAL_ERROR: { status: 500, type: 'about:blank', title: 'Internal server error' },
   // A dependency is down (Keycloak's keys): not the user's fault and not a bug, so the UI says "try again shortly".
   SERVICE_UNAVAILABLE: { status: 503, type: 'about:blank', title: 'Service unavailable' },

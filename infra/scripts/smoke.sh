@@ -177,8 +177,9 @@ hval() { grep -i "^$1:" <<<"$2" | head -1 | cut -d: -f2- | sed 's/^ *//'; }
 hcount() { grep -ci "^$1:" <<<"$2" || true; }
 status() { "${CURL[@]}" -o /dev/null -w '%{http_code}' "$@"; }
 
-# security_headers <label> <headers> [page]: the common set on every response; with "page", also
-# the page policy (CSP, X-Frame-Options) that frontend files and the API carry.
+# security_headers <label> <headers> [page|document]: the common set on every response; with "page", also
+# the page policy (CSP, X-Frame-Options) that frontend files and the API carry; "document" (the HTML of location /) is
+# the same policy plus script-src 'wasm-unsafe-eval' for the Meshopt decoder (M2-12), which "page" must not have.
 security_headers() {
   local label="$1" h="$2" csp
   check "$label: Strict-Transport-Security max-age >= 1 year, once" bash -c \
@@ -187,21 +188,33 @@ security_headers() {
   check "$label: X-Content-Type-Options: nosniff" test "$(hval X-Content-Type-Options "$h")" = nosniff
   check "$label: Referrer-Policy" test "$(hval Referrer-Policy "$h")" = strict-origin-when-cross-origin
   check "$label: Permissions-Policy" bash -c 'grep -q "camera=()" <<<"$1"' _ "$(hval Permissions-Policy "$h")"
-  [ "${3:-}" = page ] || return 0
+  [ "${3:-}" = page ] || [ "${3:-}" = document ] || return 0
   csp="$(hval Content-Security-Policy "$h")"
+  # Quoted tokens: 'wasm-unsafe-eval' (documents) contains the letters of unsafe-eval but is not 'unsafe-eval'.
   check "$label: CSP present, without 'unsafe-inline'/'unsafe-eval'" \
-    bash -c '[ -n "$1" ] && ! grep -q "unsafe-inline\|unsafe-eval" <<<"$1"' _ "$csp"
-  check "$label: CSP script-src 'self', base-uri 'none', frame-ancestors 'none'" bash -c \
-    'grep -q "script-src '"'"'self'"'"';" <<<"$1" && grep -q "base-uri '"'"'none'"'"'" <<<"$1" && grep -q "frame-ancestors '"'"'none'"'"'" <<<"$1"' _ "$csp"
+    bash -c '[ -n "$1" ] && ! grep -q "'"'"'unsafe-inline'"'"'\|'"'"'unsafe-eval'"'"'" <<<"$1"' _ "$csp"
+  local scripts="script-src 'self';"
+  [ "$3" = document ] && scripts="script-src 'self' 'wasm-unsafe-eval';"
+  check "$label: CSP $scripts base-uri 'none', frame-ancestors 'none'" bash -c \
+    'grep -qF "$2" <<<"$1" && grep -q "base-uri '"'"'none'"'"'" <<<"$1" && grep -q "frame-ancestors '"'"'none'"'"'" <<<"$1"' _ "$csp" "$scripts"
   check "$label: X-Frame-Options: DENY" test "$(hval X-Frame-Options "$h")" = DENY
 }
 
 H="$(headers "$BASE/")"
 sed 's/^/  /' <<<"$H"
-security_headers "/" "$H" page
+security_headers "/" "$H" document
 check "/: text/html; charset=utf-8" test "$(hval Content-Type "$H")" = "text/html; charset=utf-8"
 check "/: Cache-Control no-cache (the shell entry point is always revalidated)" test "$(hval Cache-Control "$H")" = no-cache
 check "index.html: Cache-Control no-cache" test "$(hval Cache-Control "$(headers "$BASE/index.html")")" = no-cache
+# M2-12: the shell's document (/, /index.html, client routes) has the document policy ('wasm-unsafe-eval'); the other
+# root files of a release (page-init.js, mf-manifest.json) keep the page policy (DEVCR-M2-12 MAJOR-2). The placeholder
+# release has no page-init.js; a real release does.
+security_headers "/index.html" "$(headers "$BASE/index.html")" document
+security_headers "/some/client/route" "$(headers "$BASE/some/client/route")" document
+for path in /page-init.js /mf-manifest.json; do
+  if [ "$(status "$BASE$path")" = 200 ]; then security_headers "$path" "$(headers "$BASE$path")" page
+  else echo "  (skip $path: not in this release)"; fi
+done
 
 API_H="$(headers "$BASE/api/health")"
 security_headers "/api/health" "$API_H" page

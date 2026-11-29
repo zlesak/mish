@@ -189,12 +189,22 @@ server {
         add_header Cache-Control "no-cache" always;
     }
 
-    # SPA: everything else is either a root file of the release (index.html, favicon, …) or a
+    # SPA: everything else is either a root file of the release (index.html, page-init.js, mf-manifest.json, …) or a
     # client-side route that the shell owns. None of these names is hashed: always revalidate.
     location / {
         try_files $uri $uri/ /index.html;
         include /etc/nginx/snippets/headers-common.conf;
         include /etc/nginx/snippets/headers-page.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # The shell's HTML document: /index.html itself, `/` (index directive) and every client route (the try_files
+    # fallback above) end here by internal redirect. Only this document gets headers-document.conf = the page policy +
+    # script-src 'wasm-unsafe-eval' for the Meshopt decoder of converted models (M2-12); the other root files
+    # (page-init.js, mf-manifest.json, …) keep the page policy above (DEVCR-M2-12 MAJOR-2).
+    location = /index.html {
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-document.conf;
         add_header Cache-Control "no-cache" always;
     }
 
