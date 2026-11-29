@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type * as z from 'zod/mini';
 import legacy from '../test/fixtures/legacy-chapter.json' with { type: 'json' };
 import { PNG_1PX } from '../test/docs.js';
+import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../test/scaling.js';
 import type { ChapterContent } from '../types.js';
 import { chapterContentSchema, CONTENT_LIMITS, MAX_CONTENT_ERRORS, parseContent, parseContentJson } from './index.js';
 
@@ -179,15 +180,25 @@ describe('document budget (MINOR-3) and parse cost (MINOR-1)', () => {
     expect(parseContent(big).ok).toBe(true);
   });
 
-  it('5 MB of limit-sized hostile fields parse in reasonable time', () => {
+  it('parse cost grows linearly with the document (1.25 → 5 MB of limit-sized hostile fields)', () => {
+    // Growth, not milliseconds (test/scaling.ts): CI ran this 5 MB case in 5.8 s with linear code (run 46212192039).
+    // Fields are capped at CONTENT_LIMITS.inline, so the document grows by its number of fields; per-document work
+    // repeated per block (e.g. measuring the whole document again for every block) would grow ~16×.
     const text = '<span>'.repeat(Math.floor(CONTENT_LIMITS.inline / 6));
-    const blocks = Array.from({ length: 250 }, (_, i) => ({ id: `p${i}`, type: 'paragraph', data: { text } }));
-    const json = JSON.stringify({ blocks });
-    const start = performance.now();
-    const result = parseContentJson(json);
-    const ms = performance.now() - start;
-    console.info(`parseContentJson ${(json.length / 1e6).toFixed(1)} MB of <span> fields: ${ms.toFixed(0)} ms`);
-    expect(result.ok).toBe(true);
-    expect(ms).toBeLessThan(1000);
-  }, 30_000);
+    const json = new Map(
+      [62, 248].map((n) => [
+        n,
+        JSON.stringify({
+          blocks: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, type: 'paragraph', data: { text } })),
+        }),
+      ]),
+    );
+    expect(parseContentJson(json.get(248)!).ok).toBe(true);
+    const scaling = measureScaling((n) => parseContentJson(json.get(n)!), 62, 3);
+    console.info(
+      describeScaling(`parseContentJson (${(json.get(248)!.length / 1e6).toFixed(1)} MB at 4n)`, 62, scaling),
+    );
+    expect(scaling.growth).toBeLessThan(MAX_GROWTH_4N);
+    expect(scaling.large).toBeLessThan(60_000); // sanity ceiling only
+  }, 300_000);
 });

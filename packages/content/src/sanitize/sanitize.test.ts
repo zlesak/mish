@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { XSS_CORPUS } from '../test/xss-corpus.js';
 import { unsafePartsOfHtml } from '../test/safe-html.js';
+import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../test/scaling.js';
 import { decodeEntities } from './entities.js';
 import { plainText, sanitizeInline } from './inline.js';
 import { checkImageDataUrl, MAX_IMAGE_BYTES, safeHref } from './url.js';
@@ -157,24 +158,25 @@ describe('checkImageDataUrl', () => {
 
 // DEVCR-M2-2 round 2
 describe('cost stays linear in the number of open tags (MINOR-1)', () => {
-  // The bound is loose on purpose (a loaded runner must not flake); the quadratic builder took ~7.8 s for the first.
-  const BOUND_MS = 1000;
-  const time = (html: string) => {
-    const start = performance.now();
-    sanitizeInline(html);
-    return performance.now() - start;
-  };
+  // Growth from n to 4n, not milliseconds (test/scaling.ts). The quadratic builder grew ~16× here; the absolute
+  // ceiling is only a sanity check for a hang (the quadratic builder took 8 s for 50 000 <span> on a fast laptop).
+  const CEILING_MS = 20_000;
   it.each([
-    ['300 kB of unclosed <span>', '<span>'.repeat(50_000)],
-    ['600 kB of unclosed <span>', '<span>'.repeat(100_000)],
-    ['<b> beyond the depth limit', '<b>'.repeat(20_000)],
-    ['<a> inside <a>', '<a href=x>'.repeat(20_000)],
-    ['open and close pairs', '<span></span>'.repeat(50_000)],
-  ])('%s', (_name, html) => {
-    const ms = time(html);
-    console.info(`sanitizeInline ${_name} (${html.length} chars): ${ms.toFixed(1)} ms`);
-    expect(ms).toBeLessThan(BOUND_MS);
-  });
+    ['unclosed <span>', (n: number) => '<span>'.repeat(n), 25_000],
+    ['<b> beyond the depth limit', (n: number) => '<b>'.repeat(n), 20_000],
+    ['<a> inside <a>', (n: number) => '<a href=x>'.repeat(n), 20_000],
+    ['open and close pairs', (n: number) => '<span></span>'.repeat(n), 25_000],
+  ] as const)(
+    '%s',
+    (name, make, n) => {
+      const inputs = new Map([n, 4 * n].map((size) => [size, make(size)] as const));
+      const scaling = measureScaling((size) => sanitizeInline(inputs.get(size)!), n, 5);
+      console.info(describeScaling(`sanitizeInline ${name}`, n, scaling));
+      expect(scaling.growth).toBeLessThan(MAX_GROWTH_4N);
+      expect(scaling.large).toBeLessThan(CEILING_MS);
+    },
+    600_000,
+  );
 });
 
 describe('a link or area link without text is unwrapped (MINOR-2)', () => {
