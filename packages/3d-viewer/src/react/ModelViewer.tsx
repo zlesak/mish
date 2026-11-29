@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import type { CameraActions } from '../scene/CameraActions';
+import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { AreaPick, BackgroundSpec, LoadPhase } from '../scene/types';
 import { AreaList } from './AreaList';
@@ -38,6 +39,47 @@ export interface ModelViewerProps {
   onError?: (error: unknown) => void;
   /** WebGL 2 probe; replaceable in tests and stories. */
   detectWebGL2?: () => boolean;
+  /**
+   * The active model is not available (#50): a file of it – the model file or one of its textures – answered 404/410
+   * (a draft for a student, deleted, files replaced by a newer version: the host's detail is stale), or the model is
+   * missing from `models`. The viewer shows "Model teď není dostupný" instead of an error. A file of another model in
+   * `models` failing does not affect the model on screen; that model shows the state once it is active.
+   */
+  onUnavailable?: (modelId: string) => void;
+  /** Imperative API for the host, e.g. links in the chapter text (#48). */
+  ref?: Ref<ModelViewerHandle>;
+}
+
+/** What the host can do with a mounted viewer. */
+export interface ModelViewerHandle {
+  /**
+   * Highlights an area from outside (a link to an area in the chapter text, #48) exactly like selecting it in the area
+   * list: the colour is matched to the area with the mask tolerance and the area's own colour is used, the selection
+   * is announced and `onAreaSelect` fires. Returns `true` when the area was highlighted now. `false`: `modelId` is not
+   * the active model yet – the request waits until the host makes it active (a later request replaces it) – or the
+   * texture or colour matches no area in `areas`, which is a no-op with a console warning in development.
+   */
+  highlightArea(modelId: string, textureId: string, color: string): boolean;
+}
+
+type Failure = { kind: 'unavailable' | 'error'; entry: string };
+const entryKey = (model: ViewerModel | undefined) => (model ? `${model.url} ${model.version ?? ''}` : '');
+
+/** A 404/410 of a model file: the model is not available (any more), not a failure of the viewer. */
+export const isModelUnavailable = (error: unknown): boolean =>
+  error instanceof DownloadError && (error.status === 404 || error.status === 410);
+
+/**
+ * The area a request from outside means: a known area of that texture (colour tolerance as for clicks), or `null` for
+ * an unknown texture or colour – a no-op with a warning in development (DEVCR-M2-6 N4), e.g. a link to an area whose
+ * CSV row was removed in a newer version of the model.
+ */
+function resolveArea(areas: readonly ViewerArea[], request: { modelId: string; textureId: string; color: string }) {
+  const area = findArea(areas, request.textureId, request.color) ?? null;
+  if (!area && process.env.NODE_ENV !== 'production') {
+    console.warn('@mish/3d-viewer highlightArea: no such area, nothing highlighted', request);
+  }
+  return area;
 }
 
 type Status = 'starting' | 'idle' | 'loading' | 'cancelled' | 'error';
@@ -96,10 +138,24 @@ function ViewerFailed({ onRetry }: { onRetry: () => void }) {
 }
 
 /** No WebGL 2: a clear message, the poster and the area list – never an empty canvas (docs/nfr.md). */
-function ViewerFallback({ areas = [], highlightedArea, onAreaSelect, poster }: ModelViewerProps) {
+function ViewerFallback({ areas = [], highlightedArea, onAreaSelect, poster, activeModelId, ref }: ModelViewerProps) {
   const { t } = useTranslation('viewer');
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const current = highlightedArea !== undefined ? highlightedArea : selected;
+  useImperativeHandle(
+    ref,
+    () => ({
+      highlightArea(modelId, textureId, color) {
+        if (modelId !== activeModelId) return false;
+        const area = resolveArea(areas, { modelId, textureId, color });
+        if (!area) return false;
+        setSelected(area);
+        onAreaSelect?.(area);
+        return true;
+      },
+    }),
+    [activeModelId, areas, onAreaSelect],
+  );
   return (
     <div className={styles.viewer} data-viewer-state="fallback">
       <Notification tone="warning" live="polite" title={t('fallback.title')}>
@@ -115,14 +171,14 @@ function ViewerFallback({ areas = [], highlightedArea, onAreaSelect, poster }: M
         }}
       />
       <p className={styles.announcement} role="status">
-        {current ? t('areas.selected', { name: current.label }) : null}
+        {current?.label ? t('areas.selected', { name: current.label }) : null}
       </p>
     </div>
   );
 }
 
 function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnStart: boolean }) {
-  const { models, activeModelId, activeTextureId = null, areas = [], highlightedArea, modelName, onRetry } = props;
+  const { models, activeModelId, activeTextureId = null, areas = [], highlightedArea, modelName, onRetry, ref } = props;
   const { t } = useTranslation('viewer');
   const hintId = useId();
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -137,6 +193,15 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
+  /** A highlight requested from outside for a model that is not active yet (#48). */
+  const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);
+  const activeMissing = !!activeModelId && !models.some((m) => m.id === activeModelId);
+  /** Active model + models when a file answered 404; "not available" holds only while they are the same. */
+  /**
+   * Failed loads per model (DEVCR-M2-6 F1): every model in `models` is loaded, so a failure belongs to its own model and
+   * shows only while that model is active, and only for the version (URL + `version`) that failed.
+   */
+  const [failures, setFailures] = useState<ReadonlyMap<string, Failure>>(() => new Map());
 
   useEffect(() => {
     latestRef.current = props;
@@ -145,6 +210,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const highlight = highlightedArea !== undefined ? highlightedArea : selected;
 
   const selectArea = useCallback((area: ViewerArea | null, pick?: AreaPick) => {
+    pendingHighlightRef.current = null;
     setSelected(area);
     setUnmatchedPick(!area && !!pick);
     latestRef.current.onAreaSelect?.(area, pick);
@@ -193,10 +259,22 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         setRenderedModelId(modelId);
         latestRef.current.onModelRendered?.(modelId);
       },
-      onError: (error) => {
-        setStatus('error');
+      onError: (error, { modelId }) => {
         setProgress(null);
-        latestRef.current.onError?.(error);
+        const unavailable = isModelUnavailable(error);
+        if (!unavailable) latestRef.current.onError?.(error);
+        if (!modelId) {
+          setStatus('error');
+          return;
+        }
+        const entry = entryKey(latestRef.current.models.find((m) => m.id === modelId));
+        setFailures((previous) => {
+          const known = previous.get(modelId);
+          // "Not available" wins over a later error of the same version (e.g. its other files).
+          const kind =
+            unavailable || (known?.entry === entry && known.kind === 'unavailable') ? 'unavailable' : 'error';
+          return new Map(previous).set(modelId, { kind, entry });
+        });
       },
     });
     instance.init(canvas).then(
@@ -215,6 +293,44 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       if (canvasRef.current === canvas) canvasRef.current = null;
     };
   }, [selectArea, hintId]);
+
+  // Another model (or a new list of models) on screen: a previous "not available" no longer applies.
+
+  const activeEntry = models.find((m) => m.id === activeModelId);
+  const failure = activeModelId ? failures.get(activeModelId) : undefined;
+  const activeFailure = failure && activeEntry && failure.entry === entryKey(activeEntry) ? failure.kind : null;
+  const unavailable = activeMissing || activeFailure === 'unavailable';
+  const failed = !unavailable && (status === 'error' || activeFailure === 'error');
+
+  // Reported for the model on screen only, with its own id.
+  useEffect(() => {
+    if (unavailable && activeModelId) latestRef.current.onUnavailable?.(activeModelId);
+  }, [unavailable, activeModelId]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      highlightArea(modelId, textureId, color) {
+        if (modelId !== activeModelId) {
+          pendingHighlightRef.current = { modelId, textureId, color };
+          return false;
+        }
+        const area = resolveArea(areas, { modelId, textureId, color });
+        if (area) selectArea(area);
+        return !!area;
+      },
+    }),
+    [activeModelId, areas, selectArea],
+  );
+
+  // The host made the model of a waiting highlight active: apply it now.
+  useEffect(() => {
+    const pending = pendingHighlightRef.current;
+    if (!pending || pending.modelId !== activeModelId) return;
+    pendingHighlightRef.current = null;
+    const area = resolveArea(areas, pending);
+    if (area) selectArea(area);
+  }, [activeModelId, areas, selectArea]);
 
   useEffect(() => {
     labelRef.current = label;
@@ -275,7 +391,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   return (
     <div
       className={styles.viewer}
-      data-viewer-state={status}
+      data-viewer-state={unavailable ? 'unavailable' : failed ? 'error' : status}
       data-rendered-model={renderedModelId ?? undefined}
       aria-busy={loading}
     >
@@ -325,7 +441,16 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           />
         </div>
       ) : null}
-      {status === 'error' ? (
+      {/* Mounted before its text changes, so screen readers announce it (DEVCR-M2-6 N3); the message below is silent. */}
+      <p className={styles.visuallyHidden} role="status" data-testid="availability-status">
+        {unavailable ? t('unavailable.title') : ''}
+      </p>
+      {unavailable ? (
+        <Notification tone="info" live="off" title={t('unavailable.title')}>
+          {t('unavailable.body')}
+        </Notification>
+      ) : null}
+      {failed ? (
         <Notification
           tone="danger"
           title={t('error.title')}
@@ -345,7 +470,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         onSelect={(area) => selectArea(sameArea(area, highlight) ? null : area)}
       />
       <p className={styles.announcement} role="status">
-        {highlight ? t('areas.selected', { name: highlight.label }) : unmatchedPick ? t('areas.picked') : null}
+        {highlight?.label ? t('areas.selected', { name: highlight.label }) : unmatchedPick ? t('areas.picked') : null}
       </p>
     </div>
   );

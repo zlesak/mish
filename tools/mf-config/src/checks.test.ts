@@ -169,6 +169,23 @@ describe('MF-01 singleton placement (build stats)', () => {
     });
   });
 
+  it('M2-6: the on-demand Meshopt decoder chunk (no three in it) is no misplaced singleton and counts with the scene', () => {
+    const models = goodModels();
+    models.chunkMap['static/js/async/decoder.js'] = { packages: ['meshoptimizer'], uiEntries: [] };
+    const host = shell();
+    host.chunkMap['static/js/async/decoder.js'] = { packages: ['meshoptimizer'], uiEntries: [] };
+    expect(checkSingletonPlacement([host, models], config)).toEqual([]);
+    expect(classifyFile('/remotes/models/static/js/async/decoder.js', [host, models], config)).toEqual({
+      app: 'models',
+      kind: 'scene',
+    });
+    // Not the shell's own code (80 kB row) either.
+    expect(classifyFile('/static/js/async/decoder.js', [host, models], config)).toEqual({
+      app: 'shell',
+      kind: 'scene',
+    });
+  });
+
   it('mutant: the same chunk not marked as a worker is a misplaced copy of the viewer', () => {
     const models = goodModels();
     models.chunkMap['static/js/worker.js'] = { packages: ['@mish/3d-viewer'], uiEntries: [] };

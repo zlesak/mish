@@ -1,0 +1,76 @@
+# @mish/3d-viewer
+
+3D scéna MISH (#20) jako React komponenta: Three.js prohlížeč s ovládáním z klávesnice, výběrem oblastí (i ze
+seznamu jako klávesová alternativa kliknutí), stahováním s hlavičkou `Authorization` (R16) a náhradním zobrazením bez
+WebGL 2. Singleton MF spolu s `three` (MF-01). Texty v jmenném prostoru `viewer` z `@mish/i18n`.
+
+## Použití nad API modelů (M2-6)
+
+```tsx
+import { fromModelDetail, ModelViewer, type ModelViewerHandle } from '@mish/3d-viewer';
+
+const input = fromModelDetail(model); // Model z getModel / listModelsByIds (@mish/api-client/models)
+const viewer = useRef<ModelViewerHandle>(null);
+
+<ModelViewer
+  ref={viewer}
+  models={input ? [input.model] : []}
+  activeModelId={modelId}
+  areas={input?.areas}
+  modelName={input?.name ?? undefined}
+  getToken={() => auth.token()}
+  onAreaSelect={(area) => …}
+/>;
+
+// odkaz na oblast v textu kapitoly (#48): stejné zvýraznění jako klik v seznamu oblastí
+viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
+```
+
+- **`fromModelDetail(model, { fileUrl? })`** převede `Model` (detail) na vstup prohlížeče: soubor modelu, hlavní
+  textura a ostatní textury jako URL `downloadModelFile` (`/api/models/{modelId}/files/{fileId}`, výchozí; token nikdy
+  v URL), `version` a oblasti z CSV ostatních textur (FILE-010, FILE-011). Model bez id nebo bez souboru modelu → `null`.
+  Typ vstupu je strukturální (žádná běhová závislost na `@mish/api-client`); test ověřuje, že generovaný `Model` sedí.
+- **`parseAreasCsv`** čte CSV oblastí jen pro zobrazení, shovívavě (neplatný řádek přeskočí – server soubor už
+  zkontroloval). Nikdy ho nepoužívat k ničemu bezpečnostnímu. Až bude v `main` `@mish/model-files` (M2-4), nahradí ho
+  jeho parser.
+- **Nová verze modelu pod stejným id** (`version` v `models`) se načte znovu i s texturami, znovu se zobrazí a znovu se
+  použije zvýraznění oblasti – i když se URL nezměnily.
+- **„Model teď není dostupný“ (#50):** odpověď 404/410 na soubor modelu – na soubor modelu nebo kteroukoli jeho texturu
+  (koncept pro studenta, smazaný model, soubory nahrazené novou verzí: detail u hostitele je zastaralý) – a aktivní
+  model, který v `models` chybí (`listModelsByIds` ho vynechal), ukážou tento stav (`data-viewer-state="unavailable"`,
+  `onUnavailable(modelId)`), ne chybu prohlížeče. Selhání se přičítá **modelu, kterému soubor patří**: viewer stahuje
+  soubory všech modelů v `models`, chyba neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model
+  aktivní (jen pro tutéž URL a `version`). Jiné chyby zůstávají chybou s „Zkusit znovu“.
+- **`highlightArea(modelId, textureId, color)`** (ref): barva se přiřadí oblasti se stejnou tolerancí jako klik na
+  model a použije se barva oblasti, takže zvýraznění je pixel po pixelu stejné jako výběr v seznamu; výběr se ohlásí
+  a zavolá `onAreaSelect`; vrací `true`. Když `modelId` ještě není aktivní, požadavek počká, až ho hostitel zobrazí
+  (vrací `false`, další požadavek ho nahradí). Textura nebo barva, která neodpovídá žádné oblasti v `areas`, nic
+  nezvýrazní a ve vývoji zaloguje varování (`false`).
+
+## GLB s Meshopt (R28)
+
+Převod při nahrání (M2-12) dělá z OBJ GLB s geometrií komprimovanou Meshopt. Dekodér (`meshoptimizer/decoder`, tentýž
+build jako `three/addons/libs/meshopt_decoder.module.js`, wasm) se stahuje **líně jako vlastní chunk** jen pro GLB,
+které má v `extensionsUsed` `EXT_meshopt_compression` nebo `KHR_meshopt_compression`; scéna s obyčejným GLB nebo OBJ ho
+nestáhne ani nespustí. Dekodér kompiluje WebAssembly, takže produkční CSP potřebuje `'wasm-unsafe-eval'` – přidá ho
+M2-12 spolu s prvními převedenými modely. Dokud chybí, model s Meshopt skončí ve stavu chyby, nic nespadne (test);
+„Zkusit znovu“ pomůže jen při chybě stažení chunku, ne při zablokování CSP (prohlížeč drží vyhodnocený modul se
+zamítnutým `ready`, pomůže až nové načtení stránky). Draco ani KTX2 se nepoužívají: textury
+zůstávají bezeztrátové (JPG/PNG), protože zvýraznění oblastí čte jejich pixely na CPU (KTX2 až ve v1.1).
+
+## Fixtury a Storybook
+
+`node scripts/make-fixture.mjs` deterministicky generuje `fixtures/sample_model.glb` (33 348 B) a
+`fixtures/sample_model_meshopt.glb` (stejná koule s Meshopt, 20 088 B; encoder `meshoptimizer` jen jako devDependency).
+Příběhy `WithModel` a `WithMeshoptModel` ověřují v test-runneru skutečné vykreslení s texturou (≥ 50 barev ve středu
+canvasu); `LoadError`, `Unavailable` a `WithoutWebGL` hlídají svůj konečný stav (`parameters.viewerState`). Axe ve
+světlém i tmavém režimu a reflow 320 px u všech příběhů.
+
+```sh
+pnpm build-storybook && node scripts/serve.mjs 6009 & pnpm test-storybook
+```
+
+## Rozpočet
+
+`@mish/3d-viewer` + `three` + dekodér ≤ 250 kB gzip (docs/nfr.md, řádek scény). Čísla posledního měření jsou v reportu
+M2-6.
