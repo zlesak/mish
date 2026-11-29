@@ -6,8 +6,12 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import { unexpectedListingUiEntries } from '@mish/mf-config/checks';
 import { texts } from './texts';
 import type { ChunkInfo } from './uiChunkMap';
+
+// The date filter turns local days into UTC instants (R11): run in a fixed zone.
+test.use({ timezoneId: 'Europe/Prague' });
 
 const dist = new URL('../dist/mf-fixture/', import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, dist));
@@ -69,6 +73,51 @@ test('a typical listing route: measured for the singleton budget, no Dialog/Sele
     for (const f of uiJs) console.log(f, gzipSync(read(f), { level: 9 }).length, JSON.stringify(hostChunks[f]));
   console.log(`@mish/ui JS on the listing route: ${uiGzip} B gzip in ${uiJs.length} files`);
   expect(uiGzip).toBeLessThanOrEqual(LISTING_ROUTE_UI_BUDGET);
+});
+
+/**
+ * gzip budget for the @mish/ui part of a typical listing route with the filter bar and no header user menu (M2-3):
+ * nfr.md's 245 kB shared JavaScript minus the shared JavaScript every listing already has without @mish/ui (React,
+ * router, Query, i18n, auth, flags: 207 988 B on /models of the release at main 164f387 + M2-3, measured by
+ * e2e/specs/budgets.spec.ts and split by the release chunk map), rounded down. The real listings are measured
+ * route by route by budgets.spec.ts once M2-7/M2-8 build them.
+ */
+const LISTING_FILTER_ROUTE_UI_BUDGET = 37_000;
+
+test('a listing with the filter bar: URL state works, no overlay code, @mish/ui JS measured', async ({ page }) => {
+  const requested: string[] = [];
+  page.on('request', (request) => requested.push(new URL(request.url()).pathname.slice(1)));
+  await page.goto('/?page=listing-filter&scope=mine&utm=x');
+  const t = texts.filter;
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.list.title);
+  // State from the URL (unknown parameter ignored), then UI → URL and Back.
+  await expect(page.getByRole('button', { name: t.mine, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // First load measured before the panel opens: its date fields load lazily on the first open.
+  await page.waitForLoadState('networkidle');
+  const firstLoad = [...requested];
+  await page.getByRole('button', { name: t.filters }).click();
+  await page.getByLabel(t.from).fill('2026-03-01');
+  await expect(page).toHaveURL(/from=2026-03-01/);
+  await expect(page.getByRole('status').filter({ hasText: t.count })).toContainText('2026-02-28T23:00:00.000Z');
+  await page.goBack();
+  await expect(page).not.toHaveURL(/from=/);
+  await expect(page).toHaveURL(/utm=x/);
+
+  const opened = new Set(requested.flatMap((file) => hostChunks[file]?.components ?? []));
+  expect(opened.has('date-field'), 'date-field after opening the panel').toBe(true);
+  const hostFiles = firstLoad.filter((file) => file in hostChunks);
+  const components = new Set(hostFiles.flatMap((file) => hostChunks[file]?.components ?? []));
+  expect(components.has('filter-bar'), 'filter-bar').toBe(true);
+  expect(components.has('date-field'), 'date-field on first load').toBe(false);
+  // The rule M2-7/M2-8 assert on the real listings (e2e budgets): only the measured entries on first load.
+  expect(unexpectedListingUiEntries(components)).toEqual([]);
+  const uiJs = [...new Set(hostFiles)].filter((f) => f.endsWith('.js') && isUi(hostChunks[f]!));
+  const uiGzip = uiJs.reduce((sum, f) => sum + gzipSync(read(f), { level: 9 }).length, 0);
+  if (process.env['MF_DEBUG'])
+    for (const f of uiJs) console.log(f, gzipSync(read(f), { level: 9 }).length, JSON.stringify(hostChunks[f]));
+  test.info().annotations.push({ type: 'ui-js-gzip', description: `${uiGzip} B in ${uiJs.length} files` });
+  console.log(`@mish/ui JS on the listing route with the filter bar: ${uiGzip} B gzip in ${uiJs.length} files`);
+  expect(uiGzip).toBeLessThanOrEqual(LISTING_FILTER_ROUTE_UI_BUDGET);
 });
 
 // The nfr.md budget (225 kB shared JavaScript per route) is measured on the real shell and remotes since #18:

@@ -157,6 +157,33 @@ export const budgets = Object.freeze({
 });
 export type Budgets = typeof budgets;
 
+/**
+ * @mish/ui entries a listing route (models, chapters, later quizzes; #91) may download on its first load. A typical
+ * listing with exactly these measured 244.6 kB of shared JavaScript against the 245 kB row (M2-3), so anything else
+ * must load on demand: the filter panel's `date-field` (React.lazy; FilterBar renders panel fields only while open),
+ * the account `menu`, dialogs, upload components. Listing e2e tests assert it with `unexpectedListingUiEntries`,
+ * e.g. `expect(unexpectedListingUiEntries(uiEntriesIn(requested))).toEqual([])`.
+ */
+export const listingFirstLoadUiEntries: readonly string[] = Object.freeze([
+  'page',
+  'app-header',
+  'app-footer',
+  'button',
+  'toast',
+  'notification',
+  'skeleton',
+  'status-badge',
+  'empty-state',
+  'pagination',
+  'filter-bar',
+  'chip',
+]);
+
+/** @mish/ui entries among `entries` that a listing must not download on first load (sorted). */
+export function unexpectedListingUiEntries(entries: Iterable<string>): string[] {
+  return [...new Set(entries)].filter((entry) => !listingFirstLoadUiEntries.includes(entry)).sort();
+}
+
 export type FileKind = 'shell' | 'remoteEntry' | 'remote' | 'shared' | 'scene';
 
 /** Which app a downloaded URL path belongs to and which budget row it counts against; undefined if not a built JS file. */

@@ -11,6 +11,8 @@ const ButtonPage = lazy(() => import('fixture_remote/ButtonPage'));
 const ListingPage = lazy(() => import('fixture_remote/ListingPage'));
 // ?page=listing-plain: the same route without the header user menu.
 const ListingPagePlain = lazy(() => import('fixture_remote/ListingPagePlain'));
+// ?page=listing-filter: the plain listing with the filter bar (M2-3).
+const ListingFilterPage = lazy(() => import('fixture_remote/ListingFilterPage'));
 const route = new URLSearchParams(location.search).get('page');
 
 const root = document.getElementById('root');
@@ -22,6 +24,8 @@ createRoot(root).render(
         <ListingPage />
       ) : route === 'listing-plain' ? (
         <ListingPagePlain />
+      ) : route === 'listing-filter' ? (
+        <ListingFilterPage />
       ) : (
         <main>
           <h1>{texts.title}</h1>

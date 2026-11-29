@@ -18,6 +18,7 @@ export default defineConfig({
         './ButtonPage': './ButtonPage.tsx',
         './ListingPage': './ListingPage.tsx',
         './ListingPagePlain': './ListingPagePlain.tsx',
+        './ListingFilterPage': './ListingFilterPage.tsx',
       },
       shared: fixtureShared('remote'),
       ...federationDefaults,
