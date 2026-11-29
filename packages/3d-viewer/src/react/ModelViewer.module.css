@@ -301,6 +301,27 @@
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
 }
 
+/* Collapsible area list on a narrow screen (areaList: 'collapsible'): a native disclosure, its summary a full-size
+   target (WCAG 2.5.8) with the focus ring of the other controls. */
+.areaDisclosure {
+  min-inline-size: 0;
+}
+
+.areaSummary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  margin-block-end: var(--mish-space-2);
+  font-weight: 600;
+  color: var(--mish-color-ink);
+  cursor: pointer;
+}
+
+.areaSummary:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
 .poster {
   display: block;
   max-inline-size: 100%;

@@ -1,14 +1,139 @@
 {
   "page": {
-    "title": "Kapitoly",
-    "empty": "Zatím tu nejsou žádné kapitoly",
-    "emptyText": "Výpis kapitol přibude s řezem kapitol."
+    "title": "Kapitoly"
   },
-  "sample": {
-    "title": "Ukázková kapitola",
-    "open": "Otevřít ukázkovou kapitolu",
-    "intro": "Kapitola ukazuje model, o kterém vypráví.",
-    "loading": "Načítám prohlížeč modelu…",
-    "model": "Ukázkový model kapitoly"
+  "common": {
+    "loading": "Načítám…",
+    "retry": "Zkusit znovu",
+    "unnamed": "Kapitola bez názvu"
+  },
+  "signIn": {
+    "title": "Kapitoly jsou pro přihlášené",
+    "text": "Po přihlášení uvidíte kapitoly, které můžete číst.",
+    "button": "Přihlásit se"
+  },
+  "list": {
+    "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "counting": "Počítám kapitoly…",
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
+    "loading": "Načítám kapitoly",
+    "error": "Kapitoly se nepodařilo načíst",
+    "empty": {
+      "title": "Zatím tu není žádná kapitola",
+      "teacher": "Kapitoly půjde vytvořit v editoru nebo importovat z Moodle.",
+      "student": "Až vyučující kapitolu zveřejní, najdete ji tady."
+    },
+    "noMatch": {
+      "title": "Žádná kapitola neodpovídá filtrům",
+      "text": "Zkuste jiné hledání nebo zrušte některé filtry."
+    },
+    "pastEnd": {
+      "title": "Tato stránka výpisu neexistuje",
+      "text": "Výpis má méně stránek, než říká odkaz.",
+      "link": "Přejít na stránku {page, number}"
+    },
+    "state": {
+      "published": "Publikováno",
+      "draft": "Koncept"
+    },
+    "meta": {
+      "models": "Modely:",
+      "author": "Autor:",
+      "updated": "Upraveno:"
+    },
+    "pagination": {
+      "label": "Stránkování kapitol",
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "page": "Stránka {page, number}"
+    },
+    "filters": {
+      "label": "Filtry kapitol",
+      "search": "Hledat kapitoly",
+      "searchPlaceholder": "Název kapitoly",
+      "scope": {
+        "label": "Zobrazit",
+        "all": "Vše",
+        "mine": "Moje",
+        "mineDrafts": "Moje koncepty"
+      },
+      "panel": "Filtry",
+      "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
+      "apply": "Zobrazit {count, plural, one {# kapitolu} few {# kapitoly} other {# kapitol}}",
+      "clearPanel": "Zrušit filtry v panelu",
+      "clearAll": "Zrušit všechny filtry",
+      "remove": "Odebrat filtr {label}",
+      "state": {
+        "label": "Stav",
+        "any": "Všechny stavy"
+      },
+      "author": "Autor",
+      "anyAuthor": "Všichni autoři",
+      "model": "Obsahuje model",
+      "anyModel": "Jakýkoli model",
+      "updatedFrom": "Upraveno od",
+      "updatedTo": "Upraveno do",
+      "sort": {
+        "label": "Řadit",
+        "name": "Podle názvu",
+        "updated": "Naposledy upravené",
+        "created": "Nejnovější"
+      },
+      "chip": {
+        "search": "Hledá se „{text}“",
+        "draft": "Jen koncepty",
+        "published": "Jen publikované",
+        "author": "Autor: {name}",
+        "model": "Obsahuje model: {name}",
+        "from": "Upraveno od {date}",
+        "to": "Upraveno do {date}"
+      }
+    }
+  },
+  "reader": {
+    "title": "Kapitola",
+    "loading": "Načítám kapitolu",
+    "error": {
+      "title": "Kapitolu se nepodařilo načíst",
+      "missing": "Mohla být smazána nebo stažena, nebo je odkaz neúplný."
+    },
+    "backToList": "Zpět na výpis kapitol",
+    "text": "Text: {title}",
+    "progress": {
+      "label": "Podkapitoly: {current, number} z {total, number}",
+      "step": "{number, number}. {title}",
+      "position": "{current, number} / {total, number}"
+    },
+    "toc": {
+      "open": "Obsah kapitoly ▾",
+      "close": "Zavřít obsah ▴",
+      "list": "Podkapitoly",
+      "hits": "{count, plural, one {# výskyt} few {# výskyty} other {# výskytů}}",
+      "noMatch": "Žádná podkapitola neodpovídá hledání."
+    },
+    "search": {
+      "label": "Hledat v kapitole",
+      "placeholder": "např. trochanter",
+      "count": "„{query}“: {count, plural, one {# výskyt} few {# výskyty} other {# výskytů}} {steps, plural, one {v # podkapitole} few {ve # podkapitolách} other {v # podkapitolách}}",
+      "at": "Výskyt {index, number} z {count, number}, podkapitola {step, number}",
+      "none": "Pro „{query}“ nic. Hledá se ve všech podkapitolách, bez ohledu na velikost písmen a diakritiku.",
+      "previous": "Předchozí výskyt",
+      "next": "Další výskyt"
+    },
+    "model": {
+      "title": "Model: {name}",
+      "untitled": "Model kapitoly",
+      "error": "Model se nepodařilo načíst",
+      "loading": "Načítám prohlížeč modelu…",
+      "unavailable": {
+        "title": "Model teď není dostupný",
+        "text": "Vyučující ho upravuje nebo stáhl. Text kapitoly můžete číst dál."
+      }
+    },
+    "nav": {
+      "label": "Podkapitoly kapitoly",
+      "previous": "← Předchozí podkapitola",
+      "next": "Další podkapitola →"
+    }
   }
 }

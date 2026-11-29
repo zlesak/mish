@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { passwordOf, type TestUser } from './keycloak';
 import { allModelFiles, type UploadFile } from './models';
+import { grantWithRetry } from './token-retry';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
@@ -19,11 +20,13 @@ export function stackUrl(): string {
 export async function apiAs(user: TestUser): Promise<APIRequestContext> {
   const baseURL = stackUrl();
   const anonymous = await playwrightRequest.newContext({ baseURL, ignoreHTTPSErrors: true });
-  const response = await anonymous.post('/auth/realms/mish/protocol/openid-connect/token', {
-    form: { grant_type: 'password', client_id: 'mish-e2e', username: user, password: passwordOf(user) },
-  });
-  if (!response.ok()) throw new Error(`token for ${user}: ${response.status()} ${await response.text()}`);
-  const { access_token: token } = (await response.json()) as { access_token: string };
+  // Workers may ask for the same user's token at the same moment; Keycloak answers one of them 400 and grants it when
+  // asked again. Only that 400 is retried (lib/token-retry.ts, M2-8); a wrong password fails at once.
+  const token = await grantWithRetry(user, () =>
+    anonymous.post('/auth/realms/mish/protocol/openid-connect/token', {
+      form: { grant_type: 'password', client_id: 'mish-e2e', username: user, password: passwordOf(user) },
+    }),
+  );
   await anonymous.dispose();
   return playwrightRequest.newContext({
     baseURL,

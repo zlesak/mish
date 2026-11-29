@@ -57,6 +57,7 @@
   },
   "areas": {
     "label": "⟦ÓÓblášťíí móďěělů⟧",
+    "toggle": "⟦ÓÓblášťíí móďěělů ({count, number})⟧",
     "selected": "⟦Výýbřáňáá óbláášť: {name}⟧",
     "picked": "⟦Klííkňůťíím výbřááňá báářvá ňěěóďpóóvíďáá žáďňéé óbláášťí.⟧"
   }

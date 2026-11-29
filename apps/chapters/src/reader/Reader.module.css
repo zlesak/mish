@@ -1,0 +1,310 @@
+/* Reading a chapter (boards KDetail, KStavy, KDetailMobil): one column over the page width – progress bar and
+   "Obsah kapitoly", the subchapter text, the model under it, Předchozí / Další podkapitola. No sticky bar (F35). */
+.reader {
+  display: grid;
+  gap: var(--mish-space-6);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.description {
+  margin: 0;
+  max-inline-size: var(--mish-size-measure);
+  color: var(--mish-color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.progressBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--mish-space-2) var(--mish-space-4);
+  align-items: center;
+}
+
+.progress {
+  min-inline-size: 0;
+}
+
+/* Segments: a 24 px target (WCAG 2.5.8) with a thinner visible bar inside; read = steel, current = red (KNavVarianty E). */
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.segments li {
+  display: flex;
+  flex: 1 1 var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+}
+
+.segment {
+  flex: 1;
+  min-block-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  background-image: linear-gradient(var(--mish-color-steel), var(--mish-color-steel));
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 0.5rem;
+  border-radius: var(--mish-radius-sm);
+  cursor: pointer;
+}
+
+.segment[aria-current='step'] {
+  background-image: linear-gradient(var(--mish-color-red), var(--mish-color-red));
+  background-size: 100% 1rem;
+}
+
+.segment:hover {
+  background-size: 100% 0.75rem;
+}
+
+.position {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--mish-space-2);
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.toc {
+  grid-column: 1 / -1;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.toc[hidden] {
+  display: none;
+}
+
+.tocMain {
+  display: grid;
+  gap: var(--mish-space-3);
+  min-inline-size: 0;
+}
+
+/* Keeps the search field's place while its code loads (label + input), so the panel does not jump. */
+.fieldSlot {
+  min-block-size: calc(var(--mish-text-label-line-height) + var(--mish-space-1) + var(--mish-size-target-min));
+}
+
+.searchStatus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.searchStatus p {
+  margin: 0;
+}
+
+.searchButtons {
+  display: flex;
+  gap: var(--mish-space-2);
+}
+
+.tocList {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tocItem {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-1) var(--mish-space-2);
+  border: 0;
+  border-radius: var(--mish-radius-sm);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tocItem:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.tocItem[aria-current='step'] {
+  background: var(--mish-color-info-bg);
+  border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-navy);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.tocNumber {
+  min-inline-size: 1.5rem;
+  color: var(--mish-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tocTitle {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.hits {
+  padding-inline: var(--mish-space-2);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-warning-bg);
+  color: var(--mish-color-ink);
+  font-size: var(--mish-text-small-size);
+}
+
+.sections {
+  display: grid;
+  margin: 0;
+  padding-inline-start: var(--mish-space-8);
+  list-style: none;
+}
+
+.section {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  color: var(--mish-color-navy);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.article {
+  min-inline-size: 0;
+  max-inline-size: var(--mish-size-measure);
+}
+
+.article section[hidden] {
+  display: none;
+}
+
+/* Occurrences of the search in a chapter (CSS Custom Highlight API, useChapterSearch). */
+::highlight(mish-chapter-search) {
+  background-color: var(--mish-color-warning-bg);
+  color: var(--mish-color-ink);
+}
+
+::highlight(mish-chapter-search-current) {
+  background-color: var(--mish-color-warning);
+  color: var(--mish-color-ink);
+}
+
+.model {
+  display: grid;
+  gap: var(--mish-space-2);
+  min-inline-size: 0;
+}
+
+.modelTitle {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.nextPrev {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  justify-content: space-between;
+}
+
+.nextPrev a {
+  display: grid;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  color: var(--mish-color-navy);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.nextPrev small {
+  color: var(--mish-color-ink-muted);
+}
+
+.next {
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.back {
+  margin: 0;
+}
+
+.error {
+  display: grid;
+  gap: var(--mish-space-4);
+}
+
+.error p {
+  margin: 0;
+}
+
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  text-decoration: none;
+}
+
+.primaryLink:hover {
+  background: var(--mish-color-navy-strong);
+}
+
+/* Focus ring of every control of the reader (after their own rules: no-descending-specificity). */
+.segment:focus-visible,
+.tocItem:focus-visible,
+.section:focus-visible,
+.article:focus-visible,
+.primaryLink:focus-visible,
+.nextPrev a:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+@media (width < 40rem) {
+  .progressBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

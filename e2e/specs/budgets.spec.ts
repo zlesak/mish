@@ -17,6 +17,7 @@ import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/release';
 import type { TestUser } from '../lib/keycloak';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
+import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
 
 const SETTLE_MS = 3000;
@@ -41,6 +42,13 @@ const seededModel = () => {
   return `/models/${id}`;
 };
 
+/** The seeded chapter (lib/seed-chapter.ts); read when the test runs, after the warm-up seeded it. */
+const seededChapter = () => {
+  const id = readSeed().chapter;
+  if (!id) throw new Error('no seeded chapter: run the warm-up project first (lib/seed.ts)');
+  return `/chapters/${id}`;
+};
+
 /** Shell pages, and for every remote of the release its start page and a sub-route (an unknown one: the 404). */
 const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title },
@@ -59,7 +67,10 @@ const routes: BudgetRoute[] = [
   { path: '/models/novy', h1: texts.models.create.title, user: 'alice', as: 'models_novy' },
   // A route with a scene (@mish/3d-viewer + three): measured once the model is drawn; 250 kB viewer row, 600 kB route.
   { path: seededModel, h1: SEED_MODEL_NAME, scene: true, user: 'alice', as: 'models_seed' },
-  { path: '/chapters/ukazka', h1: texts.chapters.sample.title, scene: true },
+  // The chapters listing as a teacher sees it (M2-8): filter bar with the scope switch, state badges, rows.
+  { path: '/chapters', h1: texts.chapters.page.title, listing: true, user: 'alice', as: 'chapters_alice' },
+  // The reader of the seeded chapter as a student (M2-8): content renderer and the scene of its first subchapter.
+  { path: seededChapter, h1: SEED_CHAPTER_NAME, scene: true, user: 'bart', as: 'chapters_seed' },
 ];
 
 /** One JSON per route in test-results/route-budgets/ (the numbers for the report and the CI artifact). */

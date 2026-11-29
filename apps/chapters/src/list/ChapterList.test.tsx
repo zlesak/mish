@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+let i18n: I18n;
+const page = {
+  total: 2,
+  page: 0,
+  elements: [
+    {
+      id: 'c1',
+      name: 'Stehenní kost',
+      description: '<b>není HTML</b>',
+      state: 'published',
+      ownerId: 'alice-sub',
+      creatorId: 'alice-sub',
+      creatorName: 'alice',
+      updated: '2026-11-26T10:00:00Z',
+      modelIds: ['m1', 'm2'],
+    },
+    {
+      id: 'c2',
+      name: 'Kyčelní kloub',
+      state: 'draft',
+      ownerId: 'dana-sub',
+      creatorId: 'dana-sub',
+      creatorName: 'dana',
+      updated: '2026-11-24T10:00:00Z',
+      modelIds: ['m1'],
+    },
+  ],
+};
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const fetchSpy = vi.fn(async (input: RequestInfo | URL) =>
+  new URL(String(input), 'https://app').pathname === '/api/models/batch'
+    ? json([{ id: 'm1', name: 'Femur' }])
+    : json(page),
+);
+
+const requested = () =>
+  fetchSpy.mock.calls
+    .map(([url]) => new URL(String(url), 'https://app'))
+    .findLast((u) => u.pathname === '/api/chapters')!;
+const rows = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('h2'));
+
+beforeAll(async () => {
+  i18n = await loadI18n();
+  // The listing is a lazy chunk; loaded here once, so the tests' waits measure the page, not the module import.
+  await import('./ChapterList');
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+  localStorage.clear();
+});
+
+describe('chapters listing for a teacher (#91)', () => {
+  beforeAll(async () => {
+    await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  });
+
+  it('rows link to the reader, with state, models and author; the count right away', async () => {
+    render(remote(i18n, '/chapters'));
+    const link = await screen.findByRole('link', { name: 'Stehenní kost' });
+    expect(link.getAttribute('href')).toBe('/chapters/c1');
+    expect(screen.getByText(i18n.t('chapters:list.count', { count: 2 }))).toBeTruthy();
+    expect(within(rows()[0]!).getByText(i18n.t('chapters:list.state.published'))).toBeTruthy();
+    expect(within(rows()[1]!).getByText(i18n.t('chapters:list.state.draft'))).toBeTruthy();
+    // The description is plain text (DEVCR-M2-5 note): its markup is shown, never interpreted.
+    expect(within(rows()[0]!).getByText('<b>není HTML</b>')).toBeTruthy();
+    expect(requested().pathname).toBe('/api/chapters');
+  });
+
+  it('a link with a filter opens the same listing: Moje koncepty, search and model go to the request', async () => {
+    render(remote(i18n, '/chapters?rozsah=mine-drafts&hledat=femur&model=m1'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    const calls = fetchSpy.mock.calls.map(([url]) => new URL(String(url), 'https://app'));
+    const list = calls.find((u) => u.pathname === '/api/chapters')!.searchParams;
+    expect([list.get('ownerId'), list.get('state'), list.get('searchText'), list.get('modelId')]).toEqual([
+      'alice-sub',
+      'draft',
+      'femur',
+      'm1',
+    ]);
+  });
+
+  it('the date fields and the model query are not loaded until the Filtry panel opens (listing budget)', async () => {
+    render(remote(i18n, '/chapters'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    expect(screen.queryByLabelText(i18n.t('chapters:list.filters.updatedFrom'))).toBeNull();
+    expect(fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname)).toEqual(['/api/chapters']);
+  });
+
+  it('Vše / Moje / Moje koncepty: the choice is remembered on the device (#57) and goes to the request', async () => {
+    render(remote(i18n, '/chapters'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    await userEvent.click(
+      screen.getByRole('button', { name: new RegExp(`^${i18n.t('chapters:list.filters.scope.mine')}$`) }),
+    );
+    expect(localStorage.getItem('mish.chapters.scope')).toBe('mine');
+    await vi.waitFor(() => expect(requested().searchParams.get('ownerId')).toBe('alice-sub'));
+  });
+
+  it('a remembered Moje applies to a listing opened without a scope in its URL', async () => {
+    localStorage.setItem('mish.chapters.scope', 'mine');
+    render(remote(i18n, '/chapters'));
+    await vi.waitFor(() => expect(requested().searchParams.get('ownerId')).toBe('alice-sub'));
+  });
+});
