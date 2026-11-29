@@ -248,6 +248,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@mish/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@mish/flags':
         specifier: workspace:*
         version: link:../../packages/flags

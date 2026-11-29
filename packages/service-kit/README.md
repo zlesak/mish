@@ -110,6 +110,10 @@ Každá route má `@Operation` nebo `@Public`, jinak app nenaběhne (RouteCheck)
 
 Veřejná route si musí sama omezit tvar a velikost vstupu. `applyServiceKit(app, { bodyLimits: { '/api/rum': '8kb' } })`
 dá cestě menší limit těla než výchozích 100 kB (větší tělo = `413` ještě před parsováním).
+**Větší** limit dává jen podoba `{ limit, roles }` (např. 16 MiB pro dokument kapitoly, T-B7-04): tělo se přečte a
+parsuje až po ověření tokenu s jednou z rolí. Komukoli jinému zůstane výchozí limit a větší tělo se zahodí bez
+čtení do paměti a bez parsování (`UNREAD_BODY`), takže guard odpoví `401`/`403` podle `checkOrder` (DEVCR-M2-5 MAJOR-1).
+Holý řetězec větší než 100 kB by velké tělo četl od kohokoli ještě před autentizací, proto se tak nepoužívá.
 
 ## Podmínky kontrolované až při zápisu
 

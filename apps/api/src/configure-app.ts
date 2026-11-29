@@ -1,8 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import { applyServiceKit } from '@mish/service-kit';
+import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } from '@mish/service-kit';
 import express, { type Express } from 'express';
+import { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_WRITE_OPERATIONS } from './modules/chapters';
 import { MODELS_JSON_BODY_LIMIT } from './modules/models';
 import { RUM_BODY_LIMIT } from './modules/rum';
+
+/** The operations whose JSON bodies may exceed the default limit on /api/models (createModel, updateModel). */
+export const MODEL_WRITE_OPERATIONS = ['createModel', 'updateModel'] as const;
 
 /** Every route lives under /api: nginx (infra/) forwards the full /api/... path to the app unchanged. */
 export const API_PREFIX = 'api';
@@ -33,15 +37,25 @@ export function createExpress(): Express {
 
 /** App-wide settings shared by main.ts and the tests, so the tests exercise the same routes as production. */
 export function configureApp<T extends INestApplication>(app: T): T {
-  // The public RUM intake reads at most 8 kB from anyone (T-B1-06). createModel / updateModel carry the model's
-  // thumbnail in `description` (MOD-017: up to 250 000 characters, up to 3 bytes each), so /api/models takes 800 kB of
-  // JSON. The path is a prefix, so it also covers /api/models/uploads and the other model routes: harmless there,
-  // because the parser reads only application/json (the upload is multipart and never touched; any JSON body on those
-  // routes is refused after the guard anyway). Like every body limit here it is read before authentication; M2-5's
-  // role-gated `bodyLimits` form replaces it when the two merge (DEVCR-M2-4 MINOR-1, decision main).
+  // The public RUM intake reads at most 8 kB from anyone (T-B1-06). Two paths take more, but only from a verified
+  // caller whose roles pass the matrix role gate of the operations that need it; anyone else keeps the default 100 kB
+  // and a larger body of theirs is never read or parsed (gated `bodyLimits`, DEVCR-M2-5 MAJOR-1, DEVCR-M2-4 MINOR-1):
+  // - chapter writes carry a whole document of up to 16 MiB (T-B7-04, CONTENT_LIMITS.documentBytes; the nginx chapter
+  //   location has the same limit);
+  // - createModel / updateModel carry the model's thumbnail in `description` (MOD-017), up to 800 KiB of JSON. The
+  //   path is a prefix, so it also covers /api/models/uploads: harmless, the parser reads only application/json and
+  //   the upload is multipart, never touched.
   // Everything else keeps the kit's default.
+  const matrix = app.get<PermissionMatrix>(KIT_MATRIX);
+  const rolesOf = (operations: readonly string[]) => [
+    ...new Set(operations.flatMap((op) => requiredRoles(matrix, op))),
+  ];
   applyServiceKit(app, {
-    bodyLimits: { [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT, [`/${API_PREFIX}/models`]: MODELS_JSON_BODY_LIMIT },
+    bodyLimits: {
+      [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT,
+      [CHAPTER_BODY_LIMIT_PATH]: { limit: CHAPTER_BODY_LIMIT, roles: rolesOf(CHAPTER_WRITE_OPERATIONS) },
+      [`/${API_PREFIX}/models`]: { limit: MODELS_JSON_BODY_LIMIT, roles: rolesOf(MODEL_WRITE_OPERATIONS) },
+    },
   });
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();

@@ -100,11 +100,12 @@ export {
   applyServiceKit,
   HealthService,
   type ApplyServiceKitOptions,
+  type GatedBodyLimit,
   READINESS_CACHE_MS,
   ServiceKitModule,
   type ServiceKitOptions,
 } from './nest/service-kit.module';
-export { MALFORMED_BODY } from './nest/body';
+export { MALFORMED_BODY, UNREAD_BODY } from './nest/body';
 export { KIT_AUDIT, KIT_CONFIG, KIT_LOGGER, KIT_MATRIX, KIT_MONGO } from './nest/tokens';
 // Async core (W7): outbox, queue, idempotency, antivirus step, cleanup.
 export {

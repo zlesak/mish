@@ -241,6 +241,8 @@ export const CreateChapterHeader = zod.object({
 
 export const createChapterBodyNameMax = 200;
 
+export const createChapterBodyDescriptionMax = 2000;
+
 export const createChapterBodyContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createChapterBodyContentBlocksMax = 2000;
 
@@ -260,7 +262,13 @@ export const CreateChapterBody = zod
       .min(1)
       .max(createChapterBodyNameMax)
       .describe('Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).'),
-    description: zod.string().nullish().describe('Popis kapitoly.'),
+    description: zod
+      .string()
+      .max(createChapterBodyDescriptionMax)
+      .nullish()
+      .describe(
+        'Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5\nMINOR-4).\n',
+      ),
     content: zod
       .object({
         time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
@@ -897,6 +905,8 @@ export const UpdateChapterParams = zod.object({
 
 export const updateChapterBodyOneNameMax = 200;
 
+export const updateChapterBodyOneDescriptionMax = 2000;
+
 export const updateChapterBodyOneContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateChapterBodyOneContentBlocksMax = 2000;
 
@@ -916,7 +926,13 @@ export const UpdateChapterBody = zod
       .min(1)
       .max(updateChapterBodyOneNameMax)
       .describe('Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).'),
-    description: zod.string().nullish().describe('Popis kapitoly.'),
+    description: zod
+      .string()
+      .max(updateChapterBodyOneDescriptionMax)
+      .nullish()
+      .describe(
+        'Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5\nMINOR-4).\n',
+      ),
     content: zod
       .object({
         time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),

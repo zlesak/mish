@@ -3,9 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Body, Controller, Delete, Get, Injectable, Module, Post, Put, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { Request } from 'express';
+import { request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
+import type { Request, Response } from 'express';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Principal } from '../auth/principal';
 import type { ResourceFacts } from '../authz/engine';
@@ -22,6 +25,7 @@ import {
   type ResourceLoader,
 } from './decorators';
 import { RouteCheck } from './route-check';
+import { deferredJsonParser, UNREAD_BODY } from './body';
 import { applyServiceKit, ServiceKitModule } from './service-kit.module';
 import { ZodBody } from './zod-body.pipe';
 
@@ -317,13 +321,26 @@ describe('logs and audit', () => {
       .send({ name: 'SECRET-BODY-MARKER' });
     expect(res.status).toBe(200);
     expect(res.headers['x-request-id']).toBe('req-body-1');
+    // Make the race certain instead of rare: one background line of the relay inside the window, as in CI.
+    log.logger.warn({ 'event.dataset': 'mish.outbox' }, 'outbox relay poll failed');
     const raw = log.raw().slice(before);
     expect(raw).not.toContain('SECRET-BODY-MARKER');
     expect(raw).not.toContain(tokens['alice']);
-    const lines = raw
+    const all = raw
       .split('\n')
       .filter(Boolean)
       .map((l) => JSON.parse(l) as Record<string, unknown>);
+    // The slice can also hold lines of the kit's background loops: this app's workers poll an unreachable Mongo
+    // (testConfig) and warn "outbox relay poll failed" / "queue poll failed" / "kit indexes not created yet" with no
+    // request context, which is right for them (CI run 46266051232 caught one in the window). So the request's lines
+    // are selected exactly, by its correlation id, and every other line must be such a background line: a line of this
+    // request that lost its trace.id fails here instead of being skipped.
+    const lines = all.filter((l) => l['trace.id'] === 'req-body-1');
+    const others = all.filter((l) => l['trace.id'] !== 'req-body-1');
+    for (const line of others) {
+      expect(line['trace.id'], JSON.stringify(line)).toBeUndefined();
+      expect(['mish.outbox', 'mish.queue'], JSON.stringify(line)).toContain(line['event.dataset']);
+    }
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) {
       expect(line).toMatchObject({ 'ecs.version': '8.11.0', 'trace.id': 'req-body-1', 'user.id': 'alice-sub' });
@@ -653,6 +670,90 @@ describe('per-path body limit (public routes, T-B1-06)', () => {
     // Elsewhere the default (100 kB) still applies: the raw route gets past the parser to the guard (401).
     expect((await post('/samples/s-alice/raw', 2_000)).status).toBe(401);
     await limited.close();
+  });
+});
+
+describe('gated body limit: a larger body only for a verified role (T-B7-04, DEVCR-M2-5 MAJOR-1)', () => {
+  it('a teacher may send 200 kB; anonymous and student 200 kB bodies are never read, the guard answers 401/403', async () => {
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({ config: testConfig(), matrix, logger: captureLogger().logger, keys: issuer.keys }),
+        SampleModule,
+      ],
+    }).compile();
+    const gated = applyServiceKit(ref.createNestApplication({ logger: false }), {
+      bodyLimits: { '/samples': { limit: '1mb', roles: ['teacher'] } },
+    });
+    await gated.init();
+    const body = JSON.stringify({ name: 'big', pad: 'x'.repeat(200_000) });
+    const post = (headers: Record<string, string>, payload = body) =>
+      request(gated.getHttpServer())
+        .post('/samples')
+        .set(headers)
+        .set('Content-Type', 'application/json')
+        .send(payload);
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      const anon = await post({});
+      const student = await post(as('bart'));
+      expect([anon.status, anon.body.code]).toEqual([401, 'UNAUTHENTICATED']);
+      expect([student.status, student.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+      expect(parse.mock.calls.some(([text]) => typeof text === 'string' && text.length > 100_000)).toBe(false);
+    } finally {
+      parse.mockRestore();
+    }
+    // The teacher's body is read with the larger limit (the default 100 kB would answer 413).
+    expect((await post(as('alice'))).status).not.toBe(413);
+    // Within the default limit nothing changes for anyone: malformed JSON from a student is still 403 (AUTH-021).
+    expect((await post(as('bart'), '{bad')).status).toBe(403);
+    expect((await post(as('alice'), '{bad')).status).toBe(400);
+    // Chunked (no Content-Length) from an anonymous caller: still a body, so it is drained unread and the guard says
+    // 401 (counting it as no body would hand it to the default parser: 413 before 401; DEVCR-M2-5 NIT-A, mutant R3).
+    await gated.listen(0, '127.0.0.1');
+    const { port } = gated.getHttpServer().address() as AddressInfo;
+    const chunked = await new Promise<number>((resolve, reject) => {
+      const req = httpRequest(
+        {
+          host: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: '/samples',
+          headers: { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.write('{"name":"big","pad":"');
+      for (let i = 0; i < 4; i++) req.write('x'.repeat(100_000));
+      req.end('"}');
+    });
+    expect(chunked).toBe(401);
+    await gated.close();
+  });
+});
+
+describe('deferredJsonParser skips a body a gated path left unread (DEVCR-M2-5 NIT-B)', () => {
+  /** A request whose stream is not finished, so only the explicit UNREAD_BODY check keeps the parser off it. */
+  const unfinished = (body: unknown) =>
+    Object.assign(Readable.from([Buffer.from('{"read":true}')]), {
+      headers: { 'content-type': 'application/json', 'content-length': '13' },
+      body,
+    }) as unknown as Request;
+
+  it('leaves UNREAD_BODY in place and does not read the stream; any other body is parsed as before', async () => {
+    const run = (req: Request) =>
+      new Promise<void>((resolve, reject) =>
+        deferredJsonParser()(req, {} as Response, (e?: unknown) => (e === undefined ? resolve() : reject(e))),
+      );
+    const skipped = unfinished(UNREAD_BODY);
+    await run(skipped);
+    expect(skipped.body).toBe(UNREAD_BODY);
+    const parsed = unfinished(undefined);
+    await run(parsed);
+    expect(parsed.body).toEqual({ read: true });
   });
 });
 
