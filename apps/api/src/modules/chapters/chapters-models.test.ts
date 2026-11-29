@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { INestApplication } from '@nestjs/common';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ObjectId } from 'mongodb';
@@ -11,7 +11,15 @@ import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo
 import { configureApp, createExpress } from '../../configure-app';
 import { ModelsModule } from '../models';
 import { CHAPTERS_COLLECTION } from './chapter';
-import { ChaptersModule } from './index';
+import { ChaptersModule, ChapterTextSearch } from './index';
+
+/** The `search` port (R26); search's own SearchIndexModule provides it in the app. No content hits here. */
+@Global()
+@Module({
+  providers: [{ provide: ChapterTextSearch, useValue: { matchChapterIds: async () => [] } }],
+  exports: [ChapterTextSearch],
+})
+class NoTextSearchModule {}
 
 // Stage 3 (after M2-4): chapters with the *real* models module, no fake. Publishing asks the models module which
 // models are published (#47, R25), ChapterModelsChanged reaches the models usage projection through the outbox, and a
@@ -36,6 +44,7 @@ beforeAll(async () => {
         logger: captureLogger().logger,
         keys: issuer.keys,
       }),
+      NoTextSearchModule,
       ModelsModule,
       ChaptersModule,
     ],

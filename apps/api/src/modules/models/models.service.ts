@@ -23,10 +23,11 @@ import {
   type InputFileDesc,
   type ModelFileNode,
 } from '@mish/model-files';
+import { UsersPublicApi } from '../users';
 import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
+import { literalRegex } from '../../shared/query-text';
 import {
-  escapeRegex,
   LIST_PROJECTION,
   MODELS_COLLECTION,
   modelLocation,
@@ -66,6 +67,7 @@ export class ModelsService implements OnModuleInit {
     private readonly events: DomainEventPublisher,
     private readonly operations: OperationsService,
     private readonly owners: OwnerDirectory,
+    private readonly users: UsersPublicApi,
   ) {}
 
   models(db: Db = this.mongo.db()): Collection<ModelDocument> {
@@ -130,10 +132,13 @@ export class ModelsService implements OnModuleInit {
     if (access === null) return { total: 0, page: query.page, elements: [] as ModelDocument[] };
     const where: Filter<ModelDocument>[] = [access];
     const text = [query.name, query.searchText].filter((t): t is string => t !== undefined && t.trim() !== '');
-    for (const t of text) where.push({ nameKey: { $regex: escapeRegex(nameKey(t.trim())) } });
+    for (const t of text) where.push({ nameKey: { $regex: literalRegex(nameKey(t.trim())) } });
     if (query.state !== undefined) where.push({ state: query.state });
     if (query.creatorId !== undefined) where.push({ creatorId: query.creatorId });
-    if (query.creatorName !== undefined) where.push({ creatorName: query.creatorName });
+    // model.yaml: a case-insensitive part of the author's name, literal like the chapters filter (DEVCR-M2-9 MINOR-3).
+    if (query.creatorName?.trim()) {
+      where.push({ creatorName: { $regex: literalRegex(query.creatorName.trim()), $options: 'i' } });
+    }
     if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
     const range = (from?: string, to?: string) => ({
       ...(from === undefined ? {} : { $gte: new Date(from) }),
@@ -238,6 +243,9 @@ export class ModelsService implements OnModuleInit {
     const name = input.name.trim();
     const id = new ObjectId();
     const now = new Date();
+    // R32: the creator's display name from the known users (recorded by the users interceptor before this handler);
+    // null if unknown. No backfill of existing documents.
+    const creatorName = await this.users.displayName(principal.sub);
     try {
       const view = await this.inTransaction(async (session) => {
         const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
@@ -258,7 +266,7 @@ export class ModelsService implements OnModuleInit {
           processingState: 'processing',
           processingOperationId: operation.id,
           creatorId: principal.sub,
-          creatorName: null,
+          creatorName,
           ownerId: principal.sub,
           created: now,
           updated: now,
@@ -682,7 +690,7 @@ export class ModelsService implements OnModuleInit {
     const key = nameKey(q.trim());
     if (key === '') return [];
     const docs = await this.models()
-      .find({ nameKey: { $regex: escapeRegex(key) } }, { projection: { _id: 1 } })
+      .find({ nameKey: { $regex: literalRegex(key) } }, { projection: { _id: 1 } })
       .sort({ created: -1, _id: -1 })
       .limit(limit)
       .toArray();

@@ -28,6 +28,7 @@ import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit
 import { configureApp } from '../../configure-app';
 import { runMigrations } from '../../migrations/run-migrations';
 import { OperationsModule, type OperationResource, type OperationState } from '../operations';
+import { UsersPublicApi } from '../users';
 import { orphanCleanupTask } from './cleanup';
 import { deleteFiles, storeStream } from './file-store';
 import {
@@ -42,7 +43,7 @@ import {
 } from './model';
 import { contentDisposition } from './models.controller';
 import { ModelsService } from './models.service';
-import { MODELS_OPTIONS, modelsOptionsSchema, NoOwnerDirectory, OwnerDirectory, VIRUS_SCANNER } from './options';
+import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER } from './options';
 import { MODEL_NAME_SEARCH_LIMIT, ModelsModule, ModelsPublicApi } from './index';
 import { uploadDeadlineMs, UploadsService } from './uploads.service';
 import { UsageConsumer } from './usage.consumer';
@@ -1008,10 +1009,6 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
   });
-
-  it('the default OwnerDirectory refuses everyone until `users` provides one (M2-9)', async () => {
-    expect(await new NoOwnerDirectory().isTeacher()).toBe(false);
-  });
 });
 
 // ------------------------------------------------------------------------------------------- usage and deleting
@@ -1787,6 +1784,65 @@ describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
     expect(await outbox().findOne({ type: 'ModelDeleted' })).toMatchObject({
       data: { modelId: doc._id.toHexString(), version: 2 },
     });
+  });
+});
+
+describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part of the name (model.yaml)', () => {
+  it('nováková, Alice and NOVÁKOVÁ find Alice’s model, not Dana’s; regex characters are literal', async () => {
+    const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
+    await seedModel({ name: 'D', creatorName: 'Dana Dvořáková' });
+    const ids = async (creatorName: string) =>
+      (
+        (
+          await http()
+            .get('/api/models')
+            .query({ creatorName })
+            .set(await auth('alice-sub'))
+        ).body.elements as { id: string }[]
+      ).map((m) => m.id);
+    expect(await ids('nováková')).toEqual([a]);
+    expect(await ids('Alice')).toEqual([a]);
+    expect(await ids('NOVÁKOVÁ')).toEqual([a]);
+    expect(await ids('.*')).toEqual([]);
+  });
+});
+
+describe('creatorName of a new model comes from the known users (M2-9)', () => {
+  it('createModel stores the creator’s known display name; unknown → null', async () => {
+    const users = t.db.collection<{ _id: string; name: string; nameKey: string; roles: string[]; lastSeen: Date }>(
+      'users',
+    );
+    await users.deleteMany({});
+    // Recorded moments ago (inside the 15-minute window, so this request does not rewrite it).
+    await users.insertOne({
+      _id: 'alice-sub',
+      name: 'Alice Nováková',
+      nameKey: 'alice novakova',
+      roles: ['teacher'],
+      lastSeen: new Date(),
+    });
+    const { doc } = await createModel('alice-sub', 'Femur');
+    expect(doc.creatorName).toBe('Alice Nováková');
+    const spy = vi.spyOn(app.get(UsersPublicApi), 'displayNames').mockResolvedValue(new Map());
+    try {
+      const { doc: unknown } = await createModel('alice-sub', 'Pánev');
+      expect(unknown.creatorName).toBeNull();
+    } finally {
+      spy.mockRestore();
+      await users.deleteMany({});
+    }
+  });
+});
+
+describe('DEVCR-M2-9 MINOR-1: a control character in a model list query is 400, never 500', () => {
+  it('listModels name / searchText with a NUL → 400 REQUEST_INVALID naming the parameter', async () => {
+    for (const parameter of ['name', 'searchText']) {
+      const res = await http()
+        .get('/api/models')
+        .query({ [parameter]: 'a\u0000b' })
+        .set(await auth('alice-sub'));
+      expect([parameter, res.status, res.body.code]).toEqual([parameter, 400, 'REQUEST_INVALID']);
+    }
   });
 });
 

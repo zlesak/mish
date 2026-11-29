@@ -5,17 +5,11 @@ import { ModelsCleanup } from './cleanup';
 import { ModelLoader } from './model.loader';
 import { ModelsController } from './models.controller';
 import { ModelsService } from './models.service';
-import {
-  MODELS_OPTIONS,
-  modelsOptionsSchema,
-  NoOwnerDirectory,
-  OwnerDirectory,
-  VIRUS_SCANNER,
-  type ModelsOptions,
-} from './options';
+import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER, type ModelsOptions } from './options';
 import { ModelsPublicApi } from './public-api';
 import { ModelsPublicApiImpl } from './public-api.impl';
 import { UploadsService } from './uploads.service';
+import { UsersModule, UsersPublicApi } from '../users';
 import { UsageConsumer } from './usage.consumer';
 
 /**
@@ -24,7 +18,7 @@ import { UsageConsumer } from './usage.consumer';
  * override MODELS_OPTIONS, VIRUS_SCANNER and OwnerDirectory.
  */
 @Module({
-  imports: [OperationsModule],
+  imports: [OperationsModule, UsersModule],
   controllers: [ModelsController],
   providers: [
     { provide: MODELS_OPTIONS, useFactory: (): ModelsOptions => modelsOptionsSchema.parse(process.env) },
@@ -34,7 +28,12 @@ import { UsageConsumer } from './usage.consumer';
       useFactory: (o: ModelsOptions): VirusScanner =>
         new ClamdScanner({ host: o.CLAMD_HOST, port: o.CLAMD_PORT, timeoutMs: o.CLAMD_TIMEOUT_MS }),
     },
-    { provide: OwnerDirectory, useClass: NoOwnerDirectory },
+    {
+      // R32: known teachers from the `users` module.
+      provide: OwnerDirectory,
+      inject: [UsersPublicApi],
+      useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
+    },
     ModelsService,
     UploadsService,
     ModelLoader,
