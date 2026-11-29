@@ -1,0 +1,206 @@
+{
+  "time": 1773954959493,
+  "blocks": [
+    {
+      "id": "m1",
+      "type": "paragraph",
+      "data": {
+        "text": "Nové 3D modely lze přidávat nahráním souboru ve formátu OBJ/GLB pomocí poskytnutého editoru modelů."
+      }
+    },
+    {
+      "id": "TeuxU4kSER",
+      "type": "paragraph",
+      "data": {
+        "text": "Níže uvedená sada kroků popisuje možnost tvorby modelu.<br>"
+      }
+    },
+    {
+      "id": "Qlh4NbKtmF",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete Administrační centrum",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Přepněte se na záložku Modely",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Klikněte na <i>Vytvořit model</i>",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>POVINNÉ </b>Zadejte název modelu v systému",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>POVINNÉ</b> přiložte model ve formátu OBJ nebo GLB",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "NEPOVINNÉ přiložte hlavní texturu, po jejím přiložení se zpřístupní nahrání vedlejších textur a popisných CSV souborů",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "NEPOVINNÉ přidejte další vedlejší textury",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "NEPOVINNÉ přidejte popisné CSV soubory",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Po přiložení všech požadovaných souborů klikněte na Vytvořit model, po uložení je model přístupný v systému<i></i>",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "xUFh4k9y31",
+      "type": "image",
+      "data": {
+        "caption": "Administrační centrum dostupné v rámci profilu uživatele",
+        "withBorder": false,
+        "withBackground": false,
+        "stretched": false,
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "id": "WtAY9XSoJ5",
+      "type": "image",
+      "data": {
+        "caption": "Administrační centrum - záložka modely, tlačítko Vytvořit model",
+        "withBorder": false,
+        "withBackground": false,
+        "stretched": false,
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "id": "GXAQp5fiSN",
+      "type": "image",
+      "data": {
+        "caption": "Vytvořit model - nahrané soubory a kontrola propojení CSV souboru s konkrétní texturou",
+        "withBorder": false,
+        "withBackground": false,
+        "stretched": false,
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "id": "9JftXtKed4",
+      "type": "paragraph",
+      "data": {
+        "text": "<i>Poznámka: V rámci textur je možné jejich přejmenování vzhledem k zobrazení uživateli. Pokud je přejmenujete, jejich název se zobrazí dle zadaného textu. Jejich propojení s CSV souborem stále využívá jejich název souboru.</i>"
+      }
+    },
+    {
+      "id": "QCKBs0q1Q8",
+      "type": "paragraph",
+      "data": {
+        "text": "Pokud se pro nově nahrávaný model nejeví pozadí oblohy jako nejlepší, je možně nastavit vlastní, které se společně s modelem uloží. Nabídka vlastního pozadí je zpřístupněna v ovládacím panelu plátna po kliknutí na tlačítko <b>Zobrazit vzhled.</b>"
+      }
+    },
+    {
+      "id": "snwXNE2d_w",
+      "type": "image",
+      "data": {
+        "caption": "Po zobrazení vzhledu je otevřena nabídka pro výběr vlastního pozadí",
+        "withBorder": false,
+        "withBackground": true,
+        "stretched": false,
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "id": "o3qgnZdcnr",
+      "type": "paragraph",
+      "data": {
+        "text": "Pozadí lze nastavit pevnou barvou nebo vlastním obrázkem. Taková možnost je následně uložena společně s modelem a je následně využita jako primární pozadí při dalším zobrazení modelu uživatelům."
+      }
+    },
+    {
+      "id": "2HqaFfLAmf",
+      "type": "header",
+      "data": {
+        "text": "CSV soubory",
+        "level": 2
+      }
+    },
+    {
+      "id": "5BYfjzEHFV",
+      "type": "paragraph",
+      "data": {
+        "text": "Jednotlivé popisující CSV soubory musí mít stejné jméno, jako soubory textury, ke které se váží. Příkladem textura s názvem <u class=\"cdx-underline\">femur.1001-parts1.jpg</u>, poté se popisující CSV soubor k této textuře musí jmenovat <u class=\"cdx-underline\">femur.1001-parts1.csv</u> tak, aby je systém dokázal správně propojit."
+      }
+    },
+    {
+      "id": "Sh230rG5Vu",
+      "type": "paragraph",
+      "data": {
+        "text": "Jednotlivé CSV soubory je potřeba nahrávat ve tvaru:<br>"
+      }
+    },
+    {
+      "id": "MDqCJoA9yq",
+      "type": "table",
+      "data": {
+        "withHeadings": false,
+        "stretched": false,
+        "content": [
+          [
+            "<b>Barva</b> (v hexadecimálním tvaru, například #ffffff)",
+            "<b>Název oblasti </b>(například trochanter major)"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "IhpPa_scyz",
+      "type": "image",
+      "data": {
+        "caption": "Příklad CSV souboru popisující texturu&nbsp;femur.1001-parts1.jpg",
+        "withBorder": false,
+        "withBackground": false,
+        "stretched": false,
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        }
+      }
+    },
+    {
+      "id": "yJJwEMYYnY",
+      "type": "paragraph",
+      "data": {
+        "text": "Pro ověření správného propojení jednotlivých textur s jejich popisujících CSV souborů je možné výběrem kontrolované textury zobrazit systémem rozpoznané oblasti (viz obrázek výše).<br><br>"
+      }
+    }
+  ],
+  "version": "2.31.0-rc.7"
+}

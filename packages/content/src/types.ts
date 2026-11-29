@@ -1,0 +1,100 @@
+// Chapter content (#25, R33): an Editor.js document restricted to the v1 plugins. These types are what
+// `parseContent` (@mish/content/schema) returns, so every inline-HTML field here is already sanitized; a test keeps the
+// zod schema and these types equal.
+
+/** Inline HTML after the whitelist (`sanitizeInline`): only b, i, u, s, code, br, a[href], mark.texture-link. */
+export type InlineHtml = string;
+
+/** Reference to a texture area of a model: what an area link (`mark.texture-link`) points at. */
+export interface AreaRef {
+  readonly modelId: string;
+  readonly textureId: string;
+  /** Area colour in the texture's CSV, `#rrggbb` lower case. */
+  readonly color: string;
+}
+
+export interface ListItem {
+  content: InlineHtml;
+  meta?: Record<string, never>;
+  items: ListItem[];
+}
+
+export type ListCounterType = 'numeric' | 'lower-roman' | 'upper-roman' | 'lower-alpha' | 'upper-alpha';
+
+export interface ParagraphBlock {
+  id: string;
+  type: 'paragraph';
+  data: { text: InlineHtml };
+}
+
+export interface HeaderBlock {
+  id: string;
+  type: 'header';
+  /** Level 1 starts a subchapter (outline); 2–4 are its sections. */
+  data: { text: InlineHtml; level: 1 | 2 | 3 | 4 };
+}
+
+export interface ListBlock {
+  id: string;
+  type: 'list';
+  data: {
+    style: 'ordered' | 'unordered';
+    meta?: { start?: number; counterType?: ListCounterType };
+    items: ListItem[];
+  };
+}
+
+export interface QuoteBlock {
+  id: string;
+  type: 'quote';
+  data: { text: InlineHtml; caption: InlineHtml; alignment?: 'left' | 'center' };
+}
+
+export interface TableBlock {
+  id: string;
+  type: 'table';
+  /** `caption` is ours (the Editor.js table has none): a table needs a caption for screen readers (#49). */
+  data: { withHeadings: boolean; content: InlineHtml[][]; caption?: InlineHtml };
+}
+
+export interface CodeBlock {
+  id: string;
+  type: 'code';
+  /** Plain text, never HTML. */
+  data: { code: string };
+}
+
+export interface ImageBlock {
+  id: string;
+  type: 'image';
+  /**
+   * v1 keeps images inside the document as data URLs (PNG, JPEG, WebP, size limit; files come with #51 in v1.1).
+   * `alt` is required: the text for a screen reader (#49); an empty string is allowed and reported by the check.
+   */
+  data: {
+    file: { url: string };
+    alt: string;
+    caption: InlineHtml;
+    withBorder?: boolean;
+    withBackground?: boolean;
+    stretched?: boolean;
+  };
+}
+
+/** A piece of an imported Moodle page that the import could not convert (#25 import, M2-11), kept as plain text. */
+export interface UnconvertedBlock {
+  id: string;
+  type: 'unconverted';
+  data: { origin: 'moodle'; text: string };
+}
+
+export type ContentBlock =
+  ParagraphBlock | HeaderBlock | ListBlock | QuoteBlock | TableBlock | CodeBlock | ImageBlock | UnconvertedBlock;
+
+export type BlockType = ContentBlock['type'];
+
+export interface ChapterContent {
+  time?: number;
+  version?: string;
+  blocks: ContentBlock[];
+}

@@ -27,6 +27,11 @@ export const singletons = Object.freeze({
   // provides both (loaded-first); three's addons (loaders, OrbitControls) live inside the viewer chunk.
   three: 'three',
   '@mish/3d-viewer': '@mish/3d-viewer',
+  // Chapter content (M2-2, R34): the core (whitelist, outline, check) and the reader, shared so a route downloads them
+  // once and only when it shows content (not eager, loaded-first like the viewer). The reader imports the core by
+  // name, so both share one copy. @mish/content/schema (zod/mini) is not shared: only the editor's route needs it.
+  '@mish/content': '@mish/content',
+  '@mish/content/react': '@mish/content',
   // Design system (#19): one entry per component, so a route downloads only the components it renders. Every
   // subpath of @mish/ui `exports` is listed here (checked by tools/guards); the shell provides them all (`hostOnly`).
   '@mish/ui/button': '@mish/ui',

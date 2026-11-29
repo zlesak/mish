@@ -44,6 +44,13 @@ Sdílené knihovny monorepa.
   vydání, třída chyby – a čištění textu chyby; sdílí ho i app). Načítá se na každé routě, proto test hlídá
   velikost (≤ 5 000 B gzip, dnes 4 601 B).
   Do shellu ho zapojí W13.
+- `content/` (`@mish/content`, #25, #49, #50, #74, R33, R34): obsah kapitoly jako data – typy dokumentu Editor.js
+  pro pluginy v1, **jeden whitelist inline HTML** pro server i prohlížeč (`sanitizeInline`, `parseInline`), text pro
+  hledání (`extractText`, bez diakritiky), osnova podle id bloku (`buildOutline`), kontrola kapitoly jako čistá funkce
+  (`checkChapter`, kódy nálezů s `blockId`). `@mish/content/schema`: schéma zod/mini a `parseContent` (chyby
+  `CONTENT_INVALID` s ukazatelem) pro server a editor. `@mish/content/react`: renderer pro čtení bez
+  `dangerouslySetInnerHTML`. Jádro a renderer jsou sdílené moduly MF, stahují se jen na routách s obsahem; test hlídá
+  velikost (≤ 15 000 B gzip, dnes 7 386 B). Hranice B7 v [analýze hrozeb](../docs/security/threat-model.md).
 
 ## Konvence
 

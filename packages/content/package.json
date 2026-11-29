@@ -1,0 +1,67 @@
+{
+  "name": "@mish/content",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Chapter content as data (#25, #49, #50, #74, R33, R34): Editor.js document schema of the v1 plugins, one inline-HTML whitelist for server and browser, search text, outline by block id, the chapter check as a pure function and a React renderer without dangerouslySetInnerHTML (@mish/content/react). Shared MF module loaded only on routes with content.",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema/index.d.ts",
+      "default": "./dist/schema/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-css.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "test": "vitest run",
+    "storybook": "storybook dev -p 6010 --no-open",
+    "build-storybook": "storybook build -o dist/storybook --quiet",
+    "test-storybook": "test-storybook --url http://127.0.0.1:6011 --browsers chromium"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@mish/ui": "workspace:*",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@storybook/addon-a11y": "10.6.9",
+    "@storybook/react": "10.6.9",
+    "@storybook/test-runner": "0.26.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.1",
+    "playwright": "1.65.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "10.6.9",
+    "storybook-react-rsbuild": "3.6.4",
+    "typescript": "6.0.3"
+  }
+}

@@ -17,6 +17,7 @@ on:
       - .nvmrc
       - tools/mf-config/**
       - packages/flags/**
+      - packages/content/**
       - .github/workflows/storybook.yml
   push:
     branches: [main]
@@ -30,6 +31,7 @@ on:
       - .nvmrc
       - tools/mf-config/**
       - packages/flags/**
+      - packages/content/**
       - .github/workflows/storybook.yml
 
 permissions:
@@ -82,9 +84,9 @@ jobs:
         env:
           CI: 'true'
       # The fixture uses the shared singleton list from tools/mf-config, which resolves workspace singletons
-      # with a dist/ export (@mish/flags/web), so those packages must be built before the fixture.
+      # with a dist/ export (@mish/flags/web, @mish/content), so those packages must be built before the fixture.
       - name: Build workspace singletons the fixture shares
-        run: pnpm turbo run build --filter=@mish/flags
+        run: pnpm turbo run build --filter=@mish/flags --filter=@mish/content
       - name: MF split of @mish/ui (fixture host + remote, MF-01/MF-05)
         working-directory: packages/ui
         run: |
