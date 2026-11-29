@@ -15,6 +15,7 @@ tato tabulka ho opisuje a mění se ve stejném PR.
 |---|---|---|---|---|---|
 | `rum` | zapnuto | ano | Vypínač RUM: vypnuto = shell nic neposílá a `POST /api/rum` vrací 404. | #96 | RUM poběží jedno vydání na stagingu, aniž by zahltil logy (výstup M1, W11/W13). |
 | `models.conversion` | zapnuto | ne | Vypínač kroku `CONVERT` operace `model-processing` (OBJ/GLB → GLB s Meshopt, ADR 0005 R28/R29): vypnuto = modely se servírují, jak byly nahrané, `viewerFileId` zůstane `null`. | #140 | Převod poběží jedno vydání na stagingu bez selhaného nebo pomalého zpracování (výstup M2, M2-14). |
+| `chapters.moodle-import` | zapnuto | ano | Vypínač importu z Moodlu: vypnuto = `POST /api/chapters/imports/moodle` vrací 404 a remote kapitol skryje „Importovat z Moodle“. | #115 | Import poběží jedno vydání na stagingu se skutečnými exporty z Moodlu bez incidentu s archivem (výstup M2 + 1 vydání). |
 
 ## Jak to funguje
 

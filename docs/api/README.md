@@ -140,7 +140,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, FILE-010 na serveru) chybné řádky CSV oblastí (chyba operace `model-processing`) | 422 | `/problems/csv-invalid` | `CSV_INVALID` | `fileName`, `lines` (čísla řádků od 1) |
 | (nové, #46) publikování kapitoly s modelem v konceptu | 422 | `/problems/model-not-published` | `MODEL_NOT_PUBLISHED` | `models` (`{ id, name }`) |
 | (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
-| (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `unsafePath`, `encrypted`) |
+| (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |
 | (nové, R28/R29, M2-12) převod souboru modelu se nepovedl; **upozornění**, ne chyba: v `ModelProcessingResult.warnings` a `Model.conversionWarning`, operace `succeeded`, model se zobrazí z originálu | 422 | `/problems/model-conversion-failed` | `MODEL_CONVERSION_FAILED` | `reason` (`TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`), `fileName` |
 | `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |

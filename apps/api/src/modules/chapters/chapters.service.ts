@@ -1,9 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BSON, ObjectId, type ClientSession, type Collection, type Filter, type MongoClient, type Sort } from 'mongodb';
+import {
+  BSON,
+  ObjectId,
+  type ClientSession,
+  type Collection,
+  type Db,
+  type Filter,
+  type MongoClient,
+  type Sort,
+} from 'mongodb';
 import { checkChapter, type ChapterContent } from '@mish/content';
 import {
   DomainEventPublisher,
   err,
+  isDuplicateKey,
   KIT_AUDIT,
   KIT_MONGO,
   ok,
@@ -36,6 +46,13 @@ import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
 import { literalRegex } from '../../shared/query-text';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
+
+/** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
+export interface ImportWorker {
+  readonly client: MongoClient;
+  readonly db: Db;
+  fence(session: ClientSession): Promise<void>;
+}
 
 /** Thrown inside a transaction to abort it with an expected failure. */
 class Abort extends Error {
@@ -144,34 +161,65 @@ export class ChaptersService {
   // -------------------------------------------------------------------------------------------------------- writes
 
   /** createChapter (CH-006: server id, author = caller, draft, version 1). Events ChapterCreated + ChapterModelsChanged. */
-  async create(input: ChapterInput, principal: Principal): Promise<Result<ChapterDocument, AppError>> {
+  create(input: ChapterInput, principal: Principal): Promise<Result<ChapterDocument, AppError>> {
+    return this.insert(input, principal.sub, new ObjectId().toHexString());
+  }
+
+  /**
+   * The Moodle import's write (M2-11): the same rules and events as createChapter, the id fixed when the import
+   * started and the write fenced by the operation's lease, so a retried or stale job cannot create a second chapter.
+   * A chapter already written under that id by an earlier attempt of the same owner is the result.
+   */
+  async createImported(
+    input: ChapterInput,
+    target: { id: string; ownerId: string; worker: ImportWorker },
+  ): Promise<Result<ChapterDocument, AppError>> {
+    const result = await this.insert(input, target.ownerId, target.id, target.worker);
+    if (result.ok || result.error.code !== 'INTERNAL_ERROR') return result;
+    const existing = await this.get(target.id);
+    return existing !== null && existing.creatorId === target.ownerId ? ok(existing) : result;
+  }
+
+  private async insert(
+    input: ChapterInput,
+    ownerId: string,
+    id: string,
+    worker?: ImportWorker,
+  ): Promise<Result<ChapterDocument, AppError>> {
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
     const now = new Date();
     const doc: ChapterDocument = {
-      _id: new ObjectId().toHexString(),
+      _id: id,
       ...stored(prepared.value),
       state: 'draft',
-      ownerId: principal.sub,
-      creatorId: principal.sub,
+      ownerId,
+      creatorId: ownerId,
       // R32: the creator's display name from the known users. The users interceptor records the caller before this
       // handler runs, so a verified request is known; if that write failed the name stays null (never a guess).
       // Existing documents are not backfilled (pre-release data).
-      creatorName: await this.users.displayName(principal.sub),
+      creatorName: await this.users.displayName(ownerId),
       created: now,
       updated: now,
       version: 1,
       accessGrants: [],
     };
     if (BSON.calculateObjectSize(doc) > CONTENT_WRITE_BSON_BUDGET) return err(DOCUMENT_TOO_LARGE);
+    // A job writes through the worker's own pool (bulkhead, AS-02), fenced by its lease; a request through the app's.
+    const client = worker?.client ?? this.mongo;
+    const collection = worker ? worker.db.collection<ChapterDocument>(CHAPTERS_COLLECTION) : this.collection;
+    const events = worker ? new DomainEventPublisher(worker.db) : this.events;
     try {
       await this.transaction(async (session) => {
-        await this.collection.insertOne(doc, { session });
-        await this.emit(session, 'ChapterCreated', doc, changeData(doc));
-        await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc));
-      });
+        if (worker) await worker.fence(session);
+        await collection.insertOne(doc, { session });
+        await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
+        await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
+      }, client);
     } catch (e) {
       if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
+      // Only the import fixes the id: a duplicate means an earlier attempt already wrote it (createImported).
+      if (worker && isDuplicateKey(e)) return err({ code: 'INTERNAL_ERROR' });
       throw e;
     }
     this.audited('create', doc);
@@ -465,8 +513,8 @@ export class ChaptersService {
     return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
   }
 
-  private async transaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
-    const session = this.mongo.startSession();
+  private async transaction<T>(work: (session: ClientSession) => Promise<T>, client = this.mongo): Promise<T> {
+    const session = client.startSession();
     try {
       return await session.withTransaction(() => work(session));
     } finally {
@@ -474,8 +522,14 @@ export class ChaptersService {
     }
   }
 
-  private emit(session: ClientSession, type: string, doc: ChapterDocument, data: unknown): Promise<unknown> {
-    return this.events.publish(session, {
+  private emit(
+    session: ClientSession,
+    type: string,
+    doc: ChapterDocument,
+    data: unknown,
+    events: DomainEventPublisher = this.events,
+  ): Promise<unknown> {
+    return events.publish(session, {
       type,
       version: EVENT_VERSION,
       aggregate: { type: 'chapter', id: doc._id },

@@ -775,6 +775,7 @@ export const ListChaptersSortDir = {
 } as const;
 
 export type ImportChapterFromMoodleBody = {
+  mainModelId: Id;
   /** Export z Moodlu (ZIP), nejvýš 150 MB; bezpečné zpracování archivu */
   file: Blob | File;
 };
@@ -1106,7 +1107,9 @@ export const getImportChapterFromMoodleUrl = () => {
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
  * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
- * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`.
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
+ * se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+ * `chapters.moodle-import` = `404`.
  * @summary Import kapitoly z Moodlu do nové kapitoly
  */
 export const importChapterFromMoodle = async (
@@ -1114,6 +1117,7 @@ export const importChapterFromMoodle = async (
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<Operation> => {
   const formData = new FormData();
+  formData.append(`mainModelId`, importChapterFromMoodleBody.mainModelId);
   formData.append(`file`, importChapterFromMoodleBody.file);
 
   return apiFetch<Operation>(getImportChapterFromMoodleUrl(), {
@@ -1171,7 +1175,9 @@ export type ImportChapterFromMoodleMutationVariables = { data: ImportChapterFrom
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
  * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
- * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`.
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
+ * se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+ * `chapters.moodle-import` = `404`.
  * @summary Import kapitoly z Moodlu do nové kapitoly
  */
 export const useImportChapterFromMoodle = <TError = Problem, TContext = unknown>(

@@ -139,7 +139,9 @@ paths:
         bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
         (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
         `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
-        (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`.
+        (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
+        se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+        `chapters.moodle-import` = `404`.
       x-mish-roles: [teacher]
       x-mish-permission: [chapter.import-moodle]
       parameters:
@@ -150,8 +152,14 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file]
+              required: [mainModelId, file]
               properties:
+                mainModelId:
+                  description: |
+                    Výchozí model nové kapitoly (CH-004), musí existovat (CH-005; ověří se po nahrání a znovu
+                    při zápisu kapitoly). Část **musí předcházet** části `file`: archiv se ukládá proudem, takže
+                    model uvedený až za souborem = `400` (`errors[].code` `MAIN_MODEL_BEFORE_FILE`).
+                  $ref: './common.yaml#/components/schemas/Id'
                 file:
                   type: string
                   contentMediaType: application/zip

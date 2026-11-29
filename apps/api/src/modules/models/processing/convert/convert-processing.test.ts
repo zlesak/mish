@@ -72,7 +72,7 @@ class CleanScanner implements VirusScanner {
 const flagValues: Record<FlagName, boolean> = { ...defaultFlagValues() };
 const flags: Pick<ServerFlags, 'isEnabled' | 'webValues'> = {
   isEnabled: async (name) => flagValues[name],
-  webValues: () => ({ rum: flagValues.rum }),
+  webValues: () => ({ rum: flagValues.rum, 'chapters.moodle-import': flagValues['chapters.moodle-import'] }),
 };
 
 const MAX_BYTES = 8 * 1024 * 1024;

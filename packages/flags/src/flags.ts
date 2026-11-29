@@ -30,6 +30,15 @@ export const FLAGS = {
     issue: '#140',
     removeWhen: 'Conversion has run on staging for a release without a failed or slow processing (M2 exit, M2-14).',
   },
+  'chapters.moodle-import': {
+    default: true,
+    web: true,
+    description:
+      'Kill switch for the Moodle import (#25, #115): off = POST /api/chapters/imports/moodle is 404 and the chapters remote hides "Importovat z Moodle".',
+    issue: '#115',
+    removeWhen:
+      'The import has run on staging for a release with real Moodle exports and no archive incident (M2 exit + 1 release).',
+  },
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FlagName = keyof typeof FLAGS;

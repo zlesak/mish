@@ -1,0 +1,187 @@
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
+import { type ChapterContent, type ContentBlock, checkImageDataUrl } from '@mish/content';
+import { checkSvgDataUrl, parseContent, sanitizeSvg } from '@mish/content/schema';
+import { HtmlTooComplexError, htmlToBlocks, type ImageResolution, type SkippedItem } from './html-to-blocks';
+import { ArchiveRejectedError, IMPORT_LIMITS, type ImportLimits } from './limits';
+import { parseMoodleZip, readSubchapterHtml, resolveArchivePath, type ParsedSubChapter } from './moodle-zip-parser';
+import { ZipArchive, type ZipEntry, type ZipSource } from './zip';
+
+// The Moodle import as a pure pipeline over a stored archive (no database, no HTTP): bounded ZIP → manifest → one page
+// at a time → v1 blocks → parseContent. The result is the new chapter's name, its sanitized content and the summary
+// (common.yaml MoodleImportSummary without chapterId, which the service adds). Each subchapter becomes a level-1
+// heading (CH-015) followed by its page; page headings move one level down (decision on M2-11).
+
+export interface ImportSummary {
+  readonly subchapters: number;
+  readonly images: number;
+  readonly skipped: readonly SkippedItem[];
+}
+
+export interface ImportedChapter {
+  readonly name: string;
+  readonly content: ChapterContent;
+  readonly summary: ImportSummary;
+}
+
+/** At most this many `skipped` items reach the summary (the result stays small); the rest is counted. */
+export const MAX_SKIPPED_ITEMS = 200;
+
+const MIME: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+};
+const MB = 1024 * 1024;
+const extension = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
+const dirname = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export async function importMoodleArchive(
+  source: ZipSource,
+  options: { fileName?: string; signal?: AbortSignal; limits?: ImportLimits } = {},
+): Promise<ImportedChapter> {
+  const limits = options.limits ?? IMPORT_LIMITS;
+  const signal = options.signal;
+  const archive = await ZipArchive.open(source, limits);
+  const parsed = await parseMoodleZip(archive, { signal, limits });
+  if (parsed.subChapters.length === 0) throw new ArchiveRejectedError('noContent', 'no subchapter with a page');
+
+  const blocks: ContentBlock[] = [];
+  const skipped: SkippedItem[] = parsed.skipped.map((s) => ({ ...s }));
+  let counter = 0;
+  const nextId = () => `moodle-${(++counter).toString(36)}`;
+  let imageBudget = limits.imagesInDocumentBytes;
+  let images = 0;
+  let subchapters = 0;
+  /** UTF-8 JSON bytes of the blocks so far (headings counted roughly by their text). */
+  let documentBytes = 0;
+  /** Data URLs already built in this import, by archive entry (an image used twice is read once). */
+  const built = new Map<string, string>();
+  /** Images refused after reading, by archive entry: a repeat is the same skip without another read (F4). */
+  const refused = new Map<string, SkippedItem>();
+
+  const resolverFor =
+    (sub: ParsedSubChapter) =>
+    async (src: string): Promise<ImageResolution> => {
+      signal?.throwIfAborted();
+      const path = resolveArchivePath(dirname(sub.htmlPath), src);
+      // As the old upload component did, an image of the resource also matches by its file name.
+      const name = path?.slice(path.lastIndexOf('/') + 1) ?? '';
+      const entry: ZipEntry | undefined =
+        (path === null ? undefined : archive.entries.get(path)) ?? sub.images.get(name);
+      const source_ = entry?.name ?? src.slice(0, 200);
+      if (entry === undefined) return { skip: { code: 'MISSING_IMAGE', source: source_ } };
+      const ext = extension(entry.name);
+      const mime = MIME[ext];
+      // BMP (and anything else) is not converted (decision D3): the teacher adds it in the editor as PNG.
+      if (mime === undefined)
+        return { skip: { code: 'IMAGE_UNSUPPORTED_TYPE', source: source_, params: { type: ext } } };
+      const cap = mime === 'image/svg+xml' ? limits.svgBytes : limits.imageBytes;
+      if (entry.uncompressedSize > cap)
+        return { skip: { code: 'IMAGE_TOO_LARGE', source: source_, params: { maxMegabytes: cap / MB } } };
+      const known = refused.get(entry.name);
+      if (known) return { skip: known };
+      const refuse = (skip: SkippedItem): ImageResolution => (refused.set(entry.name, skip), { skip });
+      const cached = built.get(entry.name);
+      // The document budget is charged per use (each use is a copy in the stored JSON), checked before reading.
+      const cost = cached?.length ?? base64Length(entry.uncompressedSize) + 40;
+      if (cost > imageBudget) return { skip: { code: 'CONTENT_LIMIT', source: source_, params: { reason: 'images' } } };
+      let url = cached;
+      if (url === undefined) {
+        const bytes = await archive.read(entry, cap, signal);
+        if (mime === 'image/svg+xml') {
+          let text: string;
+          try {
+            text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+          } catch {
+            return refuse({ code: 'SVG_REJECTED', source: source_ });
+          }
+          // CH-027, #115: only the whitelisted SVG is stored, and shown only through <img>.
+          const clean = sanitizeSvg(text);
+          if (clean === null || Buffer.byteLength(clean) > limits.svgBytes)
+            return refuse({ code: 'SVG_REJECTED', source: source_ });
+          if (clean !== text) skipped.push({ code: 'SVG_SANITIZED', source: source_ });
+          url = `data:image/svg+xml;base64,${Buffer.from(clean, 'utf8').toString('base64')}`;
+        } else {
+          url = `data:${mime};base64,${bytes.toString('base64')}`;
+        }
+        // The server's full check: for SVG the whitelist's canonical form as well (F7).
+        const problem = checkImageDataUrl(url) ?? (mime === 'image/svg+xml' ? checkSvgDataUrl(url) : null);
+        if (problem !== null) return refuse({ code: 'IMAGE_INVALID', source: source_, params: { problem } });
+        built.set(entry.name, url);
+      }
+      imageBudget -= url.length;
+      return { url };
+    };
+
+  for (const sub of parsed.subChapters) {
+    signal?.throwIfAborted();
+    if (blocks.length >= limits.blocks) {
+      skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'blocks' } });
+      break;
+    }
+    const body = await readSubchapterHtml(archive, sub, { signal, limits });
+    if (body === null) {
+      skipped.push({ code: 'HTML_TOO_LARGE', source: sub.htmlPath, params: { maxMegabytes: limits.htmlBytes / MB } });
+      continue;
+    }
+    const title = sub.title.trim() || (sub.htmlPath.split('/').pop() ?? '').replace(/\.[^.]+$/, '') || '—';
+    const heading = escapeText(title.slice(0, 500));
+    blocks.push({ id: nextId(), type: 'header', data: { text: heading, level: 1 } });
+    documentBytes += Buffer.byteLength(heading) + 80;
+    subchapters++;
+    try {
+      const page = await htmlToBlocks(body, {
+        headingOffset: 1,
+        resolveImage: resolverFor(sub),
+        nextId,
+        blocksLeft: () => limits.blocks - blocks.length,
+        source: sub.htmlPath,
+        limits,
+      });
+      // The whole document stays within what a save accepts (CONTENT_LIMITS.documentBytes minus room for the
+      // envelope): a page that would push it over is left out (CONTENT_LIMIT), never a document the save refuses.
+      const pageBytes = Buffer.byteLength(JSON.stringify(page.blocks));
+      if (documentBytes + pageBytes > limits.documentBytes) {
+        skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'document' } });
+        blocks.pop(); // the subchapter heading of the page left out
+        subchapters--;
+        break;
+      }
+      documentBytes += pageBytes;
+      blocks.push(...page.blocks);
+      skipped.push(...page.skipped);
+      images += page.images;
+    } catch (e) {
+      if (!(e instanceof HtmlTooComplexError)) throw e;
+      skipped.push({ code: 'HTML_TOO_COMPLEX', source: sub.htmlPath });
+    }
+    // One page at a time; let other requests run between pages.
+    await yieldToLoop();
+  }
+
+  const content = parseContent({ blocks });
+  // The converter only emits what the schema accepts; a refusal here is a bug, never stored.
+  if (!content.ok) throw new ArchiveRejectedError('invalidArchive', `content: ${JSON.stringify(content.errors[0])}`);
+  const name =
+    (parsed.chapterTitle?.trim() || parsed.subChapters[0]?.title.trim() || '').slice(0, 200) ||
+    (options.fileName ?? '')
+      .replace(/\.zip$/i, '')
+      .trim()
+      .slice(0, 200) ||
+    'Import z Moodle';
+  return { name, content: content.content, summary: { subchapters, images, skipped: summarize(skipped) } };
+}
+
+/** The list is cut at MAX_SKIPPED_ITEMS with a count of the rest (pages already count their archive links). */
+function summarize(items: readonly SkippedItem[]): SkippedItem[] {
+  if (items.length <= MAX_SKIPPED_ITEMS) return [...items];
+  return [
+    ...items.slice(0, MAX_SKIPPED_ITEMS),
+    { code: 'MORE_SKIPPED', params: { count: items.length - MAX_SKIPPED_ITEMS } },
+  ];
+}
