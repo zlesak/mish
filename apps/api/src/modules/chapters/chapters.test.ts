@@ -1,0 +1,1736 @@
+import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { INestApplication } from '@nestjs/common';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { Collection } from 'mongodb';
+import addFormats from 'ajv-formats';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import {
+  cellCases,
+  DomainEventPublisher,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  requiredRoles,
+  ServiceKitModule,
+  type CellCase,
+  type OutboxDocument,
+  type Principal,
+} from '@mish/service-kit';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { configureApp, createExpress } from '../../configure-app';
+import { runMigrations } from '../../migrations/run-migrations';
+import { accessGrantFilter, grantApplies } from './access';
+import { CHAPTERS_COLLECTION, type AccessGrantDocument, type ChapterDocument } from './chapter';
+import { isTooLarge } from './chapters.service';
+import { ChaptersModule, ChaptersPublicApi } from './index';
+import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
+import { InterimOwnerDirectory, OwnerDirectory } from './ports';
+
+// The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
+// matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
+// in the outbox in the write's transaction, the 16 MiB body limit, every matrix cell over HTTP, contract shapes.
+
+// ---------------------------------------------------------------------------------------------------------------- setup
+
+const repoRoot = path.resolve(__dirname, '../../../../..');
+const matrix = loadMatrix();
+
+/** Fake of the models module (M2-4's ModelsPublicApi): id → name, published, areas. */
+interface FakeModel {
+  name: string;
+  published: boolean;
+  areas: ModelAreas;
+}
+const models = new Map<string, FakeModel>();
+const fakeModels: ModelsPublicApi = {
+  getPublishedModels: async (ids) => {
+    const out: PublishedModelRef[] = [];
+    for (const id of new Set(ids)) {
+      const m = models.get(id);
+      if (m?.published) out.push({ id, name: m.name, version: 1 });
+    }
+    return out;
+  },
+  getAreas: async (id) => models.get(id)?.areas ?? null,
+  findModelIdsByName: async (q) =>
+    q.trim() === ''
+      ? []
+      : [...models.entries()].filter(([, m]) => m.name.toLowerCase().includes(q.toLowerCase())).map(([id]) => id),
+  getModelNames: async (ids) =>
+    new Map(ids.flatMap((id) => (models.has(id) ? [[id, models.get(id)!.name] as const] : []))),
+};
+const owners = { allow: true };
+const fakeOwners: OwnerDirectory = { isTeacher: async () => owners.allow };
+
+let t: TestDatabase;
+let app: INestApplication;
+let issuer: TestIssuer;
+const log = captureLogger();
+
+beforeAll(async () => {
+  t = await testDatabase(inject('mongoUrl'));
+  issuer = await createTestIssuer();
+  const ref = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({
+        config: testConfig({ MONGO_URL: t.url, WORKERS_ENABLED: 'false' }),
+        matrix,
+        logger: log.logger,
+        keys: issuer.keys,
+      }),
+      ChaptersModule,
+    ],
+  })
+    .overrideProvider(ModelsPublicApi)
+    .useValue(fakeModels)
+    .overrideProvider(OwnerDirectory)
+    .useValue(fakeOwners)
+    .compile();
+  // The app's own Express settings and body limits (configureApp), so the 16 MiB limit under test is the real one.
+  app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
+  await app.init();
+});
+afterAll(async () => {
+  await app.close();
+  await t.close();
+});
+beforeEach(async () => {
+  models.clear();
+  models.set('m-pub', { name: 'Lebka', published: true, areas: { t1: ['#ff0000'] } });
+  models.set('m-pub2', { name: 'Femur', published: true, areas: {} });
+  models.set('m-draft', { name: 'Pánev koncept', published: false, areas: {} });
+  owners.allow = true;
+  for (const c of [CHAPTERS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency']) await t.db.collection(c).deleteMany({});
+});
+
+const http = () => request(app.getHttpServer());
+const auth = async (sub: string, roles: string[]) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles })}`,
+});
+const alice = () => auth('alice', ['teacher']);
+const dana = () => auth('dana', ['teacher']);
+const bart = () => auth('bart', ['student']);
+const carol = () => auth('carol', ['admin']);
+const chapters = () => t.db.collection<ChapterDocument>(CHAPTERS_COLLECTION);
+const outbox = () => t.db.collection<OutboxDocument>(OUTBOX_COLLECTION);
+/** Events of a chapter, ordered by the chapter version they carry, then by type (the outbox itself has no order). */
+const eventsOf = async (id: string) =>
+  (await outbox().find({ 'envelope.aggregate.id': id }).toArray())
+    .map((d) => d.envelope)
+    .sort(
+      (a, b) =>
+        (a.data as { version: number }).version - (b.data as { version: number }).version ||
+        a.type.localeCompare(b.type),
+    );
+
+// Content builders.
+const para = (id: string, text: string) => ({ id, type: 'paragraph', data: { text } });
+const h = (id: string, level: number, text: string) => ({ id, type: 'header', data: { text, level } });
+const content = (...blocks: unknown[]) => ({ blocks });
+const basic = () =>
+  content(para('p1', 'Lebka je kostra hlavy.'), h('h1', 1, 'Mozkovna'), para('p2', 'Text podkapitoly.'));
+const input = (over: Record<string, unknown> = {}) => ({
+  name: 'Lebka',
+  description: 'Popis',
+  content: basic(),
+  mainModelId: 'm-pub',
+  subchapterModels: [],
+  ...over,
+});
+
+async function create(over: Record<string, unknown> = {}, who = alice) {
+  const res = await http()
+    .post('/api/chapters')
+    .set(await who())
+    .send(input(over));
+  return res;
+}
+async function createId(over: Record<string, unknown> = {}, who = alice): Promise<string> {
+  const res = await create(over, who);
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.id as string;
+}
+async function publish(id: string, version = 1, who = alice) {
+  return http()
+    .post(`/api/chapters/${id}/publish`)
+    .set(await who())
+    .send({ version });
+}
+
+// ------------------------------------------------------------------------------------------------------ contract (ajv)
+
+const ajv = new Ajv2020({ strict: false, allErrors: true });
+addFormats.default(ajv);
+ajv.addFormat('int32', true).addFormat('int64', true);
+for (const file of ['common.yaml', 'chapter.yaml']) {
+  ajv.addSchema({
+    $id: `https://mish.test/api/${file}`,
+    ...parse(fs.readFileSync(path.join(repoRoot, 'docs/api', file), 'utf8')),
+  });
+}
+const expectShape = (ref: string, body: unknown) => {
+  const validate = ajv.getSchema(`https://mish.test/api/${ref}`);
+  if (validate === undefined) throw new Error(`no schema ${ref}`);
+  expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+};
+const S = (name: string) => `chapter.yaml#/components/schemas/${name}`;
+const PROBLEM = 'common.yaml#/components/schemas/Problem';
+
+// --------------------------------------------------------------------------------------------------- create and read
+
+describe('create and read (CH-006, CH-011, CH-013, CH-014, CH-017, CH-021)', () => {
+  it('CH-006/CH-021: server id, caller is author and owner, draft, version 1, trimmed name; Location', async () => {
+    const res = await create({ id: 'x', name: '  Mozek ', creatorId: 'someone-else', state: 'published' });
+    expect(res.status).toBe(201);
+    expect(res.body.id).not.toBe('x');
+    expect(res.headers['location']).toBe(`/api/chapters/${res.body.id}`);
+    expect(res.body).toMatchObject({ name: 'Mozek', creatorId: 'alice', ownerId: 'alice', state: 'draft', version: 1 });
+    expect(res.body.content).toBeUndefined();
+    expectShape(S('QuickChapter'), res.body);
+  });
+
+  it('CH-011/CH-013: detail carries content and model ids, never models or quizzes', async () => {
+    const id = await createId({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }] });
+    const res = await http()
+      .get(`/api/chapters/${id}`)
+      .set(await alice());
+    expect(res.status).toBe(200);
+    expect(res.body.modelIds).toEqual(['m-pub', 'm-pub2']);
+    expect(res.body.subchapterModels).toEqual([{ headingBlockId: 'h1', modelId: 'm-pub2' }]);
+    expect(res.body).not.toHaveProperty('models');
+    expect(res.body).not.toHaveProperty('quizzes');
+    expectShape(S('Chapter'), res.body);
+    const stored = await chapters().findOne({ _id: id });
+    expect(Object.keys(stored!).sort()).not.toContain('models');
+  });
+
+  it('CH-017: main model first, then distinct subchapter models in document order', async () => {
+    const doc = content(
+      h('a', 1, 'A'),
+      para('pa', 'x'),
+      h('b', 1, 'B'),
+      para('pb', 'y'),
+      h('c', 1, 'C'),
+      para('pc', 'z'),
+    );
+    const id = await createId({
+      content: doc,
+      // listed out of document order on purpose
+      subchapterModels: [
+        { headingBlockId: 'c', modelId: 'm-pub' },
+        { headingBlockId: 'b', modelId: 'm-pub2' },
+        { headingBlockId: 'a', modelId: 'm-pub2' },
+      ],
+    });
+    expect((await chapters().findOne({ _id: id }))!.modelIds).toEqual(['m-pub', 'm-pub2']);
+  });
+
+  it('CH-014: the list has no content; getChapterSummary is the list shape', async () => {
+    const id = await createId();
+    const list = await http()
+      .get('/api/chapters')
+      .set(await alice());
+    expect(list.status).toBe(200);
+    expect(list.body.elements[0]).not.toHaveProperty('content');
+    expectShape(S('QuickChapterPage'), list.body);
+    const summary = await http()
+      .get(`/api/chapters/${id}/summary`)
+      .set(await alice());
+    expect(summary.status).toBe(200);
+    expect(summary.body).not.toHaveProperty('content');
+    expectShape(S('QuickChapter'), summary.body);
+  });
+
+  it('CH-012: malformed id → 400, unknown id → 404', async () => {
+    expect(
+      (
+        await http()
+          .get('/api/chapters/a%20b')
+          .set(await alice())
+      ).status,
+    ).toBe(400);
+    const missing = await http()
+      .get('/api/chapters/nope')
+      .set(await alice());
+    expect(missing.status).toBe(404);
+    expectShape(PROBLEM, missing.body);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- validation rules
+
+describe('validation on save (CH-001, CH-003, CH-004, CH-005, CH-015, CH-018, CH-029, T-B7-05)', () => {
+  const codes = (body: { errors?: { code: string; pointer?: string }[] }) => (body.errors ?? []).map((e) => e.code);
+
+  it('CH-001: a blank name is 422 CHAPTER_TITLE_EMPTY, an empty one 400', async () => {
+    const blank = await create({ name: '   ' });
+    expect(blank.status).toBe(422);
+    expect(blank.body.code).toBe('VALIDATION_FAILED');
+    expect(codes(blank.body)).toEqual(['CHAPTER_TITLE_EMPTY']);
+    expect((await create({ name: '' })).status).toBe(400);
+  });
+
+  it('CH-003: a document without text is 422 (content check error), nothing stored', async () => {
+    for (const doc of [content(), content(para('p', ''))]) {
+      const res = await create({ content: doc });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('CONTENT_INVALID');
+      expect(codes(res.body)).toContain('CHAPTER_CONTENT_EMPTY');
+    }
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+
+  it('CH-004: missing or empty mainModelId → 400', async () => {
+    expect((await create({ mainModelId: undefined })).status).toBe(400);
+    expect((await create({ mainModelId: '' })).status).toBe(400);
+  });
+
+  it('CH-002 (v1: content is an object): missing content → 400, a string → 422 CONTENT_INVALID', async () => {
+    expect((await create({ content: undefined })).status).toBe(400);
+    const text = await create({ content: ' ' });
+    expect([text.status, text.body.code]).toEqual([422, 'CONTENT_INVALID']);
+  });
+
+  it('CH-005: a model that does not exist → 422 MODEL_NOT_FOUND with pointers, nothing stored', async () => {
+    const res = await create({ mainModelId: 'gone', subchapterModels: [{ headingBlockId: 'h1', modelId: 'gone2' }] });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([
+      { pointer: '/mainModelId', code: 'MODEL_NOT_FOUND' },
+      { pointer: '/subchapterModels/0/modelId', code: 'MODEL_NOT_FOUND' },
+    ]);
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+
+  it('CH-015: a subchapter model on a paragraph or a level-2 heading, or twice on one heading → 422', async () => {
+    const doc = content(h('h1', 1, 'A'), h('h2', 2, 'B'), para('p3', 'text'));
+    const onPara = await create({ content: doc, subchapterModels: [{ headingBlockId: 'p3', modelId: 'm-pub' }] });
+    expect(codes(onPara.body)).toEqual(['SUBCHAPTER_HEADING_INVALID']);
+    const onH2 = await create({ content: doc, subchapterModels: [{ headingBlockId: 'h2', modelId: 'm-pub' }] });
+    expect(codes(onH2.body)).toEqual(['SUBCHAPTER_HEADING_INVALID']);
+    const twice = await create({
+      content: doc,
+      subchapterModels: [
+        { headingBlockId: 'h1', modelId: 'm-pub' },
+        { headingBlockId: 'h1', modelId: 'm-pub2' },
+      ],
+    });
+    expect(twice.status).toBe(422);
+    expect(twice.body.errors).toEqual([
+      { pointer: '/subchapterModels/1/headingBlockId', code: 'SUBCHAPTER_HEADING_DUPLICATE' },
+    ]);
+  });
+
+  it('CH-018: a heading without id is CONTENT_INVALID with a pointer to the block', async () => {
+    const res = await create({ content: content(para('p1', 'x'), { type: 'header', data: { text: 'A', level: 1 } }) });
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('CONTENT_INVALID');
+    expect(res.body.errors[0].pointer).toBe('/content/blocks/1/id');
+    expectShape(PROBLEM, res.body);
+  });
+
+  it('R33: an unknown block type is CONTENT_INVALID at /content/blocks/<i>', async () => {
+    const res = await create({ content: content(para('p1', 'x'), { id: 'l1', type: 'linkTool', data: {} }) });
+    expect(res.status).toBe(422);
+    expect(res.body.errors[0]).toMatchObject({
+      pointer: '/content/blocks/1/type',
+      params: { reason: 'unknown-block-type' },
+    });
+  });
+
+  it('CH-029: 21 distinct models → 422 CHAPTER_TOO_MANY_MODELS, 20 headings with one model → stored', async () => {
+    const blocks: unknown[] = [];
+    const subs: { headingBlockId: string; modelId: string }[] = [];
+    for (let i = 0; i < 20; i++) {
+      blocks.push(h(`h${i}`, 1, `H${i}`), para(`p${i}`, 'text'));
+      models.set(`m${i}`, { name: `M${i}`, published: true, areas: {} });
+      subs.push({ headingBlockId: `h${i}`, modelId: `m${i}` });
+    }
+    const tooMany = await create({ content: content(...blocks), subchapterModels: subs });
+    expect(tooMany.status).toBe(422);
+    expect(tooMany.body.errors).toEqual([
+      { pointer: '/subchapterModels', code: 'CHAPTER_TOO_MANY_MODELS', params: { max: 20 } },
+    ]);
+    expect(await chapters().countDocuments()).toBe(0);
+    const same = subs.map((s) => ({ ...s, modelId: 'm0' }));
+    expect((await create({ content: content(...blocks), subchapterModels: same })).status).toBe(201);
+    // exactly 20 distinct (main + 19) is still fine
+    const twenty = subs.slice(0, 19);
+    expect((await create({ content: content(...blocks), subchapterModels: twenty })).status).toBe(201);
+  });
+
+  it('T-B7-05/#49: an area link to an area the chapter’s models do not have blocks saving', async () => {
+    const link = (color: string) =>
+      `<mark class="texture-link" data-model-id="m-pub" data-texture-id="t1" data-color="${color}">lebka</mark>`;
+    const bad = await create({ content: content(para('p1', `Viz ${link('#00ff00')}.`)) });
+    expect(bad.status).toBe(422);
+    expect(bad.body.errors).toEqual([
+      { pointer: '/content/blocks/0', code: 'AREA_LINK_MISSING', params: { text: 'lebka', modelId: 'm-pub' } },
+    ]);
+    expect((await create({ content: content(para('p1', `Viz ${link('#ff0000')}.`)) })).status).toBe(201);
+  });
+});
+
+// ----------------------------------------------------------------------------------------------- sanitizing (T-B7-01)
+
+describe('content is sanitized on every write (T-B7-01, R34)', () => {
+  const xss = 'Kost <img src=x onerror=alert(1)><b onclick="alert(2)">tučně</b><a href="javascript:alert(3)">odkaz</a>';
+
+  it('create: the stored paragraph has no onerror, onclick, img or javascript:', async () => {
+    const id = await createId({ content: content(para('p1', xss)) });
+    const stored = JSON.stringify((await chapters().findOne({ _id: id }))!.content);
+    expect(stored).not.toMatch(/onerror|onclick|<img|javascript:/i);
+    expect(stored).toContain('<b>tučně</b>');
+  });
+
+  it('update: the stored paragraph has no onerror either (mutant: update without parseContent)', async () => {
+    const id = await createId();
+    const res = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ content: content(para('p1', '<img src=x onerror=alert(1)>Lebka')) }), version: 1 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const stored = JSON.stringify((await chapters().findOne({ _id: id }))!.content);
+    expect(stored).not.toMatch(/onerror|<img/i);
+    expect(JSON.stringify(res.body.content)).not.toMatch(/onerror/i);
+  });
+});
+
+// ----------------------------------------------------------------------------------------------- update and versions
+
+describe('update, versions and delete (CH-007, CH-009, CH-010, CH-016, CH-023, R36)', () => {
+  it('CH-007: author, owner and created survive an update whatever the client sends; version +1', async () => {
+    const id = await createId();
+    const before = (await chapters().findOne({ _id: id }))!;
+    const res = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({
+        ...input({ name: 'Lebka 2' }),
+        version: 1,
+        creatorId: 'x',
+        ownerId: 'x',
+        created: '2020-01-01T00:00:00Z',
+      });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ name: 'Lebka 2', creatorId: 'alice', ownerId: 'alice', version: 2 });
+    expect(res.body.created).toBe(before.created.toISOString());
+    expectShape(S('Chapter'), res.body);
+  });
+
+  it('CH-016: renaming and moving the heading keeps its subchapter model', async () => {
+    const id = await createId({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }] });
+    const moved = content(h('h1', 1, 'Mozkovna zepředu'), para('p2', 'Text.'), para('p1', 'Úvod přesunutý.'));
+    const res = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({
+        ...input({ content: moved, subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }] }),
+        version: 1,
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.subchapterModels).toEqual([{ headingBlockId: 'h1', modelId: 'm-pub2' }]);
+  });
+
+  it('CH-023: a save over a stale version → 409 VERSION_CONFLICT with currentVersion, content unchanged', async () => {
+    const id = await createId();
+    const a = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ name: 'A' }), version: 1 });
+    expect(a.status).toBe(200);
+    const b = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ name: 'B' }), version: 1 });
+    expect(b.status).toBe(409);
+    expect(b.body).toMatchObject({ code: 'VERSION_CONFLICT', params: { currentVersion: 2 } });
+    expectShape(PROBLEM, b.body);
+    expect((await chapters().findOne({ _id: id }))!.name).toBe('A');
+  });
+
+  it('CH-023: two concurrent saves of the same version → exactly one wins', async () => {
+    const id = await createId();
+    const headers = await alice();
+    const results = await Promise.all(
+      ['A', 'B', 'C'].map((name) =>
+        http()
+          .put(`/api/chapters/${id}`)
+          .set(headers)
+          .send({ ...input({ name }), version: 1 }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    expect((await chapters().findOne({ _id: id }))!.version).toBe(2);
+  });
+
+  it('R36: DELETE with a stale version → 409 and nothing deleted; with the current one → 204 and ChapterDeleted', async () => {
+    const id = await createId({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }] });
+    await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input(), version: 1 });
+    const stale = await http()
+      .delete(`/api/chapters/${id}?version=1`)
+      .set(await alice());
+    expect(stale.status).toBe(409);
+    expect(stale.body.params).toEqual({ currentVersion: 2 });
+    expect(await chapters().countDocuments({ _id: id })).toBe(1);
+    expect(
+      (
+        await http()
+          .delete(`/api/chapters/${id}`)
+          .set(await alice())
+      ).status,
+    ).toBe(400);
+    const ok = await http()
+      .delete(`/api/chapters/${id}?version=2`)
+      .set(await alice());
+    expect(ok.status).toBe(204);
+    expect(await chapters().countDocuments({ _id: id })).toBe(0);
+    const deleted = (await eventsOf(id)).filter((e) => e.type === 'ChapterDeleted');
+    // CH-009 + tombstone: last modelIds, version = last + 1 (docs/events.md)
+    expect(deleted.map((e) => e.data)).toEqual([{ chapterId: id, modelIds: ['m-pub'], version: 3 }]);
+  });
+
+  it('CH-010: deleting a chapter that does not exist → 404, no event', async () => {
+    expect(
+      (
+        await http()
+          .delete('/api/chapters/gone?version=1')
+          .set(await alice())
+      ).status,
+    ).toBe(404);
+    expect(await outbox().countDocuments()).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------------ events
+
+describe('events in the outbox, in the write’s transaction (AS-03, docs/events.md)', () => {
+  it('create emits ChapterCreated and ChapterModelsChanged with ids, never content', async () => {
+    const id = await createId();
+    const events = await eventsOf(id);
+    expect(events.map((e) => [e.type, e.version])).toEqual([
+      ['ChapterCreated', 1],
+      ['ChapterModelsChanged', 1],
+    ]);
+    expect(events[0]!.data).toEqual({ chapterId: id, name: 'Lebka', state: 'draft', version: 1 });
+    expect(events[1]!.data).toEqual({ chapterId: id, name: 'Lebka', state: 'draft', version: 1, modelIds: ['m-pub'] });
+    expect(JSON.stringify(events)).not.toContain('kostra hlavy');
+  });
+
+  it('ChapterModelsChanged carries the new modelIds after every change of models; not when only text changes', async () => {
+    const id = await createId();
+    await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }] }), version: 1 });
+    await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({
+        ...input({
+          content: content(para('p1', 'Jiný text.'), h('h1', 1, 'M'), para('p2', 'x')),
+          subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }],
+        }),
+        version: 2,
+      });
+    const changes = (await eventsOf(id)).filter((e) => e.type === 'ChapterModelsChanged').map((e) => e.data);
+    expect(changes).toEqual([
+      { chapterId: id, name: 'Lebka', state: 'draft', version: 1, modelIds: ['m-pub'] },
+      { chapterId: id, name: 'Lebka', state: 'draft', version: 2, modelIds: ['m-pub', 'm-pub2'] },
+    ]);
+    expect(
+      (await eventsOf(id))
+        .filter((e) => e.type === 'ChapterUpdated')
+        .map((e) => (e.data as { version: number }).version),
+    ).toEqual([2, 3]);
+  });
+
+  it('a rolled-back write leaves no event and no chapter', async () => {
+    const publisher = app.get(DomainEventPublisher);
+    const original = publisher.publish.bind(publisher);
+    let calls = 0;
+    const spy = vi.spyOn(publisher, 'publish').mockImplementation(async (session, event) => {
+      calls++;
+      const written = await original(session, event);
+      if (calls === 2) throw new Error('boom after the first event was written');
+      return written;
+    });
+    try {
+      const res = await create();
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(calls).toBe(2);
+    expect(await outbox().countDocuments()).toBe(0);
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------- publishing
+
+describe('publishing (#47, D5, CRS-013, CH-022)', () => {
+  it('a model in draft → 422 MODEL_NOT_PUBLISHED with names (null for a model that is gone); nothing changes', async () => {
+    const id = await createId({
+      subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-draft' }],
+    });
+    const res = await publish(id);
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({
+      code: 'MODEL_NOT_PUBLISHED',
+      params: { models: [{ id: 'm-draft', name: 'Pánev koncept' }] },
+    });
+    expectShape(PROBLEM, res.body);
+    models.delete('m-draft');
+    const gone = await publish(id);
+    expect(gone.status).toBe(422);
+    // the model's areas are gone too, so the check of area links runs first and passes (no links); then publication
+    expect(gone.body.params).toEqual({ models: [{ id: 'm-draft', name: null }] });
+    const stored = (await chapters().findOne({ _id: id }))!;
+    expect([stored.state, stored.version, stored.accessGrants.length]).toEqual(['draft', 1, 0]);
+  });
+
+  it('warnings do not block: 200 with the warnings for the dialog (CH-022 link text, subchapter without model)', async () => {
+    const id = await createId({
+      content: content(para('p1', 'Viz <a href="https://example.org">zde</a>.'), h('h1', 1, 'M'), para('p2', 'x')),
+    });
+    const res = await publish(id);
+    expect(res.status).toBe(200);
+    expect(res.body.chapter).toMatchObject({ state: 'published', version: 2 });
+    expect(res.body.warnings).toEqual(
+      expect.arrayContaining([
+        { code: 'LINK_TEXT_NOT_DESCRIPTIVE', blockId: 'p1', params: { text: 'zde' } },
+        { code: 'SUBCHAPTER_WITHOUT_MODEL', blockId: 'h1', params: { title: 'M' } },
+      ]),
+    );
+    expectShape(S('ChapterPublication'), res.body);
+    // The outbox does not order events of one transaction (docs/events.md: consumers compare versions).
+    const published = (await eventsOf(id)).filter((e) => (e.data as { version: number }).version === 2);
+    expect(published.map((e) => e.type).sort()).toEqual(['ChapterModelsChanged', 'ChapterPublished', 'ChapterUpdated']);
+    expect(published.find((e) => e.type === 'ChapterModelsChanged')!.data).toMatchObject({ state: 'published' });
+  });
+
+  it('CRS-013: publishing creates one grant "all signed-in users"; unpublish keeps it; republish adds none', async () => {
+    const id = await createId();
+    expect((await publish(id, 1)).status).toBe(200);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await bart())
+      ).status,
+    ).toBe(200);
+    const un = await http()
+      .post(`/api/chapters/${id}/unpublish`)
+      .set(await alice())
+      .send({ version: 2 });
+    expect(un.status).toBe(200);
+    expect(un.body.state).toBe('draft');
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await bart())
+      ).status,
+    ).toBe(404);
+    expect((await publish(id, 3)).status).toBe(200);
+    const grants = (await chapters().findOne({ _id: id }))!.accessGrants;
+    expect(grants).toHaveLength(1);
+    expect(grants[0]).toMatchObject({
+      target: { type: 'all-authenticated' },
+      origin: { type: 'direct' },
+      validFrom: null,
+      validTo: null,
+    });
+  });
+
+  it('publishing an already published chapter keeps it (no new version, no event); a stale version is 409', async () => {
+    const id = await createId();
+    await publish(id, 1);
+    const n = await outbox().countDocuments();
+    const again = await publish(id, 2);
+    expect(again.status).toBe(200);
+    expect(again.body.chapter.version).toBe(2);
+    expect(await outbox().countDocuments()).toBe(n);
+    expect((await publish(id, 1)).status).toBe(409);
+  });
+
+  it('a published chapter saved with a draft model → 422 MODEL_NOT_PUBLISHED; a draft chapter may use it', async () => {
+    const id = await createId();
+    await publish(id, 1);
+    const res = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-draft' }] }), version: 2 });
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('MODEL_NOT_PUBLISHED');
+    expect((await create({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-draft' }] })).status).toBe(201);
+  });
+});
+
+// ----------------------------------------------------------------------------------------- access (CRS, D7, R35)
+
+async function seedGrants(id: string, grants: Partial<AccessGrantDocument>[]) {
+  await chapters().updateOne(
+    { _id: id },
+    {
+      $set: {
+        accessGrants: grants.map((g, i) => ({
+          id: `g${i}`,
+          target: { type: 'all-authenticated' },
+          validFrom: null,
+          validTo: null,
+          origin: { type: 'direct' },
+          creatorId: 'alice',
+          created: new Date(),
+          ...g,
+        })) as AccessGrantDocument[],
+      },
+    },
+  );
+}
+
+describe('read access: detail and list agree (CRS-001, CRS-002, CRS-003, D7, R35)', () => {
+  let draft: string;
+  let published: string;
+  let ungranted: string;
+  let forBart: string;
+  let forDana: string;
+  beforeEach(async () => {
+    draft = await createId({ name: 'Koncept' });
+    published = await createId({ name: 'Publikovaná' });
+    await publish(published);
+    ungranted = await createId({ name: 'Bez zpřístupnění' });
+    await publish(ungranted);
+    await seedGrants(ungranted, []);
+    forBart = await createId({ name: 'Pro Barta' });
+    await publish(forBart);
+    await seedGrants(forBart, [{ target: { type: 'user', userId: 'bart' } }]);
+    forDana = await createId({ name: 'Pro Danu' }, dana);
+    await publish(forDana, 1, dana);
+    await seedGrants(forDana, [{ target: { type: 'user', userId: 'dana' } }]);
+  });
+
+  const listIds = async (headers: Record<string, string>, query = '') => {
+    const res = await http().get(`/api/chapters?size=100${query}`).set(headers);
+    expect(res.status).toBe(200);
+    return { ids: (res.body.elements as { id: string }[]).map((e) => e.id).sort(), total: res.body.total as number };
+  };
+
+  it('student: draft and ungranted → 404 like a missing chapter; granted → 200', async () => {
+    const headers = await bart();
+    const statuses = async (id: string) => [
+      (await http().get(`/api/chapters/${id}`).set(headers)).status,
+      (await http().get(`/api/chapters/${id}/summary`).set(headers)).status,
+    ];
+    expect(await statuses(draft)).toEqual([404, 404]);
+    expect(await statuses(ungranted)).toEqual([404, 404]);
+    expect(await statuses(forDana)).toEqual([404, 404]);
+    expect(await statuses(published)).toEqual([200, 200]);
+    expect(await statuses(forBart)).toEqual([200, 200]);
+    const d = await http().get(`/api/chapters/${draft}`).set(headers);
+    const m = await http().get('/api/chapters/missing').set(headers);
+    expect({ ...d.body, instance: undefined }).toEqual({ ...m.body, instance: undefined });
+  });
+
+  it('student list: only published + granted, also in total (mutant: access filter only in the detail)', async () => {
+    expect(await listIds(await bart())).toEqual({ ids: [published, forBart].sort(), total: 2 });
+    // state=draft is empty for a student (the draft does not exist for him), not an error
+    expect(await listIds(await bart(), '&state=draft')).toEqual({ ids: [], total: 0 });
+  });
+
+  it('R35: every teacher sees every chapter, drafts of others included; admin too', async () => {
+    const all = [draft, published, ungranted, forBart, forDana].sort();
+    expect(await listIds(await dana())).toEqual({ ids: all, total: 5 });
+    expect(await listIds(await carol())).toEqual({ ids: all, total: 5 });
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${draft}`)
+          .set(await dana())
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${draft}`)
+          .set(await carol())
+      ).status,
+    ).toBe(200);
+  });
+
+  it('D1: another teacher reads but cannot edit, publish or delete (403); admin can', async () => {
+    const put = await http()
+      .put(`/api/chapters/${draft}`)
+      .set(await dana())
+      .send({ ...input({ name: 'X' }), version: 1 });
+    expect(put.status).toBe(403);
+    expect((await publish(draft, 1, dana)).status).toBe(403);
+    expect(
+      (
+        await http()
+          .delete(`/api/chapters/${draft}?version=1`)
+          .set(await dana())
+      ).status,
+    ).toBe(403);
+    expect((await publish(draft, 1, carol)).status).toBe(200);
+  });
+
+  it('CRS-003: a grant applies only inside [validFrom, validTo], bounds included', async () => {
+    const now = Date.now();
+    const at = (ms: number) => new Date(now + ms);
+    const cases: [Partial<AccessGrantDocument>, boolean][] = [
+      [{ validFrom: at(60_000) }, false],
+      [{ validFrom: at(-60_000) }, true],
+      [{ validTo: at(-60_000) }, false],
+      [{ validTo: at(60_000) }, true],
+      [{ validFrom: at(-60_000), validTo: at(60_000) }, true],
+    ];
+    for (const [grant, visible] of cases) {
+      await seedGrants(forBart, [{ target: { type: 'user', userId: 'bart' }, ...grant }]);
+      const detail = (
+        await http()
+          .get(`/api/chapters/${forBart}`)
+          .set(await bart())
+      ).status;
+      const listed = (await listIds(await bart())).ids.includes(forBart);
+      expect([detail, listed], JSON.stringify(grant)).toEqual([visible ? 200 : 404, visible]);
+    }
+  });
+
+  it('CRS-002: a group grant never applies in v1 M2 (no groups module; fail closed)', async () => {
+    await seedGrants(forBart, [{ target: { type: 'group', groupId: 'G' } }]);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${forBart}`)
+          .set(await bart())
+      ).status,
+    ).toBe(404);
+    expect((await listIds(await bart())).ids).not.toContain(forBart);
+  });
+
+  it('public API filterReadable uses the same access as the list (R26)', async () => {
+    const api = app.get(ChaptersPublicApi);
+    const student: Principal = { sub: 'bart', roles: new Set(['student']) };
+    const teacher: Principal = { sub: 'dana', roles: new Set(['student', 'teacher']) };
+    const ids = [draft, published, ungranted, forBart, forDana, 'missing', published];
+    expect(await api.filterReadable(student, ids)).toEqual([published, forBart]);
+    expect(await api.filterReadable(teacher, ids)).toEqual([draft, published, ungranted, forBart, forDana]);
+    const indexed: string[] = [];
+    for await (const c of api.iterateChaptersForIndex()) indexed.push(c.id);
+    expect(indexed.sort()).toEqual([draft, published, ungranted, forBart, forDana].sort());
+  });
+});
+
+// -------------------------------------------------------------------------------------------------- list filters
+
+describe('listChapters filters (#91)', () => {
+  it('name/searchText substring, state, ownerId, modelId, modelName, updated range, sort and total', async () => {
+    const a = await createId({ name: 'Lebka zepředu' });
+    const b = await createId({ name: 'Pánev', subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }] });
+    const c = await createId({ name: 'lebka zezadu' }, dana);
+    await publish(a);
+    const ids = async (q: string) =>
+      (
+        (
+          await http()
+            .get(`/api/chapters?${q}`)
+            .set(await alice())
+        ).body.elements as { id: string }[]
+      ).map((e) => e.id);
+    expect(await ids('name=LEBKA&sortBy=name')).toEqual([a, c]);
+    expect(await ids('searchText=lebka&sortBy=name&sortDir=desc')).toEqual([c, a]);
+    expect(await ids('name=(.*')).toEqual([]);
+    expect(await ids('state=published')).toEqual([a]);
+    expect(await ids('ownerId=dana')).toEqual([c]);
+    expect(await ids('modelId=m-pub2')).toEqual([b]);
+    expect(await ids('modelName=femur')).toEqual([b]);
+    expect(await ids('modelName=nic')).toEqual([]);
+    expect(await ids(`updatedFrom=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}`)).toEqual([]);
+    const page = await http()
+      .get('/api/chapters?size=2&page=1&sortBy=created')
+      .set(await alice());
+    expect(page.body).toMatchObject({ total: 3, page: 1 });
+    expect(page.body.elements).toHaveLength(1);
+    expect(
+      (
+        await http()
+          .get('/api/chapters?sortBy=content')
+          .set(await alice())
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await http()
+          .get('/api/chapters?size=101')
+          .set(await alice())
+      ).status,
+    ).toBe(400);
+  });
+});
+
+// --------------------------------------------------------------------------------------------- owner change (#113)
+
+describe('changeChapterOwner (#113, D6, R32)', () => {
+  it('admin hands a chapter to a known teacher: only ownerId changes, audited owner-changed', async () => {
+    const id = await createId();
+    const res = await http()
+      .put(`/api/chapters/${id}/owner`)
+      .set(await carol())
+      .send({ ownerId: 'dana', version: 1 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2 });
+    expect((await eventsOf(id)).at(-1)!.type).toBe('ChapterUpdated');
+    expect(
+      log
+        .lines()
+        .some(
+          (l) =>
+            l['event.dataset'] === 'mish.audit' && l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id,
+        ),
+    ).toBe(true);
+    // the new owner may now edit, the old one not (D1)
+    const put = async (who: () => Promise<Record<string, string>>) =>
+      http()
+        .put(`/api/chapters/${id}`)
+        .set(await who())
+        .send({ ...input(), version: 2 });
+    expect((await put(alice)).status).toBe(403);
+    expect((await put(dana)).status).toBe(200);
+  });
+
+  it('a sub that is not a known teacher → 422 OWNER_NOT_TEACHER, nothing changes', async () => {
+    owners.allow = false;
+    const id = await createId();
+    const res = await http()
+      .put(`/api/chapters/${id}/owner`)
+      .set(await carol())
+      .send({ ownerId: 'bart', version: 1 });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }]);
+    expect((await chapters().findOne({ _id: id }))!.ownerId).toBe('alice');
+  });
+
+  it('TODO(M2-9) interim: the interim owner directory refuses everyone (fail closed)', async () => {
+    expect(await new InterimOwnerDirectory().isTeacher()).toBe(false);
+  });
+});
+
+// ------------------------------------------------------------------------------------------ access grants (#119)
+
+describe('access grants over the API (#119, CRS-002, CRS-003, CRS-005)', () => {
+  it('owner adds a user grant; the student then reads the chapter; list shows it as active; delete removes it', async () => {
+    const id = await createId();
+    await publish(id);
+    await seedGrants(id, []);
+    const created = await http()
+      .post(`/api/chapters/${id}/access-grants`)
+      .set(await alice())
+      .send({ target: { type: 'user', userId: 'bart' }, validFrom: null, validTo: '2999-01-01T00:00:00Z' });
+    expect(created.status).toBe(201);
+    expect(created.headers['location']).toBe(`/api/chapters/${id}/access-grants/${created.body.id}`);
+    expect(created.body).toMatchObject({ chapterId: id, active: true, origin: { type: 'direct' }, creatorId: 'alice' });
+    expectShape(S('ChapterAccessGrant'), created.body);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await bart())
+      ).status,
+    ).toBe(200);
+    const list = await http()
+      .get(`/api/chapters/${id}/access-grants`)
+      .set(await alice());
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(1);
+    const del = await http()
+      .delete(`/api/chapters/${id}/access-grants/${created.body.id}`)
+      .set(await alice());
+    expect(del.status).toBe(204);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await bart())
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await http()
+          .delete(`/api/chapters/${id}/access-grants/${created.body.id}`)
+          .set(await alice())
+      ).status,
+    ).toBe(404);
+  });
+
+  it('a group grant → 422 GROUP_NOT_FOUND; validTo before validFrom → 422; user without userId → 422', async () => {
+    const id = await createId();
+    const post = async (body: object) =>
+      http()
+        .post(`/api/chapters/${id}/access-grants`)
+        .set(await alice())
+        .send(body);
+    const group = await post({ target: { type: 'group', groupId: 'G' } });
+    expect([group.status, group.body.errors]).toEqual([422, [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }]]);
+    const interval = await post({
+      target: { type: 'all-authenticated' },
+      validFrom: '2027-02-01T08:00:00Z',
+      validTo: '2027-02-01T07:59:00Z',
+    });
+    expect([interval.status, interval.body.errors[0].code]).toEqual([422, 'ACCESS_GRANT_INTERVAL_INVALID']);
+    expect((await post({ target: { type: 'user' } })).status).toBe(422);
+    expect((await post({ target: { type: 'everyone' } })).status).toBe(400);
+    expect((await chapters().findOne({ _id: id }))!.accessGrants).toEqual([]);
+  });
+
+  it('CRS-005: an inherited grant cannot be deleted at the chapter (409 GRANT_INHERITED)', async () => {
+    const id = await createId();
+    await seedGrants(id, [{ id: 'gc', origin: { type: 'course', courseId: 'K' } } as Partial<AccessGrantDocument>]);
+    const res = await http()
+      .delete(`/api/chapters/${id}/access-grants/gc`)
+      .set(await alice());
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'GRANT_INHERITED', params: { courseId: 'K' } });
+  });
+
+  it('another teacher cannot manage grants of a chapter she does not own (403); admin can', async () => {
+    const id = await createId();
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}/access-grants`)
+          .set(await dana())
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}/access-grants`)
+          .set(await carol())
+      ).status,
+    ).toBe(200);
+  });
+});
+
+// --------------------------------------------------------------------------------------------- body limit (T-B7-04)
+
+describe('16 MiB body of chapter writes (T-B7-04, Nest bodyLimits)', () => {
+  /** A PNG data URL of about `bytes` of binary (valid signature, padded). */
+  const png = (bytes: number) => {
+    const buf = Buffer.alloc(bytes, 0);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf);
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  };
+  const image = (id: string, bytes: number) => ({
+    id,
+    type: 'image',
+    data: { file: { url: png(bytes) }, alt: 'Lebka', caption: 'Lebka' },
+  });
+
+  it('a 4 MB chapter with two 1.5 MiB images is accepted (the kit default of 100 kB would be 413)', async () => {
+    const res = await create({ content: content(para('p1', 'Lebka'), image('i1', 1_500_000), image('i2', 1_500_000)) });
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(201);
+  });
+
+  it('a body over 16 MiB → 413 before it is parsed', async () => {
+    const blocks = Array.from({ length: 9 }, (_, i) => image(`i${i}`, 1_500_000));
+    const res = await create({ content: content(para('p1', 'Lebka'), ...blocks) });
+    expect(res.status).toBe(413);
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+});
+
+// --------------------------------------------------------------------------------------------- generated matrix cells
+
+const CHAPTER_OPS = [
+  'listChapters',
+  'getChapter',
+  'getChapterSummary',
+  'createChapter',
+  'updateChapter',
+  'deleteChapter',
+  'publishChapter',
+  'unpublishChapter',
+  'changeChapterOwner',
+  'listChapterAccessGrants',
+  'createChapterAccessGrant',
+  'deleteChapterAccessGrant',
+];
+const cases = CHAPTER_OPS.flatMap((op) => cellCases(matrix, op, { complementary: [['published', 'draft']] }));
+
+/** Seeds chapter ch-1 with the case's facts (owner, state, grant "all signed-in users", chapter owner). */
+async function seedCase(c: CellCase, sub: string): Promise<void> {
+  const facts = c.resource(sub);
+  const conditions = facts.conditions ?? {};
+  const owned = facts.ownerId === sub || conditions['chapter-owner'] === true;
+  const now = new Date();
+  await chapters().insertOne({
+    _id: 'ch-1',
+    name: 'Lebka',
+    nameKey: 'lebka',
+    description: null,
+    content: basic() as never,
+    mainModelId: 'm-pub',
+    subchapterModels: [],
+    modelIds: ['m-pub'],
+    state: conditions['published'] === true ? 'published' : 'draft',
+    ownerId: owned ? sub : 'someone-else',
+    creatorId: owned ? sub : 'someone-else',
+    creatorName: null,
+    created: now,
+    updated: now,
+    version: 1,
+    accessGrants: [
+      ...(conditions['access-grant'] === true
+        ? [
+            {
+              id: 'g-all',
+              target: { type: 'all-authenticated' as const },
+              validFrom: null,
+              validTo: null,
+              origin: { type: 'direct' as const },
+              creatorId: 'x',
+              created: now,
+            },
+          ]
+        : []),
+      {
+        id: 'g-1',
+        target: { type: 'user', userId: 'nobody' },
+        validFrom: null,
+        validTo: null,
+        origin: { type: 'direct' },
+        creatorId: 'x',
+        created: now,
+      },
+    ],
+  });
+}
+
+async function callCase(c: CellCase) {
+  const sub = `${c.role}-sub`;
+  await seedCase(c, sub);
+  const headers = await auth(sub, [c.role]);
+  const before = await chapters().findOne({ _id: 'ch-1' });
+  const base = '/api/chapters/ch-1';
+  const res = await (() => {
+    switch (c.operationId) {
+      case 'listChapters':
+        return http().get('/api/chapters').set(headers);
+      case 'getChapter':
+        return http().get(base).set(headers);
+      case 'getChapterSummary':
+        return http().get(`${base}/summary`).set(headers);
+      case 'createChapter':
+        return http().post('/api/chapters').set(headers).send(input());
+      case 'updateChapter':
+        return http()
+          .put(base)
+          .set(headers)
+          .send({ ...input(), version: 1 });
+      case 'deleteChapter':
+        return http().delete(`${base}?version=1`).set(headers);
+      case 'publishChapter':
+        return http().post(`${base}/publish`).set(headers).send({ version: 1 });
+      case 'unpublishChapter':
+        return http().post(`${base}/unpublish`).set(headers).send({ version: 1 });
+      case 'changeChapterOwner':
+        return http().put(`${base}/owner`).set(headers).send({ ownerId: 'dana', version: 1 });
+      case 'listChapterAccessGrants':
+        return http().get(`${base}/access-grants`).set(headers);
+      case 'createChapterAccessGrant':
+        return http()
+          .post(`${base}/access-grants`)
+          .set(headers)
+          .send({ target: { type: 'all-authenticated' } });
+      case 'deleteChapterAccessGrant':
+        return http().delete(`${base}/access-grants/g-1`).set(headers);
+      default:
+        throw new Error(`no call for ${c.operationId}`);
+    }
+  })();
+  return { before, res };
+}
+
+describe('chapters: every matrix cell over HTTP (generated)', () => {
+  it.each(cases.filter((c) => c.shadowedBy === undefined).map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const { before, res } = await callCase(c);
+    if (c.operationId === 'listChapters') {
+      // A list never answers 403: an allowed cell shows ch-1, a denied one leaves it out of elements and total.
+      expect(res.status).toBe(200);
+      const ids = (res.body.elements as { id: string }[]).map((e) => e.id);
+      expect(ids.includes('ch-1')).toBe(c.expected.allowed);
+      expect(res.body.total).toBe(c.expected.allowed ? 1 : 0);
+      return;
+    }
+    if (c.expected.allowed) {
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+      return;
+    }
+    expect(res.status).toBe(c.expected.status);
+    const roleGate = requiredRoles(matrix, c.operationId);
+    const code =
+      roleGate.length > 0 && !roleGate.includes(c.role)
+        ? 'ROLE_REQUIRED'
+        : c.expected.status === 404
+          ? 'NOT_FOUND'
+          : 'NOT_PERMITTED';
+    expect(res.body.code).toBe(code);
+    // A refused call changes nothing (AUTH-011).
+    expect(await chapters().findOne({ _id: 'ch-1' })).toEqual(before);
+  });
+
+  it.each(
+    cases.filter((c) => c.shadowedBy !== undefined).map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
+  )('%s', async (_, c) => {
+    const { res } = await callCase(c);
+    if (c.operationId === 'listChapters') {
+      expect((res.body.elements as { id: string }[]).map((e) => e.id)).toContain('ch-1');
+    } else {
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+    }
+  });
+
+  it('covers every cell of chapter.* (without import/search, M2-11/M2-9) and access-grant.manage', () => {
+    const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
+    const actions = [...matrix.actions.keys()].filter(
+      (a) => (a.startsWith('chapter.') && a !== 'chapter.import-moodle') || a === 'access-grant.manage',
+    );
+    expect(actions.length).toBeGreaterThan(10);
+    for (const a of actions) for (const r of ['student', 'teacher', 'admin']) expect(covered).toContain(`${a}/${r}`);
+  });
+
+  it('anonymous gets 401 on every chapters route (AUTH-017)', async () => {
+    for (const r of [
+      http().get('/api/chapters'),
+      http().post('/api/chapters').send(input()),
+      http().get('/api/chapters/ch-1'),
+      http().put('/api/chapters/ch-1').send({}),
+      http().delete('/api/chapters/ch-1?version=1'),
+      http().post('/api/chapters/ch-1/publish').send({ version: 1 }),
+      http().get('/api/chapters/ch-1/access-grants'),
+    ]) {
+      expect((await r).status).toBe(401);
+    }
+  });
+
+  it('AUTH-021: a non-owner teacher with a malformed body gets 403, not 400', async () => {
+    const id = await createId();
+    const res = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await dana())
+      .send({ nonsense: true });
+    expect(res.status).toBe(403);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- index migration
+
+describe('index migration of the chapters collection (W11 follow-up: indexes of new collections)', () => {
+  it('creates the list and access indexes, and a second run applies nothing', async () => {
+    const db = await testDatabase(inject('mongoUrl'));
+    try {
+      const applied = await runMigrations({ url: db.url });
+      expect(applied).toContain('20261129000100-chapters-indexes.cjs');
+      const names = (await db.db.collection(CHAPTERS_COLLECTION).indexes()).map((i) => i.name);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'state_nameKey',
+          'ownerId_updated',
+          'modelIds',
+          'updated',
+          'created',
+          'accessGrants_target',
+        ]),
+      );
+      expect(await runMigrations({ url: db.url })).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+// ======================================================================= Round 2: DEVCR-M2-5 findings as regressions
+
+describe('DEVCR MAJOR-1: the 16 MiB parser only for a verified teacher/admin (T-B7-04, AUTH-021)', () => {
+  const huge = (mib: number) => `{"a":"${'x'.repeat(mib * 1024 * 1024)}"}`;
+
+  it('anonymous 17 MiB and 15 MiB bodies → 401 (not 413: nothing was read before authentication)', async () => {
+    for (const mib of [17, 15]) {
+      const res = await http().post('/api/chapters').set('Content-Type', 'application/json').send(huge(mib));
+      expect([mib, res.status, res.body.code]).toEqual([mib, 401, 'UNAUTHENTICATED']);
+    }
+  });
+
+  it('a student with a 15 MiB body → 403 ROLE_REQUIRED; a forged token → 401', async () => {
+    const student = await http()
+      .post('/api/chapters')
+      .set(await bart())
+      .set('Content-Type', 'application/json')
+      .send(huge(15));
+    expect([student.status, student.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+    const forged = await http()
+      .put('/api/chapters/abc')
+      .set('Authorization', `Bearer ${await issuer.forgedToken({ sub: 'alice', roles: ['teacher'] })}`)
+      .set('Content-Type', 'application/json')
+      .send(huge(15));
+    expect(forged.status).toBe(401);
+  });
+
+  it('an unadmitted body is never parsed (no JSON.parse of a 15 MiB body before or after the guard)', async () => {
+    const spy = vi.spyOn(JSON, 'parse');
+    try {
+      await http()
+        .post('/api/chapters')
+        .set(await bart())
+        .set('Content-Type', 'application/json')
+        .send(huge(15));
+      expect(spy.mock.calls.some(([text]) => typeof text === 'string' && text.length > 1024 * 1024)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('small bodies of unadmitted callers keep the default parser (malformed JSON from a student is still 403)', async () => {
+    const res = await http()
+      .post('/api/chapters')
+      .set(await bart())
+      .set('Content-Type', 'application/json')
+      .send('{bad');
+    expect(res.status).toBe(403);
+    const anon = await http().post('/api/chapters').set('Content-Type', 'application/json').send('{"name":"x"}');
+    expect(anon.status).toBe(401);
+  });
+});
+
+describe('DEVCR MINOR-1: publish checks exactly the version it publishes (#47)', () => {
+  it('publish racing an update with the new version → 409, never a published chapter with a draft model', async () => {
+    const id = await createId();
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const inPublish = new Promise<void>((r) => (entered = r));
+    const original = fakeModels.getAreas;
+    // The publish loads the chapter (v1), then waits inside the models check while the update commits v2.
+    fakeModels.getAreas = async (modelId) => {
+      entered();
+      await gate;
+      return original(modelId);
+    };
+    let pub: Promise<request.Response>;
+    try {
+      // The reviewer's interleaving: the client already sends the version its own save will produce (2). Either the
+      // publish refuses at once (it loaded v1), or it waits inside the check while the update commits.
+      pub = publish(id, 2);
+      await Promise.race([inPublish, pub]);
+      fakeModels.getAreas = original;
+      const upd = await http()
+        .put(`/api/chapters/${id}`)
+        .set(await alice())
+        .send({ ...input({ mainModelId: 'm-draft' }), version: 1 });
+      expect(upd.status).toBe(200);
+    } finally {
+      fakeModels.getAreas = original;
+      release();
+    }
+    const res = await pub;
+    expect([res.status, res.body.code]).toEqual([409, 'VERSION_CONFLICT']);
+    const doc = (await chapters().findOne({ _id: id }))!;
+    expect([doc.state, doc.modelIds]).toEqual(['draft', ['m-draft']]);
+  });
+
+  it('publish with the loaded version while an update commits during its checks → 409 from the transaction', async () => {
+    const id = await createId();
+    let release!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const inPublish = new Promise<void>((r) => (entered = r));
+    const original = fakeModels.getPublishedModels;
+    fakeModels.getPublishedModels = async (ids) => {
+      entered();
+      await gate;
+      return original(ids);
+    };
+    let pub: Promise<request.Response>;
+    try {
+      pub = publish(id, 1);
+      await inPublish;
+      fakeModels.getPublishedModels = original;
+      const upd = await http()
+        .put(`/api/chapters/${id}`)
+        .set(await alice())
+        .send({ ...input({ mainModelId: 'm-draft' }), version: 1 });
+      expect(upd.status).toBe(200);
+    } finally {
+      fakeModels.getPublishedModels = original;
+      release();
+    }
+    const res = await pub;
+    expect([res.status, res.body.params]).toEqual([409, { currentVersion: 2 }]);
+    expect((await chapters().findOne({ _id: id }))!.state).toBe('draft');
+  });
+
+  it('publish with a version other than the loaded one → 409 before any check', async () => {
+    const id = await createId({ subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-draft' }] });
+    const res = await publish(id, 7);
+    expect([res.status, res.body.code, res.body.params]).toEqual([409, 'VERSION_CONFLICT', { currentVersion: 1 }]);
+  });
+
+  it('concurrent publish and update of the same version: exactly one wins', async () => {
+    const id = await createId();
+    const [a, b] = await Promise.all([
+      publish(id, 1),
+      http()
+        .put(`/api/chapters/${id}`)
+        .set(await alice())
+        .send({ ...input({ name: 'Y' }), version: 1 }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+  });
+});
+
+describe('DEVCR MINOR-2: a document over the BSON limit is 422, never 500 (T-B7-04)', () => {
+  const table = (i: number) => ({
+    id: `t${i}`,
+    type: 'table',
+    data: { withHeadings: false, content: Array.from({ length: 200 }, () => Array.from({ length: 20 }, () => '')) },
+  });
+  const tooLarge = { pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } };
+
+  it('480 empty 200×20 tables (~6 MB JSON) → 422 document-too-large on create and update, nothing stored', async () => {
+    const blocks = [para('p1', 'Lebka'), ...Array.from({ length: 480 }, (_, i) => table(i))];
+    // NIT-C: the BSON precheck answers before any insert is attempted (the isTooLarge fallback is the second layer).
+    const insert = vi.spyOn(Collection.prototype, 'insertOne');
+    let res: request.Response;
+    try {
+      res = await create({ content: { blocks } });
+      const intoChapters = insert.mock.contexts.filter((c) => (c as Collection).collectionName === CHAPTERS_COLLECTION);
+      expect(intoChapters).toHaveLength(0);
+    } finally {
+      insert.mockRestore();
+    }
+    expect([res.status, res.body.code, res.body.errors]).toEqual([422, 'CONTENT_INVALID', [tooLarge]]);
+    expect(await chapters().countDocuments()).toBe(0);
+    const id = await createId();
+    const upd = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ content: { blocks } }), version: 1 });
+    expect([upd.status, upd.body.errors]).toEqual([422, [tooLarge]]);
+    expect((await chapters().findOne({ _id: id }))!.version).toBe(1);
+  }, 60_000);
+
+  it('a grant that would push a chapter over the limit → 422, not 500 (createGrant and the D5 grant)', async () => {
+    const id = await createId();
+    // A chapter whose stored document is right at the limit (written behind the API's back).
+    const filler = 'x'.repeat(16 * 1024 * 1024 - 2_000);
+    await chapters().updateOne({ _id: id }, { $set: { description: filler.slice(0, 16 * 1024 * 1024 - 4_000) } });
+    const g = await http()
+      .post(`/api/chapters/${id}/access-grants`)
+      .set(await alice())
+      .send({ target: { type: 'user', userId: 'bart' } });
+    expect(g.status).toBe(422);
+    const p = await publish(id, 1);
+    expect(p.status).toBe(422);
+    expect((await chapters().findOne({ _id: id }))!.accessGrants).toEqual([]);
+  }, 60_000);
+});
+
+describe('DEVCR MINOR-3: inclusive grant bounds in detail and list, and the full ChapterModelsChanged set', () => {
+  const T = new Date('2030-06-01T10:00:00.000Z').getTime();
+
+  it.each([
+    ['validFrom', { validFrom: '2030-06-01T12:00:00+02:00' }, [false, true, true]],
+    ['validTo', { validTo: '2030-06-01T12:00:00.000+02:00' }, [true, true, false]],
+  ] as const)('%s is inclusive to the millisecond (offset honoured)', async (_, bounds, visibleAt) => {
+    const id = await createId();
+    await publish(id);
+    await seedGrants(id, []);
+    expect(
+      (
+        await http()
+          .post(`/api/chapters/${id}/access-grants`)
+          .set(await alice())
+          .send({ target: { type: 'user', userId: 'bart' }, ...bounds })
+      ).status,
+    ).toBe(201);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const seen: [number, number, number][] = [];
+      for (const delta of [-1, 0, 1]) {
+        vi.setSystemTime(T + delta);
+        const headers = await bart();
+        const detail = await http().get(`/api/chapters/${id}`).set(headers);
+        const list = await http().get('/api/chapters').set(headers);
+        seen.push([delta, detail.status, list.body.total]);
+      }
+      expect(seen).toEqual([-1, 0, 1].map((delta, i) => [delta, visibleAt[i] ? 200 : 404, visibleAt[i] ? 1 : 0]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a rename alone emits ChapterModelsChanged with the new name (events.md: name feeds the usage projection)', async () => {
+    const id = await createId();
+    await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ name: 'Lebka nová' }), version: 1 });
+    const changed = (await eventsOf(id)).filter((e) => e.type === 'ChapterModelsChanged').map((e) => e.data);
+    expect(changed.at(-1)).toEqual({
+      chapterId: id,
+      name: 'Lebka nová',
+      state: 'draft',
+      version: 2,
+      modelIds: ['m-pub'],
+    });
+  });
+
+  it('unpublish emits ChapterUpdated and ChapterModelsChanged with state draft', async () => {
+    const id = await createId();
+    await publish(id);
+    await http()
+      .post(`/api/chapters/${id}/unpublish`)
+      .set(await alice())
+      .send({ version: 2 });
+    const v3 = (await eventsOf(id)).filter((e) => (e.data as { version: number }).version === 3);
+    expect(v3.map((e) => e.type)).toEqual(['ChapterModelsChanged', 'ChapterUpdated']);
+    expect(v3[0]!.data).toMatchObject({ state: 'draft', modelIds: ['m-pub'] });
+  });
+});
+
+describe('DEVCR MINOR-4 and NITs', () => {
+  it('MINOR-4: description longer than 2000 characters → 400; 2000 is fine', async () => {
+    expect((await create({ description: 'x'.repeat(2001) })).status).toBe(400);
+    expect((await create({ description: 'x'.repeat(2000) })).status).toBe(201);
+  });
+
+  it('NIT2: validTo equal to validFrom → 422 (the contract says "after")', async () => {
+    const id = await createId();
+    const res = await http()
+      .post(`/api/chapters/${id}/access-grants`)
+      .set(await alice())
+      .send({
+        target: { type: 'all-authenticated' },
+        validFrom: '2030-06-01T10:00:00Z',
+        validTo: '2030-06-01T12:00:00+02:00',
+      });
+    expect([res.status, res.body.errors]).toEqual([
+      422,
+      [{ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' }],
+    ]);
+  });
+
+  it('NIT4: name and searchText together narrow the list (AND)', async () => {
+    const a = await createId({ name: 'Lebka zepředu' });
+    await createId({ name: 'Lebka zezadu' });
+    await createId({ name: 'Pánev zepředu' });
+    const res = await http()
+      .get('/api/chapters?name=lebka&searchText=zepředu')
+      .set(await alice());
+    expect((res.body.elements as { id: string }[]).map((e) => e.id)).toEqual([a]);
+  });
+
+  it('NIT5: publishing does not add the D5 grant past MAX_ACCESS_GRANTS (422 ACCESS_GRANT_LIMIT)', async () => {
+    const id = await createId();
+    await seedGrants(
+      id,
+      Array.from({ length: 500 }, (_, i) => ({ id: `u${i}`, target: { type: 'user', userId: `s${i}` } })),
+    );
+    const res = await publish(id, 1);
+    expect([res.status, res.body.errors?.[0]?.code]).toEqual([422, 'ACCESS_GRANT_LIMIT']);
+    expect((await chapters().findOne({ _id: id }))!.accessGrants).toHaveLength(500);
+  });
+
+  it('DEVCR access probe: 13 list queries as a student count only the readable chapter', async () => {
+    const grantTo = async (id: string, body: unknown) =>
+      http()
+        .post(`/api/chapters/${id}/access-grants`)
+        .set(await alice())
+        .send(body as object);
+    const draft = await createId({ name: 'A draft' });
+    const pub = await createId({ name: 'B pub' });
+    await publish(pub);
+    const onlyDana = await createId({ name: 'C dana' });
+    await publish(onlyDana);
+    await seedGrants(onlyDana, [{ target: { type: 'user', userId: 'dana' } }]);
+    const expired = await createId({ name: 'D expired' });
+    await publish(expired);
+    await seedGrants(expired, [
+      { target: { type: 'user', userId: 'bart' }, validTo: new Date('2020-01-01T00:00:00Z') },
+    ]);
+    const future = await createId({ name: 'E future' });
+    await publish(future);
+    await seedGrants(future, [{ validFrom: new Date('2099-01-01T00:00:00+02:00') }]);
+    const group = await createId({ name: 'F group' });
+    await publish(group);
+    await seedGrants(group, [{ target: { type: 'group', groupId: 'x' } }]);
+    expect((await grantTo(draft, { target: { type: 'user', userId: 'bart' } })).status).toBe(201);
+    const queries = [
+      '',
+      '?state=draft',
+      '?modelId=m-pub',
+      '?modelName=Leb',
+      '?sortBy=creatorName&sortDir=desc',
+      '?sortBy=updated',
+      '?page=1&size=1',
+      '?page=99&size=100',
+      '?ownerId=alice',
+      '?creatorId=alice',
+      '?createdFrom=2000-01-01T00:00:00Z&createdTo=2100-01-01T00:00:00%2B02:00',
+      '?name=D',
+      '?searchText=draft',
+    ];
+    for (const q of queries) {
+      const res = await http()
+        .get(`/api/chapters${q}`)
+        .set(await bart());
+      expect(res.status, q).toBe(200);
+      expect(res.body.total, q).toBe(['?state=draft', '?name=D', '?searchText=draft'].includes(q) ? 0 : 1);
+      for (const e of res.body.elements as { id: string }[]) expect(e.id, q).toBe(pub);
+    }
+    const bartP: Principal = { sub: 'bart', roles: new Set(['student']) };
+    const api = app.get(ChaptersPublicApi);
+    expect(await api.filterReadable(bartP, [draft, pub, onlyDana, expired, future, group, 'nope', pub])).toEqual([pub]);
+  });
+
+  it('DEVCR sanitize probe: every inline field, tunes and extra keys are clean after create and update', async () => {
+    const evil =
+      '<img src=x onerror=alert(1)><script>alert(2)</script><a href="javascript:alert(3)" onclick="x">l</a><svg onload=alert(4)>';
+    const evilContent = () => ({
+      time: 1,
+      version: '2.31',
+      evilTop: evil,
+      blocks: [
+        { id: 'p1', type: 'paragraph', data: { text: `ok ${evil}`, extra: evil }, tunes: { t: evil }, extra: evil },
+        { id: 'h1', type: 'header', data: { text: `${evil}H`, level: 1 } },
+        {
+          id: 'l1',
+          type: 'list',
+          data: { style: 'ordered', meta: { evil }, items: [{ content: `${evil}x`, meta: { evil }, items: [] }] },
+        },
+        { id: 'q1', type: 'quote', data: { text: `${evil}q`, caption: evil } },
+        { id: 't1', type: 'table', data: { withHeadings: false, content: [[`${evil}c`]], caption: evil } },
+      ],
+    });
+    const clean = (doc: unknown) => {
+      const s = JSON.stringify(doc);
+      for (const bad of [
+        'onerror',
+        '<script',
+        'javascript:',
+        'onclick',
+        '<svg',
+        'onload',
+        'evilTop',
+        'extra',
+        '"tunes"',
+        '"evil"',
+      ]) {
+        expect(s.includes(bad), bad).toBe(false);
+      }
+    };
+    const res = await create({
+      content: evilContent(),
+      subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }],
+    });
+    expect(res.status).toBe(201);
+    clean((await chapters().findOne({ _id: res.body.id }))!.content);
+    const upd = await http()
+      .put(`/api/chapters/${res.body.id}`)
+      .set(await alice())
+      .send({ ...input({ content: evilContent() }), version: 1 });
+    expect(upd.status).toBe(200);
+    clean(upd.body.content);
+    clean((await chapters().findOne({ _id: res.body.id }))!.content);
+    expect(JSON.stringify(await outbox().find().toArray())).not.toContain('onerror');
+  });
+});
+
+describe('NIT1: the two forms of the access-grant condition agree (access.ts grantApplies ↔ accessGrantFilter)', () => {
+  it('on every target × validFrom × validTo around now, to the millisecond', async () => {
+    const now = new Date('2030-06-01T10:00:00.000Z');
+    const at = (ms: number | null) => (ms === null ? null : new Date(now.getTime() + ms));
+    const bounds = [null, -1, 0, 1];
+    const targets: AccessGrantDocument['target'][] = [
+      { type: 'all-authenticated' },
+      { type: 'user', userId: 'bart' },
+      { type: 'user', userId: 'dana' },
+      { type: 'group', groupId: 'G' },
+    ];
+    const grants: AccessGrantDocument[] = [];
+    for (const target of targets)
+      for (const from of bounds)
+        for (const to of bounds)
+          grants.push({
+            id: `g${grants.length}`,
+            target,
+            validFrom: at(from),
+            validTo: at(to),
+            origin: { type: 'direct' },
+            creatorId: 'alice',
+            created: now,
+          });
+    const probe = t.db.collection<ChapterDocument>('chapters_probe');
+    await probe.deleteMany({});
+    await probe.insertMany(grants.map((g) => ({ _id: g.id, accessGrants: [g] }) as unknown as ChapterDocument));
+    for (const principal of [
+      { sub: 'bart', roles: new Set(['student'] as const) },
+      { sub: 'dana', roles: new Set(['student', 'teacher'] as const) },
+    ] as Principal[]) {
+      const byJs = grants
+        .filter((g) => grantApplies(g, principal, now))
+        .map((g) => g.id)
+        .sort();
+      const byMongo = (await probe.find(accessGrantFilter(principal, now)).toArray()).map((d) => d._id).sort();
+      expect(byMongo, principal.sub).toEqual(byJs);
+      // inclusive bounds: from = now and to = now apply; from = now+1 or to = now-1 do not
+      expect(byJs.length, principal.sub).toBeGreaterThan(0);
+    }
+    expect(grants.filter((g) => grantApplies(g, { sub: 'bart', roles: new Set(['student']) }, now)).length).toBe(
+      2 * 3 * 3, // two applicable targets × (null, -1, 0) for validFrom × (null, 0, 1) for validTo
+    );
+    await probe.drop();
+  });
+});
+
+describe('MINOR-2: recognising Mongo’s too-large refusal (the fallback behind the BSON size check)', () => {
+  /** What the driver and server actually throw when a document is over the limit (probed against mongo 8.0.38). */
+  async function refusal(write: () => Promise<unknown>): Promise<unknown> {
+    try {
+      await write();
+    } catch (e) {
+      return e;
+    }
+    throw new Error('the write was not refused');
+  }
+  const probe = () => t.db.collection<{ _id: string; pad?: string }>('chapters_probe');
+  const MiB = 1024 * 1024;
+
+  it('insert just over 16 MiB (server 10334), an update growing a document over it (17419), a 17 MiB command (driver RangeError)', async () => {
+    await probe().deleteMany({});
+    const insertOver = await refusal(() => probe().insertOne({ _id: 'a', pad: 'x'.repeat(16 * MiB + 10_000) }));
+    await probe().insertOne({ _id: 'b', pad: 'x'.repeat(9 * MiB) });
+    const updateOver = await refusal(() => probe().updateOne({ _id: 'b' }, { $set: { more: 'x'.repeat(8 * MiB) } }));
+    const commandOver = await refusal(() => probe().insertOne({ _id: 'c', pad: 'x'.repeat(17 * MiB) }));
+    for (const [name, e] of Object.entries({ insertOver, updateOver, commandOver })) {
+      expect(
+        isTooLarge(e),
+        `${name}: ${(e as Error).name} ${(e as { code?: unknown }).code} ${(e as Error).message?.slice(0, 80)}`,
+      ).toBe(true);
+    }
+    expect(isTooLarge({ code: 11000 })).toBe(false);
+    expect(isTooLarge(new Error('larger than the maximum'))).toBe(false);
+    expect(isTooLarge(null)).toBe(false);
+    await probe().drop();
+  });
+});

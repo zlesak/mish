@@ -1,0 +1,206 @@
+import { z } from 'zod';
+import type { ChapterContent } from '@mish/content';
+
+/**
+ * The chapter resource (docs/api/chapter.yaml, ADR 0005 R25): content, the main model and the subchapter models as ids
+ * only (CH-013), plus the chapter's direct access grants (ADR 0003: the `chapters` module holds them, so reads and
+ * lists filter by them over its own data). Collection name = module prefix (AR-02).
+ */
+export const CHAPTERS_COLLECTION = 'chapters';
+
+export type PublicationState = 'draft' | 'published';
+
+export interface SubchapterModel {
+  readonly headingBlockId: string;
+  readonly modelId: string;
+}
+
+export interface AccessTarget {
+  readonly type: 'user' | 'group' | 'all-authenticated';
+  readonly userId?: string;
+  readonly groupId?: string;
+}
+
+export interface AccessGrantDocument {
+  readonly id: string;
+  readonly target: AccessTarget;
+  /** Inclusive bounds; null = unbounded (CRS-003). */
+  readonly validFrom: Date | null;
+  readonly validTo: Date | null;
+  readonly origin: { readonly type: 'direct' | 'course'; readonly courseId?: string; readonly courseGrantId?: string };
+  readonly creatorId: string;
+  readonly created: Date;
+}
+
+export interface ChapterDocument {
+  _id: string;
+  name: string;
+  /** Lower-case name for sorting by name without a collation on the whole query. */
+  nameKey: string;
+  description: string | null;
+  content: ChapterContent;
+  mainModelId: string;
+  subchapterModels: SubchapterModel[];
+  /** Derived (CH-017): main model first, then distinct subchapter models in document order. */
+  modelIds: string[];
+  state: PublicationState;
+  /** D6: permissions use ownerId; creatorId is the historical author. */
+  ownerId: string | null;
+  creatorId: string;
+  creatorName: string | null;
+  created: Date;
+  updated: Date;
+  /** F18 / CH-023: optimistic locking, 1 for a new chapter, +1 on every write. */
+  version: number;
+  accessGrants: AccessGrantDocument[];
+}
+
+/** At most this many direct grants per chapter: the grants live in the chapter document. */
+export const MAX_ACCESS_GRANTS = 500;
+/** Mongo's limit for one document: 16 MiB of BSON (DEVCR-M2-5 MINOR-2: more than the JSON of the same content). */
+export const MAX_DOCUMENT_BSON = 16 * 1024 * 1024;
+/**
+ * What a content write (create, update) may leave the stored document at: the BSON limit minus room for the grants
+ * (MAX_ACCESS_GRANTS × ~250 B ≈ 125 kB), so a chapter at its content limit can still be published and granted.
+ */
+export const CONTENT_WRITE_BSON_BUDGET = MAX_DOCUMENT_BSON - 256 * 1024;
+/** What any other write (state, owner, a grant) may leave it at. */
+export const OTHER_WRITE_BSON_BUDGET = MAX_DOCUMENT_BSON - 16 * 1024;
+
+/** CH-029: at most 20 distinct models per chapter (main + subchapters), one `listModelsByIds` call. */
+export const MAX_CHAPTER_MODELS = 20;
+
+// ------------------------------------------------------------------------------------------------------------- views
+
+export interface QuickChapterView {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly creatorId: string;
+  readonly creatorName: string | null;
+  readonly created: string;
+  readonly updated: string;
+  readonly version: number;
+  readonly ownerId: string | null;
+  readonly state: PublicationState;
+  readonly mainModelId: string;
+  readonly modelIds: readonly string[];
+}
+
+export interface ChapterView extends QuickChapterView {
+  readonly content: ChapterContent;
+  readonly subchapterModels: readonly SubchapterModel[];
+}
+
+export interface AccessGrantView {
+  readonly id: string;
+  readonly chapterId: string;
+  readonly target: AccessTarget;
+  readonly validFrom: string | null;
+  readonly validTo: string | null;
+  readonly origin: AccessGrantDocument['origin'];
+  readonly active: boolean;
+  readonly creatorId: string;
+  readonly created: string;
+}
+
+export function toQuickView(
+  doc: Omit<ChapterDocument, 'content' | 'accessGrants' | 'subchapterModels'>,
+): QuickChapterView {
+  return {
+    id: doc._id,
+    name: doc.name,
+    description: doc.description,
+    creatorId: doc.creatorId,
+    creatorName: doc.creatorName,
+    created: doc.created.toISOString(),
+    updated: doc.updated.toISOString(),
+    version: doc.version,
+    ownerId: doc.ownerId,
+    state: doc.state,
+    mainModelId: doc.mainModelId,
+    modelIds: doc.modelIds,
+  };
+}
+
+/** Detail: no `models`, no `quizzes` (CH-011, R25, #73). */
+export function toView(doc: ChapterDocument): ChapterView {
+  return { ...toQuickView(doc), content: doc.content, subchapterModels: doc.subchapterModels };
+}
+
+/** Fields a list reads: never the content or the grants (CH-014). */
+export const LIST_PROJECTION = { content: 0, accessGrants: 0, subchapterModels: 0, nameKey: 0 } as const;
+
+/** API paths are served under /api. */
+export const chapterLocation = (id: string): string => `/api/chapters/${id}`;
+export const grantLocation = (chapterId: string, grantId: string): string =>
+  `/api/chapters/${chapterId}/access-grants/${grantId}`;
+
+// ---------------------------------------------------------------------------------------------------------- inputs
+
+/** common.yaml `Id`. */
+export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const blockIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const expectedVersion = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+
+/**
+ * ChapterInput. Shape only (400); domain rules (422) come after, in the service. Unknown and read-only keys (id,
+ * creatorId, created, state …) are dropped, so a client cannot set them (CH-006, CH-007). `content` is validated by
+ * `parseContent` of @mish/content, which also sanitizes it (T-B7-01), so it is taken as is here.
+ */
+export const chapterInputSchema = z.object({
+  name: z.string().min(1).max(200),
+  /** DEVCR-M2-5 MINOR-4: a list row carries the description, so it is bounded (contract `maxLength: 2000`). */
+  description: z.string().max(2000).nullable().optional(),
+  content: z.unknown().refine((v) => v !== undefined, 'required'),
+  mainModelId: idSchema,
+  subchapterModels: z
+    .array(z.object({ headingBlockId: blockIdSchema, modelId: idSchema }))
+    .max(200)
+    .optional(),
+});
+export type ChapterInput = z.infer<typeof chapterInputSchema>;
+
+export const chapterUpdateSchema = chapterInputSchema.extend({ version: expectedVersion });
+export type ChapterUpdate = z.infer<typeof chapterUpdateSchema>;
+
+export const versionInputSchema = z.object({ version: expectedVersion });
+
+export const ownerChangeSchema = z.object({ ownerId: z.string().min(1).max(64), version: expectedVersion });
+
+export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) });
+
+const dateTime = z.iso.datetime({ offset: true });
+
+export const accessGrantInputSchema = z.object({
+  target: z.strictObject({
+    type: z.enum(['user', 'group', 'all-authenticated']),
+    userId: z.string().min(1).max(64).optional(),
+    groupId: idSchema.optional(),
+  }),
+  validFrom: dateTime.nullable().optional(),
+  validTo: dateTime.nullable().optional(),
+});
+export type AccessGrantInput = z.infer<typeof accessGrantInputSchema>;
+
+export const SORT_FIELDS = ['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'] as const;
+
+export const listQuerySchema = z.object({
+  page: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  size: z.coerce.number().int().min(1).max(100).default(10),
+  sortBy: z.enum(SORT_FIELDS).default('name'),
+  sortDir: z.enum(['asc', 'desc']).default('asc'),
+  name: z.string().max(200).optional(),
+  searchText: z.string().max(200).optional(),
+  creatorId: z.string().max(64).optional(),
+  creatorName: z.string().max(200).optional(),
+  createdFrom: dateTime.optional(),
+  createdTo: dateTime.optional(),
+  updatedFrom: dateTime.optional(),
+  updatedTo: dateTime.optional(),
+  state: z.enum(['draft', 'published']).optional(),
+  ownerId: z.string().max(64).optional(),
+  modelId: idSchema.optional(),
+  modelName: z.string().max(200).optional(),
+});
+export type ListQuery = z.infer<typeof listQuerySchema>;

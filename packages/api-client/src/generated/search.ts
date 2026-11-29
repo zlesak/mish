@@ -628,7 +628,9 @@ export interface ChapterInput {
    */
   name: string;
   /**
-   * Popis kapitoly.
+   * Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5
+   * MINOR-4).
+   * @maxLength 2000
    * @nullable
    */
   description?: string | null;

@@ -14,7 +14,8 @@ import { MongoClient } from 'mongodb';
 import { ASYNC_KIT_EXPORTS, asyncKitProviders } from '../async/async-kit';
 import { AuditLog } from '../audit/audit';
 import { remoteKeys } from '../auth/jwks';
-import { TokenVerifier } from '../auth/token-verifier';
+import { bearerToken, TokenVerifier } from '../auth/token-verifier';
+import type { Role } from '../auth/principal';
 import { loadMatrix, type PermissionMatrix } from '../authz/matrix';
 import type { AppConfig } from '../config/config';
 import {
@@ -29,7 +30,7 @@ import { IdempotencyInterceptor, KIT_IDEMPOTENCY_OPTIONS, type IdempotencyOption
 import { requestContextMiddleware } from '../logging/http';
 import { createLogger, type Logger } from '../logging/logger';
 import { AuthGuard } from './auth.guard';
-import { deferredJsonParser, MalformedBodyInterceptor } from './body';
+import { deferredJsonParser, gatedJsonParser, MalformedBodyInterceptor } from './body';
 import { NestLogger } from './nest-logger';
 import { ProblemFilter } from './problem.filter';
 import { RouteCheck } from './route-check';
@@ -166,10 +167,19 @@ export class ServiceKitModule {
 /** HTTP wiring that has to happen on the app instance before init: ECS logger for Nest, request context first. */
 export interface ApplyServiceKitOptions {
   /**
-   * Smaller JSON body limits for some paths (full path as requested, global prefix included), e.g. a public route that
-   * must not read 100 kB from anyone (T-B1-06: RUM ≤ 8 kB). A body over the limit gets 413 before the default parser.
+   * JSON body limits for some paths (full path as requested, global prefix included; a prefix covers the paths below).
+   * - A string: the limit for anyone, e.g. a public route that must not read 100 kB from anyone (T-B1-06: RUM ≤ 8 kB).
+   *   A body over the limit gets 413 before the default parser. Use it only to make a limit *smaller*.
+   * - `{ limit, roles }`: a *larger* limit only for a caller with a verified token and one of `roles` (T-B7-04: chapter
+   *   documents of 16 MiB for teachers). Anyone else keeps the default limit, and a larger body of theirs is not read
+   *   at all; the guard then answers 401/403 as usual (gatedJsonParser).
    */
-  readonly bodyLimits?: Readonly<Record<string, string>>;
+  readonly bodyLimits?: Readonly<Record<string, string | GatedBodyLimit>>;
+}
+
+export interface GatedBodyLimit {
+  readonly limit: string;
+  readonly roles: readonly Role[];
 }
 
 export function applyServiceKit<T extends INestApplication>(app: T, options: ApplyServiceKitOptions = {}): T {
@@ -177,7 +187,20 @@ export function applyServiceKit<T extends INestApplication>(app: T, options: App
   app.useLogger(new NestLogger(logger));
   app.use(requestContextMiddleware(logger));
   // A path's own parser runs first; once it has read the body, the default parser below skips it.
-  for (const [path, limit] of Object.entries(options.bodyLimits ?? {})) app.use(path, deferredJsonParser(limit));
+  for (const [path, limit] of Object.entries(options.bodyLimits ?? {})) {
+    if (typeof limit === 'string') {
+      app.use(path, deferredJsonParser(limit));
+      continue;
+    }
+    const verifier = app.get<TokenVerifier>(KIT_TOKEN_VERIFIER);
+    app.use(
+      path,
+      gatedJsonParser(limit.limit, async (req) => {
+        const verified = await verifier.verify(bearerToken(req.headers.authorization));
+        return verified.ok && limit.roles.some((role) => verified.value.roles.has(role));
+      }),
+    );
+  }
   // Before Nest's body parser: malformed JSON must not be answered before authentication (AUTH-021).
   app.use(deferredJsonParser());
   return app;

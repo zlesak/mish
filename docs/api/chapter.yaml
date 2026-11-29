@@ -720,7 +720,10 @@ components:
           description: Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).
         description:
           type: [string, 'null']
-          description: Popis kapitoly.
+          maxLength: 2000
+          description: |
+            Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5
+            MINOR-4).
         content:
           $ref: '#/components/schemas/ChapterContent'
         mainModelId:

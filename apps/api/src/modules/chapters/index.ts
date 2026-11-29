@@ -1,0 +1,4 @@
+// Public API of the `chapters` module (AR-03). Other modules import only from here.
+export { ChaptersModule } from './chapters.module';
+export { ChaptersPublicApi, type ChapterForIndex } from './public-api';
+export { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_WRITE_OPERATIONS } from './body-limit';

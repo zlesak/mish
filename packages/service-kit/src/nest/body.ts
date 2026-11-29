@@ -17,9 +17,11 @@ export const MALFORMED_BODY: Readonly<Record<string, never>> = Object.freeze({})
  * deferred as above; a body over the limit or with an unsupported encoding is refused right away (413/415/400), before
  * authentication, because reading it further is the cost an attacker wants us to pay.
  */
-export function deferredJsonParser(limit = '100kb') {
+export function deferredJsonParser(limit = DEFAULT_BODY_LIMIT) {
   const parse = json({ limit });
   return (req: Request, res: Response, next: NextFunction): void => {
+    // A gated path decided not to read this body (gatedJsonParser): never read it here either.
+    if (req.body === UNREAD_BODY) return next();
     parse(req, res, (error?: unknown) => {
       if (error === undefined) return next();
       const e = error as { type?: string; status?: number };
@@ -32,6 +34,52 @@ export function deferredJsonParser(limit = '100kb') {
       const problem = { ...toProblem({ code: 'REQUEST_INVALID' }, currentContext()?.traceId), ...generic, status };
       res.status(status).type('application/problem+json').json(problem);
     });
+  };
+}
+
+/** The default JSON body limit of every route (express `bytes` units). */
+export const DEFAULT_BODY_LIMIT = '100kb';
+const DEFAULT_BODY_LIMIT_BYTES = 100 * 1024;
+
+/**
+ * Stands in for a body that was deliberately left unread: a gated path (below) did not admit the caller and the body
+ * is larger than the default limit, or of unknown length. The guard refuses such a caller first (401/403, checkOrder);
+ * a route that lets one through anyway answers 413 (MalformedBodyInterceptor), never with half a body.
+ */
+export const UNREAD_BODY: Readonly<Record<string, never>> = Object.freeze({});
+
+const hasBody = (req: Request): boolean =>
+  req.headers['transfer-encoding'] !== undefined ||
+  (req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0');
+
+/**
+ * A larger JSON limit only for callers `admit` lets in (T-B7-04, DEVCR-M2-5 MAJOR-1): the body is read and parsed only
+ * after the caller is known to be allowed to send it, so an anonymous or unprivileged client cannot make the app buffer
+ * and `JSON.parse` megabytes before authentication. Everyone else falls through: a body within the default limit goes
+ * to the default parser (so the guard still answers 401/403 and malformed JSON stays deferred), a larger or chunked one
+ * is drained without buffering or parsing (UNREAD_BODY). `admit` failing counts as not admitted. In production nginx
+ * caps what can arrive at the location's limit and refuses chapter requests without a token before reading them.
+ */
+export function gatedJsonParser(limit: string, admit: (req: Request) => Promise<boolean>) {
+  const parse = deferredJsonParser(limit);
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!hasBody(req)) return next();
+    const admitted = await admit(req).catch(() => false);
+    if (admitted) return parse(req, res, next);
+    const declared = Number(req.headers['content-length']);
+    if (
+      req.headers['transfer-encoding'] === undefined &&
+      Number.isFinite(declared) &&
+      declared <= DEFAULT_BODY_LIMIT_BYTES
+    ) {
+      return next();
+    }
+    // Not read into memory and never parsed: the bytes are discarded as they arrive, and the request goes on once the
+    // stream has ended, so no parser after this one (Nest's own included) finds an unfinished stream to read.
+    req.body = UNREAD_BODY;
+    req.on('end', () => next());
+    req.on('error', () => next());
+    req.resume();
   };
 }
 
@@ -51,8 +99,10 @@ export const malformedBody = (): ProblemException =>
 @Injectable()
 export class MalformedBodyInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    if (context.getType() === 'http' && context.switchToHttp().getRequest<Request>().body === MALFORMED_BODY) {
-      throw malformedBody();
+    if (context.getType() === 'http') {
+      const body = context.switchToHttp().getRequest<Request>().body;
+      if (body === MALFORMED_BODY) throw malformedBody();
+      if (body === UNREAD_BODY) throw new ProblemException({ code: 'FILE_TOO_LARGE' });
     }
     return next.handle();
   }

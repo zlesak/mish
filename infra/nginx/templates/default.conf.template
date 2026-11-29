@@ -306,6 +306,30 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
+    # Chapter writes (M2-5, T-B7-04): createChapter (POST /api/chapters) and updateChapter (PUT /api/chapters/{id}) carry
+    # the whole Editor.js document, up to CONTENT_LIMITS.documentBytes = 16 MiB with base64 images (@mish/content); the
+    # app's Nest limit for /api/chapters is the same (apps/api configure-app.ts, CHAPTER_BODY_LIMIT). Only the chapter
+    # itself and its sub-resources one level down match; the Moodle import (/api/chapters/imports/moodle, a ZIP up to
+    # 150 MB) is not matched here and keeps the upload location above; M2-11 gives it its own location and limit.
+    # tools/ci/src/chapter-body-limit.test.ts pins both.
+    # Every chapter route needs a token, so a request without Authorization is refused here, before nginx reads a body
+    # (the `return` runs in the rewrite phase, the body limit only when the body is read): defence in depth for
+    # DEVCR-M2-5 MAJOR-1. The app itself reads a large body only after verifying a teacher/admin token (bodyLimits
+    # gated by role); a forged or student token still costs nginx buffering up to 16m, never a parse in the app.
+    location ~ ^/api/chapters(/[^/]+)?/?$ {
+        limit_req zone=api burst=500 nodelay;
+        # Applies only to what nginx answers itself (the 401 below); proxied responses keep the app's Content-Type.
+        default_type application/problem+json;
+        if ($http_authorization = "") {
+            return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';
+        }
+        client_max_body_size 16m;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
     # --- Keycloak ---------------------------------------------------------------------------------
     # The admin console and the master realm are not reachable through the public gateway;
     # administration goes through kcadm.sh inside the container (runbook).
