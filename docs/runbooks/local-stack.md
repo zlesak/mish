@@ -136,6 +136,24 @@ dostane nález `Heuristics.Limits.Exceeded.*` místo tichého `OK`. Aplikace vol
 INSTREAM; referenční klient je `infra/scripts/clamd-instream.pl`. `clamdscan` se k ověření limitů
 nehodí: posílá jen tolik dat, kolik dovoluje jeho vlastní konfigurace, a pak hlásí `OK`.
 
+**clamd a nahrávání modelů (M2-4).** Modul `models` volá clamd jako krok `VIRUS_SCAN` operace `file-check`
+(`CLAMD_HOST`, výchozí `clamd`; `CLAMD_PORT` 3310; `CLAMD_TIMEOUT_MS` 120 000 na celý soubor). Nedostupný clamd
+nic nepustí dál: krok se opakuje s backoffem (10 pokusů od 5 s), soubor zůstane „kontroluje se“ a model z něj
+nejde vytvořit (`409 FILE_SCAN_PENDING`). Změřeno 29. 11. 2026 proti `clamav/clamav-debian:1.5.5` s limity
+výše (Testcontainers, `apps/api/src/modules/models/models-clamd.test.ts`, Mac s Colimou):
+
+| Soubor | Velikost | Kontrola (nahrání až `clean`) | Nález |
+|---|---:|---:|---|
+| `simple_model.glb` (starý systém) | 3,9 MB | 0,4 s | žádný |
+| `femur.obj` (starý systém, s `mtllib`) | 10,9 MB | 0,9 s | žádný |
+| `femur.1001.jpg` / `-parts1.jpg` / `-parts2.jpg` | 2,0 / 0,7 / 0,8 MB | 0,4–0,5 s | žádný |
+| `femur.1001-parts1.csv` / `-parts2.csv` | < 1 kB | 0,1 s | žádný |
+| generovaný GLB na hraně limitu | 150 MiB | nahrání 2,9–4,8 s, kontrola 14,4–15,1 s | žádný; RSS app +25 MB |
+
+Start kontejneru clamd s načtením signatur trvá ~45 s. `AlertExceedsMax` u skutečných modelů ani u souboru
+na hraně limitu falešný nález nedal. nginx pouští na `/api/models/uploads` nejvýš 151 MiB (150 MiB souboru + rámec
+multipartu) a tělo nebufferuje; větší tělo odmítne `413` jako problem+json `FILE_TOO_LARGE`.
+
 **Výměna `app`.** Zástupce se nahradí přepsáním služby `app` v druhém compose souboru (image a
 příkaz; healthcheck už míří na `/api/health`), nebo se nginx nasměruje jinam přes `APP_UPSTREAM`. nginx překládá jména
 upstreamů při každém požadavku, takže po znovuvytvoření kontejneru `app` ho není třeba restartovat

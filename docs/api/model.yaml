@@ -91,9 +91,13 @@ paths:
         **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
         a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
         `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
-        `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
-        nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
-        soubor. Povinný `Idempotency-Key`.
+        `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
+        operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+        soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+        bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
+        publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
+        `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
+        `processingOperationId` (`running` / `failed`). Povinný `Idempotency-Key`.
       x-mish-roles: [teacher]
       x-mish-permission: [model.create]
       parameters:
@@ -275,8 +279,9 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
           description: |
-            Zastaralá verze (`VERSION_CONFLICT`, `params.currentVersion`), nebo soubor ze stromu `files`
-            ještě nemá dokončenou kontrolu (`FILE_SCAN_PENDING`, `params.fileNames`).
+            Zastaralá verze (`VERSION_CONFLICT`, `params.currentVersion`), soubor ze stromu `files`
+            ještě nemá dokončenou kontrolu (`FILE_SCAN_PENDING`, `params.fileNames`), nebo s `files` během
+            běžícího zpracování předchozích souborů (`MODEL_PROCESSING`; náhrada počká, až zpracování skončí).
           content:
             application/problem+json:
               schema:
@@ -804,7 +809,11 @@ components:
           description: Název modelu; okrajové mezery se oříznou (MOD-006), prázdný se odmítne (MOD-007).
         description:
           type: [string, 'null']
-          description: Prezentační metadata pro UI (viz `ModelBase.description`).
+          maxLength: 250000
+          description: |
+            Prezentační metadata pro UI (viz `ModelBase.description`), nejvýš 250 000 znaků (MOD-017; delší popis
+            klient zkrátí na samotný náhled). Tělo požadavku server přijme do 800 KiB, i když jsou všechny znaky
+            třibajtové v UTF-8.
         studentDescription:
           type: [string, 'null']
           maxLength: 2000
@@ -826,7 +835,8 @@ components:
           description: Název modelu (MOD-006, MOD-007).
         description:
           type: [string, 'null']
-          description: Prezentační metadata pro UI.
+          maxLength: 250000
+          description: Prezentační metadata pro UI, nejvýš 250 000 znaků (MOD-017, jako u `ModelInput`).
         studentDescription:
           type: [string, 'null']
           maxLength: 2000

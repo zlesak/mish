@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { applyServiceKit } from '@mish/service-kit';
 import express, { type Express } from 'express';
+import { MODELS_JSON_BODY_LIMIT } from './modules/models';
 import { RUM_BODY_LIMIT } from './modules/rum';
 
 /** Every route lives under /api: nginx (infra/) forwards the full /api/... path to the app unchanged. */
@@ -32,8 +33,16 @@ export function createExpress(): Express {
 
 /** App-wide settings shared by main.ts and the tests, so the tests exercise the same routes as production. */
 export function configureApp<T extends INestApplication>(app: T): T {
-  // The public RUM intake reads at most 8 kB from anyone (T-B1-06); everything else keeps the kit's default.
-  applyServiceKit(app, { bodyLimits: { [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT } });
+  // The public RUM intake reads at most 8 kB from anyone (T-B1-06). createModel / updateModel carry the model's
+  // thumbnail in `description` (MOD-017: up to 250 000 characters, up to 3 bytes each), so /api/models takes 800 kB of
+  // JSON. The path is a prefix, so it also covers /api/models/uploads and the other model routes: harmless there,
+  // because the parser reads only application/json (the upload is multipart and never touched; any JSON body on those
+  // routes is refused after the guard anyway). Like every body limit here it is read before authentication; M2-5's
+  // role-gated `bodyLimits` form replaces it when the two merge (DEVCR-M2-4 MINOR-1, decision main).
+  // Everything else keeps the kit's default.
+  applyServiceKit(app, {
+    bodyLimits: { [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT, [`/${API_PREFIX}/models`]: MODELS_JSON_BODY_LIMIT },
+  });
   app.setGlobalPrefix(API_PREFIX);
   app.enableShutdownHooks();
   return app;

@@ -22,6 +22,10 @@ export interface AuditEvent {
   readonly permissions?: readonly string[];
   /** Overrides the request context, e.g. for jobs that run without one. */
   readonly userId?: string;
+  /** The file a record is about (ECS `file.*`): its content hash, never its content (R31: a rejected upload). */
+  readonly file?: { readonly sha256: string; readonly size?: number };
+  /** Antivirus signature of a rejected file (R31): in the audit only, the teacher never sees it. */
+  readonly signature?: string;
 }
 
 export const AUDIT_DATASET = 'mish.audit';
@@ -61,6 +65,11 @@ export class AuditLog {
     }
     if (event.reason !== undefined) fields['mish.reason'] = event.reason;
     if (event.permissions !== undefined) fields['mish.permissions'] = [...event.permissions];
+    if (event.file !== undefined) {
+      fields['file.hash.sha256'] = event.file.sha256;
+      if (event.file.size !== undefined) fields['file.size'] = event.file.size;
+    }
+    if (event.signature !== undefined) fields['mish.malware.signature'] = event.signature;
     this.logger.info(fields, `audit ${fields['event.action'] as string} ${event.outcome}`);
   }
 }

@@ -1,0 +1,2042 @@
+import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
+import http_ from 'node:http';
+import { Readable } from 'node:stream';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import {
+  cellCases,
+  DomainEventPublisher,
+  JOBS_COLLECTION,
+  KIT_MONGO,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  ServiceKitModule,
+  type CellCase,
+  type ScanVerdict,
+  type VirusScanner,
+} from '@mish/service-kit';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { configureApp } from '../../configure-app';
+import { runMigrations } from '../../migrations/run-migrations';
+import { OperationsModule, type OperationResource, type OperationState } from '../operations';
+import { orphanCleanupTask } from './cleanup';
+import { deleteFiles, storeStream } from './file-store';
+import {
+  FILES_BUCKET,
+  MODELS_COLLECTION,
+  nameKey,
+  UPLOADS_COLLECTION,
+  USAGE_COLLECTION,
+  type ModelDocument,
+  type UploadDocument,
+  type UsageDocument,
+} from './model';
+import { contentDisposition } from './models.controller';
+import { ModelsService } from './models.service';
+import { MODELS_OPTIONS, modelsOptionsSchema, NoOwnerDirectory, OwnerDirectory, VIRUS_SCANNER } from './options';
+import { MODEL_NAME_SEARCH_LIMIT, ModelsModule, ModelsPublicApi } from './index';
+import { uploadDeadlineMs, UploadsService } from './uploads.service';
+import { UsageConsumer } from './usage.consumer';
+
+// The models module end to end on a Testcontainers Mongo replica set (M2-4): uploads by files with file-check (R30,
+// R31), models from checked uploads with model-processing (MOD-002, FILE-010), drafts and publication (#46, D7),
+// versions (MOD-018, R36), the usage projection and the conditional delete (R27, MOD-010, W7-B), downloads (FILE-019),
+// every matrix cell, the contract shapes, the public API for `chapters` and the orphan cleanup (AS-06). Real clamd:
+// models-clamd.test.ts.
+
+vi.setConfig({ testTimeout: 30_000 });
+
+// The `operations` module's collection, read here only to wait for and inspect operations (as the HTTP detail would).
+const OPERATIONS_COLLECTION = 'operations';
+interface OperationDocument {
+  _id: string;
+  kind: string;
+  state: OperationState;
+  resource: OperationResource | null;
+  result?: unknown;
+  error: { code: string; params?: Record<string, unknown>; errors?: { code: string }[] } | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------- setup
+
+const repoRoot = path.resolve(__dirname, '../../../../..');
+const matrix = loadMatrix();
+
+class FakeScanner implements VirusScanner {
+  mode: 'clean' | 'infected' | 'unavailable' = 'clean';
+  scans = 0;
+  async scan(content: Readable | Buffer): Promise<ScanVerdict> {
+    this.scans++;
+    if (!Buffer.isBuffer(content)) for await (const _ of content); // read it all, like clamd
+    if (this.mode === 'infected') return { verdict: 'infected', signature: 'Eicar-Test-Signature' };
+    if (this.mode === 'unavailable') return { verdict: 'error', reason: 'unavailable', detail: 'connect ECONNREFUSED' };
+    return { verdict: 'clean' };
+  }
+}
+
+class FakeOwners extends OwnerDirectory {
+  teachers = new Set<string>(['dana-sub']);
+  override async isTeacher(sub: string): Promise<boolean> {
+    return this.teachers.has(sub);
+  }
+}
+
+// Small limit in this file (above the 1 MiB CSV limit, K2); the 150 MB edge is in models-clamd.test.ts.
+const MAX_BYTES = 2 * 1024 * 1024;
+let t: TestDatabase;
+let app: INestApplication;
+let issuer: TestIssuer;
+const scanner = new FakeScanner();
+const owners = new FakeOwners();
+const log = captureLogger();
+
+beforeAll(async () => {
+  t = await testDatabase(inject('mongoUrl'));
+  await runMigrations({ url: withDatabase(inject('mongoUrl'), t.db.databaseName) });
+  issuer = await createTestIssuer();
+  const ref = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({
+        config: testConfig({
+          MONGO_URL: t.url,
+          QUEUE_POLL_MS: '20',
+          OUTBOX_POLL_MS: '20',
+          QUEUE_MAX_CONCURRENCY: '8',
+          CLEANUP_INTERVAL_S: '86400',
+        }),
+        matrix,
+        logger: log.logger,
+        keys: issuer.keys,
+      }),
+      OperationsModule,
+      ModelsModule,
+    ],
+  })
+    .overrideProvider(MODELS_OPTIONS)
+    .useValue(modelsOptionsSchema.parse({ MODEL_UPLOAD_MAX_BYTES: String(MAX_BYTES) }))
+    .overrideProvider(VIRUS_SCANNER)
+    .useValue(scanner)
+    .overrideProvider(OwnerDirectory)
+    .useValue(owners)
+    .compile();
+  // The production app settings (body limits, prefix): DEVCR-M2-4 MINOR-1 tests the JSON limit through them.
+  app = configureApp(ref.createNestApplication({ logger: false }));
+  await app.listen(0, '127.0.0.1');
+});
+afterAll(async () => {
+  await app.close();
+  await t.close();
+});
+beforeEach(async () => {
+  scanner.mode = 'clean';
+  for (const c of [
+    MODELS_COLLECTION,
+    UPLOADS_COLLECTION,
+    USAGE_COLLECTION,
+    OPERATIONS_COLLECTION,
+    JOBS_COLLECTION,
+    OUTBOX_COLLECTION,
+    'kit_idempotency',
+    `${FILES_BUCKET}.files`,
+    `${FILES_BUCKET}.chunks`,
+  ])
+    await t.db.collection(c).deleteMany({});
+});
+
+const http = () => request(app.getHttpServer());
+const auth = async (sub: string, roles: string[] = ['teacher']) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles })}`,
+});
+let keyN = 0;
+const key = () => `test-key-${++keyN}-abcdef`;
+const models = () => t.db.collection<ModelDocument>(MODELS_COLLECTION);
+const uploads = () => t.db.collection<UploadDocument>(UPLOADS_COLLECTION);
+const ops = () => t.db.collection<OperationDocument>(OPERATIONS_COLLECTION);
+const gridFiles = () => t.db.collection<GridFSFile>(`${FILES_BUCKET}.files`);
+const outboxDocs = () =>
+  t.db.collection<{ envelope: { type: string; data: Record<string, unknown> }; status: string }>(OUTBOX_COLLECTION);
+/** The events in the outbox as `{ type, data }`, filtered like a collection. */
+const outbox = () => ({
+  findOne: async (q: { type: string }) => (await outboxDocs().findOne({ 'envelope.type': q.type }))?.envelope ?? null,
+  countDocuments: (q: { type?: string; status?: string }) =>
+    outboxDocs().countDocuments({
+      ...(q.type === undefined ? {} : { 'envelope.type': q.type }),
+      ...(q.status === undefined ? {} : { status: q.status }),
+    }),
+});
+const appClient = () => app.get<MongoClient>(KIT_MONGO);
+
+// ------------------------------------------------------------------------------------------------------------ fixtures
+
+function glb(size = 64): Buffer {
+  const b = Buffer.alloc(size);
+  b.write('glTF', 0, 'latin1');
+  b.writeUInt32LE(2, 4);
+  b.writeUInt32LE(size, 8);
+  return b;
+}
+const jpeg = (fill = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, fill)]);
+const FILES = {
+  'organ.glb': glb(),
+  'main.jpg': jpeg(1),
+  'detail.jpg': jpeg(2),
+  'detail.csv': Buffer.from('#AABBCC;Lalok\n#00ff00;Krk\n'),
+  'femur.obj': Buffer.from('mtllib femur.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n'),
+} as const;
+
+/** POST /models/uploads with one file. */
+async function upload(sub: string, fileName: string, content: Buffer, idem = key(), roles = ['teacher']) {
+  return http()
+    .post('/api/models/uploads')
+    .set(await auth(sub, roles))
+    .set('Idempotency-Key', idem)
+    .attach('file', content, fileName);
+}
+
+async function settle(operationId: string, timeout = 10_000): Promise<OperationDocument> {
+  await expect
+    .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
+    .toMatch(/succeeded|failed|cancelled/);
+  return (await ops().findOne({ _id: operationId }))!;
+}
+
+/** Uploads and waits for file-check; returns the uploadId. */
+async function cleanUpload(sub: string, fileName: keyof typeof FILES | string, content?: Buffer): Promise<string> {
+  const res = await upload(sub, fileName, content ?? FILES[fileName as keyof typeof FILES]);
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  const op = await settle(res.body.id);
+  expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+  return (op.result as { uploadId: string }).uploadId;
+}
+
+/** A full model: organ.glb → [main.jpg (MAIN), detail.jpg (OTHER) → detail.csv]. */
+async function createModel(sub = 'alice-sub', name = 'Lebka', extra: Record<string, unknown> = {}) {
+  const [m, main, detail, csv] = [
+    await cleanUpload(sub, 'organ.glb'),
+    await cleanUpload(sub, 'main.jpg'),
+    await cleanUpload(sub, 'detail.jpg'),
+    await cleanUpload(sub, 'detail.csv'),
+  ];
+  const res = await http()
+    .post('/api/models')
+    .set(await auth(sub))
+    .set('Idempotency-Key', key())
+    .send({
+      name,
+      files: {
+        uploadId: m,
+        fileSenseType: 'MODEL',
+        relatedFiles: [
+          { uploadId: main, fileSenseType: 'MAIN_TEXTURE' },
+          {
+            uploadId: detail,
+            fileSenseType: 'OTHER_TEXTURE',
+            relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }],
+          },
+        ],
+      },
+      ...extra,
+    });
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  const op = await settle(res.body.id);
+  expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+  const id = op.resource!.id;
+  return { id, doc: (await models().findOne({ _id: new ObjectId(id) }))!, uploads: { m, main, detail, csv } };
+}
+
+/** A model document written directly (matrix cases, projection tests): ready, with one stored file. */
+async function seedModel(overrides: Partial<ModelDocument> = {}): Promise<ModelDocument> {
+  const stored = await storeStream(t.db, Readable.from([glb()]), { ownerId: 'x', fileName: 'organ.glb' }, MAX_BYTES);
+  const fileId = stored.id.toHexString();
+  await uploads().insertOne({
+    _id: stored.id,
+    ownerId: overrides.ownerId ?? 'alice-sub',
+    key: `seed-${fileId}`,
+    fileName: 'organ.glb',
+    size: stored.size,
+    sha256: stored.sha256,
+    fileType: 'glb',
+    state: 'clean',
+    operationId: 'seed',
+    created: new Date(),
+    expiresAt: new Date(Date.now() + 3600_000),
+    modelId: null,
+  });
+  const id = new ObjectId();
+  await uploads().updateOne({ _id: stored.id }, { $set: { modelId: id.toHexString() } });
+  const now = new Date();
+  const doc: ModelDocument = {
+    _id: id,
+    name: 'Seed',
+    nameKey: 'seed',
+    description: null,
+    studentDescription: null,
+    state: 'draft',
+    processingState: 'ready',
+    processingOperationId: null,
+    creatorId: 'alice-sub',
+    creatorName: null,
+    ownerId: 'alice-sub',
+    created: now,
+    updated: now,
+    version: 1,
+    files: { id: fileId, name: 'organ.glb', senseType: 'MODEL', relatedFiles: [] },
+    fileIds: [fileId],
+    mainTexture: null,
+    otherTextures: [],
+    hasTextures: false,
+    pending: null,
+    usage: { chapters: [] },
+    ...overrides,
+  };
+  if (overrides.name !== undefined && overrides.nameKey === undefined) doc.nameKey = nameKey(overrides.name);
+  await models().insertOne(doc);
+  return doc;
+}
+
+/** Publishes a chapter event into the outbox, as `chapters` does (docs/events.md); the relay delivers it. */
+async function chapterEvent(type: 'ChapterModelsChanged' | 'ChapterDeleted', data: Record<string, unknown>) {
+  const publisher = app.get(DomainEventPublisher);
+  const session = appClient().startSession();
+  try {
+    await session.withTransaction(() =>
+      publisher.publish(session, {
+        type,
+        version: 1,
+        aggregate: { type: 'chapter', id: String(data['chapterId']) },
+        data,
+      }),
+    );
+  } finally {
+    await session.endSession();
+  }
+}
+const usageOf = async (id: ObjectId) => (await models().findOne({ _id: id }))?.usage.chapters ?? [];
+
+// ------------------------------------------------------------------------------------------------------ contract (ajv)
+
+const ajv = new Ajv2020({ strict: false, allErrors: true });
+addFormats.default(ajv);
+ajv.addFormat('int32', true).addFormat('int64', true);
+for (const file of ['common.yaml', 'model.yaml']) {
+  ajv.addSchema({
+    $id: `https://mish.test/api/${file}`,
+    ...parse(fs.readFileSync(path.join(repoRoot, 'docs/api', file), 'utf8')),
+  });
+}
+const expectShape = (ref: string, body: unknown) => {
+  const validate = ajv.getSchema(`https://mish.test/api/${ref}`);
+  if (validate === undefined) throw new Error(`no schema ${ref}`);
+  expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+};
+const OPERATION = 'common.yaml#/components/schemas/Operation';
+const PROBLEM = 'common.yaml#/components/schemas/Problem';
+const MODEL = 'model.yaml#/components/schemas/Model';
+const QUICK_PAGE = 'model.yaml#/components/schemas/QuickModelPage';
+const QUICK = 'model.yaml#/components/schemas/QuickModel';
+const USAGE = 'model.yaml#/components/schemas/ModelUsage';
+
+// ---------------------------------------------------------------------------------------------------------- uploads
+
+describe('uploadModelFile + file-check (R30, R31, #44)', () => {
+  it('202 + Location; file-check succeeds with a FileCheckResult (type by content) in the contract shape', async () => {
+    const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+    expect(res.status).toBe(202);
+    expect(res.headers['location']).toBe(`/api/operations/${res.body.id}`);
+    expect(res.body).toMatchObject({ kind: 'file-check', state: 'queued', resource: { type: 'model-upload' } });
+    expectShape(OPERATION, res.body);
+    await settle(res.body.id);
+    const view = await http()
+      .get(`/api/operations/${res.body.id}`)
+      .set(await auth('alice-sub'));
+    expect(view.body).toMatchObject({
+      state: 'succeeded',
+      result: { uploadId: res.body.resource.id, fileName: 'organ.glb', size: 64, fileType: 'glb' },
+    });
+    expectShape(OPERATION, view.body);
+    expect(scanner.scans).toBeGreaterThan(0);
+  });
+
+  it('a file whose name lies about its content is refused (FILE_TYPE_MISMATCH) and deleted', async () => {
+    const res = await upload('alice-sub', 'texture.jpg', Buffer.from('<svg onload="alert(1)"/>'));
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH', params: { fileName: 'texture.jpg' } });
+    expect(op.error?.errors?.[0]?.code).toBe('FILE_TYPE_UNKNOWN');
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it('OBJ: a path in mtllib is refused with its line; a plain mtllib name passes (warning only)', async () => {
+    const bad = await upload('alice-sub', 'bad.obj', Buffer.from('v 0 0 0\nvt 0 0\nf 1 1 1\nmtllib ../../etc/x.mtl\n'));
+    const failed = await settle(bad.body.id);
+    expect(failed.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH' });
+    expect(failed.error?.errors).toEqual([{ pointer: '/file', code: 'OBJ_EXTERNAL_REFERENCE', params: { line: 4 } }]);
+    await cleanUpload('alice-sub', 'femur.obj');
+  });
+
+  it('an empty file is refused at once; a file over the limit is 413 FILE_TOO_LARGE and nothing is stored', async () => {
+    const empty = await upload('alice-sub', 'empty.glb', Buffer.alloc(0));
+    expect(empty.status).toBe(422);
+    expect(empty.body).toMatchObject({ code: 'FILE_TYPE_MISMATCH', errors: [{ code: 'FILE_EMPTY' }] });
+    const big = await upload('alice-sub', 'big.glb', glb(MAX_BYTES + 1));
+    expect(big.status).toBe(413);
+    expect(big.body).toMatchObject({ code: 'FILE_TOO_LARGE', params: { fileName: 'big.glb' } });
+    expectShape(PROBLEM, big.body);
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments()).toBe(0);
+  });
+
+  it('a path in the multipart file name is stored as its last segment only (T-B4-05)', async () => {
+    const id = await cleanUpload('alice-sub', '..\\..\\windows\\organ.glb', FILES['organ.glb']);
+    expect((await uploads().findOne({ _id: new ObjectId(id) }))?.fileName).toBe('organ.glb');
+  });
+
+  it('missing or malformed Idempotency-Key is 400; a body that is not multipart is 400', async () => {
+    const noKey = await http()
+      .post('/api/models/uploads')
+      .set(await auth('alice-sub'))
+      .attach('file', FILES['organ.glb'], 'organ.glb');
+    expect(noKey.status).toBe(400);
+    const json = await http()
+      .post('/api/models/uploads')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ file: 'x' });
+    expect(json.status).toBe(400);
+  });
+
+  it('R31: malware → failed MALWARE_DETECTED, the file is deleted at once, the audit has sha256 and signature', async () => {
+    scanner.mode = 'infected';
+    const res = await upload('alice-sub', 'eicar.jpg', jpeg(9));
+    const op = await settle(res.body.id);
+    expect(op.error).toMatchObject({ code: 'MALWARE_DETECTED', params: { fileName: 'eicar.jpg' } });
+    expect(JSON.stringify(op.error)).not.toContain('Eicar'); // the teacher never sees the signature
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect((await uploads().findOne({ _id: new ObjectId(res.body.resource.id) }))?.state).toBe('failed');
+    const audit = log
+      .lines()
+      .find((l) => l['event.action'] === 'virus-scan' && l['mish.entity.id'] === res.body.resource.id);
+    expect(audit).toMatchObject({
+      'event.dataset': 'mish.audit',
+      'event.outcome': 'failure',
+      'user.id': 'alice-sub',
+      'mish.reason': 'MALWARE_DETECTED',
+      'mish.malware.signature': 'Eicar-Test-Signature',
+    });
+    expect(audit?.['file.hash.sha256']).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('clamd unavailable: the operation keeps retrying (running), and createModel with the file is 409 FILE_SCAN_PENDING', async () => {
+    scanner.mode = 'unavailable';
+    const m = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+    await expect.poll(async () => (await ops().findOne({ _id: m.body.id }))?.state, { timeout: 5_000 }).toBe('running');
+    await expect
+      .poll(
+        async () =>
+          (
+            (await t.db.collection(JOBS_COLLECTION).findOne({ kind: 'operation:file-check' }))?.['failures'] as
+              unknown[] | undefined
+          )?.length,
+        { timeout: 5_000 },
+      )
+      .toBeGreaterThan(0);
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', files: { uploadId: m.body.resource.id, fileSenseType: 'MODEL' } });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'FILE_SCAN_PENDING', params: { fileNames: ['organ.glb'] } });
+    expect((await ops().findOne({ _id: m.body.id }))?.state).toBe('running');
+    expect(await models().countDocuments()).toBe(0);
+  });
+});
+
+describe('upload idempotency (OPS-006: key + user + name + size + SHA-256)', () => {
+  it('the same file with the same key returns the original operation; no second file is stored', async () => {
+    const idem = key();
+    const first = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], idem);
+    const second = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], idem);
+    expect(second.status).toBe(202);
+    expect(second.body.id).toBe(first.body.id);
+    expect(second.headers['idempotent-replay']).toBe('true');
+    expect(await gridFiles().countDocuments()).toBe(1);
+    expect(await ops().countDocuments({ kind: 'file-check' })).toBe(1);
+  });
+
+  it('another content with the same key is 422 IDEMPOTENCY_KEY_MISMATCH and its stream is dropped', async () => {
+    const idem = key();
+    await upload('alice-sub', 'organ.glb', FILES['organ.glb'], idem);
+    const other = await upload('alice-sub', 'organ.glb', glb(128), idem);
+    expect(other.status).toBe(422);
+    expect(other.body.code).toBe('IDEMPOTENCY_KEY_MISMATCH');
+    expect(await gridFiles().countDocuments()).toBe(1);
+  });
+
+  it('concurrent repeats: exactly one file and one operation', async () => {
+    const idem = key();
+    const results = await Promise.all(
+      [1, 2, 3, 4].map(() => upload('alice-sub', 'organ.glb', FILES['organ.glb'], idem)),
+    );
+    expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
+    expect(results.every((r) => r.status === 202)).toBe(true);
+    expect(await gridFiles().countDocuments()).toBe(1);
+    expect(await uploads().countDocuments()).toBe(1);
+  });
+
+  it('the same key from another user is that user own upload', async () => {
+    const idem = key();
+    const a = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], idem);
+    const b = await upload('dana-sub', 'organ.glb', FILES['organ.glb'], idem);
+    expect(b.body.id).not.toBe(a.body.id);
+    expect(await gridFiles().countDocuments()).toBe(2);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- create and read
+
+describe('createModel + model-processing (R30, MOD-001..007, FILE-001..005, FILE-010)', () => {
+  it('MOD-002, MOD-004, MOD-006, FILE-001: textures and areas once, author, trimmed name, ModelChanged', async () => {
+    const before = Date.now();
+    const { id, doc, uploads: u } = await createModel('alice-sub', '  Femur  ');
+    expect(doc).toMatchObject({
+      name: 'Femur',
+      creatorId: 'alice-sub',
+      ownerId: 'alice-sub',
+      state: 'draft',
+      processingState: 'ready',
+      version: 1,
+      hasTextures: true,
+      pending: null,
+    });
+    expect(doc.created.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(doc.updated).toEqual(doc.created);
+    expect(doc.mainTexture).toMatchObject({ id: u.main, isPrimary: true, csvContent: null });
+    expect(doc.otherTextures).toEqual([
+      expect.objectContaining({
+        id: u.detail,
+        isPrimary: false,
+        csvContent: '#AABBCC;Lalok\n#00ff00;Krk\n',
+        modelId: u.m,
+      }),
+    ]);
+    expect(doc.files).toMatchObject({ id: u.m, senseType: 'MODEL', name: 'organ.glb' });
+    expect(doc.fileIds.sort()).toEqual([u.m, u.main, u.detail, u.csv].sort());
+    const changed = await outbox().findOne({ type: 'ModelChanged' });
+    expect(changed?.data).toEqual({ modelId: id, name: 'Femur', state: 'draft', version: 1, ownerId: 'alice-sub' });
+  });
+
+  it('R38 (contract): the detail carries csvContent, the listing and the summary do not', async () => {
+    const { id } = await createModel();
+    const detail = await http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+    expectShape(MODEL, detail.body);
+    expect(detail.body.otherTextures[0].csvContent).toContain('Lalok');
+    const list = await http()
+      .get('/api/models')
+      .set(await auth('alice-sub'));
+    expectShape(QUICK_PAGE, list.body);
+    expect(JSON.stringify(list.body)).not.toContain('csvContent');
+    expect(JSON.stringify(list.body)).not.toContain('Lalok');
+    // The CSV text does not even leave Mongo for a list page (projection).
+    const page = await app
+      .get(ModelsService)
+      .list(
+        { page: 0, size: 10, sortBy: 'name', sortDir: 'asc' },
+        { unrestricted: true, anyOf: [] },
+        { sub: 'alice-sub', roles: new Set(['teacher']) },
+      );
+    expect(page.elements[0]?.otherTextures[0]?.csvContent).toBeUndefined();
+    const summary = await http()
+      .get(`/api/models/${id}/summary`)
+      .set(await auth('alice-sub'));
+    expectShape(QUICK, summary.body);
+    expect(JSON.stringify(summary.body)).not.toContain('csvContent');
+  });
+
+  it('MOD-003 / MOD-005: only a model file → no textures, hasTextures false', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Holý', files: { uploadId: m, fileSenseType: 'MODEL' } });
+    const op = await settle(res.body.id);
+    const doc = await models().findOne({ _id: new ObjectId(op.resource!.id) });
+    expect(doc).toMatchObject({ mainTexture: null, otherTextures: [], hasTextures: false });
+  });
+
+  it('MOD-005: isAdvanced is not accepted by the contract', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', isAdvanced: true, files: { uploadId: m, fileSenseType: 'MODEL' } });
+    expect(res.status).toBe(400);
+  });
+
+  it('MOD-001: a texture as the root is refused, nothing is stored', async () => {
+    const tex = await cleanUpload('alice-sub', 'main.jpg');
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files: { uploadId: tex, fileSenseType: 'MAIN_TEXTURE' } });
+    expect(res.status).toBe(422);
+    expect(res.body.errors.map((e: { code: string }) => e.code)).toContain('ROOT_NOT_MODEL');
+    expect(await models().countDocuments()).toBe(0);
+    expect((await uploads().findOne({ _id: new ObjectId(tex) }))?.modelId).toBeNull();
+  });
+
+  it('MOD-007: a blank name is refused with the field', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: '   ', files: { uploadId: m, fileSenseType: 'MODEL' } });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([{ pointer: '/name', code: 'REQUIRED' }]);
+  });
+
+  it('FILE-003 / R30: unknown, foreign or already used uploads are 422 UPLOAD_UNKNOWN with the name', async () => {
+    const foreign = await cleanUpload('dana-sub', 'organ.glb');
+    const send = async (uploadId: string, name?: string) =>
+      http()
+        .post('/api/models')
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'X', files: { uploadId, ...(name === undefined ? {} : { name }), fileSenseType: 'MODEL' } });
+    const unknown = await send(new ObjectId().toHexString(), 'missing.glb');
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.errors[0]).toMatchObject({ code: 'UPLOAD_UNKNOWN', params: { name: 'missing.glb' } });
+    expect((await send(foreign)).body.errors[0].code).toBe('UPLOAD_UNKNOWN');
+    const { uploads: u } = await createModel();
+    expect((await send(u.m)).body.errors[0].code).toBe('UPLOAD_UNKNOWN');
+  });
+
+  it('FILE-002 / FILE-004 / FILE-005 / FILE-013 over HTTP', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const tex = await cleanUpload('alice-sub', 'detail.jpg');
+    const csv = await cleanUpload('alice-sub', 'detail.csv');
+    const post = async (files: unknown) =>
+      http()
+        .post('/api/models')
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'X', files });
+    const cycle = await post({
+      uploadId: m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [{ uploadId: m, fileSenseType: 'MODEL' }],
+    });
+    expect(cycle.body.errors.map((e: { code: string }) => e.code)).toContain('TREE_CYCLE');
+    const wrongType = await post({
+      uploadId: m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [{ uploadId: csv, fileSenseType: 'MAIN_TEXTURE' }],
+    });
+    expect(wrongType.body.errors[0].code).toBe('FILE_ROLE_TYPE_MISMATCH');
+    // FILE-002: one texture in two branches is stored once.
+    const shared = await post({
+      uploadId: m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: tex, fileSenseType: 'MAIN_TEXTURE' },
+        { uploadId: tex, fileSenseType: 'OTHER_TEXTURE', relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }] },
+      ],
+    });
+    expect(shared.status).toBe(202);
+    const op = await settle(shared.body.id);
+    const doc = await models().findOne({ _id: new ObjectId(op.resource!.id) });
+    expect(doc?.fileIds.sort()).toEqual([m, tex, csv].sort());
+    expect(doc?.mainTexture?.id).toBe(tex);
+    expect(doc?.otherTextures[0]?.id).toBe(tex);
+  });
+
+  it('FILE-010 on the server: a bad CSV fails the operation with its lines; the model is gone, the uploads usable again', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const tex = await cleanUpload('alice-sub', 'detail.jpg');
+    const csv = await cleanUpload(
+      'alice-sub',
+      'detail.csv',
+      Buffer.from('#ff0000;Head\ninvalid-row\n#00ff00;Neck\nred;x'),
+    );
+    const files = {
+      uploadId: m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: tex, fileSenseType: 'OTHER_TEXTURE', relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }] },
+      ],
+    };
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files });
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'CSV_INVALID', params: { fileName: 'detail.csv', lines: [2, 4] } });
+    expect(await models().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments({ modelId: null })).toBe(3);
+    // Fix only the CSV, keep the other files (model.yaml createModel).
+    const fixed = await cleanUpload('alice-sub', 'detail.csv');
+    files.relatedFiles[0]!.relatedFiles[0]!.uploadId = fixed;
+    const again = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files });
+    expect((await settle(again.body.id)).state).toBe('succeeded');
+  });
+
+  it('two createModel with the same uploads at once: one model, the other UPLOAD_UNKNOWN', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const body = { name: 'X', files: { uploadId: m, fileSenseType: 'MODEL' } };
+    const results = await Promise.all(
+      [1, 2].map(async () =>
+        http()
+          .post('/api/models')
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', key())
+          .send(body),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([202, 422]);
+  });
+
+  it('the same Idempotency-Key repeats createModel without a second model', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const idem = key();
+    const send = async () =>
+      http()
+        .post('/api/models')
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', idem)
+        .send({ name: 'X', files: { uploadId: m, fileSenseType: 'MODEL' } });
+    const a = await send();
+    const b = await send();
+    expect(b.body.id).toBe(a.body.id);
+    expect(await models().countDocuments()).toBe(1);
+  });
+});
+
+describe('model-processing is fenced (W7 DEVCR M2: a stale attempt commits nothing)', () => {
+  it('an attempt that lost its lease does not switch the model', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const doc = await seedModel({
+      processingState: 'processing',
+      files: null,
+      fileIds: [],
+      pending: { files: { uploadId: m, fileSenseType: 'MODEL' }, operationId: 'op-stale' },
+    });
+    await uploads().updateOne({ _id: new ObjectId(m) }, { $set: { modelId: doc._id.toHexString() } });
+    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const client = appClient();
+    const ctx = {
+      operationId: 'op-stale',
+      payload: { modelId: doc._id.toHexString(), mode: 'create' },
+      attempt: 1,
+      signal: new AbortController().signal,
+      client,
+      db: client.db(),
+      progress: async () => undefined,
+      fence: async () => {
+        throw new Error('lease lost');
+      },
+    };
+    await expect(service.process(ctx)).rejects.toThrow('lease lost');
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({
+      processingState: 'processing',
+      files: null,
+      fileIds: [],
+    });
+    expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(0);
+  });
+});
+
+describe('MOD-013 / MOD-014 / D7 reading', () => {
+  it('MOD-013: a malformed id is 400, an unknown one 404', async () => {
+    expect(
+      (
+        await http()
+          .get('/api/models/a.b')
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await http()
+          .get(`/api/models/${new ObjectId().toHexString()}`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await http()
+          .get('/api/models/nope')
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(404);
+  });
+
+  it('D7: a student gets a draft as 404 and never counts it in total; state=draft is an empty list for him', async () => {
+    const draft = await seedModel({ name: 'Koncept' });
+    const pub = await seedModel({ name: 'Hotový', state: 'published' });
+    const student = await auth('bart-sub', ['student']);
+    expect((await http().get(`/api/models/${draft._id.toHexString()}`).set(student)).status).toBe(404);
+    expect((await http().get(`/api/models/${pub._id.toHexString()}`).set(student)).status).toBe(200);
+    const list = await http().get('/api/models').set(student);
+    expect(list.body.total).toBe(1);
+    expect(list.body.elements.map((e: { name: string }) => e.name)).toEqual(['Hotový']);
+    expect((await http().get('/api/models?state=draft').set(student)).body).toEqual({
+      total: 0,
+      page: 0,
+      elements: [],
+    });
+    expect(
+      (
+        await http()
+          .get('/api/models')
+          .set(await auth('dana-sub'))
+      ).body.total,
+    ).toBe(2);
+  });
+
+  it('MOD-014: listModelsByIds keeps the requested order, drops duplicates, missing and invisible ones; at most 20', async () => {
+    const a = (await seedModel({ name: 'A', state: 'published' }))._id.toHexString();
+    const b = (await seedModel({ name: 'B', state: 'published' }))._id.toHexString();
+    const draft = (await seedModel({ name: 'D' }))._id.toHexString();
+    const gone = new ObjectId().toHexString();
+    const q = [b, a, gone, b, draft].map((id) => `ids=${id}`).join('&');
+    const student = await http()
+      .get(`/api/models/batch?${q}`)
+      .set(await auth('bart-sub', ['student']));
+    expect(student.body.map((m: { id: string }) => m.id)).toEqual([b, a]);
+    for (const m of student.body) expectShape(MODEL, m);
+    const teacher = await http()
+      .get(`/api/models/batch?${q}`)
+      .set(await auth('dana-sub'));
+    expect(teacher.body.map((m: { id: string }) => m.id)).toEqual([b, a, draft]);
+    const many = Array.from({ length: 21 }, () => `ids=${new ObjectId().toHexString()}`).join('&');
+    expect(
+      (
+        await http()
+          .get(`/api/models/batch?${many}`)
+          .set(await auth('dana-sub'))
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await http()
+          .get('/api/models/batch')
+          .set(await auth('dana-sub'))
+      ).status,
+    ).toBe(400);
+  });
+
+  it('searchText / name filter: case- and diacritic-insensitive substring of the name (#89)', async () => {
+    await seedModel({ name: 'Lebka příčná' });
+    await seedModel({ name: 'Femur' });
+    const res = await http()
+      .get('/api/models?searchText=PRICNA')
+      .set(await auth('dana-sub'));
+    expect(res.body.elements.map((e: { name: string }) => e.name)).toEqual(['Lebka příčná']);
+    expect(
+      (
+        await http()
+          .get('/api/models?name=fem')
+          .set(await auth('dana-sub'))
+      ).body.total,
+    ).toBe(1);
+    expect(
+      (
+        await http()
+          .get('/api/models?searchText=.*')
+          .set(await auth('dana-sub'))
+      ).body.total,
+    ).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------- publication and versions
+
+describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
+  it('a model still processing cannot be published (409 MODEL_PROCESSING); ready → published, ModelPublished, idempotent', async () => {
+    const processing = await seedModel({ processingState: 'processing', files: null, fileIds: [] });
+    const res = await http()
+      .post(`/api/models/${processing._id.toHexString()}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: 1 });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('MODEL_PROCESSING');
+
+    const { id } = await createModel();
+    const pub = await http()
+      .post(`/api/models/${id}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: 1 });
+    expect(pub.status).toBe(200);
+    expectShape(MODEL, pub.body);
+    expect(pub.body).toMatchObject({ state: 'published', version: 2 });
+    expect(await outbox().findOne({ type: 'ModelPublished' })).toMatchObject({ data: { modelId: id, version: 2 } });
+    const again = await http()
+      .post(`/api/models/${id}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: 2 });
+    expect(again.body).toMatchObject({ state: 'published', version: 2 });
+    expect(await outbox().countDocuments({ type: 'ModelPublished' })).toBe(1);
+    const un = await http()
+      .post(`/api/models/${id}/unpublish`)
+      .set(await auth('alice-sub'))
+      .send({ version: 2 });
+    expect(un.body).toMatchObject({ state: 'draft', version: 3 });
+    expect(await outbox().countDocuments({ type: 'ModelUnpublished' })).toBe(1);
+  });
+
+  it('MOD-018: a stale version is 409 VERSION_CONFLICT with currentVersion and changes nothing', async () => {
+    const m = await seedModel({ version: 4 });
+    const id = m._id.toHexString();
+    const stale = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'B', version: 3 });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: 'VERSION_CONFLICT', params: { currentVersion: 4 } });
+    expectShape(PROBLEM, stale.body);
+    expect((await models().findOne({ _id: m._id }))?.name).toBe('Seed');
+    for (const path of ['publish', 'unpublish'])
+      expect(
+        (
+          await http()
+            .post(`/api/models/${id}/${path}`)
+            .set(await auth('alice-sub'))
+            .send({ version: 1 })
+        ).status,
+      ).toBe(409);
+    expect(
+      (
+        await http()
+          .delete(`/api/models/${id}?version=3`)
+          .set(await auth('alice-sub'))
+      ).body.code,
+    ).toBe('VERSION_CONFLICT');
+    expect(
+      (
+        await http()
+          .delete(`/api/models/${id}`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(400);
+    expect(await models().countDocuments()).toBe(1);
+  });
+
+  it('updateModel without files: 202 with a succeeded operation, version + 1, MOD-006 trim, ModelChanged', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const res = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: '  Nový  ', studentDescription: 'Popis', version: 1 });
+    expect(res.status).toBe(202);
+    expectShape(OPERATION, res.body);
+    expect(res.body).toMatchObject({ state: 'succeeded', resource: { type: 'model', id } });
+    expect(await models().findOne({ _id: m._id })).toMatchObject({
+      name: 'Nový',
+      studentDescription: 'Popis',
+      version: 2,
+    });
+    expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({
+      data: { modelId: id, name: 'Nový', version: 2 },
+    });
+  });
+
+  it('MOD-008 / MOD-009: replacing files keeps id, author and created; switches on success; old files deleted after', async () => {
+    const { id, doc, uploads: old } = await createModel('alice-sub', 'Old');
+    const newModel = await cleanUpload('alice-sub', 'new.glb', glb(96));
+    const res = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version: 1, files: { uploadId: newModel, fileSenseType: 'MODEL' } });
+    expect(res.status).toBe(202);
+    // Until the switch the old files still serve.
+    const during = await models().findOne({ _id: doc._id });
+    expect(during?.fileIds).toContain(old.m);
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after).toMatchObject({
+      name: 'Lebka',
+      creatorId: 'alice-sub',
+      processingState: 'ready',
+      fileIds: [newModel],
+      hasTextures: false,
+    });
+    expect(after.created).toEqual(doc.created);
+    expect(after.updated.getTime()).toBeGreaterThan(doc.updated.getTime());
+    for (const gone of Object.values(old)) expect(await gridFiles().findOne({ _id: new ObjectId(gone) })).toBeNull();
+    const oldDownload = await http()
+      .get(`/api/models/${id}/files/${old.m}`)
+      .set(await auth('alice-sub'));
+    expect(oldDownload.status).toBe(404);
+  });
+
+  it('changeModelOwner: only a known teacher (fail closed: 422 OWNER_NOT_TEACHER), creatorId stays, audit owner-changed', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const admin = await auth('carol-sub', ['admin']);
+    const refused = await http().put(`/api/models/${id}/owner`).set(admin).send({ ownerId: 'nobody-sub', version: 1 });
+    expect(refused.status).toBe(422);
+    expect(refused.body.errors).toEqual([{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }]);
+    const ok = await http().put(`/api/models/${id}/owner`).set(admin).send({ ownerId: 'dana-sub', version: 1 });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ ownerId: 'dana-sub', creatorId: 'alice-sub', version: 2 });
+    expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
+    expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
+  });
+
+  it('the default OwnerDirectory refuses everyone until `users` provides one (M2-9)', async () => {
+    expect(await new NoOwnerDirectory().isTeacher()).toBe(false);
+  });
+});
+
+// ------------------------------------------------------------------------------------------- usage and deleting
+
+describe('usage projection (R27, docs/events.md) and delete (MOD-010..012, W7-B)', () => {
+  const chapter = (id: string, modelIds: string[], version: number, name: string | null = 'Mozek') => ({
+    chapterId: id,
+    name,
+    state: 'draft',
+    modelIds,
+    version,
+  });
+
+  it('ChapterModelsChanged records the chapter on its models; getModelUsage and inUse read it', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    await chapterEvent('ChapterModelsChanged', chapter('ch-1', [id, 'not-an-id'], 1));
+    await expect.poll(() => usageOf(m._id)).toEqual([{ id: 'ch-1', name: 'Mozek', state: 'draft' }]);
+    const usage = await http()
+      .get(`/api/models/${id}/usage`)
+      .set(await auth('dana-sub'));
+    expect(usage.body).toEqual({
+      chapters: [{ id: 'ch-1', name: 'Mozek', state: 'draft' }],
+      quizzes: [],
+      hiddenQuizzes: 0,
+    });
+    expectShape(USAGE, usage.body);
+    await seedModel({ name: 'Unused' });
+    const inUse = await http()
+      .get('/api/models?inUse=true')
+      .set(await auth('dana-sub'));
+    expect(inUse.body.elements.map((e: { id: string }) => e.id)).toEqual([id]);
+    expect(
+      (
+        await http()
+          .get('/api/models?inUse=false')
+          .set(await auth('dana-sub'))
+      ).body.total,
+    ).toBe(1);
+    // A student's inUse is ignored (no draft chapters revealed).
+    await models().updateMany({}, { $set: { state: 'published' } });
+    expect(
+      (
+        await http()
+          .get('/api/models?inUse=true')
+          .set(await auth('bart-sub', ['student']))
+      ).body.total,
+    ).toBe(2);
+  });
+
+  it('a newer change replaces the list; an older or repeated one is ignored; delete leaves a tombstone a late change cannot pass', async () => {
+    const a = await seedModel({ name: 'A' });
+    const b = await seedModel({ name: 'B' });
+    const [ia, ib] = [a._id.toHexString(), b._id.toHexString()];
+    await chapterEvent('ChapterModelsChanged', chapter('ch-1', [ia], 5));
+    await expect.poll(() => usageOf(a._id)).toHaveLength(1);
+    await chapterEvent('ChapterModelsChanged', chapter('ch-1', [ib], 6));
+    await expect.poll(() => usageOf(b._id)).toHaveLength(1);
+    expect(await usageOf(a._id)).toEqual([]);
+    await chapterEvent('ChapterModelsChanged', chapter('ch-1', [ia], 5)); // delayed v5 after v6
+    await chapterEvent('ChapterDeleted', { chapterId: 'ch-1', modelIds: [ib], version: 7 });
+    await expect.poll(() => usageOf(b._id)).toEqual([]);
+    await chapterEvent('ChapterModelsChanged', chapter('ch-1', [ia, ib], 6)); // late change after the delete
+    await expect.poll(async () => await outbox().countDocuments({ status: 'pending' })).toBe(0);
+    expect(await usageOf(a._id)).toEqual([]);
+    expect(await usageOf(b._id)).toEqual([]);
+    const tomb = await t.db.collection<UsageDocument>(USAGE_COLLECTION).findOne({ _id: 'ch-1' });
+    expect(tomb).toMatchObject({ deleted: true, version: 7 });
+    expect(tomb?.expireAt).toBeInstanceOf(Date);
+  });
+
+  it('the same event delivered twice applies once (dedup by eventId)', async () => {
+    const m = await seedModel();
+    const consumer = app.get(UsageConsumer);
+    const event = {
+      eventId: 'evt-1',
+      type: 'ChapterModelsChanged',
+      version: 1,
+      occurredAt: new Date(),
+      correlationId: 'c',
+      aggregate: { type: 'chapter', id: 'ch-9' },
+      data: chapter('ch-9', [m._id.toHexString()], 1),
+    };
+    for (let i = 0; i < 2; i++) {
+      const session = appClient().startSession();
+      await session.withTransaction(() => consumer.handle(event, session));
+      await session.endSession();
+    }
+    expect(await usageOf(m._id)).toHaveLength(1);
+  });
+
+  it('MOD-010 / MOD-011: deleting a used model → 409 MODEL_IN_USE naming the chapters (id for a nameless one); nothing deleted', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    await chapterEvent('ChapterModelsChanged', chapter('ch-1', [id], 1));
+    await chapterEvent('ChapterModelsChanged', chapter('ch-2', [id], 1, null));
+    await expect.poll(async () => (await usageOf(m._id)).length).toBe(2);
+    const res = await http()
+      .delete(`/api/models/${id}?version=1`)
+      .set(await auth('alice-sub'));
+    expect(res.status).toBe(409);
+    expectShape(PROBLEM, res.body);
+    expect(res.body).toMatchObject({ code: 'MODEL_IN_USE', params: { quizzes: [] } });
+    expect(res.body.params.chapters).toEqual(
+      expect.arrayContaining([
+        { id: 'ch-1', name: 'Mozek' },
+        { id: 'ch-2', name: null },
+      ]),
+    );
+    expect(await models().countDocuments()).toBe(1);
+    expect(await gridFiles().countDocuments()).toBe(1);
+    // Not the owner: 403, never the list (checked after authorization).
+    expect(
+      (
+        await http()
+          .delete(`/api/models/${id}?version=1`)
+          .set(await auth('dana-sub'))
+      ).status,
+    ).toBe(403);
+  });
+
+  it('MOD-012 / FILE-006: deleting an unused model removes the document and every file; ModelDeleted with version + 1', async () => {
+    const { id, doc } = await createModel();
+    const res = await http()
+      .delete(`/api/models/${id}?version=1`)
+      .set(await auth('alice-sub'));
+    expect(res.status).toBe(204);
+    expect(await models().countDocuments()).toBe(0);
+    for (const f of doc.fileIds) expect(await gridFiles().findOne({ _id: new ObjectId(f) })).toBeNull();
+    expect(await uploads().countDocuments({ modelId: id })).toBe(0);
+    expect(await outbox().findOne({ type: 'ModelDeleted' })).toMatchObject({
+      data: { modelId: id, name: 'Lebka', version: 2 },
+    });
+  });
+
+  it('W7-B: a concurrent delete and ChapterModelsChanged never end with a deleted model whose use is recorded', async () => {
+    const consumer = app.get(UsageConsumer);
+    const service = app.get(ModelsService);
+    let deletedRuns = 0;
+    let refusedRuns = 0;
+    for (let run = 0; run < 25; run++) {
+      const m = await seedModel();
+      const id = m._id.toHexString();
+      const event = {
+        eventId: `race-${run}`,
+        type: 'ChapterModelsChanged',
+        version: 1,
+        occurredAt: new Date(),
+        correlationId: 'c',
+        aggregate: { type: 'chapter', id: `ch-race-${run}` },
+        data: chapter(`ch-race-${run}`, [id], 1),
+      };
+      const consume = async () => {
+        await new Promise((r) => setTimeout(r, run % 5));
+        const session = appClient().startSession();
+        try {
+          await session.withTransaction(() => consumer.handle(event, session));
+        } finally {
+          await session.endSession();
+        }
+      };
+      const [deleted] = await Promise.all([service.delete(m, 1), consume()]);
+      const exists = (await models().countDocuments({ _id: m._id })) === 1;
+      const recorded = await t.db.collection<UsageDocument>(USAGE_COLLECTION).findOne({ _id: `ch-race-${run}` });
+      if (deleted.ok) {
+        deletedRuns++;
+        expect(exists).toBe(false);
+        expect(recorded?.modelIds ?? []).not.toContain(id); // the invariant
+      } else {
+        refusedRuns++;
+        expect(deleted.error.code).toBe('MODEL_IN_USE');
+        expect(exists).toBe(true);
+        expect(await usageOf(m._id)).toHaveLength(1);
+      }
+    }
+    expect(deletedRuns + refusedRuns).toBe(25);
+  });
+
+  it('W7-B (sequential): once the use is recorded, the delete is refused', async () => {
+    const m = await seedModel();
+    const consumer = app.get(UsageConsumer);
+    const session = appClient().startSession();
+    await session.withTransaction(() =>
+      consumer.handle(
+        {
+          eventId: 'seq-1',
+          type: 'ChapterModelsChanged',
+          version: 1,
+          occurredAt: new Date(),
+          correlationId: 'c',
+          aggregate: { type: 'chapter', id: 'ch-seq' },
+          data: chapter('ch-seq', [m._id.toHexString()], 1),
+        },
+        session,
+      ),
+    );
+    await session.endSession();
+    const result = await app.get(ModelsService).delete(m, 1);
+    expect(result.ok).toBe(false);
+    expect(await models().countDocuments({ _id: m._id })).toBe(1);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------- downloads
+
+describe('FILE-006 / FILE-007 / FILE-008 deleting a tree', () => {
+  it('a failure of one file does not stop the others; invalid ids are skipped; the failed one is reported', async () => {
+    const [a, b, c] = [new ObjectId(), new ObjectId(), new ObjectId()].map((o) => o.toHexString());
+    const removed: string[] = [];
+    const failed = await deleteFiles(t.db, [a!, 'not-an-object-id', b!, c!], async (_db, id) => {
+      if (id.toHexString() === b) throw new Error('disk error');
+      removed.push(id.toHexString());
+      return true;
+    });
+    expect(failed).toEqual([b]);
+    expect(removed).toEqual([a, c]);
+  });
+});
+
+describe('downloadModelFile (FILE-014..019, R16)', () => {
+  it('FILE-016 / FILE-017 / FILE-018 Content-Disposition', () => {
+    const quote = contentDisposition('eviL"; download; x="a.glb');
+    expect(quote.startsWith('attachment;')).toBe(true);
+    expect(quote.split('"').length - 1).toBe(2);
+    expect(quote).not.toContain('"; download');
+    expect(contentDisposition('lebka-příčná.glb')).toContain("filename*=UTF-8''lebka-p%C5%99%C3%AD%C4%8Dn%C3%A1.glb");
+    expect(contentDisposition(null)).toBe('attachment');
+  });
+
+  it('serves a file of the model with type, length, ETag = SHA-256 and private immutable caching', async () => {
+    const { id, uploads: u } = await createModel();
+    const res = await http()
+      .get(`/api/models/${id}/files/${u.m}`)
+      .set(await auth('alice-sub'))
+      .buffer(true)
+      .parse((r, cb) => {
+        const parts: Buffer[] = [];
+        r.on('data', (c: Buffer) => parts.push(c));
+        r.on('end', () => cb(null, Buffer.concat(parts)));
+      });
+    expect(res.status).toBe(200);
+    expect(Buffer.compare(res.body as Buffer, FILES['organ.glb'])).toBe(0);
+    expect(res.headers['content-type']).toBe('model/gltf-binary');
+    expect(res.headers['content-length']).toBe('64');
+    expect(res.headers['etag']).toMatch(/^"[0-9a-f]{64}"$/);
+    expect(res.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+    expect(res.headers['content-disposition']).toContain('organ.glb');
+  });
+
+  it('FILE-019: a file of another model through this model id is 404 and audited download/denied', async () => {
+    const mine = await seedModel({ state: 'published' });
+    const other = await seedModel({ name: 'Cizí', ownerId: 'dana-sub' });
+    const before = log.lines().length;
+    const res = await http()
+      .get(`/api/models/${mine._id.toHexString()}/files/${other.fileIds[0]}`)
+      .set(await auth('bart-sub', ['student']));
+    expect(res.status).toBe(404);
+    const audit = log
+      .lines()
+      .slice(before)
+      .find((l) => l['event.action'] === 'download');
+    expect(audit).toMatchObject({
+      'event.outcome': 'denied',
+      'mish.reason': 'FILE_NOT_IN_MODEL',
+      'user.id': 'bart-sub',
+    });
+    // The other model's draft file through its own id is 404 for the student too (D7).
+    expect(
+      (
+        await http()
+          .get(`/api/models/${other._id.toHexString()}/files/${other.fileIds[0]}`)
+          .set(await auth('bart-sub', ['student']))
+      ).status,
+    ).toBe(404);
+  });
+
+  it('FILE-014 an id that could leave the path is 400; FILE-015 / FILE-008 an unknown or non-ObjectId id is 404', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    expect(
+      (
+        await http()
+          .get(`/api/models/${id}/files/..%2F..%2Fetc%2Fpasswd`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await http()
+          .get(`/api/models/${id}/files/${new ObjectId().toHexString()}`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await http()
+          .get(`/api/models/${id}/files/abc`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(404);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------- public API
+
+describe('public API for chapters (index.ts, AR-03)', () => {
+  it('getPublishedModels: published and processed only, in order of ids, duplicates once', async () => {
+    const api = app.get(ModelsPublicApi);
+    const a = await seedModel({ name: 'A', state: 'published' });
+    const b = await seedModel({ name: 'B', state: 'published', version: 3 });
+    const draft = await seedModel({ name: 'D' });
+    const ids = [b, draft, a, b].map((d) => d._id.toHexString());
+    expect(await api.getPublishedModels([...ids, 'bad id', new ObjectId().toHexString()])).toEqual([
+      { id: b._id.toHexString(), name: 'B', version: 3 },
+      { id: a._id.toHexString(), name: 'A', version: 1 },
+    ]);
+  });
+
+  it('getAreas: other textures only (FILE-011), any state; null for an unknown model', async () => {
+    const api = app.get(ModelsPublicApi);
+    const { id, uploads: u } = await createModel();
+    expect(await api.getAreas(id)).toEqual({ [u.detail]: ['#aabbcc', '#00ff00'] });
+    expect(await api.getAreas(new ObjectId().toHexString())).toBeNull();
+    expect(await api.getAreas('x/y')).toBeNull();
+  });
+
+  it('findModelIdsByName: case- and diacritic-insensitive substring, any state, bounded', async () => {
+    const api = app.get(ModelsPublicApi);
+    const lebka = await seedModel({ name: 'Lebka příčná' });
+    await seedModel({ name: 'Femur', state: 'published' });
+    expect(await api.findModelIdsByName('PŘÍČ')).toEqual([lebka._id.toHexString()]);
+    expect(await api.findModelIdsByName('pricna')).toEqual([lebka._id.toHexString()]);
+    expect(await api.findModelIdsByName('  ')).toEqual([]);
+    expect(await api.findModelIdsByName('(')).toEqual([]);
+    await models().insertMany(
+      Array.from({ length: MODEL_NAME_SEARCH_LIMIT + 5 }, (_, i) => ({
+        ...lebka,
+        _id: new ObjectId(),
+        name: `Kost ${i}`,
+        nameKey: `kost ${i}`,
+      })),
+    );
+    expect(await api.findModelIdsByName('kost')).toHaveLength(MODEL_NAME_SEARCH_LIMIT);
+    expect(await api.findModelIdsByName('kost', 3)).toHaveLength(3);
+    expect(await api.findModelIdsByName('kost', 10_000)).toHaveLength(MODEL_NAME_SEARCH_LIMIT);
+  });
+
+  it('getModelNames: existing models in any state; missing and invalid ids left out', async () => {
+    const api = app.get(ModelsPublicApi);
+    const a = await seedModel({ name: 'Koncept' });
+    const names = await api.getModelNames([a._id.toHexString(), new ObjectId().toHexString(), 'bad']);
+    expect([...names]).toEqual([[a._id.toHexString(), 'Koncept']]);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------ cleanup AS-06
+
+describe('orphan cleanup (AS-06, MOD-008)', () => {
+  it('a crash between storing files and switching the model leaves only orphans, and the cleanup removes exactly them', async () => {
+    const { id, doc } = await createModel();
+    // Crash 1: replacement files uploaded and reserved, the process dies before the switch, the operation is lost.
+    const replacement = await cleanUpload('alice-sub', 'new.glb', glb(80));
+    await uploads().updateOne({ _id: new ObjectId(replacement) }, { $set: { modelId: id } });
+    // Crash 2: a stream stored in GridFS but the upload document never written.
+    const stray = await storeStream(t.db, Readable.from([glb(70)]), { ownerId: 'x', fileName: 'x.glb' }, MAX_BYTES);
+    await gridFiles().updateOne({ _id: stray.id }, { $set: { uploadDate: new Date(Date.now() - 7 * 3600_000) } });
+    // Crash 3: model deleted, its uploads not yet removed.
+    const deleted = await seedModel();
+    await models().deleteOne({ _id: deleted._id });
+    // Crash 4: an old tree released after a switch (expiresAt 0), files not yet deleted.
+    const released = await cleanUpload('alice-sub', 'old.glb', glb(90));
+    await uploads().updateOne({ _id: new ObjectId(released) }, { $set: { expiresAt: new Date(0) } });
+    // Not orphans: a fresh unused upload and the model's own files.
+    const fresh = await cleanUpload('alice-sub', 'fresh.glb', glb(100));
+
+    // The reserved replacement belongs to a live model: the model's next update releases it; the cleanup keeps it.
+    const removed = await orphanCleanupTask().run({ db: t.db, signal: new AbortController().signal });
+    expect(removed).toBe(3);
+    const left = (await gridFiles().find().toArray()).map((f) => f._id.toHexString()).sort();
+    expect(left).toEqual([...doc.fileIds, replacement, fresh].sort());
+    expect(await uploads().countDocuments({ _id: new ObjectId(released) })).toBe(0);
+    // Model intact.
+    expect(
+      (
+        await http()
+          .get(`/api/models/${id}/files/${doc.fileIds[0]}`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(200);
+    // Idempotent.
+    expect(await orphanCleanupTask().run({ db: t.db, signal: new AbortController().signal })).toBe(0);
+  });
+
+  it('expired unused uploads are removed, reserved ones never', async () => {
+    const unused = await cleanUpload('alice-sub', 'organ.glb');
+    await uploads().updateOne({ _id: new ObjectId(unused) }, { $set: { expiresAt: new Date(Date.now() - 1) } });
+    const { doc } = await createModel();
+    await uploads().updateMany({ modelId: doc._id.toHexString() }, { $set: { expiresAt: new Date(0) } });
+    expect(await orphanCleanupTask().run({ db: t.db, signal: new AbortController().signal })).toBe(1);
+    expect(await gridFiles().countDocuments({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })).toBe(4);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- matrix (generated)
+
+const MODEL_OPS = [
+  'getModel',
+  'getModelSummary',
+  'downloadModelFile',
+  'getModelUsage',
+  'updateModel',
+  'deleteModel',
+  'publishModel',
+  'unpublishModel',
+  'changeModelOwner',
+  'createModel',
+  'uploadModelFile',
+  'listModels',
+  'listModelsByIds',
+];
+const cases = MODEL_OPS.flatMap((op) =>
+  cellCases(matrix, op, { complementary: [['published', 'draft']], writeStepConditions: ['not-in-use'] }),
+);
+
+async function callCase(c: CellCase) {
+  const sub = `${c.role}-sub`;
+  const facts = c.resource(sub);
+  const cond = facts.conditions ?? {};
+  const m = await seedModel({
+    ownerId: facts.ownerId ?? null,
+    state: cond['published'] === true ? 'published' : 'draft',
+    usage: { chapters: cond['not-in-use'] === false ? [{ id: 'ch-1', name: 'Mozek', state: 'draft' }] : [] },
+  });
+  const id = m._id.toHexString();
+  const headers = await auth(sub, [c.role]);
+  switch (c.operationId) {
+    case 'getModel':
+      return { m, res: await http().get(`/api/models/${id}`).set(headers) };
+    case 'getModelSummary':
+      return { m, res: await http().get(`/api/models/${id}/summary`).set(headers) };
+    case 'downloadModelFile':
+      return { m, res: await http().get(`/api/models/${id}/files/${m.fileIds[0]}`).set(headers) };
+    case 'getModelUsage':
+      return { m, res: await http().get(`/api/models/${id}/usage`).set(headers) };
+    case 'updateModel':
+      return {
+        m,
+        res: await http()
+          .put(`/api/models/${id}`)
+          .set(headers)
+          .set('Idempotency-Key', key())
+          .send({ name: 'N', version: 1 }),
+      };
+    case 'deleteModel':
+      return { m, res: await http().delete(`/api/models/${id}?version=1`).set(headers) };
+    case 'publishModel':
+      return { m, res: await http().post(`/api/models/${id}/publish`).set(headers).send({ version: 1 }) };
+    case 'unpublishModel':
+      return { m, res: await http().post(`/api/models/${id}/unpublish`).set(headers).send({ version: 1 }) };
+    case 'changeModelOwner':
+      return {
+        m,
+        res: await http().put(`/api/models/${id}/owner`).set(headers).send({ ownerId: 'dana-sub', version: 1 }),
+      };
+    case 'createModel': {
+      const fileId = m.fileIds[0]!;
+      await uploads().updateOne({ _id: new ObjectId(fileId) }, { $set: { ownerId: sub, modelId: null } });
+      await models().deleteOne({ _id: m._id });
+      const res = await http()
+        .post('/api/models')
+        .set(headers)
+        .set('Idempotency-Key', key())
+        .send({ name: 'N', files: { uploadId: fileId, fileSenseType: 'MODEL' } });
+      return { m, res };
+    }
+    case 'uploadModelFile':
+      return {
+        m,
+        res: await http()
+          .post('/api/models/uploads')
+          .set(headers)
+          .set('Idempotency-Key', key())
+          .attach('file', glb(), 'a.glb'),
+      };
+    case 'listModels': {
+      const res = await http().get('/api/models').set(headers);
+      return { m, res, listed: (res.body.elements as { id: string }[] | undefined)?.some((e) => e.id === id) };
+    }
+    case 'listModelsByIds': {
+      const res = await http().get(`/api/models/batch?ids=${id}`).set(headers);
+      return { m, res, listed: Array.isArray(res.body) && (res.body as { id: string }[]).some((e) => e.id === id) };
+    }
+    default:
+      throw new Error(`no request for ${c.operationId}`);
+  }
+}
+
+describe('models: every matrix cell over HTTP (generated; student / teacher / dana / admin, D1, D2, D7)', () => {
+  it.each(cases.map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const { res, listed } = await callCase(c);
+    if (c.shadowedBy !== undefined) {
+      // Another action of the operation allows this caller anyway.
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+      return;
+    }
+    if (c.operationId === 'listModels' || c.operationId === 'listModelsByIds') {
+      // Lists filter, they never answer 403 (README "výpisy nevracejí 403").
+      expect(res.status).toBe(200);
+      expect(listed, c.name).toBe(c.expected.allowed);
+      return;
+    }
+    if (c.expected.allowed) {
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+      return;
+    }
+    expect(res.status, JSON.stringify(res.body)).toBe(c.expected.status);
+    if (c.expected.status === 409) expect(res.body.code).toBe('MODEL_IN_USE');
+  });
+
+  it('anonymous is 401 on every route', async () => {
+    const id = new ObjectId().toHexString();
+    for (const [method, url] of [
+      ['get', '/api/models'],
+      ['post', '/api/models'],
+      ['post', '/api/models/uploads'],
+      ['get', `/api/models/batch?ids=${id}`],
+      ['get', `/api/models/${id}`],
+      ['put', `/api/models/${id}`],
+      ['delete', `/api/models/${id}?version=1`],
+      ['get', `/api/models/${id}/summary`],
+      ['post', `/api/models/${id}/publish`],
+      ['post', `/api/models/${id}/unpublish`],
+      ['put', `/api/models/${id}/owner`],
+      ['get', `/api/models/${id}/usage`],
+      ['get', `/api/models/${id}/files/${id}`],
+    ] as const)
+      expect((await http()[method](url)).status, `${method} ${url}`).toBe(401);
+  });
+
+  it('the generated cases cover every model operation of the contract', () => {
+    const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/model.yaml'), 'utf8')) as {
+      paths: Record<string, Record<string, { operationId?: string }>>;
+    };
+    const ids = Object.values(contract.paths).flatMap((p) =>
+      Object.values(p)
+        .map((o) => o.operationId)
+        .filter(Boolean),
+    );
+    expect([...ids].sort()).toEqual([...MODEL_OPS].sort());
+    expect(new Set(cases.map((c) => c.operationId))).toEqual(new Set(MODEL_OPS));
+  });
+});
+
+// ------------------------------------------------------------------------------------------- round 2 (DEVCR-M2-4)
+
+const chunks = () => t.db.collection<{ files_id: ObjectId }>(`${FILES_BUCKET}.chunks`);
+const port = () => (app.getHttpServer().address() as { port: number }).port;
+
+/** A multipart upload that declares 4 MiB, sends `send` bytes, then destroys the socket (closed tab, lost network). */
+function abortedUpload(headers: Record<string, string>, send: number): Promise<void> {
+  return new Promise((resolve) => {
+    const boundary = 'abortboundary';
+    const pre = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.glb"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+    );
+    const req = http_.request({
+      host: '127.0.0.1',
+      port: port(),
+      method: 'POST',
+      path: '/api/models/uploads',
+      headers: {
+        ...headers,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': String(pre.length + 4 * 1024 * 1024),
+      },
+    });
+    req.on('error', () => resolve());
+    req.write(pre);
+    let left = send;
+    const block = Buffer.alloc(64 * 1024, 7);
+    const pump = (): void => {
+      while (left > 0) {
+        left -= block.length;
+        if (!req.write(block)) return void req.once('drain', pump);
+      }
+      // Give the server time to store some chunks, then cut the connection.
+      void expect
+        .poll(async () => chunks().countDocuments(), { timeout: 5_000 })
+        .toBeGreaterThan(0)
+        .finally(() => {
+          req.destroy();
+          resolve();
+        });
+    };
+    pump();
+  });
+}
+
+describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
+  it('a client that aborts mid-upload: the partial file is deleted at once, no chunk stays', async () => {
+    await abortedUpload({ ...(await auth('alice-sub')), 'Idempotency-Key': key() }, MAX_BYTES - 64 * 1024);
+    await expect.poll(async () => chunks().countDocuments(), { timeout: 10_000 }).toBe(0);
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments()).toBe(0);
+    // The server is not stuck: the next upload works.
+    await cleanUpload('alice-sub', 'organ.glb');
+  });
+
+  it('the cleanup removes chunks without a file document once they are old, never young ones (an upload in progress)', async () => {
+    const old = ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 7 * 3600);
+    const young = new ObjectId();
+    await chunks().insertMany([
+      { files_id: old, n: 0, data: Buffer.alloc(8) } as never,
+      { files_id: old, n: 1, data: Buffer.alloc(8) } as never,
+      { files_id: young, n: 0, data: Buffer.alloc(8) } as never,
+    ]);
+    const kept = await cleanUpload('alice-sub', 'organ.glb');
+    const removed = await orphanCleanupTask().run({ db: t.db, signal: new AbortController().signal });
+    expect(removed).toBe(1);
+    expect(await chunks().countDocuments({ files_id: old })).toBe(0);
+    expect(await chunks().countDocuments({ files_id: young })).toBe(1);
+    expect(await chunks().countDocuments({ files_id: new ObjectId(kept) })).toBeGreaterThan(0);
+  });
+
+  it('an upload slower than MODEL_UPLOAD_MAX_DURATION_S is cut, so the cleanup threshold always exceeds any upload', () => {
+    const options = modelsOptionsSchema.parse({});
+    // IN_FLIGHT of the cleanup (6 h) must exceed the longest upload the app accepts.
+    expect(options.MODEL_UPLOAD_MAX_DURATION_S * 1000).toBeLessThan(6 * 3600_000);
+  });
+});
+
+describe('MINOR-1: the JSON body limit of /api/models (through configureApp)', () => {
+  it('a description of 250 000 three-byte characters (MOD-017 worst case) passes; a larger body is 413', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const worst = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'x', description: '€'.repeat(250_000), files: { uploadId: m, fileSenseType: 'MODEL' } });
+    expect(worst.status, JSON.stringify(worst.body).slice(0, 200)).toBe(202);
+    const over = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'x', description: 'a'.repeat(1_100_000), files: { uploadId: m, fileSenseType: 'MODEL' } });
+    expect(over.status).toBe(413);
+  });
+
+  it('a longer description than MOD-017 allows is refused by validation (400), not stored', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'x', description: 'a'.repeat(250_001), files: { uploadId: m, fileSenseType: 'MODEL' } });
+    expect(res.status).toBe(400);
+  });
+
+  it('the JSON parser never reads a multipart upload: a 1.5 MiB file passes /api/models/uploads', async () => {
+    await cleanUpload('alice-sub', 'big.glb', glb(1_500_000));
+  });
+});
+
+describe('MINOR-2: a released old-tree upload is never reusable (DEVCR P4, K4)', () => {
+  it('after a replacement the old uploads are released terminally; a new model cannot reserve them', async () => {
+    const { id, uploads: old } = await createModel();
+    const fresh = await cleanUpload('alice-sub', 'new.glb', glb(96));
+    // Hold the post-switch deletion so the released state can be observed.
+    const service = app.get(ModelsService) as unknown as { deleteReleased(db: unknown, ids: string[]): Promise<void> };
+    const original = service.deleteReleased.bind(service);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    service.deleteReleased = async (db, ids) => {
+      await held;
+      return original(db, ids);
+    };
+    try {
+      const put = await http()
+        .put(`/api/models/${id}`)
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'L', version: 1, files: { uploadId: fresh, fileSenseType: 'MODEL' } });
+      await expect
+        .poll(async () => (await uploads().findOne({ _id: new ObjectId(old.m) }))?.state, { timeout: 10_000 })
+        .toBe('released');
+      const reuse = await http()
+        .post('/api/models')
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'Reuse', files: { uploadId: old.m, fileSenseType: 'MODEL' } });
+      expect(reuse.status).toBe(422);
+      expect(reuse.body.errors[0].code).toBe('UPLOAD_UNKNOWN');
+      release();
+      expect((await settle(put.body.id)).state).toBe('succeeded');
+    } finally {
+      release();
+      service.deleteReleased = original;
+    }
+    await expect.poll(async () => uploads().countDocuments({ _id: new ObjectId(old.m) })).toBe(0);
+  });
+});
+
+describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
+  async function failingModel(withUsage: boolean) {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const tex = await cleanUpload('alice-sub', 'detail.jpg');
+    const csv = await cleanUpload('alice-sub', 'detail.csv', Buffer.from('#ff0000;Head\ninvalid-row\n'));
+    const doc = await seedModel({
+      processingState: 'processing',
+      files: null,
+      fileIds: [],
+      pending: {
+        files: {
+          uploadId: m,
+          fileSenseType: 'MODEL',
+          relatedFiles: [
+            {
+              uploadId: tex,
+              fileSenseType: 'OTHER_TEXTURE',
+              relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }],
+            },
+          ],
+        },
+        operationId: 'op-fail',
+      },
+      usage: { chapters: withUsage ? [{ id: 'ch-1', name: 'Mozek', state: 'draft' }] : [] },
+    });
+    await uploads().updateMany(
+      { _id: { $in: [m, tex, csv].map((x) => new ObjectId(x)) } },
+      { $set: { modelId: doc._id.toHexString() } },
+    );
+    const client = appClient();
+    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    await expect(
+      service.process({
+        operationId: 'op-fail',
+        payload: { modelId: doc._id.toHexString(), mode: 'create' },
+        attempt: 1,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence: async () => undefined,
+      }),
+    ).rejects.toThrow(/CSV_INVALID/);
+    return { doc, uploadIds: [m, tex, csv] };
+  }
+
+  it('a model a chapter already uses is kept as a failed draft (no files, not publishable), its uploads released', async () => {
+    const { doc, uploadIds } = await failingModel(true);
+    const after = await models().findOne({ _id: doc._id });
+    expect(after).toMatchObject({
+      files: null,
+      pending: null,
+      processingState: 'processing',
+      processingOperationId: 'op-fail',
+    });
+    expect(after?.usage.chapters).toHaveLength(1);
+    expect(await outbox().countDocuments({ type: 'ModelDeleted' })).toBe(0);
+    expect(await uploads().countDocuments({ _id: { $in: uploadIds.map((x) => new ObjectId(x)) }, modelId: null })).toBe(
+      3,
+    );
+    const publish = await http()
+      .post(`/api/models/${doc._id.toHexString()}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: 1 });
+    expect(publish.status).toBe(409);
+  });
+
+  it('an unused model is deleted with ModelDeleted', async () => {
+    const { doc } = await failingModel(false);
+    expect(await models().countDocuments({ _id: doc._id })).toBe(0);
+    expect(await outbox().findOne({ type: 'ModelDeleted' })).toMatchObject({
+      data: { modelId: doc._id.toHexString(), version: 2 },
+    });
+  });
+});
+
+describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
+  it('P8: a foreign upload still checking is 422 UPLOAD_UNKNOWN and its name never leaks', async () => {
+    scanner.mode = 'unavailable';
+    const res = await upload('dana-sub', 'secret-name.glb', glb());
+    expect(res.status).toBe(202);
+    const r = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'x', files: { uploadId: res.body.resource.id, fileSenseType: 'MODEL' } });
+    expect(r.status).toBe(422);
+    expect(r.body.errors[0].code).toBe('UPLOAD_UNKNOWN');
+    expect(JSON.stringify(r.body)).not.toContain('secret-name');
+  });
+
+  it('K2: an areas CSV over 1 MiB is refused (FILE_TOO_LARGE, maxMegabytes 1) and deleted', async () => {
+    const row = '#aabbcc;Lalok\n';
+    const big = Buffer.from(row.repeat(Math.ceil((1024 * 1024 + 1) / row.length)));
+    const res = await upload('alice-sub', 'big.csv', big);
+    const op = await settle(res.body.id);
+    expect(op.error).toMatchObject({ code: 'FILE_TOO_LARGE', params: { fileName: 'big.csv', maxMegabytes: 1 } });
+    expect(await gridFiles().countDocuments()).toBe(0);
+    await cleanUpload('alice-sub', 'ok.csv', Buffer.from(row.repeat(1000)));
+  });
+
+  it('K10: updateModel with files while a replacement is processing is 409 MODEL_PROCESSING', async () => {
+    const n = await cleanUpload('alice-sub', 'n.glb', glb(90));
+    const doc = await seedModel({
+      pending: { files: { uploadId: n, fileSenseType: 'MODEL' }, operationId: 'op-busy' },
+      processingState: 'processing',
+    });
+    const other = await cleanUpload('alice-sub', 'o.glb', glb(100));
+    const res = await http()
+      .put(`/api/models/${doc._id.toHexString()}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'L', version: 1, files: { uploadId: other, fileSenseType: 'MODEL' } });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('MODEL_PROCESSING');
+  });
+
+  it('K5: a file-check attempt that lost its lease does not mark the upload clean', async () => {
+    const res = await upload('alice-sub', 'organ.glb', glb(), key());
+    await settle(res.body.id);
+    const id = new ObjectId(res.body.resource.id);
+    await uploads().updateOne({ _id: id }, { $set: { state: 'checking' } });
+    const client = appClient();
+    const service = app.get(UploadsService) as unknown as { check(ctx: unknown): Promise<unknown> };
+    await expect(
+      service.check({
+        operationId: 'op-stale',
+        payload: { uploadId: id.toHexString() },
+        attempt: 1,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence: async () => {
+          throw new Error('lease lost');
+        },
+      }),
+    ).rejects.toThrow('lease lost');
+    expect((await uploads().findOne({ _id: id }))?.state).toBe('checking');
+  });
+});
+
+describe('NITs', () => {
+  it('NIT 1: the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
+    scanner.mode = 'unavailable';
+    const res = await upload('alice-sub', 'organ.glb', glb(), key());
+    const id = new ObjectId(res.body.resource.id);
+    const client = appClient();
+    const service = app.get(UploadsService) as unknown as { check(ctx: unknown): Promise<unknown>; attempts: number };
+    await expect(
+      service.check({
+        operationId: 'op-last',
+        payload: { uploadId: id.toHexString() },
+        attempt: service.attempts,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence: async () => undefined,
+      }),
+    ).rejects.toThrow(/unavailable/);
+    expect((await uploads().findOne({ _id: id }))?.state).toBe('failed');
+    const create = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'x', files: { uploadId: id.toHexString(), fileSenseType: 'MODEL' } });
+    expect(create.status).toBe(422);
+  });
+
+  it('NIT 2: deleting a model during a replacement also deletes the pending replacement file', async () => {
+    const n = await cleanUpload('alice-sub', 'n.glb', glb(90));
+    const doc = await seedModel({
+      pending: { files: { uploadId: n, fileSenseType: 'MODEL' }, operationId: 'op-busy' },
+      processingState: 'processing',
+    });
+    await uploads().updateOne({ _id: new ObjectId(n) }, { $set: { modelId: doc._id.toHexString() } });
+    const del = await http()
+      .delete(`/api/models/${doc._id.toHexString()}?version=1`)
+      .set(await auth('alice-sub'));
+    expect(del.status).toBe(204);
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments()).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------------------------------- round 3 (DEVCR-M2-4 R2)
+
+describe('R2-MINOR-1: a model without files never becomes ready or publishable', () => {
+  const failedDraft = () =>
+    seedModel({
+      processingState: 'processing',
+      processingOperationId: 'op-fail',
+      files: null,
+      fileIds: [],
+      pending: null,
+      usage: { chapters: [{ id: 'ch-1', name: 'Mozek', state: 'draft' }] },
+    });
+  const put = async (id: string, files: unknown) =>
+    http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'L', version: 1, files });
+
+  it('R2-F: a failed draft whose replacement fails too stays failed (no files), publish is 409 MODEL_PROCESSING', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const tex = await cleanUpload('alice-sub', 'detail.jpg');
+    const csv = await cleanUpload('alice-sub', 'detail.csv', Buffer.from('#ff0000;Head\ninvalid-row\n'));
+    const doc = await failedDraft();
+    const res = await put(doc._id.toHexString(), {
+      uploadId: m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: tex, fileSenseType: 'OTHER_TEXTURE', relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }] },
+      ],
+    });
+    const op = await settle(res.body.id);
+    expect(op.error?.code).toBe('CSV_INVALID');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after).toMatchObject({
+      files: null,
+      pending: null,
+      processingState: 'processing',
+      processingOperationId: res.body.id,
+    });
+    const pub = await http()
+      .post(`/api/models/${doc._id.toHexString()}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: after.version });
+    expect(pub.status).toBe(409);
+    expect(pub.body.code).toBe('MODEL_PROCESSING');
+  });
+
+  it('publish refuses any model without files, whatever its processing state says', async () => {
+    const doc = await seedModel({ files: null, fileIds: [], processingState: 'ready' });
+    const pub = await http()
+      .post(`/api/models/${doc._id.toHexString()}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: 1 });
+    expect(pub.status).toBe(409);
+    expect(pub.body.code).toBe('MODEL_PROCESSING');
+    expect((await models().findOne({ _id: doc._id }))?.state).toBe('draft');
+  });
+
+  it('M3c: a failed draft can get new files, and then it is ready and publishable', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const doc = await failedDraft();
+    const res = await put(doc._id.toHexString(), { uploadId: m, fileSenseType: 'MODEL' });
+    expect(res.status).toBe(202);
+    expect((await settle(res.body.id)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after).toMatchObject({ processingState: 'ready', fileIds: [m] });
+    const pub = await http()
+      .post(`/api/models/${doc._id.toHexString()}/publish`)
+      .set(await auth('alice-sub'))
+      .send({ version: after.version });
+    expect(pub.status).toBe(200);
+  });
+});
+
+describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)', () => {
+  it('an upload slower than MODEL_UPLOAD_MAX_DURATION_S is cut and leaves no chunk', async () => {
+    const options = app.get<{ MODEL_UPLOAD_MAX_DURATION_S: number }>(MODELS_OPTIONS);
+    const saved = options.MODEL_UPLOAD_MAX_DURATION_S;
+    options.MODEL_UPLOAD_MAX_DURATION_S = 2; // below the schema minimum, only to keep the test short
+    try {
+      const boundary = 'trickleboundary';
+      const pre = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="slow.glb"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+      );
+      const started = Date.now();
+      let sawChunks = false;
+      const closedAfter = await new Promise<number>((resolve) => {
+        const req = http_.request({
+          host: '127.0.0.1',
+          port: port(),
+          method: 'POST',
+          path: '/api/models/uploads',
+          headers: {
+            ...{ Authorization: '' },
+            'Content-Type': `multipart/form-data; boundary=${boundary}`,
+            'Content-Length': String(pre.length + MAX_BYTES - 1000),
+            'Idempotency-Key': key(),
+          },
+        });
+        void auth('alice-sub').then((h) => {
+          req.setHeader('Authorization', h.Authorization);
+          req.write(pre);
+          const block = Buffer.alloc(64 * 1024, 7);
+          // 320 KiB/s: the whole 2 MiB would take ~6.5 s, far past the 2 s deadline.
+          const timer = setInterval(() => {
+            if (req.destroyed) return clearInterval(timer);
+            req.write(block);
+            void chunks()
+              .countDocuments()
+              .then((c) => (sawChunks ||= c > 0));
+          }, 200);
+          const done = () => {
+            clearInterval(timer);
+            resolve(Date.now() - started);
+          };
+          req.on('response', (r) => {
+            r.resume();
+            r.on('end', done);
+          });
+          req.on('error', done);
+          req.on('close', done);
+        });
+      });
+      expect(closedAfter).toBeGreaterThanOrEqual(1_800);
+      expect(closedAfter).toBeLessThan(6_000);
+      expect(sawChunks).toBe(true);
+      await expect.poll(async () => chunks().countDocuments(), { timeout: 10_000 }).toBe(0);
+      expect(await gridFiles().countDocuments()).toBe(0);
+      expect(await uploads().countDocuments()).toBe(0);
+    } finally {
+      options.MODEL_UPLOAD_MAX_DURATION_S = saved;
+    }
+  });
+
+  it('the deadline timer is clamped: a duration over the timer range never fires at once', () => {
+    expect(uploadDeadlineMs(3600)).toBe(3_600_000);
+    expect(uploadDeadlineMs(10 ** 9)).toBe(2 ** 31 - 1);
+  });
+});

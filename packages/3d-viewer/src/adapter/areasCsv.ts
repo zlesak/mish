@@ -14,7 +14,10 @@ const HEX3 = /^#[0-9a-f]{3}$/i;
  *
  * For display only, and therefore lenient: the server validated the file at upload (FILE-010, `CSV_INVALID`), so a row
  * that still does not fit (or a colour that is not `#rgb`/`#rrggbb`) is skipped instead of breaking the viewer. Never
- * use it to decide anything security-relevant. To be replaced by the parser of `@mish/model-files` once M2-4 is merged.
+ * use it to decide anything security-relevant. It stays separate from the strict `parseAreasCsv` of `@mish/model-files`
+ * on purpose (M2-4 round 2): that one is the gate (upload, `model-processing`, chapter check) and reports bad rows with
+ * their numbers; this one only renders what the gate already let through, so the scene does not pull the upload rules
+ * into its bundle and an older stored CSV never breaks the viewer.
  */
 export function parseAreasCsv(csv: string | null | undefined): AreaCsvRow[] {
   if (!csv) return [];

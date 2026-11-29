@@ -1,0 +1,27 @@
+// Public API of @mish/model-files: pure functions shared by the upload form (M2-7) and the models module (M2-4).
+export * from './types.js';
+export { classifyText, decodeText, detectFileType, SNIFF_BYTES, TYPES_FOR_ROLE, type Detection } from './classify.js';
+export { inspectObj, ObjInspector } from './obj.js';
+export { baseName, extensionOf, MAX_NAME_LENGTH, safeFileName } from './names.js';
+export { parseAreasCsv, type Area, type CsvLineError, type ParsedCsv } from './csv.js';
+export { checkFileTree, checkMainTexture, uploadIdsOf, type UploadFacts } from './tree.js';
+export { assembleFileTree, type Assembly, type CheckedFile, type UnplacedReason } from './assemble.js';
+export {
+  allTextures,
+  areaOptions,
+  areasOf,
+  deriveTextures,
+  type AreaOption,
+  type DerivedTexture,
+  type DerivedTextures,
+} from './textures.js';
+export {
+  encodeModelDescription,
+  MAX_DESCRIPTION_LENGTH,
+  parseModelDescription,
+  validBackground,
+  type ModelBackground,
+  type ModelDescription,
+} from './description.js';
+export { modelsForSelect } from './select.js';
+export { FILE_ID, fileRefFromUrl, isFileId, modelFileUrl } from './urls.js';

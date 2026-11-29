@@ -65,6 +65,25 @@ describe('audit stream mish.audit (R9, AUD-003)', () => {
     });
   });
 
+  it('R31: a rejected upload carries the file hash and the antivirus signature, never the content', () => {
+    const { logger, lines } = captureLogger();
+    new AuditLog(logger).record({
+      action: 'virus-scan',
+      outcome: 'failure',
+      userId: 'alice-sub',
+      entity: { type: 'model-upload', id: 'u1' },
+      reason: 'MALWARE_DETECTED',
+      file: { sha256: 'ab'.repeat(32), size: 68 },
+      signature: 'Eicar-Signature',
+    });
+    expect(lines()[0]).toMatchObject({
+      'event.action': 'virus-scan',
+      'file.hash.sha256': 'ab'.repeat(32),
+      'file.size': 68,
+      'mish.malware.signature': 'Eicar-Signature',
+    });
+  });
+
   it.each(['silent', 'error', 'warn'])('audit records are written even with LOG_LEVEL=%s (W4-2)', (level) => {
     const { logger, lines } = captureLogger(level);
     const audit = new AuditLog(logger);

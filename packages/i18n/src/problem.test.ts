@@ -56,4 +56,23 @@ describe('problem texts from the catalog (KD-02)', () => {
       'Soubor je příliš velký. Nahrát lze soubor do 150 MB.',
     );
   });
+
+  // M2-1 re-review NIT C: a problem with only some of the params a text uses must not show the raw ICU template.
+  it.each(['cs', 'en'] as const)(
+    '%s: partial params fall back to the generic sentence, never the template',
+    async (language) => {
+      const instance = await createI18n({ language });
+      const partial = [
+        { code: 'FILE_TOO_LARGE', params: { fileName: 'lebka.glb' } },
+        { code: 'CSV_INVALID', params: { fileName: 'oblasti.csv' } },
+        { code: 'MODEL_IN_USE', params: { chapters: [] } },
+        { code: 'FILE_SCAN_PENDING', params: { other: 1 } },
+      ];
+      for (const problem of partial) {
+        const text = problemMessage(instance, problem);
+        expect(text, problem.code).not.toMatch(/[{}]/);
+        expect(text, problem.code).toBe(problemMessage(instance, { code: problem.code }));
+      }
+    },
+  );
 });

@@ -1,0 +1,225 @@
+import { ObjectId } from 'mongodb';
+import { z } from 'zod';
+import type { DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
+
+/**
+ * Collections of the `models` module (AR-02: the module name is the prefix). Binary files live in the GridFS bucket
+ * `models_files`; an upload's id is its GridFS file id, and a model's tree names the same ids (ADR 0005 R30).
+ */
+export const MODELS_COLLECTION = 'models_models';
+export const UPLOADS_COLLECTION = 'models_uploads';
+export const USAGE_COLLECTION = 'models_usage';
+export const FILES_BUCKET = 'models_files';
+
+export type PublicationState = 'draft' | 'published';
+export type ProcessingState = 'processing' | 'ready';
+
+export interface UsageChapter {
+  readonly id: string;
+  readonly name: string | null;
+  readonly state: PublicationState;
+}
+
+export type StoredTexture = DerivedTexture;
+
+export interface ModelDocument {
+  _id: ObjectId;
+  name: string;
+  /** Lower case without diacritics: name filters and findModelIdsByName (SRC-style substring search). */
+  nameKey: string;
+  description: string | null;
+  studentDescription: string | null;
+  state: PublicationState;
+  processingState: ProcessingState;
+  processingOperationId: string | null;
+  creatorId: string;
+  creatorName: string | null;
+  /** D6: permissions use ownerId; creatorId stays the historical author. */
+  ownerId: string | null;
+  created: Date;
+  updated: Date;
+  version: number;
+  /** The current file tree; null until the first model-processing succeeds. */
+  files: ModelFileNode | null;
+  /** Every stored file id of `files` (FILE-019 checks a download against it). */
+  fileIds: string[];
+  mainTexture: StoredTexture | null;
+  otherTextures: StoredTexture[];
+  hasTextures: boolean;
+  /** A tree waiting for model-processing (first upload or replacement, MOD-008). */
+  pending: { files: InputFileDesc; operationId: string } | null;
+  /** Usage projection (ADR 0005 R27): chapters using the model, kept by the ChapterModelsChanged consumer. */
+  usage: { chapters: UsageChapter[] };
+}
+
+/**
+ * `released`: the file of an old tree after a replacement switched the model (MOD-008). Terminal: never reservable
+ * again, only deleted (DEVCR MINOR-2: "an upload is used once").
+ */
+export type UploadState = 'checking' | 'clean' | 'failed' | 'released';
+
+/** A file in the staging area (uploadModelFile). `_id` = its GridFS file id = `uploadId`. */
+export interface UploadDocument {
+  _id: ObjectId;
+  ownerId: string;
+  /** Idempotency-Key of the upload request (unique per owner). */
+  key: string;
+  fileName: string;
+  size: number;
+  sha256: string;
+  fileType: UploadedFileType | null;
+  state: UploadState;
+  operationId: string;
+  created: Date;
+  /** When the cleanup removes the file if no model uses it (AS-06). */
+  expiresAt: Date;
+  /** The model that uses (or is being processed with) the file; null = unused. */
+  modelId: string | null;
+}
+
+/** A chapter's entry in the usage projection: its last applied version, or a tombstone after ChapterDeleted. */
+export interface UsageDocument {
+  _id: string;
+  version: number;
+  deleted: boolean;
+  modelIds: string[];
+  name: string | null;
+  state: PublicationState | null;
+  /** Tombstones expire (TTL), like published outbox events (docs/events.md). */
+  expireAt?: Date;
+}
+
+/** common.yaml `Id` shape: anything else is 400 before the store is touched (FILE-014, MOD-013). */
+export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+/** A syntactically valid id that is not an ObjectId cannot exist: not found (FILE-008). */
+export const toObjectId = (id: string): ObjectId | null => (/^[0-9a-f]{24}$/i.test(id) ? new ObjectId(id) : null);
+
+/** Name key for searching: NFD, no combining marks, lower case. */
+export const nameKey = (name: string): string => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+export const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ------------------------------------------------------------------------------------------------- request bodies
+
+const fileSenseType = z.enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE']);
+
+// The shape only (depth is bounded here too, so a hostile nesting cannot exhaust the stack before the FILE-005 check).
+const MAX_PARSE_DEPTH = 12;
+const inputFileDesc = (depth: number): z.ZodType<InputFileDesc> =>
+  z.strictObject({
+    uploadId: idSchema,
+    name: z.string().max(200).nullable().optional(),
+    fileSenseType,
+    relatedFiles:
+      depth >= MAX_PARSE_DEPTH
+        ? z.array(z.never()).max(0).optional()
+        : z
+            .array(z.lazy(() => inputFileDesc(depth + 1)))
+            .max(64)
+            .optional(),
+  }) as z.ZodType<InputFileDesc>;
+
+const name = z.string().max(200);
+const studentDescription = z.string().max(2000).nullable().optional();
+/** MOD-017: the encoded description is at most 250 000 characters (larger keeps only the thumbnail, client side). */
+export const MAX_DESCRIPTION_CHARS = 250_000;
+const description = z.string().max(MAX_DESCRIPTION_CHARS).nullable().optional();
+const version = z.number().int().min(1);
+
+export const modelInputSchema = z.strictObject({
+  name,
+  description,
+  studentDescription,
+  files: inputFileDesc(0),
+});
+export type ModelInput = z.infer<typeof modelInputSchema>;
+
+export const modelUpdateSchema = z.strictObject({
+  name,
+  description,
+  studentDescription,
+  files: inputFileDesc(0).optional(),
+  version,
+});
+export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
+
+export const versionInputSchema = z.strictObject({ version });
+export const ownerChangeSchema = z.strictObject({ ownerId: z.string().min(1).max(64), version });
+
+export const listQuerySchema = z.object({
+  page: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  size: z.coerce.number().int().min(1).max(100).default(10),
+  sortBy: z.enum(['name', 'created', 'updated']).default('name'),
+  sortDir: z.enum(['asc', 'desc']).default('asc'),
+  name: z.string().max(200).optional(),
+  searchText: z.string().max(200).optional(),
+  creatorId: z.string().max(64).optional(),
+  creatorName: z.string().max(200).optional(),
+  createdFrom: z.iso.datetime({ offset: true }).optional(),
+  createdTo: z.iso.datetime({ offset: true }).optional(),
+  updatedFrom: z.iso.datetime({ offset: true }).optional(),
+  updatedTo: z.iso.datetime({ offset: true }).optional(),
+  state: z.enum(['draft', 'published']).optional(),
+  ownerId: z.string().max(64).optional(),
+  inUse: z.enum(['true', 'false']).optional(),
+});
+export type ListQuery = z.infer<typeof listQuerySchema>;
+
+// ---------------------------------------------------------------------------------------------------------- views
+
+interface QuickTextureView {
+  id: string;
+  name: string | null;
+  textureFileId: string;
+  modelId: string;
+  isPrimary: boolean;
+}
+
+const quickTexture = (t: StoredTexture): QuickTextureView => ({
+  id: t.id,
+  name: t.name,
+  textureFileId: t.textureFileId,
+  modelId: t.modelId,
+  isPrimary: t.isPrimary,
+});
+const fullTexture = (t: StoredTexture) => ({ ...quickTexture(t), csvContent: t.csvContent });
+
+function baseView(doc: ModelDocument) {
+  return {
+    id: doc._id.toHexString(),
+    name: doc.name,
+    creatorId: doc.creatorId,
+    creatorName: doc.creatorName,
+    created: doc.created.toISOString(),
+    updated: doc.updated.toISOString(),
+    version: doc.version,
+    description: doc.description,
+    ownerId: doc.ownerId,
+    state: doc.state,
+    studentDescription: doc.studentDescription,
+    processingState: doc.processingState,
+    processingOperationId: doc.processingOperationId,
+    ...(doc.files === null ? {} : { model: doc.files }),
+    hasTextures: doc.hasTextures,
+  };
+}
+
+/** model.yaml `Model`: textures with their areas CSV (R38: detail only). */
+export const toModelView = (doc: ModelDocument) => ({
+  ...baseView(doc),
+  mainTexture: doc.mainTexture === null ? null : fullTexture(doc.mainTexture),
+  otherTextures: doc.otherTextures.map(fullTexture),
+});
+
+/** model.yaml `QuickModel`: no csvContent (R38). */
+export const toQuickModelView = (doc: ModelDocument) => ({
+  ...baseView(doc),
+  mainTexture: doc.mainTexture === null ? null : quickTexture(doc.mainTexture),
+  otherTextures: doc.otherTextures.map(quickTexture),
+});
+
+/** Projection for the listing: the CSV text never leaves Mongo for a list page. */
+export const LIST_PROJECTION = { 'mainTexture.csvContent': 0, 'otherTextures.csvContent': 0, pending: 0 } as const;
+
+export const modelLocation = (id: string): string => `/api/models/${id}`;

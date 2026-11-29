@@ -280,7 +280,10 @@ export interface ModelInput {
    */
   name: string;
   /**
-   * Prezentační metadata pro UI (viz `ModelBase.description`).
+   * Prezentační metadata pro UI (viz `ModelBase.description`), nejvýš 250 000 znaků (MOD-017; delší popis
+   * klient zkrátí na samotný náhled). Tělo požadavku server přijme do 800 KiB, i když jsou všechny znaky
+   * třibajtové v UTF-8.
+   * @maxLength 250000
    * @nullable
    */
   description?: string | null;
@@ -313,7 +316,8 @@ export interface ModelUpdate {
    */
   name: string;
   /**
-   * Prezentační metadata pro UI.
+   * Prezentační metadata pro UI, nejvýš 250 000 znaků (MOD-017, jako u `ModelInput`).
+   * @maxLength 250000
    * @nullable
    */
   description?: string | null;
@@ -1007,9 +1011,13 @@ export const getCreateModelUrl = () => {
  * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
  * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
- * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
- * nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
- * soubor. Povinný `Idempotency-Key`.
+ * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
+ * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+ * soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+ * bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
+ * publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
+ * `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
+ * `processingOperationId` (`running` / `failed`). Povinný `Idempotency-Key`.
  * @summary Vytvoření modelu ze zkontrolovaných souborů
  */
 export const createModel = async (
@@ -1070,9 +1078,13 @@ export type CreateModelMutationVariables = { data: ModelInput };
  * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
  * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
- * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
- * nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
- * soubor. Povinný `Idempotency-Key`.
+ * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
+ * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+ * soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+ * bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
+ * publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
+ * `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
+ * `processingOperationId` (`running` / `failed`). Povinný `Idempotency-Key`.
  * @summary Vytvoření modelu ze zkontrolovaných souborů
  */
 export const useCreateModel = <TError = Problem | ScanPendingResponse, TContext = unknown>(

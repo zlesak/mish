@@ -31,8 +31,14 @@ export function problemValues(params: Readonly<Record<string, unknown>> = {}): R
   return values;
 }
 
-/** The user's text for a problem; an unknown code (contract newer than the UI) gets the INTERNAL_ERROR text. */
+/**
+ * The user's text for a problem; an unknown code (contract newer than the UI) gets the INTERNAL_ERROR text. With only
+ * some of the params a text uses (`FILE_TOO_LARGE` with `fileName` but no `maxMegabytes`), ICU cannot format the
+ * message and i18next-icu hands back the raw template; then the generic sentence (`hasParams: no`) is used instead, so
+ * no `{placeholder}` ever reaches the user (M2-1 re-review NIT C). No catalog text contains a brace (check in the test).
+ */
 export function problemMessage(instance: Pick<i18n, 't'>, problem: ProblemLike): string {
   const code: ProblemCode = isProblemCode(problem.code) ? problem.code : 'INTERNAL_ERROR';
-  return instance.t(problemKey(code), problemValues(problem.params));
+  const text = instance.t(problemKey(code), problemValues(problem.params));
+  return /[{}]/.test(text) ? instance.t(problemKey(code), problemValues()) : text;
 }

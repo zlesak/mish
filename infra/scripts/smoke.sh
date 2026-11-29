@@ -360,8 +360,10 @@ for path in $(jq -r '.variants // {} | keys[]' <<<"$LOGIN" 2>/dev/null); do
 done
 check "login: 5 other spellings of the login endpoints were probed" \
   test "$(jq -r '.variants // {} | length' <<<"$LOGIN" 2>/dev/null)" = 5
-R="$(flood 20 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/models")"
-echo "  upload: 20 POST /api/models -> $R answered 429"
+# Zone upload: 30 r/m with a burst of 40 per address (one whole model uploaded file by file, M2-4), shared by
+# createModel and uploadModelFile; 60 requests at once exceed it whichever path they take.
+R="$(flood 60 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/models")"
+echo "  upload: 60 POST /api/models -> $R answered 429"
 check "model upload is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
 # Submission first, on a fresh submit zone; then wait until the general api zone (100 r/s, burst
 # 500) has refilled, so a 429 for /api/attempts can only come from the submit zone.

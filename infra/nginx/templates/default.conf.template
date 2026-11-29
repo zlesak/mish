@@ -56,14 +56,19 @@ limit_req_zone $binary_remote_addr zone=login:10m rate=30r/s;
 # volume (W12). 1 r/s per address would have blinded RUM exactly under classroom load (DEVCR-V4).
 limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 
-# Model uploads and the Moodle import: few, large, teacher-only (nfr.md: 2 concurrent uploads).
+# Model uploads and the Moodle import: teacher-only writes that start work (antivirus, processing, import).
+# Since ADR 0005 R30 a model is uploaded file by file: a model with 10 textures and their CSVs is ~22 uploads plus
+# one createModel, sent in a few seconds, and several teachers may share one university NAT address (nfr.md: 2
+# concurrent uploads). 30 r/m with a burst of 40 lets two such models through at once and still caps one address at
+# one file every 2 s afterwards; the old 10 r/m was sized for one multipart request per model (M2-4).
 map "$request_method $uri" $upload_limit_key {
     "~^POST /api/models/?$"                    $binary_remote_addr;
+    "~^POST /api/models/uploads/?$"            $binary_remote_addr;
     "~^PUT /api/models/[^/]+/?$"               $binary_remote_addr;
     "~^POST /api/chapters/imports/moodle/?$"   $binary_remote_addr;
     default                                    "";
 }
-limit_req_zone $upload_limit_key zone=upload:10m rate=10r/m;
+limit_req_zone $upload_limit_key zone=upload:10m rate=30r/m;
 
 # Starting a quiz attempt (startQuizAttempt) and submitting it (submitQuizAttempt): a whole class
 # at once is legitimate, a loop is not.
@@ -251,8 +256,46 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
-    # Upload paths: 150 MB model limit (nfr.md) plus multipart overhead, and their own rate limit.
-    location ~ ^/api/(models(/[^/]+)?|chapters/imports/moodle)/?$ {
+    # One model file per request (uploadModelFile, ADR 0005 R30): 150 MiB per file (nfr.md, MODEL_UPLOAD_MAX_BYTES)
+    # plus 1 MiB for the multipart framing. The body is streamed to the app as it arrives (no buffering to disk here;
+    # the app streams it into GridFS and hashes it), so a slow teacher's line holds no nginx temp file and the app sees
+    # progress at once. Timeouts: 120 s between two reads of the client body, 300 s for the app's answer after the last
+    # byte. A body over the limit is refused by nginx as problem+json, like the app's FILE_TOO_LARGE (M2-1 hand-off).
+    # Before the general model location below: the first matching regex location wins.
+    location ~ ^/api/models/uploads/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=upload burst=40 nodelay;
+        client_max_body_size 151m;
+        client_body_timeout 120s;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        error_page 413 = @upload_too_large;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    location @upload_too_large {
+        include /etc/nginx/snippets/headers-common.conf;
+        default_type application/problem+json;
+        return 413 '{"type":"/problems/file-too-large","title":"File too large","status":413,"code":"FILE_TOO_LARGE"}';
+    }
+
+    # createModel / updateModel: JSON that names uploaded files (R30), so the default small body limit; their own
+    # rate limit because each starts model processing.
+    location ~ ^/api/models(/[^/]+)?/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=upload burst=40 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # The Moodle import (one archive per request).
+    location ~ ^/api/chapters/imports/moodle/?$ {
         limit_req zone=api burst=500 nodelay;
         limit_req zone=upload burst=5 nodelay;
         client_max_body_size 160m;

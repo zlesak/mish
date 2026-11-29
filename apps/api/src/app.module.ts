@@ -3,6 +3,7 @@ import { defaultFlagValues, type FlagValues } from '@mish/flags';
 import { ServiceKitModule, type ServiceKitOptions } from '@mish/service-kit';
 import { HealthController } from './health/health.controller';
 import { FlagsModule } from './modules/flags';
+import { ModelsModule } from './modules/models';
 import { OperationsModule } from './modules/operations';
 import { PingModule } from './modules/ping';
 import { RumModule } from './modules/rum';
@@ -23,6 +24,7 @@ export class AppModule {
         FlagsModule.forRoot(flags),
         PingModule,
         OperationsModule,
+        ModelsModule,
         RumModule.register(),
       ],
       controllers: [HealthController],

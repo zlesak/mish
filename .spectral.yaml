@@ -2,7 +2,7 @@
 # Spuštění: npx @stoplight/spectral-cli lint docs/api/*.yaml
 extends: ["spectral:oas"]
 functionsDir: ./scripts/api/spectral-functions
-functions: [mishNoAnswerKey]
+functions: [mishNoAnswerKey, mishAnswerKeyMarkers]
 
 rules:
   # Každá operace musí říct, jaké role vyžaduje (prázdné pole = jakýkoli přihlášený uživatel).
@@ -75,6 +75,18 @@ rules:
     given: "$.paths[*][get,put,post,delete,patch]"
     then:
       function: mishNoAnswerKey
+
+  # Značky x-mish-answer-key jsou součástí pravidla výše (AUTH-025, re-review M2-1 NIT A a B): každé schéma klíče
+  # odpovědí (Answer, AnswerBase, QuizWithAnswers, *AnswerData) nese x-mish-answer-key: true a výjimka false je jen
+  # na místech ze seznamu ve funkci (dnes QuizValidationQuestion.isCorrect). Mutanty: spectral-canary.sh 3 a 4.
+  mish-answer-key-markers:
+    description: Schéma klíče odpovědí nese x-mish-answer-key true; výjimka false jen ze seznamu.
+    severity: error
+    resolved: false
+    message: "{{error}}"
+    given: "$.components.schemas"
+    then:
+      function: mishAnswerKeyMarkers
 
 overrides:
   # common.yaml jen drží komponenty pro $ref z ostatních souborů.
