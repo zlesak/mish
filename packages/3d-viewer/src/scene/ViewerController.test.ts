@@ -99,7 +99,8 @@ describe('ViewerController (old three-javascript bridge)', () => {
     void controller.removeModel('model-1');
     await controller.clearModel('model-1', 'q-1', true);
 
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: '404' }));
+    // The failure is attributed to the model of the operation (DEVCR-M2-6 F1).
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: '404' }), { modelId: 'model-1' });
     // removeModel('model-1') aborts the model's own queued loads (DEVCR-V3 F1): its texture downloads are skipped.
     expect(scene.addOtherTexture).not.toHaveBeenCalled();
     expect(scene.addMainTexture).not.toHaveBeenCalled();
@@ -178,5 +179,33 @@ describe('ViewerController.sync (React props → operations)', () => {
 
     expect((scene.showModelById.mock.calls[0] as unknown[])[1]).toHaveProperty('aborted', true);
     expect(scene.removeModel).toHaveBeenCalledWith('m1');
+  });
+
+  it('M2-6: a new version under the same id (same URLs) is loaded again, shown and highlighted again', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const highlight = { textureId: 't1', color: '#ff0000' };
+
+    controller.sync([{ ...model, version: 1 }], { activeModelId: 'm1', highlight });
+    await controller.idle();
+    controller.sync([{ ...model, version: 1 }], { activeModelId: 'm1', highlight });
+    await controller.idle();
+    expect(scene.loadModel).toHaveBeenCalledTimes(1);
+
+    controller.sync([{ ...model, version: 2 }], { activeModelId: 'm1', highlight });
+    await controller.idle();
+
+    expect(scene.removeModel).toHaveBeenCalledWith('m1');
+    expect(scene.loadModel).toHaveBeenCalledTimes(2);
+    expect(scene.addMainTexture).toHaveBeenCalledTimes(2);
+    expect(scene.addOtherTexture).toHaveBeenCalledTimes(2);
+    expect(scene.showModelById).toHaveBeenCalledTimes(2);
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(2);
+    // Order: the old model goes, the new one is registered and shown, then highlighted.
+    expect(scene.removeModel.mock.invocationCallOrder[0]).toBeLessThan(scene.loadModel.mock.invocationCallOrder[1]!);
+    expect(scene.showModelById.mock.invocationCallOrder[1]).toBeLessThan(
+      scene.applyMaskToMainTexture.mock.invocationCallOrder[1]!,
+    );
   });
 });

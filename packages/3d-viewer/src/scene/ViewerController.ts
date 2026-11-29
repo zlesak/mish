@@ -13,6 +13,12 @@ export interface ViewerModel {
   id: string;
   /** Model file URL (GLB, glTF or OBJ), downloaded with the token (R16). */
   url: string;
+  /**
+   * Version of the model (`ModelDetail.version`). A new version under the same id is a new model: it is loaded again
+   * with its textures, shown again if it is on screen and the area highlight is re-applied to it, even when the URLs
+   * did not change (M2-6, W9 follow-up).
+   */
+  version?: string | number | null;
   /** Shown when the requested model is unknown. */
   main?: boolean;
   questionId?: string | null;
@@ -40,6 +46,15 @@ export interface ViewerDebugState {
 }
 
 type SceneFactory = (callbacks: SceneCallbacks) => ThreeJSScene;
+
+/**
+ * Which model a failed operation belonged to (DEVCR-M2-6 F1): the viewer loads the files of every model in `models`,
+ * not only the active one, so a failure is attributed to its own model; `null` = the scene as a whole (init,
+ * background).
+ */
+export interface OperationContext {
+  modelId: string | null;
+}
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
   scene?: { children: unknown[] } | null;
@@ -74,7 +89,9 @@ export class ViewerController {
   maskOpacity = 0.5;
 
   constructor(
-    private readonly callbacks: SceneCallbacks & { onError?: (error: unknown) => void } = {},
+    private readonly callbacks: SceneCallbacks & {
+      onError?: (error: unknown, context: OperationContext) => void;
+    } = {},
     private readonly createScene: SceneFactory = (cb) => new ThreeJSScene(cb),
   ) {}
 
@@ -142,7 +159,7 @@ export class ViewerController {
         if (left > 0) this.pendingLoads.set(modelId, left);
         else this.pendingLoads.delete(modelId);
       }
-    });
+    }, modelId);
   }
 
   getCameraActions() {
@@ -152,40 +169,43 @@ export class ViewerController {
   // ---- imperative API (the old window.* bridge functions) ----
 
   loadModel(url: string, id: string, main: boolean, questionId: string | null) {
-    return this.run((s) => s.loadModel(url, id, main, questionId));
+    return this.run((s) => s.loadModel(url, id, main, questionId), id);
   }
   /** Removes a model; its own downloads still running or queued are aborted first. */
   removeModel(id: string) {
     this.abortModel(id);
-    return this.run((s) => s.removeModel(id));
+    return this.run((s) => s.removeModel(id), id);
   }
   clearModel(id: string, questionId: string, force: boolean) {
-    return this.run((s) => s.clearModel(id, questionId, force));
+    return this.run((s) => s.clearModel(id, questionId, force), id);
   }
   addOtherTexture(url: string, textureId: string, modelId: string) {
     return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal));
   }
   removeOtherTexture(modelId: string, textureId: string) {
-    return this.run((s) => s.removeOtherTexture(modelId, textureId));
+    return this.run((s) => s.removeOtherTexture(modelId, textureId), modelId);
   }
   addMainTexture(url: string, modelId: string) {
     return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal));
   }
   removeMainTexture(modelId: string) {
-    return this.run((s) => s.removeMainTexture(modelId));
+    return this.run((s) => s.removeMainTexture(modelId), modelId);
   }
   switchToMainTexture(modelId: string) {
-    return this.run((s) => s.switchToMainTexture(modelId));
+    return this.run((s) => s.switchToMainTexture(modelId), modelId);
   }
   switchOtherTexture(modelId: string, textureId: string) {
-    return this.run((s) => s.switchOtherTexture(modelId, textureId));
+    return this.run((s) => s.switchOtherTexture(modelId, textureId), modelId);
   }
   showModel(modelId: string) {
     return this.load(modelId, (s, signal) => s.showModelById(modelId, signal));
   }
   /** Highlights an area; `opacity` defaults to {@link maskOpacity}. */
   applyMaskToMainTexture(modelId: string, textureId: string, maskColor: string, opacity?: number) {
-    return this.run((s) => s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity));
+    return this.run(
+      (s) => s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
+      modelId,
+    );
   }
   /** Changes the highlight strength and re-applies the current highlight with it. */
   setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {
@@ -245,7 +265,7 @@ export class ViewerController {
 
     for (const [id, previous] of this.known) {
       const model = next.get(id);
-      if (model && model.url === previous.url) continue;
+      if (model && model.url === previous.url && (model.version ?? null) === (previous.version ?? null)) continue;
       void this.removeModel(id);
       this.known.delete(id);
     }
@@ -308,20 +328,20 @@ export class ViewerController {
     this.shown = { activeModelId: modelId, textureId, highlight };
   }
 
-  private run(operation: (scene: ThreeJSScene) => Promise<unknown>): Promise<void> {
+  private run(operation: (scene: ThreeJSScene) => Promise<unknown>, modelId: string | null = null): Promise<void> {
     return this.enqueue(async () => {
       const scene = this.scene;
       if (scene) await operation(scene);
-    });
+    }, modelId);
   }
 
-  private enqueue(operation: () => Promise<unknown>): Promise<void> {
+  private enqueue(operation: () => Promise<unknown>, modelId: string | null = null): Promise<void> {
     const next = this.queue.then(operation).then(
       () => undefined,
       (error: unknown) => {
         if (isAbortError(error)) return;
         console.error('3D viewer operation failed:', error);
-        this.callbacks.onError?.(error);
+        this.callbacks.onError?.(error, { modelId });
       },
     );
     this.queue = next;

@@ -1,11 +1,13 @@
 // @ts-check
 // Generates fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
-// grid), a few tens of kB. Stories and the WebGL render check use it instead of the old system's 3.7 MB scan
+// grid), a few tens of kB, and fixtures/sample_model_meshopt.glb: the same sphere with its geometry compressed by
+// EXT_meshopt_compression (M2-6, R28: Meshopt for geometry, the texture stays lossless PNG for the area mask). Stories and the WebGL render check use it instead of the old system's 3.7 MB scan
 // (DEVCR-V3, open point 3): the scene has only ambient light, so the colour variety the check needs comes from the
 // texture. Deterministic output; run `node scripts/make-fixture.mjs` after changing it and commit the result.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
+import { MeshoptEncoder } from 'meshoptimizer/encoder';
 
 const SEGMENTS = 32;
 const RINGS = 16;
@@ -80,69 +82,126 @@ const png = Buffer.concat([
   chunk('IEND', Buffer.alloc(0)),
 ]);
 
-// ---- binary buffer (4-byte aligned views) ----
+// ---- GLB container ----
 const pad4 = (/** @type {Buffer} */ b) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]);
-const views = [
-  pad4(Buffer.from(new Float32Array(positions).buffer)),
-  pad4(Buffer.from(new Float32Array(normals).buffer)),
-  pad4(Buffer.from(new Float32Array(uvs).buffer)),
-  pad4(Buffer.from(new Uint16Array(indices).buffer)),
-  pad4(png),
-];
-let offset = 0;
-const bufferViews = views.map((view, i) => {
-  const entry = {
-    buffer: 0,
-    byteOffset: offset,
-    byteLength: i === 4 ? png.length : view.length,
-    ...(i < 3 ? { target: 34962 } : i === 3 ? { target: 34963 } : {}),
-  };
-  offset += view.length;
-  return entry;
-});
-const bin = Buffer.concat(views);
 const count = positions.length / 3;
+const streams = [
+  { data: Buffer.from(new Float32Array(positions).buffer), stride: 12, count, mode: 'ATTRIBUTES', target: 34962 },
+  { data: Buffer.from(new Float32Array(normals).buffer), stride: 12, count, mode: 'ATTRIBUTES', target: 34962 },
+  { data: Buffer.from(new Float32Array(uvs).buffer), stride: 8, count, mode: 'ATTRIBUTES', target: 34962 },
+  {
+    data: Buffer.from(new Uint16Array(indices).buffer),
+    stride: 2,
+    count: indices.length,
+    mode: 'TRIANGLES',
+    target: 34963,
+  },
+];
+const accessors = [
+  { bufferView: 0, componentType: 5126, count, type: 'VEC3', min: [-1, -1, -1], max: [1, 1, 1] },
+  { bufferView: 1, componentType: 5126, count, type: 'VEC3' },
+  { bufferView: 2, componentType: 5126, count, type: 'VEC2' },
+  { bufferView: 3, componentType: 5123, count: indices.length, type: 'SCALAR' },
+];
 
-const gltf = {
-  asset: { version: '2.0', generator: 'mish 3d-viewer make-fixture.mjs' },
-  scene: 0,
-  scenes: [{ nodes: [0] }],
-  nodes: [{ mesh: 0, name: 'sample' }],
-  meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: 3, material: 0 }] }],
-  materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 } }],
-  textures: [{ source: 0, sampler: 0 }],
-  samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 10497, wrapT: 10497 }],
-  images: [{ bufferView: 4, mimeType: 'image/png' }],
-  accessors: [
-    { bufferView: 0, componentType: 5126, count, type: 'VEC3', min: [-1, -1, -1], max: [1, 1, 1] },
-    { bufferView: 1, componentType: 5126, count, type: 'VEC3' },
-    { bufferView: 2, componentType: 5126, count, type: 'VEC2' },
-    { bufferView: 3, componentType: 5123, count: indices.length, type: 'SCALAR' },
-  ],
-  bufferViews,
-  buffers: [{ byteLength: bin.length }],
-};
+/**
+ * @param {string} name mesh node name
+ * @param {boolean} meshopt compress the geometry streams with EXT_meshopt_compression (required extension: a viewer
+ *   without the decoder cannot show the model, which is what the story mutant relies on)
+ */
+function glbFile(name, meshopt) {
+  /** @type {Buffer[]} */
+  const binParts = [];
+  let binOffset = 0;
+  const putBin = (/** @type {Buffer} */ data) => {
+    const at = binOffset;
+    const padded = pad4(data);
+    binParts.push(padded);
+    binOffset += padded.length;
+    return at;
+  };
+  /** @type {Record<string, unknown>[]} */
+  const bufferViews = [];
+  let fallbackOffset = 0;
+  for (const s of streams) {
+    if (!meshopt) {
+      bufferViews.push({ buffer: 0, byteOffset: putBin(s.data), byteLength: s.data.length, target: s.target });
+      continue;
+    }
+    const encoded = Buffer.from(MeshoptEncoder.encodeGltfBuffer(new Uint8Array(s.data), s.count, s.stride, s.mode));
+    const byteOffset = putBin(encoded);
+    bufferViews.push({
+      buffer: 1,
+      byteOffset: fallbackOffset,
+      byteLength: s.data.length,
+      ...(s.mode === 'ATTRIBUTES' ? { byteStride: s.stride } : {}),
+      target: s.target,
+      extensions: {
+        EXT_meshopt_compression: {
+          buffer: 0,
+          byteOffset,
+          byteLength: encoded.length,
+          byteStride: s.stride,
+          count: s.count,
+          mode: s.mode,
+        },
+      },
+    });
+    fallbackOffset += pad4(s.data).length;
+  }
+  bufferViews.push({ buffer: 0, byteOffset: putBin(png), byteLength: png.length });
+  const bin = Buffer.concat(binParts);
 
-const json = Buffer.from(JSON.stringify(gltf), 'utf8');
-const jsonChunk = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
-const header = Buffer.alloc(12);
-const total = 12 + 8 + jsonChunk.length + 8 + bin.length;
-header.write('glTF', 0, 'ascii');
-header.writeUInt32LE(2, 4);
-header.writeUInt32LE(total, 8);
-const chunkHeader = (/** @type {number} */ length, /** @type {number} */ type) => {
-  const h = Buffer.alloc(8);
-  h.writeUInt32LE(length, 0);
-  h.writeUInt32LE(type, 4);
-  return h;
-};
-const glb = Buffer.concat([
-  header,
-  chunkHeader(jsonChunk.length, 0x4e4f534a),
-  jsonChunk,
-  chunkHeader(bin.length, 0x004e4942),
-  bin,
-]);
-const out = path.join(import.meta.dirname, '../fixtures/sample_model.glb');
-writeFileSync(out, glb);
-console.log(`${out}: ${glb.length} bytes (texture ${png.length} bytes, ${count} vertices)`);
+  const gltf = {
+    asset: { version: '2.0', generator: 'mish 3d-viewer make-fixture.mjs' },
+    ...(meshopt
+      ? { extensionsUsed: ['EXT_meshopt_compression'], extensionsRequired: ['EXT_meshopt_compression'] }
+      : {}),
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: 3, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 } }],
+    textures: [{ source: 0, sampler: 0 }],
+    samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 10497, wrapT: 10497 }],
+    images: [{ bufferView: 4, mimeType: 'image/png' }],
+    accessors,
+    bufferViews,
+    buffers: [
+      { byteLength: bin.length },
+      // The fallback buffer has no data: decoding fills it (EXT_meshopt_compression, extension required).
+      ...(meshopt ? [{ byteLength: fallbackOffset, extensions: { EXT_meshopt_compression: { fallback: true } } }] : []),
+    ],
+  };
+
+  const json = Buffer.from(JSON.stringify(gltf), 'utf8');
+  const jsonChunk = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const header = Buffer.alloc(12);
+  header.write('glTF', 0, 'ascii');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + bin.length, 8);
+  const chunkHeader = (/** @type {number} */ length, /** @type {number} */ type) => {
+    const h = Buffer.alloc(8);
+    h.writeUInt32LE(length, 0);
+    h.writeUInt32LE(type, 4);
+    return h;
+  };
+  return Buffer.concat([
+    header,
+    chunkHeader(jsonChunk.length, 0x4e4f534a),
+    jsonChunk,
+    chunkHeader(bin.length, 0x004e4942),
+    bin,
+  ]);
+}
+
+await MeshoptEncoder.ready;
+for (const [file, meshopt] of /** @type {const} */ ([
+  ['sample_model.glb', false],
+  ['sample_model_meshopt.glb', true],
+])) {
+  const glb = glbFile(meshopt ? 'sample-meshopt' : 'sample', meshopt);
+  const out = path.join(import.meta.dirname, '../fixtures', file);
+  writeFileSync(out, glb);
+  console.log(`${out}: ${glb.length} bytes (texture ${png.length} bytes, ${count} vertices)`);
+}

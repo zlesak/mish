@@ -67,7 +67,7 @@ const config: TestRunnerConfig = {
   tags: { skip: ['skip-test'] },
   async postVisit(page, context) {
     const problems: string[] = [];
-    const { tags } = await getStoryContext(page, context);
+    const { tags, parameters } = await getStoryContext(page, context);
 
     if (tags.includes('webgl-render')) {
       await page.locator('[data-rendered-model]').waitFor({ timeout: 30_000 });
@@ -78,9 +78,15 @@ const config: TestRunnerConfig = {
     }
     if (tags.includes('settled')) {
       await page
-        .locator('[data-viewer-state="idle"], [data-viewer-state="error"], [data-viewer-state="fallback"]')
+        .locator(
+          '[data-viewer-state="idle"], [data-viewer-state="error"], [data-viewer-state="fallback"], [data-viewer-state="unavailable"]',
+        )
         .first()
         .waitFor();
+      // A story may pin the state it must settle in (an error is not "not available" and vice versa, #50).
+      const expected = (parameters as { viewerState?: string }).viewerState;
+      const actual = await page.locator('[data-viewer-state]').first().getAttribute('data-viewer-state');
+      if (expected && actual !== expected) problems.push(`[state] expected ${expected}, got ${actual}`);
     }
 
     for (const colorScheme of ['light', 'dark'] as const) {

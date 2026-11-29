@@ -47,6 +47,10 @@
     "body": "Zkuste to znovu. Ostatní obsah stránky funguje dál.",
     "retry": "Zkusit znovu"
   },
+  "unavailable": {
+    "title": "Model teď není dostupný",
+    "body": "Model mohl být mezitím upraven, skryt nebo smazán. Ostatní obsah stránky funguje dál."
+  },
   "fallback": {
     "title": "3D scénu nelze zobrazit",
     "body": "Váš prohlížeč nepodporuje WebGL 2, které 3D scéna potřebuje. Použijte aktuální Chrome, Edge, Firefox nebo Safari. Oblasti modelu můžete vybírat v seznamu."

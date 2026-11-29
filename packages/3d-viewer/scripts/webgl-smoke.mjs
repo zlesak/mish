@@ -4,11 +4,13 @@
 // binaries): opens the WithModel story of the built Storybook N times and checks that the model was drawn – the
 // viewer reports it (data-rendered-model, perf mark `mish:model-rendered`) and the canvas is not one flat colour.
 // Reports the GL renderer, so a run on the CI image shows whether WebGL 2 is SwiftShader. Usage:
-//   node scripts/webgl-smoke.mjs [runs=5] [base=http://127.0.0.1:6009]
+//   node scripts/webgl-smoke.mjs [runs=5] [base=http://127.0.0.1:6009] [story=with-model]
+// (story `with-meshopt-model`: the GLB with Meshopt-compressed geometry, M2-6)
 import { chromium } from 'playwright';
 
 const runs = Number(process.argv[2] ?? 5);
 const base = process.argv[3] ?? 'http://127.0.0.1:6009';
+const story = process.argv[4] ?? 'with-model';
 const MIN_DISTINCT_COLOURS = 50;
 
 const browser = await chromium.launch({ channel: 'chromium' });
@@ -24,7 +26,7 @@ console.log(`WebGL 2 renderer: ${renderer}`);
 let failures = 0;
 for (let run = 1; run <= runs; run++) {
   const started = Date.now();
-  await page.goto(`${base}/iframe.html?id=viewer-modelviewer--with-model&viewMode=story`);
+  await page.goto(`${base}/iframe.html?id=viewer-modelviewer--${story}&viewMode=story`);
   try {
     await page.locator('[data-rendered-model]').waitFor({ timeout: 60_000 });
     const mark = await page.evaluate(() => performance.getEntriesByName('mish:model-rendered')[0]?.startTime ?? -1);

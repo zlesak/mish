@@ -3,6 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { Model } from './Model';
 import { download } from './download';
+import {
+  loadMeshoptDecoder,
+  needsMeshoptDecoder,
+  type MeshoptDecoderLoader,
+  type MeshoptDecoderModule,
+} from './meshopt';
 import type { AuthHeaders, ModelSwitchResult, ProgressCallback } from './types';
 
 /** Downloaded bytes of a model file, kept per model so showing it again does not download it again. */
@@ -14,6 +20,7 @@ export interface ModelSource {
 
 type ObjParser = { parse(text: string): THREE.Group };
 type GltfParser = {
+  setMeshoptDecoder?(decoder: MeshoptDecoderModule): unknown;
   parse(
     data: ArrayBuffer,
     path: string,
@@ -51,7 +58,14 @@ export class ModelManager {
   /** Cancels the download of the display in flight when it becomes stale. */
   private displayAbort: AbortController | null = null;
 
-  constructor(scene: THREE.Scene | null) {
+  /**
+   * @param loadDecoder loads the Meshopt decoder for a GLB that uses `EXT_meshopt_compression` (R28); on demand, so a
+   *   scene without such a model never downloads or compiles it
+   */
+  constructor(
+    scene: THREE.Scene | null,
+    private readonly loadDecoder: MeshoptDecoderLoader = loadMeshoptDecoder,
+  ) {
     this.scene = scene;
   }
 
@@ -96,9 +110,15 @@ export class ModelManager {
     if (this.currentModel?.id === modelId) this.currentModel = null;
   }
 
-  /** Forgets a model entirely (registration and downloaded bytes): the user deleted its file. */
+  /**
+   * Forgets a model entirely (registration, downloaded bytes and its textures): the user deleted its file, or a new
+   * version replaces it. Call after {@link removeModel}, which takes its object out of the scene. Disposing frees the
+   * main and the other textures (area masks) too, not only the map on the material (DEVCR-M2-6 F2).
+   */
   forgetModel(modelId: string): void {
+    const model = this.findModel(modelId);
     this.removeFromList(modelId);
+    model?.dispose();
   }
 
   /**
@@ -194,6 +214,17 @@ export class ModelManager {
   ): Promise<THREE.Object3D> {
     onProgress?.(50, 'parsing-model');
     const loader = this.createGltfLoader(auth) as GltfParser;
+    if (needsMeshoptDecoder(source.data)) {
+      // A decoder that cannot load (offline chunk, CSP blocking wasm) fails this display like a broken file: the
+      // viewer shows its error state with retry, nothing crashes.
+      try {
+        loader.setMeshoptDecoder?.(await this.loadDecoder());
+      } catch (error) {
+        console.error('Error loading the Meshopt decoder:', error);
+        onProgress?.(0, 'error');
+        throw error instanceof Error ? error : new Error(String(error));
+      }
+    }
     const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
       loader.parse(source.data, resourcePath(source.src), resolve, (error) => {
         console.error('Error loading GLTF model:', error);

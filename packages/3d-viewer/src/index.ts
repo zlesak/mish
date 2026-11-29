@@ -1,9 +1,19 @@
 // Public API of @mish/3d-viewer (MF singleton together with `three`, MF-01). #20, R16.
-export { ModelViewer, type ModelViewerProps } from './react/ModelViewer';
+export { isModelUnavailable, ModelViewer, type ModelViewerHandle, type ModelViewerProps } from './react/ModelViewer';
+export {
+  defaultFileUrl,
+  fromModelDetail,
+  type FromModelDetailOptions,
+  type ModelDetailInput,
+  type ModelDetailTexture,
+  type ViewerModelInput,
+} from './adapter/modelDetail';
+export { parseAreasCsv, type AreaCsvRow } from './adapter/areasCsv';
 export { isWebGL2Available } from './react/webgl';
 export type { ViewerArea } from './react/areas';
 export {
   ViewerController,
+  type OperationContext,
   type ViewerDebugState,
   type ViewerModel,
   type ViewerSelection,

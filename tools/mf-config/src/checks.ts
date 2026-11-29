@@ -75,6 +75,11 @@ const SHARED_DATA = new Set(['@mish/i18n/locales']);
 
 /** Packages counted against the 3D budget row (viewer + three), not the shared row. */
 const SCENE_PACKAGES = new Set(['three', '@mish/3d-viewer']);
+/**
+ * Private dependencies of the viewer loaded only with a scene, counted in its row too: the Meshopt decoder
+ * (`meshoptimizer/decoder`, an on-demand chunk of @mish/3d-viewer, M2-6). It uses no three, so it is no singleton.
+ */
+const SCENE_ONLY_DEPENDENCIES = new Set(['meshoptimizer']);
 
 function ownersOf(pkg: string, singletonPackages: ReadonlySet<string>): readonly string[] | undefined {
   if (singletonPackages.has(pkg)) return [pkg];
@@ -205,7 +210,12 @@ export function classifyFile(
   if (app.role === 'remote' && file === 'remoteEntry.js') return { app: app.name, kind: 'remoteEntry' };
   const singletonPackages = new Set(Object.values(config.singletons));
   const owners = info.packages.flatMap((pkg) => ownersOf(pkg, singletonPackages) ?? []);
-  if (owners.some((owner) => SCENE_PACKAGES.has(owner))) return { app: app.name, kind: 'scene' };
+  if (
+    owners.some((owner) => SCENE_PACKAGES.has(owner)) ||
+    info.packages.some((pkg) => SCENE_ONLY_DEPENDENCIES.has(pkg))
+  ) {
+    return { app: app.name, kind: 'scene' };
+  }
   const declared = declaredShared(app, config.singletons).has(file);
   if (declared || owners.length > 0 || info.packages.some((pkg) => SHARED_DATA.has(pkg))) {
     return { app: app.name, kind: 'shared' };
