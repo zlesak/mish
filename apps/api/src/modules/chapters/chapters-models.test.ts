@@ -7,6 +7,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
 import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { defaultFlagValues } from '@mish/flags';
+import { FlagsModule } from '../flags';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp, createExpress } from '../../configure-app';
 import { ModelsModule } from '../models';
@@ -46,6 +48,8 @@ beforeAll(async () => {
       }),
       NoTextSearchModule,
       ModelsModule,
+      // The Moodle import route sits behind the `chapters.moodle-import` flag (M2-11): FEATURE_FLAGS must exist.
+      FlagsModule.forRoot(defaultFlagValues()),
       ChaptersModule,
     ],
   }).compile();

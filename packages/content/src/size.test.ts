@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
  */
 const CONTENT_GZIP_BUDGET = 15_000;
 
-async function gzipSize(entry: string, external: string[]): Promise<{ js: number; css: number }> {
+async function gzipSize(entry: string, external: string[]): Promise<{ js: number; css: number; text: string }> {
   const result = await build({
     entryPoints: [path.join(import.meta.dirname, entry)],
     bundle: true,
@@ -29,7 +29,11 @@ async function gzipSize(entry: string, external: string[]): Promise<{ js: number
     result.outputFiles
       .filter((f) => f.path.endsWith(ext))
       .reduce((sum, f) => sum + gzipSync(f.contents, { level: 9 }).length, 0);
-  return { js: size('.js'), css: size('.css') };
+  const text = result.outputFiles
+    .filter((f) => f.path.endsWith('.js'))
+    .map((f) => f.text)
+    .join('');
+  return { js: size('.js'), css: size('.css'), text };
 }
 
 describe('size of @mish/content', () => {
@@ -42,5 +46,8 @@ describe('size of @mish/content', () => {
         `/schema with zod: ${schema.js} B (gzip -9)`,
     );
     expect(core.js + react.js).toBeLessThanOrEqual(CONTENT_GZIP_BUDGET);
+    // DEVCR-M2-11 F7: the SVG whitelist is server-only; the reader's core carries only the size and prefix check.
+    expect(core.text).not.toMatch(/linearGradient|foreignObject|markup declaration/);
+    expect(schema.text).toMatch(/linearGradient/);
   }, 30_000);
 });

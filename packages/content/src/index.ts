@@ -23,6 +23,8 @@ export {
   safeHref,
   type ImageUrlProblem,
 } from './sanitize/url.js';
+// The SVG whitelist is server-only (@mish/content/schema); the core keeps only its size limit (DEVCR-M2-11 F7).
+export { MAX_SVG_BYTES } from './sanitize/svg-limits.js';
 export { blockTexts, extractText, matchesSearch, normalizeSearchText, searchWords } from './text/index.js';
 export {
   buildOutline,

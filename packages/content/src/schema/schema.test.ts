@@ -92,7 +92,28 @@ describe('chapterContentSchema / parseContent', () => {
         ],
       },
       '/blocks/0/data/file/url',
-      'image-type',
+      // M2-11 (D2): an SVG is stored only in the canonical whitelisted form; `<svg>` alone is not it.
+      'image-unsafe-svg',
+    ],
+    [
+      'SVG with the canonical prefix but a hostile body (server-only whitelist, F7)',
+      {
+        blocks: [
+          {
+            id: 'a',
+            type: 'image',
+            data: {
+              file: {
+                url: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIG9ubG9hZD0iYWxlcnQoMSkiPjxyZWN0IHdpZHRoPSIxIi8+PC9zdmc+',
+              },
+              alt: '',
+              caption: '',
+            },
+          },
+        ],
+      },
+      '/blocks/0/data/file/url',
+      'image-unsafe-svg',
     ],
     [
       'duplicate block id',

@@ -427,7 +427,9 @@ export const CreateChapterResponse = zod
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
  * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
- * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`.
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
+ * se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+ * `chapters.moodle-import` = `404`.
  * @summary Import kapitoly z Moodlu do nové kapitoly
  */
 export const importChapterFromMoodleHeaderIdempotencyKeyMin = 8;
@@ -446,7 +448,19 @@ export const ImportChapterFromMoodleHeader = zod.object({
     ),
 });
 
+export const importChapterFromMoodleBodyMainModelIdMax = 64;
+
+export const importChapterFromMoodleBodyMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
 export const ImportChapterFromMoodleBody = zod.object({
+  mainModelId: zod
+    .string()
+    .min(1)
+    .max(importChapterFromMoodleBodyMainModelIdMax)
+    .regex(importChapterFromMoodleBodyMainModelIdRegExp)
+    .describe(
+      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+    ),
   file: zod.instanceof(Blob),
 });
 

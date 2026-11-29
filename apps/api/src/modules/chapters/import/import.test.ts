@@ -1,0 +1,443 @@
+import 'reflect-metadata';
+import type { Readable } from 'node:stream';
+import { Global, Module, type INestApplication } from '@nestjs/common';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { ObjectId, type GridFSFile } from 'mongodb';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { defaultFlagValues } from '@mish/flags';
+import {
+  CleanupRegistry,
+  JOBS_COLLECTION,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  ServiceKitModule,
+  type ScanVerdict,
+  type VirusScanner,
+} from '@mish/service-kit';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { configureApp, createExpress } from '../../../configure-app';
+import { runMigrations } from '../../../migrations/run-migrations';
+import { FlagsModule } from '../../flags';
+import { ModelsPublicApi } from '../../models';
+import { OperationsModule, OperationsService, type OperationResource, type OperationState } from '../../operations';
+import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
+import { ChaptersModule } from '../index';
+import { ChapterTextSearch, OwnerDirectory } from '../ports';
+import { importCleanupTask } from './cleanup';
+import { IMPORT_FILES_BUCKET, IMPORTS_COLLECTION, importBucket, type ImportDocument } from './import-store';
+import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportOptions } from './options';
+import { bookArchive, buildZip, manifest, type FixtureEntry } from './zip.fixture';
+
+// importChapterFromMoodle end to end on a Testcontainers Mongo replica set (M2-11): upload with the model first, the
+// operation with VIRUS_SCAN (fake scanner here; real clamd with EICAR in import-clamd.test.ts), the bounded import,
+// the draft chapter in a fenced transaction, idempotency, the #115 samples through the API, refusals of the request
+// and the cleanup of archives (AS-06).
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const OPERATIONS_COLLECTION = 'operations';
+interface OperationDocument {
+  _id: string;
+  kind: string;
+  state: OperationState;
+  resource: OperationResource | null;
+  result?: Record<string, unknown>;
+  error: { code: string; params?: Record<string, unknown>; errors?: { code: string; pointer?: string }[] } | null;
+}
+
+class FakeScanner implements VirusScanner {
+  mode: 'clean' | 'infected' | 'size-limit' = 'clean';
+  async scan(content: Readable | Buffer): Promise<ScanVerdict> {
+    if (!Buffer.isBuffer(content)) for await (const _ of content); // read it all, like clamd
+    if (this.mode === 'infected') return { verdict: 'infected', signature: 'Eicar-Test-Signature' };
+    if (this.mode === 'size-limit')
+      return { verdict: 'error', reason: 'size-limit', detail: 'Heuristics.Limits.Exceeded' };
+    return { verdict: 'clean' };
+  }
+}
+
+const models = new Set(['m-pub']);
+const fakeModels: ModelsPublicApi = {
+  getPublishedModels: async (ids) => ids.filter((id) => models.has(id)).map((id) => ({ id, name: id, version: 1 })),
+  getAreas: async (id) => (models.has(id) ? {} : null),
+  findModelIdsByName: async () => [],
+  getModelNames: async () => new Map(),
+};
+
+@Global()
+@Module({
+  providers: [{ provide: ChapterTextSearch, useValue: { matchChapterIds: async () => [] } }],
+  exports: [ChapterTextSearch],
+})
+class FakeTextSearchModule {}
+
+const MAX_BYTES = 4 * 1024 * 1024;
+const scanner = new FakeScanner();
+const log = captureLogger();
+let t: TestDatabase;
+let app: INestApplication;
+let issuer: TestIssuer;
+
+beforeAll(async () => {
+  t = await testDatabase(inject('mongoUrl'));
+  await runMigrations({ url: withDatabase(inject('mongoUrl'), t.db.databaseName) });
+  issuer = await createTestIssuer();
+  const ref = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({
+        config: testConfig({
+          MONGO_URL: t.url,
+          QUEUE_POLL_MS: '20',
+          OUTBOX_POLL_MS: '20',
+          QUEUE_MAX_CONCURRENCY: '4',
+          CLEANUP_INTERVAL_S: '86400',
+        }),
+        matrix: loadMatrix(),
+        logger: log.logger,
+        keys: issuer.keys,
+      }),
+      FlagsModule.forRoot(defaultFlagValues()),
+      OperationsModule,
+      FakeTextSearchModule,
+      ChaptersModule,
+    ],
+  })
+    .overrideProvider(ModelsPublicApi)
+    .useValue(fakeModels)
+    .overrideProvider(OwnerDirectory)
+    .useValue({ isTeacher: async () => true })
+    .overrideProvider(IMPORT_VIRUS_SCANNER)
+    .useValue(scanner)
+    .overrideProvider(IMPORT_OPTIONS)
+    .useValue(importOptionsSchema.parse({ MOODLE_IMPORT_MAX_BYTES: String(MAX_BYTES) }))
+    .compile();
+  app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
+  await app.listen(0, '127.0.0.1');
+});
+afterAll(async () => {
+  await app.close();
+  await t.close();
+});
+beforeEach(async () => {
+  scanner.mode = 'clean';
+  for (const c of [
+    CHAPTERS_COLLECTION,
+    IMPORTS_COLLECTION,
+    OPERATIONS_COLLECTION,
+    JOBS_COLLECTION,
+    OUTBOX_COLLECTION,
+    `${IMPORT_FILES_BUCKET}.files`,
+    `${IMPORT_FILES_BUCKET}.chunks`,
+  ])
+    await t.db.collection(c).deleteMany({});
+});
+
+const http = () => request(app.getHttpServer());
+const auth = async (sub: string, roles: string[] = ['teacher']) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles })}`,
+});
+let keyN = 0;
+const key = () => `import-key-${++keyN}-abcdef`;
+const ops = () => t.db.collection<OperationDocument>(OPERATIONS_COLLECTION);
+const chapters = () => t.db.collection<ChapterDocument>(CHAPTERS_COLLECTION);
+const archives = () => t.db.collection<GridFSFile>(`${IMPORT_FILES_BUCKET}.files`);
+
+async function importZip(zip: Buffer, options: { sub?: string; idem?: string; model?: string; roles?: string[] } = {}) {
+  return http()
+    .post('/api/chapters/imports/moodle')
+    .set(await auth(options.sub ?? 'alice', options.roles))
+    .set('Idempotency-Key', options.idem ?? key())
+    .field('mainModelId', options.model ?? 'm-pub')
+    .attach('file', zip, 'kniha.zip');
+}
+
+async function settle(operationId: string, timeout = 15_000): Promise<OperationDocument> {
+  await expect
+    .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
+    .toMatch(/succeeded|failed|cancelled/);
+  return (await ops().findOne({ _id: operationId }))!;
+}
+
+const oneChapter = (html: string | Buffer, extra: FixtureEntry[] = []) =>
+  buildZip([
+    {
+      name: 'imsmanifest.xml',
+      data: manifest({ items: [{ ref: 'r1', title: 'Sub' }], resources: [{ id: 'r1', href: 'p.html' }] }),
+    },
+    { name: 'p.html', data: html },
+    ...extra,
+  ]);
+
+describe('importChapterFromMoodle: a book becomes a draft chapter', () => {
+  it('202 with the operation; succeeded → draft chapter of alice with the model, summary in result, archive gone', async () => {
+    const res = await importZip(bookArchive());
+    expect(res.status).toBe(202);
+    expect(res.headers['location']).toBe(`/api/operations/${res.body.id}`);
+    expect(res.body).toMatchObject({ kind: 'chapter-import-moodle', state: 'queued', resource: { type: 'chapter' } });
+    const op = await settle(res.body.id);
+    expect(op.error).toBeNull();
+    expect(op.state).toBe('succeeded');
+    const chapterId = op.resource!.id;
+    expect(op.resource).toMatchObject({ type: 'chapter', id: chapterId, location: `/api/chapters/${chapterId}` });
+    expect(op.result).toMatchObject({ chapterId, subchapters: 2, images: 4 });
+    const chapter = (await chapters().findOne({ _id: chapterId }))!;
+    expect(chapter).toMatchObject({
+      name: 'Kosti lebky',
+      state: 'draft',
+      ownerId: 'alice',
+      creatorId: 'alice',
+      mainModelId: 'm-pub',
+      version: 1,
+    });
+    expect(JSON.stringify(chapter.content)).not.toMatch(/<script|onerror|onload|javascript:/i);
+    // The archive is needed only while the import runs.
+    expect(await archives().countDocuments()).toBe(0);
+    expect((await t.db.collection<ImportDocument>(IMPORTS_COLLECTION).findOne({}))?.state).toBe('done');
+    // The same events as createChapter (search index, model usage).
+    const events = await t.db.collection(OUTBOX_COLLECTION).find({ 'envelope.aggregate.id': chapterId }).toArray();
+    expect(events.map((e) => (e as unknown as { envelope: { type: string } }).envelope.type).sort()).toEqual([
+      'ChapterCreated',
+      'ChapterModelsChanged',
+    ]);
+    // Readable through the normal API as alice's draft.
+    const read = await http()
+      .get(`/api/chapters/${chapterId}`)
+      .set(await auth('alice'));
+    expect(read.status).toBe(200);
+    expect(read.body.content.blocks[0]).toMatchObject({ type: 'header', data: { level: 1, text: 'Mozkovna' } });
+  });
+
+  it('OPS-006: the same key and archive returns the same operation; another archive under the key is 422', async () => {
+    const idem = key();
+    const first = await importZip(bookArchive(), { idem });
+    const again = await importZip(bookArchive(), { idem });
+    expect(again.status).toBe(202);
+    expect(again.body.id).toBe(first.body.id);
+    expect(again.headers['idempotent-replay']).toBe('true');
+    const other = await importZip(oneChapter('<p>x</p>'), { idem });
+    expect(other.status).toBe(422);
+    expect(other.body.code).toBe('IDEMPOTENCY_KEY_MISMATCH');
+    await settle(first.body.id);
+    expect(await chapters().countDocuments()).toBe(1);
+  });
+});
+
+describe('the request is refused before an operation exists', () => {
+  it('no Idempotency-Key → 400', async () => {
+    const res = await http()
+      .post('/api/chapters/imports/moodle')
+      .set(await auth('alice'))
+      .field('mainModelId', 'm-pub')
+      .attach('file', bookArchive(), 'kniha.zip');
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toContainEqual(expect.objectContaining({ parameter: 'Idempotency-Key' }));
+  });
+
+  it('D1: the model after the file → 400 MAIN_MODEL_BEFORE_FILE; no model → 400; nothing stored', async () => {
+    const after = await http()
+      .post('/api/chapters/imports/moodle')
+      .set(await auth('alice'))
+      .set('Idempotency-Key', key())
+      .attach('file', bookArchive(), 'kniha.zip')
+      .field('mainModelId', 'm-pub');
+    expect(after.status).toBe(400);
+    expect(after.body.errors).toEqual([{ pointer: '/mainModelId', code: 'MAIN_MODEL_BEFORE_FILE' }]);
+    const none = await http()
+      .post('/api/chapters/imports/moodle')
+      .set(await auth('alice'))
+      .set('Idempotency-Key', key())
+      .attach('file', bookArchive(), 'kniha.zip');
+    expect(none.status).toBe(400);
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await ops().countDocuments()).toBe(0);
+  });
+
+  it('CH-005 (first check): an unknown model → 422 MODEL_NOT_FOUND, an invalid id → 400; the archive is deleted', async () => {
+    const unknown = await importZip(bookArchive(), { model: 'm-none' });
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.errors).toEqual([{ pointer: '/mainModelId', code: 'MODEL_NOT_FOUND' }]);
+    const bad = await importZip(bookArchive(), { model: '../x' });
+    expect(bad.status).toBe(400);
+    expect(await archives().countDocuments()).toBe(0);
+  });
+
+  it('CH-005 (second check): the model deleted meanwhile → the operation fails, no chapter', async () => {
+    models.add('m-gone');
+    const res = await importZip(bookArchive(), { model: 'm-gone' });
+    models.delete('m-gone');
+    const op = await settle(res.body.id);
+    expect(op.error).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await chapters().countDocuments()).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+  });
+
+  it('over the size limit → 413 FILE_TOO_LARGE, nothing stored', async () => {
+    const res = await importZip(Buffer.alloc(MAX_BYTES + 10, 1));
+    expect(res.status).toBe(413);
+    expect(res.body).toMatchObject({ code: 'FILE_TOO_LARGE', params: { maxMegabytes: 4 } });
+    expect(await archives().countDocuments()).toBe(0);
+  });
+
+  it('student → 403, anonymous → 401 (matrix: chapter.import-moodle is teacher only)', async () => {
+    expect((await importZip(bookArchive(), { sub: 'bart', roles: ['student'] })).status).toBe(403);
+    const anon = await http()
+      .post('/api/chapters/imports/moodle')
+      .set('Idempotency-Key', key())
+      .field('mainModelId', 'm-pub')
+      .attach('file', bookArchive(), 'kniha.zip');
+    expect(anon.status).toBe(401);
+  });
+});
+
+describe('#115 through the API: the operation fails, no chapter, the archive is deleted', () => {
+  const expectRejected = async (zip: Buffer, reason: string) => {
+    const res = await importZip(zip);
+    expect(res.status).toBe(202);
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'ARCHIVE_REJECTED', params: { reason, fileName: 'kniha.zip' } });
+    expect(await chapters().countDocuments()).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+    return op;
+  };
+
+  it('a 42.zip-style bomb → ARCHIVE_REJECTED tooLarge', async () => {
+    await expectRejected(oneChapter(Buffer.alloc(64 * 1024 * 1024)), 'tooLarge');
+  });
+  it('../../etc/passwd → ARCHIVE_REJECTED unsafePath', async () => {
+    await expectRejected(oneChapter('<p>x</p>', [{ name: '../../etc/passwd', data: 'root:x:0:0' }]), 'unsafePath');
+  });
+  it('10,000 files → ARCHIVE_REJECTED tooManyFiles', async () => {
+    const many = Array.from({ length: 10_000 }, (_, i): FixtureEntry => ({ name: `f/${i}`, data: '', method: 0 }));
+    await expectRejected(oneChapter('<p>x</p>', many), 'tooManyFiles');
+  });
+  it('no manifest → ARCHIVE_REJECTED notMoodleExport (CH-024)', async () => {
+    await expectRejected(buildZip([{ name: 'a.html', data: '<p>x</p>' }]), 'notMoodleExport');
+  });
+  it('the audit records the refusal with the archive hash, the log names the reason', async () => {
+    const op = await expectRejected(oneChapter('<p>x</p>', [{ name: '/etc/passwd', data: 'x' }]), 'unsafePath');
+    const audit = log.lines().find((l) => l['event.action'] === 'import' && l['event.outcome'] === 'failure');
+    expect(audit).toMatchObject({ 'mish.reason': 'ARCHIVE_REJECTED', 'user.id': 'alice' });
+    expect(audit?.['file.hash.sha256']).toMatch(/^[0-9a-f]{64}$/);
+    expect(op.resource?.type).toBe('chapter');
+  });
+
+  it('malware (scanner verdict infected) → failed MALWARE_DETECTED, the signature only in the audit', async () => {
+    scanner.mode = 'infected';
+    const res = await importZip(bookArchive());
+    const op = await settle(res.body.id);
+    expect(op.error).toMatchObject({ code: 'MALWARE_DETECTED', params: { fileName: 'kniha.zip' } });
+    expect(JSON.stringify(op.error)).not.toContain('Eicar');
+    expect(await chapters().countDocuments()).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+    const audit = log
+      .lines()
+      .find((l) => l['event.action'] === 'virus-scan' && l['mish.entity.type'] === 'chapter-import');
+    expect(audit).toMatchObject({
+      'mish.reason': 'MALWARE_DETECTED',
+      'mish.malware.signature': 'Eicar-Test-Signature',
+    });
+  });
+
+  it('over clamd scan limits (AlertExceedsMax) → ARCHIVE_REJECTED tooLarge', async () => {
+    scanner.mode = 'size-limit';
+    const op = await settle((await importZip(bookArchive())).body.id);
+    expect(op.error).toMatchObject({ code: 'ARCHIVE_REJECTED', params: { reason: 'tooLarge' } });
+  });
+});
+
+describe('F6: the conversion has its own deadline and is never retried (DEVCR-M2-11 MAJOR-2, MINOR-1)', () => {
+  it('past the deadline → failed ARCHIVE_REJECTED tooComplex after ONE attempt, no chapter, archive deleted', async () => {
+    const options = app.get<ImportOptions>(IMPORT_OPTIONS);
+    const before = options.MOODLE_IMPORT_CONVERT_MS;
+    (options as { MOODLE_IMPORT_CONVERT_MS: number }).MOODLE_IMPORT_CONVERT_MS = 1;
+    try {
+      const items = Array.from({ length: 30 }, (_, i) => ({ ref: `r${i}`, title: `S${i}` }));
+      const zip = buildZip([
+        {
+          name: 'imsmanifest.xml',
+          data: manifest({ items, resources: items.map((it, i) => ({ id: it.ref, href: `p${i}.html` })) }),
+        },
+        ...items.map((_, i): FixtureEntry => ({ name: `p${i}.html`, data: `<p>${'text '.repeat(2000)}</p>` })),
+      ]);
+      const res = await importZip(zip);
+      const op = await settle(res.body.id);
+      expect(op.error).toMatchObject({ code: 'ARCHIVE_REJECTED', params: { reason: 'tooComplex' } });
+      const job = await t.db.collection(JOBS_COLLECTION).findOne({ kind: 'operation:chapter-import-moodle' });
+      expect(job?.['attempts']).toBe(1);
+      expect(await chapters().countDocuments()).toBe(0);
+      expect(await archives().countDocuments()).toBe(0);
+    } finally {
+      (options as { MOODLE_IMPORT_CONVERT_MS: number }).MOODLE_IMPORT_CONVERT_MS = before;
+    }
+  });
+});
+
+describe('save path: no other SVG than the whitelisted one can be stored (D2)', () => {
+  it('createChapter with a hostile SVG image → 422 CONTENT_INVALID image-unsafe-svg', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1"/></svg>';
+    const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+    const res = await http()
+      .post('/api/chapters')
+      .set(await auth('alice'))
+      .send({
+        name: 'SVG',
+        mainModelId: 'm-pub',
+        content: {
+          blocks: [
+            { id: 'p', type: 'paragraph', data: { text: 'x' } },
+            { id: 'i', type: 'image', data: { file: { url }, alt: 'a', caption: '' } },
+          ],
+        },
+      });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toContainEqual(
+      expect.objectContaining({ pointer: '/content/blocks/1/data/file/url', params: { reason: 'image-unsafe-svg' } }),
+    );
+  });
+});
+
+describe('cleanup of archives (AS-06)', () => {
+  it('removes archives of finished imports, archives without a record and old records; keeps running ones', async () => {
+    const db = t.db;
+    const store = (id: ObjectId) =>
+      new Promise<void>((resolve, reject) =>
+        importBucket(db)
+          .openUploadStreamWithId(id, 'a.zip')
+          .on('finish', () => resolve())
+          .on('error', reject)
+          .end(Buffer.from('zip')),
+      );
+    const operations = app.get(OperationsService);
+    const orphan = new ObjectId();
+    const finished = new ObjectId();
+    await store(orphan);
+    await store(finished);
+    const op = await operations.startFinished(undefined, { kind: 'chapter-import-moodle', initiatorId: 'alice' });
+    await db.collection<ImportDocument>(IMPORTS_COLLECTION).insertOne({
+      _id: finished,
+      ownerId: 'alice',
+      key: 'k-old-abcdef',
+      fileName: 'a.zip',
+      size: 3,
+      sha256: 'x',
+      mainModelId: 'm-pub',
+      operationId: op.id,
+      chapterId: 'c1',
+      state: 'stored',
+      created: new Date(Date.now() - 7 * 3600_000),
+    });
+    await db
+      .collection(`${IMPORT_FILES_BUCKET}.files`)
+      .updateMany({}, { $set: { uploadDate: new Date(Date.now() - 7 * 3600_000) } });
+    const later = () => new Date(Date.now() + 25 * 3600_000);
+    const task = importCleanupTask(operations, later);
+    await task.run({ db, signal: new AbortController().signal } as Parameters<typeof task.run>[0]);
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await db.collection(IMPORTS_COLLECTION).countDocuments()).toBe(0);
+    expect(app.get(CleanupRegistry)).toBeDefined();
+  });
+});

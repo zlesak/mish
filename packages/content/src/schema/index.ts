@@ -7,6 +7,17 @@
 import * as z from 'zod/mini';
 // The core by its package name (as in the reader): one shared copy of the whitelist on a route that loads both.
 import { checkImageDataUrl, sanitizeInline, type ChapterContent, type ListItem } from '@mish/content';
+// The SVG whitelist lives only here (server and editor), not in the reader's core (DEVCR-M2-11 F7).
+import { checkSvgDataUrl } from '../sanitize/svg.js';
+
+export {
+  checkSvgDataUrl,
+  MAX_SVG_ATTRIBUTES,
+  MAX_SVG_BYTES,
+  MAX_SVG_DEPTH,
+  MAX_SVG_ELEMENTS,
+  sanitizeSvg,
+} from '../sanitize/svg.js';
 
 // zod/mini, not the classic API: the same validation at ~5 kB gzip instead of ~90 kB, for the editor's route (M2-10).
 
@@ -47,7 +58,8 @@ function listItem(depth: number): z.ZodMiniType<ListItem> {
 
 const imageUrl = z.string().check(
   z.superRefine((url, ctx) => {
-    const problem = checkImageDataUrl(url);
+    // The browser's check plus, for SVG, the whitelist's canonical form (CH-027, D2): no other SVG can be saved.
+    const problem = checkImageDataUrl(url) ?? (url.startsWith('data:image/svg+xml') ? checkSvgDataUrl(url) : null);
     if (problem) ctx.addIssue({ code: 'custom', message: `image ${problem}`, params: { reason: `image-${problem}` } });
   }),
 );

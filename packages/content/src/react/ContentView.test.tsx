@@ -85,6 +85,24 @@ describe('ContentView', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
+  it('shows an SVG only through <img>, never inline; the browser checks size and canonical prefix (CH-027, D2, F7)', () => {
+    const toUrl = (s: string) => `data:image/svg+xml;base64,${Buffer.from(s, 'utf8').toString('base64')}`;
+    const svgImage = (id: string, svg: string) => ({
+      id,
+      type: 'image' as const,
+      data: { file: { url: toUrl(svg) }, alt: id, caption: '' },
+    });
+    const clean = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>';
+    // Not the canonical root: never rendered. (A hostile body behind the canonical prefix cannot be saved: the server's
+    // schema runs the whitelist, schema.test.ts; and <img> runs no script anyway.)
+    const foreign = '<?xml version="1.0"?><svg onload="alert(1)"><script>alert(1)</script></svg>';
+    const { container } = render(<ContentView content={doc(svgImage('clean', clean), svgImage('foreign', foreign))} />);
+    expect(screen.getByRole('img', { name: 'clean' }).getAttribute('src')).toBe(toUrl(clean));
+    expect(screen.queryByRole('img', { name: 'foreign' })).toBeNull();
+    expect(container.querySelector('svg, script, foreignObject')).toBeNull();
+    expect(container.innerHTML).not.toMatch(/<svg|onload/);
+  });
+
   it('skips a block type it does not know instead of rendering it', () => {
     const unknown = {
       id: 'z',

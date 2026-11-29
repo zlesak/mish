@@ -304,12 +304,24 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
-    # The Moodle import (one archive per request).
+    # The Moodle import (M2-11, #115): one ZIP of up to 150 MiB per request (MOODLE_IMPORT_MAX_BYTES), streamed to the
+    # app like a model upload (no request buffering, upload-sized timeouts, 413 as problem+json). Its own location, so
+    # neither the 16m chapter location below nor the 1m default applies; a request without Authorization is refused
+    # before nginx reads a body (the app reads the archive only after verifying a teacher token).
+    # tools/ci/src/moodle-import-config.test.ts pins it.
     location ~ ^/api/chapters/imports/moodle/?$ {
         limit_req zone=api burst=500 nodelay;
         limit_req zone=upload burst=5 nodelay;
-        client_max_body_size 160m;
-        client_body_timeout 60s;
+        default_type application/problem+json;
+        if ($http_authorization = "") {
+            return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';
+        }
+        client_max_body_size 151m;
+        client_body_timeout 120s;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        error_page 413 = @upload_too_large;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;
@@ -320,7 +332,7 @@ server {
     # the whole Editor.js document, up to CONTENT_LIMITS.documentBytes = 16 MiB with base64 images (@mish/content); the
     # app's Nest limit for /api/chapters is the same (apps/api configure-app.ts, CHAPTER_BODY_LIMIT). Only the chapter
     # itself and its sub-resources one level down match; the Moodle import (/api/chapters/imports/moodle, a ZIP up to
-    # 150 MB) is not matched here and keeps the upload location above; M2-11 gives it its own location and limit.
+    # 150 MB) is not matched here: it has its own location above (M2-11).
     # tools/ci/src/chapter-body-limit.test.ts pins both.
     # Every chapter route needs a token, so a request without Authorization is refused here, before nginx reads a body
     # (the `return` runs in the rewrite phase, the body limit only when the body is read): defence in depth for

@@ -1,8 +1,14 @@
 import { Module } from '@nestjs/common';
+import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { ChapterLoader } from './chapter.loader';
 import { ChaptersController } from './chapters.controller';
 import { ChaptersService } from './chapters.service';
 import { ModelsModule } from '../models';
+import { OperationsModule } from '../operations';
+import { ImportCleanup } from './import/cleanup';
+import { MoodleImportController } from './import/import.controller';
+import { MoodleImportService } from './import/import.service';
+import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportOptions } from './import/options';
 import { UsersModule, UsersPublicApi } from '../users';
 import { OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
@@ -14,10 +20,21 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
 @Module({
   // ModelsPublicApi (R25, #49): published models and areas for publishing and the chapter check.
   // UsersPublicApi (R32): known teachers for changeChapterOwner.
-  imports: [ModelsModule, UsersModule],
-  controllers: [ChaptersController],
+  // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
+  imports: [ModelsModule, UsersModule, OperationsModule],
+  controllers: [ChaptersController, MoodleImportController],
   providers: [
     ChaptersService,
+    // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
+    { provide: IMPORT_OPTIONS, useFactory: (): ImportOptions => importOptionsSchema.parse(process.env) },
+    {
+      provide: IMPORT_VIRUS_SCANNER,
+      inject: [IMPORT_OPTIONS],
+      useFactory: (o: ImportOptions): VirusScanner =>
+        new ClamdScanner({ host: o.CLAMD_HOST, port: o.CLAMD_PORT, timeoutMs: o.CLAMD_TIMEOUT_MS }),
+    },
+    MoodleImportService,
+    ImportCleanup,
     ChapterLoader,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
     {

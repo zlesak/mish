@@ -32,13 +32,13 @@ describe('GET /api/flags (public, R22)', () => {
     const { http } = await start({ FEATURE_FLAGS: '{"rum":false}' });
     const res = await http().get('/api/flags');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ rum: false });
+    expect(res.body).toEqual({ rum: false, 'chapters.moodle-import': true });
     expect(res.headers['cache-control']).toBe('public, max-age=60');
   });
 
   it('without FEATURE_FLAGS the typed defaults apply', async () => {
     const { http } = await start();
-    expect((await http().get('/api/flags')).body).toEqual({ rum: true });
+    expect((await http().get('/api/flags')).body).toEqual({ rum: true, 'chapters.moodle-import': true });
   });
 
   it('the answer does not depend on who asks: no token, a valid token, a broken token', async () => {

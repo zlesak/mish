@@ -205,6 +205,36 @@ trojúhelníků na vrchol jen vynechá optimalizace vertex cache (soubor se pře
 
 Pro HTML dokumenty má CSP navíc `'wasm-unsafe-eval'` (dekodér Meshopt, viz Bezpečnostní hlavičky).
 
+**Import z Moodlu (M2-11, #115).** `POST /api/chapters/imports/moodle` (multipart: nejdřív `mainModelId`, pak `file`)
+uloží ZIP proudem do GridFS (`chapters_import_files`, nejvýš 150 MiB; nginx 151m bez bufferování, `413` jako
+problem+json) a spustí operaci `chapter-import-moodle`: `VIRUS_SCAN` stejným clamd jako modely (vlastní klient,
+stejné proměnné `CLAMD_*`; clamd ZIP rozbaluje sám), pak omezený převod a koncept kapitoly. Jeden import naráz na
+proces; převod má vlastní limit `MOODLE_IMPORT_CONVERT_MS` (60 000, pak `tooComplex`, bez opakování; jiná chyba převodu po kontrole antivirem je konečná `INTERNAL_ERROR`), timeout celé operace `MOODLE_IMPORT_TIMEOUT_MS` (300 000). Archiv se po importu smaže. Vypínač: příznak
+`chapters.moodle-import` (`FEATURE_FLAGS='{"chapters.moodle-import":false}'` → route `404`). Proč import neprošel
+(`error.params.reason` u `ARCHIVE_REJECTED`), aby učitel dostal odpověď:
+
+| `reason` | Co se stalo | Co poradit |
+|---|---|---|
+| `notMoodleExport` | není ZIP, chybí `imsmanifest.xml` (CH-024), manifest s `DOCTYPE` nebo poškozený | exportovat knihu z Moodlu znovu jako balíček IMS |
+| `tooLarge` | po rozbalení příliš velký: poměr komprese > 100 u položky nad 1 MiB, součet deklarovaných velikostí > 512 MiB, položka se rozbalí víc, než hlásí, celkem přečteno > 64 MiB (každé čtení se počítá větší z deklarované a komprimované velikosti), nebo clamd nezkontroloval celý (`AlertExceedsMax`) | rozdělit kapitolu na menší |
+| `tooManyFiles` | víc než 2000 položek nebo centrální adresář > 2 MiB | odstranit z exportu nepotřebné soubory |
+| `unsafePath` | cesta s `..`, absolutní, se `\` nebo řídicím znakem, hlubší než 16, jméno > 512 B, symlink | archiv nevznikl v Moodlu; nepřijímat |
+| `encrypted` | šifrovaná položka | exportovat bez hesla |
+| `invalidArchive` | ZIP64, vícedílný, neznámá komprese, duplicitní nebo překrývající se položky, neshoda hlaviček, CRC | exportovat znovu |
+| `noContent` | žádná položka manifestu s existující stránkou (CH-028) | zkontrolovat, že export obsahuje kapitoly |
+| `tooComplex` | převod nestihl vlastní limit `MOODLE_IMPORT_CONVERT_MS` (60 s); konečné, neopakuje se | rozdělit kapitolu nebo zjednodušit stránky |
+
+`MALWARE_DETECTED` = clamd našel malware (signatura jen v auditu). Nepřevedené části jsou v souhrnu (`result.skipped`):
+`MISSING_HTML`, `HTML_TOO_LARGE` (stránka > 1 MiB), `HTML_TOO_COMPLEX` (> 20 000 uzlů nebo hloubka > 256),
+`UNSUPPORTED_ELEMENT` (video, audio, iframe, H5P, vložené SVG, vzorec, formulář → blok „nepřevedeno“), `MISSING_IMAGE`,
+`EXTERNAL_IMAGE` (obrázek z webu se nestahuje), `IMAGE_UNSUPPORTED_TYPE` (BMP a jiné), `IMAGE_TOO_LARGE` (> 2 MiB,
+SVG > 512 KiB), `IMAGE_INVALID`, `SVG_SANITIZED` (SVG se uložilo očištěné; `<use>` a `<symbol>` se vždy zahodí), `SVG_REJECTED`, `ARCHIVE_LINK` (odkazy uvnitř archivu na jiné než obrázky nepřevedeny, jen text; `params.count`), `IMAGE_IN_INLINE` (obrázek v položce seznamu, buňce, citaci nebo nadpisu), `TEXT_TRUNCATED`, `CONTENT_LIMIT` (bloky, položky seznamu,
+tabulka nebo 12 MiB obrázků v dokumentu), `SUBCHAPTER_LIMIT` (> 500 podkapitol), `MORE_SKIPPED`. Převod: podkapitola
+= nadpis úrovně 1, nadpisy stránky pod ním podle pořadí úrovní na stránce (nejvyšší použitá → 2, další → 3, ostatní → 4; skutečné knihy začínají h3/h4), `<hr>` se zahodí, obrázek má `alt`
+z atributu a popisek z textu odstavce. Odkaz na obrázek JPG/PNG/GIF uvnitř archivu (relativní cesta, stejná
+pravidla cest) nechá text odkazu a za blok přidá obrázek s `alt` = text odkazu (prázdný → název souboru); stejné limity,
+kontrola magických bajtů, jedno čtení na soubor a rozpočet jako u vložených obrázků (rozhodnutí uživatele, M2-11).
+
 **Výměna `app`.** Zástupce se nahradí přepsáním služby `app` v druhém compose souboru (image a
 příkaz; healthcheck už míří na `/api/health`), nebo se nginx nasměruje jinam přes `APP_UPSTREAM`. nginx překládá jména
 upstreamů při každém požadavku, takže po znovuvytvoření kontejneru `app` ho není třeba restartovat
@@ -271,7 +301,7 @@ hodnoty jsou první odhad, **k potvrzení (k6, #130)**.
 | `upload` | `POST /api/models`, `PUT /api/models/{id}`, `POST /api/chapters/imports/moodle` | 10/min, burst 5 |
 | `submit` | `POST /api/attempts…` (spuštění pokusu) a `POST /api/results` (odevzdání) | 20/s, burst 300 |
 
-Velká těla (160 MB) přijímají jen cesty nahrávání; jinde je limit 1 MB. `smoke.sh` ověřuje `429`
+Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, zápis kapitoly 16 MiB); jinde je limit 1 MB. `smoke.sh` ověřuje `429`
 pro login (i když každý požadavek nese jinou `X-Forwarded-For`), upload, spuštění i odevzdání kvízu
 jako poslední krok (zóny se pak pár sekund doplňují).
 

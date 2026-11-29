@@ -143,8 +143,13 @@ describe('checkImageDataUrl', () => {
     expect(checkImageDataUrl(`data:image/webp;base64,${b64(webp)}`)).toBeNull();
   });
   it('refuses other types, other URLs, wrong bytes and oversized images', () => {
-    expect(checkImageDataUrl('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=')).toBe('type');
-    expect(checkImageDataUrl('data:image/gif;base64,R0lGODlhAQABAAAAACw=')).toBe('type');
+    // SVG and GIF are allowed since M2-11 (D2, D3), but only as the canonical whitelisted SVG and real GIF bytes.
+    expect(checkImageDataUrl('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=')).toBe('unsafe-svg');
+    expect(checkImageDataUrl('data:image/gif;base64,R0lGODdhAQABAAAAACw=')).toBeNull();
+    expect(checkImageDataUrl(`data:image/gif;base64,${b64([0x47, 0x49, 0x46, 0x38, 0x38, 0x61])}`)).toBe(
+      'content-mismatch',
+    );
+    expect(checkImageDataUrl('data:image/bmp;base64,Qk0AAAAA')).toBe('type');
     expect(checkImageDataUrl('https://example.org/a.png')).toBe('not-data-url');
     expect(checkImageDataUrl('javascript:alert(1)')).toBe('not-data-url');
     expect(checkImageDataUrl('data:image/png;base64,PHNjcmlwdD4=')).toBe('content-mismatch');
@@ -203,7 +208,7 @@ describe('review nits', () => {
   it('NIT-3: whitespace or parameters in an image data URL are a format problem, not a type', () => {
     expect(checkImageDataUrl('data:image/png;base64,iVBO Rw0KGgo=')).toBe('format');
     expect(checkImageDataUrl('data:image/png;charset=utf-8;base64,iVBORw0KGgo=')).toBe('format');
-    expect(checkImageDataUrl('data:image/gif;base64,R0lGODlh')).toBe('type');
+    expect(checkImageDataUrl('data:image/bmp;base64,Qk0AAAAA')).toBe('type');
   });
   it('NIT-4: numeric references keep all their digits, as in a browser', () => {
     expect(decodeEntities('&#0000000000106;&#x00000006A;')).toBe('jj');

@@ -13,13 +13,30 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
   });
 
   it('no FEATURE_FLAGS = the typed defaults', () => {
-    expect(parseFlagConfig(undefined)).toEqual({ rum: true, 'models.conversion': true });
-    expect(parseFlagConfig('')).toEqual({ rum: true, 'models.conversion': true });
+    expect(parseFlagConfig(undefined)).toEqual({
+      rum: true,
+      'models.conversion': true,
+      'chapters.moodle-import': true,
+    });
+    expect(parseFlagConfig('')).toEqual({ rum: true, 'models.conversion': true, 'chapters.moodle-import': true });
   });
 
   it('a value from the configuration overrides the default', () => {
-    expect(parseFlagConfig('{"rum":false}')).toEqual({ rum: false, 'models.conversion': true });
-    expect(parseFlagConfig('{"models.conversion":false}')).toEqual({ rum: true, 'models.conversion': false });
+    expect(parseFlagConfig('{"rum":false}')).toEqual({
+      rum: false,
+      'models.conversion': true,
+      'chapters.moodle-import': true,
+    });
+    expect(parseFlagConfig('{"models.conversion":false}')).toEqual({
+      rum: true,
+      'models.conversion': false,
+      'chapters.moodle-import': true,
+    });
+    expect(parseFlagConfig('{"chapters.moodle-import":false}')).toEqual({
+      rum: true,
+      'models.conversion': true,
+      'chapters.moodle-import': false,
+    });
   });
 
   it.each([
@@ -33,7 +50,10 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
   });
 
   it('the web gets only flags marked web: true', () => {
-    expect(webFlagValues({ rum: false, 'models.conversion': true })).toEqual({ rum: false });
+    expect(webFlagValues({ rum: false, 'models.conversion': true, 'chapters.moodle-import': true })).toEqual({
+      rum: false,
+      'chapters.moodle-import': true,
+    });
     expect(Object.keys(webFlagValues(parseFlagConfig(undefined)))).toEqual(
       Object.entries(FLAGS)
         .filter(([, d]) => d.web)
