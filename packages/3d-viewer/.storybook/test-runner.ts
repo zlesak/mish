@@ -77,6 +77,9 @@ const config: TestRunnerConfig = {
       if (colours < MIN_DISTINCT_COLOURS) problems.push(`[webgl] canvas looks empty (${colours} distinct colours)`);
     }
     if (tags.includes('settled')) {
+      // Settled states only: the viewer reports "idle" only once the active model is on screen (or there is none), so
+      // the first match is final – it used to report "idle" for a moment between the scene being ready and the first
+      // download, which this wait caught on the slower CI runner (then "expected error, got loading").
       await page
         .locator(
           '[data-viewer-state="idle"], [data-viewer-state="error"], [data-viewer-state="fallback"], [data-viewer-state="unavailable"]',
