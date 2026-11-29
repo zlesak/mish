@@ -1,0 +1,107 @@
+import type { Meta, StoryObj } from '@storybook/react';
+import { useState } from 'react';
+import { area, doc, h, img, p, table } from '../test/docs.js';
+import legacy from '../test/fixtures/legacy-chapter.json' with { type: 'json' };
+import { XSS_CORPUS } from '../test/xss-corpus.js';
+import type { AreaRef, ChapterContent } from '../types.js';
+import { ContentView } from './ContentView.js';
+
+const available = (ref: AreaRef) => ref.color !== '#0000ff';
+
+/** Every v1 block type with formatting, links, an area link and a missing area (plain text). */
+const chapter: ChapterContent = doc(
+  h('s1', 1, 'Lebka'),
+  p(
+    's1p1',
+    `Lebka chrání <b>mozek</b> a nese <i>smyslové orgány</i>. Na modelu ukáže ${area('skull', 'tex1', '#c0392b', 'čelní kost')} ` +
+      `i ${area('skull', 'tex1', '#1e8449', 'temenní kost')}; odkaz na ${area('skull', 'tex1', '#0000ff', 'zrušenou oblast')} zůstane textem.`,
+  ),
+  h('s1a', 2, 'Kosti mozkovny'),
+  {
+    id: 's1l',
+    type: 'list',
+    data: {
+      style: 'ordered',
+      meta: { counterType: 'numeric' },
+      items: [
+        { content: 'kost čelní', items: [] },
+        { content: 'kosti temenní', items: [{ content: '<u>pravá</u> a levá', items: [] }] },
+        { content: 'kost týlní<br>s velkým otvorem', items: [] },
+      ],
+    },
+  },
+  { id: 's1q', type: 'quote', data: { text: 'Anatomie je základ medicíny.', caption: 'Učebnice anatomie' } },
+  table('s1t', {
+    content: [
+      ['Barva', 'Oblast', 'Poznámka k oblasti, která je delší, aby tabulka na úzkém displeji přetekla'],
+      ['#c0392b', 'kost čelní', 'os frontale'],
+      ['#1e8449', 'kost temenní', 'os parietale'],
+    ],
+    caption: 'Oblasti textury lebky',
+  }),
+  img('s1i', 'Lebka zepředu, schematický obrázek', 'Obr. 1: <i>Lebka</i>'),
+  {
+    id: 's1c',
+    type: 'code',
+    data: { code: 'const kosti = ["frontale", "parietale"]; // dlouhý řádek kódu, který se na úzkém displeji posouvá' },
+  },
+  h('s2', 1, 'Páteř'),
+  p(
+    's2p',
+    'Více v <a href="https://example.org/atlas">atlasu kostí</a> nebo <a href="mailto:ucitel@example.org">napište vyučujícímu</a>.',
+  ),
+  { id: 's2u', type: 'unconverted', data: { origin: 'moodle', text: 'Interaktivní prvek, který import nepřevedl.' } },
+);
+
+const meta: Meta<typeof ContentView> = {
+  title: 'Content/ContentView',
+  component: ContentView,
+  args: { content: chapter, isAreaAvailable: available, onAreaSelect: () => {} },
+};
+export default meta;
+
+type Story = StoryObj<typeof ContentView>;
+
+export const Chapter: Story = {};
+
+/** Area links: activating one shows which area the scene would highlight. */
+export const AreaLinks: Story = {
+  render: function AreaLinksStory(args) {
+    const [selected, setSelected] = useState<AreaRef | null>(null);
+    return (
+      <div>
+        <ContentView {...args} onAreaSelect={setSelected} />
+        <output aria-live="polite">
+          {selected ? `${selected.modelId} / ${selected.textureId} / ${selected.color}` : ''}
+        </output>
+      </div>
+    );
+  },
+  args: { content: doc(p('a', chapter.blocks[1]!.type === 'paragraph' ? chapter.blocks[1]!.data.text : '')) },
+};
+
+/** Student without a scene (or before it loads): every area link is plain text. */
+export const WithoutScene: Story = { args: { onAreaSelect: undefined } };
+
+/** A document of the old system as stored (no alt on images, old inline markup), rendered without the schema. */
+export const OldSystemDocument: Story = { args: { content: legacy as unknown as ChapterContent } };
+
+/** The XSS corpus rendered without the schema: nothing executes, only text and allowed markup remain. */
+export const XssCorpus: Story = {
+  args: { content: doc(...XSS_CORPUS.map((s, i) => p(`x${i}`, `${s.name}: ${s.html}`))) },
+};
+
+/**
+ * DEVCR-M2-2 probe (MINOR-2): link and area link whose text is only a space. They render as text, so axe finds no
+ * button or link without a name.
+ */
+export const BlankLinkText: Story = {
+  args: {
+    content: doc(
+      p(
+        'z',
+        'Kost <mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#ff0000"> </mark> a <a href="https://example.org"> </a>',
+      ),
+    ),
+  },
+};

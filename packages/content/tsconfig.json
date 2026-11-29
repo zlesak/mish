@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "outDir": "dist",
+    "rootDir": ".",
+    "declaration": true,
+    "sourceMap": true,
+    // The renderer imports the core through the package name (one shared MF module, not a second copy inside
+    // @mish/content/react); in this package's own sources that name means src/, not the built dist/.
+    "paths": { "@mish/content": ["./src/index.ts"] }
+  },
+  "include": ["src", ".storybook", "scripts", "vitest.config.ts", "rsbuild.config.ts", "test-runner-jest.config.js"]
+}

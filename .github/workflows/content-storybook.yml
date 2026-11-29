@@ -1,0 +1,79 @@
+name: Content Storybook
+
+# @mish/content (M2-2, R34): the chapter reader. axe on every story in light and dark plus 320 px reflow (FE-04, #39),
+# and no script, event handler or unsafe URL in the rendered content (the XSS corpus story renders every sample).
+# Runs only when the package or its inputs change.
+on:
+  pull_request:
+    paths:
+      - packages/content/**
+      - packages/ui/**
+      - packages/tokens/**
+      - stylelint.config.js
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - package.json
+      - .nvmrc
+      - .github/workflows/content-storybook.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/content/**
+      - packages/ui/**
+      - packages/tokens/**
+      - stylelint.config.js
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - package.json
+      - .nvmrc
+      - .github/workflows/content-storybook.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-storybook-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  storybook:
+    name: Content reader axe and reflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Keep the tag equal to the playwright version in packages/content/package.json (checked below).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      STORYBOOK_DISABLE_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version matches the image
+        run: test "$(node -p "require('./packages/content/node_modules/playwright/package.json').version")" = 1.65.1
+      - name: Build Storybook
+        run: pnpm --filter @mish/content build-storybook
+      - name: axe in light and dark, reflow and no injected markup (test-storybook)
+        working-directory: packages/content
+        run: |
+          node scripts/serve.mjs 6011 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for _ in $(seq 30); do
+            node -e "fetch('http://127.0.0.1:6011/index.json').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && break
+            sleep 1
+          done
+          pnpm test-storybook --maxWorkers=2
+      - name: Upload Storybook index
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: content-storybook
+          path: packages/content/dist/storybook/index.json
+          retention-days: 7

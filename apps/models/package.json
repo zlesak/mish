@@ -13,6 +13,7 @@
   "dependencies": {
     "@mish/3d-viewer": "workspace:*",
     "@mish/auth": "workspace:*",
+    "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
     "@mish/ui": "workspace:*",

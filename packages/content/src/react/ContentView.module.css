@@ -1,0 +1,141 @@
+/* Chapter text for reading (R34). Only tokens (FE-02); headings, links and the focus ring come from @mish/ui global.css. */
+.content {
+  display: grid;
+  gap: var(--mish-space-4);
+  min-inline-size: 0;
+  max-inline-size: var(--mish-size-measure);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-reading-family);
+  font-size: var(--mish-text-reading-size);
+  font-weight: var(--mish-text-reading-weight);
+  line-height: var(--mish-text-reading-line-height);
+  overflow-wrap: anywhere;
+}
+
+.content > * {
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding-inline-start: var(--mish-space-6);
+}
+
+.list .list {
+  margin-block-start: var(--mish-space-1);
+}
+
+.lowerRoman {
+  list-style-type: lower-roman;
+}
+
+.upperRoman {
+  list-style-type: upper-roman;
+}
+
+.lowerAlpha {
+  list-style-type: lower-alpha;
+}
+
+.upperAlpha {
+  list-style-type: upper-alpha;
+}
+
+.figure {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+}
+
+.quote {
+  margin: 0;
+  padding-inline-start: var(--mish-space-4);
+  border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-border-strong);
+}
+
+.center {
+  text-align: center;
+}
+
+.caption {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-reading-caption-family);
+  font-size: var(--mish-text-reading-caption-size);
+  font-style: var(--mish-text-reading-caption-style);
+  font-weight: var(--mish-text-reading-caption-weight);
+  line-height: var(--mish-text-reading-caption-line-height);
+}
+
+.image {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.bordered {
+  border: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.code,
+.scroll {
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.code {
+  margin: 0;
+  padding: var(--mish-space-3);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface-sunken);
+  font-family: var(--mish-text-mono-family);
+  font-size: var(--mish-text-mono-size);
+  line-height: var(--mish-text-mono-line-height);
+}
+
+.table {
+  border-collapse: collapse;
+}
+
+.table caption {
+  text-align: start;
+}
+
+.table th,
+.table td {
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table th {
+  background: var(--mish-color-surface-tint);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+/* Area link (#49): a button that looks like a link, with the area colour as a small square in front of the text. */
+.areaLink {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mish-color-navy);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.areaLink:hover {
+  color: var(--mish-color-navy-strong);
+}
+
+.swatch {
+  display: inline-block;
+  inline-size: 0.75em;
+  block-size: 0.75em;
+  margin-inline-end: var(--mish-space-1);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  vertical-align: baseline;
+}

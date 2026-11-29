@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest';
+import { area, doc, h, img, p, table } from '../test/docs.js';
+import type { ChapterContent } from '../types.js';
+import { checkChapter, hasCheckErrors, SEVERITY, type AreaIndex, type CheckCode, type CheckContext } from './index.js';
+
+const areas: AreaIndex = { skull: { tex1: ['#ff0000', '#00ff00'] } };
+/** A chapter that passes the check: one subchapter with a model and text, everything described. */
+const clean = (): ChapterContent =>
+  doc(
+    h('s1', 1, 'Lebka'),
+    p('p1', `Čelní kost je ${area('skull', 'tex1', '#ff0000', 'červená oblast')}.`),
+    img('i1', 'Lebka zepředu'),
+    table('t1'),
+    h('s1a', 2, 'Detail'),
+    p('p2', '<a href="https://example.org/atlas">Atlas kostí lebky</a>'),
+  );
+const ctx = (extra: Partial<CheckContext> = {}): CheckContext => ({
+  title: 'Kosti hlavy',
+  areas,
+  subchapterModels: { s1: 'skull' },
+  ...extra,
+});
+const codes = (content: ChapterContent, context = ctx()) => checkChapter(content, context).map((f) => f.code);
+
+describe('checkChapter (#49)', () => {
+  it('a clean chapter has no findings', () => {
+    expect(checkChapter(clean(), ctx())).toEqual([]);
+  });
+
+  it('every finding has its severity from the table: errors block saving, warnings only ask', () => {
+    const errors: CheckCode[] = ['CHAPTER_TITLE_EMPTY', 'CHAPTER_CONTENT_EMPTY', 'AREA_LINK_MISSING'];
+    for (const [code, severity] of Object.entries(SEVERITY)) {
+      expect(severity, code).toBe(errors.includes(code as CheckCode) ? 'error' : 'warning');
+    }
+  });
+
+  // Errors
+  it('CHAPTER_TITLE_EMPTY: blank title (CH-001)', () => {
+    expect(checkChapter(clean(), ctx({ title: '   ' }))).toContainEqual({
+      severity: 'error',
+      code: 'CHAPTER_TITLE_EMPTY',
+    });
+  });
+
+  it.each([
+    ['no blocks', doc()],
+    ['empty paragraph', doc(p('a', ''))],
+    ['only markup and spaces', doc(p('a', '<b> </b><br>'))],
+    ['image without caption or alt', doc(img('a', ''))],
+  ])('CHAPTER_CONTENT_EMPTY: %s (CH-003)', (_name, content) => {
+    expect(checkChapter(content, ctx())).toContainEqual({ severity: 'error', code: 'CHAPTER_CONTENT_EMPTY' });
+  });
+
+  it('CH-003: one paragraph with text is content', () => {
+    expect(codes(doc(p('a', 'Lebka')))).not.toContain('CHAPTER_CONTENT_EMPTY');
+  });
+
+  it('AREA_LINK_MISSING: link to an area, texture or model the chapter does not have', () => {
+    const content = doc(
+      h('s1', 1, 'Lebka'),
+      p('p1', area('skull', 'tex1', '#0000ff', 'modrá')),
+      p('p2', area('skull', 'texX', '#ff0000', 'jiná textura')),
+      p('p3', area('femur', 'tex1', '#ff0000', 'jiný model')),
+    );
+    expect(checkChapter(content, ctx()).filter((f) => f.code === 'AREA_LINK_MISSING')).toEqual([
+      { severity: 'error', code: 'AREA_LINK_MISSING', blockId: 'p1', params: { text: 'modrá', modelId: 'skull' } },
+      {
+        severity: 'error',
+        code: 'AREA_LINK_MISSING',
+        blockId: 'p2',
+        params: { text: 'jiná textura', modelId: 'skull' },
+      },
+      { severity: 'error', code: 'AREA_LINK_MISSING', blockId: 'p3', params: { text: 'jiný model', modelId: 'femur' } },
+    ]);
+    expect(hasCheckErrors(checkChapter(content, ctx()))).toBe(true);
+  });
+
+  it('AREA_LINK_MISSING: found in lists, tables, quotes and captions too', () => {
+    const missing = area('skull', 'tex1', '#123456', 'x');
+    const content = doc(
+      h('s1', 1, 'Lebka'),
+      {
+        id: 'l',
+        type: 'list',
+        data: { style: 'unordered', items: [{ content: 'a', items: [{ content: missing, items: [] }] }] },
+      },
+      table('t', { content: [['A'], [missing]] }),
+      { id: 'q', type: 'quote', data: { text: 'q', caption: missing } },
+      img('i', 'alt', missing),
+    );
+    expect(
+      checkChapter(content, ctx())
+        .filter((f) => f.code === 'AREA_LINK_MISSING')
+        .map((f) => f.blockId),
+    ).toEqual(['l', 't', 'q', 'i']);
+  });
+
+  // Warnings
+  it('LINK_TEXT_NOT_DESCRIPTIVE: CH-022 examples', () => {
+    const link = (text: string) => `<a href="https://example.org">${text}</a>`;
+    const found = (html: string) =>
+      checkChapter(doc(h('s1', 1, 'L'), p('a', html)), ctx())
+        .filter((f) => f.code === 'LINK_TEXT_NOT_DESCRIPTIVE')
+        .map((f) => f.params?.['text']);
+    expect(found(link('ZDE'))).toEqual(['ZDE']);
+    expect(found(`${link('Klikněte zde!')} a ${link('<b>více</b>')}`)).toEqual(['Klikněte zde!', 'více']);
+    expect(found(`${link('zde')}${link('zde')}`)).toEqual(['zde']);
+    expect(found(link('Atlas kostí lebky'))).toEqual([]);
+    expect(found('<a href="https://example.org"></a>')).toEqual([]);
+    expect(found(area('skull', 'tex1', '#ff0000', 'tady'))).toEqual(['tady']);
+  });
+
+  it('IMAGE_ALT_MISSING: image without text for a screen reader', () => {
+    const content = doc(h('s1', 1, 'L'), p('p', 'x'), img('i1', ' '));
+    expect(checkChapter(content, ctx())).toContainEqual({
+      severity: 'warning',
+      code: 'IMAGE_ALT_MISSING',
+      blockId: 'i1',
+    });
+  });
+
+  it('SUBCHAPTER_WITHOUT_MODEL: subchapter uses the default model', () => {
+    const content = doc(h('s1', 1, 'Lebka'), p('p1', 'x'), h('s2', 1, 'Páteř'), p('p2', 'y'));
+    expect(checkChapter(content, ctx())).toContainEqual({
+      severity: 'warning',
+      code: 'SUBCHAPTER_WITHOUT_MODEL',
+      blockId: 's2',
+      params: { title: 'Páteř' },
+    });
+  });
+
+  it('SUBCHAPTER_WITHOUT_TEXT: only headers (or nothing) up to the next subchapter', () => {
+    const content = doc(h('s1', 1, 'Lebka'), h('s1a', 2, 'Detail'), h('s2', 1, 'Páteř'), p('p2', 'y'));
+    const found = checkChapter(content, ctx({ subchapterModels: { s1: 'skull', s2: 'skull' } }));
+    expect(found.filter((f) => f.code === 'SUBCHAPTER_WITHOUT_TEXT')).toEqual([
+      { severity: 'warning', code: 'SUBCHAPTER_WITHOUT_TEXT', blockId: 's1', params: { title: 'Lebka' } },
+    ]);
+  });
+
+  it('SUBCHAPTER_MODEL_ORPHANED: the header that had a model was deleted (#50)', () => {
+    const previous = doc(h('s1', 1, 'Lebka'), p('p1', 'x'), h('s2', 1, 'Páteř'), p('p2', 'y'));
+    const content = doc(h('s2', 1, 'Páteř'), p('p2', 'y'));
+    expect(checkChapter(content, ctx({ subchapterModels: { s1: 'skull', s2: 'spine' }, previous }))).toContainEqual({
+      severity: 'warning',
+      code: 'SUBCHAPTER_MODEL_ORPHANED',
+      blockId: 's1',
+      params: { title: 'Lebka', modelId: 'skull' },
+    });
+  });
+
+  it('TABLE_HEADINGS_MISSING: table without a header row', () => {
+    expect(checkChapter(doc(h('s1', 1, 'L'), table('t1', { withHeadings: false })), ctx())).toContainEqual({
+      severity: 'warning',
+      code: 'TABLE_HEADINGS_MISSING',
+      blockId: 't1',
+    });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['blank', ' <b></b>'],
+  ])('TABLE_CAPTION_MISSING: caption %s', (_name, caption) => {
+    const t = table('t1');
+    if (caption === undefined) delete t.data.caption;
+    else t.data.caption = caption;
+    expect(checkChapter(doc(h('s1', 1, 'L'), t), ctx())).toContainEqual({
+      severity: 'warning',
+      code: 'TABLE_CAPTION_MISSING',
+      blockId: 't1',
+    });
+  });
+
+  it('HEADING_LEVEL_SKIPPED: a level jumps by more than one (also at the start)', () => {
+    const content = doc(
+      h('a', 2, 'Úvod'),
+      p('p', 'x'),
+      h('b', 1, 'L'),
+      h('c', 3, 'Hluboko'),
+      h('d', 2, 'Zpět'),
+      p('q', 'y'),
+    );
+    expect(
+      checkChapter(content, ctx({ subchapterModels: { b: 'skull' } })).filter(
+        (f) => f.code === 'HEADING_LEVEL_SKIPPED',
+      ),
+    ).toEqual([
+      { severity: 'warning', code: 'HEADING_LEVEL_SKIPPED', blockId: 'a', params: { from: 0, to: 2 } },
+      { severity: 'warning', code: 'HEADING_LEVEL_SKIPPED', blockId: 'c', params: { from: 1, to: 3 } },
+    ]);
+  });
+
+  it('MOODLE_BLOCK_UNCONVERTED: a block the import could not convert', () => {
+    const content = doc(h('s1', 1, 'L'), p('p', 'x'), {
+      id: 'u1',
+      type: 'unconverted',
+      data: { origin: 'moodle', text: 'H5P' },
+    });
+    expect(checkChapter(content, ctx())).toContainEqual({
+      severity: 'warning',
+      code: 'MOODLE_BLOCK_UNCONVERTED',
+      blockId: 'u1',
+    });
+  });
+
+  it('warnings alone do not block saving', () => {
+    expect(hasCheckErrors(checkChapter(doc(h('s1', 1, 'L'), p('p', 'x'), img('i', '')), ctx()))).toBe(false);
+  });
+});
