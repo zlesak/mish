@@ -6,10 +6,18 @@ import { remoteNames } from '@mish/mf-config';
 import shellCs from '../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
 import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: 'json' };
 import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
+import docsCs from '../../packages/i18n/locales/cs/docs.json' with { type: 'json' };
 import errorsCs from '../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: 'json' };
 
-export const texts = { shell: shellCs, models: modelsCs, chapters: chaptersCs, errors: errorsCs, viewer: viewerCs };
+export const texts = {
+  shell: shellCs,
+  docs: docsCs,
+  models: modelsCs,
+  chapters: chaptersCs,
+  errors: errorsCs,
+  viewer: viewerCs,
+};
 
 /** A cs catalog text by reference `<namespace>:<dotted.key>` (features name texts this way). */
 export function catalogText(ref: string): string {

@@ -13,7 +13,18 @@ export const paths = {
   info: '/informace',
   signIn: '/prihlaseni',
   profile: '/profil',
+  docs: '/dokumentace',
+  docsGuide: '/dokumentace/:guideId',
 } as const;
+
+/** A guide of the documentation (lazy chunk, M2-13, R37). */
+export const docsHref = (guideId: string) => `${paths.docs}/${guideId}`;
+
+/**
+ * Routes of the old system that only redirect (#28: the administration centre is gone, teachers manage content where
+ * they read it). Not pages: the e2e sweep does not list them, the redirect test covers them.
+ */
+export const legacyPaths = { administration: '/administration/*' } as const;
 
 /**
  * Shell pages behind sign-in and the realm role they need (RequireRole in App.tsx; the e2e sweep visits them only as a

@@ -1,0 +1,128 @@
+// Format of the documentation (M2-13, R37): a manifest (`/docs/index.json`) with one entry per topic and one static
+// JSON file per written guide (`/docs/<id>.json`, blocks of @mish/content rendered by its reader). Images are files
+// under `/docs/img/` with a required `alt`; a data URL is not part of the format. Roles follow the DOC rules.
+import type { ContentBlock } from '@mish/content';
+
+export const docsAreas = ['chapter', 'model', 'quiz'] as const;
+export type DocsArea = (typeof docsAreas)[number];
+export const docsRoles = ['student', 'teacher', 'admin'] as const;
+export type DocsRole = (typeof docsRoles)[number];
+
+/** One topic of the manifest. A `planned` topic has no file yet (it is the TODO list of the guides to write). */
+export interface DocsEntry {
+  id: string;
+  title: string;
+  area: DocsArea;
+  /** Who sees the guide (DOC-002/003): empty = everyone, otherwise any of these roles. */
+  roles: string[];
+  summary: string;
+  status: 'ready' | 'planned';
+  /** Ids of related guides; the page falls back to the guides of the same area. */
+  related?: string[];
+}
+
+export interface DocsGuide {
+  id: string;
+  title: string;
+  area: DocsArea;
+  roles: string[];
+  blocks: ContentBlock[];
+}
+
+export const DOCS_BASE = '/docs';
+export const imageUrl = (file: string) => `${DOCS_BASE}/img/${file}`;
+/** Where `ContentView` may load images from: the guide images of this release, nothing else. */
+const IMAGE_FILE = /^\/docs\/img\/[a-z0-9][a-z0-9-]*\.webp$/;
+export const isDocsImage = (url: string): boolean => IMAGE_FILE.test(url);
+
+/** `ROLE_TEACHER` and `teacher` are one role, `ADMINISTRATOR` is `ADMIN` (DOC-003, DOC-004). */
+export function normalizeRole(role: string): string {
+  const base = role.replace(/^ROLE_/i, '').toLowerCase();
+  return base === 'administrator' ? 'admin' : base;
+}
+
+/** May a user with `userRoles` see a guide with `roles` (DOC-002: no roles = public, DOC-003: any common role). */
+export function mayRead(roles: readonly string[] | null | undefined, userRoles: readonly string[]): boolean {
+  if (!roles || roles.length === 0) return true;
+  const own = new Set(userRoles.map(normalizeRole));
+  return roles.some((role) => own.has(normalizeRole(role)));
+}
+
+/** The topics a user sees in the overview: written ones they may read; an entry without an id is ignored (DOC-001). */
+export function visibleEntries(entries: readonly DocsEntry[], userRoles: readonly string[]): DocsEntry[] {
+  return entries.filter((entry) => !!entry?.id && entry.status === 'ready' && mayRead(entry.roles, userRoles));
+}
+
+/** Lower case without diacritics, so "kapitolu" finds "Kapitolu" and "najit" finds "najít". */
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+export function matchesQuery(entry: Pick<DocsEntry, 'title' | 'summary'>, query: string): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const haystack = fold(`${entry.title} ${entry.summary}`);
+  return words.every((word) => haystack.includes(word));
+}
+
+/** Previous and next guide in the manifest order among the ones the user sees; related = explicit, else same area. */
+export function neighbours(visible: readonly DocsEntry[], id: string) {
+  const index = visible.findIndex((entry) => entry.id === id);
+  const current = visible[index];
+  const related = current
+    ? visible.filter(
+        (entry) =>
+          entry.id !== id && (current.related ? current.related.includes(entry.id) : entry.area === current.area),
+      )
+    : [];
+  return { previous: visible[index - 1], next: visible[index + 1], related };
+}
+
+const BLOCK_TYPES = new Set(['paragraph', 'header', 'list', 'quote', 'table', 'code', 'image']);
+const ID = /^[a-z][a-z0-9-]*$/;
+
+/** Everything wrong with a guide file or manifest (the schema check of the format; empty = valid). */
+export function guideProblems(guide: unknown): string[] {
+  const problems: string[] = [];
+  const g = guide as Partial<DocsGuide> | null;
+  if (typeof g !== 'object' || g === null) return ['not an object'];
+  if (typeof g.id !== 'string' || !ID.test(g.id)) problems.push('id');
+  if (typeof g.title !== 'string' || g.title.trim() === '') problems.push('title');
+  if (!(docsAreas as readonly string[]).includes(g.area as string)) problems.push('area');
+  if (
+    !Array.isArray(g.roles) ||
+    g.roles.some((r) => !(docsRoles as readonly string[]).includes(normalizeRole(String(r))))
+  )
+    problems.push('roles');
+  if (!Array.isArray(g.blocks) || g.blocks.length === 0) return [...problems, 'blocks'];
+  g.blocks.forEach((block, i) => {
+    const b = block as { type?: string; id?: string; data?: { file?: { url?: unknown }; alt?: unknown } };
+    if (!b || !BLOCK_TYPES.has(b.type ?? '')) problems.push(`blocks[${i}]: type ${String(b?.type)}`);
+    else if (b.type === 'image') {
+      const url = b.data?.file?.url;
+      if (typeof url !== 'string' || !isDocsImage(url))
+        problems.push(`blocks[${i}]: image must be a file under ${DOCS_BASE}/img/ (no data URL)`);
+      if (typeof b.data?.alt !== 'string' || b.data.alt.trim() === '') problems.push(`blocks[${i}]: image without alt`);
+    }
+  });
+  return problems;
+}
+
+export function manifestProblems(entries: unknown): string[] {
+  if (!Array.isArray(entries)) return ['manifest is not a list'];
+  const problems: string[] = [];
+  const ids = new Set<string>();
+  entries.forEach((entry: Partial<DocsEntry>, i) => {
+    const at = `entries[${i}]`;
+    if (typeof entry?.id !== 'string' || !ID.test(entry.id)) problems.push(`${at}: id`);
+    else if (ids.has(entry.id)) problems.push(`${at}: duplicate id ${entry.id}`);
+    else ids.add(entry.id);
+    if (typeof entry?.title !== 'string' || entry.title.trim() === '') problems.push(`${at}: title`);
+    if (!(docsAreas as readonly string[]).includes(entry?.area as string)) problems.push(`${at}: area`);
+    if (
+      !Array.isArray(entry?.roles) ||
+      entry.roles.some((r) => !(docsRoles as readonly string[]).includes(normalizeRole(String(r))))
+    )
+      problems.push(`${at}: roles`);
+    if (typeof entry?.summary !== 'string') problems.push(`${at}: summary`);
+    if (entry?.status !== 'ready' && entry?.status !== 'planned') problems.push(`${at}: status`);
+  });
+  return problems;
+}

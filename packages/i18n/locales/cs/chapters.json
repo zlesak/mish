@@ -135,5 +135,30 @@
       "previous": "← Předchozí podkapitola",
       "next": "Další podkapitola →"
     }
+  },
+  "owner": {
+    "button": "Změnit vlastníka",
+    "title": "Předat kapitolu „{name}“ jinému učiteli",
+    "search": "Hledat učitele podle jména",
+    "list": "Učitelé",
+    "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+    "pick": "Vybrat",
+    "hint": "Nabízejí se učitelé, kteří se aspoň jednou přihlásili.",
+    "empty": {
+      "title": "Žádný učitel nenalezen",
+      "text": "Učitel se musí aspoň jednou přihlásit, aby se tu objevil."
+    },
+    "error": "Učitele se nepodařilo načíst",
+    "confirm": {
+      "title": "Změnit vlastníka?",
+      "text": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji dál uvidí, ale nebude ji moci upravovat.",
+      "button": "Změnit vlastníka",
+      "back": "Zpět"
+    },
+    "changing": "Měním vlastníka…",
+    "done": "Vlastníkem „{name}“ je nově {owner}",
+    "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného.",
+    "cancel": "Zrušit",
+    "close": "Zavřít"
   }
 }

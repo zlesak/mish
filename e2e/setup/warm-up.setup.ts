@@ -8,7 +8,7 @@ import type { TestUser } from '../lib/keycloak';
 import { seedStack } from '../lib/seeding';
 import { signInFromShell, stateFile } from '../lib/session';
 
-for (const user of ['alice', 'bart', 'dana'] as TestUser[]) {
+for (const user of ['alice', 'bart', 'carol', 'dana'] as TestUser[]) {
   // Tagged like the tests that need it, so a `-g @stack` run keeps it.
   setup(`sign ${user} in once and keep the session`, { tag: ['@stack'] }, async ({ page, context, browserName }) => {
     await signInFromShell(page, user);

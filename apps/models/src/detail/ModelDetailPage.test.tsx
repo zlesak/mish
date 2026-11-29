@@ -44,6 +44,12 @@ afterEach(() => cleanup());
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
 
 describe('model detail for its owner', () => {
+  it('the owner (a teacher) has no "Změnit vlastníka": it is the administrator\'s action (#113)', async () => {
+    render(remote(i18n, '/models/m1'));
+    await screen.findByRole('button', { name: t('detail.publish') });
+    expect(screen.queryByRole('button', { name: t('owner.button') })).toBeNull();
+  });
+
   it('a stale version opens "Model mezitím upravil někdo jiný"; reloading fetches the current model', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m1'));

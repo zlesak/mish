@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
@@ -38,11 +38,14 @@ export function DetailActions({
   basePath,
   usage,
   onChanged,
+  extra,
 }: {
   model: Model;
   basePath: string;
   usage: ModelUsage | undefined;
   onChanged: (model: Model | null) => void;
+  /** More buttons after the model's own (the administrator's "Změnit vlastníka"). */
+  extra?: ReactNode;
 }) {
   const { t } = useTranslation('models');
   const navigate = useNavigate();
@@ -127,6 +130,7 @@ export function DetailActions({
       <Button variant="quiet" onPress={() => (setError(null), setOpen('delete'))}>
         {t('detail.delete')}
       </Button>
+      {extra}
       {open === null && error ? (
         <p role="alert" className={styles.actionError}>
           {problemText(error)}

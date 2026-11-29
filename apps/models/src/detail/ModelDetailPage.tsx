@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
-import { useGetModel, useGetModelUsage, type Model } from '@mish/api-client/models';
+import { useGetModel, useGetModelUsage, type Model, type ModelUsage } from '@mish/api-client/models';
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -13,6 +13,7 @@ import { SignedIn } from '../common/SignedIn';
 import { useOperation } from '../common/useOperation';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
+import { ChangeOwner } from './ChangeOwner';
 import { DetailActions } from './DetailActions';
 import styles from './ModelDetail.module.css';
 
@@ -73,10 +74,12 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
     <Page
       title={name}
       actions={
-        manage ? (
-          <DetailActions
+        manage || viewer.isAdmin ? (
+          <ModelActions
             model={model}
             basePath={basePath}
+            manage={manage}
+            isAdmin={viewer.isAdmin}
             usage={usage.data}
             onChanged={(next: Model | null) => {
               events.emit('content:changed', { kind: 'model', id: modelId });
@@ -164,5 +167,29 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
         </section>
       ) : null}
     </Page>
+  );
+}
+
+/** The page actions: the model's own for whoever manages it, and the administrator's owner change (#113). */
+function ModelActions({
+  model,
+  basePath,
+  manage,
+  isAdmin,
+  usage,
+  onChanged,
+}: {
+  model: Model;
+  basePath: string;
+  manage: boolean;
+  isAdmin: boolean;
+  usage: ModelUsage | undefined;
+  onChanged: (model: Model | null) => void;
+}) {
+  const owner = <ChangeOwner model={model} isAdmin={isAdmin} onChanged={() => onChanged(model)} />;
+  return manage ? (
+    <DetailActions model={model} basePath={basePath} usage={usage} onChanged={onChanged} extra={owner} />
+  ) : (
+    <div className={styles.actions}>{owner}</div>
   );
 }

@@ -1,0 +1,140 @@
+/* Documentation (#60): overview cards with search and area filter, one guide page. Tokens only; dark mode comes with them. */
+.intro {
+  max-inline-size: var(--mish-size-measure);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-4);
+  align-items: end;
+  margin-block: var(--mish-space-4);
+}
+
+.areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+.area {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.area[aria-pressed='true'] {
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.count {
+  margin-block: var(--mish-space-2);
+  color: var(--mish-color-ink-muted);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--mish-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--mish-space-2);
+  padding: var(--mish-space-5);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+}
+
+.card p {
+  margin: 0;
+}
+
+.cardTitle {
+  margin: 0;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.role::before {
+  content: '·';
+  margin-inline-end: var(--mish-space-3);
+}
+
+.crumbs {
+  margin-block-end: var(--mish-space-2);
+}
+
+.pending {
+  min-block-size: 80vh;
+}
+
+.guide {
+  max-inline-size: var(--mish-size-measure);
+}
+
+/* The pictures are screenshots of the script's 1280 x 800 viewport: their box is reserved before they load, so the
+   text below does not jump (CLS <= 0.1, nfr.md). A picture of another shape keeps its proportions inside the box. */
+.guide img {
+  inline-size: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: contain;
+}
+
+.related {
+  margin-block-start: var(--mish-space-6);
+}
+
+.nextPrev {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  justify-content: space-between;
+  margin-block-start: var(--mish-space-6);
+}
+
+.nextPrev a {
+  display: grid;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  color: var(--mish-color-navy);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.nextPrev small {
+  color: var(--mish-color-ink-muted);
+}
+
+.next {
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+.area:focus-visible,
+.cardTitle a:focus-visible,
+.nextPrev a:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
