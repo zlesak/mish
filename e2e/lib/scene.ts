@@ -24,6 +24,8 @@ export async function modelRendered(page: Page, count = 1): Promise<void> {
 
 /** Distinct colours in the middle of the scene canvas (where the fitted model is), decoded in the page. */
 export async function canvasColours(page: Page): Promise<number> {
+  // The reader's scene sits under the text, outside the first viewport: a clipped screenshot cannot reach past it.
+  await sceneCanvas(page).scrollIntoViewIfNeeded();
   const box = await sceneCanvas(page).boundingBox();
   if (!box) return 0;
   const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };

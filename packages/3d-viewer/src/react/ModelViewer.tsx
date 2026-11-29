@@ -46,6 +46,11 @@ export interface ModelViewerProps {
    * `models` failing does not affect the model on screen; that model shows the state once it is active.
    */
   onUnavailable?: (modelId: string) => void;
+  /**
+   * The area list under the scene: always shown (default), or `collapsible` – folded behind "Oblasti modelu (N)" on a
+   * narrow screen (below 40rem), e.g. under a chapter's text on a phone (M2-8). Wide screens always show it.
+   */
+  areaList?: 'shown' | 'collapsible';
   /** Imperative API for the host, e.g. links in the chapter text (#48). */
   ref?: Ref<ModelViewerHandle>;
 }
@@ -138,7 +143,15 @@ function ViewerFailed({ onRetry }: { onRetry: () => void }) {
 }
 
 /** No WebGL 2: a clear message, the poster and the area list – never an empty canvas (docs/nfr.md). */
-function ViewerFallback({ areas = [], highlightedArea, onAreaSelect, poster, activeModelId, ref }: ModelViewerProps) {
+function ViewerFallback({
+  areas = [],
+  highlightedArea,
+  onAreaSelect,
+  poster,
+  activeModelId,
+  areaList,
+  ref,
+}: ModelViewerProps) {
   const { t } = useTranslation('viewer');
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const current = highlightedArea !== undefined ? highlightedArea : selected;
@@ -164,6 +177,7 @@ function ViewerFallback({ areas = [], highlightedArea, onAreaSelect, poster, act
       {poster ? <img className={styles.poster} src={poster.src} alt={poster.alt} /> : null}
       <AreaList
         areas={areas}
+        collapsible={areaList === 'collapsible'}
         selected={current}
         onSelect={(area) => {
           setSelected(area);
@@ -473,6 +487,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
 
       <AreaList
         areas={areas}
+        collapsible={props.areaList === 'collapsible'}
         selected={highlight ?? null}
         onSelect={(area) => selectArea(sameArea(area, highlight) ? null : area)}
       />

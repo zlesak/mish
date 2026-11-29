@@ -78,3 +78,14 @@ export const Unavailable: Story = {
   parameters: { viewerState: 'unavailable' },
   args: { models: [{ id: 'gone', url: 'fixtures/gone.glb' }], activeModelId: 'gone' },
 };
+
+/**
+ * `areaList: 'collapsible'` (M2-8, a chapter on a phone): below 40rem the area list folds behind "Oblasti modelu (3)",
+ * a native disclosure; wider it is shown as usual. The test-runner's 320 px pass checks the folded state (axe, no
+ * horizontal scroll); without WebGL here so the story settles in every runner.
+ */
+export const CollapsibleAreas: Story = {
+  tags: ['settled'],
+  parameters: { viewerState: 'fallback' },
+  args: { detectWebGL2: () => false, poster, areaList: 'collapsible' },
+};

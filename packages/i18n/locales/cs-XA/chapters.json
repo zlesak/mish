@@ -1,14 +1,139 @@
 {
   "page": {
-    "title": "⟦Káápíťóólý⟧",
-    "empty": "⟦Žááťím ťůů ňějšóóů žááďňé káápíťóólý⟧",
-    "emptyText": "⟦Výýpíš káápíťóól příbůůďě š řěěžěm káápíťóól.⟧"
+    "title": "⟦Káápíťóólý⟧"
   },
-  "sample": {
-    "title": "⟦ŮŮkážkóóvá káápíťóólá⟧",
-    "open": "⟦ÓÓťěvřííť ůkáážkóvóóů káápíťóólů⟧",
-    "intro": "⟦Káápíťóólá ůůkážůůjě móóďěl, óó kťěřéém výpřááví.⟧",
-    "loading": "⟦Ňááčíťáám přóhlíížěč móóďělůů…⟧",
-    "model": "⟦ŮŮkážkóóvý móóďěl káápíťóólý⟧"
+  "common": {
+    "loading": "⟦Ňááčíťáám…⟧",
+    "retry": "⟦Žkůůšíť žňóóvů⟧",
+    "unnamed": "⟦Káápíťóólá běěž ňážvůů⟧"
+  },
+  "signIn": {
+    "title": "⟦Káápíťóólý jšóóů přóó příhláášěňéé⟧",
+    "text": "⟦Póó příhláášěňíí ůvííďíťěě kápííťólýý, kťěřéé můžěěťě čííšť.⟧",
+    "button": "⟦Přííhlášííť šě⟧"
+  },
+  "list": {
+    "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
+    "counting": "⟦Póóčíťáám kápííťólýý…⟧",
+    "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
+    "loading": "⟦Ňááčíťáám kápííťólýý⟧",
+    "error": "⟦Káápíťóólý šěě ňěpóóďářííló ňááčíšť⟧",
+    "empty": {
+      "title": "⟦Žááťím ťůů ňěňíí žáďňáá kápííťóláá⟧",
+      "teacher": "⟦Káápíťóólý půůjďě výýťvóřííť v ěďííťóřůů ňěbóó ímpóóřťóvááť ž Móóóďlě.⟧",
+      "student": "⟦ÁÁž výůůčůjííčí káápíťóólů žvěěřějňíí, ňájďěěťě jíí ťáďýý.⟧"
+    },
+    "noMatch": {
+      "title": "⟦Žááďňá káápíťóólá ňěěóďpóóvíďáá fílťřůům⟧",
+      "text": "⟦Žkůůšťě jííňé hlěěďáňíí ňěbóó žřůšťěě ňěkťěěřé fíílťřý.⟧"
+    },
+    "pastEnd": {
+      "title": "⟦Ťááťó šťřááňká výýpíšůů ňěěěxíšťůůjě⟧",
+      "text": "⟦Výýpíš máá méňěě šťřáňěěk, ňěž řííká óóďkáž.⟧",
+      "link": "⟦Přěějíť ňáá šťřáňkůů {page, number}⟧"
+    },
+    "state": {
+      "published": "⟦Půůblíkóóváňóó⟧",
+      "draft": "⟦Kóóňčěpť⟧"
+    },
+    "meta": {
+      "models": "⟦Móóďělýý:⟧",
+      "author": "⟦ÁÁůťóóř:⟧",
+      "updated": "⟦ŮŮpřávěěňó:⟧"
+    },
+    "pagination": {
+      "label": "⟦Šťřááňkóvááňí káápíťóól⟧",
+      "previous": "⟦Přěěďčhóžíí šťřáňkáá⟧",
+      "next": "⟦Ďáálší šťřááňká⟧",
+      "page": "⟦Šťřááňká {page, number}⟧"
+    },
+    "filters": {
+      "label": "⟦Fíílťřý káápíťóól⟧",
+      "search": "⟦Hlěěďáť káápíťóólý⟧",
+      "searchPlaceholder": "⟦Ňáážěv káápíťóólý⟧",
+      "scope": {
+        "label": "⟦Žóóbřážííť⟧",
+        "all": "⟦Všěě⟧",
+        "mine": "⟦Móójě⟧",
+        "mineDrafts": "⟦Móójě kóóňčěpťýý⟧"
+      },
+      "panel": "⟦Fíílťřý⟧",
+      "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
+      "apply": "⟦Žóóbřážííť {count,plural,one{# káápíťóólů} few{# káápíťóólý} other{# káápíťóól}}⟧",
+      "clearPanel": "⟦Žřůůšíť fíílťřý v pááňělůů⟧",
+      "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
+      "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
+      "state": {
+        "label": "⟦Šťááv⟧",
+        "any": "⟦Všěěčhňý šťáávý⟧"
+      },
+      "author": "⟦ÁÁůťóóř⟧",
+      "anyAuthor": "⟦Všííčhňí ááůťóóří⟧",
+      "model": "⟦ÓÓbšáhůůjě móóďěl⟧",
+      "anyModel": "⟦Jáákýkóólí móóďěl⟧",
+      "updatedFrom": "⟦ŮŮpřávěěňó óóď⟧",
+      "updatedTo": "⟦ŮŮpřávěěňó ďóó⟧",
+      "sort": {
+        "label": "⟦Řááďíť⟧",
+        "name": "⟦Póóďlě ňáážvů⟧",
+        "updated": "⟦Ňáápóšlěěďý ůůpřávěěňé⟧",
+        "created": "⟦Ňěějňóvěější⟧"
+      },
+      "chip": {
+        "search": "⟦Hlěěďá šěě „{text}“⟧",
+        "draft": "⟦Jěěň kóňčěěpťý⟧",
+        "published": "⟦Jěěň půblííkóvááňé⟧",
+        "author": "⟦ÁÁůťóóř: {name}⟧",
+        "model": "⟦ÓÓbšáhůůjě móóďěl: {name}⟧",
+        "from": "⟦ŮŮpřávěěňó óóď {date}⟧",
+        "to": "⟦ŮŮpřávěěňó ďóó {date}⟧"
+      }
+    }
+  },
+  "reader": {
+    "title": "⟦Káápíťóólá⟧",
+    "loading": "⟦Ňááčíťáám kápííťólůů⟧",
+    "error": {
+      "title": "⟦Káápíťóólů šěě ňěpóóďářííló ňááčíšť⟧",
+      "missing": "⟦Móóhlá býýť šmážááňá ňěěbó šťáážěňáá, ňěbóó jě óóďkáž ňěěúplňýý.⟧"
+    },
+    "backToList": "⟦Žpěěť ňá výýpíš káápíťóól⟧",
+    "text": "⟦Ťěěxť: {title}⟧",
+    "progress": {
+      "label": "⟦Póóďkápííťólýý: {current, number} ž {total, number}⟧",
+      "step": "⟦{number, number}. {title}⟧",
+      "position": "⟦{current, number} / {total, number}⟧"
+    },
+    "toc": {
+      "open": "⟦ÓÓbšáh káápíťóólý ▾⟧",
+      "close": "⟦Žáávříť óóbšáh ▴⟧",
+      "list": "⟦Póóďkápííťólýý⟧",
+      "hits": "⟦{count,plural,one{# výýškýť} few{# výýškýťýý} other{# výýškýťůů}}⟧",
+      "noMatch": "⟦Žááďňá póóďkápííťóláá ňěóóďpóvííďá hlěěďáňíí.⟧"
+    },
+    "search": {
+      "label": "⟦Hlěěďáť v káápíťóólě⟧",
+      "placeholder": "⟦ňáápř. ťřóčhááňťěř⟧",
+      "count": "⟦„{query}“: {count,plural,one{# výýškýť} few{# výýškýťýý} other{# výýškýťůů}} {steps,plural,one{v # póóďkápííťólěě} few{věě # póóďkápííťólááčh} other{v # póóďkápííťólááčh}}⟧",
+      "at": "⟦Výýškýť {index, number} ž {count, number}, póóďkápííťóláá {step, number}⟧",
+      "none": "⟦Přóó „{query}“ ňííč. Hlěďáá šě věě všěčh póóďkápííťólááčh, běž óóhlěďůů ňá věělíkóóšť píšměěň á ďííákřííťíkůů.⟧",
+      "previous": "⟦Přěěďčhóžíí výškýýť⟧",
+      "next": "⟦Ďáálší výýškýť⟧"
+    },
+    "model": {
+      "title": "⟦Móóďěl: {name}⟧",
+      "untitled": "⟦Móóďěl káápíťóólý⟧",
+      "error": "⟦Móóďěl šěě ňěpóóďářííló ňááčíšť⟧",
+      "loading": "⟦Ňááčíťáám přóhlíížěč móóďělůů…⟧",
+      "unavailable": {
+        "title": "⟦Móóďěl ťěěď ňěňíí ďóšťůůpňý⟧",
+        "text": "⟦Výýůčůůjíčíí hó ůůpřávůůjě ňěěbó šťááhl. Ťěxť káápíťóólý můůžěťěě číšť ďáál.⟧"
+      }
+    },
+    "nav": {
+      "label": "⟦Póóďkápííťólýý kápííťólýý⟧",
+      "previous": "⟦← Přěěďčhóžíí póďkáápíťóólá⟧",
+      "next": "⟦Ďáálší póóďkápííťóláá →⟧"
+    }
   }
 }

@@ -1,14 +1,139 @@
 {
   "page": {
-    "title": "Chapters",
-    "empty": "There are no chapters yet",
-    "emptyText": "The list of chapters comes with the chapters slice."
+    "title": "Chapters"
   },
-  "sample": {
-    "title": "Sample chapter",
-    "open": "Open the sample chapter",
-    "intro": "A chapter shows the model it talks about.",
-    "loading": "Loading the model viewer…",
-    "model": "Sample model of the chapter"
+  "common": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "unnamed": "Untitled chapter"
+  },
+  "signIn": {
+    "title": "Chapters are for signed-in users",
+    "text": "Sign in to see the chapters you can read.",
+    "button": "Sign in"
+  },
+  "list": {
+    "count": "{count, plural, =0 {No chapters} one {# chapter} other {# chapters}}",
+    "counting": "Counting chapters…",
+    "range": "Showing {from, number}–{to, number} of {total, number}",
+    "loading": "Loading chapters",
+    "error": "The chapters could not be loaded",
+    "empty": {
+      "title": "There are no chapters yet",
+      "teacher": "Chapters will be created in the editor or imported from Moodle.",
+      "student": "When a teacher publishes a chapter, you will find it here."
+    },
+    "noMatch": {
+      "title": "No chapter matches the filters",
+      "text": "Try another search or remove some filters."
+    },
+    "pastEnd": {
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
+    },
+    "state": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "meta": {
+      "models": "Models:",
+      "author": "Author:",
+      "updated": "Updated:"
+    },
+    "pagination": {
+      "label": "Chapter pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {page, number}"
+    },
+    "filters": {
+      "label": "Chapter filters",
+      "search": "Search chapters",
+      "searchPlaceholder": "Chapter name",
+      "scope": {
+        "label": "Show",
+        "all": "All",
+        "mine": "Mine",
+        "mineDrafts": "My drafts"
+      },
+      "panel": "Filters",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+      "apply": "Show {count, plural, one {# chapter} other {# chapters}}",
+      "clearPanel": "Clear the panel's filters",
+      "clearAll": "Clear all filters",
+      "remove": "Remove filter {label}",
+      "state": {
+        "label": "State",
+        "any": "All states"
+      },
+      "author": "Author",
+      "anyAuthor": "All authors",
+      "model": "Contains model",
+      "anyModel": "Any model",
+      "updatedFrom": "Updated from",
+      "updatedTo": "Updated to",
+      "sort": {
+        "label": "Sort",
+        "name": "By name",
+        "updated": "Recently updated",
+        "created": "Newest"
+      },
+      "chip": {
+        "search": "Searching “{text}”",
+        "draft": "Drafts only",
+        "published": "Published only",
+        "author": "Author: {name}",
+        "model": "Contains model: {name}",
+        "from": "Updated from {date}",
+        "to": "Updated to {date}"
+      }
+    }
+  },
+  "reader": {
+    "title": "Chapter",
+    "loading": "Loading the chapter",
+    "error": {
+      "title": "The chapter could not be loaded",
+      "missing": "It may have been deleted or withdrawn, or the link is incomplete."
+    },
+    "backToList": "Back to the chapters",
+    "text": "Text: {title}",
+    "progress": {
+      "label": "Subchapters: {current, number} of {total, number}",
+      "step": "{number, number}. {title}",
+      "position": "{current, number} / {total, number}"
+    },
+    "toc": {
+      "open": "Contents ▾",
+      "close": "Close contents ▴",
+      "list": "Subchapters",
+      "hits": "{count, plural, one {# match} other {# matches}}",
+      "noMatch": "No subchapter matches the search."
+    },
+    "search": {
+      "label": "Search in the chapter",
+      "placeholder": "e.g. trochanter",
+      "count": "“{query}”: {count, plural, one {# match} other {# matches}} {steps, plural, one {in # subchapter} other {in # subchapters}}",
+      "at": "Match {index, number} of {count, number}, subchapter {step, number}",
+      "none": "Nothing for “{query}”. All subchapters are searched, ignoring case and diacritics.",
+      "previous": "Previous match",
+      "next": "Next match"
+    },
+    "model": {
+      "title": "Model: {name}",
+      "untitled": "Model of the chapter",
+      "error": "The model could not be loaded",
+      "loading": "Loading the model viewer…",
+      "unavailable": {
+        "title": "The model is not available now",
+        "text": "The teacher is editing or has withdrawn it. You can go on reading the chapter."
+      }
+    },
+    "nav": {
+      "label": "Subchapters of the chapter",
+      "previous": "← Previous subchapter",
+      "next": "Next subchapter →"
+    }
   }
 }

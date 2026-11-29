@@ -6,6 +6,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { apps, catalogText, recordJs, texts } from '../lib/release';
 import { expectTexturedModel, modelRendered } from '../lib/scene';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
+import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
 
 /** The seeded model's detail path; the warm-up must have seeded it (it runs before every @stack project). */
@@ -105,8 +106,12 @@ test(
     await modelRendered(page);
     // To the other remote's scene within the same page (client-side navigation, the shell stays).
     await nav.getByRole('link', { name: texts.shell.nav.chapters }).click();
-    await page.getByRole('link', { name: texts.chapters.sample.open }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.chapters.sample.title);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.chapters.page.title);
+    // The seeded chapter (seed:chapter, M2-8), found with the listing's search; its first subchapter shows the seeded
+    // model again, through the chapters remote.
+    await page.getByRole('searchbox', { name: texts.chapters.list.filters.search }).fill(SEED_CHAPTER_NAME);
+    await page.getByRole('link', { name: SEED_CHAPTER_NAME, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_CHAPTER_NAME);
     await modelRendered(page, 2);
     await expectTexturedModel(page);
     await page.waitForLoadState('networkidle');

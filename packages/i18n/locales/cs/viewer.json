@@ -57,6 +57,7 @@
   },
   "areas": {
     "label": "Oblasti modelu",
+    "toggle": "Oblasti modelu ({count, number})",
     "selected": "Vybraná oblast: {name}",
     "picked": "Kliknutím vybraná barva neodpovídá žádné oblasti."
   }

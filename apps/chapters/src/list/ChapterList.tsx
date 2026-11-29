@@ -1,0 +1,306 @@
+import { lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router';
+import { useListChapters, type QuickChapter } from '@mish/api-client/chapters';
+import { useListModelsByIds } from '@mish/api-client/models';
+import { useFormat, useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { EmptyState } from '@mish/ui/empty-state';
+import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import { Notification } from '@mish/ui/notification';
+import { Pagination } from '@mish/ui/pagination';
+import { Skeleton } from '@mish/ui/skeleton';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { useProblemText } from '../common/problem';
+import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import {
+  filterSchema,
+  listParams,
+  pageOf,
+  panelKeys,
+  PAGE_SIZE,
+  rememberScope,
+  rememberedScope,
+  scopes,
+  studentPanelKeys,
+  type ChapterFilters,
+  type Scope,
+} from './filters';
+import styles from './ChapterList.module.css';
+
+// The panel's fields (date fields, the model query) load on the first open of "Filtry", never with the listing: the
+// listing budget (nfr.md, M2-3) holds only without them.
+const FilterFields = lazy(() => import('./FilterFields'));
+
+const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+
+/** `/chapters`: the listing of chapters, the target of the logo (#25, #91, #116, board KVypis). */
+export function ChapterList(props: RemoteAppProps) {
+  const { t } = useTranslation('chapters');
+  return (
+    <SignedIn Page={props.Page} title={t('page.title')}>
+      <Listing {...props} />
+    </SignedIn>
+  );
+}
+
+function Listing({ Page, basePath }: RemoteAppProps) {
+  const { t } = useTranslation('chapters');
+  const format = useFormat();
+  const viewer = useViewer();
+  const problemText = useProblemText();
+  const [params, setParams] = useSearchParams();
+  const filters = useFilterState(filterSchema, [params, setParams]);
+  const { values } = filters;
+  const teacher = viewer.isTeacher;
+
+  // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
+  // a scope in its URL, replacing the history entry (Back must not land on the unfiltered listing).
+  const appliedRef = useRef(false);
+  useEffect(() => {
+    if (appliedRef.current || !teacher) return;
+    appliedRef.current = true;
+    const scope = rememberedScope(storage());
+    if (scope && scope !== 'all' && !params.has('rozsah'))
+      setParams(writeFilters(filterSchema, { rozsah: scope }, params), { replace: true });
+  }, [teacher, params, setParams]);
+
+  const query = useListChapters(listParams(values, { userId: viewer.user?.id, isTeacher: teacher }), {
+    query: { placeholderData: keepPreviousData },
+  });
+  // The name of the model in the "Obsahuje model" chip (a shared link carries only its id).
+  const chosenModel = useListModelsByIds({ ids: [values.model] }, { query: { enabled: !!values.model } });
+  const page = pageOf(values);
+  const total = query.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const elements = query.data?.elements ?? [];
+
+  // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
+  // Collected while rendering a new page of results (React's "adjust state on a prop change" pattern).
+  const [authors, setAuthors] = useState<{ from: unknown; map: ReadonlyMap<string, string> }>(() => ({
+    from: null,
+    map: new Map(),
+  }));
+  if (query.data && authors.from !== query.data) {
+    const map = new Map(authors.map);
+    for (const chapter of elements)
+      if (chapter.creatorId) map.set(chapter.creatorId, chapter.creatorName ?? chapter.creatorId);
+    setAuthors({ from: query.data, map });
+  }
+
+  const update = (patch: Partial<ChapterFilters>, typing = false) =>
+    filters.update({ ...patch, strana: '' }, { typing });
+
+  function scopeLabel(scope: Scope) {
+    return scope === 'mine'
+      ? t('list.filters.scope.mine')
+      : scope === 'mine-drafts'
+        ? t('list.filters.scope.mineDrafts')
+        : t('list.filters.scope.all');
+  }
+  function setScope(scope: string) {
+    rememberScope(storage(), scope as Scope);
+    update({ rozsah: scope as Scope });
+  }
+
+  const chips: FilterChip[] = [];
+  const chip = (id: keyof ChapterFilters, label: string, onRemove = () => update({ [id]: '' })) =>
+    chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
+  if (values.hledat) chip('hledat', t('list.filters.chip.search', { text: values.hledat }));
+  if (teacher && values.rozsah !== 'all') chip('rozsah', scopeLabel(values.rozsah), () => setScope('all'));
+  if (teacher && values.stav)
+    chip('stav', values.stav === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published'));
+  if (values.autor)
+    chip('autor', t('list.filters.chip.author', { name: authors.map.get(values.autor) ?? values.autor }));
+  if (values.model) {
+    const name = chosenModel.data?.find((m) => m.id === values.model)?.name ?? values.model;
+    chip('model', t('list.filters.chip.model', { name }));
+  }
+  if (values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
+  if (values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(total, page * PAGE_SIZE);
+  // A student's hidden teacher filters (?stav, ?rozsah from a shared link) do not count: they are never applied.
+  const filtered =
+    filters.activeCount(teacher ? ['hledat', ...panelKeys, 'rozsah'] : ['hledat', ...studentPanelKeys]) > 0;
+  const pageHref = (n: number) => {
+    const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
+    return next ? `?${next}` : basePath;
+  };
+
+  let body: ReactNode;
+  if (query.isError && !query.data) {
+    body = (
+      <Notification
+        tone="danger"
+        title={t('list.error')}
+        action={
+          <Button variant="secondary" onPress={() => void query.refetch()}>
+            {t('common.retry')}
+          </Button>
+        }
+      >
+        {problemText(query.error)}
+      </Notification>
+    );
+  } else if (query.isPending) {
+    body = <Skeleton label={t('list.loading')} rows={5} variant="row" />;
+  } else if (elements.length === 0 && total > 0) {
+    // A page past the end (an old shared link, chapters deleted meanwhile): there are chapters, just not here
+    // (DEVCR-M2-8 MINOR 3). The way back is the last page, with the same filters.
+    body = (
+      <EmptyState
+        kind="no-match"
+        title={t('list.pastEnd.title')}
+        description={t('list.pastEnd.text')}
+        action={<Link to={pageHref(pageCount)}>{t('list.pastEnd.link', { page: pageCount })}</Link>}
+      />
+    );
+  } else if (elements.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        kind="no-match"
+        title={t('list.noMatch.title')}
+        description={t('list.noMatch.text')}
+        action={
+          <Button variant="secondary" onPress={() => filters.clear()}>
+            {t('list.filters.clearAll')}
+          </Button>
+        }
+      />
+    ) : (
+      // Vytvořit kapitolu / Importovat z Moodle come with their pages (editor M2-10, import M2-11); until then the
+      // teacher's empty state says where chapters will come from.
+      <EmptyState
+        kind="no-content"
+        title={t('list.empty.title')}
+        description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <ul className={styles.rows} aria-busy={query.isFetching}>
+          {elements.map((chapter) => (
+            <ChapterRow key={chapter.id} chapter={chapter} basePath={basePath} teacher={teacher} />
+          ))}
+        </ul>
+        <div className={styles.pager}>
+          <p className={styles.range}>{t('list.range', { from, to, total })}</p>
+          {pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              hrefForPage={pageHref}
+              labels={{
+                navigation: t('list.pagination.label'),
+                previous: t('list.pagination.previous'),
+                next: t('list.pagination.next'),
+                page: (n) => t('list.pagination.page', { page: n }),
+              }}
+            />
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <Page title={t('page.title')}>
+      <FilterBar
+        label={t('list.filters.label')}
+        search={{
+          label: t('list.filters.search'),
+          placeholder: t('list.filters.searchPlaceholder'),
+          value: values.hledat,
+          onChange: (value) => update({ hledat: value }, true),
+        }}
+        {...(teacher
+          ? {
+              scope: {
+                label: t('list.filters.scope.label'),
+                options: scopes.map((id) => ({ id, label: scopeLabel(id) })),
+                value: values.rozsah,
+                onChange: setScope,
+              },
+            }
+          : {})}
+        panel={{
+          buttonLabel: t('list.filters.panel'),
+          activeCount: filters.activeCount(teacher ? panelKeys : studentPanelKeys),
+          activeCountLabel: (count) => t('list.filters.activeCount', { count }),
+          applyLabel: t('list.filters.apply', { count: total }),
+          clearLabel: t('list.filters.clearPanel'),
+          onClear: () => filters.clear([...panelKeys, 'strana']),
+          children: (
+            <FilterFields
+              values={values}
+              teacher={teacher}
+              authors={[...authors.map].map(([id, label]) => ({ id, label }))}
+              onChange={(patch) => update(patch)}
+            />
+          ),
+        }}
+        sort={{
+          label: t('list.filters.sort.label'),
+          options: [
+            { id: 'name', label: t('list.filters.sort.name') },
+            { id: 'updated', label: t('list.filters.sort.updated') },
+            { id: 'created', label: t('list.filters.sort.created') },
+          ],
+          value: values.razeni,
+          onChange: (id) => update({ razeni: id as ChapterFilters['razeni'] }),
+        }}
+        resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
+        chips={chips}
+        clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
+      />
+      {body}
+    </Page>
+  );
+}
+
+function ChapterRow({ chapter, basePath, teacher }: { chapter: QuickChapter; basePath: string; teacher: boolean }) {
+  const { t } = useTranslation('chapters');
+  const format = useFormat();
+  // Name and description are the teacher's plain text (DEVCR-M2-5 note): rendered as text, never as markup.
+  const name = chapter.name ?? t('common.unnamed');
+  return (
+    <li className={styles.row}>
+      <div className={styles.main}>
+        <h2 className={styles.title}>
+          <Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>
+        </h2>
+        {teacher ? (
+          <StatusBadge
+            tone={chapter.state === 'published' ? 'success' : 'neutral'}
+            label={chapter.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+          />
+        ) : null}
+        {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
+        <dl className={styles.meta}>
+          <div>
+            <dt>{t('list.meta.models')}</dt>
+            <dd>{format.number(chapter.modelIds?.length ?? 0)}</dd>
+          </div>
+          {chapter.creatorName ? (
+            <div>
+              <dt>{t('list.meta.author')}</dt>
+              <dd>{chapter.creatorName}</dd>
+            </div>
+          ) : null}
+          {chapter.updated ? (
+            <div>
+              <dt>{t('list.meta.updated')}</dt>
+              <dd>{format.date(chapter.updated)}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+    </li>
+  );
+}

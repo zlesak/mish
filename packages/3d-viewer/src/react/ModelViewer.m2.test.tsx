@@ -7,6 +7,7 @@ import { ViewerController } from '../scene/ViewerController';
 import { fixture, withoutTexture } from '../test/glb';
 import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
+import { NARROW_QUERY } from './AreaList';
 import { ModelViewer, type ModelViewerHandle } from './ModelViewer';
 
 // M2-6: the viewer over real models – "Model teď není dostupný" (#50), highlighting an area from outside (#48), and a
@@ -480,5 +481,47 @@ describe('Meshopt decoder that cannot load', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Zkusit znovu' }));
 
     await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+  });
+});
+
+// M2-8 (DEVCR-M2-8 MINOR 7, mutant D7b): the area list of the scene (WebGL path) folds only with
+// `areaList: 'collapsible'` on a narrow screen; the default stays an open list, as M2-7's model detail expects.
+describe('area list of the scene on a narrow screen', () => {
+  const narrow = () =>
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === NARROW_QUERY,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })),
+    );
+
+  it('default: the list stays open', async () => {
+    narrow();
+    serve({ [femur.url]: OBJ });
+    await renderWithI18n(
+      <ModelViewer models={[femur]} activeModelId="femur" areas={areas} detectWebGL2={() => true} />,
+    );
+    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+    expect(document.querySelector('details')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Krček' })).toBeTruthy();
+  });
+
+  it("'collapsible': folded behind Oblasti modelu (2)", async () => {
+    narrow();
+    serve({ [femur.url]: OBJ });
+    await renderWithI18n(
+      <ModelViewer
+        models={[femur]}
+        activeModelId="femur"
+        areas={areas}
+        areaList="collapsible"
+        detectWebGL2={() => true}
+      />,
+    );
+    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+    expect(screen.getByText('Oblasti modelu (2)').closest('details')?.open).toBe(false);
   });
 });

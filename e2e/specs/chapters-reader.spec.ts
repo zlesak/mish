@@ -1,0 +1,268 @@
+// Reading a chapter (M2-8: #48, #50, #84/#73, R25, R39; boards KDetail, KStavy, KDetailMobil) on the compose stack:
+// search without diacritics, area links and the progress bar by keyboard, the phone layout with the area list
+// folded, the chapter answer without models or quizzes, accessibility and the reader's LCP/CLS. bart reads the chapter
+// the warm-up seeded (`seed:chapter`, lib/seed-chapter.ts); the draft chapter is the spec's own (lib/chapters.ts).
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
+import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
+import { checkRouteBudget } from '@mish/mf-config/checks';
+import { measure, recordJs } from '../lib/release';
+import { settle } from '../lib/routes';
+import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
+import { REFERENCE_NETWORK, vitalsProblems, type VitalsSample } from '../lib/vitals';
+
+let reading: ReadingFixture;
+test.beforeAll(async () => {
+  reading = await readingFixture();
+});
+test.afterAll(async () => {
+  await disposeReading(reading);
+});
+const AREA_NAME = SEED_AREA.name;
+
+const text = (ref: string) => catalogText(ref);
+const shownText = (page: Page) => page.locator('section[data-step-content]:not([hidden])');
+const progress = (page: Page) => page.getByRole('navigation', { name: /^Podkapitoly: / });
+
+async function read(page: Page, subchapter?: number) {
+  const query = subchapter ? `?podkapitola=${reading.subchapterIds[subchapter - 1]}` : '';
+  await page.goto(`/chapters/${reading.published.id}${query}`);
+  await settle(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
+}
+
+/** Presses Tab until `target` has the focus (a keyboard user's path, not a programmatic focus). */
+async function tabTo(page: Page, target: Locator, max = 60) {
+  for (let i = 0; i < max; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reached ${target}`);
+}
+
+test.beforeEach(async ({ context }) => {
+  await useSession(context, 'bart');
+});
+
+test(
+  'search "chocholik" finds "chocholík" twice, Další moves to the second occurrence in another subchapter',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await read(page);
+    await page.getByRole('button', { name: text('chapters:reader.toc.open') }).click();
+    await page.getByRole('searchbox', { name: text('chapters:reader.search.label') }).fill('chocholik');
+    const status = page.getByRole('status').filter({ hasText: '„chocholik“' });
+    await expect(status).toHaveText('„chocholik“: 2 výskyty ve 2 podkapitolách');
+    const next = page.getByRole('button', { name: text('chapters:reader.search.next') });
+    await next.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Výskyt' })).toHaveText('Výskyt 1 z 2, podkapitola 2');
+    await next.click();
+    await expect(page.getByRole('status').filter({ hasText: 'Výskyt' })).toHaveText('Výskyt 2 z 2, podkapitola 3');
+    // The reader moved to subchapter 3, where the second occurrence is ("Chocholík", other case).
+    await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s3');
+    await expect(shownText(page)).toContainText('malý Chocholík');
+    // Where the browser has the CSS Custom Highlight API, the active occurrence is painted (no markup inserted).
+    const current = await page.evaluate(() => {
+      const registry = (CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights;
+      if (!registry) return null;
+      return [...(registry.get('mish-chapter-search-current') ?? [])].map((range) => range.toString());
+    });
+    if (current !== null) expect(current).toEqual(['Chocholík']);
+  },
+);
+
+test(
+  'an area link works by keyboard (Tab + Enter): the area is highlighted and announced',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await read(page);
+    const viewer = page.locator('[data-viewer-state]');
+    // A scene draws the model first (WebGL 2); without it (headless Firefox) the viewer's fallback has the area list.
+    await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
+    const link = shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT });
+    await tabTo(page, link);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: AREA_NAME })).toHaveText(
+      text('viewer:areas.selected').replace('{name}', AREA_NAME),
+    );
+    await expect(
+      page.getByRole('group', { name: text('viewer:areas.label') }).getByRole('button', { name: AREA_NAME }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  },
+);
+
+test(
+  'the progress bar and "Obsah kapitoly" work by keyboard',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await read(page);
+    const third = progress(page).getByRole('button', { name: `3. ${reading.subchapters[2]}` });
+    await tabTo(page, third);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s3');
+    await expect(third).toHaveAttribute('aria-current', 'step');
+    // The new subchapter's text takes the focus.
+    await expect(page.getByRole('region', { name: `Text: ${reading.subchapters[2]}` })).toBeFocused();
+
+    const toggle = page.getByRole('button', { name: text('chapters:reader.toc.open') });
+    await tabTo(page, toggle);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: text('chapters:reader.toc.close') })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const second = page
+      .getByRole('list', { name: text('chapters:reader.toc.list') })
+      .getByRole('button', { name: new RegExp(`^2\\s*${reading.subchapters[1]}`) });
+    await tabTo(page, second);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s2');
+    await expect(shownText(page).getByRole('heading', { level: 2 }).first()).toHaveText(reading.subchapters[1]!);
+  },
+);
+
+test(
+  'on a 375 px phone the area list is folded and opens; no horizontal scrolling',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await read(page);
+    const summary = page.getByText('Oblasti modelu (3)');
+    await expect(summary).toBeVisible({ timeout: 30_000 });
+    const areas = page.getByRole('group', { name: text('viewer:areas.label') });
+    await expect(areas).toBeHidden();
+    await summary.click();
+    await expect(areas.getByRole('button', { name: AREA_NAME })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+      0,
+    );
+  },
+);
+
+test(
+  'the chapter answer carries model ids only: no models, no quizzes (#84, #73, R25)',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/chapters/${reading.published.id}`);
+    await read(page);
+    const body = (await (await answer).json()) as Record<string, unknown>;
+    expect(Object.keys(body)).not.toContain('models');
+    expect(Object.keys(body)).not.toContain('quizzes');
+    // The seeded model first, then the models of subchapters 3 and 4 in document order (CH-017).
+    expect(body['modelIds']).toHaveLength(3);
+    expect((body['modelIds'] as string[])[0]).toBe(reading.mainModelId);
+  },
+);
+
+test(
+  'a draft chapter is "Kapitolu se nepodařilo načíst" for a student, without technical details',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await page.goto(`/chapters/${reading.draft.id}`);
+    await settle(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('chapters:reader.error.title'));
+    await expect(page.getByText(text('chapters:reader.error.missing'))).toBeVisible();
+    await expect(page.getByText(/NOT_FOUND|404/)).toHaveCount(0);
+    await expect(page).toHaveTitle(`${text('chapters:reader.error.title')} – ${text('shell:app.name')}`);
+  },
+);
+
+test(
+  'the reader: one h1, its title, no serious or critical axe violation in light, dark and at 320 px',
+  { tag: ['@chapters', '@stack', '@a11y'] },
+  async ({ page }) => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await read(page);
+      await page.getByRole('button', { name: text('chapters:reader.toc.open') }).click();
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page).toHaveTitle(`${reading.published.name} – ${text('shell:app.name')}`);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+        .analyze();
+      expect(
+        violations
+          .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+          .map((v) => `${colorScheme} ${v.id}`),
+      ).toEqual([]);
+    }
+    await page.setViewportSize({ width: 320, height: 720 });
+    await read(page, 4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+      0,
+    );
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  },
+);
+
+test(
+  "the reader's LCP < 2.5 s and CLS <= 0.1 while the viewer loads (reference network, p75 of 4 cold loads)",
+  { tag: ['@chapters', '@stack', '@perf'] },
+  async ({ browser, baseURL }) => {
+    test.setTimeout(240_000);
+    const samples: VitalsSample[] = [];
+    for (let i = 0; i < 4; i++) {
+      const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, locale: 'cs-CZ' });
+      try {
+        await useSession(context, 'bart');
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', {
+          offline: false,
+          latency: REFERENCE_NETWORK.rttMs,
+          downloadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
+          uploadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
+        });
+        await page.addInitScript(() => {
+          const vitals = { lcp: null as number | null, cls: 0 };
+          (window as unknown as { __vitals: typeof vitals }).__vitals = vitals;
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) vitals.lcp = entry.startTime;
+          }).observe({ type: 'largest-contentful-paint', buffered: true });
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
+              if (!entry.hadRecentInput) vitals.cls += entry.value;
+          }).observe({ type: 'layout-shift', buffered: true });
+        });
+        await page.goto(`/chapters/${reading.published.id}`);
+        await settle(page);
+        await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
+          timeout: 60_000,
+        });
+        samples.push(await page.evaluate(() => ({ ...(window as unknown as { __vitals: VitalsSample }).__vitals })));
+      } finally {
+        await context.close();
+      }
+    }
+    console.log(`/chapters/:chapterId vitals: ${JSON.stringify(samples)}`);
+    expect(vitalsProblems('/chapters/:chapterId', samples)).toEqual([]);
+  },
+);
+
+test(
+  'the reader route with its scene stays within the nfr.md budgets (route with scene ≤ 600 kB, scene ≤ 250 kB)',
+  { tag: ['@chapters', '@stack', '@platform'] },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await read(page);
+    await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
+      timeout: 30_000,
+    });
+    await page.waitForLoadState('networkidle');
+    const result = checkRouteBudget('/chapters/:chapterId', measure(requested));
+    const kB = (n: number) => (n / 1000).toFixed(1);
+    console.log(
+      `/chapters/:chapterId: total ${kB(result.totals.total)} kB = shell ${kB(result.totals.shell)} + shared ` +
+        `${kB(result.totals.shared)} + remoteEntry ${kB(result.totals.remoteEntry)} + remote ${kB(result.totals.remote)}` +
+        ` + scene ${kB(result.totals.scene)}`,
+    );
+    expect(result.totals.scene, 'scene code on the reader').toBeGreaterThan(0);
+    expect(result.violations).toEqual([]);
+  },
+);
