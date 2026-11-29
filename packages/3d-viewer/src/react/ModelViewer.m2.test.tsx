@@ -254,6 +254,50 @@ describe('Model teď není dostupný (#50)', () => {
   });
 });
 
+describe('CI fix: data-viewer-state never claims "idle" while the active model is still to come', () => {
+  /** Every value data-viewer-state takes, in order (MutationObserver, from before the first render). */
+  function recordStates() {
+    const states: string[] = [];
+    const observer = new MutationObserver(() => {
+      const value = document.querySelector('[data-viewer-state]')?.getAttribute('data-viewer-state');
+      if (value && states.at(-1) !== value) states.push(value);
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    return { states, stop: () => observer.disconnect() };
+  }
+
+  it('scene ready → loading → error for a broken file, with no idle in between (LoadError story)', async () => {
+    // The bytes of the LoadError story: a bare GLB header (magic, version 2, length 12) – parsing fails.
+    serve({ [femur.url]: Uint8Array.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0]).buffer });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const record = recordStates();
+    await renderWithI18n(<ModelViewer models={[femur]} activeModelId="femur" detectWebGL2={() => true} />);
+
+    await waitFor(() => expect(state()).toBe('error'));
+    record.stop();
+
+    expect(record.states).not.toContain('idle');
+    expect(record.states.at(-1)).toBe('error');
+  });
+
+  it('… and idle once the model is on screen; idle right away without an active model', async () => {
+    serve({ [femur.url]: OBJ });
+    const record = recordStates();
+    const { unmount } = await renderWithI18n(
+      <ModelViewer models={[femur]} activeModelId="femur" detectWebGL2={() => true} />,
+    );
+    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+    await waitFor(() => expect(state()).toBe('idle'));
+    record.stop();
+    expect(record.states.indexOf('idle')).toBe(record.states.length - 1);
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    unmount();
+
+    await renderWithI18n(<ModelViewer models={[femur]} activeModelId={null} detectWebGL2={() => true} />);
+    await waitFor(() => expect(state()).toBe('idle'));
+  });
+});
+
 describe('highlightArea from outside (#48)', () => {
   /** Arguments of every highlight the viewer sends to the scene (the scene itself is not needed here). */
   function recordHighlights() {

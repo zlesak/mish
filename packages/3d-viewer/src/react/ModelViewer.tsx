@@ -386,12 +386,19 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         return t('progress.working');
     }
   }, [progress?.phase, t]);
-  const loading = status === 'loading' || status === 'starting';
+  // Between the scene being ready and the first download of the active model the queue is briefly empty: that is not
+  // "idle" – the model the host asked for is not on screen yet. Settled means the active model rendered or failed, so
+  // hosts and tests waiting for a settled state never stop at that gap (CI fix after M2-6: the LoadError story read
+  // "loading" after catching it).
+  const awaitingModel =
+    status === 'idle' && !!activeModelId && !unavailable && !failed && renderedModelId !== activeModelId;
+  const shownStatus = awaitingModel ? 'loading' : status;
+  const loading = shownStatus === 'loading' || shownStatus === 'starting';
 
   return (
     <div
       className={styles.viewer}
-      data-viewer-state={unavailable ? 'unavailable' : failed ? 'error' : status}
+      data-viewer-state={unavailable ? 'unavailable' : failed ? 'error' : shownStatus}
       data-rendered-model={renderedModelId ?? undefined}
       aria-busy={loading}
     >
