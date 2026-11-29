@@ -77,7 +77,9 @@ export const ListCoursesResponse = zod
               .max(listCoursesResponseTwoElementsItemOneIdMax)
               .regex(listCoursesResponseTwoElementsItemOneIdRegExp)
               .optional()
-              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
             name: zod.string().nullish().describe('Název entity.'),
             creatorId: zod
               .string()
@@ -114,7 +116,11 @@ export const ListCoursesResponse = zod
                 .describe(
                   'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
                 ),
-              state: zod.enum(['draft', 'published']).describe('Stav Koncept / Publikováno (#46,'),
+              state: zod
+                .enum(['draft', 'published'])
+                .describe(
+                  'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                ),
               chapterIds: zod
                 .array(
                   zod
@@ -122,7 +128,9 @@ export const ListCoursesResponse = zod
                     .min(1)
                     .max(listCoursesResponseTwoElementsItemTwoChapterIdsItemMax)
                     .regex(listCoursesResponseTwoElementsItemTwoChapterIdsItemRegExp)
-                    .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
                 )
                 .describe(
                   'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
@@ -164,7 +172,12 @@ export const CreateCourseBody = zod
   .object({
     name: zod.string().min(1).describe('Název kurzu, např. „Mozek“.'),
     description: zod.string().nullish(),
-    state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+    state: zod
+      .enum(['draft', 'published'])
+      .optional()
+      .describe(
+        'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+      ),
     chapterIds: zod
       .array(
         zod
@@ -172,7 +185,9 @@ export const CreateCourseBody = zod
           .min(1)
           .max(createCourseBodyChapterIdsItemMax)
           .regex(createCourseBodyChapterIdsItemRegExp)
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       )
       .describe('Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`).'),
   })
@@ -194,7 +209,9 @@ export const CreateCourseResponse = zod
       .max(createCourseResponseOneIdMax)
       .regex(createCourseResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -226,7 +243,11 @@ export const CreateCourseResponse = zod
         .describe(
           'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
         ),
-      state: zod.enum(['draft', 'published']).describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
       chapterIds: zod
         .array(
           zod
@@ -234,7 +255,9 @@ export const CreateCourseResponse = zod
             .min(1)
             .max(createCourseResponseTwoChapterIdsItemMax)
             .regex(createCourseResponseTwoChapterIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .describe(
           'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
@@ -272,7 +295,9 @@ export const GetCourseResponse = zod
       .max(getCourseResponseOneIdMax)
       .regex(getCourseResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -304,7 +329,11 @@ export const GetCourseResponse = zod
         .describe(
           'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
         ),
-      state: zod.enum(['draft', 'published']).describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
       chapterIds: zod
         .array(
           zod
@@ -312,7 +341,9 @@ export const GetCourseResponse = zod
             .min(1)
             .max(getCourseResponseTwoChapterIdsItemMax)
             .regex(getCourseResponseTwoChapterIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .describe(
           'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
@@ -349,7 +380,12 @@ export const UpdateCourseBody = zod
   .object({
     name: zod.string().min(1).describe('Název kurzu, např. „Mozek“.'),
     description: zod.string().nullish(),
-    state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+    state: zod
+      .enum(['draft', 'published'])
+      .optional()
+      .describe(
+        'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+      ),
     chapterIds: zod
       .array(
         zod
@@ -357,7 +393,9 @@ export const UpdateCourseBody = zod
           .min(1)
           .max(updateCourseBodyOneChapterIdsItemMax)
           .regex(updateCourseBodyOneChapterIdsItemRegExp)
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       )
       .describe('Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`).'),
   })
@@ -391,7 +429,9 @@ export const UpdateCourseResponse = zod
       .max(updateCourseResponseOneIdMax)
       .regex(updateCourseResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -423,7 +463,11 @@ export const UpdateCourseResponse = zod
         .describe(
           'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
         ),
-      state: zod.enum(['draft', 'published']).describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
       chapterIds: zod
         .array(
           zod
@@ -431,7 +475,9 @@ export const UpdateCourseResponse = zod
             .min(1)
             .max(updateCourseResponseTwoChapterIdsItemMax)
             .regex(updateCourseResponseTwoChapterIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .describe(
           'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
@@ -499,7 +545,9 @@ export const ListCourseAccessGrantsResponseItem = zod
           .max(listCourseAccessGrantsResponseOneTargetGroupIdMax)
           .regex(listCourseAccessGrantsResponseOneTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
@@ -518,13 +566,17 @@ export const ListCourseAccessGrantsResponseItem = zod
         .min(1)
         .max(listCourseAccessGrantsResponseTwoIdMax)
         .regex(listCourseAccessGrantsResponseTwoIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       courseId: zod
         .string()
         .min(1)
         .max(listCourseAccessGrantsResponseTwoCourseIdMax)
         .regex(listCourseAccessGrantsResponseTwoCourseIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       creatorId: zod.string().optional(),
       created: zod.iso.datetime({ offset: true }).optional(),
     }),
@@ -584,7 +636,9 @@ export const CreateCourseAccessGrantBody = zod
           .max(createCourseAccessGrantBodyTargetGroupIdMax)
           .regex(createCourseAccessGrantBodyTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
@@ -619,7 +673,9 @@ export const CreateCourseAccessGrantResponse = zod
           .max(createCourseAccessGrantResponseOneTargetGroupIdMax)
           .regex(createCourseAccessGrantResponseOneTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
@@ -638,13 +694,17 @@ export const CreateCourseAccessGrantResponse = zod
         .min(1)
         .max(createCourseAccessGrantResponseTwoIdMax)
         .regex(createCourseAccessGrantResponseTwoIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       courseId: zod
         .string()
         .min(1)
         .max(createCourseAccessGrantResponseTwoCourseIdMax)
         .regex(createCourseAccessGrantResponseTwoCourseIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       creatorId: zod.string().optional(),
       created: zod.iso.datetime({ offset: true }).optional(),
     }),
@@ -713,13 +773,17 @@ export const ListEnrollmentsResponseItem = zod
       .min(1)
       .max(listEnrollmentsResponseIdMax)
       .regex(listEnrollmentsResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     courseId: zod
       .string()
       .min(1)
       .max(listEnrollmentsResponseCourseIdMax)
       .regex(listEnrollmentsResponseCourseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     courseName: zod.string().optional(),
     target: zod
       .object({
@@ -731,7 +795,9 @@ export const ListEnrollmentsResponseItem = zod
           .max(listEnrollmentsResponseTargetGroupIdMax)
           .regex(listEnrollmentsResponseTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe('Zapsaný student (`user`, `userId` = `sub`) nebo skupina (`group`, `groupId`).'),
     created: zod.iso.datetime({ offset: true }).optional(),
@@ -788,7 +854,9 @@ export const CreateEnrollmentBody = zod.object({
         .max(createEnrollmentBodyTargetGroupIdMax)
         .regex(createEnrollmentBodyTargetGroupIdRegExp)
         .optional()
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
     })
     .describe('Zapsaný student (`user`, `userId` = `sub`) nebo skupina (`group`, `groupId`).'),
 });
@@ -810,13 +878,17 @@ export const CreateEnrollmentResponse = zod
       .min(1)
       .max(createEnrollmentResponseIdMax)
       .regex(createEnrollmentResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     courseId: zod
       .string()
       .min(1)
       .max(createEnrollmentResponseCourseIdMax)
       .regex(createEnrollmentResponseCourseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     courseName: zod.string().optional(),
     target: zod
       .object({
@@ -828,7 +900,9 @@ export const CreateEnrollmentResponse = zod
           .max(createEnrollmentResponseTargetGroupIdMax)
           .regex(createEnrollmentResponseTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe('Zapsaný student (`user`, `userId` = `sub`) nebo skupina (`group`, `groupId`).'),
     created: zod.iso.datetime({ offset: true }).optional(),
@@ -884,13 +958,17 @@ export const ListMyEnrollmentsResponseItem = zod
       .min(1)
       .max(listMyEnrollmentsResponseIdMax)
       .regex(listMyEnrollmentsResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     courseId: zod
       .string()
       .min(1)
       .max(listMyEnrollmentsResponseCourseIdMax)
       .regex(listMyEnrollmentsResponseCourseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     courseName: zod.string().optional(),
     target: zod
       .object({
@@ -902,7 +980,9 @@ export const ListMyEnrollmentsResponseItem = zod
           .max(listMyEnrollmentsResponseTargetGroupIdMax)
           .regex(listMyEnrollmentsResponseTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe('Zapsaný student (`user`, `userId` = `sub`) nebo skupina (`group`, `groupId`).'),
     created: zod.iso.datetime({ offset: true }).optional(),
@@ -961,7 +1041,9 @@ export const ListGroupsResponse = zod
               .max(listGroupsResponseTwoElementsItemOneIdMax)
               .regex(listGroupsResponseTwoElementsItemOneIdRegExp)
               .optional()
-              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
             name: zod.string().nullish().describe('Název entity.'),
             creatorId: zod
               .string()
@@ -1055,7 +1137,9 @@ export const CreateGroupResponse = zod
       .max(createGroupResponseOneIdMax)
       .regex(createGroupResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -1124,7 +1208,9 @@ export const GetGroupResponse = zod
       .max(getGroupResponseOneIdMax)
       .regex(getGroupResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -1217,7 +1303,9 @@ export const UpdateGroupResponse = zod
       .max(updateGroupResponseOneIdMax)
       .regex(updateGroupResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -1323,7 +1411,9 @@ export const AddGroupMembersResponse = zod
       .max(addGroupMembersResponseOneIdMax)
       .regex(addGroupMembersResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()

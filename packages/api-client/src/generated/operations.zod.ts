@@ -45,7 +45,7 @@ export const ListOperationsQueryParams = zod.object({
     .optional()
     .describe('Jen operace v daném stavu.'),
   kind: zod
-    .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+    .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
     .optional()
     .describe('Jen operace daného druhu.'),
 });
@@ -61,6 +61,18 @@ export const listOperationsResponseTwoElementsItemProgressPercentMin = 0;
 export const listOperationsResponseTwoElementsItemProgressPercentMax = 100;
 
 export const listOperationsResponseTwoElementsItemProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const listOperationsResponseTwoElementsItemResultOneUploadIdMax = 64;
+
+export const listOperationsResponseTwoElementsItemResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listOperationsResponseTwoElementsItemResultTwoChapterIdMax = 64;
+
+export const listOperationsResponseTwoElementsItemResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listOperationsResponseTwoElementsItemResultTwoSubchaptersMin = 0;
+
+export const listOperationsResponseTwoElementsItemResultTwoImagesMin = 0;
+
+export const listOperationsResponseTwoElementsItemResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const listOperationsResponseTwoElementsItemErrorOneTypeDefault = `about:blank`;
 export const listOperationsResponseTwoElementsItemErrorOneStatusMin = 400;
 export const listOperationsResponseTwoElementsItemErrorOneStatusMax = 599;
@@ -83,10 +95,20 @@ export const ListOperationsResponse = zod
               .min(1)
               .max(listOperationsResponseTwoElementsItemIdMax)
               .regex(listOperationsResponseTwoElementsItemIdRegExp)
-              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
             kind: zod
-              .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-              .describe('Druh asynchronní operace (zlesak/mish#117,'),
+              .enum([
+                'file-check',
+                'model-processing',
+                'chapter-import-moodle',
+                'search-reindex',
+                'personal-data-erasure',
+              ])
+              .describe(
+                'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+              ),
             state: zod
               .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
               .describe(
@@ -111,12 +133,90 @@ export const ListOperationsResponse = zod
               .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
             resource: zod
               .object({
-                type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+                type: zod
+                  .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+                  .optional()
+                  .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
                 id: zod.string().optional(),
                 location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
               })
               .nullish()
               .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+            result: zod
+              .union([
+                zod
+                  .object({
+                    uploadId: zod
+                      .string()
+                      .min(1)
+                      .max(listOperationsResponseTwoElementsItemResultOneUploadIdMax)
+                      .regex(listOperationsResponseTwoElementsItemResultOneUploadIdRegExp)
+                      .describe(
+                        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                      ),
+                    fileName: zod
+                      .string()
+                      .describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+                    size: zod.int().min(1).describe('Velikost v bajtech.'),
+                    fileType: zod
+                      .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+                      .describe(
+                        'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+                      ),
+                    expiresAt: zod.iso
+                      .datetime({ offset: true })
+                      .optional()
+                      .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+                  })
+                  .describe(
+                    'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+                  ),
+                zod
+                  .object({
+                    chapterId: zod
+                      .string()
+                      .min(1)
+                      .max(listOperationsResponseTwoElementsItemResultTwoChapterIdMax)
+                      .regex(listOperationsResponseTwoElementsItemResultTwoChapterIdRegExp)
+                      .describe(
+                        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                      ),
+                    subchapters: zod
+                      .int()
+                      .min(listOperationsResponseTwoElementsItemResultTwoSubchaptersMin)
+                      .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+                    images: zod
+                      .int()
+                      .min(listOperationsResponseTwoElementsItemResultTwoImagesMin)
+                      .optional()
+                      .describe('Počet převedených obrázků (CH-027).'),
+                    skipped: zod
+                      .array(
+                        zod.object({
+                          code: zod
+                            .string()
+                            .regex(listOperationsResponseTwoElementsItemResultTwoSkippedItemCodeRegExp)
+                            .describe(
+                              'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                            ),
+                          source: zod
+                            .string()
+                            .optional()
+                            .describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                          params: zod.record(zod.string(), zod.unknown()).optional(),
+                        }),
+                      )
+                      .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+                  })
+                  .describe(
+                    'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+                  ),
+                zod.null(),
+              ])
+              .optional()
+              .describe(
+                'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+              ),
             error: zod
               .union([
                 zod
@@ -125,7 +225,7 @@ export const ListOperationsResponse = zod
                       .string()
                       .default(listOperationsResponseTwoElementsItemErrorOneTypeDefault)
                       .describe(
-                        'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                        'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
                       ),
                     title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
                     status: zod
@@ -149,6 +249,15 @@ export const ListOperationsResponse = zod
                         'GRANT_INHERITED',
                         'IDEMPOTENCY_KEY_MISMATCH',
                         'OPERATION_FINISHED',
+                        'MALWARE_DETECTED',
+                        'FILE_TOO_LARGE',
+                        'FILE_TYPE_MISMATCH',
+                        'FILE_SCAN_PENDING',
+                        'MODEL_PROCESSING',
+                        'CSV_INVALID',
+                        'MODEL_NOT_PUBLISHED',
+                        'CONTENT_INVALID',
+                        'ARCHIVE_REJECTED',
                         'INTERNAL_ERROR',
                         'SERVICE_UNAVAILABLE',
                       ])
@@ -179,7 +288,7 @@ export const ListOperationsResponse = zod
                               .string()
                               .optional()
                               .describe(
-                                'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                                'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                               ),
                             parameter: zod
                               .string()
@@ -256,6 +365,18 @@ export const getOperationResponseProgressPercentMin = 0;
 export const getOperationResponseProgressPercentMax = 100;
 
 export const getOperationResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const getOperationResponseResultOneUploadIdMax = 64;
+
+export const getOperationResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const getOperationResponseResultTwoChapterIdMax = 64;
+
+export const getOperationResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getOperationResponseResultTwoSubchaptersMin = 0;
+
+export const getOperationResponseResultTwoImagesMin = 0;
+
+export const getOperationResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const getOperationResponseErrorOneTypeDefault = `about:blank`;
 export const getOperationResponseErrorOneStatusMin = 400;
 export const getOperationResponseErrorOneStatusMax = 599;
@@ -269,10 +390,14 @@ export const GetOperationResponse = zod
       .min(1)
       .max(getOperationResponseIdMax)
       .regex(getOperationResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -297,12 +422,85 @@ export const GetOperationResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(getOperationResponseResultOneUploadIdMax)
+              .regex(getOperationResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(getOperationResponseResultTwoChapterIdMax)
+              .regex(getOperationResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(getOperationResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(getOperationResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(getOperationResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
@@ -311,7 +509,7 @@ export const GetOperationResponse = zod
               .string()
               .default(getOperationResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -335,6 +533,15 @@ export const GetOperationResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -365,7 +572,7 @@ export const GetOperationResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()
@@ -412,8 +619,8 @@ export const GetOperationResponse = zod
  * při každé změně stavu nebo průběhu; po koncovém stavu server proud uzavře. Každá událost
  * má `id` (pořadí), takže po výpadku klient pokračuje s `Last-Event-ID`. Data události jsou
  * JSON ve tvaru `Operation`. Přes SSE nejde poslat hlavičku `Authorization` z prohlížečového
- * `EventSource`; klient proto použije `fetch` se streamem (způsob přenosu tokenu je
- * otevřená otázka 11 v `docs/api/README.md`).
+ * `EventSource`; klient proto použije `fetch` se streamem a hlavičkou `Authorization` (rozhodnuto
+ * v ADR 0004 R16, zlesak/mish#81; token nikdy není v URL).
  *
  * Když server ukončí proud dřív, než operace skončí, pošle jako poslední událost `closed` s daty
  * `{"reason": "…"}`: `expired` = vypršel přístupový token (proud končí nejpozději v `exp`, R16), klient
@@ -469,6 +676,18 @@ export const cancelOperationResponseProgressPercentMin = 0;
 export const cancelOperationResponseProgressPercentMax = 100;
 
 export const cancelOperationResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const cancelOperationResponseResultOneUploadIdMax = 64;
+
+export const cancelOperationResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const cancelOperationResponseResultTwoChapterIdMax = 64;
+
+export const cancelOperationResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const cancelOperationResponseResultTwoSubchaptersMin = 0;
+
+export const cancelOperationResponseResultTwoImagesMin = 0;
+
+export const cancelOperationResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const cancelOperationResponseErrorOneTypeDefault = `about:blank`;
 export const cancelOperationResponseErrorOneStatusMin = 400;
 export const cancelOperationResponseErrorOneStatusMax = 599;
@@ -482,10 +701,14 @@ export const CancelOperationResponse = zod
       .min(1)
       .max(cancelOperationResponseIdMax)
       .regex(cancelOperationResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -510,12 +733,85 @@ export const CancelOperationResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(cancelOperationResponseResultOneUploadIdMax)
+              .regex(cancelOperationResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(cancelOperationResponseResultTwoChapterIdMax)
+              .regex(cancelOperationResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(cancelOperationResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(cancelOperationResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(cancelOperationResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
@@ -524,7 +820,7 @@ export const CancelOperationResponse = zod
               .string()
               .default(cancelOperationResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -548,6 +844,15 @@ export const CancelOperationResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -578,7 +883,7 @@ export const CancelOperationResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()
@@ -655,6 +960,18 @@ export const requestPersonalDataErasureResponseProgressPercentMin = 0;
 export const requestPersonalDataErasureResponseProgressPercentMax = 100;
 
 export const requestPersonalDataErasureResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const requestPersonalDataErasureResponseResultOneUploadIdMax = 64;
+
+export const requestPersonalDataErasureResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const requestPersonalDataErasureResponseResultTwoChapterIdMax = 64;
+
+export const requestPersonalDataErasureResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const requestPersonalDataErasureResponseResultTwoSubchaptersMin = 0;
+
+export const requestPersonalDataErasureResponseResultTwoImagesMin = 0;
+
+export const requestPersonalDataErasureResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const requestPersonalDataErasureResponseErrorOneTypeDefault = `about:blank`;
 export const requestPersonalDataErasureResponseErrorOneStatusMin = 400;
 export const requestPersonalDataErasureResponseErrorOneStatusMax = 599;
@@ -668,10 +985,14 @@ export const RequestPersonalDataErasureResponse = zod
       .min(1)
       .max(requestPersonalDataErasureResponseIdMax)
       .regex(requestPersonalDataErasureResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -696,12 +1017,85 @@ export const RequestPersonalDataErasureResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(requestPersonalDataErasureResponseResultOneUploadIdMax)
+              .regex(requestPersonalDataErasureResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(requestPersonalDataErasureResponseResultTwoChapterIdMax)
+              .regex(requestPersonalDataErasureResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(requestPersonalDataErasureResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(requestPersonalDataErasureResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(requestPersonalDataErasureResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
@@ -710,7 +1104,7 @@ export const RequestPersonalDataErasureResponse = zod
               .string()
               .default(requestPersonalDataErasureResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -734,6 +1128,15 @@ export const RequestPersonalDataErasureResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -764,7 +1167,7 @@ export const RequestPersonalDataErasureResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()

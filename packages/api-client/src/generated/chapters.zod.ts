@@ -3,21 +3,27 @@
  * Do not edit manually.
  * MISH – modul chapters
  * Odvozeno z `IChapterApiClient` (bez `search`, ten patří modulu search) a
- * `ChapterBackendService` ve starém systému. Kapitola ukládá jen ID svých modelů;
- * modely v odpovědích modul doplňuje čtením přes veřejné API modulu models (ADR 0001).
+ * `ChapterBackendService` ve starém systému. Kapitola ukládá jen ID svých modelů (výchozí model
+ * a modely podkapitol podle id bloku nadpisu, #50) a modely ani kvízy v odpovědi nenese: UI si je
+ * načte přes API modulů `models` (`listModelsByIds`) a od M3 `quizzes` (ADR 0005 R25, #84, #73).
  *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
 
 /**
- * `IChapterApiClient.readEntities(FilterParameters<ChapterFilter>)`. Text z `name` nebo
- * `searchText` se hledá v názvu (podřetězec) NEBO ve fulltextovém obsahu (všechna slova);
- * ostatní filtry platí vždy. `modelName` omezí výpis na kapitoly s modelem daného názvu;
- * když žádný model neodpovídá, výpis je prázdný. Výpis obsahuje jen kapitoly, které
- * čtenář smí číst: publikované s platným zpřístupněním (pro něj, jeho skupinu nebo všechny
- * přihlášené), vlastní a u správce všechny (zlesak/mish#119). Nepřístupné kapitoly se
- * vynechají, `403` nevzniká.
+ * `IChapterApiClient.readEntities(FilterParameters<ChapterFilter>)`. Text z `name` hledá
+ * podřetězec v názvu. Text ze `searchText` hledá v názvu (podřetězec) NEBO v textu obsahu (všechna
+ * slova, bez ohledu na velikost písmen a diakritiku, SRC-005): id kapitol s odpovídajícím textem
+ * dá synchronně modul `search` ze své projekce a filtr přístupu i ostatní filtry dělá `chapters`
+ * (ADR 0005 R26). Nová nebo upravená kapitola je v hledání obsahu až po doběhnutí konzumenta
+ * událostí (obvykle do sekundy, AS-05); podle názvu se najde hned. `modelName` omezí výpis na
+ * kapitoly s modelem daného názvu; když žádný model neodpovídá, výpis je prázdný.
+ *
+ * Výpis obsahuje jen kapitoly, které čtenář smí číst: student publikované s platným
+ * zpřístupněním (pro něj, jeho skupinu nebo všechny přihlášené), učitel všechny včetně konceptů
+ * (ADR 0005 R35), správce všechny (zlesak/mish#119). Nepřístupné kapitoly se vynechají i z
+ * `total`, `403` nevzniká.
  * @summary Stránkovaný výpis kapitol
  */
 export const listChaptersQueryPageDefault = 0;
@@ -28,6 +34,9 @@ export const listChaptersQuerySizeMax = 100;
 
 export const listChaptersQuerySortByDefault = `name`;
 export const listChaptersQuerySortDirDefault = `asc`;
+export const listChaptersQueryModelIdMax = 64;
+
+export const listChaptersQueryModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const ListChaptersQueryParams = zod.object({
   page: zod
@@ -55,8 +64,42 @@ export const ListChaptersQueryParams = zod.object({
     ),
   creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
   creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
-  createdFrom: zod.iso.datetime({ offset: true }).optional().describe('Spodní mez okamžiku vytvoření (včetně).'),
-  createdTo: zod.iso.datetime({ offset: true }).optional().describe('Horní mez okamžiku vytvoření (včetně).'),
+  createdFrom: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      'Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele\n(ADR 0004 R11, `@mish/ui` `filter-bar`).\n',
+    ),
+  createdTo: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe('Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11).'),
+  updatedFrom: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      'Spodní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC; filtr „Upraveno od–do“ (#91).\nUI posílá UTC hranice lokálního dne uživatele (ADR 0004 R11).\n',
+    ),
+  updatedTo: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe('Horní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC (R11).'),
+  state: zod
+    .enum(['draft', 'published'])
+    .optional()
+    .describe(
+      'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
+    ),
+  ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+  modelId: zod
+    .string()
+    .min(1)
+    .max(listChaptersQueryModelIdMax)
+    .regex(listChaptersQueryModelIdRegExp)
+    .optional()
+    .describe(
+      'Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu\nv dialogu). Přesná shoda id, na rozdíl od `modelName`.\n',
+    ),
   modelName: zod.string().optional().describe('Část názvu modelu, který kapitola musí obsahovat.'),
 });
 
@@ -68,39 +111,12 @@ export const listChaptersResponseTwoElementsItemOneIdMax = 64;
 
 export const listChaptersResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const listChaptersResponseTwoElementsItemTwoMainModelIdMax = 64;
+
+export const listChaptersResponseTwoElementsItemTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listChaptersResponseTwoElementsItemTwoModelIdsItemMax = 64;
 
 export const listChaptersResponseTwoElementsItemTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listChaptersResponseTwoElementsItemTwoModelsItemOneIdMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoProcessingOperationIdOneMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoProcessingOperationIdOneRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoModelIdMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneIdMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneTextureFileIdMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneTextureFileIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemIdMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
 
 export const ListChaptersResponse = zod
   .object({
@@ -119,7 +135,9 @@ export const ListChaptersResponse = zod
               .max(listChaptersResponseTwoElementsItemOneIdMax)
               .regex(listChaptersResponseTwoElementsItemOneIdRegExp)
               .optional()
-              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
             name: zod.string().nullish().describe('Název entity.'),
             creatorId: zod
               .string()
@@ -154,9 +172,23 @@ export const ListChaptersResponse = zod
                 .string()
                 .nullish()
                 .describe(
-                  'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+                  'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
                 ),
-              state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+              state: zod
+                .enum(['draft', 'published'])
+                .optional()
+                .describe(
+                  'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                ),
+              mainModelId: zod
+                .string()
+                .min(1)
+                .max(listChaptersResponseTwoElementsItemTwoMainModelIdMax)
+                .regex(listChaptersResponseTwoElementsItemTwoMainModelIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
               modelIds: zod
                 .array(
                   zod
@@ -164,183 +196,14 @@ export const ListChaptersResponse = zod
                     .min(1)
                     .max(listChaptersResponseTwoElementsItemTwoModelIdsItemMax)
                     .regex(listChaptersResponseTwoElementsItemTwoModelIdsItemRegExp)
-                    .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                )
-                .optional()
-                .describe('Modely kapitoly v pořadí zobrazení; hlavní model je první.'),
-              models: zod
-                .array(
-                  zod
-                    .object({
-                      id: zod
-                        .string()
-                        .min(1)
-                        .max(listChaptersResponseTwoElementsItemTwoModelsItemOneIdMax)
-                        .regex(listChaptersResponseTwoElementsItemTwoModelsItemOneIdRegExp)
-                        .optional()
-                        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                      name: zod.string().nullish().describe('Název entity.'),
-                      creatorId: zod
-                        .string()
-                        .nullish()
-                        .describe(
-                          'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-                        ),
-                      creatorName: zod
-                        .string()
-                        .nullish()
-                        .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-                      created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-                      updated: zod.iso
-                        .datetime({ offset: true })
-                        .nullish()
-                        .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-                      version: zod
-                        .int()
-                        .min(1)
-                        .optional()
-                        .describe(
-                          'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                        ),
-                      description: zod.string().nullish().describe('Popis entity.'),
-                    })
                     .describe(
-                      'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-                    )
-                    .and(
-                      zod.object({
-                        ownerId: zod
-                          .string()
-                          .nullish()
-                          .describe(
-                            'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                          ),
-                        description: zod
-                          .string()
-                          .nullish()
-                          .describe(
-                            'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-                          ),
-                        processingOperationId: zod
-                          .union([
-                            zod
-                              .string()
-                              .min(1)
-                              .max(listChaptersResponseTwoElementsItemTwoModelsItemTwoProcessingOperationIdOneMax)
-                              .regex(listChaptersResponseTwoElementsItemTwoModelsItemTwoProcessingOperationIdOneRegExp)
-                              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                            zod.null(),
-                          ])
-                          .optional()
-                          .describe(
-                            'Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.',
-                          ),
-                        model: zod
-                          .object({
-                            id: zod
-                              .string()
-                              .min(1)
-                              .max(listChaptersResponseTwoElementsItemTwoModelsItemTwoModelIdMax)
-                              .regex(listChaptersResponseTwoElementsItemTwoModelsItemTwoModelIdRegExp)
-                              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                            name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-                            senseType: zod
-                              .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-                              .describe('Role souboru ve stromu modelu.'),
-                            relatedFiles: zod
-                              .array(zod.unknown())
-                              .optional()
-                              .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-                          })
-                          .optional()
-                          .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-                        isAdvanced: zod
-                          .boolean()
-                          .optional()
-                          .describe('Model používá textury po oblastech, což mění vykreslení.'),
-                        mainTexture: zod
-                          .union([
-                            zod
-                              .object({
-                                id: zod
-                                  .string()
-                                  .min(1)
-                                  .max(listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneIdMax)
-                                  .regex(listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneIdRegExp)
-                                  .optional()
-                                  .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                                name: zod.string().nullish().describe('Název textury.'),
-                                textureFileId: zod
-                                  .string()
-                                  .min(1)
-                                  .max(
-                                    listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneTextureFileIdMax,
-                                  )
-                                  .regex(
-                                    listChaptersResponseTwoElementsItemTwoModelsItemTwoMainTextureOneTextureFileIdRegExp,
-                                  )
-                                  .optional()
-                                  .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                                modelId: zod
-                                  .string()
-                                  .optional()
-                                  .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                                isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                                csvContent: zod
-                                  .string()
-                                  .nullish()
-                                  .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                              })
-                              .describe(
-                                'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                              ),
-                            zod.null(),
-                          ])
-                          .optional(),
-                        otherTextures: zod
-                          .array(
-                            zod
-                              .object({
-                                id: zod
-                                  .string()
-                                  .min(1)
-                                  .max(listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemIdMax)
-                                  .regex(listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemIdRegExp)
-                                  .optional()
-                                  .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                                name: zod.string().nullish().describe('Název textury.'),
-                                textureFileId: zod
-                                  .string()
-                                  .min(1)
-                                  .max(
-                                    listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemTextureFileIdMax,
-                                  )
-                                  .regex(
-                                    listChaptersResponseTwoElementsItemTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp,
-                                  )
-                                  .optional()
-                                  .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                                modelId: zod
-                                  .string()
-                                  .optional()
-                                  .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                                isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                                csvContent: zod
-                                  .string()
-                                  .nullish()
-                                  .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                              })
-                              .describe(
-                                'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                              ),
-                          )
-                          .optional(),
-                      }),
-                    )
-                    .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
                 )
                 .optional()
-                .describe('Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.'),
+                .describe(
+                  'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+                ),
             }),
           )
           .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.'),
@@ -351,8 +214,12 @@ export const ListChaptersResponse = zod
 
 /**
  * `IChapterApiClient.create(ChapterEntity)` → `ChapterBackendService.create`. Vyžaduje
- * roli `teacher` (AUTH-012). Název a obsah nesmí být prázdné, kapitola musí mít aspoň jeden
- * model a všechny modely musí existovat (jinak `422`).
+ * roli `teacher` (AUTH-012). Nová kapitola je koncept (`draft`); publikuje se `publishChapter`.
+ * Název nesmí být prázdný (CH-001), výchozí model je povinný (CH-004) a všechny modely musí
+ * existovat (CH-005, jinak `422 VALIDATION_FAILED`). Obsah se na serveru ověří schématem bloků
+ * a inline HTML se očistí whitelistem (`@mish/content`, ADR 0005 R33, R34); neplatný blok je
+ * `422 CONTENT_INVALID` s `errors[].pointer` do `/content/blocks/<i>`. Vydá `ChapterCreated` a
+ * `ChapterModelsChanged`.
  * @summary Vytvoření kapitoly
  */
 export const createChapterHeaderIdempotencyKeyMin = 8;
@@ -372,62 +239,101 @@ export const CreateChapterHeader = zod.object({
     ),
 });
 
-export const createChapterBodyModelIdsItemMax = 64;
+export const createChapterBodyNameMax = 200;
 
-export const createChapterBodyModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createChapterBodyContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const createChapterBodyContentBlocksMax = 2000;
+
+export const createChapterBodyMainModelIdMax = 64;
+
+export const createChapterBodyMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createChapterBodySubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const createChapterBodySubchapterModelsItemModelIdMax = 64;
+
+export const createChapterBodySubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createChapterBodySubchapterModelsMax = 200;
 
 export const CreateChapterBody = zod
   .object({
-    state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
-    name: zod.string().min(1).describe('Název kapitoly, nesmí být prázdný.'),
-    description: zod.string().nullish().describe('Popis kapitoly.'),
-    content: zod
+    name: zod
       .string()
       .min(1)
-      .describe('Dokument Editor.js jako JSON text, nesmí být prázdný (zlesak/mishappfrontend#79).'),
-    modelIds: zod
+      .max(createChapterBodyNameMax)
+      .describe('Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).'),
+    description: zod.string().nullish().describe('Popis kapitoly.'),
+    content: zod
+      .object({
+        time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+        version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+        blocks: zod
+          .array(
+            zod
+              .object({
+                id: zod.string().regex(createChapterBodyContentBlocksItemIdRegExp),
+                type: zod
+                  .string()
+                  .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                data: zod
+                  .record(zod.string(), zod.unknown())
+                  .describe('Data nástroje podle schématu v `@mish/content`.'),
+                tunes: zod.record(zod.string(), zod.unknown()).optional(),
+              })
+              .describe(
+                'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+              ),
+          )
+          .max(createChapterBodyContentBlocksMax),
+      })
+      .describe(
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+      ),
+    mainModelId: zod
+      .string()
+      .min(1)
+      .max(createChapterBodyMainModelIdMax)
+      .regex(createChapterBodyMainModelIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    subchapterModels: zod
       .array(
         zod
-          .string()
-          .min(1)
-          .max(createChapterBodyModelIdsItemMax)
-          .regex(createChapterBodyModelIdsItemRegExp)
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .object({
+            headingBlockId: zod
+              .string()
+              .regex(createChapterBodySubchapterModelsItemHeadingBlockIdRegExp)
+              .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+            modelId: zod
+              .string()
+              .min(1)
+              .max(createChapterBodySubchapterModelsItemModelIdMax)
+              .regex(createChapterBodySubchapterModelsItemModelIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+          })
+          .describe(
+            'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+          ),
       )
-      .min(1)
-      .describe('Modely kapitoly, hlavní první. Všechny musí existovat.'),
+      .max(createChapterBodySubchapterModelsMax)
+      .optional()
+      .describe(
+        'Modely podkapitol (#50), každý nadpis nejvýš jednou. Všechny modely musí existovat (CH-005);\npublikované musí být až při publikování (`MODEL_NOT_PUBLISHED`). Kapitola má nejvýš **20 různých\nmodelů** včetně výchozího (CH-029, `422` s `errors[].code` `CHAPTER_TOO_MANY_MODELS`), aby se\nvšechny daly načíst jedním `listModelsByIds`.\n',
+      ),
   })
-  .describe('Data kapitoly zapisovaná klientem.');
+  .describe('Data kapitoly zapisovaná klientem. Stav se mění jen `publishChapter` / `unpublishChapter`.');
 
 export const createChapterResponseOneIdMax = 64;
 
 export const createChapterResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const createChapterResponseTwoMainModelIdMax = 64;
+
+export const createChapterResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createChapterResponseTwoModelIdsItemMax = 64;
 
 export const createChapterResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoModelsItemOneIdMax = 64;
-
-export const createChapterResponseTwoModelsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const createChapterResponseTwoModelsItemTwoProcessingOperationIdOneMax = 64;
-
-export const createChapterResponseTwoModelsItemTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoModelsItemTwoModelIdMax = 64;
-
-export const createChapterResponseTwoModelsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoModelsItemTwoMainTextureOneIdMax = 64;
-
-export const createChapterResponseTwoModelsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoModelsItemTwoMainTextureOneTextureFileIdMax = 64;
-
-export const createChapterResponseTwoModelsItemTwoMainTextureOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoModelsItemTwoOtherTexturesItemIdMax = 64;
-
-export const createChapterResponseTwoModelsItemTwoOtherTexturesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const createChapterResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const CreateChapterResponse = zod
   .object({
@@ -437,7 +343,9 @@ export const CreateChapterResponse = zod
       .max(createChapterResponseOneIdMax)
       .regex(createChapterResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -467,9 +375,23 @@ export const CreateChapterResponse = zod
         .string()
         .nullish()
         .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
         ),
-      state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(createChapterResponseTwoMainModelIdMax)
+        .regex(createChapterResponseTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       modelIds: zod
         .array(
           zod
@@ -477,185 +399,28 @@ export const CreateChapterResponse = zod
             .min(1)
             .max(createChapterResponseTwoModelIdsItemMax)
             .regex(createChapterResponseTwoModelIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-        )
-        .optional()
-        .describe('Modely kapitoly v pořadí zobrazení; hlavní model je první.'),
-      models: zod
-        .array(
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(createChapterResponseTwoModelsItemOneIdMax)
-                .regex(createChapterResponseTwoModelsItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
-                .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-                ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
-            })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                description: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-                  ),
-                processingOperationId: zod
-                  .union([
-                    zod
-                      .string()
-                      .min(1)
-                      .max(createChapterResponseTwoModelsItemTwoProcessingOperationIdOneMax)
-                      .regex(createChapterResponseTwoModelsItemTwoProcessingOperationIdOneRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    zod.null(),
-                  ])
-                  .optional()
-                  .describe(
-                    'Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.',
-                  ),
-                model: zod
-                  .object({
-                    id: zod
-                      .string()
-                      .min(1)
-                      .max(createChapterResponseTwoModelsItemTwoModelIdMax)
-                      .regex(createChapterResponseTwoModelsItemTwoModelIdRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-                    senseType: zod
-                      .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-                      .describe('Role souboru ve stromu modelu.'),
-                    relatedFiles: zod
-                      .array(zod.unknown())
-                      .optional()
-                      .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-                  })
-                  .optional()
-                  .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-                isAdvanced: zod
-                  .boolean()
-                  .optional()
-                  .describe('Model používá textury po oblastech, což mění vykreslení.'),
-                mainTexture: zod
-                  .union([
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(createChapterResponseTwoModelsItemTwoMainTextureOneIdMax)
-                          .regex(createChapterResponseTwoModelsItemTwoMainTextureOneIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(createChapterResponseTwoModelsItemTwoMainTextureOneTextureFileIdMax)
-                          .regex(createChapterResponseTwoModelsItemTwoMainTextureOneTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                    zod.null(),
-                  ])
-                  .optional(),
-                otherTextures: zod
-                  .array(
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(createChapterResponseTwoModelsItemTwoOtherTexturesItemIdMax)
-                          .regex(createChapterResponseTwoModelsItemTwoOtherTexturesItemIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(createChapterResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdMax)
-                          .regex(createChapterResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                  )
-                  .optional(),
-              }),
-            )
-            .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .optional()
-        .describe('Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.'),
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');
 
 /**
- * **Zástupná operace** – formát vstupu a souhrn importu (nepřevedené prvky, import do
- * existující kapitoly) určí #52; dnešní import je jen ve Vaadin UI, ne v `api.contracts`.
- * Pevné je jen to, že import je asynchronní: `202` s operací `chapter-import-moodle`,
- * jejíž `resource` je nová kapitola (koncept). Povinný `Idempotency-Key`.
- * @summary [Zástupná] Import kapitoly z Moodle
+ * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
+ * kapitoly (F14); import do existující kapitoly je po v1 (#52). **Asynchronní:** `202` s operací
+ * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
+ * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
+ * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
+ * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
+ * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`.
+ * @summary Import kapitoly z Moodlu do nové kapitoly
  */
 export const importChapterFromMoodleHeaderIdempotencyKeyMin = 8;
 export const importChapterFromMoodleHeaderIdempotencyKeyMax = 128;
@@ -684,6 +449,18 @@ export const importChapterFromMoodleResponseProgressPercentMin = 0;
 export const importChapterFromMoodleResponseProgressPercentMax = 100;
 
 export const importChapterFromMoodleResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const importChapterFromMoodleResponseResultOneUploadIdMax = 64;
+
+export const importChapterFromMoodleResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const importChapterFromMoodleResponseResultTwoChapterIdMax = 64;
+
+export const importChapterFromMoodleResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const importChapterFromMoodleResponseResultTwoSubchaptersMin = 0;
+
+export const importChapterFromMoodleResponseResultTwoImagesMin = 0;
+
+export const importChapterFromMoodleResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const importChapterFromMoodleResponseErrorOneTypeDefault = `about:blank`;
 export const importChapterFromMoodleResponseErrorOneStatusMin = 400;
 export const importChapterFromMoodleResponseErrorOneStatusMax = 599;
@@ -697,10 +474,14 @@ export const ImportChapterFromMoodleResponse = zod
       .min(1)
       .max(importChapterFromMoodleResponseIdMax)
       .regex(importChapterFromMoodleResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -725,12 +506,85 @@ export const ImportChapterFromMoodleResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(importChapterFromMoodleResponseResultOneUploadIdMax)
+              .regex(importChapterFromMoodleResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(importChapterFromMoodleResponseResultTwoChapterIdMax)
+              .regex(importChapterFromMoodleResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(importChapterFromMoodleResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(importChapterFromMoodleResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(importChapterFromMoodleResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
@@ -739,7 +593,7 @@ export const ImportChapterFromMoodleResponse = zod
               .string()
               .default(importChapterFromMoodleResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -763,6 +617,15 @@ export const ImportChapterFromMoodleResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -793,7 +656,7 @@ export const ImportChapterFromMoodleResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()
@@ -836,9 +699,11 @@ export const ImportChapterFromMoodleResponse = zod
   );
 
 /**
- * `IChapterApiClient.read(id)`: kapitola s obsahem, modely a kvízy kapitoly. Kapitolu bez
- * přístupu (koncept nebo bez platného zpřístupnění) dostane student jako `404` (rozhodnutí D7, #119, viz
- * `docs/security/README.md`).
+ * `IChapterApiClient.read(id)`: kapitola s obsahem, výchozím modelem a modely podkapitol jako id
+ * (ADR 0005 R25). Modely načte UI přes `listModelsByIds`; model, který chybí nebo je koncept, UI
+ * ukáže jako „Model teď není dostupný“ (#50). Kvízy kapitoly kapitola nenese (#73; v M3
+ * `listQuizzes?chapterId`). Kapitolu bez přístupu (koncept nebo bez platného zpřístupnění)
+ * dostane student jako `404` (rozhodnutí D7, #119); učitel vidí každou kapitolu (ADR 0005 R35).
  * @summary Detail kapitoly
  */
 export const getChapterPathChapterIdMax = 64;
@@ -858,36 +723,19 @@ export const getChapterResponseOneOneIdMax = 64;
 
 export const getChapterResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const getChapterResponseOneTwoMainModelIdMax = 64;
+
+export const getChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const getChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoModelsItemOneIdMax = 64;
+export const getChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterResponseTwoContentBlocksMax = 2000;
 
-export const getChapterResponseOneTwoModelsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterResponseTwoSubchapterModelsItemModelIdMax = 64;
 
-export const getChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneMax = 64;
-
-export const getChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoModelsItemTwoModelIdMax = 64;
-
-export const getChapterResponseOneTwoModelsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoModelsItemTwoMainTextureOneIdMax = 64;
-
-export const getChapterResponseOneTwoModelsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdMax = 64;
-
-export const getChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdMax = 64;
-
-export const getChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const getChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseTwoQuizzesItemOneIdMax = 64;
-
-export const getChapterResponseTwoQuizzesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const getChapterResponseTwoQuizzesItemTwoTimeLimitMin = 0;
+export const getChapterResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const GetChapterResponse = zod
   .object({
@@ -897,7 +745,9 @@ export const GetChapterResponse = zod
       .max(getChapterResponseOneOneIdMax)
       .regex(getChapterResponseOneOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -927,9 +777,23 @@ export const GetChapterResponse = zod
         .string()
         .nullish()
         .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
         ),
-      state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(getChapterResponseOneTwoMainModelIdMax)
+        .regex(getChapterResponseOneTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       modelIds: zod
         .array(
           zod
@@ -937,256 +801,85 @@ export const GetChapterResponse = zod
             .min(1)
             .max(getChapterResponseOneTwoModelIdsItemMax)
             .regex(getChapterResponseOneTwoModelIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-        )
-        .optional()
-        .describe('Modely kapitoly v pořadí zobrazení; hlavní model je první.'),
-      models: zod
-        .array(
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(getChapterResponseOneTwoModelsItemOneIdMax)
-                .regex(getChapterResponseOneTwoModelsItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
-                .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-                ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
-            })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                description: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-                  ),
-                processingOperationId: zod
-                  .union([
-                    zod
-                      .string()
-                      .min(1)
-                      .max(getChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneMax)
-                      .regex(getChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    zod.null(),
-                  ])
-                  .optional()
-                  .describe(
-                    'Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.',
-                  ),
-                model: zod
-                  .object({
-                    id: zod
-                      .string()
-                      .min(1)
-                      .max(getChapterResponseOneTwoModelsItemTwoModelIdMax)
-                      .regex(getChapterResponseOneTwoModelsItemTwoModelIdRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-                    senseType: zod
-                      .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-                      .describe('Role souboru ve stromu modelu.'),
-                    relatedFiles: zod
-                      .array(zod.unknown())
-                      .optional()
-                      .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-                  })
-                  .optional()
-                  .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-                isAdvanced: zod
-                  .boolean()
-                  .optional()
-                  .describe('Model používá textury po oblastech, což mění vykreslení.'),
-                mainTexture: zod
-                  .union([
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterResponseOneTwoModelsItemTwoMainTextureOneIdMax)
-                          .regex(getChapterResponseOneTwoModelsItemTwoMainTextureOneIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdMax)
-                          .regex(getChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                    zod.null(),
-                  ])
-                  .optional(),
-                otherTextures: zod
-                  .array(
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdMax)
-                          .regex(getChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdMax)
-                          .regex(getChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                  )
-                  .optional(),
-              }),
-            )
-            .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .optional()
-        .describe('Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.'),
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
   .and(
     zod.object({
-      content: zod.string().optional().describe('Dokument Editor.js uložený jako JSON text.'),
-      quizzes: zod
+      content: zod
+        .object({
+          time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+          version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+          blocks: zod
+            .array(
+              zod
+                .object({
+                  id: zod.string().regex(getChapterResponseTwoContentBlocksItemIdRegExp),
+                  type: zod
+                    .string()
+                    .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                  data: zod
+                    .record(zod.string(), zod.unknown())
+                    .describe('Data nástroje podle schématu v `@mish/content`.'),
+                  tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                })
+                .describe(
+                  'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                ),
+            )
+            .max(getChapterResponseTwoContentBlocksMax),
+        })
+        .optional()
+        .describe(
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+        ),
+      subchapterModels: zod
         .array(
           zod
             .object({
-              id: zod
+              headingBlockId: zod
+                .string()
+                .regex(getChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp)
+                .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+              modelId: zod
                 .string()
                 .min(1)
-                .max(getChapterResponseTwoQuizzesItemOneIdMax)
-                .regex(getChapterResponseTwoQuizzesItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
+                .max(getChapterResponseTwoSubchapterModelsItemModelIdMax)
+                .regex(getChapterResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                 ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
             })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                chapterId: zod
-                  .string()
-                  .nullish()
-                  .describe('Kapitola kvízu; `null`, když kvíz ke kapitole nepatří nebo byla smazána.'),
-                chapterName: zod.string().nullish().describe('Název kapitoly v okamžiku uložení kvízu.'),
-                timeLimit: zod
-                  .int()
-                  .min(getChapterResponseTwoQuizzesItemTwoTimeLimitMin)
-                  .nullish()
-                  .describe('Časový limit v minutách; 0 nebo `null` znamená bez limitu.'),
-              }),
-            )
-            .describe('Kvíz ve tvaru pro výpis (`QuickQuizEntity`).'),
+              'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+            ),
         )
         .optional()
-        .describe('Kvízy patřící ke kapitole, pro obrazovku detailu.'),
+        .describe('Modely podkapitol (#50).'),
     }),
   )
-  .describe('Detail kapitoly (`ChapterEntity`).');
+  .describe(
+    'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
+  );
 
 /**
  * `IChapterApiClient.update(id, ChapterEntity)` → `ChapterBackendService.update`. Kdo smí:
  * akce `chapter.edit-own` / `chapter.edit-others` v `docs/security/permissions.yaml`
- * (cizí kapitolu jen správce, D1, #111) a `chapter.publish-own` / `chapter.publish-others` při
- * změně `state`. Přechod do `published` založí zpřístupnění „všem přihlášeným“, pokud ho
- * kapitola ještě nemá (D5, #119, CRS-013). Oprávnění před validací. Autor, vlastník a `created`
- * se nemění. `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`
- * (CH-023, validace F18).
+ * (cizí kapitolu jen správce, D1, #111). Stav se tu nemění (`publishChapter`,
+ * `unpublishChapter`); publikovaná kapitola po úpravě zůstává publikovaná a její modely se
+ * ověří jako při publikování (`MODEL_NOT_PUBLISHED`). Oprávnění před validací. Autor, vlastník
+ * a `created` se nemění (CH-007). Obsah se ověří a očistí jako u `createChapter`
+ * (`CONTENT_INVALID`). `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`
+ * (CH-023, validace F18). Vydá `ChapterUpdated`, při změně modelů nebo názvu i
+ * `ChapterModelsChanged`.
  * @summary Úprava kapitoly
  */
 export const updateChapterPathChapterIdMax = 64;
@@ -1202,32 +895,90 @@ export const UpdateChapterParams = zod.object({
     .describe('ID kapitoly.'),
 });
 
-export const updateChapterBodyOneModelIdsItemMax = 64;
+export const updateChapterBodyOneNameMax = 200;
 
-export const updateChapterBodyOneModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterBodyOneContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterBodyOneContentBlocksMax = 2000;
+
+export const updateChapterBodyOneMainModelIdMax = 64;
+
+export const updateChapterBodyOneMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterBodyOneSubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterBodyOneSubchapterModelsItemModelIdMax = 64;
+
+export const updateChapterBodyOneSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterBodyOneSubchapterModelsMax = 200;
 
 export const UpdateChapterBody = zod
   .object({
-    state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
-    name: zod.string().min(1).describe('Název kapitoly, nesmí být prázdný.'),
-    description: zod.string().nullish().describe('Popis kapitoly.'),
-    content: zod
+    name: zod
       .string()
       .min(1)
-      .describe('Dokument Editor.js jako JSON text, nesmí být prázdný (zlesak/mishappfrontend#79).'),
-    modelIds: zod
+      .max(updateChapterBodyOneNameMax)
+      .describe('Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).'),
+    description: zod.string().nullish().describe('Popis kapitoly.'),
+    content: zod
+      .object({
+        time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+        version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+        blocks: zod
+          .array(
+            zod
+              .object({
+                id: zod.string().regex(updateChapterBodyOneContentBlocksItemIdRegExp),
+                type: zod
+                  .string()
+                  .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                data: zod
+                  .record(zod.string(), zod.unknown())
+                  .describe('Data nástroje podle schématu v `@mish/content`.'),
+                tunes: zod.record(zod.string(), zod.unknown()).optional(),
+              })
+              .describe(
+                'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+              ),
+          )
+          .max(updateChapterBodyOneContentBlocksMax),
+      })
+      .describe(
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+      ),
+    mainModelId: zod
+      .string()
+      .min(1)
+      .max(updateChapterBodyOneMainModelIdMax)
+      .regex(updateChapterBodyOneMainModelIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    subchapterModels: zod
       .array(
         zod
-          .string()
-          .min(1)
-          .max(updateChapterBodyOneModelIdsItemMax)
-          .regex(updateChapterBodyOneModelIdsItemRegExp)
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .object({
+            headingBlockId: zod
+              .string()
+              .regex(updateChapterBodyOneSubchapterModelsItemHeadingBlockIdRegExp)
+              .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+            modelId: zod
+              .string()
+              .min(1)
+              .max(updateChapterBodyOneSubchapterModelsItemModelIdMax)
+              .regex(updateChapterBodyOneSubchapterModelsItemModelIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+          })
+          .describe(
+            'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+          ),
       )
-      .min(1)
-      .describe('Modely kapitoly, hlavní první. Všechny musí existovat.'),
+      .max(updateChapterBodyOneSubchapterModelsMax)
+      .optional()
+      .describe(
+        'Modely podkapitol (#50), každý nadpis nejvýš jednou. Všechny modely musí existovat (CH-005);\npublikované musí být až při publikování (`MODEL_NOT_PUBLISHED`). Kapitola má nejvýš **20 různých\nmodelů** včetně výchozího (CH-029, `422` s `errors[].code` `CHAPTER_TOO_MANY_MODELS`), aby se\nvšechny daly načíst jedním `listModelsByIds`.\n',
+      ),
   })
-  .describe('Data kapitoly zapisovaná klientem.')
+  .describe('Data kapitoly zapisovaná klientem. Stav se mění jen `publishChapter` / `unpublishChapter`.')
   .and(
     zod.object({
       version: zod
@@ -1244,38 +995,19 @@ export const updateChapterResponseOneOneIdMax = 64;
 
 export const updateChapterResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const updateChapterResponseOneTwoMainModelIdMax = 64;
+
+export const updateChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const updateChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoModelsItemOneIdMax = 64;
+export const updateChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterResponseTwoContentBlocksMax = 2000;
 
-export const updateChapterResponseOneTwoModelsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterResponseTwoSubchapterModelsItemModelIdMax = 64;
 
-export const updateChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneMax = 64;
-
-export const updateChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoModelsItemTwoModelIdMax = 64;
-
-export const updateChapterResponseOneTwoModelsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoModelsItemTwoMainTextureOneIdMax = 64;
-
-export const updateChapterResponseOneTwoModelsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdMax = 64;
-
-export const updateChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdMax = 64;
-
-export const updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
-export const updateChapterResponseTwoQuizzesItemOneIdMax = 64;
-
-export const updateChapterResponseTwoQuizzesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const updateChapterResponseTwoQuizzesItemTwoTimeLimitMin = 0;
+export const updateChapterResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const UpdateChapterResponse = zod
   .object({
@@ -1285,7 +1017,9 @@ export const UpdateChapterResponse = zod
       .max(updateChapterResponseOneOneIdMax)
       .regex(updateChapterResponseOneOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -1315,9 +1049,23 @@ export const UpdateChapterResponse = zod
         .string()
         .nullish()
         .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
         ),
-      state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(updateChapterResponseOneTwoMainModelIdMax)
+        .regex(updateChapterResponseOneTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       modelIds: zod
         .array(
           zod
@@ -1325,252 +1073,81 @@ export const UpdateChapterResponse = zod
             .min(1)
             .max(updateChapterResponseOneTwoModelIdsItemMax)
             .regex(updateChapterResponseOneTwoModelIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-        )
-        .optional()
-        .describe('Modely kapitoly v pořadí zobrazení; hlavní model je první.'),
-      models: zod
-        .array(
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(updateChapterResponseOneTwoModelsItemOneIdMax)
-                .regex(updateChapterResponseOneTwoModelsItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
-                .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-                ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
-            })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                description: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-                  ),
-                processingOperationId: zod
-                  .union([
-                    zod
-                      .string()
-                      .min(1)
-                      .max(updateChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneMax)
-                      .regex(updateChapterResponseOneTwoModelsItemTwoProcessingOperationIdOneRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    zod.null(),
-                  ])
-                  .optional()
-                  .describe(
-                    'Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.',
-                  ),
-                model: zod
-                  .object({
-                    id: zod
-                      .string()
-                      .min(1)
-                      .max(updateChapterResponseOneTwoModelsItemTwoModelIdMax)
-                      .regex(updateChapterResponseOneTwoModelsItemTwoModelIdRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-                    senseType: zod
-                      .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-                      .describe('Role souboru ve stromu modelu.'),
-                    relatedFiles: zod
-                      .array(zod.unknown())
-                      .optional()
-                      .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-                  })
-                  .optional()
-                  .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-                isAdvanced: zod
-                  .boolean()
-                  .optional()
-                  .describe('Model používá textury po oblastech, což mění vykreslení.'),
-                mainTexture: zod
-                  .union([
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(updateChapterResponseOneTwoModelsItemTwoMainTextureOneIdMax)
-                          .regex(updateChapterResponseOneTwoModelsItemTwoMainTextureOneIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(updateChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdMax)
-                          .regex(updateChapterResponseOneTwoModelsItemTwoMainTextureOneTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                    zod.null(),
-                  ])
-                  .optional(),
-                otherTextures: zod
-                  .array(
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdMax)
-                          .regex(updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdMax)
-                          .regex(updateChapterResponseOneTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                  )
-                  .optional(),
-              }),
-            )
-            .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .optional()
-        .describe('Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.'),
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
   .and(
     zod.object({
-      content: zod.string().optional().describe('Dokument Editor.js uložený jako JSON text.'),
-      quizzes: zod
+      content: zod
+        .object({
+          time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+          version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+          blocks: zod
+            .array(
+              zod
+                .object({
+                  id: zod.string().regex(updateChapterResponseTwoContentBlocksItemIdRegExp),
+                  type: zod
+                    .string()
+                    .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                  data: zod
+                    .record(zod.string(), zod.unknown())
+                    .describe('Data nástroje podle schématu v `@mish/content`.'),
+                  tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                })
+                .describe(
+                  'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                ),
+            )
+            .max(updateChapterResponseTwoContentBlocksMax),
+        })
+        .optional()
+        .describe(
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+        ),
+      subchapterModels: zod
         .array(
           zod
             .object({
-              id: zod
+              headingBlockId: zod
+                .string()
+                .regex(updateChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp)
+                .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+              modelId: zod
                 .string()
                 .min(1)
-                .max(updateChapterResponseTwoQuizzesItemOneIdMax)
-                .regex(updateChapterResponseTwoQuizzesItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
+                .max(updateChapterResponseTwoSubchapterModelsItemModelIdMax)
+                .regex(updateChapterResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                 ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
             })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                chapterId: zod
-                  .string()
-                  .nullish()
-                  .describe('Kapitola kvízu; `null`, když kvíz ke kapitole nepatří nebo byla smazána.'),
-                chapterName: zod.string().nullish().describe('Název kapitoly v okamžiku uložení kvízu.'),
-                timeLimit: zod
-                  .int()
-                  .min(updateChapterResponseTwoQuizzesItemTwoTimeLimitMin)
-                  .nullish()
-                  .describe('Časový limit v minutách; 0 nebo `null` znamená bez limitu.'),
-              }),
-            )
-            .describe('Kvíz ve tvaru pro výpis (`QuickQuizEntity`).'),
+              'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+            ),
         )
         .optional()
-        .describe('Kvízy patřící ke kapitole, pro obrazovku detailu.'),
+        .describe('Modely podkapitol (#50).'),
     }),
   )
-  .describe('Detail kapitoly (`ChapterEntity`).');
+  .describe(
+    'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
+  );
 
 /**
  * `IChapterApiClient.delete(id)` → `ChapterBackendService.delete`. Kdo smí: akce
- * `chapter.delete-own` / `chapter.delete-others` v `docs/security/permissions.yaml`. Kvízy kapitoly se odpojí (ztratí
- * `chapterId`) a kapitola zmizí z vyhledávání; v novém systému přes událost `ChapterDeleted`.
+ * `chapter.delete-own` / `chapter.delete-others` v `docs/security/permissions.yaml`. `version`
+ * v dotazu je očekávaná verze (ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nesmaže.
+ * Kapitola zmizí z vyhledávání a z použití modelů přes událost `ChapterDeleted` (CH-009);
+ * kvízy kapitoly odpojí od M3 modul `quizzes` na stejnou událost.
  * @summary Smazání kapitoly
  */
 export const deleteChapterPathChapterIdMax = 64;
@@ -1584,6 +1161,15 @@ export const DeleteChapterParams = zod.object({
     .max(deleteChapterPathChapterIdMax)
     .regex(deleteChapterPathChapterIdRegExp)
     .describe('ID kapitoly.'),
+});
+
+export const DeleteChapterQueryParams = zod.object({
+  version: zod
+    .int()
+    .min(1)
+    .describe(
+      'Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,\nkterou uživatel viděl; jinak `409 VERSION_CONFLICT` s `params.currentVersion` a nic se nesmaže.\n',
+    ),
 });
 
 export const DeleteChapterResponse = zod.void();
@@ -1609,35 +1195,12 @@ export const getChapterSummaryResponseOneIdMax = 64;
 
 export const getChapterSummaryResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const getChapterSummaryResponseTwoMainModelIdMax = 64;
+
+export const getChapterSummaryResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getChapterSummaryResponseTwoModelIdsItemMax = 64;
 
 export const getChapterSummaryResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterSummaryResponseTwoModelsItemOneIdMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const getChapterSummaryResponseTwoModelsItemTwoProcessingOperationIdOneMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterSummaryResponseTwoModelsItemTwoModelIdMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterSummaryResponseTwoModelsItemTwoMainTextureOneIdMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterSummaryResponseTwoModelsItemTwoMainTextureOneTextureFileIdMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemTwoMainTextureOneTextureFileIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
-export const getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemIdMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
 
 export const GetChapterSummaryResponse = zod
   .object({
@@ -1647,7 +1210,9 @@ export const GetChapterSummaryResponse = zod
       .max(getChapterSummaryResponseOneIdMax)
       .regex(getChapterSummaryResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -1677,9 +1242,23 @@ export const GetChapterSummaryResponse = zod
         .string()
         .nullish()
         .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
         ),
-      state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(getChapterSummaryResponseTwoMainModelIdMax)
+        .regex(getChapterSummaryResponseTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       modelIds: zod
         .array(
           zod
@@ -1687,178 +1266,599 @@ export const GetChapterSummaryResponse = zod
             .min(1)
             .max(getChapterSummaryResponseTwoModelIdsItemMax)
             .regex(getChapterSummaryResponseTwoModelIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-        )
-        .optional()
-        .describe('Modely kapitoly v pořadí zobrazení; hlavní model je první.'),
-      models: zod
-        .array(
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(getChapterSummaryResponseTwoModelsItemOneIdMax)
-                .regex(getChapterSummaryResponseTwoModelsItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
-                .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-                ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
-            })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                description: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-                  ),
-                processingOperationId: zod
-                  .union([
-                    zod
-                      .string()
-                      .min(1)
-                      .max(getChapterSummaryResponseTwoModelsItemTwoProcessingOperationIdOneMax)
-                      .regex(getChapterSummaryResponseTwoModelsItemTwoProcessingOperationIdOneRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    zod.null(),
-                  ])
-                  .optional()
-                  .describe(
-                    'Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.',
-                  ),
-                model: zod
-                  .object({
-                    id: zod
-                      .string()
-                      .min(1)
-                      .max(getChapterSummaryResponseTwoModelsItemTwoModelIdMax)
-                      .regex(getChapterSummaryResponseTwoModelsItemTwoModelIdRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-                    senseType: zod
-                      .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-                      .describe('Role souboru ve stromu modelu.'),
-                    relatedFiles: zod
-                      .array(zod.unknown())
-                      .optional()
-                      .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-                  })
-                  .optional()
-                  .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-                isAdvanced: zod
-                  .boolean()
-                  .optional()
-                  .describe('Model používá textury po oblastech, což mění vykreslení.'),
-                mainTexture: zod
-                  .union([
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterSummaryResponseTwoModelsItemTwoMainTextureOneIdMax)
-                          .regex(getChapterSummaryResponseTwoModelsItemTwoMainTextureOneIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterSummaryResponseTwoModelsItemTwoMainTextureOneTextureFileIdMax)
-                          .regex(getChapterSummaryResponseTwoModelsItemTwoMainTextureOneTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                    zod.null(),
-                  ])
-                  .optional(),
-                otherTextures: zod
-                  .array(
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemIdMax)
-                          .regex(getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdMax)
-                          .regex(getChapterSummaryResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                  )
-                  .optional(),
-              }),
-            )
-            .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .optional()
-        .describe('Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.'),
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');
+
+/**
+ * Přechod koncept → publikováno (#47). Kdo smí: `chapter.publish-own` / `chapter.publish-others`
+ * (cizí jen správce, D1). Server ověří obsah (`checkChapter` z `@mish/content`, #49): chyba brání
+ * publikování (`422 CONTENT_INVALID`), výchozí model je povinný a všechny modely kapitoly musí být
+ * publikované (`422 MODEL_NOT_PUBLISHED`, `params.models` = `{ id, name }`). Upozornění publikování
+ * nebrání; odpověď je vrátí (`warnings`), aby je UI ukázalo (dialog „Publikovat s upozorněními?“
+ * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
+ * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
+ * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ * @summary Publikovat kapitolu
+ */
+export const publishChapterPathChapterIdMax = 64;
+
+export const publishChapterPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const PublishChapterParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(publishChapterPathChapterIdMax)
+    .regex(publishChapterPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const PublishChapterBody = zod
+  .object({
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
+
+export const publishChapterResponseChapterOneOneIdMax = 64;
+
+export const publishChapterResponseChapterOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const publishChapterResponseChapterOneTwoMainModelIdMax = 64;
+
+export const publishChapterResponseChapterOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterResponseChapterOneTwoModelIdsItemMax = 64;
+
+export const publishChapterResponseChapterOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterResponseChapterTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const publishChapterResponseChapterTwoContentBlocksMax = 2000;
+
+export const publishChapterResponseChapterTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const publishChapterResponseChapterTwoSubchapterModelsItemModelIdMax = 64;
+
+export const publishChapterResponseChapterTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterResponseWarningsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+
+export const PublishChapterResponse = zod
+  .object({
+    chapter: zod
+      .object({
+        id: zod
+          .string()
+          .min(1)
+          .max(publishChapterResponseChapterOneOneIdMax)
+          .regex(publishChapterResponseChapterOneOneIdRegExp)
+          .optional()
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string().nullish().describe('Název entity.'),
+        creatorId: zod
+          .string()
+          .nullish()
+          .describe(
+            'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+          ),
+        creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+        created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+        updated: zod.iso
+          .datetime({ offset: true })
+          .nullish()
+          .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+        version: zod
+          .int()
+          .min(1)
+          .optional()
+          .describe(
+            'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+          ),
+        description: zod.string().nullish().describe('Popis entity.'),
+      })
+      .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+      .and(
+        zod.object({
+          ownerId: zod
+            .string()
+            .nullish()
+            .describe(
+              'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
+            ),
+          state: zod
+            .enum(['draft', 'published'])
+            .optional()
+            .describe(
+              'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+            ),
+          mainModelId: zod
+            .string()
+            .min(1)
+            .max(publishChapterResponseChapterOneTwoMainModelIdMax)
+            .regex(publishChapterResponseChapterOneTwoMainModelIdRegExp)
+            .optional()
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          modelIds: zod
+            .array(
+              zod
+                .string()
+                .min(1)
+                .max(publishChapterResponseChapterOneTwoModelIdsItemMax)
+                .regex(publishChapterResponseChapterOneTwoModelIdsItemRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+            )
+            .optional()
+            .describe(
+              'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+            ),
+        }),
+      )
+      .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
+      .and(
+        zod.object({
+          content: zod
+            .object({
+              time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+              version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+              blocks: zod
+                .array(
+                  zod
+                    .object({
+                      id: zod.string().regex(publishChapterResponseChapterTwoContentBlocksItemIdRegExp),
+                      type: zod
+                        .string()
+                        .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                      data: zod
+                        .record(zod.string(), zod.unknown())
+                        .describe('Data nástroje podle schématu v `@mish/content`.'),
+                      tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                    })
+                    .describe(
+                      'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                    ),
+                )
+                .max(publishChapterResponseChapterTwoContentBlocksMax),
+            })
+            .optional()
+            .describe(
+              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+            ),
+          subchapterModels: zod
+            .array(
+              zod
+                .object({
+                  headingBlockId: zod
+                    .string()
+                    .regex(publishChapterResponseChapterTwoSubchapterModelsItemHeadingBlockIdRegExp)
+                    .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+                  modelId: zod
+                    .string()
+                    .min(1)
+                    .max(publishChapterResponseChapterTwoSubchapterModelsItemModelIdMax)
+                    .regex(publishChapterResponseChapterTwoSubchapterModelsItemModelIdRegExp)
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
+                })
+                .describe(
+                  'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+                ),
+            )
+            .optional()
+            .describe('Modely podkapitol (#50).'),
+        }),
+      )
+      .describe(
+        'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
+      ),
+    warnings: zod
+      .array(
+        zod
+          .object({
+            code: zod
+              .string()
+              .regex(publishChapterResponseWarningsItemCodeRegExp)
+              .describe('Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `SUBCHAPTER_WITHOUT_MODEL`.'),
+            blockId: zod.string().optional(),
+            params: zod.record(zod.string(), zod.unknown()).optional(),
+          })
+          .describe(
+            'Nález kontroly kapitoly (`checkChapter`, #49): kód pro text z katalogu, blok, kterého se týká\n(odkaz na místo v editoru), a parametry textu.\n',
+          ),
+      )
+      .describe('Upozornění kontroly (#49), která publikování nebrání.'),
+  })
+  .describe('Výsledek publikování kapitoly.');
+
+/**
+ * Přechod publikováno → koncept (#47). Kdo smí: jako `publishChapter`. Zpřístupnění se nemažou
+ * (po novém publikování platí znovu); koncept je pro studenta `404` (D7). Vydá
+ * `ChapterModelsChanged` (stav), aby „Kde se model používá“ ukazovalo aktuální stav kapitoly.
+ * @summary Zrušit publikování kapitoly
+ */
+export const unpublishChapterPathChapterIdMax = 64;
+
+export const unpublishChapterPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UnpublishChapterParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(unpublishChapterPathChapterIdMax)
+    .regex(unpublishChapterPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const UnpublishChapterBody = zod
+  .object({
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
+
+export const unpublishChapterResponseOneOneIdMax = 64;
+
+export const unpublishChapterResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const unpublishChapterResponseOneTwoMainModelIdMax = 64;
+
+export const unpublishChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishChapterResponseOneTwoModelIdsItemMax = 64;
+
+export const unpublishChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const unpublishChapterResponseTwoContentBlocksMax = 2000;
+
+export const unpublishChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const unpublishChapterResponseTwoSubchapterModelsItemModelIdMax = 64;
+
+export const unpublishChapterResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UnpublishChapterResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(unpublishChapterResponseOneOneIdMax)
+      .regex(unpublishChapterResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(unpublishChapterResponseOneTwoMainModelIdMax)
+        .regex(unpublishChapterResponseOneTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      modelIds: zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(unpublishChapterResponseOneTwoModelIdsItemMax)
+            .regex(unpublishChapterResponseOneTwoModelIdsItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .optional()
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+    }),
+  )
+  .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
+  .and(
+    zod.object({
+      content: zod
+        .object({
+          time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+          version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+          blocks: zod
+            .array(
+              zod
+                .object({
+                  id: zod.string().regex(unpublishChapterResponseTwoContentBlocksItemIdRegExp),
+                  type: zod
+                    .string()
+                    .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                  data: zod
+                    .record(zod.string(), zod.unknown())
+                    .describe('Data nástroje podle schématu v `@mish/content`.'),
+                  tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                })
+                .describe(
+                  'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                ),
+            )
+            .max(unpublishChapterResponseTwoContentBlocksMax),
+        })
+        .optional()
+        .describe(
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+        ),
+      subchapterModels: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(unpublishChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp)
+                .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+              modelId: zod
+                .string()
+                .min(1)
+                .max(unpublishChapterResponseTwoSubchapterModelsItemModelIdMax)
+                .regex(unpublishChapterResponseTwoSubchapterModelsItemModelIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+            })
+            .describe(
+              'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+            ),
+        )
+        .optional()
+        .describe('Modely podkapitol (#50).'),
+    }),
+  )
+  .describe(
+    'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
+  );
+
+/**
+ * Předání kapitoly jinému učiteli (#113): mění jen `ownerId` (D6), zpřístupnění zůstávají. Jen
+ * správce (`chapter.change-owner`); nového vlastníka vybírá z učitelů, kteří se aspoň jednou
+ * přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do auditu; vydá `ChapterUpdated`.
+ * @summary Změnit vlastníka kapitoly
+ */
+export const changeChapterOwnerPathChapterIdMax = 64;
+
+export const changeChapterOwnerPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ChangeChapterOwnerParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(changeChapterOwnerPathChapterIdMax)
+    .regex(changeChapterOwnerPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const changeChapterOwnerBodyOwnerIdMax = 64;
+
+export const ChangeChapterOwnerBody = zod
+  .object({
+    ownerId: zod
+      .string()
+      .min(1)
+      .max(changeChapterOwnerBodyOwnerIdMax)
+      .describe('Claim `sub` nového vlastníka (z `listUsers`).'),
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe(
+    'Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový\nvlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`\n(`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).\n',
+  );
+
+export const changeChapterOwnerResponseOneOneIdMax = 64;
+
+export const changeChapterOwnerResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const changeChapterOwnerResponseOneTwoMainModelIdMax = 64;
+
+export const changeChapterOwnerResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeChapterOwnerResponseOneTwoModelIdsItemMax = 64;
+
+export const changeChapterOwnerResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeChapterOwnerResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const changeChapterOwnerResponseTwoContentBlocksMax = 2000;
+
+export const changeChapterOwnerResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const changeChapterOwnerResponseTwoSubchapterModelsItemModelIdMax = 64;
+
+export const changeChapterOwnerResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ChangeChapterOwnerResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(changeChapterOwnerResponseOneOneIdMax)
+      .regex(changeChapterOwnerResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(changeChapterOwnerResponseOneTwoMainModelIdMax)
+        .regex(changeChapterOwnerResponseOneTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      modelIds: zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(changeChapterOwnerResponseOneTwoModelIdsItemMax)
+            .regex(changeChapterOwnerResponseOneTwoModelIdsItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .optional()
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+    }),
+  )
+  .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
+  .and(
+    zod.object({
+      content: zod
+        .object({
+          time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+          version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+          blocks: zod
+            .array(
+              zod
+                .object({
+                  id: zod.string().regex(changeChapterOwnerResponseTwoContentBlocksItemIdRegExp),
+                  type: zod
+                    .string()
+                    .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                  data: zod
+                    .record(zod.string(), zod.unknown())
+                    .describe('Data nástroje podle schématu v `@mish/content`.'),
+                  tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                })
+                .describe(
+                  'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                ),
+            )
+            .max(changeChapterOwnerResponseTwoContentBlocksMax),
+        })
+        .optional()
+        .describe(
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+        ),
+      subchapterModels: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(changeChapterOwnerResponseTwoSubchapterModelsItemHeadingBlockIdRegExp)
+                .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+              modelId: zod
+                .string()
+                .min(1)
+                .max(changeChapterOwnerResponseTwoSubchapterModelsItemModelIdMax)
+                .regex(changeChapterOwnerResponseTwoSubchapterModelsItemModelIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+            })
+            .describe(
+              'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+            ),
+        )
+        .optional()
+        .describe('Modely podkapitol (#50).'),
+    }),
+  )
+  .describe(
+    'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
+  );
 
 /**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
@@ -1906,7 +1906,9 @@ export const ListChapterAccessGrantsResponseItem = zod
           .max(listChapterAccessGrantsResponseOneTargetGroupIdMax)
           .regex(listChapterAccessGrantsResponseOneTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
@@ -1925,13 +1927,17 @@ export const ListChapterAccessGrantsResponseItem = zod
         .min(1)
         .max(listChapterAccessGrantsResponseTwoIdMax)
         .regex(listChapterAccessGrantsResponseTwoIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       chapterId: zod
         .string()
         .min(1)
         .max(listChapterAccessGrantsResponseTwoChapterIdMax)
         .regex(listChapterAccessGrantsResponseTwoChapterIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       origin: zod
         .object({
           type: zod.enum(['direct', 'course']),
@@ -1941,14 +1947,18 @@ export const ListChapterAccessGrantsResponseItem = zod
             .max(listChapterAccessGrantsResponseTwoOriginCourseIdMax)
             .regex(listChapterAccessGrantsResponseTwoOriginCourseIdRegExp)
             .optional()
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
           courseGrantId: zod
             .string()
             .min(1)
             .max(listChapterAccessGrantsResponseTwoOriginCourseGrantIdMax)
             .regex(listChapterAccessGrantsResponseTwoOriginCourseGrantIdRegExp)
             .optional()
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         })
         .describe('Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.'),
       active: zod.boolean().optional().describe('Platí právě teď (uvnitř intervalu od–do).'),
@@ -2011,7 +2021,9 @@ export const CreateChapterAccessGrantBody = zod
           .max(createChapterAccessGrantBodyTargetGroupIdMax)
           .regex(createChapterAccessGrantBodyTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
@@ -2052,7 +2064,9 @@ export const CreateChapterAccessGrantResponse = zod
           .max(createChapterAccessGrantResponseOneTargetGroupIdMax)
           .regex(createChapterAccessGrantResponseOneTargetGroupIdRegExp)
           .optional()
-          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
@@ -2071,13 +2085,17 @@ export const CreateChapterAccessGrantResponse = zod
         .min(1)
         .max(createChapterAccessGrantResponseTwoIdMax)
         .regex(createChapterAccessGrantResponseTwoIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       chapterId: zod
         .string()
         .min(1)
         .max(createChapterAccessGrantResponseTwoChapterIdMax)
         .regex(createChapterAccessGrantResponseTwoChapterIdRegExp)
-        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       origin: zod
         .object({
           type: zod.enum(['direct', 'course']),
@@ -2087,14 +2105,18 @@ export const CreateChapterAccessGrantResponse = zod
             .max(createChapterAccessGrantResponseTwoOriginCourseIdMax)
             .regex(createChapterAccessGrantResponseTwoOriginCourseIdRegExp)
             .optional()
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
           courseGrantId: zod
             .string()
             .min(1)
             .max(createChapterAccessGrantResponseTwoOriginCourseGrantIdMax)
             .regex(createChapterAccessGrantResponseTwoOriginCourseGrantIdRegExp)
             .optional()
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         })
         .describe('Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.'),
       active: zod.boolean().optional().describe('Platí právě teď (uvnitř intervalu od–do).'),

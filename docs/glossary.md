@@ -37,6 +37,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | `docs` | — | ve shellu | dokumentace podle rolí |
 | `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003) |
 | `operations` | `/operations` | — (UI ve shellu) | společný zdroj pro dlouhé operace (stav, SSE); frontu úloh pod ním dává `@mish/service-kit` |
+| `users` | `/users` | — (UI ve shellu, #113) | známí uživatelé pro výběr vlastníka ([ADR 0005](adr/0005-obsah-v1.md) R32) |
 
 ## Obecné
 
@@ -45,7 +46,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | obsah | content | souhrnně kapitoly, modely a kvízy (to, co učitel vytváří) | — |
 | vlastník | owner (`ownerId`, u kurzu `ownerIds`) | uživatel, který smí obsah upravit, publikovat a smazat; u nového obsahu `ownerId = creatorId`, změnit ho smí jen správce (#113) | **N1** (rozhodnuto [D6](adr/README.md#rozhodnutí-m0)): kontrakty kapitoly, modelu a kvízu zatím mají jen `creatorId`; `ownerId` doplní #117. UI starého systému říká „Autor“ |
 | autor | creator (`creatorId`, `creatorName`) | kdo obsah vytvořil; neměnný, jen pro zobrazení a audit, **nenese oprávnění** ([D6](adr/README.md#rozhodnutí-m0)) | N1 |
-| koncept / publikováno | draft / published | stav publikace (`PublicationState`); koncept vidí jen vlastníci a správce, pro ostatní je `404` (nevyzradí existenci, [D7](adr/README.md#rozhodnutí-m0)) | — |
+| koncept / publikováno | draft / published | stav publikace (`PublicationState`); koncept kapitoly a modelu vidí všichni učitelé ([ADR 0005](adr/0005-obsah-v1.md) R35), koncept kvízu a kurzu jen vlastníci a správce; pro studenta je `404` (nevyzradí existenci, [D7](adr/README.md#rozhodnutí-m0)) | — |
 | verze | version | číslo verze entity pro optimistické zamykání; `PUT` posílá očekávanou verzi | starý systém zamykal podle `updated` (F18) |
 | konflikt verzí | version conflict | zápis nad zastaralou verzí, `409 VERSION_CONFLICT` | — |
 | výpis / detail / souhrn | list / detail / summary | stránkovaný seznam, plná entita, tvar jednoho záznamu pro výpis | **N2**: kontrakty a starý kód používají prefix `Quick*` (`QuickModel`, `QuickChapter`) pro tvar ve výpisu |
@@ -65,6 +66,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | správce | admin | role `admin` (`MISH-spravci`), jen správa | administrační centrum se ruší (#28); `admin` **neobsahuje** `teacher` (rozhodnuto [D2](adr/README.md#rozhodnutí-m0), #65): správce, který tvoří obsah, je i ve skupině `MISH-ucitele` |
 | role | role | `student`, `teacher`, `admin` z `realm_access.roles` | — |
 | oprávnění | permission | akce nad objektem podle matice (`x-mish-permission`) | — |
+| známý uživatel | known user (`KnownUser`) | uživatel, který se aspoň jednou přihlásil; modul `users` o něm ví `sub`, jméno, role a `lastSeen` ([ADR 0005](adr/0005-obsah-v1.md) R32) | — |
 
 ## Model
 
@@ -77,11 +79,14 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | další textura | other texture | ostatní textury (`OTHER_TEXTURE`, `otherTextures`) | **N5**: UI „Další textury“, katalog „ostatní textury“; platí „další“ |
 | oblast | area | pojmenovaná část textury určená barvou | **N6**: kontrakt nemá anglický název (jen `hexColor`, `csvContent`); starý kód `TextureArea…`; platí `area` |
 | anotace oblastí (CSV) | area annotation | CSV „barva → název oblasti“ k textuře | UI „Popis oblastí (CSV)“ |
-| pokročilý model | advanced model (`isAdvanced`) | model s texturami | **N7**: katalog MOD-005 „má aspoň jednu texturu“, kontrakt „používá textury po oblastech“, UI „pokročilé nahrání“ = nahrání více souborů najednou |
+| ~~pokročilý model~~ → model s texturami | has textures (`hasTextures`) | model s aspoň jednou texturou (MOD-005); typ se pozná ze souborů (#46) | **N7** rozhodnuto: `isAdvanced` z kontraktu zmizel ([ADR 0005](adr/0005-obsah-v1.md)), v UI pojem „pokročilý model“ ani „pokročilé nahrání“ není |
 | náhled | thumbnail | obrázek modelu pro výpis | — |
 | pozadí | background | obrázek / nastavení pozadí scény | — |
 | scéna | scene | vykreslení modelu v prohlížeči (Three.js, `@mish/3d-viewer`) | — |
-| zpracování modelu | model processing | operace po nahrání: antivirus, výpočet textur a oblastí | `OperationKind` `model-processing` |
+| zpracování modelu | model processing | operace po vytvoření nebo náhradě souborů modelu: CSV oblastí, výpočet textur a oblastí, převod | `OperationKind` `model-processing` |
+| kontrola souboru | file check | operace nad jedním nahraným souborem: velikost, typ podle obsahu, antivirus ([ADR 0005](adr/0005-obsah-v1.md) R30, R31) | `OperationKind` `file-check` |
+| odkládací oblast | upload staging (`uploadId`) | místo, kde nahrané soubory čekají na kontrolu a použití v modelu; nepoužité uklidí úklid osiřelých souborů | — |
+| použití modelu | model usage | kapitoly (a kvízy), které model používají; projekce v modulu `models` (R27) | — |
 
 ## Kapitola
 
@@ -172,11 +177,11 @@ Typy otázek (`QuestionType`):
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
 | operace | operation | dlouhá operace se stavem (`Operation`, `/operations/{id}`) | — |
-| druh operace | operation kind | `model-processing`, `chapter-import-moodle`, `search-reindex`, `personal-data-erasure` | — |
+| druh operace | operation kind | `file-check`, `model-processing`, `chapter-import-moodle`, `search-reindex`, `personal-data-erasure` | — |
 | stav operace | operation state | `queued`, `running`, `succeeded`, `failed`, `cancelled` | — |
 | krok | step | kód aktuálního kroku operace (`VIRUS_SCAN`, `TEXTURES`, `INDEXING`) | — |
 | úloha | job | položka fronty úloh v Mongu, která operaci vykonává | — |
-| událost | domain event | záznam v outboxu (`ModelDeleted`, `ChapterDeleted`, …) | — |
+| událost | domain event | záznam v outboxu (`ModelDeleted`, `ChapterDeleted`, …); katalog v [`events.md`](events.md) | — |
 | outbox | outbox | kolekce událostí zapisovaná v transakci s daty | — |
 | korelační ID | correlation ID | ID požadavku napříč logy a událostmi | — |
 | auditní stopa | audit trail | záznam změn a neúspěchů (AUD) | — |
@@ -197,7 +202,7 @@ mění kontrakt nebo katalog, patří do PR, který daný soubor mění (kontrak
 | N4 | výčty | `FileSenseType` a `QuestionType` velkými písmeny, ostatní výčty malými s pomlčkou | dnes ponechány, protože jsou tak v kontraktech a generovaném klientu (`@mish/api-client`) a změna by sáhla do všech tří vrstev najednou. Sjednocení velikosti písmen **rozhodne uživatel** (do první implementace řezu Models je to levné); nové výčty malými písmeny |
 | N5 | další / ostatní textury | UI „Další“, katalog „ostatní“ | **další** |
 | N6 | oblast | v kontraktu bez anglického názvu | **area** v kódu; při příští změně `model.yaml` doplnit do popisů |
-| N7 | pokročilý model | tři různé významy (MOD-005, popis v `model.yaml`, „pokročilé nahrání“ v UI) | pojem **pokročilý model** zrušit v UI; v kódu `hasTextures` podle MOD-005; popis v `model.yaml` sjednotit s MOD-005 |
+| N7 | pokročilý model | tři různé významy (MOD-005, popis v `model.yaml`, „pokročilé nahrání“ v UI) | **Rozhodnuto (M2-1):** `model.yaml` má `hasTextures` podle MOD-005, `isAdvanced` zaniká (#46) |
 | N8 | kvíz v URL | staré routy `/quizes`, `/quizes-results` | nové routy `/quizzes`, `/results`; staré přesměrovat (F12) |
 | N9 | odpověď | UI „odpověď“ pro správnou odpověď autora, odpověď studenta i typ otázky „Otevřená odpověď“ | v kódu striktně **answer** (správná, autor) vs. **submission** (studentova); v UI „správná odpověď“ vs. „vaše odpověď“ / „odpověď studenta“ |
 | N10 | odevzdání | `submission` jak pro jednu odpověď, tak pro celé odevzdání | odevzdání celého pokusu v kódu **quiz attempt submission** podle kontraktu (`submitQuizAttempt`), jedna odpověď **submission** |

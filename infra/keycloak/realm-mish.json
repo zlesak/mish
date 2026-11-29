@@ -142,6 +142,19 @@
       ],
       "realmRoles": ["default-roles-mish"],
       "groups": ["/MISH-spravci"]
+    },
+    {
+      "username": "dana",
+      "enabled": true,
+      "email": "dana@example.com",
+      "emailVerified": true,
+      "firstName": "Dana",
+      "lastName": "Učitelka",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ],
+      "realmRoles": ["default-roles-mish"],
+      "groups": ["/MISH-ucitele"]
     }
   ],
   "clients": [

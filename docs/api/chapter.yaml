@@ -5,8 +5,9 @@ info:
   summary: Výukové kapitoly s obsahem z Editor.js a vazbami na modely.
   description: |
     Odvozeno z `IChapterApiClient` (bez `search`, ten patří modulu search) a
-    `ChapterBackendService` ve starém systému. Kapitola ukládá jen ID svých modelů;
-    modely v odpovědích modul doplňuje čtením přes veřejné API modulu models (ADR 0001).
+    `ChapterBackendService` ve starém systému. Kapitola ukládá jen ID svých modelů (výchozí model
+    a modely podkapitol podle id bloku nadpisu, #50) a modely ani kvízy v odpovědi nenese: UI si je
+    načte přes API modulů `models` (`listModelsByIds`) a od M3 `quizzes` (ADR 0005 R25, #84, #73).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -30,13 +31,18 @@ paths:
       operationId: listChapters
       summary: Stránkovaný výpis kapitol
       description: |
-        `IChapterApiClient.readEntities(FilterParameters<ChapterFilter>)`. Text z `name` nebo
-        `searchText` se hledá v názvu (podřetězec) NEBO ve fulltextovém obsahu (všechna slova);
-        ostatní filtry platí vždy. `modelName` omezí výpis na kapitoly s modelem daného názvu;
-        když žádný model neodpovídá, výpis je prázdný. Výpis obsahuje jen kapitoly, které
-        čtenář smí číst: publikované s platným zpřístupněním (pro něj, jeho skupinu nebo všechny
-        přihlášené), vlastní a u správce všechny (zlesak/mish#119). Nepřístupné kapitoly se
-        vynechají, `403` nevzniká.
+        `IChapterApiClient.readEntities(FilterParameters<ChapterFilter>)`. Text z `name` hledá
+        podřetězec v názvu. Text ze `searchText` hledá v názvu (podřetězec) NEBO v textu obsahu (všechna
+        slova, bez ohledu na velikost písmen a diakritiku, SRC-005): id kapitol s odpovídajícím textem
+        dá synchronně modul `search` ze své projekce a filtr přístupu i ostatní filtry dělá `chapters`
+        (ADR 0005 R26). Nová nebo upravená kapitola je v hledání obsahu až po doběhnutí konzumenta
+        událostí (obvykle do sekundy, AS-05); podle názvu se najde hned. `modelName` omezí výpis na
+        kapitoly s modelem daného názvu; když žádný model neodpovídá, výpis je prázdný.
+
+        Výpis obsahuje jen kapitoly, které čtenář smí číst: student publikované s platným
+        zpřístupněním (pro něj, jeho skupinu nebo všechny přihlášené), učitel všechny včetně konceptů
+        (ADR 0005 R35), správce všechny (zlesak/mish#119). Nepřístupné kapitoly se vynechají i z
+        `total`, `403` nevzniká.
       x-mish-roles: []
       x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       parameters:
@@ -50,6 +56,18 @@ paths:
         - $ref: './common.yaml#/components/parameters/CreatorName'
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
         - $ref: './common.yaml#/components/parameters/CreatedTo'
+        - $ref: './common.yaml#/components/parameters/UpdatedFrom'
+        - $ref: './common.yaml#/components/parameters/UpdatedTo'
+        - $ref: './common.yaml#/components/parameters/State'
+        - $ref: './common.yaml#/components/parameters/OwnerId'
+        - name: modelId
+          in: query
+          required: false
+          description: |
+            Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
+            v dialogu). Přesná shoda id, na rozdíl od `modelName`.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
         - name: modelName
           in: query
           required: false
@@ -73,8 +91,12 @@ paths:
       summary: Vytvoření kapitoly
       description: |
         `IChapterApiClient.create(ChapterEntity)` → `ChapterBackendService.create`. Vyžaduje
-        roli `teacher` (AUTH-012). Název a obsah nesmí být prázdné, kapitola musí mít aspoň jeden
-        model a všechny modely musí existovat (jinak `422`).
+        roli `teacher` (AUTH-012). Nová kapitola je koncept (`draft`); publikuje se `publishChapter`.
+        Název nesmí být prázdný (CH-001), výchozí model je povinný (CH-004) a všechny modely musí
+        existovat (CH-005, jinak `422 VALIDATION_FAILED`). Obsah se na serveru ověří schématem bloků
+        a inline HTML se očistí whitelistem (`@mish/content`, ADR 0005 R33, R34); neplatný blok je
+        `422 CONTENT_INVALID` s `errors[].pointer` do `/content/blocks/<i>`. Vydá `ChapterCreated` a
+        `ChapterModelsChanged`.
       x-mish-roles: [teacher]
       x-mish-permission: [chapter.create]
       parameters:
@@ -108,13 +130,16 @@ paths:
     post:
       tags: [chapters]
       operationId: importChapterFromMoodle
-      summary: '[Zástupná] Import kapitoly z Moodle'
+      summary: Import kapitoly z Moodlu do nové kapitoly
       description: |
-        **Zástupná operace** – formát vstupu a souhrn importu (nepřevedené prvky, import do
-        existující kapitoly) určí #52; dnešní import je jen ve Vaadin UI, ne v `api.contracts`.
-        Pevné je jen to, že import je asynchronní: `202` s operací `chapter-import-moodle`,
-        jejíž `resource` je nová kapitola (koncept). Povinný `Idempotency-Key`.
-      x-mish-placeholder: '#52'
+        Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
+        kapitoly (F14); import do existující kapitoly je po v1 (#52). **Asynchronní:** `202` s operací
+        `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
+        velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
+        bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
+        (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
+        `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
+        (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`.
       x-mish-roles: [teacher]
       x-mish-permission: [chapter.import-moodle]
       parameters:
@@ -130,7 +155,7 @@ paths:
                 file:
                   type: string
                   contentMediaType: application/zip
-                  description: Záloha / export z Moodlu (ZIP); bezpečné zpracování archivu #115.
+                  description: Export z Moodlu (ZIP), nejvýš 150 MB; bezpečné zpracování archivu #115.
       responses:
         '202':
           $ref: './common.yaml#/components/responses/Accepted'
@@ -140,6 +165,8 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
@@ -151,9 +178,11 @@ paths:
       operationId: getChapter
       summary: Detail kapitoly
       description: |
-        `IChapterApiClient.read(id)`: kapitola s obsahem, modely a kvízy kapitoly. Kapitolu bez
-        přístupu (koncept nebo bez platného zpřístupnění) dostane student jako `404` (rozhodnutí D7, #119, viz
-        `docs/security/README.md`).
+        `IChapterApiClient.read(id)`: kapitola s obsahem, výchozím modelem a modely podkapitol jako id
+        (ADR 0005 R25). Modely načte UI přes `listModelsByIds`; model, který chybí nebo je koncept, UI
+        ukáže jako „Model teď není dostupný“ (#50). Kvízy kapitoly kapitola nenese (#73; v M3
+        `listQuizzes?chapterId`). Kapitolu bez přístupu (koncept nebo bez platného zpřístupnění)
+        dostane student jako `404` (rozhodnutí D7, #119); učitel vidí každou kapitolu (ADR 0005 R35).
       x-mish-roles: []
       x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       responses:
@@ -176,13 +205,15 @@ paths:
       description: |
         `IChapterApiClient.update(id, ChapterEntity)` → `ChapterBackendService.update`. Kdo smí:
         akce `chapter.edit-own` / `chapter.edit-others` v `docs/security/permissions.yaml`
-        (cizí kapitolu jen správce, D1, #111) a `chapter.publish-own` / `chapter.publish-others` při
-        změně `state`. Přechod do `published` založí zpřístupnění „všem přihlášeným“, pokud ho
-        kapitola ještě nemá (D5, #119, CRS-013). Oprávnění před validací. Autor, vlastník a `created`
-        se nemění. `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`
-        (CH-023, validace F18).
+        (cizí kapitolu jen správce, D1, #111). Stav se tu nemění (`publishChapter`,
+        `unpublishChapter`); publikovaná kapitola po úpravě zůstává publikovaná a její modely se
+        ověří jako při publikování (`MODEL_NOT_PUBLISHED`). Oprávnění před validací. Autor, vlastník
+        a `created` se nemění (CH-007). Obsah se ověří a očistí jako u `createChapter`
+        (`CONTENT_INVALID`). `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`
+        (CH-023, validace F18). Vydá `ChapterUpdated`, při změně modelů nebo názvu i
+        `ChapterModelsChanged`.
       x-mish-roles: [teacher, admin]
-      x-mish-permission: [chapter.edit-own, chapter.edit-others, chapter.publish-own, chapter.publish-others]
+      x-mish-permission: [chapter.edit-own, chapter.edit-others]
       requestBody:
         required: true
         content:
@@ -214,10 +245,14 @@ paths:
       summary: Smazání kapitoly
       description: |
         `IChapterApiClient.delete(id)` → `ChapterBackendService.delete`. Kdo smí: akce
-        `chapter.delete-own` / `chapter.delete-others` v `docs/security/permissions.yaml`. Kvízy kapitoly se odpojí (ztratí
-        `chapterId`) a kapitola zmizí z vyhledávání; v novém systému přes událost `ChapterDeleted`.
+        `chapter.delete-own` / `chapter.delete-others` v `docs/security/permissions.yaml`. `version`
+        v dotazu je očekávaná verze (ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nesmaže.
+        Kapitola zmizí z vyhledávání a z použití modelů přes událost `ChapterDeleted` (CH-009);
+        kvízy kapitoly odpojí od M3 modul `quizzes` na stejnou událost.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.delete-own, chapter.delete-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/DeleteVersion'
       responses:
         '204':
           description: Kapitola smazána.
@@ -229,6 +264,8 @@ paths:
           $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
 
   /chapters/{chapterId}/summary:
     parameters:
@@ -253,6 +290,126 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+
+  /chapters/{chapterId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    post:
+      tags: [chapters]
+      operationId: publishChapter
+      summary: Publikovat kapitolu
+      description: |
+        Přechod koncept → publikováno (#47). Kdo smí: `chapter.publish-own` / `chapter.publish-others`
+        (cizí jen správce, D1). Server ověří obsah (`checkChapter` z `@mish/content`, #49): chyba brání
+        publikování (`422 CONTENT_INVALID`), výchozí model je povinný a všechny modely kapitoly musí být
+        publikované (`422 MODEL_NOT_PUBLISHED`, `params.models` = `{ id, name }`). Upozornění publikování
+        nebrání; odpověď je vrátí (`warnings`), aby je UI ukázalo (dialog „Publikovat s upozorněními?“
+        otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
+        přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
+        publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.publish-own, chapter.publish-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Kapitola je publikovaná; `warnings` jsou nálezy, které publikování nebrání.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterPublication'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /chapters/{chapterId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    post:
+      tags: [chapters]
+      operationId: unpublishChapter
+      summary: Zrušit publikování kapitoly
+      description: |
+        Přechod publikováno → koncept (#47). Kdo smí: jako `publishChapter`. Zpřístupnění se nemažou
+        (po novém publikování platí znovu); koncept je pro studenta `404` (D7). Vydá
+        `ChapterModelsChanged` (stav), aby „Kde se model používá“ ukazovalo aktuální stav kapitoly.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.publish-own, chapter.publish-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Kapitola je koncept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chapter'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+
+  /chapters/{chapterId}/owner:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    put:
+      tags: [chapters]
+      operationId: changeChapterOwner
+      summary: Změnit vlastníka kapitoly
+      description: |
+        Předání kapitoly jinému učiteli (#113): mění jen `ownerId` (D6), zpřístupnění zůstávají. Jen
+        správce (`chapter.change-owner`); nového vlastníka vybírá z učitelů, kteří se aspoň jednou
+        přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do auditu; vydá `ChapterUpdated`.
+      x-mish-roles: [admin]
+      x-mish-permission: [chapter.change-owner]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/OwnerChange'
+      responses:
+        '200':
+          description: Vlastník změněn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chapter'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
   /chapters/{chapterId}/access-grants:
     parameters:
@@ -384,37 +541,124 @@ components:
               readOnly: true
               description: |
                 Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-                `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
-                vlastníka, mění jen správce (AUTH-009).
+                `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
+                bez vlastníka, mění jen správce (AUTH-009).
             state:
               $ref: './common.yaml#/components/schemas/PublicationState'
+            mainModelId:
+              $ref: './common.yaml#/components/schemas/Id'
             modelIds:
               type: array
-              description: Modely kapitoly v pořadí zobrazení; hlavní model je první.
+              readOnly: true
+              description: |
+                Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý
+                jednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely
+                (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
               items:
                 $ref: './common.yaml#/components/schemas/Id'
-            models:
-              type: array
-              readOnly: true
-              description: Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.
-              items:
-                $ref: './model.yaml#/components/schemas/QuickModel'
 
     Chapter:
-      description: Detail kapitoly (`ChapterEntity`).
+      description: |
+        Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese
+        (ADR 0005 R25, #84, #73).
       allOf:
         - $ref: '#/components/schemas/QuickChapter'
         - type: object
           properties:
             content:
-              type: string
-              description: Dokument Editor.js uložený jako JSON text.
-            quizzes:
+              $ref: '#/components/schemas/ChapterContent'
+            subchapterModels:
               type: array
-              readOnly: true
-              description: Kvízy patřící ke kapitole, pro obrazovku detailu.
+              description: Modely podkapitol (#50).
               items:
-                $ref: './quiz.yaml#/components/schemas/QuickQuiz'
+                $ref: '#/components/schemas/SubchapterModel'
+
+    ChapterContent:
+      type: object
+      description: |
+        Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
+        zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
+        R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
+        jsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.
+      required: [blocks]
+      properties:
+        time:
+          type: integer
+          format: int64
+          description: Čas uložení v editoru (ms), jen informativní.
+        version:
+          type: string
+          description: Verze Editor.js, která dokument zapsala.
+        blocks:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: '#/components/schemas/ContentBlock'
+
+    ContentBlock:
+      type: object
+      description: |
+        Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho
+        `id` se nemění přejmenováním ani přesunem (#50, CH-018).
+      required: [id, type, data]
+      properties:
+        id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+        type:
+          type: string
+          description: Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).
+        data:
+          type: object
+          additionalProperties: true
+          description: Data nástroje podle schématu v `@mish/content`.
+        tunes:
+          type: object
+          additionalProperties: true
+
+    SubchapterModel:
+      type: object
+      description: |
+        Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.
+        Podkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).
+      required: [headingBlockId, modelId]
+      properties:
+        headingBlockId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: '`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+
+    ContentFinding:
+      type: object
+      description: |
+        Nález kontroly kapitoly (`checkChapter`, #49): kód pro text z katalogu, blok, kterého se týká
+        (odkaz na místo v editoru), a parametry textu.
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]*$'
+          description: Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `SUBCHAPTER_WITHOUT_MODEL`.
+        blockId:
+          type: string
+        params:
+          type: object
+          additionalProperties: true
+
+    ChapterPublication:
+      type: object
+      description: Výsledek publikování kapitoly.
+      required: [chapter, warnings]
+      properties:
+        chapter:
+          $ref: '#/components/schemas/Chapter'
+        warnings:
+          type: array
+          description: Upozornění kontroly (#49), která publikování nebrání.
+          items:
+            $ref: '#/components/schemas/ContentFinding'
 
     ChapterAccessGrant:
       description: Zpřístupnění kapitoly (zlesak/mish#119).
@@ -466,31 +710,32 @@ components:
 
     ChapterInput:
       type: object
-      description: Data kapitoly zapisovaná klientem.
-      required: [name, content, modelIds]
+      description: Data kapitoly zapisovaná klientem. Stav se mění jen `publishChapter` / `unpublishChapter`.
+      required: [name, content, mainModelId]
       properties:
-        state:
-          $ref: './common.yaml#/components/schemas/PublicationState'
-          description: |
-            Stav kapitoly, výchozí `draft`. Přechod do `published` založí zpřístupnění „všem
-            přihlášeným“ (D5, #119); zpřístupnění se zrušením publikování nemaže.
         name:
           type: string
           minLength: 1
-          description: Název kapitoly, nesmí být prázdný.
+          maxLength: 200
+          description: Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).
         description:
           type: [string, 'null']
           description: Popis kapitoly.
         content:
-          type: string
-          minLength: 1
-          description: Dokument Editor.js jako JSON text, nesmí být prázdný (zlesak/mishappfrontend#79).
-        modelIds:
+          $ref: '#/components/schemas/ChapterContent'
+        mainModelId:
+          description: Výchozí model kapitoly, povinný (CH-004). Musí existovat (CH-005).
+          $ref: './common.yaml#/components/schemas/Id'
+        subchapterModels:
           type: array
-          minItems: 1
-          description: Modely kapitoly, hlavní první. Všechny musí existovat.
+          maxItems: 200
+          description: |
+            Modely podkapitol (#50), každý nadpis nejvýš jednou. Všechny modely musí existovat (CH-005);
+            publikované musí být až při publikování (`MODEL_NOT_PUBLISHED`). Kapitola má nejvýš **20 různých
+            modelů** včetně výchozího (CH-029, `422` s `errors[].code` `CHAPTER_TOO_MANY_MODELS`), aby se
+            všechny daly načíst jedním `listModelsByIds`.
           items:
-            $ref: './common.yaml#/components/schemas/Id'
+            $ref: '#/components/schemas/SubchapterModel'
 
     ChapterUpdate:
       description: Úprava kapitoly s očekávanou verzí.

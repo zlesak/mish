@@ -22,14 +22,18 @@
       "passThroughEnv": ["DOCKER_HOST", "TESTCONTAINERS_*", "MISH_TEST_MONGO_URL"]
     },
     // tools/ci tests read the release stack (infra/ compose files, Dockerfiles, nginx template, deploy tool; W11),
-    // the workflows and the trivy ignore file (W15): a change there must not be served from the cache.
+    // the workflows and the trivy ignore file (W15), and the M2 contract promises (docs/api, the event catalogue and
+    // the rules catalogue, M2-1): a change there must not be served from the cache.
     "@mish/ci#test": {
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/infra/**",
         "$TURBO_ROOT$/.github/workflows/**",
-        "$TURBO_ROOT$/.trivyignore.yaml"
+        "$TURBO_ROOT$/.trivyignore.yaml",
+        "$TURBO_ROOT$/docs/api/**",
+        "$TURBO_ROOT$/docs/events.md",
+        "$TURBO_ROOT$/docs/domain-rules.md"
       ]
     }
   }

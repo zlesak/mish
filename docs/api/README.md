@@ -16,6 +16,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`operations.yaml`](operations.yaml) | `operations` (společný zdroj pro všechny moduly) | `/operations/**`, zástupně `/personal-data/**` |
 | [`rum.yaml`](rum.yaml) | `rum` (veřejné, R23) | `/rum` |
 | [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
+| [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
 Označení D1–D8 v textu jsou rozhodnutí M0 zapsaná v issues, přehled v
@@ -42,8 +43,8 @@ pro výpis), `PUT /<zdroj>/{id}` nahrazuje celou entitu (`200`, detail), `DELETE
 Klient zapisuje jen svá pole (`*Input`); `id`, `creatorId`, `creatorName`, `created`, `updated` a
 `version` nastavuje server.
 
-**Asynchronní operace.** Dlouhé operace (nahrání a náhrada souborů modelu, import z Moodlu,
-reindex, výmaz dat) odpoví po synchronních kontrolách `202 Accepted`, hlavičkou `Location` na
+**Asynchronní operace.** Dlouhé operace (kontrola nahraného souboru, zpracování a náhrada souborů
+modelu, import z Moodlu, reindex, výmaz dat) odpoví po synchronních kontrolách `202 Accepted`, hlavičkou `Location` na
 `/operations/{operationId}` a tělem `Operation` (`common.yaml`): `kind`, `state`
 (`queued`/`running`/`succeeded`/`failed`/`cancelled`), `progress` (`percent`, `step` jako kód),
 `resource` (zdroj, kterého se týká) a u `failed` `error` ve tvaru `Problem`. Průběh se sleduje přes
@@ -53,15 +54,18 @@ SSE `/operations/{operationId}/events` čtené přes `fetch` se streamem a hlavi
 soubor, protože jsou společné všem modulům: UI má jednoho klienta a jeden proud událostí a modul jen
 založí úlohu ve frontě.
 
-**Idempotence.** Zápisy berou hlavičku `Idempotency-Key` (#123). Povinná je u odevzdání kvízu,
+**Idempotence.** Zápisy berou hlavičku `Idempotency-Key` (#123). (Proč u `createModel` povinná a u
+`createChapter` volitelná: opakované nahrání nebo zpracování modelu znamená stovky MB a druhou operaci,
+opakované vytvoření kapitoly jen druhý koncept, který učitel smaže.) Povinná je u odevzdání kvízu,
 nahrání a náhrady modelu a všech dlouhých operací, kde by opakování škodilo; volitelná u ostatních
 vytvoření. Stejný klíč + stejné tělo do 24 h (návrh) = uložená odpověď (`Idempotent-Replay: true`),
 jiné tělo = `422 IDEMPOTENCY_KEY_MISMATCH` (OPS-006). Operace s přirozeným klíčem (`startQuizAttempt`
 pro dvojici uživatel + kvíz, `createEnrollment`, `addGroupMembers`) jsou idempotentní samy.
 
 **Zástupné operace.** `x-mish-placeholder: '#N'` označuje operaci, jejíž tvar je pevný jen v tom,
-co už je rozhodnuté (zde asynchronnost), a obsah doplní uvedené issue: import kapitoly z Moodlu
-(#52) a výmaz osobních dat (#110). Generovaný klient je smí vystavit, implementace ne dřív než issue.
+co už je rozhodnuté (zde asynchronnost), a obsah doplní uvedené issue: výmaz osobních dat (#110).
+Import kapitoly z Moodlu už zástupný není (do nové kapitoly ve v1, [ADR 0005](../adr/0005-obsah-v1.md) R33;
+do existující #52 po v1). Generovaný klient je smí vystavit, implementace ne dřív než issue.
 
 **ID.** Řetězec `^[A-Za-z0-9_-]+$` (pravidlo z `ModelFileUrl.of`), max. 64 znaků. Ve starém
 systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
@@ -76,7 +80,12 @@ systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
 | `sortDir` | `asc` / `desc`; výchozí `name asc`, u výsledků `created desc` |
 | `name`, `searchText` | podřetězec názvu bez ohledu na velikost písmen (doslovně, ne regex); `name` má přednost |
 | `creatorId`, `creatorName` | přesné `sub` autora / podřetězec jména autora |
-| `createdFrom`, `createdTo` | interval vytvoření včetně mezí |
+| `createdFrom`, `createdTo` | interval vytvoření včetně mezí, okamžiky v UTC (UI posílá UTC hranice lokálního dne, R11) |
+| `updatedFrom`, `updatedTo` | interval poslední změny včetně mezí, UTC (filtr „Upraveno od–do“, #91) |
+| `state` | jen modely a kapitoly: Koncept / Publikováno (filtr Stav; student vidí jen publikované) |
+| `ownerId` | jen modely a kapitoly: vlastník (`sub`); „Moje“ = `ownerId` přihlášeného, „Moje koncepty“ navíc `state=draft` |
+| `inUse` | jen modely: filtr Použití z projekce použití (R27, AS-05); jen učitel a správce, studentovi se ignoruje |
+| `modelId` | jen kapitoly: kapitola obsahuje model s tímto id (filtr „Obsahuje model“) |
 | `modelName` | jen kapitoly: kapitola musí obsahovat model daného názvu |
 | `quizId` | jen výsledky: výsledky jednoho kvízu |
 
@@ -88,10 +97,13 @@ z Jackson `@JsonSubTypes` (`MultipleChoiceQuestionData`, `SingleChoiceAnswerData
 `TextureClickSubmissionData`, …); schémata se jmenují stejně. Vedle `_class` zůstává i `type`
 (`QuestionTypeEnum`) a obě hodnoty musí odpovídat (kontroluje `QuizAuthoringValidator`).
 
-**Soubory modelu.** Nahrání a nahrazení je `multipart/form-data` s částmi `metadata`
-(`InputFileDesc`, JSON strom souborů, kořen `MODEL`), `modelMetadata` (`description`,
-`isAdvanced`, u nahrazení `version`) a `files` (binární soubory spárované podle
-`originalFileName`). Stažení je `GET /models/{modelId}/files/{fileId}` s
+**Soubory modelu** ([ADR 0005](../adr/0005-obsah-v1.md) R30, R31). Soubory se nahrávají **po jednom**:
+`POST /models/uploads` (`multipart/form-data` s částí `file`) vrátí `202` s operací `file-check` (velikost,
+typ podle obsahu, antivirus); čistý soubor má v `result` operace `uploadId`. Model se pak vytvoří
+(`createModel`) nebo jeho soubory nahradí (`updateModel` s `files`) z JSON stromu `InputFileDesc`, jehož uzly
+odkazují na `uploadId` (kořen `MODEL`); to spustí operaci `model-processing`. Nepoužité soubory uklidí úklid
+osiřelých souborů po `expiresAt`. Typ modelu se pozná ze souborů (`hasTextures`, MOD-005), volba
+`isAdvanced` zanikla. Stažení je `GET /models/{modelId}/files/{fileId}` s
 `Content-Disposition` podle RFC 5987, hlavičkou `Authorization` jako každá jiná operace a s cache
 podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu a
 `Cache-Control: private, max-age=31536000, immutable` (rozhodnutí 23).
@@ -120,6 +132,15 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové) zrušení zděděného zpřístupnění u kapitoly | 409 | `/problems/grant-inherited` | `GRANT_INHERITED` | `courseId` |
 | (nové) zrušení operace v koncovém stavu | 409 | `/problems/operation-finished` | `OPERATION_FINISHED` | – |
 | (nové) stejný `Idempotency-Key` s jiným tělem | 422 | `/problems/idempotency-key-mismatch` | `IDEMPOTENCY_KEY_MISMATCH` | – |
+| (nové, R31) nahraný soubor obsahuje malware; soubor je smazaný (chyba operace `file-check` nebo importu) | 422 | `/problems/malware-detected` | `MALWARE_DETECTED` | `fileName` |
+| (nové) soubor nad limit 150 MB (synchronně při nahrání, nebo chyba operace) | 413 | `/problems/file-too-large` | `FILE_TOO_LARGE` | `fileName`, `maxMegabytes` |
+| (nové, #44) obsah souboru není podporovaný typ (GLB, OBJ, JPEG, PNG, CSV) | 422 | `/problems/file-type-mismatch` | `FILE_TYPE_MISMATCH` | `fileName` |
+| (nové, R31) soubor ze stromu `files` ještě nemá dokončenou kontrolu (`createModel`, `updateModel`) | 409 | `/problems/file-scan-pending` | `FILE_SCAN_PENDING` | `fileNames` |
+| (nové, R30) publikování modelu, jehož zpracování (`model-processing`) ještě běží | 409 | `/problems/model-processing` | `MODEL_PROCESSING` | – |
+| (nové, FILE-010 na serveru) chybné řádky CSV oblastí (chyba operace `model-processing`) | 422 | `/problems/csv-invalid` | `CSV_INVALID` | `fileName`, `lines` (čísla řádků od 1) |
+| (nové, #46) publikování kapitoly s modelem v konceptu | 422 | `/problems/model-not-published` | `MODEL_NOT_PUBLISHED` | `models` (`{ id, name }`) |
+| (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
+| (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `unsafePath`, `encrypted`) |
 | `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | odevzdání bez běžícího pokusu / po limitu | 422 | `/problems/attempt-not-started`, `/problems/attempt-expired` | `ATTEMPT_NOT_STARTED`, `ATTEMPT_EXPIRED` | – |
@@ -159,11 +180,11 @@ implementace odmítá (`UnsupportedOperationException`), záměrně nemají žá
 
 | Rozhraní | Metoda | Modul | `operationId` | HTTP | Role |
 |---|---|---|---|---|---|
-| `IModelApiClient` | `create(ModelEntity)` | model | `createModel` | `POST /models` (multipart, `202` + operace) | `teacher` |
+| `IModelApiClient` | `create(ModelEntity)` | model | `createModel` | `POST /models` (JSON se stromem `uploadId`, `202` + operace; soubory předem `uploadModelFile`) | `teacher` |
 | | `read(id)` | model | `getModel` | `GET /models/{modelId}` | přihlášený |
 | | `readQuick(id)` | model | `getModelSummary` | `GET /models/{modelId}/summary` | přihlášený |
 | | `readEntities(FilterParameters<ModelFilter>)` | model | `listModels` | `GET /models` | přihlášený |
-| | `update(id, ModelEntity)` | model | `updateModel` | `PUT /models/{modelId}` (multipart, `202` + operace) | `teacher`, `admin` + matice (`model.edit-*`) |
+| | `update(id, ModelEntity)` | model | `updateModel` | `PUT /models/{modelId}` (JSON, vždy `202` + operace; jen metadata = operace hned `succeeded`) | `teacher`, `admin` + matice (`model.edit-*`) |
 | | `delete(id)` | model | `deleteModel` | `DELETE /models/{modelId}` | `teacher`, `admin` + matice (`model.delete-*`) |
 | | `downloadFile(fileId)` | model | `downloadModelFile` | `GET /models/{modelId}/files/{fileId}` | přihlášený |
 | `IChapterApiClient` | `create(ChapterEntity)` | chapter | `createChapter` | `POST /chapters` | `teacher` |
@@ -190,8 +211,11 @@ implementace odmítá (`UnsupportedOperationException`), záměrně nemají žá
 | | `delete(id)` | – | – | nevystaveno (výsledek nelze smazat) | – |
 
 Operace podle služeb: model 7, chapter 6, quiz 7, assessment 5, search 1 = **26** z `api.contracts`;
-nové ve v1: chapter 3 (zpřístupnění) + 1 zástupná (import z Moodlu), course 19 (kurzy, skupiny,
-zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** celkem.
+nové ve v1: chapter 3 (zpřístupnění) + 1 (import z Moodlu), course 19 (kurzy, skupiny,
+zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55**; v M2 ([ADR 0005](../adr/0005-obsah-v1.md))
+model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`, `changeModelOwner`,
+`getModelUsage`), chapter 3 (`publishChapter`, `unpublishChapter`, `changeChapterOwner`), users 1 (`listUsers`)
+= **65** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`.
 
 ### Schémata
 
@@ -199,9 +223,9 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
 |---|---|
 | `AbstractEntity` | `common.yaml#/EntityBase` |
 | `PageResult<T>` | `PageInfo` + `elements` (`Quick*Page`) |
-| `QuickModelEntity` / `ModelEntity` | `QuickModel` / `Model` |
-| `ModelFileEntity`, `QuickTextureEntity`, `InputFileDesc`, `ModelMetadata`, `UpdateModelMetadata` | `ModelFile`, `QuickTexture`, `InputFileDesc`, `ModelMetadata`, `UpdateModelMetadata` |
-| `QuickChapterEntity` / `ChapterEntity` | `QuickChapter` / `Chapter` (zápis `ChapterInput`, `ChapterUpdate`) |
+| `QuickModelEntity` / `ModelEntity` | `QuickModel` / `Model` (společné `ModelBase`) |
+| `ModelFileEntity`, `QuickTextureEntity`, `InputFileDesc`, `ModelMetadata`, `UpdateModelMetadata` | `ModelFile`, `QuickTexture` (výpis) / `Texture` (detail s `csvContent`), `InputFileDesc` (s `uploadId`), `ModelInput`, `ModelUpdate` |
+| `QuickChapterEntity` / `ChapterEntity` | `QuickChapter` / `Chapter` (zápis `ChapterInput`, `ChapterUpdate`; obsah `ChapterContent`, modely podkapitol `SubchapterModel`) |
 | `QuickQuizEntity` / `QuizEntity` | `QuickQuiz` / `Quiz` (bez odpovědí), `QuizWithAnswers`, `StudentQuiz` (s `remainingSeconds`); zápis `QuizInput`, `QuizUpdate` |
 | `AbstractQuestionData`, `AbstractAnswerData`, `AbstractSubmissionData` + podtypy | `Question`, `Answer`, `Submission` (`oneOf` + `discriminator: _class`) |
 | `QuickQuizResult` / `QuizValidationResult`, `QuizValidationQuestion`, `QuizSubmissionRequest` | stejné názvy |
@@ -243,9 +267,9 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
     je bere jako neznámé OAuth scopes. Rozšíření je navíc strojově kontrolované (`.spectral.yaml`).
     Používají se realmové role `student`, `teacher`, `admin` (zlesak/mish#65); jemné role starého
     systému z `@PreAuthorize` (`create_chapter`, `create_quiz`, `student_action`) končí.
-14. **Pole jen pro UI nejsou v kontraktu:** `ChapterEntity.modelHeaderMap`,
-    `QuickChapterEntity.subChapters` (backend je nikdy nenaplní), přechodná souborová pole
-    `ModelEntity`/`TextureEntity`.
+14. **Pole jen pro UI nejsou v kontraktu:** `QuickChapterEntity.subChapters` (backend je nikdy
+    nenaplní), přechodná souborová pole `ModelEntity`/`TextureEntity`. `ChapterEntity.modelHeaderMap`
+    nahradilo `subchapterModels` (id bloku nadpisu → model, #50, ADR 0005).
 15. **`description` modelu zůstává řetězec** s dnešním obsahem (data URL náhledu nebo JSON
     `{thumbnailDataUrl, background}`), původně kvůli migraci; migrace není (D8), formát zůstává kvůli UI.
 16. **Rekurzivní `$ref` na `ModelFile`** míří přes název souboru (`./model.yaml#/...`); s lokálním
@@ -269,7 +293,7 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
     vynechá a detail vrátí `404` (rozhodnutí D7), aby odpověď neprozradila existenci.
 22. **Model se nahrává asynchronně** (`202` + operace) místo dnešního `201` s modelem, protože
     antivirus (#86), kontroly souborů (#44) a výpočet textur trvají déle, než je rozumné držet
-    požadavek; výsledný model je v `resource` operace.
+    požadavek; výsledný model je v `resource` operace. Od M2 po souborech (rozhodnutí 24).
 23. **Token v hlavičce i pro soubory a SSE, cache podle obsahu** (zlesak/mish#81,
     [ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16). Přihlášení
     Authorization Code + PKCE (`S256`), tokeny jen v paměti `@mish/auth`. `downloadModelFile` i
@@ -283,6 +307,20 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
     má `ETag` (SHA-256 obsahu) a `Cache-Control: private, max-age=31536000, immutable`; sdílená cache
     (nginx) soubory neukládá.
 
+24. **Nahrávání po souborech** (ADR 0005 R30, R31): každý soubor má vlastní operaci `file-check`, takže
+    UI ukáže stav kontroly u souboru a „Zkusit znovu“ u jednoho souboru; model vzniká z `uploadId`
+    zkontrolovaných souborů. Infikovaný soubor se hned smaže (`MALWARE_DETECTED`), karanténa není.
+25. **Kapitola nenese modely ani kvízy** (ADR 0005 R25, #84, #73): jen `mainModelId`, `subchapterModels`
+    a odvozené `modelIds`; modely načte UI přes `listModelsByIds`. Kvízy kapitoly vrátí v M3 modul `quizzes`.
+    Klíč odpovědí v žádné odpovědi pro studenta hlídá Spectral (`mish-student-no-answer-key`, AUTH-025).
+26. **Publikování je samostatná operace** (`publishModel`/`unpublishModel`, `publishChapter`/`unpublishChapter`)
+    s očekávanou verzí, ne pole `state` v `PUT`: u modelu je `PUT` asynchronní náhrada souborů, u kapitoly
+    publikování ověřuje modely a obsah a vrací upozornění (#49). Nový obsah je vždy koncept.
+27. **`DELETE` ověřuje verzi** (ADR 0005 R36, Q8): `?version=` je povinný, při neshodě `409 VERSION_CONFLICT`.
+28. **Obsah kapitoly je objekt** (`ChapterContent` s bloky a stabilním `id` bloku), ne JSON v řetězci:
+    chyba validace pak ukazuje JSON Pointerem přímo na blok (`/content/blocks/3`, `CONTENT_INVALID`) a
+    podkapitolu určuje id bloku, ne text nadpisu (#50). Schéma bloků v1 drží `@mish/content` (R33).
+
 ## Otevřené otázky
 
 1. ~~Načítání modelu v Three.js s JWT~~ – rozhodnuto v zlesak/mish#81 ([ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16):
@@ -295,17 +333,12 @@ zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55** 
    oprávnění v matici.
 5. **`QuizResultFilter.chapterId`** existuje, ale `QuizResultBackendService.list` ho ignoruje.
    Kontrakt ho proto nevystavuje; doplnit, pokud ho UI potřebuje.
-6. **Fulltext ve výpisu kapitol.** `listChapters` s `searchText` hledá i v obsahu přes fulltextový
-   index. V novém systému index drží modul search; modul chapters ho buď čte synchronně přes jeho
-   veřejné API (ADR 0001 pravidlo 3 to dovoluje), nebo si drží vlastní projekci. Kontrakt chování
-   popisuje, ale neříká, kde se počítá (#74).
-7. **Modely v kapitole a kvízy v detailu kapitoly** (`models`, `quizzes`) jsou spojení přes moduly.
-   Předpoklad: modul chapters je čte synchronně přes veřejné API modulů models a quizzes (ve v1
-   dovoleno, ADR 0001), případně si drží projekci z doménových událostí v outboxu. Alternativa je,
-   aby si je frontend načetl sám a kontrakt je vynechal (#84).
-8. **Verze u `DELETE`.** 409 je teď jen u `PUT`. Má smazání také ověřovat `version`? (Q8 v matici.)
-9. **`csvContent` ve výpisu modelů** zvětšuje každou stránku výpisu o obsah CSV všech textur.
-   Zachováno kvůli kompatibilitě; zvážit jeho přesun jen do detailu.
+6. ~~Fulltext ve výpisu kapitol~~ – rozhodnuto ([ADR 0005](../adr/0005-obsah-v1.md) R26, #74): index drží
+   modul `search` jako projekci, `chapters` si od něj synchronně vezme id a filtruje přístup sám.
+7. ~~Modely a kvízy v detailu kapitoly~~ – rozhodnuto (ADR 0005 R25, #84): kapitola je nenese, UI je načte
+   přes API modulů (rozhodnutí 25).
+8. ~~Verze u `DELETE`~~ – rozhodnuto (ADR 0005 R36, Q8): ano (rozhodnutí 27).
+9. ~~`csvContent` ve výpisu modelů~~ – rozhodnuto (ADR 0005 R38, #85): jen v detailu (`Texture`).
 10. **Stav pokusu bez čtení kvízu.** Dnes jediný způsob, jak zjistit zbývající čas, je znovu
     zavolat `startQuizAttempt`. Pokud bude potřeba stav pokusu bez kvízu (`GET /attempts/{quizId}`),
     je to nová operace mimo `api.contracts`.
@@ -321,6 +354,10 @@ npx @stoplight/spectral-cli@6.17.1 lint docs/api/*.yaml --fail-severity=warn
 Ruleset [`.spectral.yaml`](../../.spectral.yaml) rozšiřuje `spectral:oas` a přidává pravidla MISH:
 každá operace má `x-mish-roles` jen s realmovými rolemi (`student`, `teacher`, `admin`) a
 `x-mish-permission` s akcemi ve tvaru `<objekt>.<akce>`, všechny chybové odpovědi jsou
-`application/problem+json` a každá operace popisuje `401`.
+`application/problem+json`, každá operace popisuje `401` a odpověď operace dostupné studentovi
+neobsahuje klíč odpovědí (schéma označené `x-mish-answer-key: true` – `Answer`, `AnswerBase`, `*AnswerData`,
+`QuizWithAnswers` – nebo vlastnost pojmenovaná jako klíč; výjimka `x-mish-answer-key: false`; vlastní funkce
+[`scripts/api/spectral-functions/mishNoAnswerKey.js`](../../scripts/api/spectral-functions/mishNoAnswerKey.js), #73,
+AUTH-025). Že pravidla umí selhat, ukazuje `scripts/api/spectral-canary.sh` (mutanty).
 `common.yaml` má vypnuté `oas3-unused-component`, protože komponenty používají jen ostatní soubory.
 V CI běží [`api-lint.yml`](../../.github/workflows/api-lint.yml) u PR, které mění `docs/api`.

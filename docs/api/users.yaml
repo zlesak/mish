@@ -1,0 +1,111 @@
+openapi: 3.1.0
+info:
+  title: MISH – modul users
+  version: 0.1.0
+  summary: Známí uživatelé (kdo se aspoň jednou přihlásil) pro výběr nového vlastníka.
+  description: |
+    Nový modul ve v1 (ADR 0005 R32, #113). MISH uživatele nespravuje – identitu a role drží Keycloak
+    (#65). Aby správce mohl předat kapitolu nebo model jinému učiteli a výpisy mohly ukázat jména
+    autorů, modul `users` si při přihlášeném požadavku (nejvýš jednou za 15 minut na uživatele) zapíše
+    o volajícím `sub`, zobrazované jméno, realmové role z tokenu a `lastSeen`. Jiná data o uživatelích
+    nemá a Admin API Keycloaku nevolá (bez servisního účtu a tajemství v app).
+
+    Seznam je projekce z přihlášení (AS-05): učitel, který se ještě nikdy nepřihlásil, v něm není a UI
+    to vysvětlí („učitel se musí aspoň jednou přihlásit“); odebraná role se projeví při jeho dalším
+    přihlášení. Výmaz osobních dat (#110) maže i záznam tady.
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+security:
+  - keycloakJwt: []
+tags:
+  - name: users
+    description: Známí uživatelé.
+paths:
+  /users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      summary: Výpis známých uživatelů
+      description: |
+        Stránkovaný výpis uživatelů, kteří se aspoň jednou přihlásili, s rolí `role` (ve v1 jen
+        `teacher`: výběr nového vlastníka, #113). Jen pro správce (`user.read-teachers`). `q` hledá
+        podřetězec ve jméně bez ohledu na velikost písmen a diakritiku. Řazení podle jména.
+      x-mish-roles: [admin]
+      x-mish-permission: [user.read-teachers]
+      parameters:
+        - name: role
+          in: query
+          required: true
+          description: Realmová role, kterou uživatel měl při posledním přihlášení.
+          schema:
+            type: string
+            enum: [teacher]
+        - name: q
+          in: query
+          required: false
+          description: Část jména.
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Size'
+      responses:
+        '200':
+          description: Stránka uživatelů.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnownUserPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    keycloakJwt:
+      $ref: './common.yaml#/components/securitySchemes/keycloakJwt'
+
+  schemas:
+    KnownUser:
+      type: object
+      description: Uživatel, který se aspoň jednou přihlásil (údaje z jeho posledního tokenu).
+      required: [id, name, roles, lastSeen]
+      properties:
+        id:
+          type: string
+          description: Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu).
+        name:
+          type: string
+          description: Zobrazované jméno (claim `name`, jinak `preferred_username`).
+        roles:
+          type: array
+          description: Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).
+          items:
+            type: string
+            enum: [student, teacher, admin]
+        lastSeen:
+          type: string
+          format: date-time
+          description: Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut).
+
+    KnownUserPage:
+      description: Stránka známých uživatelů.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              items:
+                $ref: '#/components/schemas/KnownUser'

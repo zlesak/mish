@@ -7,7 +7,10 @@ info:
     Odvozeno z `IModelApiClient` a `ModelBackendService`, `FileStorageService` a
     `ModelDownloadController` ve starém systému. Binární soubory leží v GridFS; dokument
     modelu drží strom souborů (model → textury → CSV) a textury s obsahem CSV spočítané
-    jednou při nahrání.
+    jednou při nahrání. Model je koncept nebo publikovaný (#46). Soubory se nahrávají po
+    jednom do odkládací oblasti a kontrolují (operace `file-check`), model vzniká z id
+    zkontrolovaných souborů (ADR 0005 R30, R31). Kdo model používá, ví tento modul
+    z projekce použití (ADR 0005 R27).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -30,7 +33,11 @@ paths:
       x-mish-roles: []
       x-mish-permission: [model.read-published, model.read-draft]
       summary: Stránkovaný výpis modelů
-      description: '`IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.'
+      description: |
+        `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+        modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+        do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+        Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
       parameters:
         - $ref: './common.yaml#/components/parameters/Page'
         - $ref: './common.yaml#/components/parameters/Size'
@@ -42,6 +49,21 @@ paths:
         - $ref: './common.yaml#/components/parameters/CreatorName'
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
         - $ref: './common.yaml#/components/parameters/CreatedTo'
+        - $ref: './common.yaml#/components/parameters/UpdatedFrom'
+        - $ref: './common.yaml#/components/parameters/UpdatedTo'
+        - $ref: './common.yaml#/components/parameters/State'
+        - $ref: './common.yaml#/components/parameters/OwnerId'
+        - name: inUse
+          in: query
+          required: false
+          description: |
+            Filtr Použití (#91): `true` = jen modely, které používá aspoň jedna kapitola (od M3 i kvíz), `false` =
+            jen nepoužívané. Čte projekci použití (ADR 0005 R27), proto platí AS-05: model, který kapitola začala
+            používat před chvílí, se může do doběhnutí konzumenta (obvykle do sekundy) ukázat jako nepoužívaný a
+            naopak. Filtr Použití je jen pro učitele a správce (`model.read-usage`); studentovi se parametr
+            ignoruje, aby výpis neprozradil existenci konceptů kapitol.
+          schema:
+            type: boolean
       responses:
         '200':
           description: Stránka modelů.
@@ -56,16 +78,22 @@ paths:
     post:
       tags: [models]
       operationId: createModel
-      summary: Nahrání nového modelu
+      summary: Vytvoření modelu ze zkontrolovaných souborů
       description: |
-        `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`. Vyžaduje roli
-        `teacher` (AUTH-012). Kořen stromu `metadata` musí být typu `MODEL`; každý uzel odkazuje
-        na část `files` podle `originalFileName`. **Asynchronní** (zlesak/mish#117, #123): po
-        synchronních kontrolách (oprávnění, tvar, velikost) se soubory uloží a server vrátí `202`
-        s operací `model-processing` (antivirus #86, kontrola souborů #44, textury a CSV, MOD-002).
-        Model je v operaci jako `resource` hned, použitelný je až po `succeeded`
-        (do té doby má vyplněné `processingOperationId`). Při `failed` se model i soubory
-        odstraní (kompenzace) a důvod je v `error` operace. Povinný `Idempotency-Key`.
+        `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`, nově ve dvou krocích
+        (ADR 0005 R30): soubory se nejdřív nahrají po jednom (`uploadModelFile`) a zkontrolují, model se
+        pak vytvoří ze stromu `files`, který na ně odkazuje přes `uploadId`. Vyžaduje roli `teacher`
+        (AUTH-012). Každý soubor musí patřit volajícímu a mít dokončenou kontrolu (`file-check`
+        `succeeded`); soubor, jehož kontrola ještě běží, je `409 FILE_SCAN_PENDING` (`params.fileNames`),
+        soubor cizí, neznámý nebo už použitý je `422` (`errors[].code` `UPLOAD_UNKNOWN`). Kořen stromu
+        musí být typu `MODEL` (MOD-001), typ modelu se pozná ze souborů (MOD-005, #46).
+
+        **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
+        a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
+        `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
+        `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
+        nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+        soubor. Povinný `Idempotency-Key`.
       x-mish-roles: [teacher]
       x-mish-permission: [model.create]
       parameters:
@@ -73,15 +101,57 @@ paths:
       requestBody:
         required: true
         content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelInput'
+      responses:
+        '202':
+          $ref: './common.yaml#/components/responses/Accepted'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/ScanPending'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /models/uploads:
+    post:
+      tags: [models]
+      operationId: uploadModelFile
+      summary: Nahrání jednoho souboru modelu ke kontrole
+      description: |
+        Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
+        oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
+        do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
+        podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+        `result` operace (`FileCheckResult` s `uploadId`).
+
+        **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
+        skončí `failed` s `MALWARE_DETECTED` (`params.fileName`; signaturu učitel nevidí, je jen v auditu
+        se sha256). Nedostupný clamd = krok se opakuje s backoffem (AS-07), operace zůstane `running`
+        a model z ní nejde publikovat. „Zkusit znovu“ u jednoho souboru = nové nahrání toho souboru.
+
+        Soubor patří tomu, kdo ho nahrál; nepoužitý soubor uklidí úklid osiřelých souborů (AS-06,
+        `CleanupRegistry`) po `expiresAt`. Povinný `Idempotency-Key` (jeden klíč na soubor). „Stejné tělo“
+        se u proudu neporovnává uložením těla: server při čtení počítá SHA-256 obsahu souboru a porovná
+        (klíč, uživatel, název souboru, velikost, SHA-256). Shoda vrátí uloženou odpověď (původní operaci),
+        jiný obsah se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH` a nahraný proud se zahodí.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.upload-file]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ModelUpload'
+              $ref: '#/components/schemas/ModelFileUpload'
             encoding:
-              metadata:
-                contentType: application/json
-              modelMetadata:
-                contentType: application/json
-              files:
+              file:
                 contentType: application/octet-stream
       responses:
         '202':
@@ -92,8 +162,54 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  # Statické cesty /models/batch a /models/uploads: segment vyhovuje i vzoru Id, takže app deklaruje tyto route před
+  # /models/{modelId} (Nest rozhoduje pořadím). Id generuje server (Mongo ObjectId), slova batch/uploads id nikdy nejsou.
+  /models/batch:
+    get:
+      tags: [models]
+      operationId: listModelsByIds
+      x-mish-roles: []
+      x-mish-permission: [model.read-published, model.read-draft]
+      summary: Modely podle seznamu id
+      description: |
+        Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+        `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+        požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+        se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: |
+            Id modelů (opakovaný parametr `ids=a&ids=b`), nejvýš 20, duplicity se vrátí jednou. Limit odpovídá
+            nejvyššímu počtu různých modelů kapitoly (CH-029), takže kapitola se načte vždy jedním požadavkem;
+            stránka výpisu kapitol (nejvýš 100) dělí id po 20.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 20
+            items:
+              $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: Nalezené modely v pořadí `ids`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Model'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
 
   /models/{modelId}:
     parameters:
@@ -104,7 +220,9 @@ paths:
       x-mish-roles: []
       x-mish-permission: [model.read-published, model.read-draft]
       summary: Detail modelu
-      description: '`IModelApiClient.read(id)`. Dostupné každému přihlášenému.'
+      description: |
+        `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+        u textur (`Texture.csvContent`, ADR 0005 R38).
       responses:
         '200':
           description: Model.
@@ -121,15 +239,19 @@ paths:
     put:
       tags: [models]
       operationId: updateModel
-      summary: Nahrazení souborů a metadat modelu
+      summary: Úprava modelu (metadata, případně nové soubory)
       description: |
-        `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí:
-        akce `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml`
-        (cizí model jen správce, D1, #111). Nahrazuje celý strom souborů; staré soubory se
-        smažou až po přepnutí modelu. `modelMetadata.version` je očekávaná verze; při neshodě
-        `409 VERSION_CONFLICT` a nové soubory se neuloží. **Asynchronní** jako `createModel`:
-        verze se ověří synchronně, pak `202` s operací `model-processing`; model se přepne na
-        nové soubory až po `succeeded`, do té doby platí stará verze. Povinný `Idempotency-Key`.
+        `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí: akce
+        `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml` (cizí model jen správce,
+        D1). `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT` a nic se nezmění (MOD-018).
+
+        Odpověď je **vždy `202`** s operací `model-processing`, aby klient měl jednu cestu (jeden tvar
+        odpovědi, bez rozlišování `Model` / `Operation`). Bez `files` se mění jen metadata: zápis proběhne
+        synchronně a vrácená operace je už `succeeded` (bez kroků, `resource` = model), takže klient nemusí
+        nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
+        operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
+        soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+        Povinný `Idempotency-Key`.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [model.edit-own, model.edit-others]
       parameters:
@@ -137,16 +259,9 @@ paths:
       requestBody:
         required: true
         content:
-          multipart/form-data:
+          application/json:
             schema:
-              $ref: '#/components/schemas/ModelReplace'
-            encoding:
-              metadata:
-                contentType: application/json
-              modelMetadata:
-                contentType: application/json
-              files:
-                contentType: application/octet-stream
+              $ref: '#/components/schemas/ModelUpdate'
       responses:
         '202':
           $ref: './common.yaml#/components/responses/Accepted'
@@ -159,7 +274,13 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
-          $ref: './common.yaml#/components/responses/StaleUpdate'
+          description: |
+            Zastaralá verze (`VERSION_CONFLICT`, `params.currentVersion`), nebo soubor ze stromu `files`
+            ještě nemá dokončenou kontrolu (`FILE_SCAN_PENDING`, `params.fileNames`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
     delete:
@@ -167,13 +288,16 @@ paths:
       operationId: deleteModel
       summary: Smazání modelu i se soubory
       description: |
-        `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce
-        `model.delete-own` / `model.delete-others` v `docs/security/permissions.yaml`. Model, který používá kapitola nebo
-        otázka kvízu, smazat nelze (MOD-010, zlesak/mish#82): `409`, `/problems/model-in-use`,
-        `code: MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy. Nesmaže se nic. Používanost
-        se kontroluje až po oprávnění, takže ne-vlastník dostane `403`, ne výčet kapitol.
+        `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce `model.delete-own` /
+        `model.delete-others` v `docs/security/permissions.yaml`. `version` v dotazu je očekávaná verze
+        (ADR 0005 R36). Model, který používá kapitola nebo otázka kvízu, smazat nelze (MOD-010,
+        zlesak/mish#82): `409 MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy, nesmaže se nic.
+        Používanost rozhoduje projekce použití v modulu (ADR 0005 R27) **při zápisu** (podmíněné
+        smazání), ne dřívější čtení, a kontroluje se až po oprávnění: ne-vlastník dostane `403`, ne výčet.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [model.delete-own, model.delete-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/DeleteVersion'
       responses:
         '204':
           description: Model smazán.
@@ -187,9 +311,9 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
           description: |
-            Model používají kapitoly nebo kvízy (`/problems/model-in-use`, `code: MODEL_IN_USE`).
-            `params.chapters` a `params.quizzes` jsou pole `{ id, name }`; kapitola bez názvu
-            se uvede jen svým id (MOD-011).
+            Model používají kapitoly nebo kvízy (`/problems/model-in-use`, `code: MODEL_IN_USE`;
+            `params.chapters` a `params.quizzes` jsou pole `{ id, name }`, kapitola bez názvu se uvede jen
+            svým id, MOD-011), nebo se model mezitím změnil (`VERSION_CONFLICT`, `params.currentVersion`).
           content:
             application/problem+json:
               schema:
@@ -214,7 +338,7 @@ paths:
       x-mish-roles: []
       x-mish-permission: [model.read-published, model.read-draft]
       summary: Model ve tvaru pro výpis
-      description: '`IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.'
+      description: '`IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.'
       responses:
         '200':
           description: Model ve tvaru pro výpis.
@@ -226,6 +350,161 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /models/{modelId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    post:
+      tags: [models]
+      operationId: publishModel
+      summary: Publikovat model
+      description: |
+        Přechod koncept → publikováno (#46). Kdo smí: `model.publish-own` / `model.publish-others` (cizí
+        jen správce, D1). Model musí mít dokončené zpracování souborů (`processingState: ready`), jinak
+        `409 MODEL_PROCESSING` (běží `model-processing`: CSV, textury, převod). Kontrola souborů tu nehraje
+        roli: model vzniká jen ze zkontrolovaných souborů (ADR 0005 R30, R31).
+        Upozornění kontroly modelu (#46) řeší UI dialogem před voláním. Publikovaný model zůstane
+        publikovaný (idempotentní, `version` se nezvýší). Vydá událost `ModelPublished`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.publish-own, model.publish-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Model je publikovaný.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Model'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: Zastaralá verze (`VERSION_CONFLICT`) nebo běžící zpracování souborů (`MODEL_PROCESSING`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+  /models/{modelId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    post:
+      tags: [models]
+      operationId: unpublishModel
+      summary: Zrušit publikování modelu
+      description: |
+        Přechod publikováno → koncept (#46). Kdo smí: jako `publishModel`. Model používaný kapitolami
+        zrušit jde: dopady ukáže UI předem z `getModelUsage` (ADR 0005 R27) a student pak v kapitole uvidí
+        „Model teď není dostupný“ (#50). Vydá událost `ModelUnpublished`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.publish-own, model.publish-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Model je koncept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Model'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+
+  /models/{modelId}/owner:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    put:
+      tags: [models]
+      operationId: changeModelOwner
+      summary: Změnit vlastníka modelu
+      description: |
+        Předání modelu jinému učiteli (#113): mění jen `ownerId` (D6). Jen správce (`model.change-owner`).
+        Nového vlastníka vybírá správce z učitelů, kteří se aspoň jednou přihlásili (`listUsers`, ADR 0005
+        R32). Zapisuje se do auditu; vydá `ModelChanged`.
+      x-mish-roles: [admin]
+      x-mish-permission: [model.change-owner]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/OwnerChange'
+      responses:
+        '200':
+          description: Vlastník změněn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Model'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /models/{modelId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    get:
+      tags: [models]
+      operationId: getModelUsage
+      summary: Kde se model používá
+      description: |
+        Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+        zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+        plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+        projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+        až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+
+        Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+        volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+        jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.read-usage]
+      responses:
+        '200':
+          description: Použití modelu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelUsage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
@@ -248,7 +527,8 @@ paths:
         `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
         Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
         (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
-        `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+        `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+        konceptu student nestáhne (`404`, D7).
 
         **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
         `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`
@@ -302,6 +582,7 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+
 components:
   securitySchemes:
     keycloakJwt:
@@ -315,6 +596,16 @@ components:
       description: ID modelu.
       schema:
         $ref: './common.yaml#/components/schemas/Id'
+
+  responses:
+    ScanPending:
+      description: |
+        Některý soubor ze stromu `files` ještě nemá dokončenou kontrolu (`/problems/file-scan-pending`,
+        `code: FILE_SCAN_PENDING`, `params.fileNames`). UI počká na operace `file-check` a zkusí to znovu.
+      content:
+        application/problem+json:
+          schema:
+            $ref: './common.yaml#/components/schemas/Problem'
 
   schemas:
     FileSenseType:
@@ -344,7 +635,9 @@ components:
 
     QuickTexture:
       type: object
-      description: Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.
+      description: |
+        Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,
+        ADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.
       properties:
         id:
           $ref: './common.yaml#/components/schemas/Id'
@@ -359,28 +652,55 @@ components:
         isPrimary:
           type: boolean
           description: Zda jde o hlavní texturu.
-        csvContent:
-          type: [string, 'null']
-          description: Obsah CSV anotace textury (barva → název oblasti), nebo `null`.
 
-    QuickModel:
-      description: Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.
+    Texture:
+      description: Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.
+      allOf:
+        - $ref: '#/components/schemas/QuickTexture'
+        - type: object
+          properties:
+            csvContent:
+              type: [string, 'null']
+              description: Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.
+
+    ProcessingState:
+      type: string
+      description: |
+        Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,
+        převod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory
+        jsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu
+        (ADR 0005 R30, R31).
+      enum: [processing, ready]
+
+    ModelBase:
+      description: Pole společná výpisu i detailu modelu.
       allOf:
         - $ref: './common.yaml#/components/schemas/EntityBase'
         - type: object
+          required: [state, processingState]
           properties:
             ownerId:
               type: [string, 'null']
               readOnly: true
               description: |
                 Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-                `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
+                `ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez
                 vlastníka, mění jen správce (AUTH-009).
+            state:
+              $ref: './common.yaml#/components/schemas/PublicationState'
             description:
               type: [string, 'null']
               description: |
                 Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON
-                `{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).
+                `{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).
+            studentDescription:
+              type: [string, 'null']
+              maxLength: 2000
+              description: |
+                Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,
+                kterému se model nezobrazí. Volitelný, prostý text.
+            processingState:
+              $ref: '#/components/schemas/ProcessingState'
             processingOperationId:
               oneOf:
                 - $ref: './common.yaml#/components/schemas/Id'
@@ -389,9 +709,19 @@ components:
               description: Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.
             model:
               $ref: '#/components/schemas/ModelFile'
-            isAdvanced:
+            hasTextures:
               type: boolean
-              description: Model používá textury po oblastech, což mění vykreslení.
+              readOnly: true
+              description: |
+                Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba
+                `isAdvanced` („pokročilé nahrání“) zanikla.
+
+    QuickModel:
+      description: Model ve tvaru pro výpis (`QuickModelEntity`), textury bez CSV (ADR 0005 R38).
+      allOf:
+        - $ref: '#/components/schemas/ModelBase'
+        - type: object
+          properties:
             mainTexture:
               oneOf:
                 - $ref: '#/components/schemas/QuickTexture'
@@ -403,10 +733,20 @@ components:
 
     Model:
       description: |
-        Detail modelu (`ModelEntity` bez přechodných polí formuláře). Uložená data jsou stejná
-        jako u `QuickModel`; soubory se stahují přes `downloadModelFile`.
+        Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;
+        soubory se stahují přes `downloadModelFile`.
       allOf:
-        - $ref: '#/components/schemas/QuickModel'
+        - $ref: '#/components/schemas/ModelBase'
+        - type: object
+          properties:
+            mainTexture:
+              oneOf:
+                - $ref: '#/components/schemas/Texture'
+                - type: 'null'
+            otherTextures:
+              type: array
+              items:
+                $ref: '#/components/schemas/Texture'
 
     QuickModelPage:
       description: Stránka modelů (`PageResult<QuickModelEntity>`).
@@ -420,22 +760,31 @@ components:
               items:
                 $ref: '#/components/schemas/QuickModel'
 
+    ModelFileUpload:
+      type: object
+      description: Multipart požadavek s jedním souborem modelu (ADR 0005 R30).
+      required: [file]
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          description: |
+            Obsah souboru; název souboru je v `Content-Disposition` části (`filename`). Nejvýš 150 MB
+            (`docs/nfr.md`).
+
     InputFileDesc:
       type: object
       description: |
-        Popis nahrávaného souboru a souborů pod ním (`InputFileDesc`). Strom je nejvýš 8 úrovní
-        hluboký a nesmí obsahovat cyklus. Soubor uvedený ve více větvích se uloží jednou.
-      required: [originalFileName, fileSenseType]
+        Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací
+        oblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)
+        a nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).
+      required: [uploadId, fileSenseType]
       properties:
-        originalFileName:
-          type: string
-          description: Název části `files`, ke které uzel patří.
+        uploadId:
+          $ref: './common.yaml#/components/schemas/Id'
         name:
           type: [string, 'null']
-          description: Zobrazovaný název; u kořene se stane názvem modelu.
-        description:
-          type: [string, 'null']
-          description: Popis souboru.
+          description: Zobrazovaný název souboru; bez něj se použije název nahraného souboru.
         fileSenseType:
           $ref: '#/components/schemas/FileSenseType'
         relatedFiles:
@@ -443,58 +792,84 @@ components:
           items:
             $ref: '#/components/schemas/InputFileDesc'
 
-    ModelMetadata:
+    ModelInput:
       type: object
-      description: Metadata nového modelu (`ModelMetadata`).
+      description: Nový model ze zkontrolovaných souborů (ADR 0005 R30).
+      required: [name, files]
       properties:
-        description:
+        name:
           type: string
-          description: Prezentační metadata pro UI (viz `QuickModel.description`).
-        isAdvanced:
-          type: boolean
-          default: false
-          description: Model používá textury po oblastech.
-
-    UpdateModelMetadata:
-      description: Metadata nahrazovaného modelu (`UpdateModelMetadata`; ID je v cestě).
-      allOf:
-        - $ref: '#/components/schemas/ModelMetadata'
-        - type: object
-          required: [version]
-          properties:
-            version:
-              $ref: './common.yaml#/components/schemas/ExpectedVersion'
-
-    ModelUpload:
-      type: object
-      description: Multipart požadavek na nahrání modelu.
-      required: [metadata, files]
-      properties:
-        metadata:
-          $ref: '#/components/schemas/InputFileDesc'
-        modelMetadata:
-          $ref: '#/components/schemas/ModelMetadata'
+          minLength: 1
+          maxLength: 200
+          description: Název modelu; okrajové mezery se oříznou (MOD-006), prázdný se odmítne (MOD-007).
+        description:
+          type: [string, 'null']
+          description: Prezentační metadata pro UI (viz `ModelBase.description`).
+        studentDescription:
+          type: [string, 'null']
+          maxLength: 2000
+          description: Popis modelu pro studenty (#46).
         files:
-          type: array
-          minItems: 1
-          description: Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.
-          items:
-            type: string
-            contentMediaType: application/octet-stream
-
-    ModelReplace:
-      type: object
-      description: Multipart požadavek na nahrazení modelu.
-      required: [metadata, modelMetadata, files]
-      properties:
-        metadata:
           $ref: '#/components/schemas/InputFileDesc'
-        modelMetadata:
-          $ref: '#/components/schemas/UpdateModelMetadata'
+
+    ModelUpdate:
+      type: object
+      description: |
+        Úprava modelu s očekávanou verzí. Bez `files` jen metadata (synchronně), s `files` i náhrada
+        souborů (asynchronně, MOD-008, MOD-009).
+      required: [name, version]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Název modelu (MOD-006, MOD-007).
+        description:
+          type: [string, 'null']
+          description: Prezentační metadata pro UI.
+        studentDescription:
+          type: [string, 'null']
+          maxLength: 2000
+          description: Popis modelu pro studenty (#46).
         files:
+          $ref: '#/components/schemas/InputFileDesc'
+        version:
+          $ref: './common.yaml#/components/schemas/ExpectedVersion'
+
+    ModelUsage:
+      type: object
+      description: |
+        Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3
+        (`QuizModelsChanged`). Seznam je vidět jen učitelům a správci; učitel vidí všechny kapitoly
+        (ADR 0005 R35), kvízy jen ty, které smí číst, ostatní jen počtem (`hiddenQuizzes`).
+      required: [chapters, quizzes, hiddenQuizzes]
+      properties:
+        hiddenQuizzes:
+          type: integer
+          minimum: 0
+          description: Počet dalších kvízů nad modelem, které volající číst nesmí (jen počet, bez id a názvu).
+        chapters:
           type: array
-          minItems: 1
-          description: Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.
           items:
-            type: string
-            contentMediaType: application/octet-stream
+            type: object
+            required: [id, state]
+            properties:
+              id:
+                $ref: './common.yaml#/components/schemas/Id'
+              name:
+                type: [string, 'null']
+                description: Název kapitoly v okamžiku poslední události; `null` = kapitola bez názvu (MOD-011).
+              state:
+                $ref: './common.yaml#/components/schemas/PublicationState'
+        quizzes:
+          type: array
+          description: |
+            Kvízy s otázkou nad modelem, které volající smí číst (`quiz.read-*`, Q10); ve v1 do M3 vždy prázdné.
+          items:
+            type: object
+            required: [id]
+            properties:
+              id:
+                $ref: './common.yaml#/components/schemas/Id'
+              name:
+                type: [string, 'null']

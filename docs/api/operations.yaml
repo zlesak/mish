@@ -109,8 +109,8 @@ paths:
         při každé změně stavu nebo průběhu; po koncovém stavu server proud uzavře. Každá událost
         má `id` (pořadí), takže po výpadku klient pokračuje s `Last-Event-ID`. Data události jsou
         JSON ve tvaru `Operation`. Přes SSE nejde poslat hlavičku `Authorization` z prohlížečového
-        `EventSource`; klient proto použije `fetch` se streamem (způsob přenosu tokenu je
-        otevřená otázka 11 v `docs/api/README.md`).
+        `EventSource`; klient proto použije `fetch` se streamem a hlavičkou `Authorization` (rozhodnuto
+        v ADR 0004 R16, zlesak/mish#81; token nikdy není v URL).
 
         Když server ukončí proud dřív, než operace skončí, pošle jako poslední událost `closed` s daty
         `{"reason": "…"}`: `expired` = vypršel přístupový token (proud končí nejpozději v `exp`, R16), klient

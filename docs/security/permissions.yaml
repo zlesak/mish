@@ -29,6 +29,10 @@
 #     D2 admin nezahrnuje teacher; D5 publikování kapitoly samo založí zpřístupnění „všem
 #     přihlášeným“; D6 oprávnění používají ownerId, creatorId je historický autor;
 #     D7 koncept a kapitola/kurz bez zpřístupnění jsou pro studenta 404; D8 bez migrace dat.
+#   - ADR 0005 „Obsah v1“ (docs/adr/0005-obsah-v1.md, rozhodnutí uživatele 28. 11. 2026):
+#     R35 učitel vidí všechny kapitoly včetně konceptů (Q10 pro kapitoly, varianta A); R36 i DELETE
+#     ověřuje version (Q8); R30 nahrávání po souborech (model.upload-file); R27 použití modelu
+#     (model.read-usage); R32 výběr nového vlastníka ze známých uživatelů (user.read-teachers).
 #
 # Buňka, kterou issues nerozhodují, má effect: undecided a odkaz na otázku v sekci questions.
 # Do rozhodnutí ji modul vynucuje jako deny (výchozí zamítnutí) a test buňky se nepíše.
@@ -65,8 +69,8 @@ conditions:
   published:
     description: Objekt je ve stavu Publikováno (#46, #47, #58).
     note: >-
-      Kontrakt má state zatím jen u kapitoly (D5) a kurzu. Model a kvíz se do doby, než #46 a #58
-      přidají state, chovají jako publikované (podmínka published u nich vždy platí).
+      Kontrakt má state u kapitoly, modelu (#46, ADR 0005) a kurzu. Kvíz se do doby, než #58 (M3)
+      přidá state, chová jako publikovaný (podmínka published u něj vždy platí).
   # Dn v poznámkách buněk = rozhodnutí M0 z hlavičky (D1 #111, D2 #65, D5/D7 #119, D6 #113, D8 #11).
   draft:
     description: Objekt je ve stavu Koncept (#46, #47, #58).
@@ -147,9 +151,7 @@ questions:
     question: Kdo čte auditní stopu a kde? V aplikaci na to dnes není obrazovka ani operace; logy (ECS) čte provoz.
   # Q6 rozhodnuta (D7): 404.
   # Q7 (kdo mění globální pořadí kapitol) zrušena: pořadí je v kurzu (#119), mění ho vlastník kurzu.
-  Q8:
-    issue: 'docs/api/README.md, otevřená otázka 8'
-    question: Má i DELETE ověřovat očekávanou version?
+  # Q8 rozhodnuta (ADR 0005 R36): DELETE ověřuje version (?version=, 409 VERSION_CONFLICT), mechanismus F18.
   # Q9 rozhodnuta (D6): samostatné ownerId.
   Q10:
     issue: '#47, #119'
@@ -157,7 +159,8 @@ questions:
       Vidí učitel cizí kapitolu (a kurz), ke které nemá zpřístupnění? #47 říká „koncept vidí jen
       učitelé“, #119 „kapitola bez zpřístupnění je vidět jen učitelům (vlastníkům) a správci“.
       Rozhoduje i to, zda smí učitel vložit cizí kapitolu do svého kurzu a zda vidí kvíz, jehož
-      kapitolu číst nesmí. Do rozhodnutí: ne (deny).
+      kapitolu číst nesmí. Do rozhodnutí: ne (deny). Pro kapitoly rozhodnuto ADR 0005 R35 (varianta A,
+      chapter.read-others); kurz (v1.1, #120) a kvíz (M3, #58) zůstávají otevřené.
     options:
       - 'A: každý učitel vidí všechny kapitoly a kurzy (i koncepty)'
       - 'B: jen vlastník a správce; ostatní učitelé jako studenti přes zpřístupnění'
@@ -240,10 +243,10 @@ objects:
           teacher: { effect: allow, when: [owner], note: 'koncept i publikovanou, se zpřístupněním i bez' }
       read-others:
         operations: [listChapters, getChapter, getChapterSummary, searchChapters]
-        basis: ['#47', '#119']
+        basis: ['#47', '#119', 'ADR 0005 R35']
         cells:
           student: { effect: deny, when: [not-owner], denyAs: 404, note: D7 }
-          teacher: { effect: undecided, when: [not-owner], question: Q10 }
+          teacher: { effect: allow, when: [not-owner], note: 'ADR 0005 R35 (Q10 varianta A): každý učitel vidí všechny kapitoly včetně konceptů; upravuje jen vlastník a správce (D1)' }
           admin:   { effect: allow, when: [not-owner], note: 'správce vidí vše, i kvůli změně vlastníka (#113)' }
         note: Kapitola bez platného zpřístupnění (nebo koncept) mimo read-granted a read-own.
         change: Nové – starý systém koncepty ani zpřístupnění nemá.
@@ -266,22 +269,22 @@ objects:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       publish-own:
-        operations: [updateChapter]
+        operations: [publishChapter, unpublishChapter]
         basis: ['#47', CRS-013]
         cells:
           teacher: { effect: allow, when: [owner] }
         note: >-
-          Změna pole state v updateChapter; platí i pro zrušení publikování. Přechod do published
-          založí zpřístupnění „všem přihlášeným“, pokud ho kapitola nemá (D5).
+          Platí i pro zrušení publikování. Přechod do published založí zpřístupnění „všem
+          přihlášeným“, pokud ho kapitola nemá (D5).
       publish-others:
-        operations: [updateChapter]
+        operations: [publishChapter, unpublishChapter]
         basis: ['#47', '#45', CRS-013]
         cells:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       delete-own:
         operations: [deleteChapter]
-        basis: [AUTH-006, AUTH-007, AUTH-010]
+        basis: [AUTH-006, AUTH-007, AUTH-010, 'ADR 0005 R36']
         cells:
           teacher: { effect: allow, when: [owner] }
       delete-others:
@@ -291,11 +294,11 @@ objects:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       change-owner:
-        operations: []
-        contractGap: Operace patří do #113 (fáze 2); mění jen ownerId (D6).
-        basis: ['#113', '#45']
+        operations: [changeChapterOwner]
+        basis: ['#113', '#45', 'ADR 0005 R32']
         cells:
           admin: { effect: allow }
+        note: Mění jen ownerId (D6); nový vlastník je známý uživatel s rolí teacher (user.read-teachers).
         change: Nové – starý systém změnu vlastníka nemá.
       import-moodle:
         operations: [importChapterFromMoodle]
@@ -303,14 +306,14 @@ objects:
         cells:
           teacher: { effect: allow }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
-        note: Zástupná operace (formát #52); importem vzniká nová kapitola jako koncept, oprávnění jako create.
+        note: Import do nové kapitoly (F14, ADR 0005 R33); vzniká koncept, oprávnění jako create. Import do existující kapitoly #52 po v1.
       # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
 
   model:
     contract: docs/api/model.yaml
     actions:
       read-published:
-        operations: [listModels, getModel, getModelSummary, downloadModelFile]
+        operations: [listModels, listModelsByIds, getModel, getModelSummary, downloadModelFile]
         basis: [AUTH-017, '#46']
         cells:
           student: { effect: allow, when: [published] }
@@ -318,7 +321,7 @@ objects:
           admin:   { effect: allow }
         note: Soubory modelu se řídí stavem modelu – soubor konceptu student nestáhne.
       read-draft:
-        operations: [listModels, getModel, getModelSummary, downloadModelFile]
+        operations: [listModels, listModelsByIds, getModel, getModelSummary, downloadModelFile]
         basis: ['#46']
         cells:
           student: { effect: deny, when: [draft], denyAs: 404, note: D7 }
@@ -331,6 +334,17 @@ objects:
         cells:
           teacher: { effect: allow }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+      upload-file:
+        operations: [uploadModelFile]
+        basis: ['#44', '#86', 'ADR 0005 R30']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: allow, note: 'správce nahrazuje soubory cizího modelu (model.edit-others, D1)' }
+        note: >-
+          Nahrání jednoho souboru do odkládací oblasti ke kontrole (file-check). Soubor patří tomu, kdo
+          ho nahrál; použít ho smí jen on v createModel / updateModel (jinak 422 UPLOAD_UNKNOWN), proto
+          tu není podmínka nad objektem.
+        change: Nové – starý systém nahrává celý model jedním požadavkem bez kontroly.
       edit-own:
         operations: [updateModel]
         basis: [AUTH-006, AUTH-010]
@@ -344,22 +358,20 @@ objects:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       publish-own:
-        operations: []
-        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #46).
+        operations: [publishModel, unpublishModel]
         basis: ['#46']
         cells:
           teacher: { effect: allow, when: [owner] }
-        note: Platí i pro zrušení publikování.
+        note: Platí i pro zrušení publikování. Publikovat jde jen model s dokončeným zpracováním souborů (409 MODEL_PROCESSING, ADR 0005 R30, R31).
       publish-others:
-        operations: []
-        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #46).
+        operations: [publishModel, unpublishModel]
         basis: ['#46', '#45']
         cells:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       delete-own:
         operations: [deleteModel]
-        basis: [AUTH-006, AUTH-007, AUTH-010, MOD-010, '#82']
+        basis: [AUTH-006, AUTH-007, AUTH-010, MOD-010, '#82', 'ADR 0005 R36']
         cells:
           teacher: { effect: allow, when: [owner, not-in-use] }
       delete-others:
@@ -370,12 +382,20 @@ objects:
           admin:   { effect: allow, when: [not-owner, not-in-use], note: D1 }
         note: Používaný model nesmaže nikdo (409 MODEL_IN_USE), bez ohledu na roli.
       change-owner:
-        operations: []
-        contractGap: Operace patří do #113 (fáze 2); mění jen ownerId (D6).
-        basis: ['#113', '#45']
+        operations: [changeModelOwner]
+        basis: ['#113', '#45', 'ADR 0005 R32']
         cells:
           admin: { effect: allow }
+        note: Mění jen ownerId (D6); nový vlastník je známý uživatel s rolí teacher (user.read-teachers).
         change: Nové.
+      read-usage:
+        operations: [getModelUsage]
+        basis: [MOD-010, '#46', 'ADR 0005 R27']
+        cells:
+          teacher: { effect: allow, note: 'kapitoly všechny (R35); kvízy jen ty, které smí číst podle quiz.read-* (do Q10 jen vlastní), ostatní jen počtem' }
+          admin:   { effect: allow }
+        note: „Kde se model používá“ a dopady zrušení publikování; student použití nevidí (uvidí jen „Model teď není dostupný“).
+        change: Nové – starý systém výčet ukazuje jen v hlášce odmítnutého smazání.
 
   quiz:
     contract: docs/api/quiz.yaml
@@ -711,6 +731,19 @@ objects:
         basis: ['#117', '#123', '#74']
         cells:
           admin: { effect: allow }
+        change: Nové ve v1.
+
+  user:
+    contract: docs/api/users.yaml
+    actions:
+      read-teachers:
+        operations: [listUsers]
+        basis: ['#113', 'ADR 0005 R32']
+        cells:
+          admin: { effect: allow }
+        note: >-
+          Známí uživatelé (kdo se aspoň jednou přihlásil) pro výběr nového vlastníka. Jen správce: seznam
+          nese jména a role, učitel ani student ho ke své práci nepotřebují.
         change: Nové ve v1.
 
   documentation:
