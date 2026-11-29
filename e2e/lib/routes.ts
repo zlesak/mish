@@ -56,6 +56,24 @@ export function routeTemplateOf(path: string, listed: readonly ListedRoute[]): s
   return matches.sort((a, b) => params(a) - params(b))[0];
 }
 
+/**
+ * What the sweep does with a route an app page links to: `visit` it when a list declares its template and no page of
+ * that template is queued yet, `skip` it when one is (a listing links many details of one template, M2-7: one page
+ * per template is the coverage, and the queue stays under MAX_ROUTES however much content the stack holds), and
+ * report it as `unlisted` when no list declares it. Trade-off: a skipped page is never opened, so a broken link to
+ * another page of an already queued template (a wrong id → 404) goes unnoticed here; the template itself is swept.
+ */
+export function followLink(
+  link: string,
+  queued: readonly string[],
+  listed: readonly ListedRoute[],
+): 'visit' | 'skip' | 'unlisted' {
+  const template = routeTemplateOf(link, listed);
+  if (!template) return 'unlisted';
+  if (queued.includes(link) || queued.some((path) => routeTemplateOf(path, listed) === template)) return 'skip';
+  return 'visit';
+}
+
 /** Path prefixes and files that are not app pages: Keycloak, the API, release assets, the callback page. */
 const NOT_A_PAGE = /^\/(auth|api|remotes|static)(\/|$)|\.[a-z0-9]+$/i;
 /** Upper bound of the crawl: a link generator gone wrong must not make the sweep endless. */

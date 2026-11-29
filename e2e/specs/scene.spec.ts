@@ -1,9 +1,27 @@
 // The route with a 3D scene (@mish/3d-viewer + three, #20) on the release: three and the viewer exist once on the page
 // (MF-01 at network level, as the prototype checked), the page is accessible, and the list never loads the scene.
+// Since M2-7 the models scene is a real model: the one the warm-up seeded (lib/seed.ts), opened as alice on the stack.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { apps, catalogText, recordJs, texts } from '../lib/release';
 import { expectTexturedModel, modelRendered } from '../lib/scene';
+import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
+import { useSession } from '../lib/session';
+
+/** The seeded model's detail path; the warm-up must have seeded it (it runs before every @stack project). */
+function seededPath(): string {
+  const id = readSeed().model;
+  if (!id) throw new Error('no seeded model: run the warm-up project first (it seeds the stack, lib/seed.ts)');
+  return `/models/${id}`;
+}
+
+/** The listing as alice, filtered to the seeded model, and the link to its detail. */
+async function seededLink(page: Page, context: BrowserContext) {
+  await useSession(context, 'alice');
+  await page.goto(`/models?hledat=${encodeURIComponent(SEED_MODEL_NAME)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
+  return page.getByRole('link', { name: SEED_MODEL_NAME, exact: true });
+}
 
 /** Downloaded script files that contain code of `pkg` (chunk maps of the release); workers excluded. */
 function filesWith(requested: readonly string[], pkg: string): string[] {
@@ -16,22 +34,22 @@ function filesWith(requested: readonly string[], pkg: string): string[] {
 
 test(
   'the list leads to the scene; three, its addons and the viewer are downloaded once',
-  { tag: ['@models', '@platform'] },
-  async ({ page }) => {
+  { tag: ['@models', '@platform', '@stack'] },
+  async ({ page, context }) => {
     const requested = recordJs(page);
-    await page.goto('/models');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
+    const link = await seededLink(page, context);
+    await expect(link).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(filesWith(requested, 'three'), 'three on the list').toEqual([]);
 
-    await page.getByRole('link', { name: texts.models.sample.open }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    await link.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     await modelRendered(page);
     await page.waitForLoadState('networkidle');
     // Back to the list and into the scene again: nothing of the scene is fetched a second time.
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
-    await page.getByRole('link', { name: texts.models.sample.open }).click();
+    await page.getByRole('link', { name: SEED_MODEL_NAME, exact: true }).click();
     await expect(page.getByRole('application')).toBeVisible();
     await page.waitForLoadState('networkidle');
 
@@ -46,13 +64,21 @@ test(
 
 test(
   'the scene route has one h1, its own title and no serious or critical axe violation',
-  { tag: ['@models'] },
-  async ({ page }) => {
-    await page.goto('/models/ukazka');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     await expectTexturedModel(page);
+    // First display of a real uploaded model < 5 s (#140, nfr.md): the viewer's mark after the first frame with it,
+    // from navigation start (includes the session restore of a signed-in user).
+    const rendered = await page.evaluate(
+      () => performance.getEntriesByName('mish:model-rendered')[0]?.startTime ?? Number.POSITIVE_INFINITY,
+    );
+    console.log(`seeded model first displayed after ${Math.round(rendered)} ms`);
+    expect(rendered).toBeLessThan(5_000);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page).toHaveTitle(`${texts.models.sample.name} – ${texts.shell.app.name}`);
+    await expect(page).toHaveTitle(`${SEED_MODEL_NAME} – ${texts.shell.app.name}`);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -60,20 +86,22 @@ test(
   },
 );
 
-test('an unknown model id is the shell 404 page', { tag: ['@models'] }, async ({ page }) => {
-  await page.goto('/models/neznamy');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
+test('an unknown model id is the shell 404 page', { tag: ['@models', '@stack'] }, async ({ page, context }) => {
+  await useSession(context, 'alice');
+  for (const id of ['neznamy', '665f1c2ab4a3e21f9c0d1e7a']) {
+    await page.goto(`/models/${id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
+  }
 });
 
 test(
   'MF-01 over both remotes: the scenes of models and chapters share one three and one viewer',
-  { tag: ['@models', '@chapters', '@platform'] },
-  async ({ page }) => {
+  { tag: ['@models', '@chapters', '@platform', '@stack'] },
+  async ({ page, context }) => {
     const requested = recordJs(page);
     const nav = page.getByRole('navigation', { name: texts.shell.nav.label });
-    await page.goto('/models');
-    await page.getByRole('link', { name: texts.models.sample.open }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    await (await seededLink(page, context)).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     await modelRendered(page);
     // To the other remote's scene within the same page (client-side navigation, the shell stays).
     await nav.getByRole('link', { name: texts.shell.nav.chapters }).click();
@@ -95,12 +123,13 @@ test(
 
 test(
   'the scene route in this browser: the textured model with WebGL 2, otherwise the no-WebGL notice',
-  { tag: ['@models', '@cross-browser'] },
-  async ({ page, browserName }) => {
+  { tag: ['@models', '@cross-browser', '@stack'] },
+  async ({ page, context, browserName }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/models/ukazka');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.sample.name);
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.info().annotations.push({ type: 'webgl2', description: `${browserName}: ${webgl2}` });
     // Expected per engine (DEVCR-V5 m4): Chromium (SwiftShader on Linux) and WebKit draw the scene; headless Firefox

@@ -1,0 +1,217 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isApiError, uploadFile } from '@mish/api-client';
+import type { Operation } from '@mish/api-client/operations';
+import type { FileCheckResult } from '@mish/api-client/models';
+import { checkFollower, type CheckFollower } from './checkFollower';
+import { checkPickedFile } from './checks';
+import { conflictFor, defaultLabel, type Conflict, type FileEntry, type GlbTextureMode } from './files';
+
+export const UPLOAD_URL = '/api/models/uploads';
+
+/** How the teacher answered a conflict dialog. */
+export type ConflictAnswer = 'replace' | 'keep' | 'additional';
+
+export interface PendingConflict {
+  conflict: Conflict;
+  fileName: string;
+  answer: (choice: ConflictAnswer) => void;
+}
+
+const newKey = () => crypto.randomUUID();
+
+/** What the hook talks to; replaceable in tests. */
+export interface UploadDeps {
+  upload: typeof uploadFile;
+  follower: CheckFollower;
+  /** Waits between automatic retries of a rate-limited upload. */
+  sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+const abortableSleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+  });
+const defaultDeps: UploadDeps = { upload: uploadFile, follower: checkFollower, sleep: abortableSleep };
+
+/**
+ * nginx's upload zone (30 r/min, burst 40, infra/nginx) answers 429 when a teacher uploads more files at once than it
+ * allows, and 503 when the app is briefly away: both pass. The upload is repeated by itself after these delays, then
+ * the row offers "Zkusit znovu" (DEVCR-M2-7 R2-1).
+ */
+export const RETRY_DELAYS_MS = [2_000, 5_000, 10_000] as const;
+const isBusy = (error: unknown) => isApiError(error) && (error.status === 429 || error.status === 503);
+
+/**
+ * The files of the upload form and their uploads (ADR 0005 R30): every dropped file is checked in the browser first
+ * (checks.ts), a conflict is asked about (second model, same name, GLB with its own textures), then the file is
+ * uploaded on its own with progress (XHR, `uploadFile`) and its `file-check` operation followed (checkFollower: a few
+ * SSE streams at a time, polling beyond them) until the server says clean, blocked (malware) or refused. A broken
+ * upload is retried for that one file. Removing or replacing a file aborts its upload and check. The files stay in
+ * the form while the session is renewed (W10): uploads wait for the re-login and go on.
+ */
+export function useUploads(deps: UploadDeps = defaultDeps) {
+  const [entries, setEntries] = useState<readonly FileEntry[]>([]);
+  const [mode, setMode] = useState<GlbTextureMode>('undecided');
+  const [conflict, setConflict] = useState<PendingConflict | null>(null);
+  const entriesRef = useRef(entries);
+  const modeRef = useRef(mode);
+  /** One controller per file: removing or replacing it aborts its upload, re-login wait and check. */
+  const controllersRef = useRef(new Map<string, AbortController>());
+  const depsRef = useRef(deps);
+  const queueRef = useRef(Promise.resolve());
+
+  useEffect(() => {
+    entriesRef.current = entries;
+    modeRef.current = mode;
+    depsRef.current = deps;
+  });
+  useEffect(() => {
+    const controllers = controllersRef.current;
+    return () => {
+      for (const controller of controllers.values()) controller.abort();
+      controllers.clear();
+    };
+  }, []);
+
+  const patch = useCallback((key: string, change: Partial<FileEntry>) => {
+    setEntries((all) => {
+      const next = all.map((e) => (e.key === key ? { ...e, ...change } : e));
+      entriesRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const remove = useCallback((key: string) => {
+    controllersRef.current.get(key)?.abort();
+    controllersRef.current.delete(key);
+    setEntries((all) => {
+      const next = all.filter((e) => e.key !== key);
+      entriesRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const upload = useCallback(
+    async (entry: FileEntry) => {
+      controllersRef.current.get(entry.key)?.abort();
+      const controller = new AbortController();
+      controllersRef.current.set(entry.key, controller);
+      const { signal } = controller;
+      const { upload: send, follower, sleep } = depsRef.current;
+      patch(entry.key, { status: 'uploading', progress: 0, problem: undefined });
+      try {
+        const attempt = () =>
+          send<Operation>({
+            url: UPLOAD_URL,
+            file: entry.file as unknown as Blob,
+            fileName: entry.file.name,
+            headers: { 'Idempotency-Key': entry.idempotencyKey },
+            onProgress: (sent, total) =>
+              patch(entry.key, { progress: total > 0 ? Math.min(99, Math.round((sent / total) * 100)) : 0 }),
+            signal,
+          });
+        let operation: Operation | undefined;
+        for (let retry = 0; operation === undefined; retry++) {
+          try {
+            operation = await attempt();
+          } catch (error) {
+            // Rate limit or a brief outage: the same upload (same Idempotency-Key) again after a pause.
+            if (!isBusy(error) || retry >= RETRY_DELAYS_MS.length || signal.aborted) throw error;
+            await sleep(RETRY_DELAYS_MS[retry]!, signal);
+            if (signal.aborted) return;
+          }
+        }
+        if (signal.aborted) return;
+        patch(entry.key, { status: 'checking', progress: 100 });
+        const final = await follower.watch(operation.id, signal);
+        if (final === undefined || signal.aborted) return;
+        if (final.state === 'succeeded') {
+          const result = final.result as FileCheckResult | null | undefined;
+          if (result?.uploadId) return patch(entry.key, { status: 'clean', uploadId: result.uploadId });
+        }
+        const code = (final.error as { code?: string } | null | undefined)?.code;
+        patch(entry.key, { status: code === 'MALWARE_DETECTED' ? 'blocked' : 'rejected', problem: final.error });
+      } catch (error) {
+        if (signal.aborted) return;
+        // A refusal of the upload itself (413, 422, 403) is final for this file. A 401 (the re-login was closed), a
+        // rate limit that outlasted the automatic retries (429), and anything else (network, 5xx) may be retried
+        // with "Zkusit znovu".
+        if (
+          isApiError(error) &&
+          error.status >= 400 &&
+          error.status < 500 &&
+          error.status !== 401 &&
+          error.status !== 429
+        )
+          patch(entry.key, { status: 'rejected', problem: error });
+        else patch(entry.key, { status: 'interrupted', problem: error });
+      }
+    },
+    [patch],
+  );
+
+  const ask = (pending: Omit<PendingConflict, 'answer'>) =>
+    new Promise<ConflictAnswer>((resolve) =>
+      setConflict({
+        ...pending,
+        answer: (choice) => {
+          setConflict(null);
+          resolve(choice);
+        },
+      }),
+    );
+
+  /** One dropped file: check, resolve its conflict, add, upload. Files are handled one after another. */
+  const addOne = async (file: File) => {
+    const check = await checkPickedFile(file);
+    const candidate: FileEntry = {
+      key: newKey(),
+      file,
+      check,
+      status: check.errors.length > 0 ? 'invalid' : 'uploading',
+      progress: 0,
+      idempotencyKey: newKey(),
+      label: defaultLabel(file.name),
+    };
+    const found = conflictFor(entriesRef.current, candidate, modeRef.current);
+    if (found) {
+      const choice = await ask({ conflict: found, fileName: file.name });
+      if (found.kind === 'glb-textures') {
+        const next = choice === 'additional' ? 'additional' : 'replace';
+        modeRef.current = next;
+        setMode(next);
+      } else if (choice === 'keep') return;
+      else remove(found.existing.key);
+    }
+    setEntries((all) => {
+      const next = [...all, candidate];
+      entriesRef.current = next;
+      return next;
+    });
+    if (candidate.status !== 'invalid') void upload(candidate);
+  };
+
+  const add = (files: readonly File[]) => {
+    for (const file of files)
+      queueRef.current = queueRef.current
+        .then(() => addOne(file))
+        .catch((error: unknown) => console.error('[models] adding a file failed', (error as Error).name));
+  };
+
+  /** "Zkusit znovu": the one file again, with a new Idempotency-Key (the old upload never completed). */
+  const retry = useCallback(
+    (key: string) => {
+      const entry = entriesRef.current.find((e) => e.key === key);
+      if (!entry) return;
+      const again = { ...entry, idempotencyKey: newKey() };
+      patch(key, { idempotencyKey: again.idempotencyKey });
+      void upload(again);
+    },
+    [patch, upload],
+  );
+
+  const setLabel = useCallback((key: string, label: string) => patch(key, { label }), [patch]);
+
+  return { entries, mode, conflict, add, remove, retry, setLabel };
+}

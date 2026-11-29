@@ -15,40 +15,72 @@ import {
 } from '@mish/mf-config/checks';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/release';
+import type { TestUser } from '../lib/keycloak';
+import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
+import { useSession } from '../lib/session';
 
 const SETTLE_MS = 3000;
 /** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
 const MODEL_RENDERED = 'mish:model-rendered';
 
+interface BudgetRoute {
+  path: string | (() => string);
+  h1: string;
+  listing?: true;
+  scene?: true;
+  /** Measured signed in as this user (on the stack): what a teacher's listing or a real model's scene downloads. */
+  user?: TestUser;
+  /** File name of the result (a route measured twice, e.g. anonymous and signed in). */
+  as?: string;
+}
+
+/** The seeded model (lib/seed.ts); read when the test runs, after the warm-up seeded it. */
+const seededModel = () => {
+  const id = readSeed().model;
+  if (!id) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+  return `/models/${id}`;
+};
+
 /** Shell pages, and for every remote of the release its start page and a sub-route (an unknown one: the 404). */
-const routes = [
+const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title },
   { path: '/informace', h1: texts.shell.info.title },
   { path: '/neexistuje', h1: texts.shell.notFound.title },
-  ...remoteList.flatMap((name) => [
-    // The start page of a remote is its listing (models, chapters): nfr.md 245 kB holds only with lazy extras (M2-3).
+  ...remoteList.flatMap((name): BudgetRoute[] => [
+    // The start page of a remote is its listing (models, chapters): nfr.md 270 kB holds only with lazy extras (M2-3).
     { path: remotes[name].basePath, h1: remoteTexts[name]!.page.title, listing: true },
-    { path: `${remotes[name].basePath}/neexistuje`, h1: texts.shell.notFound.title },
+    // Two segments: one would be a well-formed id of the remote's detail route (M2-7/M2-8).
+    { path: `${remotes[name].basePath}/neexistuje/dal`, h1: texts.shell.notFound.title },
   ]),
+  // The models listing as a teacher sees it (M2-7): filter bar with the scope switch, rows, pagination – an anonymous
+  // visitor gets only the sign-in notice, which would undermeasure the listing.
+  { path: '/models', h1: texts.models.page.title, listing: true, user: 'alice', as: 'models_alice' },
+  // The upload form (M2-7): its own chunk with the upload components; dialogs only when one opens.
+  { path: '/models/novy', h1: texts.models.create.title, user: 'alice', as: 'models_novy' },
   // A route with a scene (@mish/3d-viewer + three): measured once the model is drawn; 250 kB viewer row, 600 kB route.
-  { path: '/models/ukazka', h1: texts.models.sample.name, scene: true },
+  { path: seededModel, h1: SEED_MODEL_NAME, scene: true, user: 'alice', as: 'models_seed' },
   { path: '/chapters/ukazka', h1: texts.chapters.sample.title, scene: true },
 ];
 
 /** One JSON per route in test-results/route-budgets/ (the numbers for the report and the CI artifact). */
-function save(result: RouteResult, files: MeasuredFile[]): void {
+function save(result: RouteResult, files: MeasuredFile[], as?: string): void {
   const dir = path.resolve(import.meta.dirname, '../test-results/route-budgets');
   mkdirSync(dir, { recursive: true });
-  const name = result.route === '/' ? 'home' : result.route.slice(1).replaceAll('/', '_');
+  const name = as ?? (result.route === '/' ? 'home' : result.route.slice(1).replaceAll('/', '_'));
   writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ ...result, files }, null, 2));
 }
 
 for (const route of routes) {
-  test(`route ${route.path} stays within the nfr.md budgets`, { tag: ['@platform'] }, async ({ page }) => {
+  const label = route.as ?? (typeof route.path === 'string' ? route.path : 'seeded');
+  const tag = route.user ? ['@platform', '@stack'] : ['@platform'];
+  test(`route ${label} stays within the nfr.md budgets`, { tag }, async ({ page, context }) => {
+    if (route.user) await useSession(context, route.user);
     const requested = recordJs(page);
-    await page.goto(route.path);
+    const routePath = typeof route.path === 'string' ? route.path : route.path();
+    await page.goto(routePath);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(route.h1);
-    if ('scene' in route)
+    if (route.user) await expect(page.getByRole('button', { name: new RegExp(route.user, 'i') })).toBeVisible();
+    if (route.scene)
       await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, MODEL_RENDERED);
     await page.waitForLoadState('networkidle');
     const idle = requested.length;
@@ -56,11 +88,11 @@ for (const route of routes) {
     const late = requested.slice(idle);
 
     const files = measure(requested);
-    const result = checkRouteBudget(route.path, files);
-    save(result, files);
+    const result = checkRouteBudget(routePath, files);
+    save(result, files, route.as);
     const kB = (n: number) => (n / 1000).toFixed(1);
     console.log(
-      `${route.path}: total ${kB(result.totals.total)} kB = shell ${kB(result.totals.shell)} + shared ${kB(result.totals.shared)}` +
+      `${label}: total ${kB(result.totals.total)} kB = shell ${kB(result.totals.shell)} + shared ${kB(result.totals.shared)}` +
         ` + remoteEntry ${kB(result.totals.remoteEntry)} + remote ${kB(result.totals.remote)} + scene ${kB(result.totals.scene)}`,
     );
     expect.soft(late, 'scripts requested after the network went idle').toEqual([]);
@@ -68,12 +100,12 @@ for (const route of routes) {
     expect.soft(uiEntriesIn(requested).has('menu'), 'menu downloaded on first load').toBe(false);
     // M2-3: a listing downloads only the measured @mish/ui entries on first load; the filter panel's date-field,
     // dialogs and upload components load on demand (listingFirstLoadUiEntries in @mish/mf-config/checks).
-    if ('listing' in route)
+    if (route.listing)
       expect
         .soft(unexpectedListingUiEntries(uiEntriesIn(requested)), 'eager @mish/ui entries on a listing')
         .toEqual([]);
     expect.soft(result.violations).toEqual([]);
     // The scene code is counted in its own row only where a scene is shown; every other route has none of it.
-    expect.soft(result.totals.scene > 0, 'scene code downloaded').toBe('scene' in route);
+    expect.soft(result.totals.scene > 0, 'scene code downloaded').toBe(!!route.scene);
   });
 }

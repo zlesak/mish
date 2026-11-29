@@ -1,0 +1,168 @@
+import { lazy, Suspense } from 'react';
+import { Link, useParams } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import { useGetModel, useGetModelUsage, type Model } from '@mish/api-client/models';
+import { parseAreasCsv } from '@mish/model-files';
+import { useFormat, useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { useProblemText } from '../common/problem';
+import { SignedIn } from '../common/SignedIn';
+import { useOperation } from '../common/useOperation';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import { DetailActions } from './DetailActions';
+import styles from './ModelDetail.module.css';
+
+// The viewer and three load only here (nfr.md: 250 kB scene row, 600 kB route), never with the listing.
+const Scene = lazy(() => import('./Scene'));
+
+/** 404 and a malformed id are the same to the user: the shell's 404 page (a student's draft too, D7). */
+const isNotFound = (error: unknown) => isApiError(error) && (error.status === 404 || error.status === 400);
+
+/** `/models/:modelId`: the model with its 3D scene, textures, areas and where it is used (#23, #46, board MDetail). */
+export function ModelDetailPage(props: RemoteAppProps) {
+  const { t } = useTranslation('models');
+  return (
+    <SignedIn Page={props.Page} title={t('detail.title')}>
+      <Detail {...props} />
+    </SignedIn>
+  );
+}
+
+function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
+  const { t } = useTranslation('models');
+  const format = useFormat();
+  const viewer = useViewer();
+  const problemText = useProblemText();
+  const modelId = useParams().modelId ?? '';
+  const query = useGetModel(modelId, { query: { retry: (count, error) => !isNotFound(error) && count < 2 } });
+  const model = query.data;
+  const manage = model ? viewer.canManage(model) : false;
+  const seesUsage = viewer.isTeacher || viewer.isAdmin;
+  const usage = useGetModelUsage(modelId, { query: { enabled: !!model && seesUsage } });
+  const processingId = model?.processingState === 'processing' ? model.processingOperationId : null;
+  const processing = useOperation(processingId, () => void query.refetch());
+
+  if (query.isError && isNotFound(query.error)) return <NotFound />;
+  if (!model) {
+    return (
+      <Page title={t('detail.title')}>
+        {query.isError ? (
+          <Notification tone="danger" title={t('detail.error')}>
+            {problemText(query.error)}
+          </Notification>
+        ) : (
+          <Skeleton label={t('detail.loading')} rows={4} />
+        )}
+      </Page>
+    );
+  }
+
+  const name = model.name ?? t('common.unnamed');
+  const textures = (model.mainTexture ? 1 : 0) + (model.otherTextures?.length ?? 0);
+  const areas = (model.otherTextures ?? []).reduce(
+    (sum, texture) => sum + parseAreasCsv(texture.csvContent ?? '').areas.length,
+    0,
+  );
+  const processingFailed = processing?.state === 'failed';
+
+  return (
+    <Page
+      title={name}
+      actions={
+        manage ? (
+          <DetailActions
+            model={model}
+            basePath={basePath}
+            usage={usage.data}
+            onChanged={(next: Model | null) => {
+              events.emit('content:changed', { kind: 'model', id: modelId });
+              if (next) void query.refetch();
+            }}
+          />
+        ) : undefined
+      }
+    >
+      <nav aria-label={t('detail.breadcrumb')} className={styles.crumbs}>
+        <Link to={hrefs.list(basePath)}>{t('page.title')}</Link>
+      </nav>
+      <p className={styles.meta}>
+        {seesUsage ? (
+          <StatusBadge
+            tone={model.state === 'published' ? 'success' : 'neutral'}
+            label={model.state === 'published' ? t('state.published') : t('state.draft')}
+          />
+        ) : null}
+        <span>{t('detail.summary', { textures, areas })}</span>
+        {model.creatorName ? <span>{t('detail.author', { name: model.creatorName })}</span> : null}
+        {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
+      </p>
+
+      {processingId ? (
+        processingFailed ? (
+          <Notification tone="danger" title={t('detail.processingFailed')}>
+            {problemText(processing?.error)}{' '}
+            {manage ? <Link to={hrefs.edit(basePath, modelId)}>{t('detail.fixFiles')}</Link> : null}
+          </Notification>
+        ) : (
+          <Notification tone="info" title={t('detail.processing')}>
+            {t('detail.processingText')}
+          </Notification>
+        )
+      ) : null}
+
+      {model.model?.id ? (
+        <Suspense
+          fallback={
+            <div className={styles.slot}>
+              <p role="status">{t('detail.sceneLoading')}</p>
+            </div>
+          }
+        >
+          <Scene model={model} />
+        </Suspense>
+      ) : null}
+
+      {model.studentDescription ? (
+        <section aria-labelledby="model-description" className={styles.section}>
+          <h2 id="model-description" className={styles.h2}>
+            {t('detail.description')}
+          </h2>
+          <p className={styles.text}>{model.studentDescription}</p>
+        </section>
+      ) : null}
+
+      {seesUsage ? (
+        <section aria-labelledby="model-usage" className={styles.section}>
+          <h2 id="model-usage" className={styles.h2}>
+            {t('detail.usage.title')}
+          </h2>
+          {usage.data ? (
+            usage.data.chapters.length === 0 ? (
+              <p className={styles.text}>{t('detail.usage.none')}</p>
+            ) : (
+              <ul className={styles.usage}>
+                {usage.data.chapters.map((chapter) => (
+                  <li key={chapter.id}>
+                    <a href={`/chapters/${encodeURIComponent(chapter.id)}`}>
+                      {chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.id })}
+                    </a>{' '}
+                    {chapter.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : usage.isError ? (
+            <p className={styles.text}>{problemText(usage.error)}</p>
+          ) : (
+            <Skeleton label={t('detail.usage.loading')} rows={1} variant="text" />
+          )}
+          <p className={styles.hint}>{t('detail.usage.hint')}</p>
+        </section>
+      ) : null}
+    </Page>
+  );
+}

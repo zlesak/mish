@@ -149,12 +149,20 @@ export function checkSingletonVersions(apps: readonly AppBuild[]): string[] {
 export const budgets = Object.freeze({
   /** Shell own code, without shared singletons (incl. the MF runtime it provides). */
   shell: 80_000,
-  /** remoteEntry.js of one remote (ADR 0004 R15). */
-  remoteEntry: 15_000,
+  /**
+   * remoteEntry.js of one remote (ADR 0004 R15). 15 → 16 kB (29. 11. 2026, the user's mandate for V3 limits, PLAN-M2
+   * §8): ~12 kB is the MF runtime in every remote and each shared module a remote consumes adds ~45 B gzip to its
+   * consume table (M2-8 measurement), so a real slice reaches 15 kB without any remote code in it.
+   */
+  remoteEntry: 16_000,
   /** Own code of one remote on a route (its entry chunk, without shared code). */
   remote: 100_000,
-  /** Shared JavaScript of one route without three: base singletons (incl. @mish/auth) + the @mish/ui entries it renders. */
-  shared: 245_000,
+  /**
+   * Shared JavaScript of one route without three: base singletons (incl. @mish/auth) + the @mish/ui entries it renders.
+   * 245 → 270 kB (user decision 29. 11. 2026, PLAN-M2 §8): the typical listing measured 244.6 kB (M2-3), leaving no room
+   * for the real listings of V3; 270 kB keeps ~25 kB of headroom. The lazy rules stay (listingFirstLoadUiEntries).
+   */
+  shared: 270_000,
   /** @mish/3d-viewer with three (routes with a scene). */
   scene: 250_000,
   routeWithoutScene: 350_000,
@@ -164,7 +172,8 @@ export type Budgets = typeof budgets;
 
 /**
  * @mish/ui entries a listing route (models, chapters, later quizzes; #91) may download on its first load. A typical
- * listing with exactly these measured 244.6 kB of shared JavaScript against the 245 kB row (M2-3), so anything else
+ * listing with exactly these measured 244.6 kB of shared JavaScript against the then 245 kB row (M2-3; 270 kB since
+ * 29. 11. 2026, but the headroom is not for eager extras), so anything else
  * must load on demand: the filter panel's `date-field` (React.lazy; FilterBar renders panel fields only while open),
  * the account `menu`, dialogs, upload components. Listing e2e tests assert it with `unexpectedListingUiEntries`,
  * e.g. `expect(unexpectedListingUiEntries(uiEntriesIn(requested))).toEqual([])`.

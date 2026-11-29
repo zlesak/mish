@@ -1,0 +1,31 @@
+# language: cs
+# Modely (M2-7, #23, #46, #44, #86): nahrání, kontrola souborů, publikování, koncept a cizí model. Uživatelé jen
+# z testovacího realmu: alice a dana (učitelky), bart (student). Běží proti compose stacku (@stack) ve všech třech
+# prohlížečích (@cross-browser). Každý scénář si nahraje vlastní model s jedinečným názvem, takže scénáře běží vedle sebe.
+@models @stack @cross-browser
+Požadavek: Modely
+
+  Scénář: Učitelka nahraje model, kontrola doběhne, model publikuje a student vybere oblast
+    Pokud je přihlášený uživatel "alice"
+    Když nahraje model z OBJ, JPG a CSV a publikuje ho
+    Pak detail modelu ukazuje stav "models:state.published" a 3 pojmenované oblasti
+    A model je ve výpisu modelů
+    Když se přihlásí uživatel "bart" a otevře ten model
+    Pak vidí model ve 3D scéně
+    A nevidí, kde se model používá
+    A vybere v seznamu oblastí "Rovník"
+
+  Scénář: Koncept modelu student nevidí
+    Pokud je přihlášený uživatel "alice"
+    A nahraje model z OBJ, JPG a CSV jako koncept
+    Když se přihlásí uživatel "bart" a otevře ten model
+    Pak vidí stránku "shell:notFound.title"
+    A model není ve výpisu modelů
+
+  Scénář: Učitelka cizí model neupraví
+    Pokud je přihlášený uživatel "alice"
+    A nahraje model z OBJ, JPG a CSV jako koncept
+    Když se přihlásí uživatel "dana" a otevře ten model
+    Pak detail nenabízí úpravy, publikování ani smazání
+    A stránka úprav modelu jí řekne, že model upraví jen vlastník nebo správce
+    A server jí publikování odmítne s hláškou "errors:NOT_PERMITTED"

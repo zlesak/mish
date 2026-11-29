@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_FILE_BYTES } from '@mish/model-files';
+import { checkPickedFile, embeddedImages, imageDimensions, LARGE_TEXTURE_PX, type PickedFile } from './checks';
+
+const file = (name: string, parts: BlobPart[]): PickedFile => {
+  const blob = new Blob(parts);
+  return { name, size: blob.size, slice: (start, end) => blob.slice(start, end) };
+};
+
+/** JPEG: SOI, an APP0 segment, SOF0 with height × width. */
+function jpeg(width: number, height: number): Uint8Array<ArrayBuffer> {
+  return new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00,
+    0xff, 0xc0, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x01, 0x11, 0x00,
+    0xff, 0xd9,
+  ]); // prettier-ignore
+}
+
+/** PNG signature + IHDR with width × height. */
+function png(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
+/** A minimal GLB 2.0 with a JSON chunk (padded to 4 bytes) and nothing else. */
+function glb(json: object): Uint8Array<ArrayBuffer> {
+  let text = JSON.stringify(json);
+  while (text.length % 4) text += ' ';
+  const body = new TextEncoder().encode(text);
+  const bytes = new Uint8Array(20 + body.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546c67, true); // glTF
+  view.setUint32(4, 2, true);
+  view.setUint32(8, bytes.length, true);
+  view.setUint32(12, body.length, true);
+  view.setUint32(16, 0x4e4f534a, true); // JSON
+  bytes.set(body, 20);
+  return bytes;
+}
+
+const pdf = new TextEncoder().encode('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n');
+const obj = 'o femur\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n';
+const codes = (findings: readonly { code: string }[]) => findings.map((f) => f.code);
+
+describe('checks right after a file is dropped (#44, #43)', () => {
+  it('type by content: a .jpg that is a PDF is refused', async () => {
+    const result = await checkPickedFile(file('femur.jpg', [pdf]));
+    expect(result.type).toBeNull();
+    expect(codes(result.errors)).toEqual(['FILE_TYPE_UNKNOWN']);
+  });
+
+  it('type by content: a PNG named .jpg is refused with the type it really is', async () => {
+    const result = await checkPickedFile(file('femur.jpg', [png(64, 64)]));
+    expect(result.type).toBe('png');
+    expect(result.errors).toEqual([{ code: 'FILE_EXTENSION_MISMATCH', severity: 'error', params: { actual: 'PNG' } }]);
+  });
+
+  it('type by content: a real JPEG, OBJ, CSV and GLB pass whatever their case of extension', async () => {
+    expect((await checkPickedFile(file('a.JPG', [jpeg(512, 256)]))).errors).toEqual([]);
+    expect((await checkPickedFile(file('femur.obj', [obj]))).errors).toEqual([]);
+    expect((await checkPickedFile(file('oblasti.csv', ['#ff0000;Hlavice\n']))).errors).toEqual([]);
+    expect((await checkPickedFile(file('femur.glb', [glb({ asset: { version: '2.0' } })]))).errors).toEqual([]);
+  });
+
+  it('a file without a known extension is judged by its content only', async () => {
+    expect((await checkPickedFile(file('femur', [obj]))).type).toBe('obj');
+  });
+
+  it('size: over 150 MB is refused before anything is read, with the size and the limit', async () => {
+    const huge: PickedFile = {
+      name: 'pelvis.obj',
+      size: MAX_FILE_BYTES + 1,
+      slice: () => {
+        throw new Error('must not be read');
+      },
+    };
+    expect((await checkPickedFile(huge)).errors).toEqual([
+      { code: 'FILE_TOO_LARGE', severity: 'error', params: { sizeMb: 151, maxMb: 150 } },
+    ]);
+  });
+
+  it('size: exactly 150 MB is not refused for its size', async () => {
+    const edge: PickedFile = { name: 'a.obj', size: MAX_FILE_BYTES, slice: () => new Blob([obj]) };
+    expect(codes((await checkPickedFile(edge)).errors)).not.toContain('FILE_TOO_LARGE');
+  });
+
+  it('an empty file is refused', async () => {
+    expect(codes((await checkPickedFile(file('prazdny.obj', []))).errors)).toEqual(['FILE_EMPTY']);
+  });
+
+  it('an OBJ without geometry is damaged; without texture coordinates it is a warning', async () => {
+    expect(codes((await checkPickedFile(file('a.obj', ['o nic\nvt 0 0\n']))).errors)).toEqual(['FILE_CORRUPTED']);
+    const noVt = await checkPickedFile(file('tibia.obj', ['v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n']));
+    expect(noVt.errors).toEqual([]);
+    expect(codes(noVt.warnings)).toEqual(['OBJ_WITHOUT_TEXTURE_COORDS']);
+  });
+
+  it('an OBJ naming a file by path is refused (#44)', async () => {
+    const result = await checkPickedFile(file('a.obj', [`mtllib ../secret.mtl\n${obj}`]));
+    expect(result.errors).toEqual([{ code: 'OBJ_EXTERNAL_REFERENCE', severity: 'error', params: { line: 1 } }]);
+  });
+
+  it('CSV errors name every bad line, grouped by what is wrong (FILE-010)', async () => {
+    const csv = ['#ff0000;Hlavice', 'ff0000;Krček', '#00ff00;', '#0000ff;Tělo;navíc', '', '#12345;Trochanter'].join(
+      '\n',
+    );
+    const result = await checkPickedFile(file('oblasti.csv', [csv]));
+    expect(result.errors).toEqual([
+      { code: 'CSV_COLOR_FORMAT', severity: 'error', params: { lines: '2, 6', count: 2 } },
+      { code: 'CSV_NAME_EMPTY', severity: 'error', params: { lines: '3', count: 1 } },
+      { code: 'CSV_ROW_FORMAT', severity: 'error', params: { lines: '4', count: 1 } },
+    ]);
+  });
+
+  it('the whole CSV is decoded strictly like on the server: a windows-1250 byte past 64 KiB is refused (MINOR 4)', async () => {
+    const rows = Array.from({ length: 4000 }, (_, i) => `#${i.toString(16).padStart(6, '0')};Oblast ${i}`).join('\n');
+    const late = new Uint8Array([0x0a, 0x23, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3b, 0x9a, 0x65, 0x72, 0x76]); // "#ffffff;Šerv" in cp1250
+    const result = await checkPickedFile(file('oblasti.csv', [rows, late]));
+    expect(result.errors).toEqual([{ code: 'CSV_ENCODING', severity: 'error' }]);
+  });
+
+  it('a valid CSV reports its areas; a row without a name is refused', async () => {
+    expect((await checkPickedFile(file('a.csv', ['#ff0000;Hlavice\r\n#00ff00;Krček\r\n']))).areas).toBe(2);
+    // A text that is a CSV row by its first line, but only that one line and it is broken, is a row error.
+    expect(codes((await checkPickedFile(file('a.csv', ['#ff0000;']))).errors)).toEqual(['CSV_NAME_EMPTY']);
+  });
+
+  it('texture resolution over 8192 px is a warning (slow on phones), the size is read from the header', async () => {
+    const big = await checkPickedFile(file('femur_16k.jpg', [jpeg(LARGE_TEXTURE_PX * 2, LARGE_TEXTURE_PX * 2)]));
+    expect(big.errors).toEqual([]);
+    expect(big.warnings).toEqual([
+      { code: 'TEXTURE_LARGE', severity: 'warning', params: { width: 16384, height: 16384 } },
+    ]);
+    expect((await checkPickedFile(file('a.png', [png(8192, 4096)]))).warnings).toEqual([]);
+  });
+
+  it('a GLB with its own textures is told apart (conflict with a dropped .jpg)', async () => {
+    const own = file('femur.glb', [glb({ asset: { version: '2.0' }, images: [{ uri: 'x' }] })]);
+    expect((await checkPickedFile(own)).embeddedTextures).toBe(1);
+    expect(await embeddedImages(file('b.glb', [glb({ asset: { version: '2.0' } })]))).toBe(0);
+  });
+
+  it('image headers: PNG IHDR and JPEG SOF', () => {
+    expect(imageDimensions(png(300, 200), 'png')).toEqual({ width: 300, height: 200 });
+    expect(imageDimensions(jpeg(300, 200), 'jpeg')).toEqual({ width: 300, height: 200 });
+  });
+});

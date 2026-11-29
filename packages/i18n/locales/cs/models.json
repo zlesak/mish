@@ -1,17 +1,300 @@
 {
   "page": {
-    "title": "Modely",
-    "intro": "Výpis modelů přibude s řezem modelů.",
-    "refresh": "Načíst znovu",
-    "refreshed": "Výpis modelů je aktuální"
+    "title": "Modely"
   },
-  "sample": {
-    "name": "Ukázkový model",
-    "open": "Otevřít ukázkový model",
-    "loading": "Načítám prohlížeč modelu…"
+  "common": {
+    "loading": "Načítám…",
+    "retry": "Zkusit znovu",
+    "cancel": "Zrušit",
+    "close": "Zavřít",
+    "unnamed": "Model bez názvu"
+  },
+  "signIn": {
+    "title": "Modely vidí jen přihlášení uživatelé",
+    "text": "Přihlaste se a vrátíte se rovnou sem.",
+    "button": "Přihlásit se"
+  },
+  "state": {
+    "draft": "Koncept",
+    "published": "Publikováno"
+  },
+  "filters": {
+    "label": "Hledat a filtrovat modely",
+    "search": "Hledat v názvech modelů",
+    "searchPlaceholder": "Hledat model",
+    "scope": {
+      "label": "Zobrazit modely",
+      "all": "Vše",
+      "mine": "Moje",
+      "mineDrafts": "Moje koncepty"
+    },
+    "panel": "Filtry",
+    "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
+    "apply": "{count, plural, one {Zobrazit # model} few {Zobrazit # modely} other {Zobrazit # modelů}}",
+    "clearPanel": "Zrušit filtry v panelu",
+    "clearAll": "Zrušit vše",
+    "remove": "Odebrat filtr {label}",
+    "state": {
+      "label": "Stav",
+      "any": "Všechny stavy"
+    },
+    "author": "Autor",
+    "anyAuthor": "Všichni autoři",
+    "usage": {
+      "label": "Použití",
+      "any": "Všechny modely",
+      "used": "Používané v kapitolách",
+      "unused": "Nepoužívané"
+    },
+    "updatedFrom": "Upraveno od",
+    "updatedTo": "Upraveno do",
+    "sort": {
+      "label": "Řadit",
+      "name": "Podle názvu",
+      "updated": "Naposledy upravené",
+      "created": "Nejnovější"
+    },
+    "chip": {
+      "search": "Hledání: {text}",
+      "draft": "Koncepty",
+      "published": "Publikované",
+      "author": "Autor: {name}",
+      "used": "Používané",
+      "unused": "Nepoužívané",
+      "from": "Upraveno od {date}",
+      "to": "Upraveno do {date}"
+    }
+  },
+  "list": {
+    "upload": "Nahrát model",
+    "count": "{count, plural, one {Nalezen # model} few {Nalezeny # modely} other {Nalezeno # modelů}}",
+    "counting": "Hledám modely…",
+    "range": "Zobrazeno {from}–{to} z {total}",
+    "loading": "Načítám modely",
+    "error": "Modely se nepodařilo načíst",
+    "edit": "Upravit",
+    "editModel": "Upravit model {name}",
+    "meta": {
+      "textures": "Textury:",
+      "author": "Autor:",
+      "updated": "Upraveno:"
+    },
+    "empty": {
+      "title": "Zatím tu není žádný model",
+      "teacher": "Nahrajte první model; pak ho půjde vložit do kapitoly.",
+      "student": "Vyučující zatím žádný model nepublikovali."
+    },
+    "noMatch": {
+      "title": "Hledání nic nenašlo",
+      "text": "Zkuste jiný výraz nebo zrušte filtry."
+    },
+    "pagination": {
+      "label": "Stránkování modelů",
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "page": "Stránka {page}"
+    }
+  },
+  "detail": {
+    "title": "Model",
+    "loading": "Načítám model",
+    "error": "Model se nepodařilo načíst",
+    "breadcrumb": "Drobečková navigace",
+    "summary": "{textures, plural, one {# textura} few {# textury} other {# textur}} · {areas, plural, one {# pojmenovaná oblast} few {# pojmenované oblasti} other {# pojmenovaných oblastí}}",
+    "author": "autor {name}",
+    "updated": "upraveno {date}",
+    "processing": "Model se zpracovává",
+    "processingText": "Zpracováváme soubory modelu (oblasti a textury). Publikovat půjde, až zpracování skončí.",
+    "processingFailed": "Zpracování souborů modelu se nepovedlo",
+    "fixFiles": "Opravit soubory",
+    "sceneLoading": "Načítám prohlížeč modelu…",
+    "textures": "Textura modelu",
+    "mainTexture": "Hlavní textura",
+    "otherTexture": "Textura {n}",
+    "description": "Popis pro studenty",
+    "usage": {
+      "title": "Kde se model používá",
+      "none": "Model zatím nepoužívá žádná kapitola.",
+      "loading": "Načítám, kde se model používá",
+      "unnamedChapter": "Kapitola bez názvu ({id})",
+      "hint": "Při zrušení publikování se model studentům v kapitolách skryje. Používaný model nejde smazat."
+    },
+    "edit": "Upravit model",
+    "publish": "Publikovat",
+    "publishing": "Publikuji…",
+    "published": "Model je publikovaný",
+    "unpublish": "Zrušit publikování",
+    "unpublishing": "Ruším publikování…",
+    "unpublished": "Publikování modelu je zrušené",
+    "delete": "Smazat",
+    "deleting": "Mažu…",
+    "deleted": "Model {name} byl smazán",
+    "deleteDialog": {
+      "title": "Smazat model",
+      "text": "Opravdu chcete smazat model {name}? Smazání nejde vrátit.",
+      "used": "{count, plural, one {Model používá # kapitola, dokud ji z ní neodeberete, smazat ho nejde:} few {Model používají # kapitoly, dokud ho z nich neodeberete, smazat ho nejde:} other {Model používá # kapitol, dokud ho z nich neodeberete, smazat ho nejde:}}",
+      "confirm": "Smazat model"
+    },
+    "unpublishDialog": {
+      "title": "Zrušit publikování modelu",
+      "text": "Model {name} se stane konceptem a studenti ho přestanou vidět.",
+      "used": "{count, plural, one {Studenti ho přestanou vidět v # kapitole:} few {Studenti ho přestanou vidět v # kapitolách:} other {Studenti ho přestanou vidět v # kapitolách:}}",
+      "unused": "Model zatím nepoužívá žádná kapitola.",
+      "confirm": "Zrušit publikování"
+    }
+  },
+  "conflict": {
+    "title": "Model mezitím upravil někdo jiný",
+    "text": "Model {name} se změnil po otevření této stránky. Vaše uložení by jeho změny přepsalo.",
+    "reload": "Načíst aktuální verzi a pokračovat",
+    "back": "Zpět k úpravám",
+    "keep": "Ponechat stávající",
+    "replace": "Nahradit",
+    "model": {
+      "title": "Model už má soubor {name}",
+      "text": "Model může mít jen jeden soubor. Chcete stávající {existing} ({existingSize}) nahradit souborem {file}?"
+    },
+    "duplicate": {
+      "title": "Soubor {name} už je nahraný",
+      "text": "Chcete stávající {existing} nahradit novým souborem {file}?"
+    },
+    "glb": {
+      "title": "Model už textury obsahuje",
+      "text": "Soubor {model} má {count, plural, one {# vlastní texturu} few {# vlastní textury} other {# vlastních textur}}. Co s přidaným souborem {file}?",
+      "additional": "Přidat jako další texturu",
+      "replace": "Nahradit vnitřní texturu"
+    }
   },
   "create": {
-    "title": "Nový model",
-    "pending": "Formulář pro nahrání modelu přijde s modulem models (#23)."
+    "title": "Nahrát model"
+  },
+  "edit": {
+    "title": "Upravit model",
+    "titleOf": "Upravit model {name}",
+    "notOwner": {
+      "title": "Model nahrál(a) {author}",
+      "text": "Upravit ho může jen jeho vlastník nebo správce."
+    },
+    "backToDetail": "Zpět na detail modelu"
+  },
+  "form": {
+    "bar": "Stav modelu a akce",
+    "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}} · {size}",
+    "sizeMb": "{size} MB",
+    "sizeKb": "{size} kB",
+    "checkSummary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, one {# upozornění} few {# upozornění} other {# upozornění}}",
+    "checking": "{count, plural, one {Kontroluji # soubor} few {Kontroluji # soubory} other {Kontroluji # souborů}}",
+    "publishAfterCheck": "Uložit a publikovat půjde po dokončení kontroly souborů.",
+    "fixErrors": "Dokud jsou v kontrole chyby, model nejde uložit ani publikovat.",
+    "saveDraft": "Uložit jako koncept",
+    "save": "Uložit změny",
+    "publish": "Publikovat",
+    "saving": "Ukládám…",
+    "saveFailed": "Model se nepodařilo uložit",
+    "created": "Model byl nahrán",
+    "saved": "Model byl uložen",
+    "savedPublished": "Model byl uložen a publikován",
+    "processing": "Zpracování modelu",
+    "processingAnnounce": "Zpracování modelu: {percent} %",
+    "basics": "Základní údaje",
+    "name": "Název modelu",
+    "description": "Popis pro studenty",
+    "descriptionHint": "Textová alternativa modelu pro odečítač a pro studenty, kterým se model nezobrazí. Nejvýš 2000 znaků.",
+    "filesTitle": "Soubory",
+    "replaceFiles": "Nahradit soubory",
+    "replaceHint": "Model teď má tyto soubory. Když přidáte nové, nahradí je všechny, proto přidejte i soubor modelu.",
+    "storedFiles": "Současné soubory modelu",
+    "drop": {
+      "title": "Přetáhněte sem všechny soubory najednou",
+      "text": "Model (.obj nebo .glb), textury (.jpg nebo .png) a oblasti (.csv). Každý soubor se sám zařadí do správné skupiny.",
+      "button": "Vybrat soubory"
+    },
+    "group": {
+      "model": "Model",
+      "modelHint": ".obj nebo .glb, právě jeden",
+      "textures": "Textury",
+      "texturesHint": ".jpg nebo .png; první je hlavní",
+      "areas": "Oblasti",
+      "areasHint": ".csv s barvou a názvem oblasti, se stejným názvem jako jeho textura",
+      "invalid": "Nezařazené",
+      "invalidHint": "soubory, které nejde použít",
+      "done": "Hotovo",
+      "missing": "Chybí"
+    },
+    "warningsDialog": {
+      "title": "Publikovat model s upozorněními?",
+      "text": "Model jde publikovat, ale studenti narazí na tohle:",
+      "later": "Upozornění můžete opravit i později v úpravě modelu.",
+      "back": "Zpět k úpravám",
+      "publish": "Přesto publikovat"
+    },
+    "leave": {
+      "title": "Odejít ze stránky?",
+      "text": "Změny modelu nejsou uložené. Po odchodu se ztratí.",
+      "uploading": "{count, plural, one {Nahrávání # souboru ještě běží} few {Nahrávání # souborů ještě běží} other {Nahrávání # souborů ještě běží}} a změny modelu nejsou uložené. Po odchodu se ztratí.",
+      "leave": "Odejít",
+      "stay": "Zůstat"
+    },
+    "publishFailed": {
+      "title": "Model je uložený jako koncept, publikování se nepodařilo",
+      "text": "Zkuste ho publikovat znovu tlačítkem Publikovat. Soubory i údaje jsou uložené, nahrávat je znovu nemusíte."
+    }
+  },
+  "file": {
+    "status": {
+      "invalid": "nejde použít",
+      "uploading": "nahrávám {percent} %",
+      "checking": "kontroluje se…",
+      "clean": "bez virů",
+      "blocked": "zablokován",
+      "rejected": "odmítnut",
+      "interrupted": "zatím neověřeno"
+    },
+    "interrupted": "Nahrávání se přerušilo. Ostatní soubory zůstaly, tento nahrajte znovu.",
+    "rateLimited": "Server teď přijímá příliš mnoho souborů najednou. Ostatní soubory zůstaly; tento zkuste nahrát znovu za chvíli.",
+    "areas": "{count, plural, one {# oblast} few {# oblasti} other {# oblastí}}",
+    "progress": "Nahrávání {name}",
+    "progressAnnounce": "{name}: nahráno {percent} %",
+    "retry": "Zkusit znovu",
+    "remove": "Odebrat",
+    "textureName": "Název textury {name} pro studenty"
+  },
+  "check": {
+    "title": "Kontrola",
+    "subtitle": "Průběžně podle nahraných souborů",
+    "error": "Chyba:",
+    "warning": "Upozornění:",
+    "ok": "V pořádku:",
+    "goToFile": "Přejít na soubor",
+    "hintErrors": "Dokud jsou tu chyby, model nejde uložit ani publikovat. Upozornění nebrání; před publikováním se na ně ještě zeptáme.",
+    "hintWarnings": "Upozornění nebrání uložení. Při publikování se na ně ještě zeptáme.",
+    "recognised": "Model rozpoznán: {type} s {count, plural, =0 {žádnou texturou} one {# texturou} few {# texturami} other {# texturami}}",
+    "FORM_NAME_MISSING": "Vyplňte název modelu.",
+    "FORM_MODEL_MISSING": "Chybí soubor modelu (.obj nebo .glb).",
+    "FILE_TOO_LARGE": "{file}: soubor má {sizeMb} MB, limit je {maxMb} MB. Zmenšete počet polygonů nebo rozlišení textur.",
+    "FILE_EMPTY": "{file}: soubor je prázdný.",
+    "FILE_TYPE_UNKNOWN": "{file}: obsah souboru není model GLB nebo OBJ, textura JPG nebo PNG ani oblasti CSV, ať má soubor jakoukoli příponu.",
+    "FILE_EXTENSION_MISMATCH": "{file}: soubor je ve skutečnosti {actual}, přípona neodpovídá obsahu. Uložte ho se správnou příponou.",
+    "FILE_CORRUPTED": "{file}: soubor je poškozený nebo neobsahuje žádnou geometrii.",
+    "FILE_UNREADABLE": "{file}: soubor nejde přečíst.",
+    "OBJ_EXTERNAL_REFERENCE": "{file}: řádek {line} odkazuje na soubor mimo nahrané soubory. Odeberte odkaz a uložte model znovu.",
+    "OBJ_MATERIAL_IGNORED": "{file}: knihovna materiálů (řádek {line}) se nepoužije, vzhled dá textura.",
+    "OBJ_WITHOUT_TEXTURE_COORDS": "{file}: model nemá souřadnice textur, textura se na něj nenanese.",
+    "CSV_ROW_FORMAT": "{file}: {count, plural, one {řádek {lines} nemá} few {řádky {lines} nemají} other {řádky {lines} nemají}} tvar barva;název.",
+    "CSV_COLOR_FORMAT": "{file}: {count, plural, one {řádek {lines} nemá} few {řádky {lines} nemají} other {řádky {lines} nemají}} barvu ve tvaru #RRGGBB.",
+    "CSV_NAME_EMPTY": "{file}: {count, plural, one {řádek {lines} nemá} few {řádky {lines} nemají} other {řádky {lines} nemají}} název oblasti.",
+    "CSV_ENCODING": "{file}: soubor není v kódování UTF-8. Uložte ho v Excelu jako „CSV UTF-8“ a nahrajte znovu.",
+    "TEXTURE_LARGE": "{file}: velké rozlišení {width} × {height} zpomalí mobil.",
+    "TEXTURE_WITHOUT_AREAS": "Textura {texture} nemá soubor oblastí (CSV), oblasti v ní nepůjde vybrat.",
+    "FILE_UPLOADING": "{file} se ještě nahrává.",
+    "FILE_CHECKING": "{file} se ještě kontroluje.",
+    "FILE_BLOCKED": "{file} obsahuje škodlivý kód a byl zablokován. Odeberte ho, jinak model nejde uložit.",
+    "FILE_REJECTED": "{file} server odmítl. Odeberte ho nebo nahrajte opravený soubor.",
+    "FILE_INTERRUPTED": "Nahrávání {file} se přerušilo. Zkuste ho nahrát znovu.",
+    "UNPLACED_CSV_WITHOUT_TEXTURE": "{file}: k souboru oblastí chybí textura se stejným názvem.",
+    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: hlavní textura oblasti nemá; oblasti patří k dalším texturám.",
+    "UNPLACED_SECOND_CSV": "{file}: textura už má jiný soubor oblastí.",
+    "UNPLACED_SECOND_MODEL": "{file}: model může mít jen jeden soubor modelu.",
+    "unknown": "{file}: soubor nejde použít."
   }
 }

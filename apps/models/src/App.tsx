@@ -1,26 +1,24 @@
-import { Link, Route, Routes } from 'react-router';
-import { Button } from '@mish/ui/button';
-import { showToast } from '@mish/ui/toast';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Route, Routes } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { ModelCreate } from './ModelCreate';
-import { ModelDetail } from './ModelDetail';
+import { Skeleton } from '@mish/ui/skeleton';
+import { ModelList } from './listing/ModelList';
 import { routes } from './routes';
-import { SAMPLE_MODEL_ID } from './sample';
 
-/** Placeholder of the models slice: the page template from the shell, one @mish/ui component and a toast. */
-function ModelsPage({ Page, events }: RemoteAppProps) {
+// The listing is the remote's start page and part of its entry chunk; the detail (3D scene) and the upload form are
+// their own chunks, so their code and @mish/ui entries (dialogs, upload components) never load with the listing
+// (nfr.md listing budget, M2-3).
+const ModelDetailPage = lazy(() => import('./detail/ModelDetailPage').then((m) => ({ default: m.ModelDetailPage })));
+const ModelCreatePage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelCreatePage })));
+const ModelEditPage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelEditPage })));
+
+/** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
+function Loading({ Page }: RemoteAppProps) {
   const { t } = useTranslation('models');
-  const refresh = () => {
-    events.emit('content:changed', { kind: 'model', id: '*' });
-    showToast({ tone: 'success', title: t('page.refreshed') });
-  };
   return (
-    <Page title={t('page.title')} actions={<Button onPress={refresh}>{t('page.refresh')}</Button>}>
-      <p>{t('page.intro')}</p>
-      <p>
-        <Link to={SAMPLE_MODEL_ID}>{t('sample.open')}</Link>
-      </p>
+    <Page title={t('page.title')}>
+      <Skeleton label={t('common.loading')} rows={3} />
     </Page>
   );
 }
@@ -30,13 +28,22 @@ function ModelsPage({ Page, events }: RemoteAppProps) {
  * path is the shell's 404 page.
  */
 export default function ModelsApp(props: RemoteAppProps) {
-  const { NotFound } = props;
+  const { NotFound, RequireRole } = props;
+  // The role guard sits outside the lazy page: a student is turned away before the form's code is downloaded.
+  const lazyPage = (page: ReactNode) => <Suspense fallback={<Loading {...props} />}>{page}</Suspense>;
   return (
     <div data-remote="models" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={<ModelsPage {...props} />} />
-        <Route path={routes.create.path} element={<ModelCreate {...props} />} />
-        <Route path={routes.detail.path} element={<ModelDetail {...props} />} />
+        <Route index element={<ModelList {...props} />} />
+        <Route
+          path={routes.create.path}
+          element={<RequireRole role={routes.create.role}>{lazyPage(<ModelCreatePage {...props} />)}</RequireRole>}
+        />
+        <Route
+          path={routes.edit.path}
+          element={<RequireRole role={routes.edit.role}>{lazyPage(<ModelEditPage {...props} />)}</RequireRole>}
+        />
+        <Route path={routes.detail.path} element={lazyPage(<ModelDetailPage {...props} />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </div>

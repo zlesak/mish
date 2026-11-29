@@ -4,3 +4,4 @@
 export { apiFetch } from './fetcher';
 export { ApiError, isApiError, toApiError, type ProblemBody } from './problem';
 export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';
+export { uploadFile, UploadInterruptedError, type UploadRequest, type UploadSession } from './upload';

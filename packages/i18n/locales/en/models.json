@@ -1,17 +1,300 @@
 {
   "page": {
-    "title": "Models",
-    "intro": "The list of models comes with the models slice.",
-    "refresh": "Reload",
-    "refreshed": "The list of models is up to date"
+    "title": "Models"
   },
-  "sample": {
-    "name": "Sample model",
-    "open": "Open the sample model",
-    "loading": "Loading the model viewer…"
+  "common": {
+    "loading": "Loading…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "close": "Close",
+    "unnamed": "Untitled model"
+  },
+  "signIn": {
+    "title": "Models are for signed-in users only",
+    "text": "Sign in and you will come straight back here.",
+    "button": "Sign in"
+  },
+  "state": {
+    "draft": "Draft",
+    "published": "Published"
+  },
+  "filters": {
+    "label": "Search and filter models",
+    "search": "Search model names",
+    "searchPlaceholder": "Search models",
+    "scope": {
+      "label": "Show models",
+      "all": "All",
+      "mine": "Mine",
+      "mineDrafts": "My drafts"
+    },
+    "panel": "Filters",
+    "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+    "apply": "{count, plural, one {Show # model} other {Show # models}}",
+    "clearPanel": "Clear the panel filters",
+    "clearAll": "Clear all",
+    "remove": "Remove filter {label}",
+    "state": {
+      "label": "State",
+      "any": "All states"
+    },
+    "author": "Author",
+    "anyAuthor": "All authors",
+    "usage": {
+      "label": "Usage",
+      "any": "All models",
+      "used": "Used in chapters",
+      "unused": "Unused"
+    },
+    "updatedFrom": "Updated from",
+    "updatedTo": "Updated to",
+    "sort": {
+      "label": "Sort",
+      "name": "By name",
+      "updated": "Recently updated",
+      "created": "Newest"
+    },
+    "chip": {
+      "search": "Search: {text}",
+      "draft": "Drafts",
+      "published": "Published",
+      "author": "Author: {name}",
+      "used": "Used",
+      "unused": "Unused",
+      "from": "Updated from {date}",
+      "to": "Updated to {date}"
+    }
+  },
+  "list": {
+    "upload": "Upload a model",
+    "count": "{count, plural, one {# model found} other {# models found}}",
+    "counting": "Searching models…",
+    "range": "Showing {from}–{to} of {total}",
+    "loading": "Loading models",
+    "error": "The models could not be loaded",
+    "edit": "Edit",
+    "editModel": "Edit model {name}",
+    "meta": {
+      "textures": "Textures:",
+      "author": "Author:",
+      "updated": "Updated:"
+    },
+    "empty": {
+      "title": "There are no models yet",
+      "teacher": "Upload the first model; then it can be added to a chapter.",
+      "student": "No model has been published yet."
+    },
+    "noMatch": {
+      "title": "Nothing found",
+      "text": "Try another phrase or clear the filters."
+    },
+    "pagination": {
+      "label": "Model pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {page}"
+    }
+  },
+  "detail": {
+    "title": "Model",
+    "loading": "Loading the model",
+    "error": "The model could not be loaded",
+    "breadcrumb": "Breadcrumbs",
+    "summary": "{textures, plural, one {# texture} other {# textures}} · {areas, plural, one {# named area} other {# named areas}}",
+    "author": "by {name}",
+    "updated": "updated {date}",
+    "processing": "The model is being processed",
+    "processingText": "We are processing the model files (areas and textures). It can be published once processing ends.",
+    "processingFailed": "Processing the model files failed",
+    "fixFiles": "Fix the files",
+    "sceneLoading": "Loading the model viewer…",
+    "textures": "Model texture",
+    "mainTexture": "Main texture",
+    "otherTexture": "Texture {n}",
+    "description": "Description for students",
+    "usage": {
+      "title": "Where the model is used",
+      "none": "No chapter uses the model yet.",
+      "loading": "Loading where the model is used",
+      "unnamedChapter": "Untitled chapter ({id})",
+      "hint": "Unpublishing hides the model from students in chapters. A model in use cannot be deleted."
+    },
+    "edit": "Edit model",
+    "publish": "Publish",
+    "publishing": "Publishing…",
+    "published": "The model is published",
+    "unpublish": "Unpublish",
+    "unpublishing": "Unpublishing…",
+    "unpublished": "The model is no longer published",
+    "delete": "Delete",
+    "deleting": "Deleting…",
+    "deleted": "Model {name} was deleted",
+    "deleteDialog": {
+      "title": "Delete model",
+      "text": "Do you really want to delete model {name}? This cannot be undone.",
+      "used": "{count, plural, one {# chapter uses the model; until you remove it there, it cannot be deleted:} other {# chapters use the model; until you remove it there, it cannot be deleted:}}",
+      "confirm": "Delete model"
+    },
+    "unpublishDialog": {
+      "title": "Unpublish model",
+      "text": "Model {name} becomes a draft and students stop seeing it.",
+      "used": "{count, plural, one {Students stop seeing it in # chapter:} other {Students stop seeing it in # chapters:}}",
+      "unused": "No chapter uses the model yet.",
+      "confirm": "Unpublish"
+    }
+  },
+  "conflict": {
+    "title": "Someone else changed the model meanwhile",
+    "text": "Model {name} changed after you opened this page. Saving would overwrite those changes.",
+    "reload": "Load the current version and continue",
+    "back": "Back to editing",
+    "keep": "Keep the current one",
+    "replace": "Replace",
+    "model": {
+      "title": "The model already has the file {name}",
+      "text": "A model has exactly one model file. Replace the current {existing} ({existingSize}) with {file}?"
+    },
+    "duplicate": {
+      "title": "The file {name} is already there",
+      "text": "Replace the current {existing} with the new file {file}?"
+    },
+    "glb": {
+      "title": "The model has its own textures",
+      "text": "{model} has {count, plural, one {# own texture} other {# own textures}}. What should happen with {file}?",
+      "additional": "Add as another texture",
+      "replace": "Replace the embedded texture"
+    }
   },
   "create": {
-    "title": "New model",
-    "pending": "The model upload form comes with the models module (#23)."
+    "title": "Upload a model"
+  },
+  "edit": {
+    "title": "Edit model",
+    "titleOf": "Edit model {name}",
+    "notOwner": {
+      "title": "{author} uploaded this model",
+      "text": "Only its owner or an administrator can edit it."
+    },
+    "backToDetail": "Back to the model"
+  },
+  "form": {
+    "bar": "Model state and actions",
+    "files": "{count, plural, one {# file} other {# files}} · {size}",
+    "sizeMb": "{size} MB",
+    "sizeKb": "{size} kB",
+    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, one {# warning} other {# warnings}}",
+    "checking": "{count, plural, one {Checking # file} other {Checking # files}}",
+    "publishAfterCheck": "Saving and publishing are possible once the file check ends.",
+    "fixErrors": "While the check shows errors, the model cannot be saved or published.",
+    "saveDraft": "Save as draft",
+    "save": "Save changes",
+    "publish": "Publish",
+    "saving": "Saving…",
+    "saveFailed": "The model could not be saved",
+    "created": "The model was uploaded",
+    "saved": "The model was saved",
+    "savedPublished": "The model was saved and published",
+    "processing": "Processing the model",
+    "processingAnnounce": "Processing the model: {percent} %",
+    "basics": "Basic information",
+    "name": "Model name",
+    "description": "Description for students",
+    "descriptionHint": "A text alternative of the model for screen readers and for students who cannot see it. At most 2000 characters.",
+    "filesTitle": "Files",
+    "replaceFiles": "Replace files",
+    "replaceHint": "The model has these files now. New files replace all of them, so add the model file too.",
+    "storedFiles": "Current files of the model",
+    "drop": {
+      "title": "Drop all files here at once",
+      "text": "The model (.obj or .glb), textures (.jpg or .png) and areas (.csv). Each file goes to its group by itself.",
+      "button": "Choose files"
+    },
+    "group": {
+      "model": "Model",
+      "modelHint": ".obj or .glb, exactly one",
+      "textures": "Textures",
+      "texturesHint": ".jpg or .png; the first is the main one",
+      "areas": "Areas",
+      "areasHint": ".csv with the colour and name of each area, named like its texture",
+      "invalid": "Not used",
+      "invalidHint": "files that cannot be used",
+      "done": "Done",
+      "missing": "Missing"
+    },
+    "warningsDialog": {
+      "title": "Publish the model with warnings?",
+      "text": "The model can be published, but students will run into this:",
+      "later": "You can fix the warnings later by editing the model.",
+      "back": "Back to editing",
+      "publish": "Publish anyway"
+    },
+    "leave": {
+      "title": "Leave the page?",
+      "text": "The changes of the model are not saved. They will be lost.",
+      "uploading": "{count, plural, one {# file is still uploading} other {# files are still uploading}} and the changes are not saved. They will be lost.",
+      "leave": "Leave",
+      "stay": "Stay"
+    },
+    "publishFailed": {
+      "title": "The model is saved as a draft; publishing failed",
+      "text": "Try to publish it again with Publish. The files and details are saved; there is no need to upload them again."
+    }
+  },
+  "file": {
+    "status": {
+      "invalid": "cannot be used",
+      "uploading": "uploading {percent} %",
+      "checking": "being checked…",
+      "clean": "no viruses",
+      "blocked": "blocked",
+      "rejected": "refused",
+      "interrupted": "not verified yet"
+    },
+    "interrupted": "The upload broke off. The other files stayed; upload this one again.",
+    "rateLimited": "The server is taking too many files at once right now. The other files stayed; try this one again in a moment.",
+    "areas": "{count, plural, one {# area} other {# areas}}",
+    "progress": "Uploading {name}",
+    "progressAnnounce": "{name}: {percent} % uploaded",
+    "retry": "Try again",
+    "remove": "Remove",
+    "textureName": "Name of texture {name} for students"
+  },
+  "check": {
+    "title": "Check",
+    "subtitle": "Updated as files are uploaded",
+    "error": "Error:",
+    "warning": "Warning:",
+    "ok": "OK:",
+    "goToFile": "Go to the file",
+    "hintErrors": "While there are errors, the model cannot be saved or published. Warnings do not prevent it; we ask about them before publishing.",
+    "hintWarnings": "Warnings do not prevent saving. We ask about them before publishing.",
+    "recognised": "Model recognised: {type} with {count, plural, =0 {no texture} one {# texture} other {# textures}}",
+    "FORM_NAME_MISSING": "Fill in the model name.",
+    "FORM_MODEL_MISSING": "The model file (.obj or .glb) is missing.",
+    "FILE_TOO_LARGE": "{file}: the file has {sizeMb} MB, the limit is {maxMb} MB. Reduce the polygons or the texture resolution.",
+    "FILE_EMPTY": "{file}: the file is empty.",
+    "FILE_TYPE_UNKNOWN": "{file}: the content is not a GLB or OBJ model, a JPG or PNG texture or an areas CSV, whatever its extension.",
+    "FILE_EXTENSION_MISMATCH": "{file}: the file is really {actual}; its extension does not match. Save it with the right extension.",
+    "FILE_CORRUPTED": "{file}: the file is damaged or has no geometry.",
+    "FILE_UNREADABLE": "{file}: the file cannot be read.",
+    "OBJ_EXTERNAL_REFERENCE": "{file}: line {line} refers to a file outside the uploaded files. Remove the reference and save the model again.",
+    "OBJ_MATERIAL_IGNORED": "{file}: the material library (line {line}) is not used; the texture gives the look.",
+    "OBJ_WITHOUT_TEXTURE_COORDS": "{file}: the model has no texture coordinates; a texture cannot be applied.",
+    "CSV_ROW_FORMAT": "{file}: {count, plural, one {line {lines} does not have} other {lines {lines} do not have}} the form colour;name.",
+    "CSV_COLOR_FORMAT": "{file}: {count, plural, one {line {lines} has no colour} other {lines {lines} have no colour}} in the form #RRGGBB.",
+    "CSV_NAME_EMPTY": "{file}: {count, plural, one {line {lines} has} other {lines {lines} have}} no area name.",
+    "CSV_ENCODING": "{file}: the file is not UTF-8. Save it in Excel as “CSV UTF-8” and upload it again.",
+    "TEXTURE_LARGE": "{file}: the large resolution {width} × {height} slows phones down.",
+    "TEXTURE_WITHOUT_AREAS": "Texture {texture} has no areas file (CSV); its areas cannot be selected.",
+    "FILE_UPLOADING": "{file} is still uploading.",
+    "FILE_CHECKING": "{file} is still being checked.",
+    "FILE_BLOCKED": "{file} contains malicious code and was blocked. Remove it, or the model cannot be saved.",
+    "FILE_REJECTED": "The server refused {file}. Remove it or upload a fixed file.",
+    "FILE_INTERRUPTED": "Uploading {file} broke off. Try to upload it again.",
+    "UNPLACED_CSV_WITHOUT_TEXTURE": "{file}: no texture of the same name for this areas file.",
+    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: the main texture has no areas; areas belong to the other textures.",
+    "UNPLACED_SECOND_CSV": "{file}: the texture already has another areas file.",
+    "UNPLACED_SECOND_MODEL": "{file}: a model has only one model file.",
+    "unknown": "{file}: the file cannot be used."
   }
 }

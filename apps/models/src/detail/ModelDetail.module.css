@@ -1,0 +1,119 @@
+/* Keeps the place of the 3D viewer while its code loads (CLS <= 0.1, nfr.md): the same box as the viewer's stage
+   (packages/3d-viewer ModelViewer.module.css .stage), so the page below does not jump when the scene appears. */
+.slot {
+  display: grid;
+  place-items: center;
+  min-block-size: 20rem;
+  aspect-ratio: 4 / 3;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-tint);
+}
+
+@media (width < 40rem) {
+  .slot {
+    aspect-ratio: auto;
+    min-block-size: 18rem;
+  }
+}
+
+.scene {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.textures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+.texture {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  cursor: pointer;
+}
+
+.texture[aria-pressed='true'] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.texture:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.crumbs a {
+  color: var(--mish-color-navy);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.section {
+  display: grid;
+  gap: var(--mish-space-3);
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.h2 {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.text {
+  margin: 0;
+  max-inline-size: var(--mish-size-measure);
+  white-space: pre-line;
+}
+
+.hint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.usage {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding-inline-start: var(--mish-space-6);
+}
+
+.usage a {
+  color: var(--mish-color-navy);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.actionError {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--mish-color-danger);
+}

@@ -1,0 +1,169 @@
+// Upload of one file with progress (M2-7, ADR 0005 R30): the generated client sends requests with `fetch`, which
+// cannot report how much of the body is sent, so a file goes through XMLHttpRequest. Same rules as every other
+// request (@mish/auth `authFetch`, R16): `Authorization: Bearer` from the in-memory session (never in the URL), an
+// `X-Request-Id`, and an ended session waits for the re-login dialog (W10) instead of failing; the repeat after the
+// re-login carries the same `Idempotency-Key`, so the server never stores the file twice. A failure is ApiError.
+import { authFetch, getAccessToken, refreshAccessToken } from '@mish/auth';
+import { ApiError, toApiError } from './problem';
+
+/** The upload did not reach the server or its answer was lost (network, server gone): "Nahrávání se přerušilo". */
+export class UploadInterruptedError extends Error {
+  constructor() {
+    super('the upload was interrupted before the server answered');
+    this.name = 'UploadInterruptedError';
+  }
+}
+
+export interface UploadRequest {
+  /** E.g. `/api/models/uploads` (`uploadModelFile`). */
+  url: string;
+  file: Blob;
+  /** File name sent in the part's `Content-Disposition` (the server keeps a safe form of it). */
+  fileName: string;
+  /** Name of the multipart field; `file` in model.yaml `ModelFileUpload`. */
+  field?: string;
+  /** Extra headers, e.g. `Idempotency-Key` (one key per file, kept for every repeat). */
+  headers?: Readonly<Record<string, string>>;
+  /** Bytes of the request body sent so far (the body is a little larger than the file: multipart framing). */
+  onProgress?: (sent: number, total: number) => void;
+  signal?: AbortSignal;
+}
+
+/** The parts of the session the upload needs; replaceable in tests. */
+export interface UploadSession {
+  /** A valid access token (refreshed when about to expire), null when there is none. */
+  getToken: () => Promise<string | null>;
+  /** Refreshes now (the server refused the token); the new token or null when the session has ended. */
+  refresh: () => Promise<string | null>;
+  /**
+   * Waits while the session is ended (the shell's re-login dialog): true = the same user is signed in again, false =
+   * the user gave up. Throws SessionUserChangedError when another user signed in (the file is never sent as them).
+   */
+  waitForSession: () => Promise<boolean>;
+  createXhr: () => XMLHttpRequest;
+}
+
+/**
+ * Default waiting through @mish/auth: `authFetch` holds a request while the session is expired and asks for the
+ * re-login, then sends it as the same user (or answers 401 when the user closed the dialog). A cheap public request
+ * (`/api/health`) is that probe, so the session rules live in one place.
+ */
+const defaultSession: UploadSession = {
+  getToken: getAccessToken,
+  refresh: refreshAccessToken,
+  waitForSession: async () => (await authFetch('/api/health', { method: 'GET' })).status !== 401,
+  createXhr: () => new XMLHttpRequest(),
+};
+
+interface XhrAnswer {
+  status: number;
+  body: string;
+  headers: Headers;
+}
+
+function parseHeaders(raw: string): Headers {
+  const headers = new Headers();
+  for (const line of raw.trim().split(/[\r\n]+/)) {
+    const colon = line.indexOf(':');
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+  }
+  return headers;
+}
+
+function send(request: UploadRequest, token: string | null, session: UploadSession): Promise<XhrAnswer> {
+  return new Promise((resolve, reject) => {
+    if (request.signal?.aborted) return reject(new DOMException('The upload was aborted', 'AbortError'));
+    const xhr = session.createXhr();
+    xhr.open('POST', request.url);
+    xhr.setRequestHeader('Accept', 'application/json, application/problem+json');
+    xhr.setRequestHeader('X-Request-Id', crypto.randomUUID());
+    if (token !== null) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    for (const [name, value] of Object.entries(request.headers ?? {})) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (event) => request.onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);
+    const onAbort = () => xhr.abort();
+    request.signal?.addEventListener('abort', onAbort, { once: true });
+    const done = () => request.signal?.removeEventListener('abort', onAbort);
+    xhr.onload = () => {
+      done();
+      resolve({ status: xhr.status, body: xhr.responseText, headers: parseHeaders(xhr.getAllResponseHeaders()) });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new UploadInterruptedError());
+    };
+    xhr.ontimeout = xhr.onerror;
+    xhr.onabort = () => {
+      done();
+      reject(new DOMException('The upload was aborted', 'AbortError'));
+    };
+    const body = new FormData();
+    body.append(request.field ?? 'file', request.file, request.fileName);
+    xhr.send(body);
+  });
+}
+
+const toError = (answer: XhrAnswer) =>
+  toApiError(new Response(answer.body === '' ? null : answer.body, { status: answer.status, headers: answer.headers }));
+
+const unauthenticated = () =>
+  new ApiError({ type: '/problems/unauthorized', title: 'Unauthorized', status: 401, code: 'UNAUTHENTICATED' });
+
+const aborted = () => new DOMException('The upload was aborted', 'AbortError');
+
+/** Rejects as soon as `signal` aborts (the user removed the file while the re-login dialog was open). */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work;
+  if (signal.aborted) return Promise.reject(aborted());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(aborted());
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => (signal.removeEventListener('abort', onAbort), resolve(value)),
+      (error: unknown) => (signal.removeEventListener('abort', onAbort), reject(error)),
+    );
+  });
+}
+
+/** The page's own origin; tests without a browser count as http://localhost. */
+const pageOrigin = () => globalThis.location?.origin ?? 'http://localhost';
+
+/** A token goes only to this app's own origin (R16): `url` is resolved against the page and must stay on it. */
+export function isSameOrigin(url: string): boolean {
+  try {
+    return new URL(url, globalThis.location?.href ?? 'http://localhost/').origin === pageOrigin();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Uploads one file as `multipart/form-data` and resolves with the parsed JSON answer (e.g. the `file-check`
+ * Operation of a `202`). Rejects with ApiError (problem+json or a status code), UploadInterruptedError, an AbortError
+ * when `signal` aborts (also while waiting for the re-login), or @mish/auth's SessionUserChangedError.
+ *
+ * Never sends the token to another origin, and never sends without one: no token after the re-login is
+ * UNAUTHENTICATED. At most one refresh and one re-login per call, so repeated 401s cannot loop.
+ */
+export async function uploadFile<T>(request: UploadRequest, session: UploadSession = defaultSession): Promise<T> {
+  if (!isSameOrigin(request.url)) throw new Error(`uploadFile: ${request.url} is not on this app's origin`);
+  const { signal } = request;
+  const tokenAfterRelogin = async () => {
+    if (!(await untilAborted(session.waitForSession(), signal))) throw unauthenticated();
+    const token = await session.getToken();
+    if (token === null) throw unauthenticated();
+    return token;
+  };
+  let token = await session.getToken();
+  // No token: the session has ended (or was never there) – wait for the re-login like authFetch does.
+  if (token === null) token = await tokenAfterRelogin();
+  let answer = await send(request, token, session);
+  if (answer.status === 401) {
+    // The API refused a token we thought valid (clock skew, revoked): one refresh, else the session has ended.
+    const fresh = await session.refresh();
+    if (fresh !== null && fresh !== token) answer = await send(request, fresh, session);
+    else answer = await send(request, await tokenAfterRelogin(), session);
+  }
+  if (answer.status < 200 || answer.status >= 300) throw await toError(answer);
+  if (answer.body === '') return undefined as T;
+  return JSON.parse(answer.body) as T;
+}

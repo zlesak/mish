@@ -1,0 +1,180 @@
+// Checks of a file right after it is dropped (#44, #43, board MStavy2 "Kontrola ihned po přetažení"): the teacher learns
+// at once what is wrong, before anything is uploaded. Type by CONTENT (@mish/model-files, the same function the server
+// runs in `file-check`), never by the name: a `.jpg` that is a PDF is refused. The server checks everything again;
+// these checks only save a pointless upload and say how to fix the file.
+import {
+  decodeText,
+  detectFileType,
+  extensionOf,
+  MAX_CSV_BYTES,
+  MAX_FILE_BYTES,
+  ObjInspector,
+  parseAreasCsv,
+  SNIFF_BYTES,
+  type CsvLineError,
+  type FileFinding,
+  type UploadedFileType,
+} from '@mish/model-files';
+
+/** What the form needs of a picked file (a `File`, or a Blob with a name in tests). */
+export interface PickedFile {
+  readonly name: string;
+  readonly size: number;
+  slice(start?: number, end?: number): Blob;
+}
+
+export interface LocalCheck {
+  /** Type found from the content; null = not a model, texture or areas file. */
+  readonly type: UploadedFileType | null;
+  /** Problems that keep the file out (it is not uploaded). */
+  readonly errors: readonly FileFinding[];
+  /** Problems the teacher should know about; the file is still used (#46: asked again before publishing). */
+  readonly warnings: readonly FileFinding[];
+  /** Areas of a valid CSV (FILE-010). */
+  readonly areas?: number;
+  /** Textures embedded in a GLB (images of its JSON chunk): a .jpg next to it is a conflict (board MStavy2). */
+  readonly embeddedTextures?: number;
+  /** Pixel size of a texture, when its header says it. */
+  readonly dimensions?: { width: number; height: number };
+}
+
+/** Extension → the type its content must have (only for names with one of these extensions). */
+const TYPE_OF_EXTENSION: Readonly<Record<string, UploadedFileType>> = {
+  glb: 'glb',
+  obj: 'obj',
+  jpg: 'jpeg',
+  jpeg: 'jpeg',
+  png: 'png',
+  csv: 'csv',
+};
+
+/** A texture larger than this on either side slows phones down (board MStavy2 "Velké rozlišení zpomalí mobil"). */
+export const LARGE_TEXTURE_PX = 8192;
+const MB = 1024 * 1024;
+/** How much of a GLB is read to count its embedded images (its JSON chunk comes first; larger JSON is skipped). */
+const MAX_GLB_JSON = 4 * MB;
+
+const readBytes = async (file: PickedFile, start: number, end: number) =>
+  new Uint8Array(await file.slice(start, end).arrayBuffer());
+
+/** Width × height from the header of a PNG (IHDR) or JPEG (first SOF marker within `head`). */
+export function imageDimensions(head: Uint8Array, type: 'png' | 'jpeg'): { width: number; height: number } | undefined {
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  if (type === 'png') return head.length >= 24 ? { width: view.getUint32(16), height: view.getUint32(20) } : undefined;
+  let i = 2;
+  while (i + 9 < head.length) {
+    if (head[i] !== 0xff) return undefined;
+    const marker = head[i + 1]!;
+    // SOF0..SOF15 except DHT (C4), JPG (C8) and DAC (CC) carry the frame size.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+      return { height: view.getUint16(i + 5), width: view.getUint16(i + 7) };
+    i += 2 + view.getUint16(i + 2);
+  }
+  return undefined;
+}
+
+/** Number of images a GLB embeds (`images` of its JSON chunk); 0 when it has none or the JSON cannot be read. */
+export async function embeddedImages(file: PickedFile): Promise<number> {
+  const header = await readBytes(file, 0, 20);
+  if (header.length < 20) return 0;
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+  const length = view.getUint32(12, true);
+  const isJson = view.getUint32(16, true) === 0x4e4f534a; // "JSON"
+  if (!isJson || length === 0 || length > MAX_GLB_JSON) return 0;
+  try {
+    const json = JSON.parse(new TextDecoder().decode(await readBytes(file, 20, 20 + length))) as { images?: unknown };
+    return Array.isArray(json.images) ? json.images.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function inspectObjFile(file: PickedFile): Promise<FileFinding[]> {
+  const inspector = new ObjInspector();
+  const decoder = new TextDecoder();
+  // In slices: a 150 MB OBJ is never decoded whole.
+  for (let start = 0; start < file.size; start += 4 * MB)
+    inspector.feed(decoder.decode(await readBytes(file, start, start + 4 * MB), { stream: true }));
+  inspector.feed(decoder.decode());
+  return inspector.finish();
+}
+
+/** CSV line errors grouped by code, with their line numbers (FILE-010: the teacher fixes exactly these lines). */
+export function csvFindings(errors: readonly CsvLineError[]): FileFinding[] {
+  const byCode = new Map<string, number[]>();
+  for (const error of errors) byCode.set(error.code, [...(byCode.get(error.code) ?? []), error.line]);
+  return [...byCode].map(([code, lines]) => ({
+    code,
+    severity: 'error' as const,
+    params: { lines: lines.slice(0, 10).join(', '), count: lines.length },
+  }));
+}
+
+/** All checks of one picked file. Never throws: an unreadable file is FILE_UNREADABLE. */
+export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
+  const sizeMb = Math.ceil(file.size / MB);
+  if (file.size > MAX_FILE_BYTES)
+    return {
+      type: null,
+      errors: [{ code: 'FILE_TOO_LARGE', severity: 'error', params: { sizeMb, maxMb: MAX_FILE_BYTES / MB } }],
+      warnings: [],
+    };
+  try {
+    const head = await readBytes(file, 0, SNIFF_BYTES);
+    const detection = detectFileType(head, file.size);
+    const errors = detection.findings.filter((f) => f.severity === 'error');
+    const warnings = detection.findings.filter((f) => f.severity === 'warning');
+    const type = detection.type;
+    if (type === null || errors.length > 0) return { type, errors, warnings };
+
+    const expected = TYPE_OF_EXTENSION[extensionOf(file.name)];
+    if (expected !== undefined && expected !== type)
+      return {
+        type,
+        errors: [{ code: 'FILE_EXTENSION_MISMATCH', severity: 'error', params: { actual: type.toUpperCase() } }],
+        warnings,
+      };
+
+    switch (type) {
+      case 'obj': {
+        const findings = await inspectObjFile(file);
+        return {
+          type,
+          errors: findings.filter((f) => f.severity === 'error'),
+          warnings: findings.filter((f) => f.severity === 'warning'),
+        };
+      }
+      case 'csv': {
+        if (file.size > MAX_CSV_BYTES)
+          return {
+            type,
+            errors: [{ code: 'FILE_TOO_LARGE', severity: 'error', params: { sizeMb, maxMb: MAX_CSV_BYTES / MB } }],
+            warnings,
+          };
+        // The whole file (≤ 1 MiB), decoded strictly like the server does (`decodeText`): a byte that is not UTF-8
+        // further in (Czech names saved by Excel as windows-1250) is refused here, not first by the server.
+        const text = decodeText(await readBytes(file, 0, file.size));
+        if (text === null) return { type, errors: [{ code: 'CSV_ENCODING', severity: 'error' }], warnings };
+        const parsed = parseAreasCsv(text);
+        if (parsed.errors.length > 0) return { type, errors: csvFindings(parsed.errors), warnings };
+        return { type, errors: [], warnings, areas: parsed.areas.length };
+      }
+      case 'glb':
+        return { type, errors: [], warnings, embeddedTextures: await embeddedImages(file) };
+      default: {
+        const dimensions = imageDimensions(head, type);
+        const large = dimensions && Math.max(dimensions.width, dimensions.height) > LARGE_TEXTURE_PX;
+        return {
+          type,
+          errors: [],
+          warnings: large
+            ? [...warnings, { code: 'TEXTURE_LARGE', severity: 'warning', params: { ...dimensions } }]
+            : warnings,
+          ...(dimensions ? { dimensions } : {}),
+        };
+      }
+    }
+  } catch {
+    return { type: null, errors: [{ code: 'FILE_UNREADABLE', severity: 'error' }], warnings: [] };
+  }
+}
