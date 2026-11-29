@@ -10,6 +10,7 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 
 | Soubor | Co | Prohlížeče |
 |---|---|---|
+| `features/modely.feature`, `specs/models-*.spec.ts` | modely (M2-7): nahrání OBJ+JPG+CSV a publikování, student vybere oblast, koncept student nevidí, cizí model (server 403), EICAR zablokován s auditem, vypršení přihlášení při nahrávání, konflikty souborů, filtry v URL, smazání s výčtem kapitol, LCP výpisu učitelky | feature, EICAR, přihlášení a konflikty všechny tři; ostatní Chromium |
 | `features/prihlaseni.feature` | přihlášení a role (alice učitel, bart student), 403, obnovení relace po reloadu, odhlášení, chybné jméno nebo heslo = chyba přihlášení (ne timeout; zkouší se na neexistujícím jménu, aby Keycloak nezamkl alici ani barta), tokeny mimo Web Storage | všechny tři |
 | `specs/sweep.spec.ts` | **všechny routy ze seznamů aplikací** (`apps/shell/src/paths.ts` + `apps/<remote>/src/routes.ts`, sestavené v `e2e/lib/route-list.ts`) pro anonyma, alici a barta; odkazy stránek a menu účtu jako doplněk. Selže, když routa ze seznamu nebyla navštívená, nebo když odkaz vede na routu, kterou žádný seznam nezná. Na každé stránce: jeden `h1`, titulek „`h1` – MISH“ unikátní (kromě sdílených stránek 404 a 403), axe 0 serious/critical, 0 porušení CSP, scéna vykreslená **s texturou**. Bezpečnostní hlavičky všech odpovědí aplikace (CSP, `frame-ancestors 'none'` kromě `/auth-callback.*`, XFO, HSTS, nosniff, Referrer-Policy, Permissions-Policy) | Chromium |
 | `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)) | Chromium (projekt `perf`, běží sám po ostatních) |
@@ -18,6 +19,23 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 | `specs/shell.spec.ts`, `navigation.spec.ts` | navigace, MF-06, líné menu, toasty, písma, CSP hashe React Aria, 404 | Chromium; navigace, MF-06, menu všechny tři |
 | `specs/release-stack.spec.ts` | M1 exit (W11): vydání = commit z `/api/health`, `/api/ping`, PKCE přihlášení alice/bart a token přijatý API | Chromium, jen `@stack` |
 | `perf/smoke.js` | k6 smoke (3 VU, 30 s): shell, `remoteEntry`, `/api/health`, discovery Keycloaku; prahy jen „vše prošlo“ | – |
+
+**Seed dat pro routy s id ze serveru (M2-7):** routa, jejíž parametr je id vytvořené serverem (`/models/:modelId`),
+má v `routes.ts` příklad `seed:<druh>` (dnes `seed:model`). Projekt `warm-up-<prohlížeč>` na stacku v **jednom**
+sériovém kroku vytvoří přes API (`e2e/lib/seeding.ts`, token klienta `mish-e2e` z testovacího realmu) jednu položku
+každého druhu – dnes publikovaný model alice z `e2e/fixtures/models` – a zapíše ji atomicky (dočasný soubor + rename)
+do vlastního souboru `e2e/.auth/seed-<druh>.json`; `e2e/lib/route-list.ts` z nich příklad doplní (`e2e/lib/seed.ts`).
+Seed je v rámci běhu idempotentní (zapsané id, které `GET` vrátí jako seed, se použije znovu) a selhání vytvoření
+nebo publikování shodí warm-up, takže na stacku se nikdy nepoužije náhradní id. Bez stacku (lokální server vydání)
+dostane routa náhradní id, které navštíví jen nepřihlášený návštěvník (stránka modelů mu ukáže výzvu k přihlášení bez
+dotazu na API). Nový druh (kapitola v M2-8) je další položka `seeders` v `seeding.ts` za modelem, žádný zámek není
+potřeba. **M2-14 tohle nahradí úplnými seed daty stacku.**
+
+**Rozpočet nahrávání (M2-7):** nginx pouští na `/api/models/uploads` 30 požadavků/min s burstem **40** z jedné adresy
+(`infra/nginx/templates/default.conf.template`, zóna `upload`). Sada `@models` nahraje za běh kolem 40 souborů (seed
+přes API, BDD, EICAR, konflikty, 8 souborů, vypršení přihlášení), tedy na hraně burstu: jeden běh na čerstvém stacku
+projde, opakovaný běh na stejném stacku do ~80 s může dostat 429. Formulář 429 a 503 sám zopakuje s odstupem
+(2, 5, 10 s) a pak nabídne „Zkusit znovu“; při ladění mezi běhy chvíli počkejte.
 
 **Nová stránka nebo routa** se zapisuje do seznamu své aplikace (`paths.ts` shellu, `routes.ts` remotu, parametr
 s `example`) a aplikace ji z něj vykresluje; sweep ji pak navštíví sám. Routu, kterou sweep otevírat nemá (dnes

@@ -120,7 +120,7 @@ test('pre-rendered landing (VO-06): "/" has its content without JavaScript; anot
   await expect(h1(page)).toHaveText(shell.home.title);
   await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/chapters');
   await expect(page.getByRole('contentinfo')).toBeVisible();
-  for (const other of ['/informace', '/models/ukazka', '/neexistuje']) {
+  for (const other of ['/informace', '/models', '/neexistuje']) {
     await page.goto(other);
     // display: none, so it is not in the accessibility tree either (not only visually hidden).
     await expect(page.getByRole('heading')).toHaveCount(0);
@@ -155,7 +155,8 @@ test('RUM: every event of a remote route carries its template; only a real 404 i
     );
   };
   for (const [path, route, remote] of [
-    ['/models/ukazka', '/models/:modelId', 'models'],
+    // A remote's real route (M2-7: /models/ukazka is no sample any more, only an id).
+    ['/models', '/models', 'models'],
     ['/chapters', '/chapters', 'chapters'],
     ['/neexistuje', '/unmatched', 'shell'],
   ] as const) {

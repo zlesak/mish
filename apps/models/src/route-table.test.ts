@@ -7,7 +7,8 @@ import { routeTableProblems } from '@mish/mf-config/route-table';
 
 const src = import.meta.dirname;
 const sources = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
-  (file) => file.endsWith('.tsx') && !/\.(test|stories)\.tsx$/.test(file),
+  // Test helpers (src/test/) mount the remote the way the shell does; they are not the app's route table.
+  (file) => file.endsWith('.tsx') && !/\.(test|stories)\.tsx$/.test(file) && !file.startsWith(`test${path.sep}`),
 );
 
 describe('route table', () => {

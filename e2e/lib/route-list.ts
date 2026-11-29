@@ -6,15 +6,26 @@ import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { routes as models } from '../../apps/models/src/routes';
 import { routes as chapters } from '../../apps/chapters/src/routes';
 import { listedRoutes, type ListedRemoteRoute } from './routes';
+import { resolveExample } from './seed';
 
 const remoteRoutes: Record<string, Record<string, ListedRemoteRoute>> = { models, chapters };
 const missing = remoteList.filter((name) => !remoteRoutes[name]);
 if (missing.length) throw new Error(`no route list for remote(s) ${missing.join(', ')} in e2e/lib/route-list.ts`);
 
+/** Examples `seed:<kind>` (a server-made id) resolved to the content the warm-up seeded (lib/seed.ts). */
+function withSeeds(routes: Record<string, ListedRemoteRoute>): Record<string, ListedRemoteRoute> {
+  return Object.fromEntries(
+    Object.entries(routes).map(([key, route]) => [
+      key,
+      route.example === undefined ? route : { ...route, example: resolveExample(route.example) },
+    ]),
+  );
+}
+
 export const routeList = listedRoutes(
   paths,
   Object.fromEntries(
-    remoteList.map((name) => [name, { basePath: remotes[name].basePath, routes: remoteRoutes[name]! }]),
+    remoteList.map((name) => [name, { basePath: remotes[name].basePath, routes: withSeeds(remoteRoutes[name]!) }]),
   ),
 ).map((route) => {
   // Shell pages behind sign-in (W13: /profil) carry their role like remote routes do.

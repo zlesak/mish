@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// The upload form as the teacher uses it (DEVCR-M2-7 MAJOR 3/4): the real form, @mish/auth with a fake Keycloak and
+// the real generated client over a fake API (fetch). Only the upload transport is replaced: uploadFile (XHR) answers
+// with a file-check operation and its stream ends clean at once.
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+vi.mock('@mish/api-client', async (original) => {
+  const actual = await original<typeof import('@mish/api-client')>();
+  let n = 0;
+  return {
+    ...actual,
+    uploadFile: vi.fn(async () => ({ id: `chk${++n}`, kind: 'file-check', state: 'running', created: 'x' })),
+    followOperation: vi.fn(async (id: string) => ({
+      reason: 'finished',
+      operation: { id, kind: 'file-check', state: 'succeeded', created: 'x', result: { uploadId: `u-${id}` } },
+    })),
+  };
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+  });
+const model = {
+  id: 'm9',
+  name: 'Koule',
+  state: 'draft',
+  processingState: 'ready',
+  ownerId: 'alice-sub',
+  version: 1,
+  model: { id: 'f1', name: 'koule.obj', senseType: 'MODEL', relatedFiles: [] },
+};
+let publishAnswers: Response[] = [];
+const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  if (method === 'POST' && url.pathname === '/api/models')
+    return json(
+      { id: 'proc', kind: 'model-processing', state: 'succeeded', created: 'x', resource: { type: 'model', id: 'm9' } },
+      202,
+    );
+  if (method === 'GET' && url.pathname === '/api/models/m9') return json(model);
+  if (method === 'POST' && url.pathname === '/api/models/m9/publish')
+    return publishAnswers.shift() ?? json({ ...model, state: 'published' });
+  return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
+});
+const calls = (method: string, path: string) =>
+  api.mock.calls.filter(
+    ([u, init]) => (init?.method ?? 'GET') === method && new URL(String(u), 'https://app').pathname === path,
+  ).length;
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  vi.stubGlobal('fetch', api);
+});
+beforeEach(() => {
+  api.mockClear();
+  publishAnswers = [];
+});
+afterEach(() => cleanup());
+
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
+const objWithUv = () => new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n'], 'koule.obj');
+const objWithoutUv = () => new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'], 'koule.obj');
+
+async function fillForm(file: File) {
+  const user = userEvent.setup();
+  render(remote(i18n, '/models/novy'));
+  await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+  await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
+  await screen.findByText(t('file.status.clean'));
+  return user;
+}
+
+describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
+  it('asks first; Zpět k úpravám saves nothing; Uložit jako koncept creates without publishing', async () => {
+    const user = await fillForm(objWithoutUv());
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(dialog.textContent).toContain(t('check.OBJ_WITHOUT_TEXTURE_COORDS', { file: 'koule.obj' }));
+    await user.click(screen.getByRole('button', { name: t('form.warningsDialog.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls('POST', '/api/models')).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    const inDialog = screen.getAllByRole('button', { name: t('form.saveDraft') }).at(-1)!;
+    await user.click(inDialog);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(calls('POST', '/api/models')).toBe(1);
+    expect(calls('POST', '/api/models/m9/publish')).toBe(0);
+  });
+
+  it('Přesto publikovat creates and publishes', async () => {
+    const user = await fillForm(objWithoutUv());
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await user.click(await screen.findByRole('button', { name: t('form.warningsDialog.publish') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(calls('POST', '/api/models/m9/publish')).toBe(1);
+  });
+});
+
+describe('a failed publish after a successful create (MAJOR 4)', () => {
+  it('moves to the edit page of the created draft with a precise message; Publikovat there only publishes', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503)];
+    const user = await fillForm(objWithUv());
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9/upravit'));
+    expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
+    expect(calls('POST', '/api/models')).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(calls('POST', '/api/models/m9/publish')).toBe(2);
+    expect(calls('POST', '/api/models')).toBe(1);
+    expect(calls('PUT', '/api/models/m9')).toBe(0);
+  });
+});
+
+describe('"Odejít ze stránky?" (board MStavy2)', () => {
+  it('a link out of a form with changes asks; Zůstat stays, Odejít leaves', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/novy'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Rozepsaný');
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    await screen.findByRole('alertdialog', { name: t('form.leave.title') });
+    await user.click(screen.getByRole('button', { name: t('form.leave.stay') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByTestId('where').textContent).toBe('/models/novy');
+    expect(screen.getByRole('textbox', { name: t('form.name') })).toHaveProperty('value', 'Rozepsaný');
+
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/informace'));
+  });
+
+  it('an untouched form lets the link go without asking', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/novy'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});

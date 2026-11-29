@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@mish/auth', () => ({
+  authFetch: vi.fn(),
+  getAccessToken: vi.fn(),
+  refreshAccessToken: vi.fn(),
+}));
+const { uploadFile, UploadInterruptedError } = await import('./upload');
+const { isApiError } = await import('./problem');
+type UploadSession = import('./upload').UploadSession;
+
+/** One scripted answer of the fake XHR: a status with a body, a network error, or a pause until aborted. */
+type Script = { status: number; body?: unknown; headers?: string } | 'network-error' | 'hang';
+
+class FakeXhr {
+  static sent: { url: string; headers: Record<string, string>; body: FormData }[] = [];
+  static script: Script[] = [];
+  url = '';
+  headers: Record<string, string> = {};
+  status = 0;
+  responseText = '';
+  private responseHeaders = '';
+  upload: { onprogress: ((e: { loaded: number; total: number; lengthComputable: boolean }) => void) | null } = {
+    onprogress: null,
+  };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  open(_method: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value;
+  }
+  getAllResponseHeaders() {
+    return this.responseHeaders;
+  }
+  abort() {
+    this.onabort?.();
+  }
+  send(body: FormData) {
+    FakeXhr.sent.push({ url: this.url, headers: this.headers, body });
+    const next = FakeXhr.script.shift() ?? { status: 500 };
+    queueMicrotask(() => {
+      if (next === 'hang') return;
+      if (next === 'network-error') return this.onerror?.();
+      this.upload.onprogress?.({ loaded: 50, total: 100, lengthComputable: true });
+      this.upload.onprogress?.({ loaded: 100, total: 100, lengthComputable: true });
+      this.status = next.status;
+      this.responseText = next.body === undefined ? '' : JSON.stringify(next.body);
+      this.responseHeaders = next.headers ?? 'content-type: application/json\r\n';
+      this.onload?.();
+    });
+  }
+}
+
+function session(overrides: Partial<UploadSession> = {}): UploadSession {
+  FakeXhr.sent = [];
+  return {
+    getToken: vi.fn(async () => 'token-1'),
+    refresh: vi.fn(async () => 'token-2'),
+    waitForSession: vi.fn(async () => true),
+    createXhr: () => new FakeXhr() as unknown as XMLHttpRequest,
+    ...overrides,
+  };
+}
+
+const operation = { id: 'op1', kind: 'file-check', state: 'running', created: '2026-11-29T10:00:00Z' };
+const file = new Blob(['v 0 0 0\nf 1 1 1\n']);
+const request = { url: '/api/models/uploads', file, fileName: 'femur.obj', headers: { 'Idempotency-Key': 'k-1' } };
+
+describe('uploadFile (XHR with progress, R16)', () => {
+  it('sends the file as multipart with Authorization, X-Request-Id and the Idempotency-Key, reports progress', async () => {
+    FakeXhr.script = [{ status: 202, body: operation }];
+    const progress: number[] = [];
+    const s = session();
+    await expect(uploadFile({ ...request, onProgress: (sent) => progress.push(sent) }, s)).resolves.toEqual(operation);
+    const [sent] = FakeXhr.sent;
+    expect(sent!.url).toBe('/api/models/uploads');
+    expect(sent!.headers['Authorization']).toBe('Bearer token-1');
+    expect(sent!.headers['Idempotency-Key']).toBe('k-1');
+    expect(sent!.headers['X-Request-Id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect((sent!.body.get('file') as File).name).toBe('femur.obj');
+    expect(progress).toEqual([50, 100]);
+  });
+
+  it('never puts the token in the URL', async () => {
+    FakeXhr.script = [{ status: 202, body: operation }];
+    await uploadFile(request, session());
+    expect(FakeXhr.sent[0]!.url).not.toContain('token');
+  });
+
+  it('a refused token: one refresh and the same request again with the same Idempotency-Key', async () => {
+    FakeXhr.script = [
+      { status: 401, body: { code: 'UNAUTHENTICATED', status: 401 } },
+      { status: 202, body: operation },
+    ];
+    const s = session();
+    await expect(uploadFile(request, s)).resolves.toEqual(operation);
+    expect(FakeXhr.sent.map((r) => r.headers['Authorization'])).toEqual(['Bearer token-1', 'Bearer token-2']);
+    expect(FakeXhr.sent.map((r) => r.headers['Idempotency-Key'])).toEqual(['k-1', 'k-1']);
+  });
+
+  it('the session ended during the upload: waits for the re-login (W10), then repeats', async () => {
+    FakeXhr.script = [
+      { status: 401, body: { code: 'UNAUTHENTICATED', status: 401 } },
+      { status: 202, body: operation },
+    ];
+    let tokens = ['token-1', 'token-3'];
+    const s = session({
+      getToken: vi.fn(async () => tokens.shift() ?? null),
+      refresh: vi.fn(async () => null),
+    });
+    await expect(uploadFile(request, s)).resolves.toEqual(operation);
+    expect(s.waitForSession).toHaveBeenCalledOnce();
+    expect(FakeXhr.sent.map((r) => r.headers['Authorization'])).toEqual(['Bearer token-1', 'Bearer token-3']);
+    tokens = [];
+  });
+
+  it('no token at the start (session already ended): waits first, never sends without a token', async () => {
+    FakeXhr.script = [{ status: 202, body: operation }];
+    const tokens: (string | null)[] = [null, 'token-4'];
+    const s = session({ getToken: vi.fn(async () => tokens.shift() ?? null) });
+    await uploadFile(request, s);
+    expect(FakeXhr.sent).toHaveLength(1);
+    expect(FakeXhr.sent[0]!.headers['Authorization']).toBe('Bearer token-4');
+  });
+
+  it('the user closed the re-login dialog: UNAUTHENTICATED, nothing sent without a token', async () => {
+    const s = session({ getToken: vi.fn(async () => null), waitForSession: vi.fn(async () => false) });
+    const error = await uploadFile(request, s).catch((e: unknown) => e);
+    expect(isApiError(error) && error.code).toBe('UNAUTHENTICATED');
+    expect(FakeXhr.sent).toHaveLength(0);
+  });
+
+  it('a problem+json refusal becomes ApiError with code and params (e.g. FILE_TOO_LARGE from nginx)', async () => {
+    FakeXhr.script = [
+      { status: 413, body: { type: '/problems/x', title: 'x', status: 413, code: 'FILE_TOO_LARGE', params: {} } },
+    ];
+    const error = await uploadFile(request, session()).catch((e: unknown) => e);
+    expect(isApiError(error) && [error.status, error.code]).toEqual([413, 'FILE_TOO_LARGE']);
+  });
+
+  it('a non-JSON gateway answer becomes SERVICE_UNAVAILABLE', async () => {
+    FakeXhr.script = [{ status: 502, headers: 'content-type: text/html\r\n' }];
+    const error = await uploadFile(request, session()).catch((e: unknown) => e);
+    expect(isApiError(error) && error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('a network error is UploadInterruptedError (the form offers "Zkusit znovu" for that file)', async () => {
+    FakeXhr.script = ['network-error'];
+    await expect(uploadFile(request, session())).rejects.toBeInstanceOf(UploadInterruptedError);
+  });
+
+  it('never sends the token to another origin (R16): refused before any request', async () => {
+    const s = session();
+    await expect(uploadFile({ ...request, url: 'https://elsewhere.example/upload' }, s)).rejects.toThrow(/origin/);
+    await expect(uploadFile({ ...request, url: '//elsewhere.example/upload' }, s)).rejects.toThrow(/origin/);
+    expect(FakeXhr.sent).toHaveLength(0);
+    expect(s.getToken).not.toHaveBeenCalled();
+  });
+
+  it('no token after the re-login (anonymous, dismissed): UNAUTHENTICATED, never sent without Authorization', async () => {
+    const s = session({ getToken: vi.fn(async () => null), waitForSession: vi.fn(async () => true) });
+    const error = await uploadFile(request, s).catch((e: unknown) => e);
+    expect(isApiError(error) && error.code).toBe('UNAUTHENTICATED');
+    expect(FakeXhr.sent).toHaveLength(0);
+  });
+
+  it('every answer 401: one refresh, at most one re-login, then UNAUTHENTICATED (no loop)', async () => {
+    FakeXhr.script = Array.from({ length: 10 }, () => ({
+      status: 401,
+      body: { code: 'UNAUTHENTICATED', status: 401 },
+    }));
+    const s = session({ refresh: vi.fn(async () => 'token-1') });
+    const error = await uploadFile(request, s).catch((e: unknown) => e);
+    expect(isApiError(error) && error.code).toBe('UNAUTHENTICATED');
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+    expect(s.waitForSession).toHaveBeenCalledTimes(1);
+    expect(FakeXhr.sent).toHaveLength(2);
+  });
+
+  it('removing the file while the re-login dialog is open aborts at once, nothing is sent', async () => {
+    const controller = new AbortController();
+    let release!: (ok: boolean) => void;
+    const s = session({
+      getToken: vi.fn(async () => null),
+      waitForSession: vi.fn(() => new Promise<boolean>((resolve) => (release = resolve))),
+    });
+    const pending = uploadFile({ ...request, signal: controller.signal }, s);
+    await vi.waitFor(() => expect(s.waitForSession).toHaveBeenCalled());
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    release(true);
+    expect(FakeXhr.sent).toHaveLength(0);
+  });
+
+  it('aborting the signal aborts the request', async () => {
+    FakeXhr.script = ['hang'];
+    const controller = new AbortController();
+    const pending = uploadFile({ ...request, signal: controller.signal }, session());
+    await vi.waitFor(() => expect(FakeXhr.sent).toHaveLength(1));
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});

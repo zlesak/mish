@@ -89,19 +89,19 @@ test(
   },
 );
 
+// A remote's toast in the shell region is checked by specs/models-delete.spec.ts (the toast after a delete, M2-7: the
+// placeholder button that raised a toast here is gone with the real listing).
 test(
-  'a toast from a remote appears in the shell region; remotes carry no @mish/ui code',
+  'a remote uses the shell-provided @mish/ui entries; remotes carry no @mish/ui code',
   { tag: ['@shell', '@models'] },
   async ({ page }) => {
     const requested = recordJs(page);
     await page.goto('/models');
-    await page.getByRole('button', { name: texts.models.page.refresh }).click();
-    await expect(page.getByRole('region', { name: texts.shell.toast.region })).toContainText(
-      texts.models.page.refreshed,
-    );
-    // The models route downloads Button + toast (+ page template, header, footer), never the menu or a dialog.
+    // An anonymous visitor: the sign-in notice with its button (+ page template, header, footer), never the menu or
+    // a dialog.
+    await expect(page.getByRole('button', { name: texts.models.signIn.button })).toBeVisible();
     const entries = uiEntriesIn(requested);
-    expect(entries.has('button') && entries.has('toast')).toBe(true);
+    expect(entries.has('button') && entries.has('notification')).toBe(true);
     for (const absent of ['menu', 'dialog', 'select', 'tabs', 'text-field'])
       expect(entries.has(absent), absent).toBe(false);
     // Remote builds: no @mish/ui and no React Aria code anywhere (consume only, MF-01).

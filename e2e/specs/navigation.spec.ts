@@ -45,7 +45,8 @@ for (const name of remoteList) {
     `MAJOR 2: an unknown path under /${name} is the shell's 404 page with header, footer, one h1 and title`,
     { tag: ['@shell'] },
     async ({ page }) => {
-      await page.goto(`${remotes[name].basePath}/neexistuje`);
+      // Two segments: one would be a well-formed id of the remote's detail route (M2-7/M2-8).
+      await page.goto(`${remotes[name].basePath}/neexistuje/dal`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page).toHaveTitle(`${texts.shell.notFound.title} – ${texts.shell.app.name}`);

@@ -264,18 +264,18 @@ describe('MF-05 route budgets', () => {
     expect(result.violations).toEqual(['/: shell own code 81.0 kB > 80 kB']);
   });
 
-  it('mutant: remoteEntry over 15 kB', () => {
-    const files = route().map((f) => (f.kind === 'remoteEntry' ? { ...f, gzip: 15_001 } : f));
-    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: remoteEntry of models 15.0 kB > 15 kB']);
+  it('mutant: remoteEntry over 16 kB', () => {
+    const files = route().map((f) => (f.kind === 'remoteEntry' ? { ...f, gzip: 16_001 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: remoteEntry of models 16.0 kB > 16 kB']);
   });
 
-  it('mutant: shared JavaScript over 245 kB (e.g. the user menu loaded with the header)', () => {
-    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 136_000 } : f));
-    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: shared JavaScript 246.0 kB > 245 kB']);
+  it('mutant: shared JavaScript over 270 kB (e.g. the user menu loaded with the header)', () => {
+    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 161_000 } : f));
+    expect(checkRouteBudget('/models', files).violations).toEqual(['/models: shared JavaScript 271.0 kB > 270 kB']);
   });
 
-  it('shared JavaScript of 244.9 kB is within the 245 kB row (@mish/auth, @mish/rum and @mish/flags/web included)', () => {
-    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 134_900 } : f));
+  it('shared JavaScript of 269.9 kB is within the 270 kB row (@mish/auth, @mish/rum and @mish/flags/web included)', () => {
+    const files = route().map((f) => (f.path.endsWith('button.js') ? { ...f, gzip: 159_900 } : f));
     expect(checkRouteBudget('/models', files).violations).toEqual([]);
   });
 
@@ -323,9 +323,9 @@ describe('MF-05 route budgets', () => {
   it('budgets mirror docs/nfr.md', () => {
     expect(budgets).toEqual({
       shell: 80_000,
-      remoteEntry: 15_000,
+      remoteEntry: 16_000,
       remote: 100_000,
-      shared: 245_000,
+      shared: 270_000,
       scene: 250_000,
       routeWithoutScene: 350_000,
       routeWithScene: 600_000,
@@ -333,7 +333,7 @@ describe('MF-05 route budgets', () => {
   });
 });
 
-describe('listing first load (M2-3, nfr.md 245 kB)', () => {
+describe('listing first load (M2-3, nfr.md 270 kB)', () => {
   it('allows the measured listing entries and flags anything loaded eagerly besides them', () => {
     expect(unexpectedListingUiEntries(['page', 'filter-bar', 'pagination', 'toast'])).toEqual([]);
     // Mutant: the filter panel's date field imported statically on a listing.

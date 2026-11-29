@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listedRoutes, routeOfLink, routeTemplateOf } from './routes';
+import { followLink, listedRoutes, routeOfLink, routeTemplateOf } from './routes';
 
 const origin = 'https://localhost:9543';
 
@@ -65,6 +65,40 @@ describe('listedRoutes and routeTemplateOf (M2: the sweep is driven by the appsâ
     expect(routeTemplateOf('/informace', listed)).toBe('/informace');
     expect(routeTemplateOf('/profil', listed)).toBeUndefined();
     expect(routeTemplateOf('/models/a/b', listed)).toBeUndefined();
+  });
+});
+
+// M2-7: a listing links many pages of one template (every model's detail and edit page); the sweep visits one page
+// per template, so the queue stays under MAX_ROUTES however much content the stack holds.
+describe('following links', () => {
+  const listed = listedRoutes(
+    { landing: '/', info: '/informace' },
+    {
+      models: {
+        basePath: '/models',
+        routes: { list: { path: '' }, create: { path: 'novy' }, detail: { path: ':modelId', example: 'ukazka' } },
+      },
+    },
+  );
+
+  it('visits a linked page of a template nothing queued yet, skips further pages of a queued template', () => {
+    expect(followLink('/models/abc', ['/', '/informace'], listed)).toBe('visit');
+    expect(followLink('/models/def', ['/', '/models/ukazka'], listed)).toBe('skip');
+    expect(followLink('/models/ukazka', ['/models/ukazka'], listed)).toBe('skip');
+    // A static segment is its own template, not a page of /models/:modelId.
+    expect(followLink('/models/novy', ['/models/ukazka'], listed)).toBe('visit');
+  });
+
+  it('a link no list declares is still reported, whatever is queued', () => {
+    expect(followLink('/profil', ['/models/ukazka'], listed)).toBe('unlisted');
+    expect(followLink('/models/a/b', ['/models/ukazka'], listed)).toBe('unlisted');
+  });
+
+  it('many links of one template add one page at most (mutant guard for the MAX_ROUTES overflow)', () => {
+    const queue = ['/'];
+    for (let i = 0; i < 60; i++)
+      if (followLink(`/models/m${i}`, queue, listed) === 'visit') queue.push(`/models/m${i}`);
+    expect(queue).toEqual(['/', '/models/m0']);
   });
 });
 

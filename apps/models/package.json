@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@mish/3d-viewer": "workspace:*",
+    "@mish/api-client": "workspace:*",
     "@mish/auth": "workspace:*",
     "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
+    "@mish/model-files": "workspace:*",
     "@mish/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "react": "19.3.1",
@@ -28,7 +30,11 @@
     "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
     "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1"
   }
 }

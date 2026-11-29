@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+// The detail as its owner sees it (DEVCR-M2-7 MAJOR 3): actions, the version-conflict dialog and unpublishing with
+// its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+import { fakeApi, json } from '../test/fakeApi';
+
+vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: () => null }));
+
+const draft = { id: 'm1', name: 'Koule', state: 'draft', processingState: 'ready', ownerId: 'alice-sub', version: 3 };
+const published = { ...draft, id: 'm2', name: 'Pánev', state: 'published' };
+const usage = { chapters: [{ id: 'c1', name: 'Mozek', state: 'published' }], quizzes: [], hiddenQuizzes: 0 };
+const conflict = () =>
+  json(
+    {
+      type: '/problems/stale-update',
+      title: 'x',
+      status: 409,
+      code: 'VERSION_CONFLICT',
+      params: { currentVersion: 4 },
+    },
+    409,
+  );
+const { api, calls } = fakeApi({
+  'GET /api/models/m1': () => json(draft),
+  'GET /api/models/m1/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'POST /api/models/m1/publish': conflict,
+  'GET /api/models/m2': () => json(published),
+  'GET /api/models/m2/usage': () => json(usage),
+  'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  vi.stubGlobal('fetch', api);
+});
+afterEach(() => cleanup());
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
+
+describe('model detail for its owner', () => {
+  it('a stale version opens "Model mezitím upravil někdo jiný"; reloading fetches the current model', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    const before = calls('GET', '/api/models/m1');
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await waitFor(() => expect(calls('GET', '/api/models/m1')).toBeGreaterThan(before));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('unpublishing names the chapters that use the model (impact, R27), then unpublishes', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m2'));
+    expect(await screen.findByRole('heading', { name: t('detail.usage.title') })).toBeTruthy();
+    await screen.findByRole('link', { name: 'Mozek' });
+    await user.click(screen.getByRole('button', { name: t('detail.unpublish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.unpublishDialog.title') });
+    expect(within(dialog).getByText('Mozek')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('detail.unpublishDialog.confirm') }));
+    await waitFor(() => expect(calls('POST', '/api/models/m2/unpublish')).toBe(1));
+  });
+});

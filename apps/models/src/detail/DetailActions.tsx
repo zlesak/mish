@@ -1,0 +1,218 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
+import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { showToast } from '@mish/ui/toast';
+import links from '../common/links.module.css';
+import { LazyDialog } from '../common/LazyDialog';
+import { useProblemText } from '../common/problem';
+import { hrefs } from '../routes';
+import styles from './ModelDetail.module.css';
+
+type Open = null | 'delete' | 'unpublish' | 'conflict';
+
+interface UsedBy {
+  id: string;
+  name?: string | null;
+}
+
+/** Chapters a 409 MODEL_IN_USE names (`params.chapters`, MOD-010/011). */
+function chaptersOf(error: unknown): UsedBy[] {
+  if (!isApiError(error) || error.code !== 'MODEL_IN_USE') return [];
+  const list = error.params?.['chapters'];
+  return Array.isArray(list)
+    ? list.filter((c): c is UsedBy => typeof c === 'object' && c !== null && typeof c.id === 'string')
+    : [];
+}
+
+/**
+ * Actions of a model for whoever may manage it (owner teacher, admin; D1): edit, publish / unpublish and delete, each
+ * destructive one behind a dialog with its impact from the usage projection (R27). The server decides anyway: a
+ * delete of a used model is 409 MODEL_IN_USE with the chapters (shown in the dialog), a stale version 409
+ * VERSION_CONFLICT (the conflict dialog reloads the model).
+ */
+export function DetailActions({
+  model,
+  basePath,
+  usage,
+  onChanged,
+}: {
+  model: Model;
+  basePath: string;
+  usage: ModelUsage | undefined;
+  onChanged: (model: Model | null) => void;
+}) {
+  const { t } = useTranslation('models');
+  const navigate = useNavigate();
+  const problemText = useProblemText();
+  const [open, setOpen] = useState<Open>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const id = model.id ?? '';
+  const name = model.name ?? t('common.unnamed');
+  const version = model.version ?? 1;
+
+  const fail = (failure: unknown) => {
+    if (isApiError(failure) && failure.code === 'VERSION_CONFLICT') {
+      setError(null);
+      setOpen('conflict');
+    } else setError(failure);
+  };
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const publish = () =>
+    run(async () => {
+      const next = await publishModel(id, { version });
+      showToast({ tone: 'success', title: t('detail.published') });
+      onChanged(next);
+    });
+  const unpublish = () =>
+    run(async () => {
+      const next = await unpublishModel(id, { version });
+      setOpen(null);
+      showToast({ tone: 'success', title: t('detail.unpublished') });
+      onChanged(next);
+    });
+  const remove = () =>
+    run(async () => {
+      await deleteModel(id, { version });
+      setOpen(null);
+      showToast({ tone: 'success', title: t('detail.deleted', { name }) });
+      onChanged(null);
+      void navigate(hrefs.list(basePath));
+    });
+
+  const chapters = usage?.chapters ?? [];
+  const refused = chaptersOf(error);
+  const usageList = (items: readonly UsedBy[]) => (
+    <ul className={styles.usage}>
+      {items.map((chapter) => (
+        <li key={chapter.id}>{chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.id })}</li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <div className={styles.actions}>
+      <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
+        {t('detail.edit')}
+      </Link>
+      {model.state === 'published' ? (
+        <Button variant="secondary" onPress={() => (setError(null), setOpen('unpublish'))}>
+          {t('detail.unpublish')}
+        </Button>
+      ) : (
+        <Button
+          variant="secondary"
+          isPending={busy && open === null}
+          pendingLabel={t('detail.publishing')}
+          onPress={() => void publish()}
+        >
+          {t('detail.publish')}
+        </Button>
+      )}
+      <Button variant="quiet" onPress={() => (setError(null), setOpen('delete'))}>
+        {t('detail.delete')}
+      </Button>
+      {open === null && error ? (
+        <p role="alert" className={styles.actionError}>
+          {problemText(error)}
+        </p>
+      ) : null}
+
+      <LazyDialog
+        isOpen={open === 'delete'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('detail.deleteDialog.title')}
+        closeLabel={t('common.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button isPending={busy} pendingLabel={t('detail.deleting')} onPress={() => void remove()}>
+              {t('detail.deleteDialog.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        <p>{t('detail.deleteDialog.text', { name })}</p>
+        {chapters.length > 0 ? (
+          <>
+            <p>{t('detail.deleteDialog.used', { count: chapters.length })}</p>
+            {usageList(chapters)}
+          </>
+        ) : null}
+        {error ? (
+          <div role="alert">
+            <p>{problemText(error)}</p>
+            {refused.length > 0 ? usageList(refused) : null}
+          </div>
+        ) : null}
+      </LazyDialog>
+
+      <LazyDialog
+        isOpen={open === 'unpublish'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('detail.unpublishDialog.title')}
+        closeLabel={t('common.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button isPending={busy} pendingLabel={t('detail.unpublishing')} onPress={() => void unpublish()}>
+              {t('detail.unpublishDialog.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        <p>{t('detail.unpublishDialog.text', { name })}</p>
+        {chapters.length > 0 ? (
+          <>
+            <p>{t('detail.unpublishDialog.used', { count: chapters.length })}</p>
+            {usageList(chapters)}
+          </>
+        ) : (
+          <p>{t('detail.unpublishDialog.unused')}</p>
+        )}
+        {error ? <p role="alert">{problemText(error)}</p> : null}
+      </LazyDialog>
+
+      <LazyDialog
+        isOpen={open === 'conflict'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('conflict.title')}
+        closeLabel={t('common.close')}
+        actions={() => (
+          <Button
+            onPress={() => {
+              setOpen(null);
+              onChanged(model);
+            }}
+          >
+            {t('conflict.reload')}
+          </Button>
+        )}
+      >
+        <p>{t('conflict.text', { name })}</p>
+      </LazyDialog>
+    </div>
+  );
+}

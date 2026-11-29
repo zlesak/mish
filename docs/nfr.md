@@ -35,17 +35,18 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | Část | Rozpočet | Stav |
 |---|---|---|
 | Shell (vlastní kód, bez sdílených singletonů) | ≤ 80 kB | k potvrzení |
-| Sdílený **JavaScript** jedné routy bez Three.js: singletony (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/i18n`, `@mish/auth`) + vstupní body `@mish/ui`, které routa vykreslí; CSS se nepočítá | ≤ 245 kB na routu | rozhodnuto 28. 11. 2026 (uživatel, W10/W12) pod podmínkou, že uživatelské menu v hlavičce stáhne kód popoveru až při prvním otevření; původně ≤ 150 kB, pak ≤ 210 kB pro všechny singletony najednou, pak ≤ 225 kB, pak ≤ 235 kB; v 245 kB je i `@mish/rum` (~4,3 kB) a `@mish/flags/web` (~8,4 kB), které shell načítá na každé routě |
+| Sdílený **JavaScript** jedné routy bez Three.js: singletony (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/i18n`, `@mish/auth`) + vstupní body `@mish/ui`, které routa vykreslí; CSS se nepočítá | ≤ 270 kB na routu | rozhodnuto 29. 11. 2026 (uživatel, PLAN-M2 §8) pod podmínkou, že uživatelské menu v hlavičce stáhne kód popoveru až při prvním otevření a výpisy načítají pole panelu Filtry (`date-field`) líně a nepoužívají `TextField`; původně ≤ 150 kB, pak ≤ 210 kB pro všechny singletony najednou, pak ≤ 225 kB, pak ≤ 235 kB, pak ≤ 245 kB; v 245 kB je i `@mish/rum` (~4,3 kB) a `@mish/flags/web` (~8,4 kB), které shell načítá na každé routě |
 | `@mish/3d-viewer` včetně `three` (jen routy se scénou, stáhne se jednou) | ≤ 250 kB | k potvrzení |
-| `remoteEntry` jednoho remotu | ≤ 15 kB | rozhodnuto ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15); původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
+| `remoteEntry` jednoho remotu | ≤ 16 kB | rozhodnuto 29. 11. 2026 (uživatel, mandát ke zvýšení limitů V3, PLAN-M2 §8): ~12 kB je runtime MF v každém remotu a každý sdílený modul, který remote odebírá, přidá do tabulky odběrů ~45 B gzip (měření M2-8), takže skutečný řez dojde k 15 kB bez vlastního kódu; dříve ≤ 15 kB ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15), původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
 | Vstupní chunk jednoho remotu (bez sdílených) | ≤ 100 kB | k potvrzení |
 | **Celkem pro první načtení routy bez scény** | ≤ 350 kB | k potvrzení |
 | **Celkem pro první načtení routy se scénou** | ≤ 600 kB | k potvrzení |
 
 Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
 (měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné kromě `remoteEntry` (10 → 15 kB
-28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí) a
-sdílených singletonů. Ty se měnily čtyřikrát:
+28. 11. 2026, ADR 0004 R15: zbytek nad 10 kB je runtime bundleru a metadata sdílení, které konfigurací nezmizí;
+15 → 16 kB 29. 11. 2026, viz tabulka) a
+sdílených singletonů. Ty se měnily pětkrát:
 
 - **150 → 210 kB** (28. 11. 2026, rozhodnutí uživatele k ADR 0004 R12): prototyp naměřil 132,8 kB singletonů bez
   `@mish/i18n` a `@mish/auth`, samotný `@mish/i18n` (i18next, react-i18next, i18next-icu, intl-messageformat
@@ -76,6 +77,15 @@ sdílených singletonů. Ty se měnily čtyřikrát:
   ~10 kB, ale po obnovení stránky by přihlášený uživatel vypadal jako nepřihlášený; vlastní klient PKCE místo
   `oidc-client-ts` by odporoval R16. Generovaný `@mish/api-client` (funkce, hooky, zod) do prvního načtení
   nepatří: stahuje ho jen remote, který ho použije, ve svém vlastním kódu.
+- **245 → 270 kB** (29. 11. 2026, rozhodnutí uživatele „zvednout limity, ale tak, aby byly pořád přijatelné“ před
+  vlnou V3, PLAN-M2 §8). Typický výpis s lištou filtrů (`@mish/ui/filter-bar`, M2-3) naměřil 244,6 kB, tedy rezervu
+  0,4 kB, a skutečné výpisy modelů a kapitol (M2-7, M2-8) by se do 245 kB nevešly. 270 kB dává ~25 kB rezervy nad
+  naměřeným výpisem. Pravidla zůstávají, aby se rezerva nespotřebovala hned: pole panelu Filtry (`date-field`) se
+  načítají líně až po otevření panelu, výpis nepoužívá `TextField` a první načtení výpisu smí stáhnout jen vstupní
+  body `@mish/ui` z `listingFirstLoadUiEntries` (`@mish/mf-config/checks`). Výpis nad 260 kB se hlásí orchestrátorovi
+  před sloučením. Řádek scény (250 kB), vstupní chunk remotu (100 kB) ani celkové rozpočty
+  rout (350 / 600 kB) se nemění. Naměřeno v M2-7 (report M2-7 v `runs-m2`): výpis modelů nepřihlášeného i přihlášené
+  učitelky, detail se scénou.
 - **Podmínka:** uživatelské menu v hlavičce stáhne kód popoveru (zásobník overlay z React Aria, ~38 kB) až při
   prvním otevření. Kdyby se načítalo s hlavičkou, typický výpis vyjde na 259 kB a rozpočet neplatí. Líné menu
   dodá shell (#18).

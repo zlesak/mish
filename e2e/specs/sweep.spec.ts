@@ -12,12 +12,16 @@ import { securityHeaderProblems } from '../lib/headers';
 import type { TestUser } from '../lib/keycloak';
 import { notSwept, routeList } from '../lib/route-list';
 import { texts } from '../lib/release';
-import { accountMenuLinks, linksOnPage, routeTemplateOf, settle, MAX_ROUTES } from '../lib/routes';
+import { accountMenuLinks, followLink, linksOnPage, settle, MAX_ROUTES } from '../lib/routes';
 import { canvasColours, MIN_DISTINCT_COLOURS, modelRendered, sceneCanvas } from '../lib/scene';
 import { useSession } from '../lib/session';
 
-/** Paths that are unknown on purpose: the shell's 404 page, in the shell and under every remote. */
-const unknownPaths = ['/neexistuje', ...remoteList.map((name) => `${remotes[name].basePath}/neexistuje`)];
+/**
+ * Paths that are unknown on purpose: the shell's 404 page, in the shell and under every remote. Two segments under a
+ * remote: one segment is a well-formed id of its detail route (`/models/:modelId`), which an anonymous visitor sees
+ * as the sign-in notice, not the 404 (M2-7/M2-8).
+ */
+const unknownPaths = ['/neexistuje', ...remoteList.map((name) => `${remotes[name].basePath}/neexistuje/dal`)];
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
@@ -98,11 +102,15 @@ for (const persona of personas) {
           problems.push(`${route}: axe ${v.id} (${v.impact}) ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
         if (!expectNotFound) for (const link of await linksOnPage(page)) follow(link);
       };
-      /** A linked route: visited when some list declares it, otherwise reported (register it, then it is swept). */
+      /**
+       * A linked route: visited when some list declares it and no page of its template is queued (one page per
+       * template, M2-7), otherwise reported (register it, then it is swept).
+       */
       const follow = (link: string) => {
-        if (queue.includes(link) || unknownPaths.includes(link) || notSwept[link]) return;
-        if (routeTemplateOf(link, routeList)) queue.push(link);
-        else notListed.add(link);
+        if (unknownPaths.includes(link) || notSwept[link]) return;
+        const decision = followLink(link, queue, routeList);
+        if (decision === 'visit') queue.push(link);
+        else if (decision === 'unlisted') notListed.add(link);
       };
 
       // What the account menu links to (its items exist only while it is open), from the home page.
