@@ -168,3 +168,36 @@ describe('MF-01 @mish/ui entry points', () => {
     expect(() => untyped(models, { role: 'remotee' })).toThrow(/role/);
   });
 });
+
+// DEVCR-V5 MAJOR 3: resolving the host's singleton entries (sharedSingletons → resolveWorkspaceEntry) needs every
+// workspace singleton whose export points into dist/ to be built. The guards' test task has no ^build (the apps are
+// dependencies only to mark the guards affected), so each such package must be an explicit build dependency, or a
+// fresh clone (CI runs test before build) fails depending on the task order.
+describe('MF-01 guards can resolve every workspace singleton on a fresh clone', () => {
+  const builtEntries = (deps: readonly string[]) => {
+    const needed = new Set<string>();
+    for (const [entry, pkg] of Object.entries(singletons)) {
+      if (!pkg.startsWith('@mish/')) continue;
+      const manifest = JSON.parse(readFileSync(inRepo(`packages/${pkg.split('/')[1]}/package.json`), 'utf8')) as {
+        exports?: Record<string, string | { default?: string }>;
+      };
+      const sub = entry === pkg ? '.' : `.${entry.slice(pkg.length)}`;
+      const target = manifest.exports?.[sub];
+      const file = typeof target === 'string' ? target : target?.default;
+      if (file?.includes('/dist/')) needed.add(pkg);
+    }
+    return [...needed].filter((pkg) => !deps.includes(`${pkg}#build`));
+  };
+  const turbo = () =>
+    ts.parseConfigFileTextToJson('turbo.json', readFileSync(inRepo('tools/guards/turbo.json'), 'utf8')).config as {
+      tasks: { test?: { dependsOn?: string[] } };
+    };
+
+  it('tools/guards/turbo.json: test depends on the build of each singleton package served from dist/', () => {
+    expect(builtEntries(turbo().tasks.test?.dependsOn ?? [])).toEqual([]);
+  });
+
+  it('mutant: without the explicit dependency @mish/flags is reported', () => {
+    expect(builtEntries([])).toContain('@mish/flags');
+  });
+});

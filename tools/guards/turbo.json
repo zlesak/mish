@@ -4,6 +4,8 @@
   // The apps are dependencies only so that a change in them marks the guards affected; their builds are not needed.
   "tasks": {
     "typecheck": { "dependsOn": [] },
-    "test": { "dependsOn": [] }
+    // Except the singleton packages served from dist/ (@mish/flags): resolving the shell's shared entries needs them
+    // built (DEVCR-V5 MAJOR 3; checked by src/mf-singletons.test.ts).
+    "test": { "dependsOn": ["@mish/flags#build"] }
   }
 }

@@ -106,3 +106,63 @@
     flex-basis: auto;
   }
 }
+
+/* Mobile menu (#61, opt-in with `mobileMenu`). On a wide header the panel has no box of its own, so navigation and
+   actions sit in the header row exactly as without the menu. */
+.panel {
+  display: contents;
+}
+
+.menuButton {
+  display: none;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+  margin-inline-start: auto;
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-on-navy);
+  border-radius: var(--mish-radius-md);
+  background: transparent;
+  color: var(--mish-color-on-navy);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--mish-color-navy-strong);
+}
+
+.menuButton:focus-visible {
+  outline-color: var(--mish-color-focus-on-navy);
+}
+
+@container (width < 48rem) {
+  .collapsible .menuButton {
+    display: inline-flex;
+  }
+
+  /* Closed: hidden from everyone (display: none), not only visually. */
+  .collapsible .panel {
+    display: none;
+  }
+
+  .collapsible .panel[data-open='true'] {
+    display: flex;
+    flex-direction: column;
+    flex-basis: 100%;
+    gap: var(--mish-space-2);
+    padding-block-end: var(--mish-space-2);
+  }
+
+  .collapsible .navList {
+    flex-direction: column;
+  }
+
+  .collapsible .actions {
+    flex-wrap: wrap;
+    margin-inline-start: 0;
+  }
+}

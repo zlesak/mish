@@ -1,0 +1,21 @@
+/* Error pages (#64): screens "Chyba" / AppStavy of the design – a large decorative code, the text, a hint, actions. */
+.view {
+  display: grid;
+  gap: var(--mish-space-4);
+  justify-items: start;
+  max-inline-size: 60ch;
+  padding-block: var(--mish-space-4) var(--mish-space-12);
+}
+
+.code {
+  order: -1;
+  color: var(--mish-color-steel);
+  font-family: var(--mish-text-display-family);
+  font-size: var(--mish-text-display-size);
+  font-weight: var(--mish-text-display-weight);
+  line-height: var(--mish-text-display-line-height);
+}
+
+.correlation {
+  font-family: var(--mish-text-mono-family);
+}

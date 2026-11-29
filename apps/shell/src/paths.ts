@@ -1,10 +1,30 @@
 /**
  * Paths of the shell's own pages (the remotes' base paths are in remotes.ts, their routes in each remote's routes.ts).
  * App.tsx renders exactly these; the e2e route sweep visits each of them (W14, e2e/lib/route-list.ts), so a new shell
- * page is added here.
+ * page is added here. Every static segment is lowercase words joined by single hyphens, without digits, at most 30
+ * characters: the RUM route rule (@mish/rum isRouteTemplate, W12), checked for every route by App.test.tsx.
+ *
+ * Error pages have no path of their own: 404 is the catch-all, 403 is what a guarded route shows to a user without
+ * the role, 500 is what an error boundary shows, and "sign-in unavailable" is what /prihlaseni and every guarded route
+ * (/profil) show when Keycloak does not answer.
  */
 export const paths = {
   landing: '/',
   info: '/informace',
   signIn: '/prihlaseni',
+  profile: '/profil',
 } as const;
+
+/**
+ * Shell pages behind sign-in and the realm role they need (RequireRole in App.tsx; the e2e sweep visits them only as a
+ * signed-in persona). Every signed-in user has `student` (the realm's default role, D1).
+ */
+export const pathRoles = { [paths.profile]: 'student' } as const satisfies Record<
+  string,
+  'student' | 'teacher' | 'admin'
+>;
+
+/** Sections of the information page (#39), the targets of the footer links and the documentation icon. */
+export const infoSections = ['pristupnost', 'osobni-udaje', 'cookies', 'licence', 'dokumentace', 'kontakt'] as const;
+export type InfoSection = (typeof infoSections)[number];
+export const infoHref = (section: InfoSection) => `${paths.info}#${section}`;

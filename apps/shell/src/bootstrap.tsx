@@ -3,8 +3,11 @@ import './fonts.css';
 import { createRoot } from 'react-dom/client';
 import { QueryClient } from '@tanstack/react-query';
 import { configureAuth, isSigninCallback, startAuth } from '@mish/auth';
+import { initWebFlags } from '@mish/flags/web';
 import { createI18n } from '@mish/i18n';
 import { authSettings } from './auth/config';
+import { startShellRum } from './observability/rum';
+import { storedLanguage } from './prefs/language';
 import { Root } from './Root';
 import { preloadActiveRemote } from './remotes';
 
@@ -22,8 +25,16 @@ const callback = isSigninCallback(new URL(window.location.href));
 const auth = startAuth();
 auth.catch((error: unknown) => console.warn('sign-in start-up failed', error));
 
+// Feature flags (D4, R22), not awaited: until /api/flags answers (3 s at most), useFlag returns the typed defaults and
+// re-renders. RUM (FE-07, R23) starts after the first render (below), so release.json never delays the active remote
+// (MF-05); web-vitals reads buffered entries, and RUM checks the `rum` flag before every send.
+void initWebFlags();
+
 // The one i18next instance (@mish/i18n is an MF singleton): shell texts are ready before the first render; a remote's
 // namespace loads with its first useTranslation('<remote>').
-void Promise.all([createI18n({ namespaces: ['shell'] }), callback ? auth : undefined]).then(([i18n]) => {
-  createRoot(root).render(<Root i18n={i18n} queryClient={new QueryClient()} />);
-});
+void Promise.all([createI18n({ language: storedLanguage(), namespaces: ['shell'] }), callback ? auth : undefined]).then(
+  ([i18n]) => {
+    createRoot(root).render(<Root i18n={i18n} queryClient={new QueryClient()} />);
+    void startShellRum();
+  },
+);

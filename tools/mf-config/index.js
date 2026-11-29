@@ -19,6 +19,9 @@ export const singletons = Object.freeze({
   '@mish/i18n': '@mish/i18n',
   // Sign-in (#21, R16): one session, one token and one refresh timer for the shell and every remote.
   '@mish/auth': '@mish/auth',
+  // Feature flags (D4, R22): one OpenFeature web API and one useFlag store per page, loaded once by the shell
+  // (initWebFlags), so a remote's useFlag sees the values the shell fetched. The web SDK lives inside this entry.
+  '@mish/flags/web': '@mish/flags',
   // The 3D scene (#20): one three and one viewer for every remote with a scene (two copies would be megabytes and two
   // scenes without a shared cache). Not host-only: the shell renders no scene, so the first remote that shows one
   // provides both (loaded-first); three's addons (loaders, OrbitControls) live inside the viewer chunk.
@@ -47,10 +50,10 @@ export const singletons = Object.freeze({
  * Packages only the shell provides. Remotes consume them (`import: false`) and never build a fallback, so every
  * component and the React Aria internals behind it (focus scopes, overlay stack, toast queue) exist once, from the
  * shell build, whichever remote renders them; and the sign-in session (@mish/auth: tokens, refresh) exists once, the
- * one the shell configured at start-up.
+ * one the shell configured at start-up; and the feature flags (@mish/flags/web: the values the shell loaded).
  * @type {readonly string[]}
  */
-export const hostOnly = Object.freeze(['@mish/ui', '@mish/auth']);
+export const hostOnly = Object.freeze(['@mish/ui', '@mish/auth', '@mish/flags']);
 
 /**
  * `shared` for @module-federation/rsbuild-plugin. Versions are the exact pins from the app's package.json; every

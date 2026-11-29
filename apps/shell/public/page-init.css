@@ -1,0 +1,14 @@
+/* Loaded by index.html next to page-init.js, before the body (not with the app's CSS, which arrives with its JS).
+   index.html carries the pre-rendered landing page (VO-06) and is also the SPA fallback for every other route.
+   page-init.js marks every other path before the first paint; there the landing markup is display: none, which also
+   removes it from the accessibility tree, until the app renders the real route into #root. */
+html[data-prerender='hidden'] [data-prerendered] {
+  display: none;
+}
+
+/* Without JavaScript (index.html, every path): the notice why the page does not work. */
+noscript p {
+  margin: 0;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+}

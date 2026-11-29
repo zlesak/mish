@@ -61,7 +61,23 @@
           }
         }
       }
-    ]
+    ],
+    "client": {
+      "account": [
+        { "name": "view-profile", "composite": false },
+        {
+          "name": "manage-account",
+          "composite": true,
+          "composites": { "client": { "account": ["manage-account-links"] } }
+        },
+        { "name": "manage-account-links", "composite": false },
+        { "name": "view-applications", "composite": false },
+        { "name": "view-consent", "composite": false },
+        { "name": "manage-consent", "composite": true, "composites": { "client": { "account": ["view-consent"] } } },
+        { "name": "delete-account", "composite": false },
+        { "name": "view-groups", "composite": false }
+      ]
+    }
   },
   "defaultRole": {
     "name": "default-roles-mish",
@@ -214,6 +230,61 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "account",
+      "name": "${client_account}",
+      "description": "Vestavěný klient účtu Keycloaku, beze změny proti výchozímu. Je uvedený jen proto, že realm uvádí account-console: Keycloak pak výchozí dvojici klientů nezakládá (DEVCR-V5 MAJOR 4).",
+      "rootUrl": "${authBaseUrl}",
+      "baseUrl": "/realms/mish/account/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["/realms/mish/account/*"],
+      "webOrigins": [],
+      "attributes": { "post.logout.redirect.uris": "+" },
+      "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "basic", "email"],
+      "optionalClientScopes": ["address", "phone", "organization", "offline_access", "microprofile-jwt"]
+    },
+    {
+      "clientId": "account-console",
+      "name": "${client_account-console}",
+      "description": "Vestavěná konzole účtu Keycloaku (odkaz Spravovat účet v profilu, #62). Od výchozí se liší jen webOrigins \"+\": bez nich iframe stavu přihlášení vrací 403 a konzole se znovu načítá (DEVCR-V5 MAJOR 4).",
+      "rootUrl": "${authBaseUrl}",
+      "baseUrl": "/realms/mish/account/",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["/realms/mish/account/*"],
+      "webOrigins": ["+"],
+      "attributes": {
+        "post.logout.redirect.uris": "+",
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience resolve",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-resolve-mapper",
+          "consentRequired": false,
+          "config": {}
+        }
+      ],
+      "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "basic", "email"],
+      "optionalClientScopes": ["address", "phone", "organization", "offline_access", "microprofile-jwt"]
     }
-  ]
+  ],
+  "clientScopeMappings": {
+    "account": [{ "client": "account-console", "roles": ["manage-account", "view-groups"] }]
+  }
 }

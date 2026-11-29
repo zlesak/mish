@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "rsbuild dev",
-    "build": "rsbuild build",
+    "build": "rsbuild build && rsbuild build -c rsbuild.prerender.config.ts && node node_modules/.cache/mish-prerender/prerender.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
     "test": "vitest run"
@@ -18,9 +18,12 @@
     "@fontsource/source-serif-4": "5.3.1",
     "@mish/3d-viewer": "workspace:*",
     "@mish/auth": "workspace:*",
+    "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
+    "@mish/rum": "workspace:*",
     "@mish/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",
+    "lucide-react": "1.77.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "7.18.7",

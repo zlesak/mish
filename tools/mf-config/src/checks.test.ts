@@ -119,6 +119,18 @@ describe('MF-01 singleton placement (build stats)', () => {
     ]);
   });
 
+  // W13: the OpenFeature web SDK keeps one API object per page (providers, hooks, the `mish` domain); a remote with its
+  // own copy would read the defaults instead of the values the shell loaded.
+  it('mutant: the OpenFeature web SDK bundled by a remote instead of using the shared @mish/flags/web', () => {
+    const models = remote('models', {
+      'static/js/expose.js': { packages: ['@openfeature/web-sdk', '@openfeature/core'], uiEntries: [] },
+    });
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([
+      'models: /remotes/models/static/js/expose.js contains @openfeature/web-sdk code outside a shared chunk of @mish/flags',
+      'models: /remotes/models/static/js/expose.js contains @openfeature/core code outside a shared chunk of @mish/flags',
+    ]);
+  });
+
   it('mutant: a private dependency of a singleton imported directly (react-i18next in a remote)', () => {
     const models = remote('models', { 'static/js/expose.js': { packages: ['react-i18next'], uiEntries: [] } });
     expect(checkSingletonPlacement([shell(), models], config)).toHaveLength(1);

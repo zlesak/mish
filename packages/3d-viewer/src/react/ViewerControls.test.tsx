@@ -151,6 +151,8 @@ describe('ViewerControls (old GUIManager)', () => {
       // A glyph is not an accessible name: each button is named by aria-label, its icon is hidden.
       const button = within(pad).getByRole('button', { name });
       expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+      // W13: the design system's icon set (Lucide), not hand-drawn paths.
+      expect(button.querySelector('svg')?.classList.contains('lucide')).toBe(true);
     }
     expect(within(pad).getAllByRole('button')).toHaveLength(7);
   });

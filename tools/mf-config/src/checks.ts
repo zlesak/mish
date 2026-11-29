@@ -59,6 +59,9 @@ const PRIVATE_DEPENDENCIES: readonly [RegExp, readonly string[]][] = [
   [/^@mish\/tokens$/, ['@mish/ui']],
   // The OIDC client: one session per page, so only inside the shell-provided @mish/auth.
   [/^(oidc-client-ts|jwt-decode)$/, ['@mish/auth']],
+  // Feature flags (D4, W13): one OpenFeature API per page (providers, hooks, the `mish` domain), so only inside the
+  // shell-provided @mish/flags/web; a remote with its own copy would read the defaults, not the loaded values.
+  [/^@openfeature\/(web-sdk|core)$/, ['@mish/flags']],
   // three addons (loaders, OrbitControls) belong inside the viewer chunk, or a shared three that bundled them.
   [/^three\/examples$/, ['@mish/3d-viewer', 'three']],
 ];

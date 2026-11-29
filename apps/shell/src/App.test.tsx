@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
 import { remoteNames } from '@mish/mf-config';
+import { isRouteTemplate } from '@mish/rum';
 import { App } from './App';
-import { remoteForPath, remoteList } from './remotes';
+import { ShellPage } from './layout/ShellPage';
+import { currentRumRoute, templateOf, UNMATCHED } from './observability/route-template';
+import { infoSections, paths } from './paths';
+import { remoteForPath, remoteList, remotes } from './remotes';
 import { fakeKeycloak } from './test/auth';
 
 let i18n: I18n;
@@ -37,10 +41,11 @@ describe('shell', () => {
     expect(remoteForPath('/')).toBeUndefined();
   });
 
-  it('renders the home page in the template with texts from the catalog', () => {
+  it('renders the landing page in the template with texts from the catalog', () => {
     const html = render('/');
     expect(html).toContain(`<h1`);
     expect(html).toContain(i18n.t('home.title', { ns: 'shell' }));
+    expect(html).toContain(i18n.t('landing.start', { ns: 'shell' }));
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('href="/models"');
     expect(html).toContain('href="/chapters"');
@@ -55,5 +60,95 @@ describe('shell', () => {
 
   it('renders a 404 page for an unknown path', () => {
     expect(render('/nope')).toContain(i18n.t('notFound.title', { ns: 'shell' }));
+  });
+
+  it('the header has the documentation link, the mode switch (aria-pressed) and the mobile menu (#61)', () => {
+    const html = render('/');
+    expect(html).toContain(`href="/informace#dokumentace" aria-label="${i18n.t('header.docs', { ns: 'shell' })}"`);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Tmavý režim"/);
+    expect(html).toContain(`aria-label="${i18n.t('nav.menuLabel', { ns: 'shell' })}"`);
+    // Icons are decorative (the name is aria-label), Lucide renders inline SVG.
+    expect(html).toMatch(/<svg[^>]*lucide[^>]*aria-hidden="true"/);
+  });
+});
+
+// W12 → W13: every route the shell declares satisfies the RUM route rule, and RUM gets the router's template.
+describe('route templates (RUM, FE-07)', () => {
+  const declared = [...Object.values(paths), ...remoteList.map((name) => remotes[name].basePath)];
+
+  it.each(declared)('%s is a valid RUM route template', (path) => {
+    expect(isRouteTemplate(path)).toBe(true);
+  });
+
+  it('the info sections are anchors of the info page', () => {
+    const html = render(paths.info);
+    for (const section of infoSections) expect(html).toContain(`id="${section}"`);
+  });
+
+  it.each([
+    [[{ route: { path: '/' } }], '/'],
+    [[{ route: { path: '/informace' } }], '/informace'],
+    [[{ route: { path: '/models/*' } }, { route: {} }], '/models'],
+    [[{ route: { path: '/models/*' } }, { route: { path: ':modelId' } }], '/models/:modelId'],
+    [[{ route: { path: '/models/*' } }, { route: { path: 'novy' } }], '/models/novy'],
+    [[{ route: { path: '/models/*' } }, { route: { path: '*' } }], UNMATCHED],
+    [[{ route: { path: '*' } }], UNMATCHED],
+    [[{ route: { path: '/models/*' } }], UNMATCHED],
+  ])('%j → %s', (matches, template) => {
+    expect(templateOf(matches)).toBe(template);
+    expect(isRouteTemplate(template)).toBe(true);
+  });
+
+  it.each([
+    ['/', '/', 'shell'],
+    ['/informace', '/informace', 'shell'],
+    ['/neco/co/neexistuje-123', UNMATCHED, 'shell'],
+  ])('rendering %s publishes route %s (never the typed path)', async (path, route, remote) => {
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </I18nextProvider>,
+      ),
+    );
+    expect(currentRumRoute()).toEqual({ route, remote });
+    root.unmount();
+  });
+
+  // A remote renders the shell's Page inside its own <Routes> (MF-03): the chain includes the remote's route.
+  it.each([
+    ['/models/ukazka', '/models/:modelId'],
+    ['/models/novy', '/models/novy'],
+    ['/models/jan-novak/x', UNMATCHED],
+  ])('a remote page at %s publishes %s with remote "models"', async (path, route) => {
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const root = createRoot(document.createElement('div'));
+    const remotePage = (
+      <Routes>
+        <Route path="novy" element={<ShellPage title="Nový model">x</ShellPage>} />
+        <Route path=":modelId" element={<ShellPage title="Model">x</ShellPage>} />
+        <Route path="*" element={<ShellPage title="404">x</ShellPage>} />
+      </Routes>
+    );
+    await act(async () =>
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/models/*" element={remotePage} />
+            </Routes>
+          </MemoryRouter>
+        </I18nextProvider>,
+      ),
+    );
+    expect(currentRumRoute()).toEqual({ route, remote: 'models' });
+    root.unmount();
   });
 });

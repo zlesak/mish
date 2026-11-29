@@ -35,3 +35,9 @@ export const WithUserMenu: Story = {
     ],
   },
 };
+
+/** #61: a phone-width header collapses navigation and actions behind "Menu" (closed state, WCAG 1.4.10 at 320 px). */
+export const MobileMenu: Story = {
+  args: { mobileMenu: { label: 'Menu', name: 'Menu: navigace a účet' } },
+  tags: ['viewport-320'],
+};

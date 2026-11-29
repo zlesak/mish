@@ -1,0 +1,83 @@
+/* Public landing page (#116, design "Úvod"): overline and lead under the h1, two calls to action, three steps, the
+   cooperation of the two faculties. */
+.hero {
+  display: grid;
+  gap: var(--mish-space-6);
+  max-inline-size: var(--mish-size-measure);
+}
+
+.overline {
+  order: -1;
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-overline-family);
+  font-size: var(--mish-text-overline-size);
+  font-weight: var(--mish-text-overline-weight);
+  line-height: var(--mish-text-overline-line-height);
+  letter-spacing: var(--mish-text-overline-letter-spacing);
+  text-transform: uppercase;
+}
+
+.lead {
+  font-size: var(--mish-text-h3-size);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.section {
+  display: grid;
+  gap: var(--mish-space-6);
+  margin-block-start: var(--mish-space-12);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--mish-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  gap: var(--mish-space-2);
+  align-content: start;
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+}
+
+.stepLabel {
+  order: -1;
+  color: var(--mish-color-red-strong);
+  font-family: var(--mish-text-overline-family);
+  font-size: var(--mish-text-overline-size);
+  font-weight: var(--mish-text-overline-weight);
+  line-height: var(--mish-text-overline-line-height);
+  letter-spacing: var(--mish-text-overline-letter-spacing);
+  text-transform: uppercase;
+}
+
+.coop {
+  display: grid;
+  gap: var(--mish-space-3);
+  margin-block-start: var(--mish-space-12);
+  padding: var(--mish-space-8);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface-tint);
+}
+
+.coop p {
+  max-inline-size: 60ch;
+}
+
+.video {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+}
+
+.video video {
+  inline-size: 100%;
+  border-radius: var(--mish-radius-md);
+}

@@ -1,6 +1,22 @@
 import { useEffect } from 'react';
 import type { NavigateFunction } from 'react-router';
 
+/**
+ * Path prefixes nginx answers itself (infra/nginx/templates/default.conf.template: API, Keycloak, release assets, the
+ * sign-in callback page, probes); useLinkNavigation.test.ts checks every location of the template is covered.
+ */
+export const serverPathPrefixes = ['/api/', '/auth/', '/static/', '/remotes/', '/auth-callback.', '/healthz'] as const;
+
+/**
+ * A path the SPA does not route: a server prefix, or a file (a dot in the last segment: release.json, robots.txt).
+ * SPA routes never have one (their segments are lowercase words, the RUM route rule).
+ */
+export function isServerPath(pathname: string): boolean {
+  if (serverPathPrefixes.some((prefix) => pathname === prefix.replace(/\/$/, '') || pathname.startsWith(prefix)))
+    return true;
+  return (pathname.split('/').pop() ?? '').includes('.');
+}
+
 /** True when a click on `anchor` should become a client-side navigation instead of a page load. */
 export function isClientNavigation(event: MouseEvent, anchor: HTMLAnchorElement, origin: string): boolean {
   if (event.defaultPrevented || event.button !== 0) return false;
@@ -8,6 +24,8 @@ export function isClientNavigation(event: MouseEvent, anchor: HTMLAnchorElement,
   if (anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return false;
   const url = new URL(anchor.href, origin);
   if (url.origin !== origin) return false;
+  // DEVCR-V5 MAJOR 2: Keycloak's account console, the API, release files: the server answers, not the router.
+  if (isServerPath(url.pathname)) return false;
   // Same page with only a fragment (skip link): leave it to the browser.
   return !(url.hash && url.pathname === window.location.pathname && url.search === window.location.search);
 }
