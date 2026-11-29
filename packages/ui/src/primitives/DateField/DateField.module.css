@@ -1,0 +1,21 @@
+/* The shared field look (Field.module.css) styles RAC data attributes; the native input needs the same states. */
+.input:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--mish-color-danger);
+  border-width: var(--mish-border-width-strong);
+}
+
+.input:disabled {
+  border-color: var(--mish-color-border);
+  background: var(--mish-color-surface-sunken);
+  cursor: not-allowed;
+}
+
+/* The calendar icon follows the colour mode through `color-scheme`, which the token stylesheet sets on the root. */
+.input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}

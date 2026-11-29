@@ -1,0 +1,43 @@
+/* Native checkbox in the system colours: box 20 px, the whole row (box + label) is a 44 px target. */
+.checkbox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.input {
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+  margin: 0;
+  accent-color: var(--mish-color-navy);
+  cursor: pointer;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-body-family);
+  font-size: var(--mish-text-body-size);
+  line-height: var(--mish-text-body-line-height);
+  cursor: pointer;
+}
+
+.input:disabled + .label {
+  color: var(--mish-color-ink-muted);
+  cursor: not-allowed;
+}
+
+.description {
+  grid-column: 2;
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}

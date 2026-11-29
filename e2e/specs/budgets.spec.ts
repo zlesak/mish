@@ -7,7 +7,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { checkRouteBudget, type MeasuredFile, type RouteResult } from '@mish/mf-config/checks';
+import {
+  checkRouteBudget,
+  unexpectedListingUiEntries,
+  type MeasuredFile,
+  type RouteResult,
+} from '@mish/mf-config/checks';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/release';
 
@@ -21,7 +26,8 @@ const routes = [
   { path: '/informace', h1: texts.shell.info.title },
   { path: '/neexistuje', h1: texts.shell.notFound.title },
   ...remoteList.flatMap((name) => [
-    { path: remotes[name].basePath, h1: remoteTexts[name]!.page.title },
+    // The start page of a remote is its listing (models, chapters): nfr.md 245 kB holds only with lazy extras (M2-3).
+    { path: remotes[name].basePath, h1: remoteTexts[name]!.page.title, listing: true },
     { path: `${remotes[name].basePath}/neexistuje`, h1: texts.shell.notFound.title },
   ]),
   // A route with a scene (@mish/3d-viewer + three): measured once the model is drawn; 250 kB viewer row, 600 kB route.
@@ -60,6 +66,12 @@ for (const route of routes) {
     expect.soft(late, 'scripts requested after the network went idle').toEqual([]);
     // nfr.md condition of the 225 kB row: the header's user menu (popover stack) is not part of the first load.
     expect.soft(uiEntriesIn(requested).has('menu'), 'menu downloaded on first load').toBe(false);
+    // M2-3: a listing downloads only the measured @mish/ui entries on first load; the filter panel's date-field,
+    // dialogs and upload components load on demand (listingFirstLoadUiEntries in @mish/mf-config/checks).
+    if ('listing' in route)
+      expect
+        .soft(unexpectedListingUiEntries(uiEntriesIn(requested)), 'eager @mish/ui entries on a listing')
+        .toEqual([]);
     expect.soft(result.violations).toEqual([]);
     // The scene code is counted in its own row only where a scene is shown; every other route has none of it.
     expect.soft(result.totals.scene > 0, 'scene code downloaded').toBe('scene' in route);

@@ -20,7 +20,9 @@
     "./courses": "./src/generated/courses.ts",
     "./courses/zod": "./src/generated/courses.zod.ts",
     "./operations": "./src/generated/operations.ts",
-    "./operations/zod": "./src/generated/operations.zod.ts"
+    "./operations/zod": "./src/generated/operations.zod.ts",
+    "./users": "./src/generated/users.ts",
+    "./users/zod": "./src/generated/users.zod.ts"
   },
   "scripts": {
     "generate": "orval --config orval.config.ts",

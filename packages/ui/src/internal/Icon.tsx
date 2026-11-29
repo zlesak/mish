@@ -47,6 +47,11 @@ const paths: Record<Tone | 'close' | 'empty' | 'search', ReactElement> = {
 export type IconName = keyof typeof paths;
 
 export function Icon({ name, className }: { name: IconName; className?: string }) {
+  return <SvgIcon className={className}>{paths[name]}</SvgIcon>;
+}
+
+/** The common frame of every icon: 24 × 24 view box, 1.75 stroke, `currentColor`, hidden from assistive technologies. */
+export function SvgIcon({ children, className }: { children: ReactElement; className?: string }) {
   return (
     <svg
       className={className}
@@ -61,7 +66,7 @@ export function Icon({ name, className }: { name: IconName; className?: string }
       aria-hidden="true"
       focusable="false"
     >
-      {paths[name]}
+      {children}
     </svg>
   );
 }

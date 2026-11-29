@@ -10,6 +10,7 @@ na stole a za jakých podmínek se má rozhodnutí otevřít znovu.
 | [0002](0002-hosting.md) | Hosting v1: docker compose na jednom VM | přijato (výběr provozovatele otevřený; staging v M1 jen lokálně podle [0004](0004-nastroje-platformy-v1.md#r19-a-r20--staging-a-doména-v-m1-jen-lokálně)) | #99 |
 | [0003](0003-kurzy-a-pristup.md) | Kurzy a přístup ke kapitolám: oprávnění na kapitole, kurz jen seskupení | přijato (otevřené otázky matice oprávnění k potvrzení) | #119 |
 | [0004](0004-nastroje-platformy-v1.md) | Nástroje platformy v1 (R1–R24): pnpm + Turborepo, Node 24, Vitest, Rsbuild + MF, nativní Mongo driver, vlastní fronta, orval, tokeny jen v paměti a `Authorization` i pro soubory a SSE, audit a locale | přijato (staging a nástroj na texty odloženy) | #12, #76, #77, #80, #81 |
+| [0005](0005-obsah-v1.md) | Obsah v1 (R25–R39): kapitola nese jen id modelů, hledání jako projekce v `search`, použití modelu jako projekce v `models`, nahrávání po souborech s kontrolou, známí uživatelé, nástroje editoru a renderer, učitel vidí koncepty kapitol, `DELETE` s verzí | přijato | #22, #23, #24, #25, #74, #84, #86, #113, #140 |
 
 Nefunkční požadavky, o které se rozhodnutí opírají, jsou v [`../nfr.md`](../nfr.md); pravidla
 pro každodenní práci (odchylka od nich = nové ADR) ve [`../development-guidelines.md`](../development-guidelines.md).

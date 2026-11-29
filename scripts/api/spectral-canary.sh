@@ -1,17 +1,30 @@
 #!/usr/bin/env bash
-# Canary for the Spectral rules (.spectral.yaml): only operations marked x-mish-public may go without x-mish-roles,
-# x-mish-permission and a 401 response; the exemption is per operation, not per file (DEVCR-V4 F3). Copies docs/api to
-# a temporary directory, adds an ordinary operation to rum.yaml without the three, and fails unless Spectral reports
-# exactly those three errors for it. The real tree is never touched.
+# Canaries for the Spectral rules (.spectral.yaml). Each copies docs/api, the ruleset and its functions to a temporary
+# directory, plants one mutant and fails unless Spectral reports exactly what the rule is for. The real tree is never
+# touched.
+#  1. Only operations marked x-mish-public may go without x-mish-roles, x-mish-permission and a 401 response; the
+#     exemption is per operation, not per file (DEVCR-V4 F3): an ordinary operation added to rum.yaml without the three.
+#  2. A response a student can get never carries a quiz answer key (#73, AUTH-025): QuickChapter gains
+#     quizzes[].answers, which every student-callable chapter read and search returns.
+#  2b. The same rule finds the key by the schema's x-mish-answer-key marker, not by name: QuickChapter gains a field
+#     areaHint holding TextureClickAnswerData.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 spectral=(npx --yes @stoplight/spectral-cli@6.17.1)
+
+# copy_tree <dir>: what Spectral needs, laid out as in the repo.
+copy_tree() {
+  mkdir -p "$1/docs" "$1/scripts/api"
+  cp -R "$repo/docs/api" "$1/docs/"
+  cp -R "$repo/scripts/api/spectral-functions" "$1/scripts/api/"
+  cp "$repo/.spectral.yaml" "$1/"
+}
+
+# --- 1. the public exemption is per operation ---------------------------------------------------------------------
 dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/docs"
-cp -R "$repo/docs/api" "$dir/docs/"
-cp "$repo/.spectral.yaml" "$dir/"
+copy_tree "$dir"
 
 before="$(cat "$dir/docs/api/rum.yaml")"
 perl -0pi -e 's/\ncomponents:\n/\n  \/rum\/stats:\n    get:\n      operationId: getRumStats\n      summary: Canary - an ordinary operation in a file with a public one\n      description: Canary.\n      tags: [rum]\n      responses:\n        \x27200\x27:\n          description: ok\n\ncomponents:\n/' "$dir/docs/api/rum.yaml"
@@ -35,3 +48,59 @@ if [[ $status -eq 0 || ${#missing[@]} -gt 0 ]] || grep -Eq 'paths\./rum\.post|pa
   exit 1
 fi
 echo "spectral canary: the ordinary operation next to a public one was reported (exit $status)"
+
+# --- 2. no answer key in a student's response (#73) -----------------------------------------------------------------
+rm -rf "$dir"
+dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
+copy_tree "$dir"
+
+before="$(cat "$dir/docs/api/chapter.yaml")"
+perl -0pi -e 's/(\n    QuickChapter:\n.*?\n          properties:\n)/$1            quizzes:\n              type: array\n              items:\n                type: object\n                properties:\n                  answers:\n                    type: array\n                    items:\n                      type: string\n/s' "$dir/docs/api/chapter.yaml"
+if [[ "$(cat "$dir/docs/api/chapter.yaml")" == "$before" ]]; then
+  echo "spectral canary: could not plant quizzes[].answers in QuickChapter" >&2
+  exit 1
+fi
+
+set +e
+output="$(cd "$dir" && "${spectral[@]}" lint docs/api/*.yaml --fail-severity=warn 2>&1)"
+status=$?
+set -e
+
+# The rule reports the property where it is defined (QuickChapter) and every student-callable operation that reaches
+# it through a $ref chain of another file (searchChapters: search.yaml → chapter.yaml); nothing else may fail.
+others="$(grep -E ' error ' <<<"$output" | grep -v 'mish-student-no-answer-key' || true)"
+if [[ $status -eq 0 ]] || ! grep -Eq 'mish-student-no-answer-key.*QuickChapter.*quizzes\.items\.properties\.answers' <<<"$output" \
+  || ! grep -Eq 'mish-student-no-answer-key.*paths\./search/chapters\.get' <<<"$output" || [[ -n "$others" ]]; then
+  echo "spectral canary: expected mish-student-no-answer-key for QuickChapter quizzes[].answers only, got exit $status:" >&2
+  echo "$output" >&2
+  exit 1
+fi
+echo "spectral canary: the answer key in a student's response was reported (exit $status)"
+
+# --- 2b. the answer key is found by identity, not by name (DEVCR-M2-1 MAJOR 1) --------------------------------------
+# TextureClickAnswerData carries its key in hexColor/modelId/textureId, which no name pattern catches; the schema is
+# marked x-mish-answer-key and the marker must survive the $ref into a field with an innocent name.
+rm -rf "$dir"
+dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
+copy_tree "$dir"
+
+before="$(cat "$dir/docs/api/chapter.yaml")"
+perl -0pi -e 's/(\n    QuickChapter:\n.*?\n          properties:\n)/$1            areaHint:\n              \$ref: \x27.\/quiz.yaml#\/components\/schemas\/TextureClickAnswerData\x27\n/s' "$dir/docs/api/chapter.yaml"
+if [[ "$(cat "$dir/docs/api/chapter.yaml")" == "$before" ]]; then
+  echo "spectral canary: could not plant areaHint -> TextureClickAnswerData in QuickChapter" >&2
+  exit 1
+fi
+
+set +e
+output="$(cd "$dir" && "${spectral[@]}" lint docs/api/*.yaml --fail-severity=warn 2>&1)"
+status=$?
+set -e
+
+others="$(grep -E ' error ' <<<"$output" | grep -v 'mish-student-no-answer-key' || true)"
+if [[ $status -eq 0 ]] || ! grep -Eq 'mish-student-no-answer-key.*schema marked x-mish-answer-key' <<<"$output" \
+  || [[ -n "$others" ]]; then
+  echo "spectral canary: expected mish-student-no-answer-key for areaHint (TextureClickAnswerData), got exit $status:" >&2
+  echo "$output" >&2
+  exit 1
+fi
+echo "spectral canary: an answer-key schema under an innocent name was reported (exit $status)"

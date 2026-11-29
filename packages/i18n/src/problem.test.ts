@@ -31,6 +31,29 @@ describe('problem texts from the catalog (KD-02)', () => {
       roles: ['teacher'],
       rolesCount: 1,
       currentVersion: 7,
+      hasParams: 'yes',
     });
+    expect(problemValues()).toEqual({ hasParams: 'no' });
+  });
+
+  // A problem without params (nginx's 413 page turned into FILE_TOO_LARGE, a gateway, an older server) still gets a
+  // complete sentence: no ICU placeholder may reach the user (DEVCR-M2-1 MINOR 2).
+  it.each(['cs', 'en'] as const)('%s: every ProblemCode has a complete text without params', async (language) => {
+    const instance = await createI18n({ language });
+    for (const code of problemCodes) {
+      const text = problemMessage(instance, { code });
+      expect(text, code).not.toMatch(/[{}]/);
+      expect(text.length, code).toBeGreaterThan(10);
+    }
+  });
+
+  it('FILE_TOO_LARGE names the file and the limit when the server sends them', async () => {
+    const instance = await createI18n({ language: 'cs' });
+    expect(
+      problemMessage(instance, { code: 'FILE_TOO_LARGE', params: { fileName: 'lebka.glb', maxMegabytes: 150 } }),
+    ).toBe('Soubor lebka.glb je příliš velký. Nahrát lze soubor do 150 MB.');
+    expect(problemMessage(instance, { code: 'FILE_TOO_LARGE' })).toBe(
+      'Soubor je příliš velký. Nahrát lze soubor do 150 MB.',
+    );
   });
 });

@@ -304,7 +304,10 @@ components:
           description: Znění otázky v době odevzdání.
         isCorrect:
           type: boolean
-          description: Zda byla odpověď správná.
+          x-mish-answer-key: false
+          description: |
+            Zda byla odpověď studenta správná. Hodnocení jeho vlastní odpovědi, ne klíč odpovědí: proto
+            `x-mish-answer-key: false` (výjimka z pravidla `mish-student-no-answer-key`, AUTH-025).
         points:
           type: integer
           format: int32

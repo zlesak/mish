@@ -3,15 +3,21 @@
  * Do not edit manually.
  * MISH – modul search
  * Odvozeno z `IChapterApiClient.search(keyword)` a `FullTextSearchService` ve starém systému.
- * Modul monolitu (ADR 0001): konzument doménových událostí z outboxu (`ChapterCreated`, `ChapterUpdated`,
- * `ChapterDeleted`, …) a drží vlastní index (název + obsah kapitoly) v Mongu.
+ * Modul monolitu (ADR 0001) s vlastní projekcí (ADR 0005 R26): konzument událostí z outboxu
+ * v procesu (`ChapterCreated`, `ChapterUpdated`, `ChapterDeleted`, `docs/events.md`), idempotentní
+ * podle `eventId`. Text kapitoly si přečte přes veřejné API modulu `chapters` a uloží ho
+ * normalizovaný: název a **jen text bloků** bez klíčů JSON a značek HTML (`extractText` z
+ * `@mish/content`, SRC-005, #74), bez diakritiky a malými písmeny. Index nikdy nerozhoduje o
+ * přístupu: vrací id kapitol a filtr přístupu dělá modul `chapters`. Ve v1 se indexují jen
+ * kapitoly; modely se hledají podle názvu ve `listModels`, kvízy v M3 v modulu `quizzes`.
  *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
 
 /**
- * Znovu zaindexuje všechny kapitoly (např. po změně pravidel indexace, #74, nebo po
+ * Znovu zaindexuje všechny kapitoly z **primárních dat** (prochází kapitoly přes veřejné API
+ * modulu `chapters`, ne přehráním událostí; např. po změně pravidel indexace, #74, nebo po
  * obnově ze zálohy). **Asynchronní:** `202` s operací `search-reindex`. Během přestavby
  * hledání dál odpovídá ze starého indexu. Běží nejvýš jedna přestavba; další požadavek
  * vrátí běžící operaci. Povinný `Idempotency-Key`. Nová operace mimo `api.contracts`.
@@ -40,6 +46,18 @@ export const reindexSearchResponseProgressPercentMin = 0;
 export const reindexSearchResponseProgressPercentMax = 100;
 
 export const reindexSearchResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const reindexSearchResponseResultOneUploadIdMax = 64;
+
+export const reindexSearchResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const reindexSearchResponseResultTwoChapterIdMax = 64;
+
+export const reindexSearchResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const reindexSearchResponseResultTwoSubchaptersMin = 0;
+
+export const reindexSearchResponseResultTwoImagesMin = 0;
+
+export const reindexSearchResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const reindexSearchResponseErrorOneTypeDefault = `about:blank`;
 export const reindexSearchResponseErrorOneStatusMin = 400;
 export const reindexSearchResponseErrorOneStatusMax = 599;
@@ -53,10 +71,14 @@ export const ReindexSearchResponse = zod
       .min(1)
       .max(reindexSearchResponseIdMax)
       .regex(reindexSearchResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -81,12 +103,85 @@ export const ReindexSearchResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(reindexSearchResponseResultOneUploadIdMax)
+              .regex(reindexSearchResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(reindexSearchResponseResultTwoChapterIdMax)
+              .regex(reindexSearchResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(reindexSearchResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(reindexSearchResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(reindexSearchResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
@@ -95,7 +190,7 @@ export const ReindexSearchResponse = zod
               .string()
               .default(reindexSearchResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -119,6 +214,15 @@ export const ReindexSearchResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -149,7 +253,7 @@ export const ReindexSearchResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()
@@ -193,10 +297,11 @@ export const ReindexSearchResponse = zod
 
 /**
  * `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
- * kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
- * na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
- * seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
- * čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+ * kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+ * na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+ * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+ * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+ * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export const searchChaptersQueryQMax = 500;
@@ -209,33 +314,12 @@ export const searchChaptersResponseOneIdMax = 64;
 
 export const searchChaptersResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const searchChaptersResponseTwoMainModelIdMax = 64;
+
+export const searchChaptersResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const searchChaptersResponseTwoModelIdsItemMax = 64;
 
 export const searchChaptersResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelsItemOneIdMax = 64;
-
-export const searchChaptersResponseTwoModelsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const searchChaptersResponseTwoModelsItemTwoProcessingOperationIdOneMax = 64;
-
-export const searchChaptersResponseTwoModelsItemTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelsItemTwoModelIdMax = 64;
-
-export const searchChaptersResponseTwoModelsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelsItemTwoMainTextureOneIdMax = 64;
-
-export const searchChaptersResponseTwoModelsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelsItemTwoMainTextureOneTextureFileIdMax = 64;
-
-export const searchChaptersResponseTwoModelsItemTwoMainTextureOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelsItemTwoOtherTexturesItemIdMax = 64;
-
-export const searchChaptersResponseTwoModelsItemTwoOtherTexturesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const searchChaptersResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]+$',
-);
 
 export const SearchChaptersResponseItem = zod
   .object({
@@ -245,7 +329,9 @@ export const SearchChaptersResponseItem = zod
       .max(searchChaptersResponseOneIdMax)
       .regex(searchChaptersResponseOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -275,9 +361,23 @@ export const SearchChaptersResponseItem = zod
         .string()
         .nullish()
         .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
         ),
-      state: zod.enum(['draft', 'published']).optional().describe('Stav Koncept / Publikováno (#46,'),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(searchChaptersResponseTwoMainModelIdMax)
+        .regex(searchChaptersResponseTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
       modelIds: zod
         .array(
           zod
@@ -285,175 +385,14 @@ export const SearchChaptersResponseItem = zod
             .min(1)
             .max(searchChaptersResponseTwoModelIdsItemMax)
             .regex(searchChaptersResponseTwoModelIdsItemRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-        )
-        .optional()
-        .describe('Modely kapitoly v pořadí zobrazení; hlavní model je první.'),
-      models: zod
-        .array(
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(searchChaptersResponseTwoModelsItemOneIdMax)
-                .regex(searchChaptersResponseTwoModelsItemOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název entity.'),
-              creatorId: zod
-                .string()
-                .nullish()
-                .describe(
-                  'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-                ),
-              creatorName: zod
-                .string()
-                .nullish()
-                .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-              created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-              updated: zod.iso
-                .datetime({ offset: true })
-                .nullish()
-                .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-              version: zod
-                .int()
-                .min(1)
-                .optional()
-                .describe(
-                  'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-                ),
-              description: zod.string().nullish().describe('Popis entity.'),
-            })
             .describe(
-              'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
-            )
-            .and(
-              zod.object({
-                ownerId: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-                  ),
-                description: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-                  ),
-                processingOperationId: zod
-                  .union([
-                    zod
-                      .string()
-                      .min(1)
-                      .max(searchChaptersResponseTwoModelsItemTwoProcessingOperationIdOneMax)
-                      .regex(searchChaptersResponseTwoModelsItemTwoProcessingOperationIdOneRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    zod.null(),
-                  ])
-                  .optional()
-                  .describe(
-                    'Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.',
-                  ),
-                model: zod
-                  .object({
-                    id: zod
-                      .string()
-                      .min(1)
-                      .max(searchChaptersResponseTwoModelsItemTwoModelIdMax)
-                      .regex(searchChaptersResponseTwoModelsItemTwoModelIdRegExp)
-                      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                    name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-                    senseType: zod
-                      .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-                      .describe('Role souboru ve stromu modelu.'),
-                    relatedFiles: zod
-                      .array(zod.unknown())
-                      .optional()
-                      .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-                  })
-                  .optional()
-                  .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-                isAdvanced: zod
-                  .boolean()
-                  .optional()
-                  .describe('Model používá textury po oblastech, což mění vykreslení.'),
-                mainTexture: zod
-                  .union([
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(searchChaptersResponseTwoModelsItemTwoMainTextureOneIdMax)
-                          .regex(searchChaptersResponseTwoModelsItemTwoMainTextureOneIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(searchChaptersResponseTwoModelsItemTwoMainTextureOneTextureFileIdMax)
-                          .regex(searchChaptersResponseTwoModelsItemTwoMainTextureOneTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                    zod.null(),
-                  ])
-                  .optional(),
-                otherTextures: zod
-                  .array(
-                    zod
-                      .object({
-                        id: zod
-                          .string()
-                          .min(1)
-                          .max(searchChaptersResponseTwoModelsItemTwoOtherTexturesItemIdMax)
-                          .regex(searchChaptersResponseTwoModelsItemTwoOtherTexturesItemIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        name: zod.string().nullish().describe('Název textury.'),
-                        textureFileId: zod
-                          .string()
-                          .min(1)
-                          .max(searchChaptersResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdMax)
-                          .regex(searchChaptersResponseTwoModelsItemTwoOtherTexturesItemTextureFileIdRegExp)
-                          .optional()
-                          .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-                        modelId: zod
-                          .string()
-                          .optional()
-                          .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-                        isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                        csvContent: zod
-                          .string()
-                          .nullish()
-                          .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-                      })
-                      .describe(
-                        'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-                      ),
-                  )
-                  .optional(),
-              }),
-            )
-            .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
         )
         .optional()
-        .describe('Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá.'),
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');

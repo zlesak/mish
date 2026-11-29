@@ -34,7 +34,9 @@ const source = (text: string) => (input: CheckInput) => {
   input.sources.push({ path: 'apps/mutant/src/Page.tsx', text });
 };
 
-describe('check:i18n on the repository', () => {
+// Scans every source file of the repository, which grows with each slice and shares the CI runner's CPU with
+// the other turbo tasks, so it gets the same generous timeout as the CLI tests below.
+describe('check:i18n on the repository', { timeout: 60_000 }, () => {
   it('passes', () => {
     expect(checkCatalog(real)).toEqual([]);
   });

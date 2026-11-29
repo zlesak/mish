@@ -18,6 +18,8 @@ on:
       - tools/mf-config/**
       - packages/flags/**
       - packages/content/**
+      # @mish/ui imports dayRangeToUtc and the MF fixture shares @mish/i18n (M2-3).
+      - packages/i18n/**
       - .github/workflows/storybook.yml
   push:
     branches: [main]
@@ -32,6 +34,8 @@ on:
       - tools/mf-config/**
       - packages/flags/**
       - packages/content/**
+      # @mish/ui imports dayRangeToUtc and the MF fixture shares @mish/i18n (M2-3).
+      - packages/i18n/**
       - .github/workflows/storybook.yml
 
 permissions:

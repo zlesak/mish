@@ -12,8 +12,14 @@ for (const pkg of new Set(Object.values(singletons))) {
     : ((ui.devDependencies as Record<string, string>)[pkg] ?? '0.0.0');
 }
 
+// @mish/i18n: filter-bar uses its dayRangeToUtc; shared like in the apps (a singleton every route already loads), so
+// it is not counted as @mish/ui code.
 const relevant = (entry: string) =>
-  entry === 'react' || entry.startsWith('react/') || entry.startsWith('react-dom') || entry.startsWith('@mish/ui/');
+  entry === 'react' ||
+  entry.startsWith('react/') ||
+  entry.startsWith('react-dom') ||
+  entry === '@mish/i18n' ||
+  entry.startsWith('@mish/ui/');
 
 export function fixtureShared(role: 'host' | 'remote') {
   const all = sharedSingletons({ name: `mf-fixture-${role}`, dependencies: pins }, { role });

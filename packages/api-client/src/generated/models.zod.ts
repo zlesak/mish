@@ -5,14 +5,20 @@
  * Odvozeno z `IModelApiClient` a `ModelBackendService`, `FileStorageService` a
  * `ModelDownloadController` ve starém systému. Binární soubory leží v GridFS; dokument
  * modelu drží strom souborů (model → textury → CSV) a textury s obsahem CSV spočítané
- * jednou při nahrání.
+ * jednou při nahrání. Model je koncept nebo publikovaný (#46). Soubory se nahrávají po
+ * jednom do odkládací oblasti a kontrolují (operace `file-check`), model vzniká z id
+ * zkontrolovaných souborů (ADR 0005 R30, R31). Kdo model používá, ví tento modul
+ * z projekce použití (ADR 0005 R27).
  *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
 
 /**
- * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+ * modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+ * do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+ * Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
  * @summary Stránkovaný výpis modelů
  */
 export const listModelsQueryPageDefault = 0;
@@ -50,24 +56,57 @@ export const ListModelsQueryParams = zod.object({
     ),
   creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
   creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
-  createdFrom: zod.iso.datetime({ offset: true }).optional().describe('Spodní mez okamžiku vytvoření (včetně).'),
-  createdTo: zod.iso.datetime({ offset: true }).optional().describe('Horní mez okamžiku vytvoření (včetně).'),
+  createdFrom: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      'Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele\n(ADR 0004 R11, `@mish/ui` `filter-bar`).\n',
+    ),
+  createdTo: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe('Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11).'),
+  updatedFrom: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      'Spodní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC; filtr „Upraveno od–do“ (#91).\nUI posílá UTC hranice lokálního dne uživatele (ADR 0004 R11).\n',
+    ),
+  updatedTo: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe('Horní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC (R11).'),
+  state: zod
+    .enum(['draft', 'published'])
+    .optional()
+    .describe(
+      'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
+    ),
+  ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+  inUse: zod
+    .boolean()
+    .optional()
+    .describe(
+      'Filtr Použití (#91): `true` = jen modely, které používá aspoň jedna kapitola (od M3 i kvíz), `false` =\njen nepoužívané. Čte projekci použití (ADR 0005 R27), proto platí AS-05: model, který kapitola začala\npoužívat před chvílí, se může do doběhnutí konzumenta (obvykle do sekundy) ukázat jako nepoužívaný a\nnaopak. Filtr Použití je jen pro učitele a správce (`model.read-usage`); studentovi se parametr\nignoruje, aby výpis neprozradil existenci konceptů kapitol.\n',
+    ),
 });
 
 export const listModelsResponseOneTotalMin = 0;
 
 export const listModelsResponseOnePageMin = 0;
 
-export const listModelsResponseTwoElementsItemOneIdMax = 64;
+export const listModelsResponseTwoElementsItemOneOneIdMax = 64;
 
-export const listModelsResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsResponseTwoElementsItemOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const listModelsResponseTwoElementsItemTwoProcessingOperationIdOneMax = 64;
+export const listModelsResponseTwoElementsItemOneTwoStudentDescriptionMax = 2000;
 
-export const listModelsResponseTwoElementsItemTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listModelsResponseTwoElementsItemTwoModelIdMax = 64;
+export const listModelsResponseTwoElementsItemOneTwoProcessingOperationIdOneMax = 64;
 
-export const listModelsResponseTwoElementsItemTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsResponseTwoElementsItemOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsResponseTwoElementsItemOneTwoModelIdMax = 64;
+
+export const listModelsResponseTwoElementsItemOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listModelsResponseTwoElementsItemTwoMainTextureOneIdMax = 64;
 
 export const listModelsResponseTwoElementsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -95,10 +134,12 @@ export const ListModelsResponse = zod
             id: zod
               .string()
               .min(1)
-              .max(listModelsResponseTwoElementsItemOneIdMax)
-              .regex(listModelsResponseTwoElementsItemOneIdRegExp)
+              .max(listModelsResponseTwoElementsItemOneOneIdMax)
+              .regex(listModelsResponseTwoElementsItemOneOneIdRegExp)
               .optional()
-              .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
             name: zod.string().nullish().describe('Název entity.'),
             creatorId: zod
               .string()
@@ -133,22 +174,41 @@ export const ListModelsResponse = zod
                 .string()
                 .nullish()
                 .describe(
-                  'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+                  'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+                ),
+              state: zod
+                .enum(['draft', 'published'])
+                .describe(
+                  'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
                 ),
               description: zod
                 .string()
                 .nullish()
                 .describe(
-                  'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
+                  'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+                ),
+              studentDescription: zod
+                .string()
+                .max(listModelsResponseTwoElementsItemOneTwoStudentDescriptionMax)
+                .nullish()
+                .describe(
+                  'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+                ),
+              processingState: zod
+                .enum(['processing', 'ready'])
+                .describe(
+                  'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
                 ),
               processingOperationId: zod
                 .union([
                   zod
                     .string()
                     .min(1)
-                    .max(listModelsResponseTwoElementsItemTwoProcessingOperationIdOneMax)
-                    .regex(listModelsResponseTwoElementsItemTwoProcessingOperationIdOneRegExp)
-                    .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                    .max(listModelsResponseTwoElementsItemOneTwoProcessingOperationIdOneMax)
+                    .regex(listModelsResponseTwoElementsItemOneTwoProcessingOperationIdOneRegExp)
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
                   zod.null(),
                 ])
                 .optional()
@@ -160,9 +220,11 @@ export const ListModelsResponse = zod
                   id: zod
                     .string()
                     .min(1)
-                    .max(listModelsResponseTwoElementsItemTwoModelIdMax)
-                    .regex(listModelsResponseTwoElementsItemTwoModelIdRegExp)
-                    .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                    .max(listModelsResponseTwoElementsItemOneTwoModelIdMax)
+                    .regex(listModelsResponseTwoElementsItemOneTwoModelIdRegExp)
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
                   name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
                   senseType: zod
                     .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
@@ -174,7 +236,17 @@ export const ListModelsResponse = zod
                 })
                 .optional()
                 .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-              isAdvanced: zod.boolean().optional().describe('Model používá textury po oblastech, což mění vykreslení.'),
+              hasTextures: zod
+                .boolean()
+                .optional()
+                .describe(
+                  'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+                ),
+            }),
+          )
+          .describe('Pole společná výpisu i detailu modelu.')
+          .and(
+            zod.object({
               mainTexture: zod
                 .union([
                   zod
@@ -185,7 +257,9 @@ export const ListModelsResponse = zod
                         .max(listModelsResponseTwoElementsItemTwoMainTextureOneIdMax)
                         .regex(listModelsResponseTwoElementsItemTwoMainTextureOneIdRegExp)
                         .optional()
-                        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
                       name: zod.string().nullish().describe('Název textury.'),
                       textureFileId: zod
                         .string()
@@ -193,19 +267,17 @@ export const ListModelsResponse = zod
                         .max(listModelsResponseTwoElementsItemTwoMainTextureOneTextureFileIdMax)
                         .regex(listModelsResponseTwoElementsItemTwoMainTextureOneTextureFileIdRegExp)
                         .optional()
-                        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
                       modelId: zod
                         .string()
                         .optional()
                         .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
                       isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                      csvContent: zod
-                        .string()
-                        .nullish()
-                        .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
                     })
                     .describe(
-                      'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
+                      'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
                     ),
                   zod.null(),
                 ])
@@ -220,7 +292,9 @@ export const ListModelsResponse = zod
                         .max(listModelsResponseTwoElementsItemTwoOtherTexturesItemIdMax)
                         .regex(listModelsResponseTwoElementsItemTwoOtherTexturesItemIdRegExp)
                         .optional()
-                        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
                       name: zod.string().nullish().describe('Název textury.'),
                       textureFileId: zod
                         .string()
@@ -228,40 +302,44 @@ export const ListModelsResponse = zod
                         .max(listModelsResponseTwoElementsItemTwoOtherTexturesItemTextureFileIdMax)
                         .regex(listModelsResponseTwoElementsItemTwoOtherTexturesItemTextureFileIdRegExp)
                         .optional()
-                        .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
                       modelId: zod
                         .string()
                         .optional()
                         .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
                       isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-                      csvContent: zod
-                        .string()
-                        .nullish()
-                        .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
                     })
                     .describe(
-                      'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
+                      'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
                     ),
                 )
                 .optional(),
             }),
           )
-          .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.'),
+          .describe('Model ve tvaru pro výpis (`QuickModelEntity`), textury bez CSV (ADR 0005 R38).'),
       ),
     }),
   )
   .describe('Stránka modelů (`PageResult<QuickModelEntity>`).');
 
 /**
- * `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`. Vyžaduje roli
- * `teacher` (AUTH-012). Kořen stromu `metadata` musí být typu `MODEL`; každý uzel odkazuje
- * na část `files` podle `originalFileName`. **Asynchronní** (zlesak/mish#117, #123): po
- * synchronních kontrolách (oprávnění, tvar, velikost) se soubory uloží a server vrátí `202`
- * s operací `model-processing` (antivirus #86, kontrola souborů #44, textury a CSV, MOD-002).
- * Model je v operaci jako `resource` hned, použitelný je až po `succeeded`
- * (do té doby má vyplněné `processingOperationId`). Při `failed` se model i soubory
- * odstraní (kompenzace) a důvod je v `error` operace. Povinný `Idempotency-Key`.
- * @summary Nahrání nového modelu
+ * `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`, nově ve dvou krocích
+ * (ADR 0005 R30): soubory se nejdřív nahrají po jednom (`uploadModelFile`) a zkontrolují, model se
+ * pak vytvoří ze stromu `files`, který na ně odkazuje přes `uploadId`. Vyžaduje roli `teacher`
+ * (AUTH-012). Každý soubor musí patřit volajícímu a mít dokončenou kontrolu (`file-check`
+ * `succeeded`); soubor, jehož kontrola ještě běží, je `409 FILE_SCAN_PENDING` (`params.fileNames`),
+ * soubor cizí, neznámý nebo už použitý je `422` (`errors[].code` `UPLOAD_UNKNOWN`). Kořen stromu
+ * musí být typu `MODEL` (MOD-001), typ modelu se pozná ze souborů (MOD-005, #46).
+ *
+ * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
+ * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
+ * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
+ * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
+ * nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+ * soubor. Povinný `Idempotency-Key`.
+ * @summary Vytvoření modelu ze zkontrolovaných souborů
  */
 export const createModelHeaderIdempotencyKeyMin = 8;
 export const createModelHeaderIdempotencyKeyMax = 128;
@@ -279,39 +357,48 @@ export const CreateModelHeader = zod.object({
     ),
 });
 
-export const createModelBodyModelMetadataIsAdvancedDefault = false;
+export const createModelBodyNameMax = 200;
+
+export const createModelBodyStudentDescriptionMax = 2000;
+
+export const createModelBodyFilesUploadIdMax = 64;
+
+export const createModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const CreateModelBody = zod
   .object({
-    metadata: zod
+    name: zod
+      .string()
+      .min(1)
+      .max(createModelBodyNameMax)
+      .describe('Název modelu; okrajové mezery se oříznou (MOD-006), prázdný se odmítne (MOD-007).'),
+    description: zod.string().nullish().describe('Prezentační metadata pro UI (viz `ModelBase.description`).'),
+    studentDescription: zod
+      .string()
+      .max(createModelBodyStudentDescriptionMax)
+      .nullish()
+      .describe('Popis modelu pro studenty (#46).'),
+    files: zod
       .object({
-        originalFileName: zod.string().describe('Název části `files`, ke které uzel patří.'),
-        name: zod.string().nullish().describe('Zobrazovaný název; u kořene se stane názvem modelu.'),
-        description: zod.string().nullish().describe('Popis souboru.'),
+        uploadId: zod
+          .string()
+          .min(1)
+          .max(createModelBodyFilesUploadIdMax)
+          .regex(createModelBodyFilesUploadIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string().nullish().describe('Zobrazovaný název souboru; bez něj se použije název nahraného souboru.'),
         fileSenseType: zod
           .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
           .describe('Role souboru ve stromu modelu.'),
         relatedFiles: zod.array(zod.unknown()).optional(),
       })
       .describe(
-        'Popis nahrávaného souboru a souborů pod ním (`InputFileDesc`). Strom je nejvýš 8 úrovní\nhluboký a nesmí obsahovat cyklus. Soubor uvedený ve více větvích se uloží jednou.\n',
+        'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
       ),
-    modelMetadata: zod
-      .object({
-        description: zod.string().optional().describe('Prezentační metadata pro UI (viz `QuickModel.description`).'),
-        isAdvanced: zod
-          .boolean()
-          .default(createModelBodyModelMetadataIsAdvancedDefault)
-          .describe('Model používá textury po oblastech.'),
-      })
-      .optional()
-      .describe('Metadata nového modelu (`ModelMetadata`).'),
-    files: zod
-      .array(zod.instanceof(Blob))
-      .min(1)
-      .describe('Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.'),
   })
-  .describe('Multipart požadavek na nahrání modelu.');
+  .describe('Nový model ze zkontrolovaných souborů (ADR 0005 R30).');
 
 export const createModelResponseIdMax = 64;
 
@@ -320,6 +407,18 @@ export const createModelResponseProgressPercentMin = 0;
 export const createModelResponseProgressPercentMax = 100;
 
 export const createModelResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const createModelResponseResultOneUploadIdMax = 64;
+
+export const createModelResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const createModelResponseResultTwoChapterIdMax = 64;
+
+export const createModelResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createModelResponseResultTwoSubchaptersMin = 0;
+
+export const createModelResponseResultTwoImagesMin = 0;
+
+export const createModelResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const createModelResponseErrorOneTypeDefault = `about:blank`;
 export const createModelResponseErrorOneStatusMin = 400;
 export const createModelResponseErrorOneStatusMax = 599;
@@ -333,10 +432,14 @@ export const CreateModelResponse = zod
       .min(1)
       .max(createModelResponseIdMax)
       .regex(createModelResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -361,12 +464,85 @@ export const CreateModelResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(createModelResponseResultOneUploadIdMax)
+              .regex(createModelResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(createModelResponseResultTwoChapterIdMax)
+              .regex(createModelResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(createModelResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(createModelResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(createModelResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
@@ -375,7 +551,7 @@ export const CreateModelResponse = zod
               .string()
               .default(createModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -399,6 +575,15 @@ export const CreateModelResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -429,7 +614,7 @@ export const CreateModelResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()
@@ -472,301 +657,86 @@ export const CreateModelResponse = zod
   );
 
 /**
- * `IModelApiClient.read(id)`. Dostupné každému přihlášenému.
- * @summary Detail modelu
+ * Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
+ * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
+ * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
+ * podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * `result` operace (`FileCheckResult` s `uploadId`).
+ *
+ * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
+ * skončí `failed` s `MALWARE_DETECTED` (`params.fileName`; signaturu učitel nevidí, je jen v auditu
+ * se sha256). Nedostupný clamd = krok se opakuje s backoffem (AS-07), operace zůstane `running`
+ * a model z ní nejde publikovat. „Zkusit znovu“ u jednoho souboru = nové nahrání toho souboru.
+ *
+ * Soubor patří tomu, kdo ho nahrál; nepoužitý soubor uklidí úklid osiřelých souborů (AS-06,
+ * `CleanupRegistry`) po `expiresAt`. Povinný `Idempotency-Key` (jeden klíč na soubor). „Stejné tělo“
+ * se u proudu neporovnává uložením těla: server při čtení počítá SHA-256 obsahu souboru a porovná
+ * (klíč, uživatel, název souboru, velikost, SHA-256). Shoda vrátí uloženou odpověď (původní operaci),
+ * jiný obsah se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH` a nahraný proud se zahodí.
+ * @summary Nahrání jednoho souboru modelu ke kontrole
  */
-export const getModelPathModelIdMax = 64;
+export const uploadModelFileHeaderIdempotencyKeyMin = 8;
+export const uploadModelFileHeaderIdempotencyKeyMax = 128;
 
-export const getModelPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const uploadModelFileHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const GetModelParams = zod.object({
-  modelId: zod.string().min(1).max(getModelPathModelIdMax).regex(getModelPathModelIdRegExp).describe('ID modelu.'),
-});
-
-export const getModelResponseOneOneIdMax = 64;
-
-export const getModelResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const getModelResponseOneTwoProcessingOperationIdOneMax = 64;
-
-export const getModelResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseOneTwoModelIdMax = 64;
-
-export const getModelResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseOneTwoMainTextureOneIdMax = 64;
-
-export const getModelResponseOneTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseOneTwoMainTextureOneTextureFileIdMax = 64;
-
-export const getModelResponseOneTwoMainTextureOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseOneTwoOtherTexturesItemIdMax = 64;
-
-export const getModelResponseOneTwoOtherTexturesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseOneTwoOtherTexturesItemTextureFileIdMax = 64;
-
-export const getModelResponseOneTwoOtherTexturesItemTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const GetModelResponse = zod
-  .object({
-    id: zod
-      .string()
-      .min(1)
-      .max(getModelResponseOneOneIdMax)
-      .regex(getModelResponseOneOneIdRegExp)
-      .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-    name: zod.string().nullish().describe('Název entity.'),
-    creatorId: zod
-      .string()
-      .nullish()
-      .describe(
-        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
-      ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
-    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
-    updated: zod.iso
-      .datetime({ offset: true })
-      .nullish()
-      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
-    version: zod
-      .int()
-      .min(1)
-      .optional()
-      .describe(
-        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
-      ),
-    description: zod.string().nullish().describe('Popis entity.'),
-  })
-  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
-  .and(
-    zod.object({
-      ownerId: zod
-        .string()
-        .nullish()
-        .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
-        ),
-      description: zod
-        .string()
-        .nullish()
-        .describe(
-          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
-        ),
-      processingOperationId: zod
-        .union([
-          zod
-            .string()
-            .min(1)
-            .max(getModelResponseOneTwoProcessingOperationIdOneMax)
-            .regex(getModelResponseOneTwoProcessingOperationIdOneRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-          zod.null(),
-        ])
-        .optional()
-        .describe('Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.'),
-      model: zod
-        .object({
-          id: zod
-            .string()
-            .min(1)
-            .max(getModelResponseOneTwoModelIdMax)
-            .regex(getModelResponseOneTwoModelIdRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-          name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
-          senseType: zod
-            .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-            .describe('Role souboru ve stromu modelu.'),
-          relatedFiles: zod
-            .array(zod.unknown())
-            .optional()
-            .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
-        })
-        .optional()
-        .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-      isAdvanced: zod.boolean().optional().describe('Model používá textury po oblastech, což mění vykreslení.'),
-      mainTexture: zod
-        .union([
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(getModelResponseOneTwoMainTextureOneIdMax)
-                .regex(getModelResponseOneTwoMainTextureOneIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název textury.'),
-              textureFileId: zod
-                .string()
-                .min(1)
-                .max(getModelResponseOneTwoMainTextureOneTextureFileIdMax)
-                .regex(getModelResponseOneTwoMainTextureOneTextureFileIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              modelId: zod
-                .string()
-                .optional()
-                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-              csvContent: zod
-                .string()
-                .nullish()
-                .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-            })
-            .describe(
-              'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-            ),
-          zod.null(),
-        ])
-        .optional(),
-      otherTextures: zod
-        .array(
-          zod
-            .object({
-              id: zod
-                .string()
-                .min(1)
-                .max(getModelResponseOneTwoOtherTexturesItemIdMax)
-                .regex(getModelResponseOneTwoOtherTexturesItemIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              name: zod.string().nullish().describe('Název textury.'),
-              textureFileId: zod
-                .string()
-                .min(1)
-                .max(getModelResponseOneTwoOtherTexturesItemTextureFileIdMax)
-                .regex(getModelResponseOneTwoOtherTexturesItemTextureFileIdRegExp)
-                .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
-              modelId: zod
-                .string()
-                .optional()
-                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
-              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-              csvContent: zod
-                .string()
-                .nullish()
-                .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
-            })
-            .describe(
-              'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
-            ),
-        )
-        .optional(),
-    }),
-  )
-  .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.')
-  .describe(
-    'Detail modelu (`ModelEntity` bez přechodných polí formuláře). Uložená data jsou stejná\njako u `QuickModel`; soubory se stahují přes `downloadModelFile`.\n',
-  );
-
-/**
- * `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí:
- * akce `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml`
- * (cizí model jen správce, D1, #111). Nahrazuje celý strom souborů; staré soubory se
- * smažou až po přepnutí modelu. `modelMetadata.version` je očekávaná verze; při neshodě
- * `409 VERSION_CONFLICT` a nové soubory se neuloží. **Asynchronní** jako `createModel`:
- * verze se ověří synchronně, pak `202` s operací `model-processing`; model se přepne na
- * nové soubory až po `succeeded`, do té doby platí stará verze. Povinný `Idempotency-Key`.
- * @summary Nahrazení souborů a metadat modelu
- */
-export const updateModelPathModelIdMax = 64;
-
-export const updateModelPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const UpdateModelParams = zod.object({
-  modelId: zod
-    .string()
-    .min(1)
-    .max(updateModelPathModelIdMax)
-    .regex(updateModelPathModelIdRegExp)
-    .describe('ID modelu.'),
-});
-
-export const updateModelHeaderIdempotencyKeyMin = 8;
-export const updateModelHeaderIdempotencyKeyMax = 128;
-
-export const updateModelHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const UpdateModelHeader = zod.object({
+export const UploadModelFileHeader = zod.object({
   'Idempotency-Key': zod
     .string()
-    .min(updateModelHeaderIdempotencyKeyMin)
-    .max(updateModelHeaderIdempotencyKeyMax)
-    .regex(updateModelHeaderIdempotencyKeyRegExp)
+    .min(uploadModelFileHeaderIdempotencyKeyMin)
+    .max(uploadModelFileHeaderIdempotencyKeyMax)
+    .regex(uploadModelFileHeaderIdempotencyKeyRegExp)
     .describe(
       'Povinný klíč pro bezpečné opakování (zlesak/mish#123) u operací, jejichž opakování by\nbylo škodlivé (odevzdání kvízu, nahrání souborů, dlouhé operace). Chybějící klíč → `400`.\nVýznam jako u volitelného `Idempotency-Key`.\n',
     ),
 });
 
-export const updateModelBodyModelMetadataOneIsAdvancedDefault = false;
-
-export const UpdateModelBody = zod
+export const UploadModelFileBody = zod
   .object({
-    metadata: zod
-      .object({
-        originalFileName: zod.string().describe('Název části `files`, ke které uzel patří.'),
-        name: zod.string().nullish().describe('Zobrazovaný název; u kořene se stane názvem modelu.'),
-        description: zod.string().nullish().describe('Popis souboru.'),
-        fileSenseType: zod
-          .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
-          .describe('Role souboru ve stromu modelu.'),
-        relatedFiles: zod.array(zod.unknown()).optional(),
-      })
-      .describe(
-        'Popis nahrávaného souboru a souborů pod ním (`InputFileDesc`). Strom je nejvýš 8 úrovní\nhluboký a nesmí obsahovat cyklus. Soubor uvedený ve více větvích se uloží jednou.\n',
-      ),
-    modelMetadata: zod
-      .object({
-        description: zod.string().optional().describe('Prezentační metadata pro UI (viz `QuickModel.description`).'),
-        isAdvanced: zod
-          .boolean()
-          .default(updateModelBodyModelMetadataOneIsAdvancedDefault)
-          .describe('Model používá textury po oblastech.'),
-      })
-      .describe('Metadata nového modelu (`ModelMetadata`).')
-      .and(
-        zod.object({
-          version: zod
-            .int()
-            .min(1)
-            .describe(
-              'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
-            ),
-        }),
-      )
-      .describe('Metadata nahrazovaného modelu (`UpdateModelMetadata`; ID je v cestě).'),
-    files: zod
-      .array(zod.instanceof(Blob))
-      .min(1)
-      .describe('Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.'),
+    file: zod.instanceof(Blob),
   })
-  .describe('Multipart požadavek na nahrazení modelu.');
+  .describe('Multipart požadavek s jedním souborem modelu (ADR 0005 R30).');
 
-export const updateModelResponseIdMax = 64;
+export const uploadModelFileResponseIdMax = 64;
 
-export const updateModelResponseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateModelResponseProgressPercentMin = 0;
-export const updateModelResponseProgressPercentMax = 100;
+export const uploadModelFileResponseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const uploadModelFileResponseProgressPercentMin = 0;
+export const uploadModelFileResponseProgressPercentMax = 100;
 
-export const updateModelResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
-export const updateModelResponseErrorOneTypeDefault = `about:blank`;
-export const updateModelResponseErrorOneStatusMin = 400;
-export const updateModelResponseErrorOneStatusMax = 599;
+export const uploadModelFileResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const uploadModelFileResponseResultOneUploadIdMax = 64;
 
-export const updateModelResponseErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const uploadModelFileResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const UpdateModelResponse = zod
+export const uploadModelFileResponseResultTwoChapterIdMax = 64;
+
+export const uploadModelFileResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const uploadModelFileResponseResultTwoSubchaptersMin = 0;
+
+export const uploadModelFileResponseResultTwoImagesMin = 0;
+
+export const uploadModelFileResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const uploadModelFileResponseErrorOneTypeDefault = `about:blank`;
+export const uploadModelFileResponseErrorOneStatusMin = 400;
+export const uploadModelFileResponseErrorOneStatusMax = 599;
+
+export const uploadModelFileResponseErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+
+export const UploadModelFileResponse = zod
   .object({
     id: zod
       .string()
       .min(1)
-      .max(updateModelResponseIdMax)
-      .regex(updateModelResponseIdRegExp)
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .max(uploadModelFileResponseIdMax)
+      .regex(uploadModelFileResponseIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     kind: zod
-      .enum(['model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
-      .describe('Druh asynchronní operace (zlesak/mish#117,'),
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
       .describe(
@@ -776,13 +746,13 @@ export const UpdateModelResponse = zod
       .object({
         percent: zod
           .int()
-          .min(updateModelResponseProgressPercentMin)
-          .max(updateModelResponseProgressPercentMax)
+          .min(uploadModelFileResponseProgressPercentMin)
+          .max(uploadModelFileResponseProgressPercentMax)
           .nullish()
           .describe('Hotovo v procentech; `null`, když se nedá odhadnout.'),
         step: zod
           .string()
-          .regex(updateModelResponseProgressStepRegExp)
+          .regex(uploadModelFileResponseProgressStepRegExp)
           .optional()
           .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
         params: zod.record(zod.string(), zod.unknown()).optional(),
@@ -791,27 +761,100 @@ export const UpdateModelResponse = zod
       .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
     resource: zod
       .object({
-        type: zod.enum(['model', 'chapter', 'search-index', 'user']).optional(),
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
       .nullish()
       .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(uploadModelFileResponseResultOneUploadIdMax)
+              .regex(uploadModelFileResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(uploadModelFileResponseResultTwoChapterIdMax)
+              .regex(uploadModelFileResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(uploadModelFileResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(uploadModelFileResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(uploadModelFileResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
     error: zod
       .union([
         zod
           .looseObject({
             type: zod
               .string()
-              .default(updateModelResponseErrorOneTypeDefault)
+              .default(uploadModelFileResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`.\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
               .int()
-              .min(updateModelResponseErrorOneStatusMin)
-              .max(updateModelResponseErrorOneStatusMax)
+              .min(uploadModelFileResponseErrorOneStatusMin)
+              .max(uploadModelFileResponseErrorOneStatusMax)
               .describe('HTTP status kód.'),
             code: zod
               .enum([
@@ -829,6 +872,15 @@ export const UpdateModelResponse = zod
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -859,7 +911,857 @@ export const UpdateModelResponse = zod
                       .string()
                       .optional()
                       .describe(
-                        'JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.',
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
+                      ),
+                    parameter: zod
+                      .string()
+                      .optional()
+                      .describe('Název parametru dotazu nebo cesty, pokud se chyba týká parametru.'),
+                    code: zod
+                      .string()
+                      .regex(uploadModelFileResponseErrorOneErrorsItemCodeRegExp)
+                      .describe(
+                        'Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).\nSeznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly\nv `docs/domain-rules.md`.\n',
+                      ),
+                    params: zod
+                      .record(zod.string(), zod.unknown())
+                      .optional()
+                      .describe('Parametry textu (např. číslo otázky od 1).'),
+                    detail: zod.string().optional().describe('Technický popis pro vývojáře; uživateli se nezobrazuje.'),
+                  })
+                  .describe('Jedna chyba validace.'),
+              )
+              .optional()
+              .describe(
+                'Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.',
+              ),
+          })
+          .describe(
+            'Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a\n`params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;\n`detail` je jen pro vývojáře a logy a UI ho nezobrazuje.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe('U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`).'),
+    cancellable: zod.boolean().optional().describe('Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`).'),
+    initiatorId: zod.string().optional().describe('Kdo operaci spustil (`sub`); vidí ji on a správce.'),
+    created: zod.iso.datetime({ offset: true }),
+    updated: zod.iso.datetime({ offset: true }).nullish(),
+    finished: zod.iso.datetime({ offset: true }).nullish(),
+  })
+  .describe(
+    'Asynchronní operace (zlesak/mish#117, #123). Dlouhá operace vrátí `202 Accepted`,\nhlavičku `Location` na `/operations/{operationId}` a tento zdroj. Průběh se sleduje\npřes SSE (`/operations/{operationId}/events`), záložně dotazováním na detail.\n',
+  );
+
+/**
+ * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+ * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+ * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+ * se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+ * @summary Modely podle seznamu id
+ */
+export const listModelsByIdsQueryIdsItemMax = 64;
+
+export const listModelsByIdsQueryIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsQueryIdsMax = 20;
+
+export const ListModelsByIdsQueryParams = zod.object({
+  ids: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(listModelsByIdsQueryIdsItemMax)
+        .regex(listModelsByIdsQueryIdsItemRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+    )
+    .min(1)
+    .max(listModelsByIdsQueryIdsMax)
+    .describe(
+      'Id modelů (opakovaný parametr `ids=a&ids=b`), nejvýš 20, duplicity se vrátí jednou. Limit odpovídá\nnejvyššímu počtu různých modelů kapitoly (CH-029), takže kapitola se načte vždy jedním požadavkem;\nstránka výpisu kapitol (nejvýš 100) dělí id po 20.\n',
+    ),
+});
+
+export const listModelsByIdsResponseOneOneIdMax = 64;
+
+export const listModelsByIdsResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listModelsByIdsResponseOneTwoStudentDescriptionMax = 2000;
+
+export const listModelsByIdsResponseOneTwoProcessingOperationIdOneMax = 64;
+
+export const listModelsByIdsResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseOneTwoModelIdMax = 64;
+
+export const listModelsByIdsResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoMainTextureOneOneIdMax = 64;
+
+export const listModelsByIdsResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoMainTextureOneOneTextureFileIdMax = 64;
+
+export const listModelsByIdsResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoOtherTexturesItemOneIdMax = 64;
+
+export const listModelsByIdsResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
+
+export const listModelsByIdsResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListModelsByIdsResponseItem = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(listModelsByIdsResponseOneOneIdMax)
+      .regex(listModelsByIdsResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      description: zod
+        .string()
+        .nullish()
+        .describe(
+          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+        ),
+      studentDescription: zod
+        .string()
+        .max(listModelsByIdsResponseOneTwoStudentDescriptionMax)
+        .nullish()
+        .describe(
+          'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+        ),
+      processingState: zod
+        .enum(['processing', 'ready'])
+        .describe(
+          'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
+        ),
+      processingOperationId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(listModelsByIdsResponseOneTwoProcessingOperationIdOneMax)
+            .regex(listModelsByIdsResponseOneTwoProcessingOperationIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.'),
+      model: zod
+        .object({
+          id: zod
+            .string()
+            .min(1)
+            .max(listModelsByIdsResponseOneTwoModelIdMax)
+            .regex(listModelsByIdsResponseOneTwoModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
+          senseType: zod
+            .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+            .describe('Role souboru ve stromu modelu.'),
+          relatedFiles: zod
+            .array(zod.unknown())
+            .optional()
+            .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
+        })
+        .optional()
+        .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
+      hasTextures: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+        ),
+    }),
+  )
+  .describe('Pole společná výpisu i detailu modelu.')
+  .and(
+    zod.object({
+      mainTexture: zod
+        .union([
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(listModelsByIdsResponseTwoMainTextureOneOneIdMax)
+                .regex(listModelsByIdsResponseTwoMainTextureOneOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(listModelsByIdsResponseTwoMainTextureOneOneTextureFileIdMax)
+                .regex(listModelsByIdsResponseTwoMainTextureOneOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+          zod.null(),
+        ])
+        .optional(),
+      otherTextures: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(listModelsByIdsResponseTwoOtherTexturesItemOneIdMax)
+                .regex(listModelsByIdsResponseTwoOtherTexturesItemOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(listModelsByIdsResponseTwoOtherTexturesItemOneTextureFileIdMax)
+                .regex(listModelsByIdsResponseTwoOtherTexturesItemOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+        )
+        .optional(),
+    }),
+  )
+  .describe(
+    'Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;\nsoubory se stahují přes `downloadModelFile`.\n',
+  );
+export const ListModelsByIdsResponse = zod.array(ListModelsByIdsResponseItem);
+
+/**
+ * `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+ * u textur (`Texture.csvContent`, ADR 0005 R38).
+ * @summary Detail modelu
+ */
+export const getModelPathModelIdMax = 64;
+
+export const getModelPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetModelParams = zod.object({
+  modelId: zod.string().min(1).max(getModelPathModelIdMax).regex(getModelPathModelIdRegExp).describe('ID modelu.'),
+});
+
+export const getModelResponseOneOneIdMax = 64;
+
+export const getModelResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const getModelResponseOneTwoStudentDescriptionMax = 2000;
+
+export const getModelResponseOneTwoProcessingOperationIdOneMax = 64;
+
+export const getModelResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseOneTwoModelIdMax = 64;
+
+export const getModelResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoMainTextureOneOneIdMax = 64;
+
+export const getModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoMainTextureOneOneTextureFileIdMax = 64;
+
+export const getModelResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoOtherTexturesItemOneIdMax = 64;
+
+export const getModelResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
+
+export const getModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetModelResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(getModelResponseOneOneIdMax)
+      .regex(getModelResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      description: zod
+        .string()
+        .nullish()
+        .describe(
+          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+        ),
+      studentDescription: zod
+        .string()
+        .max(getModelResponseOneTwoStudentDescriptionMax)
+        .nullish()
+        .describe(
+          'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+        ),
+      processingState: zod
+        .enum(['processing', 'ready'])
+        .describe(
+          'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
+        ),
+      processingOperationId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(getModelResponseOneTwoProcessingOperationIdOneMax)
+            .regex(getModelResponseOneTwoProcessingOperationIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.'),
+      model: zod
+        .object({
+          id: zod
+            .string()
+            .min(1)
+            .max(getModelResponseOneTwoModelIdMax)
+            .regex(getModelResponseOneTwoModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
+          senseType: zod
+            .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+            .describe('Role souboru ve stromu modelu.'),
+          relatedFiles: zod
+            .array(zod.unknown())
+            .optional()
+            .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
+        })
+        .optional()
+        .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
+      hasTextures: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+        ),
+    }),
+  )
+  .describe('Pole společná výpisu i detailu modelu.')
+  .and(
+    zod.object({
+      mainTexture: zod
+        .union([
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(getModelResponseTwoMainTextureOneOneIdMax)
+                .regex(getModelResponseTwoMainTextureOneOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(getModelResponseTwoMainTextureOneOneTextureFileIdMax)
+                .regex(getModelResponseTwoMainTextureOneOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+          zod.null(),
+        ])
+        .optional(),
+      otherTextures: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(getModelResponseTwoOtherTexturesItemOneIdMax)
+                .regex(getModelResponseTwoOtherTexturesItemOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(getModelResponseTwoOtherTexturesItemOneTextureFileIdMax)
+                .regex(getModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+        )
+        .optional(),
+    }),
+  )
+  .describe(
+    'Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;\nsoubory se stahují přes `downloadModelFile`.\n',
+  );
+
+/**
+ * `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí: akce
+ * `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml` (cizí model jen správce,
+ * D1). `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT` a nic se nezmění (MOD-018).
+ *
+ * Odpověď je **vždy `202`** s operací `model-processing`, aby klient měl jednu cestu (jeden tvar
+ * odpovědi, bez rozlišování `Model` / `Operation`). Bez `files` se mění jen metadata: zápis proběhne
+ * synchronně a vrácená operace je už `succeeded` (bez kroků, `resource` = model), takže klient nemusí
+ * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
+ * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
+ * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Povinný `Idempotency-Key`.
+ * @summary Úprava modelu (metadata, případně nové soubory)
+ */
+export const updateModelPathModelIdMax = 64;
+
+export const updateModelPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UpdateModelParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(updateModelPathModelIdMax)
+    .regex(updateModelPathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const updateModelHeaderIdempotencyKeyMin = 8;
+export const updateModelHeaderIdempotencyKeyMax = 128;
+
+export const updateModelHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UpdateModelHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(updateModelHeaderIdempotencyKeyMin)
+    .max(updateModelHeaderIdempotencyKeyMax)
+    .regex(updateModelHeaderIdempotencyKeyRegExp)
+    .describe(
+      'Povinný klíč pro bezpečné opakování (zlesak/mish#123) u operací, jejichž opakování by\nbylo škodlivé (odevzdání kvízu, nahrání souborů, dlouhé operace). Chybějící klíč → `400`.\nVýznam jako u volitelného `Idempotency-Key`.\n',
+    ),
+});
+
+export const updateModelBodyNameMax = 200;
+
+export const updateModelBodyStudentDescriptionMax = 2000;
+
+export const updateModelBodyFilesUploadIdMax = 64;
+
+export const updateModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UpdateModelBody = zod
+  .object({
+    name: zod.string().min(1).max(updateModelBodyNameMax).describe('Název modelu (MOD-006, MOD-007).'),
+    description: zod.string().nullish().describe('Prezentační metadata pro UI.'),
+    studentDescription: zod
+      .string()
+      .max(updateModelBodyStudentDescriptionMax)
+      .nullish()
+      .describe('Popis modelu pro studenty (#46).'),
+    files: zod
+      .object({
+        uploadId: zod
+          .string()
+          .min(1)
+          .max(updateModelBodyFilesUploadIdMax)
+          .regex(updateModelBodyFilesUploadIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string().nullish().describe('Zobrazovaný název souboru; bez něj se použije název nahraného souboru.'),
+        fileSenseType: zod
+          .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+          .describe('Role souboru ve stromu modelu.'),
+        relatedFiles: zod.array(zod.unknown()).optional(),
+      })
+      .optional()
+      .describe(
+        'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
+      ),
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe(
+    'Úprava modelu s očekávanou verzí. Bez `files` jen metadata (synchronně), s `files` i náhrada\nsouborů (asynchronně, MOD-008, MOD-009).\n',
+  );
+
+export const updateModelResponseIdMax = 64;
+
+export const updateModelResponseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelResponseProgressPercentMin = 0;
+export const updateModelResponseProgressPercentMax = 100;
+
+export const updateModelResponseProgressStepRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const updateModelResponseResultOneUploadIdMax = 64;
+
+export const updateModelResponseResultOneUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const updateModelResponseResultTwoChapterIdMax = 64;
+
+export const updateModelResponseResultTwoChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelResponseResultTwoSubchaptersMin = 0;
+
+export const updateModelResponseResultTwoImagesMin = 0;
+
+export const updateModelResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const updateModelResponseErrorOneTypeDefault = `about:blank`;
+export const updateModelResponseErrorOneStatusMin = 400;
+export const updateModelResponseErrorOneStatusMax = 599;
+
+export const updateModelResponseErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+
+export const UpdateModelResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(updateModelResponseIdMax)
+      .regex(updateModelResponseIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    kind: zod
+      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .describe(
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+      ),
+    state: zod
+      .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
+      .describe(
+        'Stav operace. `queued` → `running` → `succeeded` | `failed` | `cancelled`; z `queued`\ni rovnou `cancelled`. Koncový stav se už nemění.\n',
+      ),
+    progress: zod
+      .object({
+        percent: zod
+          .int()
+          .min(updateModelResponseProgressPercentMin)
+          .max(updateModelResponseProgressPercentMax)
+          .nullish()
+          .describe('Hotovo v procentech; `null`, když se nedá odhadnout.'),
+        step: zod
+          .string()
+          .regex(updateModelResponseProgressStepRegExp)
+          .optional()
+          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+        params: zod.record(zod.string(), zod.unknown()).optional(),
+      })
+      .nullish()
+      .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
+    resource: zod
+      .object({
+        type: zod
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .optional()
+          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
+        id: zod.string().optional(),
+        location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
+      })
+      .nullish()
+      .describe('Zdroj, kterého se operace týká, nebo který vytvořila (např. model).'),
+    result: zod
+      .union([
+        zod
+          .object({
+            uploadId: zod
+              .string()
+              .min(1)
+              .max(updateModelResponseResultOneUploadIdMax)
+              .regex(updateModelResponseResultOneUploadIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
+            size: zod.int().min(1).describe('Velikost v bajtech.'),
+            fileType: zod
+              .enum(['glb', 'obj', 'jpeg', 'png', 'csv'])
+              .describe(
+                'Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani\nz `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne\n(`FILE_TYPE_MISMATCH`).\n',
+              ),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .optional()
+              .describe('Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.'),
+          })
+          .describe(
+            'Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží\nv odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud\nho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.\n',
+          ),
+        zod
+          .object({
+            chapterId: zod
+              .string()
+              .min(1)
+              .max(updateModelResponseResultTwoChapterIdMax)
+              .regex(updateModelResponseResultTwoChapterIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            subchapters: zod
+              .int()
+              .min(updateModelResponseResultTwoSubchaptersMin)
+              .describe('Počet převedených podkapitol (CH-025, CH-028).'),
+            images: zod
+              .int()
+              .min(updateModelResponseResultTwoImagesMin)
+              .optional()
+              .describe('Počet převedených obrázků (CH-027).'),
+            skipped: zod
+              .array(
+                zod.object({
+                  code: zod
+                    .string()
+                    .regex(updateModelResponseResultTwoSkippedItemCodeRegExp)
+                    .describe(
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                    ),
+                  source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
+                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                }),
+              )
+              .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
+          })
+          .describe(
+            'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+      ),
+    error: zod
+      .union([
+        zod
+          .looseObject({
+            type: zod
+              .string()
+              .default(updateModelResponseErrorOneTypeDefault)
+              .describe(
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+              ),
+            title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
+            status: zod
+              .int()
+              .min(updateModelResponseErrorOneStatusMin)
+              .max(updateModelResponseErrorOneStatusMax)
+              .describe('HTTP status kód.'),
+            code: zod
+              .enum([
+                'REQUEST_INVALID',
+                'UNAUTHENTICATED',
+                'ROLE_REQUIRED',
+                'NOT_PERMITTED',
+                'NOT_FOUND',
+                'VERSION_CONFLICT',
+                'MODEL_IN_USE',
+                'VALIDATION_FAILED',
+                'ATTEMPT_NOT_STARTED',
+                'ATTEMPT_EXPIRED',
+                'GROUP_SYNCED',
+                'GRANT_INHERITED',
+                'IDEMPOTENCY_KEY_MISMATCH',
+                'OPERATION_FINISHED',
+                'MALWARE_DETECTED',
+                'FILE_TOO_LARGE',
+                'FILE_TYPE_MISMATCH',
+                'FILE_SCAN_PENDING',
+                'MODEL_PROCESSING',
+                'CSV_INVALID',
+                'MODEL_NOT_PUBLISHED',
+                'CONTENT_INVALID',
+                'ARCHIVE_REJECTED',
+                'INTERNAL_ERROR',
+                'SERVICE_UNAVAILABLE',
+              ])
+              .describe(
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.\n',
+              ),
+            params: zod
+              .record(zod.string(), zod.unknown())
+              .optional()
+              .describe(
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+              ),
+            detail: zod
+              .string()
+              .optional()
+              .describe('Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.'),
+            instance: zod
+              .string()
+              .optional()
+              .describe(
+                'Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).',
+              ),
+            errors: zod
+              .array(
+                zod
+                  .object({
+                    pointer: zod
+                      .string()
+                      .optional()
+                      .describe(
+                        'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
                       ),
                     parameter: zod
                       .string()
@@ -902,11 +1804,12 @@ export const UpdateModelResponse = zod
   );
 
 /**
- * `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce
- * `model.delete-own` / `model.delete-others` v `docs/security/permissions.yaml`. Model, který používá kapitola nebo
- * otázka kvízu, smazat nelze (MOD-010, zlesak/mish#82): `409`, `/problems/model-in-use`,
- * `code: MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy. Nesmaže se nic. Používanost
- * se kontroluje až po oprávnění, takže ne-vlastník dostane `403`, ne výčet kapitol.
+ * `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce `model.delete-own` /
+ * `model.delete-others` v `docs/security/permissions.yaml`. `version` v dotazu je očekávaná verze
+ * (ADR 0005 R36). Model, který používá kapitola nebo otázka kvízu, smazat nelze (MOD-010,
+ * zlesak/mish#82): `409 MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy, nesmaže se nic.
+ * Používanost rozhoduje projekce použití v modulu (ADR 0005 R27) **při zápisu** (podmíněné
+ * smazání), ne dřívější čtení, a kontroluje se až po oprávnění: ne-vlastník dostane `403`, ne výčet.
  * @summary Smazání modelu i se soubory
  */
 export const deleteModelPathModelIdMax = 64;
@@ -922,10 +1825,19 @@ export const DeleteModelParams = zod.object({
     .describe('ID modelu.'),
 });
 
+export const DeleteModelQueryParams = zod.object({
+  version: zod
+    .int()
+    .min(1)
+    .describe(
+      'Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,\nkterou uživatel viděl; jinak `409 VERSION_CONFLICT` s `params.currentVersion` a nic se nesmaže.\n',
+    ),
+});
+
 export const DeleteModelResponse = zod.void();
 
 /**
- * `IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.
  * @summary Model ve tvaru pro výpis
  */
 export const getModelSummaryPathModelIdMax = 64;
@@ -941,16 +1853,18 @@ export const GetModelSummaryParams = zod.object({
     .describe('ID modelu.'),
 });
 
-export const getModelSummaryResponseOneIdMax = 64;
+export const getModelSummaryResponseOneOneIdMax = 64;
 
-export const getModelSummaryResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSummaryResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const getModelSummaryResponseTwoProcessingOperationIdOneMax = 64;
+export const getModelSummaryResponseOneTwoStudentDescriptionMax = 2000;
 
-export const getModelSummaryResponseTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelSummaryResponseTwoModelIdMax = 64;
+export const getModelSummaryResponseOneTwoProcessingOperationIdOneMax = 64;
 
-export const getModelSummaryResponseTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSummaryResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSummaryResponseOneTwoModelIdMax = 64;
+
+export const getModelSummaryResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getModelSummaryResponseTwoMainTextureOneIdMax = 64;
 
 export const getModelSummaryResponseTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -969,10 +1883,12 @@ export const GetModelSummaryResponse = zod
     id: zod
       .string()
       .min(1)
-      .max(getModelSummaryResponseOneIdMax)
-      .regex(getModelSummaryResponseOneIdRegExp)
+      .max(getModelSummaryResponseOneOneIdMax)
+      .regex(getModelSummaryResponseOneOneIdRegExp)
       .optional()
-      .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
       .string()
@@ -1002,22 +1918,41 @@ export const GetModelSummaryResponse = zod
         .string()
         .nullish()
         .describe(
-          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
         ),
       description: zod
         .string()
         .nullish()
         .describe(
-          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).\n',
+          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+        ),
+      studentDescription: zod
+        .string()
+        .max(getModelSummaryResponseOneTwoStudentDescriptionMax)
+        .nullish()
+        .describe(
+          'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+        ),
+      processingState: zod
+        .enum(['processing', 'ready'])
+        .describe(
+          'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
         ),
       processingOperationId: zod
         .union([
           zod
             .string()
             .min(1)
-            .max(getModelSummaryResponseTwoProcessingOperationIdOneMax)
-            .regex(getModelSummaryResponseTwoProcessingOperationIdOneRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .max(getModelSummaryResponseOneTwoProcessingOperationIdOneMax)
+            .regex(getModelSummaryResponseOneTwoProcessingOperationIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
           zod.null(),
         ])
         .optional()
@@ -1027,9 +1962,11 @@ export const GetModelSummaryResponse = zod
           id: zod
             .string()
             .min(1)
-            .max(getModelSummaryResponseTwoModelIdMax)
-            .regex(getModelSummaryResponseTwoModelIdRegExp)
-            .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+            .max(getModelSummaryResponseOneTwoModelIdMax)
+            .regex(getModelSummaryResponseOneTwoModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
           name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
           senseType: zod
             .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
@@ -1041,7 +1978,17 @@ export const GetModelSummaryResponse = zod
         })
         .optional()
         .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
-      isAdvanced: zod.boolean().optional().describe('Model používá textury po oblastech, což mění vykreslení.'),
+      hasTextures: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+        ),
+    }),
+  )
+  .describe('Pole společná výpisu i detailu modelu.')
+  .and(
+    zod.object({
       mainTexture: zod
         .union([
           zod
@@ -1052,7 +1999,9 @@ export const GetModelSummaryResponse = zod
                 .max(getModelSummaryResponseTwoMainTextureOneIdMax)
                 .regex(getModelSummaryResponseTwoMainTextureOneIdRegExp)
                 .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
               name: zod.string().nullish().describe('Název textury.'),
               textureFileId: zod
                 .string()
@@ -1060,19 +2009,17 @@ export const GetModelSummaryResponse = zod
                 .max(getModelSummaryResponseTwoMainTextureOneTextureFileIdMax)
                 .regex(getModelSummaryResponseTwoMainTextureOneTextureFileIdRegExp)
                 .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
               modelId: zod
                 .string()
                 .optional()
                 .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
               isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-              csvContent: zod
-                .string()
-                .nullish()
-                .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
             })
             .describe(
-              'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
             ),
           zod.null(),
         ])
@@ -1087,7 +2034,9 @@ export const GetModelSummaryResponse = zod
                 .max(getModelSummaryResponseTwoOtherTexturesItemIdMax)
                 .regex(getModelSummaryResponseTwoOtherTexturesItemIdRegExp)
                 .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
               name: zod.string().nullish().describe('Název textury.'),
               textureFileId: zod
                 .string()
@@ -1095,31 +2044,902 @@ export const GetModelSummaryResponse = zod
                 .max(getModelSummaryResponseTwoOtherTexturesItemTextureFileIdMax)
                 .regex(getModelSummaryResponseTwoOtherTexturesItemTextureFileIdRegExp)
                 .optional()
-                .describe('Identifikátor entity (ve starém systému Mongo ObjectId jako text).'),
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
               modelId: zod
                 .string()
                 .optional()
                 .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
               isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
-              csvContent: zod
-                .string()
-                .nullish()
-                .describe('Obsah CSV anotace textury (barva → název oblasti), nebo `null`.'),
             })
             .describe(
-              'Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.',
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
             ),
         )
         .optional(),
     }),
   )
-  .describe('Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.');
+  .describe('Model ve tvaru pro výpis (`QuickModelEntity`), textury bez CSV (ADR 0005 R38).');
+
+/**
+ * Přechod koncept → publikováno (#46). Kdo smí: `model.publish-own` / `model.publish-others` (cizí
+ * jen správce, D1). Model musí mít dokončené zpracování souborů (`processingState: ready`), jinak
+ * `409 MODEL_PROCESSING` (běží `model-processing`: CSV, textury, převod). Kontrola souborů tu nehraje
+ * roli: model vzniká jen ze zkontrolovaných souborů (ADR 0005 R30, R31).
+ * Upozornění kontroly modelu (#46) řeší UI dialogem před voláním. Publikovaný model zůstane
+ * publikovaný (idempotentní, `version` se nezvýší). Vydá událost `ModelPublished`.
+ * @summary Publikovat model
+ */
+export const publishModelPathModelIdMax = 64;
+
+export const publishModelPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const PublishModelParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(publishModelPathModelIdMax)
+    .regex(publishModelPathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const PublishModelBody = zod
+  .object({
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
+
+export const publishModelResponseOneOneIdMax = 64;
+
+export const publishModelResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const publishModelResponseOneTwoStudentDescriptionMax = 2000;
+
+export const publishModelResponseOneTwoProcessingOperationIdOneMax = 64;
+
+export const publishModelResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseOneTwoModelIdMax = 64;
+
+export const publishModelResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoMainTextureOneOneIdMax = 64;
+
+export const publishModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoMainTextureOneOneTextureFileIdMax = 64;
+
+export const publishModelResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoOtherTexturesItemOneIdMax = 64;
+
+export const publishModelResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
+
+export const publishModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const PublishModelResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(publishModelResponseOneOneIdMax)
+      .regex(publishModelResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      description: zod
+        .string()
+        .nullish()
+        .describe(
+          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+        ),
+      studentDescription: zod
+        .string()
+        .max(publishModelResponseOneTwoStudentDescriptionMax)
+        .nullish()
+        .describe(
+          'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+        ),
+      processingState: zod
+        .enum(['processing', 'ready'])
+        .describe(
+          'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
+        ),
+      processingOperationId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(publishModelResponseOneTwoProcessingOperationIdOneMax)
+            .regex(publishModelResponseOneTwoProcessingOperationIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.'),
+      model: zod
+        .object({
+          id: zod
+            .string()
+            .min(1)
+            .max(publishModelResponseOneTwoModelIdMax)
+            .regex(publishModelResponseOneTwoModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
+          senseType: zod
+            .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+            .describe('Role souboru ve stromu modelu.'),
+          relatedFiles: zod
+            .array(zod.unknown())
+            .optional()
+            .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
+        })
+        .optional()
+        .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
+      hasTextures: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+        ),
+    }),
+  )
+  .describe('Pole společná výpisu i detailu modelu.')
+  .and(
+    zod.object({
+      mainTexture: zod
+        .union([
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(publishModelResponseTwoMainTextureOneOneIdMax)
+                .regex(publishModelResponseTwoMainTextureOneOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(publishModelResponseTwoMainTextureOneOneTextureFileIdMax)
+                .regex(publishModelResponseTwoMainTextureOneOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+          zod.null(),
+        ])
+        .optional(),
+      otherTextures: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(publishModelResponseTwoOtherTexturesItemOneIdMax)
+                .regex(publishModelResponseTwoOtherTexturesItemOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(publishModelResponseTwoOtherTexturesItemOneTextureFileIdMax)
+                .regex(publishModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+        )
+        .optional(),
+    }),
+  )
+  .describe(
+    'Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;\nsoubory se stahují přes `downloadModelFile`.\n',
+  );
+
+/**
+ * Přechod publikováno → koncept (#46). Kdo smí: jako `publishModel`. Model používaný kapitolami
+ * zrušit jde: dopady ukáže UI předem z `getModelUsage` (ADR 0005 R27) a student pak v kapitole uvidí
+ * „Model teď není dostupný“ (#50). Vydá událost `ModelUnpublished`.
+ * @summary Zrušit publikování modelu
+ */
+export const unpublishModelPathModelIdMax = 64;
+
+export const unpublishModelPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UnpublishModelParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(unpublishModelPathModelIdMax)
+    .regex(unpublishModelPathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const UnpublishModelBody = zod
+  .object({
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
+
+export const unpublishModelResponseOneOneIdMax = 64;
+
+export const unpublishModelResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const unpublishModelResponseOneTwoStudentDescriptionMax = 2000;
+
+export const unpublishModelResponseOneTwoProcessingOperationIdOneMax = 64;
+
+export const unpublishModelResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseOneTwoModelIdMax = 64;
+
+export const unpublishModelResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoMainTextureOneOneIdMax = 64;
+
+export const unpublishModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoMainTextureOneOneTextureFileIdMax = 64;
+
+export const unpublishModelResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoOtherTexturesItemOneIdMax = 64;
+
+export const unpublishModelResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
+
+export const unpublishModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UnpublishModelResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(unpublishModelResponseOneOneIdMax)
+      .regex(unpublishModelResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      description: zod
+        .string()
+        .nullish()
+        .describe(
+          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+        ),
+      studentDescription: zod
+        .string()
+        .max(unpublishModelResponseOneTwoStudentDescriptionMax)
+        .nullish()
+        .describe(
+          'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+        ),
+      processingState: zod
+        .enum(['processing', 'ready'])
+        .describe(
+          'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
+        ),
+      processingOperationId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(unpublishModelResponseOneTwoProcessingOperationIdOneMax)
+            .regex(unpublishModelResponseOneTwoProcessingOperationIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.'),
+      model: zod
+        .object({
+          id: zod
+            .string()
+            .min(1)
+            .max(unpublishModelResponseOneTwoModelIdMax)
+            .regex(unpublishModelResponseOneTwoModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
+          senseType: zod
+            .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+            .describe('Role souboru ve stromu modelu.'),
+          relatedFiles: zod
+            .array(zod.unknown())
+            .optional()
+            .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
+        })
+        .optional()
+        .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
+      hasTextures: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+        ),
+    }),
+  )
+  .describe('Pole společná výpisu i detailu modelu.')
+  .and(
+    zod.object({
+      mainTexture: zod
+        .union([
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(unpublishModelResponseTwoMainTextureOneOneIdMax)
+                .regex(unpublishModelResponseTwoMainTextureOneOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(unpublishModelResponseTwoMainTextureOneOneTextureFileIdMax)
+                .regex(unpublishModelResponseTwoMainTextureOneOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+          zod.null(),
+        ])
+        .optional(),
+      otherTextures: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(unpublishModelResponseTwoOtherTexturesItemOneIdMax)
+                .regex(unpublishModelResponseTwoOtherTexturesItemOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(unpublishModelResponseTwoOtherTexturesItemOneTextureFileIdMax)
+                .regex(unpublishModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+        )
+        .optional(),
+    }),
+  )
+  .describe(
+    'Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;\nsoubory se stahují přes `downloadModelFile`.\n',
+  );
+
+/**
+ * Předání modelu jinému učiteli (#113): mění jen `ownerId` (D6). Jen správce (`model.change-owner`).
+ * Nového vlastníka vybírá správce z učitelů, kteří se aspoň jednou přihlásili (`listUsers`, ADR 0005
+ * R32). Zapisuje se do auditu; vydá `ModelChanged`.
+ * @summary Změnit vlastníka modelu
+ */
+export const changeModelOwnerPathModelIdMax = 64;
+
+export const changeModelOwnerPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ChangeModelOwnerParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(changeModelOwnerPathModelIdMax)
+    .regex(changeModelOwnerPathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const changeModelOwnerBodyOwnerIdMax = 64;
+
+export const ChangeModelOwnerBody = zod
+  .object({
+    ownerId: zod
+      .string()
+      .min(1)
+      .max(changeModelOwnerBodyOwnerIdMax)
+      .describe('Claim `sub` nového vlastníka (z `listUsers`).'),
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe(
+    'Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový\nvlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`\n(`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).\n',
+  );
+
+export const changeModelOwnerResponseOneOneIdMax = 64;
+
+export const changeModelOwnerResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const changeModelOwnerResponseOneTwoStudentDescriptionMax = 2000;
+
+export const changeModelOwnerResponseOneTwoProcessingOperationIdOneMax = 64;
+
+export const changeModelOwnerResponseOneTwoProcessingOperationIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseOneTwoModelIdMax = 64;
+
+export const changeModelOwnerResponseOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoMainTextureOneOneIdMax = 64;
+
+export const changeModelOwnerResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoMainTextureOneOneTextureFileIdMax = 64;
+
+export const changeModelOwnerResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoOtherTexturesItemOneIdMax = 64;
+
+export const changeModelOwnerResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
+
+export const changeModelOwnerResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ChangeModelOwnerResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(changeModelOwnerResponseOneOneIdMax)
+      .regex(changeModelOwnerResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez\nvlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      description: zod
+        .string()
+        .nullish()
+        .describe(
+          'Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON\n`{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).\n',
+        ),
+      studentDescription: zod
+        .string()
+        .max(changeModelOwnerResponseOneTwoStudentDescriptionMax)
+        .nullish()
+        .describe(
+          'Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,\nkterému se model nezobrazí. Volitelný, prostý text.\n',
+        ),
+      processingState: zod
+        .enum(['processing', 'ready'])
+        .describe(
+          'Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,\npřevod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory\njsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu\n(ADR 0005 R30, R31).\n',
+        ),
+      processingOperationId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(changeModelOwnerResponseOneTwoProcessingOperationIdOneMax)
+            .regex(changeModelOwnerResponseOneTwoProcessingOperationIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.'),
+      model: zod
+        .object({
+          id: zod
+            .string()
+            .min(1)
+            .max(changeModelOwnerResponseOneTwoModelIdMax)
+            .regex(changeModelOwnerResponseOneTwoModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullish().describe('Zobrazovaný název souboru.'),
+          senseType: zod
+            .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+            .describe('Role souboru ve stromu modelu.'),
+          relatedFiles: zod
+            .array(zod.unknown())
+            .optional()
+            .describe('Podřízené soubory (textury pod modelem, CSV pod texturou).'),
+        })
+        .optional()
+        .describe('Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).'),
+      hasTextures: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
+        ),
+    }),
+  )
+  .describe('Pole společná výpisu i detailu modelu.')
+  .and(
+    zod.object({
+      mainTexture: zod
+        .union([
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(changeModelOwnerResponseTwoMainTextureOneOneIdMax)
+                .regex(changeModelOwnerResponseTwoMainTextureOneOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(changeModelOwnerResponseTwoMainTextureOneOneTextureFileIdMax)
+                .regex(changeModelOwnerResponseTwoMainTextureOneOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+          zod.null(),
+        ])
+        .optional(),
+      otherTextures: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(changeModelOwnerResponseTwoOtherTexturesItemOneIdMax)
+                .regex(changeModelOwnerResponseTwoOtherTexturesItemOneIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string().nullish().describe('Název textury.'),
+              textureFileId: zod
+                .string()
+                .min(1)
+                .max(changeModelOwnerResponseTwoOtherTexturesItemOneTextureFileIdMax)
+                .regex(changeModelOwnerResponseTwoOtherTexturesItemOneTextureFileIdRegExp)
+                .optional()
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              modelId: zod
+                .string()
+                .optional()
+                .describe('ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu.'),
+              isPrimary: zod.boolean().optional().describe('Zda jde o hlavní texturu.'),
+            })
+            .describe(
+              'Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,\nADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.\n',
+            )
+            .and(
+              zod.object({
+                csvContent: zod
+                  .string()
+                  .nullish()
+                  .describe('Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.'),
+              }),
+            )
+            .describe('Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.'),
+        )
+        .optional(),
+    }),
+  )
+  .describe(
+    'Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;\nsoubory se stahují přes `downloadModelFile`.\n',
+  );
+
+/**
+ * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+ * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+ * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+ * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+ *
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+ * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+ * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * @summary Kde se model používá
+ */
+export const getModelUsagePathModelIdMax = 64;
+
+export const getModelUsagePathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetModelUsageParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(getModelUsagePathModelIdMax)
+    .regex(getModelUsagePathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const getModelUsageResponseHiddenQuizzesMin = 0;
+
+export const getModelUsageResponseChaptersItemIdMax = 64;
+
+export const getModelUsageResponseChaptersItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelUsageResponseQuizzesItemIdMax = 64;
+
+export const getModelUsageResponseQuizzesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetModelUsageResponse = zod
+  .object({
+    hiddenQuizzes: zod
+      .int()
+      .min(getModelUsageResponseHiddenQuizzesMin)
+      .describe('Počet dalších kvízů nad modelem, které volající číst nesmí (jen počet, bez id a názvu).'),
+    chapters: zod.array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(getModelUsageResponseChaptersItemIdMax)
+          .regex(getModelUsageResponseChaptersItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod
+          .string()
+          .nullish()
+          .describe('Název kapitoly v okamžiku poslední události; `null` = kapitola bez názvu (MOD-011).'),
+        state: zod
+          .enum(['draft', 'published'])
+          .describe(
+            'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+          ),
+      }),
+    ),
+    quizzes: zod
+      .array(
+        zod.object({
+          id: zod
+            .string()
+            .min(1)
+            .max(getModelUsageResponseQuizzesItemIdMax)
+            .regex(getModelUsageResponseQuizzesItemIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullish(),
+        }),
+      )
+      .describe(
+        'Kvízy s otázkou nad modelem, které volající smí číst (`quiz.read-*`, Q10); ve v1 do M3 vždy prázdné.\n',
+      ),
+  })
+  .describe(
+    'Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3\n(`QuizModelsChanged`). Seznam je vidět jen učitelům a správci; učitel vidí všechny kapitoly\n(ADR 0005 R35), kvízy jen ty, které smí číst, ostatní jen počtem (`hiddenQuizzes`).\n',
+  );
 
 /**
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
- * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+ * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+ * konceptu student nestáhne (`404`, D7).
  *
  * **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
  * `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`

@@ -17,9 +17,14 @@ export const isProblemCode = (value: unknown): value is ProblemCode =>
 /** Catalog key of a code's text (namespace `errors`); check:i18n guarantees one cs text per ProblemCode. */
 export const problemKey = (code: ProblemCode) => `errors:${code}` as const;
 
-/** ICU values from `params`: the params themselves plus `<name>Count` for every list (`chapters` → `chaptersCount`). */
+/**
+ * ICU values from `params`: the params themselves, `<name>Count` for every list (`chapters` → `chaptersCount`) and
+ * `hasParams` (`yes` / `no`). A problem can arrive without params (nginx's 413, a gateway, an older server), so every
+ * text that uses params selects on `hasParams` and has a complete generic sentence for `no` instead of showing
+ * `{fileName}` to the user (DEVCR-M2-1 MINOR 2).
+ */
 export function problemValues(params: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
-  const values: Record<string, unknown> = { ...params };
+  const values: Record<string, unknown> = { ...params, hasParams: Object.keys(params).length > 0 ? 'yes' : 'no' };
   for (const [name, value] of Object.entries(params)) {
     if (Array.isArray(value)) values[`${name}Count`] = value.length;
   }

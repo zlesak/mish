@@ -35,7 +35,10 @@ components:
   schemas:
     Id:
       type: string
-      description: Identifikátor entity (ve starém systému Mongo ObjectId jako text).
+      description: |
+        Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
+        statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
+        registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
       pattern: '^[A-Za-z0-9_-]+$'
       minLength: 1
       maxLength: 64
@@ -91,10 +94,38 @@ components:
         když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
         `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
 
+    VersionInput:
+      type: object
+      description: Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
+      required: [version]
+      properties:
+        version:
+          $ref: '#/components/schemas/ExpectedVersion'
+
+    OwnerChange:
+      type: object
+      description: |
+        Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový
+        vlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`
+        (`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).
+      required: [ownerId, version]
+      properties:
+        ownerId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Claim `sub` nového vlastníka (z `listUsers`).
+        version:
+          $ref: '#/components/schemas/ExpectedVersion'
+
     PublicationState:
       type: string
       enum: [draft, published]
-      description: Stav Koncept / Publikováno (#46, #47, #58, #119). Koncept vidí jen vlastníci a správce.
+      description: |
+        Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi
+        `publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i
+        modelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník
+        a správce (D1).
 
     AccessTarget:
       type: object
@@ -132,8 +163,12 @@ components:
 
     OperationKind:
       type: string
-      description: Druh asynchronní operace (zlesak/mish#117, #123).
+      description: |
+        Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
+        souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
+        zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
       enum:
+        - file-check
         - model-processing
         - chapter-import-moodle
         - search-reindex
@@ -182,13 +217,23 @@ components:
           properties:
             type:
               type: string
-              enum: [model, chapter, search-index, user]
+              enum: [model, model-upload, chapter, search-index, user]
+              description: '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'
             id:
               type: string
             location:
               type: string
               format: uri-reference
               description: URL zdroje; platí až po `succeeded`.
+        result:
+          description: |
+            Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
+            `chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný
+            zdroj je v `resource`.
+          anyOf:
+            - $ref: '#/components/schemas/FileCheckResult'
+            - $ref: '#/components/schemas/MoodleImportSummary'
+            - type: 'null'
         error:
           description: U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`).
           oneOf:
@@ -210,6 +255,74 @@ components:
         finished:
           type: [string, 'null']
           format: date-time
+
+    FileCheckResult:
+      type: object
+      description: |
+        Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží
+        v odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud
+        ho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.
+      required: [uploadId, fileName, size, fileType]
+      properties:
+        uploadId:
+          $ref: '#/components/schemas/Id'
+        fileName:
+          type: string
+          description: Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Velikost v bajtech.
+        fileType:
+          $ref: '#/components/schemas/UploadedFileType'
+        expiresAt:
+          type: string
+          format: date-time
+          description: Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.
+
+    UploadedFileType:
+      type: string
+      description: |
+        Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani
+        z `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne
+        (`FILE_TYPE_MISMATCH`).
+      enum: [glb, obj, jpeg, png, csv]
+
+    MoodleImportSummary:
+      type: object
+      description: |
+        Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo
+        a co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.
+      required: [chapterId, subchapters, skipped]
+      properties:
+        chapterId:
+          $ref: '#/components/schemas/Id'
+        subchapters:
+          type: integer
+          minimum: 0
+          description: Počet převedených podkapitol (CH-025, CH-028).
+        images:
+          type: integer
+          minimum: 0
+          description: Počet převedených obrázků (CH-027).
+        skipped:
+          type: array
+          description: Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.
+          items:
+            type: object
+            required: [code]
+            properties:
+              code:
+                type: string
+                pattern: '^[A-Z][A-Z0-9_]*$'
+                description: Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+              source:
+                type: string
+                description: Místo v archivu (cesta souboru nebo položka manifestu).
+              params:
+                type: object
+                additionalProperties: true
 
     PageInfo:
       type: object
@@ -247,6 +360,15 @@ components:
         - GRANT_INHERITED
         - IDEMPOTENCY_KEY_MISMATCH
         - OPERATION_FINISHED
+        - MALWARE_DETECTED
+        - FILE_TOO_LARGE
+        - FILE_TYPE_MISMATCH
+        - FILE_SCAN_PENDING
+        - MODEL_PROCESSING
+        - CSV_INVALID
+        - MODEL_NOT_PUBLISHED
+        - CONTENT_INVALID
+        - ARCHIVE_REJECTED
         - INTERNAL_ERROR
         - SERVICE_UNAVAILABLE
 
@@ -267,7 +389,11 @@ components:
             `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
             `/problems/attempt-not-started`, `/problems/attempt-expired`,
             `/problems/group-synced`, `/problems/grant-inherited`,
-            `/problems/idempotency-key-mismatch`, `/problems/operation-finished`.
+            `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
+            `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
+            `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
+            `/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů
+            v `docs/api/README.md` (tabulka Chyby).
           default: about:blank
         title:
           type: string
@@ -327,7 +453,7 @@ components:
       properties:
         pointer:
           type: string
-          description: JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`.
+          description: JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.
         parameter:
           type: string
           description: Název parametru dotazu nebo cesty, pokud se chyba týká parametru.
@@ -417,7 +543,9 @@ components:
     CreatedFrom:
       name: createdFrom
       in: query
-      description: Spodní mez okamžiku vytvoření (včetně).
+      description: |
+        Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
+        (ADR 0004 R11, `@mish/ui` `filter-bar`).
       required: false
       schema:
         type: string
@@ -425,11 +553,54 @@ components:
     CreatedTo:
       name: createdTo
       in: query
-      description: Horní mez okamžiku vytvoření (včetně).
+      description: Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11).
       required: false
       schema:
         type: string
         format: date-time
+    UpdatedFrom:
+      name: updatedFrom
+      in: query
+      description: |
+        Spodní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC; filtr „Upraveno od–do“ (#91).
+        UI posílá UTC hranice lokálního dne uživatele (ADR 0004 R11).
+      required: false
+      schema:
+        type: string
+        format: date-time
+    UpdatedTo:
+      name: updatedTo
+      in: query
+      description: Horní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC (R11).
+      required: false
+      schema:
+        type: string
+        format: date-time
+    State:
+      name: state
+      in: query
+      required: false
+      description: |
+        Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`
+        prázdný výpis (koncept pro něj neexistuje, D7).
+      schema:
+        $ref: '#/components/schemas/PublicationState'
+    OwnerId:
+      name: ownerId
+      in: query
+      required: false
+      description: Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91, #57).
+      schema:
+        type: string
+    DeleteVersion:
+      name: version
+      in: query
+      required: true
+      description: |
+        Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,
+        kterou uživatel viděl; jinak `409 VERSION_CONFLICT` s `params.currentVersion` a nic se nesmaže.
+      schema:
+        $ref: '#/components/schemas/ExpectedVersion'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -526,6 +697,17 @@ components:
         Entita se mezitím změnila: `version` v požadavku neodpovídá aktuální verzi
         (`/problems/stale-update`, `code: VERSION_CONFLICT`, `params.currentVersion`).
         Nic se nezměnilo; UI nabídne načíst novou verzi.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PayloadTooLarge:
+      description: |
+        Soubor je větší než limit (`/problems/file-too-large`, `code: FILE_TOO_LARGE`, `params.fileName`,
+        `params.maxMegabytes`). Server čte tělo jako proud a přeruší ho hned po překročení limitu. Větší tělo
+        odmítne už nginx (`client_max_body_size`); i ten **musí** odpovědět `application/problem+json` s
+        `code: FILE_TOO_LARGE` (vlastní `error_page 413`, ne HTML stránka; zavede M2-4), jen bez `params` –
+        katalog textů má pro kód bez `params` obecnou větu (`hasParams`, `@mish/i18n`).
       content:
         application/problem+json:
           schema:

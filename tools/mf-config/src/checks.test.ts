@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  listingFirstLoadUiEntries,
+  unexpectedListingUiEntries,
   budgets,
   checkRouteBudget,
   checkSingletonPlacement,
@@ -311,5 +313,24 @@ describe('MF-05 route budgets', () => {
       routeWithoutScene: 350_000,
       routeWithScene: 600_000,
     });
+  });
+});
+
+describe('listing first load (M2-3, nfr.md 245 kB)', () => {
+  it('allows the measured listing entries and flags anything loaded eagerly besides them', () => {
+    expect(unexpectedListingUiEntries(['page', 'filter-bar', 'pagination', 'toast'])).toEqual([]);
+    // Mutant: the filter panel's date field imported statically on a listing.
+    expect(unexpectedListingUiEntries(['page', 'filter-bar', 'date-field', 'menu', 'date-field'])).toEqual([
+      'date-field',
+      'menu',
+    ]);
+  });
+
+  it('lists only existing @mish/ui entries', async () => {
+    const { singletons } = await import('../index.js');
+    const entries = Object.keys(singletons)
+      .filter((key) => key.startsWith('@mish/ui/'))
+      .map((key) => key.slice('@mish/ui/'.length));
+    expect(listingFirstLoadUiEntries.filter((entry) => !entries.includes(entry))).toEqual([]);
   });
 });

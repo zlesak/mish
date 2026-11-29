@@ -62,3 +62,26 @@ describe('realm: account console (#62 "Spravovat účet")', () => {
       expect(roles).toContain(name);
   });
 });
+
+// Test users (docs/runbooks/local-stack.md): one per role combination the matrix distinguishes. dana (M2-1) is the
+// second teacher, so D1 ("foreign content only for the owner and the admin") is testable teacher against teacher; she
+// gets teacher through the group, like alice, and no admin (D2).
+describe('realm: test users', () => {
+  const users = (realm as unknown as { users: { username: string; enabled: boolean; groups: string[] }[] }).users;
+  const groupsOf = (name: string) => users.find((u) => u.username === name)?.groups;
+
+  it('has exactly alice, bart, carol and dana', () => {
+    expect(users.map((u) => u.username).sort()).toEqual(['alice', 'bart', 'carol', 'dana']);
+    expect(users.every((u) => u.enabled)).toBe(true);
+  });
+
+  it('dana is a teacher like alice (group MISH-ucitele), not an admin', () => {
+    expect(groupsOf('dana')).toEqual(['/MISH-ucitele']);
+    expect(groupsOf('alice')).toEqual(['/MISH-ucitele']);
+  });
+
+  it('bart is only a student and carol only an admin (D2)', () => {
+    expect(groupsOf('bart')).toEqual([]);
+    expect(groupsOf('carol')).toEqual(['/MISH-spravci']);
+  });
+});

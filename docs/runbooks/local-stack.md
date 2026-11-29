@@ -65,6 +65,7 @@ Realm `mish` z `infra/keycloak/realm-mish.json` se importuje při prvním startu
 | `alice` | `password` | `teacher` (skupina `MISH-ucitele`), `student` |
 | `bart` | `password` | `student` |
 | `carol` | `password` | `admin` (skupina `MISH-spravci`), `student` — `admin` neobsahuje `teacher` (D2) |
+| `dana` | `password` | `teacher` (skupina `MISH-ucitele`), `student` — druhá učitelka: cizí obsah (D1) se testuje učitel proti učiteli |
 
 Token pro testy API (klient `mish-e2e` s password grantem, jen dev/test):
 

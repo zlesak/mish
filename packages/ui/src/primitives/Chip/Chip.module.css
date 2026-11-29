@@ -1,0 +1,55 @@
+/* Board "Filtry" (.fchip): a pill in info-bg with a round × button. The button looks 28 px but its hit area is
+   44 px (target-min) through ::before, so the pill keeps the board's height. */
+.chip {
+  display: inline-flex;
+  gap: var(--mish-space-1);
+  align-items: center;
+  min-block-size: var(--mish-space-8);
+  max-inline-size: 100%;
+  padding-block: 0;
+  padding-inline: var(--mish-space-3) var(--mish-space-1);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-info-bg);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.chip:not(:has(.remove)) {
+  padding-inline-end: var(--mish-space-3);
+}
+
+.remove {
+  /* 28 px (board .fchip button) */
+  --chip-button: calc(var(--mish-space-6) + var(--mish-space-1));
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--chip-button);
+  block-size: var(--chip-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mish-radius-pill);
+  background: transparent;
+  color: var(--mish-color-ink);
+  cursor: pointer;
+}
+
+.remove::before {
+  position: absolute;
+  inset: calc((var(--chip-button) - var(--mish-size-target-min)) / 2);
+  content: '';
+}
+
+.remove:hover {
+  background: var(--mish-color-surface);
+}
