@@ -4,19 +4,26 @@ import { Page } from '@mish/ui/page';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { useLocation } from 'react-router';
-import { remoteList, remotes } from '../remotes';
+import { useAuth } from '@mish/auth';
+import { useRumRoute } from '../observability/route-template';
+import { infoHref, paths } from '../paths';
+import { remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
+import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
+import { ThemeToggle } from './ThemeToggle';
 
 function Header() {
   const { t } = useTranslation('shell');
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const current = (basePath: string) => pathname === basePath || pathname.startsWith(`${basePath}/`);
   const label = { chapters: t('nav.chapters'), models: t('nav.models') };
   const order = ['chapters', 'models'] as const satisfies readonly (typeof remoteList)[number][];
   return (
     <AppHeader
-      brand={{ label: t('app.name'), href: '/' }}
+      // #61/#116 (PLAN §1): after sign-in the word mark leads to the chapter listing (the overview is v1.1).
+      brand={{ label: t('app.name'), href: user ? remotes.chapters.basePath : paths.landing }}
       navigationLabel={t('nav.label')}
       skipLinkLabel={t('skipLink')}
       navItems={order.map((name) => ({
@@ -25,7 +32,14 @@ function Header() {
         href: remotes[name].basePath,
         isCurrent: current(remotes[name].basePath),
       }))}
-      actions={<AccountMenu />}
+      actions={
+        <>
+          <DocsLink />
+          <ThemeToggle />
+          <AccountMenu />
+        </>
+      }
+      mobileMenu={{ label: t('nav.menu'), name: t('nav.menuLabel') }}
     />
   );
 }
@@ -36,12 +50,12 @@ function Footer() {
     <AppFooter
       navigationLabel={t('footer.label')}
       operator={t('footer.operator')}
-      contact={{ label: t('info.contact'), href: '/informace#kontakt' }}
+      contact={{ label: t('info.contact'), href: infoHref('kontakt') }}
       links={{
-        accessibility: { label: t('info.accessibility'), href: '/informace#pristupnost' },
-        privacy: { label: t('info.privacy'), href: '/informace#osobni-udaje' },
-        cookies: { label: t('info.cookies'), href: '/informace#cookies' },
-        licences: { label: t('info.licences'), href: '/informace#licence' },
+        accessibility: { label: t('info.accessibility'), href: infoHref('pristupnost') },
+        privacy: { label: t('info.privacy'), href: infoHref('osobni-udaje') },
+        cookies: { label: t('info.cookies'), href: infoHref('cookies') },
+        licences: { label: t('info.licences'), href: infoHref('licence') },
       }}
     />
   );
@@ -57,12 +71,17 @@ export function ShellPage({
   actions,
   children,
   placeholder = false,
+  atMountPoint = false,
 }: RemotePageProps & {
+  /** Shown at a remote's mount point instead of the remote (it failed to load): RUM gets the mount point. */
+  atMountPoint?: boolean;
   /** Loading state of a remote: does not take the focus a navigation requested (the remote's page will). */
   placeholder?: boolean;
 }) {
   const { t } = useTranslation('shell');
   useFocusAfterNavigation(!placeholder);
+  // RUM (FE-07): the template of the route this page is shown on; a loading placeholder only its mount point.
+  useRumRoute(remoteForPath(useLocation().pathname) ?? 'shell', placeholder, atMountPoint);
   return (
     <Page title={title} siteName={t('app.name')} header={<Header />} footer={<Footer />} headerActions={actions}>
       {children}

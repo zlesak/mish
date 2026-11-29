@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@mish/i18n": "workspace:*",
-    "@mish/ui": "workspace:*"
+    "@mish/ui": "workspace:*",
+    "lucide-react": "1.77.0"
   },
   "peerDependencies": {
     "react": "19.3.1",

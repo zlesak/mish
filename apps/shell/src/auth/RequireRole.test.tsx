@@ -65,11 +65,13 @@ describe('RequireRole (shell guard for remotes)', () => {
     );
   });
 
-  it('a student: the 403 page with the ROLE_REQUIRED text, not the page', async () => {
+  it('a student: the 403 page with the ROLE_REQUIRED text, who is signed in and how to get the role (#64)', async () => {
     const { client } = await renderGuarded(tokensFor('bart', ['student']));
     await act(() => client.restore());
     expect(h1()).toBe(i18n.t('forbidden.title', { ns: 'shell' }));
-    expect(screen.getByText(i18n.t('ROLE_REQUIRED', { ns: 'errors' }))).toBeTruthy();
+    const text = `${i18n.t('ROLE_REQUIRED', { ns: 'errors' })} ${i18n.t('forbidden.text', { ns: 'shell', name: 'bart', roles: 'Student' })}`;
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByText(i18n.t('forbidden.hint', { ns: 'shell' }))).toBeTruthy();
     expect(screen.queryByText('teacher page')).toBeNull();
   });
 

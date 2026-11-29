@@ -5,6 +5,7 @@ import { useTranslation } from '@mish/i18n';
 import type { MenuButtonProps } from '@mish/ui/menu';
 import { showToast } from '@mish/ui/toast';
 import { RETURN_PARAM } from '../auth/config';
+import { paths } from '../paths';
 import { ErrorBoundary } from '../ErrorBoundary';
 import styles from './AccountMenu.module.css';
 
@@ -20,7 +21,8 @@ function LoadedMenu({ module, ...props }: MenuButtonProps & { module: MenuModule
 }
 
 /**
- * Account menu in the header: sign-in (back to this page) for a visitor, sign-out for a signed-in user (@mish/auth).
+ * Account menu in the header: sign-in (back to this page) for a visitor; the profile (#62) and sign-out for a signed-in
+ * user (@mish/auth).
  * The menu code is loaded by hand, not with React.lazy: a failed load (a tab still open after a release switch asks
  * for a chunk that is gone, or a flaky network) must not throw during render. It shows a toast from the catalog that
  * asks for a reload (Module Federation caches the failed shared-module load) and keeps the stand-in trigger. A render
@@ -34,7 +36,10 @@ export function AccountMenu() {
   const { pathname, search, hash } = useLocation();
   const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
   const items = user
-    ? [{ id: 'sign-out', label: t('account.signOut') }]
+    ? [
+        { id: 'profile', label: t('account.profile'), href: paths.profile },
+        { id: 'sign-out', label: t('account.signOut') },
+      ]
     : [
         {
           id: 'sign-in',

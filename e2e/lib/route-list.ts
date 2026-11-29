@@ -1,7 +1,7 @@
 // The route list the sweeps are driven by (W14, DEVCR-V5 M2): the shell's own paths (apps/shell/src/paths.ts) and
 // every remote's routes (apps/<remote>/src/routes.ts) under the base path the shell mounts it at. The apps own the
 // lists and render from them; a new remote must be added to `remoteRoutes` below or the suite refuses to load.
-import { paths } from '../../apps/shell/src/paths';
+import { pathRoles, paths } from '../../apps/shell/src/paths';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { routes as models } from '../../apps/models/src/routes';
 import { routes as chapters } from '../../apps/chapters/src/routes';
@@ -16,7 +16,11 @@ export const routeList = listedRoutes(
   Object.fromEntries(
     remoteList.map((name) => [name, { basePath: remotes[name].basePath, routes: remoteRoutes[name]! }]),
   ),
-);
+).map((route) => {
+  // Shell pages behind sign-in (W13: /profil) carry their role like remote routes do.
+  const role = (pathRoles as Record<string, ListedRemoteRoute['role']>)[route.template];
+  return role ? { ...route, role } : route;
+});
 
 /**
  * Listed routes the page sweep does not open, with the test that covers them instead. Kept short and explicit: the

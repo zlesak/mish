@@ -50,7 +50,8 @@ export interface Rum {
 const BATCH = 10;
 const MAX_ERRORS_PER_PAGE = 20;
 
-function observeWebVitals(report: (metric: Metric) => void): void {
+/** The default `observeVitals`: web-vitals LCP, INP, CLS, FCP, TTFB (exported so a caller can wrap it, W13). */
+export function observeWebVitals(report: (metric: Metric) => void): void {
   onLCP(report);
   onINP(report);
   onCLS(report);

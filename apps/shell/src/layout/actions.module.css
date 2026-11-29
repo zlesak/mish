@@ -1,0 +1,72 @@
+/* Links and plain buttons that look like @mish/ui Button (primary, accent, secondary). The shell's pages navigate with
+   plain <a href> (useLinkNavigation) and need no React Aria button for a link; the values are the design system's. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid transparent;
+  border-radius: var(--mish-radius-md);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary,
+.primary:hover {
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.primary:hover {
+  background: var(--mish-color-navy-strong);
+}
+
+.accent,
+.accent:hover {
+  background: var(--mish-color-red);
+  color: var(--mish-color-on-red);
+}
+
+.accent:hover {
+  background: var(--mish-color-red-strong);
+}
+
+.secondary,
+.secondary:hover {
+  border-color: var(--mish-color-border-strong);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+}
+
+.secondary:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.pill {
+  border-radius: var(--mish-radius-pill);
+}
+
+.muted {
+  color: var(--mish-color-ink-muted);
+}
+
+.hint {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}

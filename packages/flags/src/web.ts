@@ -89,13 +89,25 @@ export async function initWebFlags(options: WebFlagsOptions = {}): Promise<void>
   for (const listener of listeners.get(domain) ?? []) listener();
 }
 
+/** Default of a known flag; false for a name the list does not know (OpenFeature then logs the warning). */
+const defaultOf = (name: string): boolean =>
+  (FLAGS as Record<string, { default: boolean } | undefined>)[name]?.default ?? false;
+
+/**
+ * The current value of a boolean flag for code outside React (the shell's RUM kill switch, W13): the loaded value once
+ * initWebFlags has finished, the typed default before.
+ */
+export function flagValue(name: FlagName, domain: string = WEB_FLAGS_DOMAIN): boolean {
+  return clientOf(domain).getBooleanValue(name, defaultOf(name));
+}
+
 /**
  * The value of a boolean flag; re-renders when initWebFlags has loaded the values (also when it finishes after the
  * first render). An unknown name returns false
  * and logs a warning (OpenFeature returns the default).
  */
 export function useFlag(name: FlagName, domain: string = WEB_FLAGS_DOMAIN): boolean {
-  const fallback = (FLAGS as Record<string, { default: boolean } | undefined>)[name]?.default ?? false;
+  const fallback = defaultOf(name);
   const subscribe = useCallback(
     (onChange: () => void) => {
       // Told by initWebFlags when this domain is configured. A client's own handlers would not do: the client that

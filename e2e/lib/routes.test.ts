@@ -67,3 +67,15 @@ describe('listedRoutes and routeTemplateOf (M2: the sweep is driven by the appsâ
     expect(routeTemplateOf('/models/a/b', listed)).toBeUndefined();
   });
 });
+
+// W13: a shell page behind sign-in is swept only by a signed-in persona, like a remote route with a role.
+describe('route list of the release', () => {
+  it('/profil is listed with the role student', async () => {
+    const { routeList } = await import('./route-list');
+    expect(routeList.find((route) => route.template === '/profil')).toEqual({
+      template: '/profil',
+      path: '/profil',
+      role: 'student',
+    });
+  });
+});

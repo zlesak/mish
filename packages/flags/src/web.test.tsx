@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlagName } from './flags.js';
-import { initWebFlags, useFlag } from './web.js';
+import { flagValue, initWebFlags, useFlag } from './web.js';
 
 function capture() {
   const warnings: { fields: Record<string, unknown>; message: string }[] = [];
@@ -100,4 +100,11 @@ describe('web flags (OpenFeature web SDK, values from GET /api/flags)', () => {
       },
     ]);
   }, 5_000);
+
+  // W13: code outside React (the shell's RUM kill switch) reads the same value as useFlag.
+  it('flagValue reads the loaded value outside React; before initWebFlags it is the default', async () => {
+    expect(flagValue('rum', 'plain')).toBe(true);
+    await initWebFlags({ fetch: json({ rum: false }), logger: capture().logger, domain: 'plain' });
+    expect(flagValue('rum', 'plain')).toBe(false);
+  });
 });

@@ -1,0 +1,93 @@
+/* Profile (#62, design "Můj profil"): panels with the account, the settings and sign-out. */
+.panel {
+  display: grid;
+  gap: var(--mish-space-4);
+  max-inline-size: var(--mish-size-measure);
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+}
+
+.params {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+}
+
+.params div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) 1fr;
+  gap: var(--mish-space-3);
+}
+
+.params dt {
+  color: var(--mish-color-ink-muted);
+  font-weight: var(--mish-text-label-weight);
+}
+
+.params dd {
+  margin: 0;
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-block-end: var(--mish-space-1);
+  padding: 0;
+  font-weight: var(--mish-text-label-weight);
+}
+
+/* Segmented choice from native radios (design .seg): one tab stop, arrow keys, label = the visible text. */
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  cursor: pointer;
+}
+
+.segment:has(input:checked) {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.segment:has(input:focus-visible) {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.segment input {
+  margin: 0;
+  accent-color: currentcolor;
+}
+
+.stack {
+  display: grid;
+  gap: var(--mish-space-6);
+}
+
+.roles {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

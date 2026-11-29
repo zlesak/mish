@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isClientNavigation } from './useLinkNavigation';
+import { isClientNavigation, isServerPath } from './useLinkNavigation';
 
 const origin = window.location.origin;
 function anchor(href: string, attrs: Record<string, string> = {}) {
@@ -24,5 +26,54 @@ describe('client-side link navigation', () => {
     expect(isClientNavigation(click({ ctrlKey: true }), anchor('/x'), origin)).toBe(false);
     expect(isClientNavigation(click({ button: 1 }), anchor('/x'), origin)).toBe(false);
     expect(isClientNavigation(click(), anchor(`${window.location.pathname}#main-content`), origin)).toBe(false);
+  });
+});
+
+// DEVCR-V5 MAJOR 2: "Spravovat účet" (/auth/realms/mish/account) became a router navigation and showed the shell's
+// 404. Paths the server answers itself must load as documents.
+describe('paths the SPA does not serve load as documents', () => {
+  it.each([
+    '/auth/realms/mish/account',
+    '/auth/',
+    '/api/health',
+    '/auth-callback.html',
+    '/release.json',
+    '/robots.txt',
+    '/healthz',
+    '/static/font/x.woff2',
+    '/remotes/models/remoteEntry.js',
+  ])('%s is not a client navigation', (href) => {
+    expect(isClientNavigation(click(), anchor(href), origin)).toBe(false);
+    expect(isServerPath(new URL(href, origin).pathname)).toBe(true);
+  });
+
+  it.each(['/', '/models', '/models/novy', '/informace', '/profil', '/prihlaseni', '/authors', '/apis'])(
+    '%s stays in the SPA',
+    (href) => {
+      expect(isServerPath(href)).toBe(false);
+    },
+  );
+
+  it('every location nginx serves besides the SPA fallback is a server path (one list, checked against the template)', () => {
+    const template = readFileSync(
+      path.resolve(import.meta.dirname, '../../../../infra/nginx/templates/default.conf.template'),
+      'utf8',
+    );
+    const locations = [...template.matchAll(/^\s*location\s+(?:=|\^~|~\*?)?\s*(\S+)\s*\{/gm)].map(([, at]) => at!);
+    expect(locations.length).toBeGreaterThan(5);
+    // A regex location: a sample path it matches.
+    const sample = (at: string) =>
+      at.startsWith('^')
+        ? at
+            .replace(/^\^/, '')
+            .replace(/\\\./g, '.')
+            .replace(/\(html\|js\)\$$/, 'html')
+            .replace(/[[(].*$/, '')
+        : at;
+    const notCovered = locations
+      .filter((at) => at !== '/')
+      .map(sample)
+      .filter((at) => !isServerPath(at));
+    expect(notCovered).toEqual([]);
   });
 });

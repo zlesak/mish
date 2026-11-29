@@ -3,7 +3,8 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps, ShellEventBus } from '@mish/mf-config/contract';
 import { RequireRole } from './auth/RequireRole';
 import { ShellPage } from './layout/ShellPage';
-import { NotFoundPage } from './pages/NotFoundPage';
+import { NotFoundPage } from './errors/NotFoundPage';
+import { correlationIdOf, ServerErrorPage } from './errors/ServerErrorPage';
 import { ErrorBoundary } from './ErrorBoundary';
 import { remotes, type RemoteName } from './remotes';
 
@@ -25,7 +26,7 @@ function RemoteLoading() {
 function RemoteFailed() {
   const { t } = useTranslation('shell');
   return (
-    <ShellPage title={t('remote.failedTitle')}>
+    <ShellPage title={t('remote.failedTitle')} atMountPoint>
       <p role="alert">{t('remote.failed')}</p>
     </ShellPage>
   );
@@ -47,7 +48,16 @@ export function RemoteRoute({
     [name, events],
   );
   return (
-    <ErrorBoundary key={name} name={`remote ${name}`} fallback={<RemoteFailed />}>
+    <ErrorBoundary
+      key={name}
+      name={`remote ${name}`}
+      // A failed API request thrown during render (5xx with X-Request-Id) is the 500 page with its correlation id;
+      // anything else is the remote's failure (a missing chunk, a render bug).
+      fallback={(error) => {
+        const correlationId = correlationIdOf(error);
+        return correlationId ? <ServerErrorPage correlationId={correlationId} atMountPoint /> : <RemoteFailed />;
+      }}
+    >
       <Suspense fallback={<RemoteLoading />}>
         <Remote {...props} />
       </Suspense>

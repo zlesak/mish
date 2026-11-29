@@ -23,7 +23,7 @@ export function Root({ i18n, queryClient }: { i18n: I18n; queryClient: QueryClie
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={queryClient}>
           {/* Nothing the shell renders may blank the page: the last-resort boundary keeps a message and a way home. */}
-          <ErrorBoundary name="shell" fallback={<AppError />}>
+          <ErrorBoundary name="shell" fallback={(error) => <AppError error={error} />}>
             <BrowserRouter>
               <Suspense fallback={null}>
                 <App />

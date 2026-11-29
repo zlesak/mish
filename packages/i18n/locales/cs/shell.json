@@ -6,7 +6,9 @@
   "nav": {
     "label": "Hlavní navigace",
     "chapters": "Kapitoly",
-    "models": "Modely"
+    "models": "Modely",
+    "menu": "Menu",
+    "menuLabel": "Menu: navigace a účet"
   },
   "account": {
     "menu": "Účet",
@@ -14,11 +16,8 @@
     "menuFailed": "Nabídku účtu se nepodařilo načíst. Obnovte stránku.",
     "signOut": "Odhlásit se",
     "signedInAs": "Účet: {name}",
-    "signOutFailed": "Odhlásit se nepodařilo. Zkuste to prosím za chvíli znovu."
-  },
-  "home": {
-    "title": "Úvod",
-    "intro": "Kapitoly, 3D modely a kvízy z anatomie na jednom místě."
+    "signOutFailed": "Odhlásit se nepodařilo. Zkuste to prosím za chvíli znovu.",
+    "profile": "Můj profil"
   },
   "remote": {
     "loading": "Načítám…",
@@ -26,22 +25,34 @@
     "failed": "Tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit."
   },
   "notFound": {
-    "title": "Stránka nenalezena",
-    "text": "Stránka na této adrese neexistuje.",
-    "home": "Přejít na úvod"
+    "title": "Tuto stránku jsme nenašli",
+    "text": "Odkaz je neúplný, nebo obsah někdo smazal či stáhl z publikování.",
+    "home": "Na úvod",
+    "chapters": "Výpis kapitol"
   },
   "signIn": {
-    "title": "Přihlášení",
-    "redirecting": "Přesměrovávám na přihlášení…"
+    "redirecting": "Přesměrovávám na přihlášení…",
+    "unavailableHint": "Obecné informace o aplikaci fungují i bez přihlášení.",
+    "retry": "Zkusit znovu",
+    "info": "Informace o aplikaci",
+    "title": "Přihlášení teď nefunguje"
   },
   "info": {
     "title": "Informace o aplikaci",
-    "pending": "Text se připravuje.",
-    "contact": "Kontakt",
+    "contents": "Obsah stránky",
+    "placeholder": "Zástupný text: konečné znění připraví a schválí provozovatel.",
     "accessibility": "Prohlášení o přístupnosti",
+    "accessibilityText": "Univerzita Hradec Králové se zavazuje zpřístupnit aplikaci MISH v souladu se zákonem č. 99/2019 Sb., o přístupnosti internetových stránek a mobilních aplikací, a vyhláškou č. 515/2020 Sb. Stav souladu, nepřístupný obsah, datum vypracování a přezkumu: [DOPLNÍ PROVOZOVATEL]. Zpětná vazba: [KONTAKT PROVOZOVATELE]. Pokud na podnět nedostanete odpověď, můžete se obrátit na orgán dohledu.",
     "privacy": "Ochrana osobních údajů",
+    "privacyText": "Správce: Univerzita Hradec Králové, [ADRESA]. Pověřenec: [KONTAKT POVĚŘENCE]. Zpracováváme jméno a roli z přihlášení a výsledky kvízů pro účel výuky. Právní základ, doba uložení, příjemci a vaše práva: [DOPLNÍ PROVOZOVATEL].",
     "cookies": "Cookies",
-    "licences": "Licence a autorství"
+    "cookiesText": "Aplikace používá jen nezbytné cookies přihlášení (relace v přihlašovacím systému univerzity). Během přihlašování drží dočasně jeho stav v úložišti relace prohlížeče (sessionStorage, po přihlášení se smaže) a v úložišti prohlížeče si pamatuje volbu vzhledu, jazyka a to, že jste viděli informaci o cookies. Analytické ani reklamní cookies nepoužívá, proto nežádá o souhlas.",
+    "licences": "Licence a autorství",
+    "licencesText": "3D modely a studijní texty: © jejich autoři a Lékařská fakulta v Hradci Králové UK, [LICENCE]. Aplikace používá open-source knihovny podle jejich licencí: [SEZNAM].",
+    "docs": "Dokumentace",
+    "docsText": "Návody pro studenty a pro učitele: [OBSAH DOKUMENTACE].",
+    "contact": "Kontakt",
+    "contactText": "Provozovatel a kontakt pro zpětnou vazbu: [KONTAKT PROVOZOVATELE]."
   },
   "footer": {
     "label": "Informace o aplikaci",
@@ -52,15 +63,20 @@
     "close": "Zavřít oznámení"
   },
   "error": {
-    "title": "Něco se pokazilo",
-    "text": "Aplikace narazila na chybu. Obnovte stránku nebo pokračujte na úvod."
+    "title": "Něco se pokazilo u nás",
+    "text": "Nejde o chybu na vaší straně. Zkuste to za chvíli znovu.",
+    "code": "Kód chyby pro správce:",
+    "retry": "Zkusit znovu",
+    "home": "Na úvod"
   },
   "auth": {
     "checking": "Ověřuji přihlášení…"
   },
   "forbidden": {
-    "title": "Přístup odepřen",
-    "home": "Přejít na úvod"
+    "title": "Sem nemáte přístup",
+    "text": "Přihlášeni jste jako {name} ({roles}).",
+    "hint": "Pokud učíte, požádejte správce o zařazení do skupiny učitelů v univerzitním přihlašovacím systému. Po zařazení se odhlaste a znovu přihlaste.",
+    "home": "Na úvod"
   },
   "session": {
     "expiredTitle": "Přihlášení vypršelo",
@@ -70,5 +86,57 @@
     "close": "Zavřít dialog",
     "failed": "Přihlášení se nepodařilo dokončit. Povolte vyskakovací okna pro tuto stránku a zkuste to znovu.",
     "dismissedText": "Rozpracovaný obsah zůstal na stránce. Uložit ho půjde po novém přihlášení."
-  }
+  },
+  "header": {
+    "docs": "Dokumentace",
+    "dark": "Tmavý režim"
+  },
+  "landing": {
+    "overline": "Medical Interactive Study Hub",
+    "lead": "Skeny skutečných anatomických preparátů, které otočíte, přiblížíte a prozkoumáte z každé strany. K nim odborný výklad po kapitolách a kvízy, které ověří, co už umíte.",
+    "start": "Začít studovat",
+    "models": "Prohlédnout modely",
+    "howTitle": "Jak se s MISH studuje",
+    "step1Label": "1. kapitola",
+    "step1Title": "Přečtěte výklad",
+    "step1Text": "Kapitoly vedou od přehledu k detailu. Pojmy v textu odkazují přímo na oblasti modelu.",
+    "step2Label": "2. model",
+    "step2Title": "Prozkoumejte preparát",
+    "step2Text": "Otáčejte myší nebo šipkami, přibližujte klávesami + a −. Pojmenované oblasti si zvýrazníte ze seznamu.",
+    "step3Label": "3. kvíz",
+    "step3Title": "Ověřte si znalosti",
+    "step3Text": "Otázky s výběrem, přiřazením i označením struktury na modelu. Výsledek uvidíte hned po odeslání.",
+    "coopTitle": "Spolupráce dvou fakult",
+    "coopText": "MISH vzniká na Fakultě informatiky a managementu Univerzity Hradec Králové ve spolupráci s Lékařskou fakultou v Hradci Králové Univerzity Karlovy. Preparáty a odborný obsah zajišťuje lékařská fakulta, aplikaci a 3D zpracování informatika.",
+    "info": "Informace o aplikaci",
+    "videoCaption": "{id, select, other {Ukázka práce s aplikací}}",
+    "description": "MISH: anatomie ve 3D pro studenty lékařské fakulty. Skeny preparátů, odborný výklad po kapitolách a kvízy."
+  },
+  "profile": {
+    "title": "Můj profil",
+    "account": "Účet",
+    "name": "Jméno",
+    "roles": "Role",
+    "role": "{role, select, student {Student} teacher {Učitel} admin {Správce} other {Jiná role}}",
+    "origin": "{role, select, student {výchozí role, má ji každý přihlášený} other {skupina {group} v univerzitním přihlašovacím systému}}",
+    "manageHint": "Jméno, e-mail a heslo se spravují v přihlašovacím systému univerzity.",
+    "manage": "Spravovat účet",
+    "settings": "Nastavení",
+    "appearance": "Vzhled",
+    "theme": "{mode, select, light {Světlý} dark {Tmavý} other {Podle systému}}",
+    "themeHint": "Rychle přepnout jde i ikonou v hlavičce.",
+    "language": "Jazyk",
+    "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
+    "signOut": "Odhlásit se"
+  },
+  "cookies": {
+    "label": "Informace o cookies",
+    "text": "MISH používá jen nezbytné cookies a úložiště prohlížeče: pro přihlášení (jeho stav se během přihlašování dočasně drží v úložišti relace) a pro vaše nastavení vzhledu a jazyka. Nesledujeme vás a nic nesdílíme.",
+    "more": "Více o cookies a ochraně údajů",
+    "ok": "Rozumím"
+  },
+  "home": {
+    "title": "Anatomie ve třech rozměrech"
+  },
+  "noscript": "MISH potřebuje JavaScript. Zapněte ho v prohlížeči a obnovte stránku."
 }

@@ -6,7 +6,9 @@
   "nav": {
     "label": "Main navigation",
     "chapters": "Chapters",
-    "models": "Models"
+    "models": "Models",
+    "menu": "Menu",
+    "menuLabel": "Menu: navigation and account"
   },
   "account": {
     "menu": "Account",
@@ -14,11 +16,8 @@
     "menuFailed": "The account menu could not be loaded. Reload the page.",
     "signOut": "Sign out",
     "signedInAs": "Account: {name}",
-    "signOutFailed": "Signing out did not work. Please try again in a moment."
-  },
-  "home": {
-    "title": "Home",
-    "intro": "Anatomy chapters, 3D models and quizzes in one place."
+    "signOutFailed": "Signing out did not work. Please try again in a moment.",
+    "profile": "My profile"
   },
   "remote": {
     "loading": "Loading…",
@@ -26,22 +25,34 @@
     "failed": "This part of the application could not be loaded. Try reloading the page."
   },
   "notFound": {
-    "title": "Page not found",
-    "text": "There is no page at this address.",
-    "home": "Go to the home page"
+    "title": "We could not find this page",
+    "text": "The link is incomplete, or someone deleted or unpublished the content.",
+    "home": "To the home page",
+    "chapters": "Chapter list"
   },
   "signIn": {
-    "title": "Sign in",
-    "redirecting": "Redirecting to sign-in…"
+    "redirecting": "Redirecting to sign-in…",
+    "unavailableHint": "General information about the application works without signing in.",
+    "retry": "Try again",
+    "info": "About the application",
+    "title": "Sign-in is not working right now"
   },
   "info": {
     "title": "About the application",
-    "pending": "The text is being prepared.",
-    "contact": "Contact",
+    "contents": "Page contents",
+    "placeholder": "Placeholder text: the operator prepares and approves the final wording.",
     "accessibility": "Accessibility statement",
+    "accessibilityText": "The University of Hradec Králové is committed to making MISH accessible in accordance with Act No. 99/2019 Coll. on the accessibility of websites and mobile applications and Decree No. 515/2020 Coll. Compliance status, inaccessible content, date of preparation and review: [TO BE COMPLETED BY THE OPERATOR]. Feedback: [OPERATOR CONTACT]. If you get no answer, you can turn to the supervisory authority.",
     "privacy": "Privacy",
+    "privacyText": "Controller: University of Hradec Králové, [ADDRESS]. Data protection officer: [DPO CONTACT]. We process the name and role from sign-in and quiz results for teaching. Legal basis, retention, recipients and your rights: [TO BE COMPLETED BY THE OPERATOR].",
     "cookies": "Cookies",
-    "licences": "Licences and authorship"
+    "cookiesText": "The application uses only the necessary sign-in cookies (the session in the university sign-in system). While you sign in it keeps the sign-in state briefly in the browser's session storage (sessionStorage, removed after sign-in), and it keeps your appearance and language choice and that you have seen the cookie notice in browser storage. It uses no analytics or advertising cookies, so it asks for no consent.",
+    "licences": "Licences and authorship",
+    "licencesText": "3D models and study texts: © their authors and the Faculty of Medicine in Hradec Králové, Charles University, [LICENCE]. The application uses open-source libraries under their licences: [LIST].",
+    "docs": "Documentation",
+    "docsText": "Guides for students and teachers: [DOCUMENTATION CONTENT].",
+    "contact": "Contact",
+    "contactText": "Operator and contact for feedback: [OPERATOR CONTACT]."
   },
   "footer": {
     "label": "About the application",
@@ -52,15 +63,20 @@
     "close": "Close notification"
   },
   "error": {
-    "title": "Something went wrong",
-    "text": "The application ran into an error. Reload the page or go to the home page."
+    "title": "Something went wrong on our side",
+    "text": "It is not your fault. Please try again in a moment.",
+    "code": "Error code for the administrator:",
+    "retry": "Try again",
+    "home": "To the home page"
   },
   "auth": {
     "checking": "Checking sign-in…"
   },
   "forbidden": {
-    "title": "Access denied",
-    "home": "Go to the home page"
+    "title": "You do not have access here",
+    "text": "You are signed in as {name} ({roles}).",
+    "hint": "If you teach, ask the administrator to add you to the teachers' group in the university sign-in system. Then sign out and sign in again.",
+    "home": "To the home page"
   },
   "session": {
     "expiredTitle": "Your session has expired",
@@ -70,5 +86,57 @@
     "close": "Close dialog",
     "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",
     "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again."
-  }
+  },
+  "header": {
+    "docs": "Documentation",
+    "dark": "Dark mode"
+  },
+  "landing": {
+    "overline": "Medical Interactive Study Hub",
+    "lead": "Scans of real anatomical specimens that you can rotate, zoom and explore from every side. With them, expert explanations in chapters and quizzes that check what you already know.",
+    "start": "Start studying",
+    "models": "Browse models",
+    "howTitle": "How to study with MISH",
+    "step1Label": "1. chapter",
+    "step1Title": "Read the explanation",
+    "step1Text": "Chapters lead from the overview to the detail. Terms in the text link straight to regions of the model.",
+    "step2Label": "2. model",
+    "step2Title": "Explore the specimen",
+    "step2Text": "Rotate with the mouse or the arrow keys, zoom with + and −. Highlight named regions from the list.",
+    "step3Label": "3. quiz",
+    "step3Title": "Check your knowledge",
+    "step3Text": "Questions with choices, matching and marking a structure on the model. You see the result right after submitting.",
+    "coopTitle": "Two faculties working together",
+    "coopText": "MISH is developed at the Faculty of Informatics and Management of the University of Hradec Králové in cooperation with the Faculty of Medicine in Hradec Králové, Charles University. The medical faculty provides the specimens and the expert content, the informatics faculty the application and the 3D processing.",
+    "info": "About the application",
+    "videoCaption": "{id, select, other {A short demonstration of the application}}",
+    "description": "MISH: anatomy in 3D for medical students. Scans of specimens, expert chapters and quizzes."
+  },
+  "profile": {
+    "title": "My profile",
+    "account": "Account",
+    "name": "Name",
+    "roles": "Roles",
+    "role": "{role, select, student {Student} teacher {Teacher} admin {Administrator} other {Other role}}",
+    "origin": "{role, select, student {default role, everyone signed in has it} other {group {group} in the university sign-in system}}",
+    "manageHint": "Your name, e-mail and password are managed in the university sign-in system.",
+    "manage": "Manage account",
+    "settings": "Settings",
+    "appearance": "Appearance",
+    "theme": "{mode, select, light {Light} dark {Dark} other {System}}",
+    "themeHint": "You can also switch quickly with the icon in the header.",
+    "language": "Language",
+    "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
+    "signOut": "Sign out"
+  },
+  "cookies": {
+    "label": "About cookies",
+    "text": "MISH uses only necessary cookies and browser storage: for signing in (its state is kept briefly in session storage while you sign in) and for your appearance and language settings. We do not track you and share nothing.",
+    "more": "More about cookies and privacy",
+    "ok": "Got it"
+  },
+  "home": {
+    "title": "Anatomy in three dimensions"
+  },
+  "noscript": "MISH needs JavaScript. Turn it on in your browser and reload the page."
 }

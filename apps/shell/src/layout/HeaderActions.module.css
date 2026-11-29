@@ -1,0 +1,29 @@
+/* Icon actions of the header (design: Hlavička – .hicon): 44 px targets on navy, icon 20 px in currentcolor. */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mish-radius-md);
+  background: transparent;
+  color: var(--mish-color-on-navy);
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: var(--mish-color-navy-strong);
+  color: var(--mish-color-on-navy);
+}
+
+.icon:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus-on-navy);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.glyph {
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+}

@@ -8,6 +8,16 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Minus,
+  Plus,
+  RotateCcw,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -17,25 +27,23 @@ import styles from './ModelViewer.module.css';
 
 type PadIconName = 'up' | 'down' | 'left' | 'right' | 'zoomIn' | 'zoomOut' | 'reset' | 'collapse' | 'expand';
 
-const iconPaths: Record<PadIconName, string> = {
-  up: 'M12 6l7 11H5z',
-  down: 'M12 18L5 7h14z',
-  left: 'M6 12l11-7v14z',
-  right: 'M18 12L7 19V5z',
-  zoomIn: 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
-  zoomOut: 'M5 11h14v2H5z',
-  reset: 'M12 5a7 7 0 1 1-6.3 4H3l3.5-4L10 9H7.9A5 5 0 1 0 12 7z',
-  collapse: 'M9 5l7 7-7 7z',
-  expand: 'M15 5l-7 7 7 7z',
+// Lucide (design system: Ikony), one component per icon so only these are bundled.
+const icons: Record<PadIconName, LucideIcon> = {
+  up: ChevronUp,
+  down: ChevronDown,
+  left: ChevronLeft,
+  right: ChevronRight,
+  zoomIn: Plus,
+  zoomOut: Minus,
+  reset: RotateCcw,
+  collapse: ChevronRight,
+  expand: ChevronLeft,
 };
 
 /** Decorative glyph; the button's accessible name comes from `aria-label` (a glyph is not a name). */
 function PadIcon({ name }: { name: PadIconName }) {
-  return (
-    <svg className={styles.padIcon} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d={iconPaths[name]} fill="currentColor" />
-    </svg>
-  );
+  const Glyph = icons[name];
+  return <Glyph className={styles.padIcon} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
 }
 
 /** First repeat of a held button after this delay, then every {@link REPEAT_MS}. */
