@@ -73,6 +73,8 @@ export const listOperationsResponseTwoElementsItemResultTwoSubchaptersMin = 0;
 export const listOperationsResponseTwoElementsItemResultTwoImagesMin = 0;
 
 export const listOperationsResponseTwoElementsItemResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const listOperationsResponseTwoElementsItemResultThreeWarningsMax = 10;
+
 export const listOperationsResponseTwoElementsItemErrorOneTypeDefault = `about:blank`;
 export const listOperationsResponseTwoElementsItemErrorOneStatusMin = 400;
 export const listOperationsResponseTwoElementsItemErrorOneStatusMax = 599;
@@ -211,11 +213,36 @@ export const ListOperationsResponse = zod
                   .describe(
                     'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
                   ),
+                zod
+                  .object({
+                    warnings: zod
+                      .array(
+                        zod
+                          .object({
+                            code: zod.enum(['MODEL_CONVERSION_FAILED']).describe('Kód z `ProblemCode`.'),
+                            params: zod.object({
+                              reason: zod
+                                .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
+                                .describe(
+                                  'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                                ),
+                              fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
+                            }),
+                          })
+                          .describe(
+                            'Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).\nNení to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`\nje `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.\n',
+                          ),
+                      )
+                      .max(listOperationsResponseTwoElementsItemResultThreeWarningsMax),
+                  })
+                  .describe(
+                    'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
+                  ),
                 zod.null(),
               ])
               .optional()
               .describe(
-                'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+                'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
               ),
             error: zod
               .union([
@@ -225,7 +252,7 @@ export const ListOperationsResponse = zod
                       .string()
                       .default(listOperationsResponseTwoElementsItemErrorOneTypeDefault)
                       .describe(
-                        'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                        'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
                       ),
                     title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
                     status: zod
@@ -258,6 +285,7 @@ export const ListOperationsResponse = zod
                         'MODEL_NOT_PUBLISHED',
                         'CONTENT_INVALID',
                         'ARCHIVE_REJECTED',
+                        'MODEL_CONVERSION_FAILED',
                         'INTERNAL_ERROR',
                         'SERVICE_UNAVAILABLE',
                       ])
@@ -377,6 +405,8 @@ export const getOperationResponseResultTwoSubchaptersMin = 0;
 export const getOperationResponseResultTwoImagesMin = 0;
 
 export const getOperationResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const getOperationResponseResultThreeWarningsMax = 10;
+
 export const getOperationResponseErrorOneTypeDefault = `about:blank`;
 export const getOperationResponseErrorOneStatusMin = 400;
 export const getOperationResponseErrorOneStatusMax = 599;
@@ -495,11 +525,36 @@ export const GetOperationResponse = zod
           .describe(
             'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
           ),
+        zod
+          .object({
+            warnings: zod
+              .array(
+                zod
+                  .object({
+                    code: zod.enum(['MODEL_CONVERSION_FAILED']).describe('Kód z `ProblemCode`.'),
+                    params: zod.object({
+                      reason: zod
+                        .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
+                        .describe(
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                        ),
+                      fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
+                    }),
+                  })
+                  .describe(
+                    'Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).\nNení to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`\nje `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.\n',
+                  ),
+              )
+              .max(getOperationResponseResultThreeWarningsMax),
+          })
+          .describe(
+            'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -509,7 +564,7 @@ export const GetOperationResponse = zod
               .string()
               .default(getOperationResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -542,6 +597,7 @@ export const GetOperationResponse = zod
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
                 'ARCHIVE_REJECTED',
+                'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -688,6 +744,8 @@ export const cancelOperationResponseResultTwoSubchaptersMin = 0;
 export const cancelOperationResponseResultTwoImagesMin = 0;
 
 export const cancelOperationResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const cancelOperationResponseResultThreeWarningsMax = 10;
+
 export const cancelOperationResponseErrorOneTypeDefault = `about:blank`;
 export const cancelOperationResponseErrorOneStatusMin = 400;
 export const cancelOperationResponseErrorOneStatusMax = 599;
@@ -806,11 +864,36 @@ export const CancelOperationResponse = zod
           .describe(
             'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
           ),
+        zod
+          .object({
+            warnings: zod
+              .array(
+                zod
+                  .object({
+                    code: zod.enum(['MODEL_CONVERSION_FAILED']).describe('Kód z `ProblemCode`.'),
+                    params: zod.object({
+                      reason: zod
+                        .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
+                        .describe(
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                        ),
+                      fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
+                    }),
+                  })
+                  .describe(
+                    'Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).\nNení to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`\nje `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.\n',
+                  ),
+              )
+              .max(cancelOperationResponseResultThreeWarningsMax),
+          })
+          .describe(
+            'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -820,7 +903,7 @@ export const CancelOperationResponse = zod
               .string()
               .default(cancelOperationResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -853,6 +936,7 @@ export const CancelOperationResponse = zod
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
                 'ARCHIVE_REJECTED',
+                'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -972,6 +1056,8 @@ export const requestPersonalDataErasureResponseResultTwoSubchaptersMin = 0;
 export const requestPersonalDataErasureResponseResultTwoImagesMin = 0;
 
 export const requestPersonalDataErasureResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const requestPersonalDataErasureResponseResultThreeWarningsMax = 10;
+
 export const requestPersonalDataErasureResponseErrorOneTypeDefault = `about:blank`;
 export const requestPersonalDataErasureResponseErrorOneStatusMin = 400;
 export const requestPersonalDataErasureResponseErrorOneStatusMax = 599;
@@ -1090,11 +1176,36 @@ export const RequestPersonalDataErasureResponse = zod
           .describe(
             'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
           ),
+        zod
+          .object({
+            warnings: zod
+              .array(
+                zod
+                  .object({
+                    code: zod.enum(['MODEL_CONVERSION_FAILED']).describe('Kód z `ProblemCode`.'),
+                    params: zod.object({
+                      reason: zod
+                        .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
+                        .describe(
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                        ),
+                      fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
+                    }),
+                  })
+                  .describe(
+                    'Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).\nNení to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`\nje `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.\n',
+                  ),
+              )
+              .max(requestPersonalDataErasureResponseResultThreeWarningsMax),
+          })
+          .describe(
+            'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -1104,7 +1215,7 @@ export const RequestPersonalDataErasureResponse = zod
               .string()
               .default(requestPersonalDataErasureResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -1137,6 +1248,7 @@ export const RequestPersonalDataErasureResponse = zod
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
                 'ARCHIVE_REJECTED',
+                'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])

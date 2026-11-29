@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import type { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -29,7 +31,7 @@ import { ModelsModule } from './index';
 // The file-check against a REAL clamd (Testcontainers, the image and limits of infra/compose.yaml): EICAR is refused
 // and deleted with an audit record, a clean file passes, a stopped clamd makes the step retry (the file stays unusable,
 // createModel 409 FILE_SCAN_PENDING) until clamd is back, and a 150 MB file streams through upload and scan without the
-// process growing by more than 64 MB. Real models of the old system are scanned when they are on disk (M2-4 Done; times
+// process growing by more than 100 MB. Real models of the old system are scanned when they are on disk (M2-4 Done; times
 // in docs/runbooks/local-stack.md).
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 300_000 });
@@ -254,11 +256,30 @@ function streamUpload(
   });
 }
 
+/**
+ * A forced full GC without starting Vitest with --expose-gc: the flag is set at run time and `gc` taken from a fresh
+ * context (the documented V8 way); the test's baseline then starts from a collected heap, not from whatever garbage the
+ * earlier tests left.
+ */
+function forceGc(): void {
+  v8.setFlagsFromString('--expose-gc');
+  (vm.runInNewContext('gc') as () => void)();
+}
+
+/**
+ * Bound of the peak RSS growth while 150 MiB stream through upload → GridFS (the intent: streamed, never buffered).
+ * Unloaded runs grow 25–48 MB; under CPU contention (parallel agents and gate stacks, load average 24–38) the GC falls
+ * behind the stream (server and streaming client share this process) and the heap takes one more ~30 MB step: 80–87 MB,
+ * on main c5029f4 as much as with M2-12 (M2-12 round 3). Buffering the whole file would add ≥ 150 MiB on top, so
+ * 100 MB keeps the margin over the bimodal peak and still fails a buffering upload (mutant in the M2-12 report).
+ */
+const MAX_UPLOAD_RSS_GROWTH_MB = 100;
+
 describe('150 MB at the limit (nfr.md, M2-4 Done)', () => {
-  it('streams through upload and clamd; the process grows by less than 64 MB; a repeat with the key stores nothing new', async () => {
+  it('streams through upload and clamd; the process grows by less than 100 MB; a repeat with the key stores nothing new', async () => {
     const token = (await auth()).Authorization.slice('Bearer '.length);
     const idem = key();
-    global.gc?.();
+    forceGc();
     const baseline = process.memoryUsage().rss;
     let peak = baseline;
     const sampler = setInterval(() => {
@@ -270,7 +291,7 @@ describe('150 MB at the limit (nfr.md, M2-4 Done)', () => {
     clearInterval(sampler);
     expect(res.status, JSON.stringify(res.body)).toBe(202);
     const growthMb = (peak - baseline) / 1024 / 1024;
-    expect(growthMb).toBeLessThan(64);
+    expect(growthMb).toBeLessThan(MAX_UPLOAD_RSS_GROWTH_MB);
     const scanStarted = Date.now();
     const op = await settle(String(res.body['id']), 240_000);
     expect(op.state, JSON.stringify(op.error)).toBe('succeeded');

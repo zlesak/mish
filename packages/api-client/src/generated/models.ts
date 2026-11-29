@@ -167,6 +167,47 @@ export const PublicationState = {
 } as const;
 
 /**
+ * Kód z `ProblemCode`.
+ */
+export type ModelConversionWarningCode = (typeof ModelConversionWarningCode)[keyof typeof ModelConversionWarningCode];
+
+export const ModelConversionWarningCode = {
+  MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
+} as const;
+
+/**
+ * Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc
+ * paměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,
+ * např. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.
+ */
+export type ModelConversionFailureReason =
+  (typeof ModelConversionFailureReason)[keyof typeof ModelConversionFailureReason];
+
+export const ModelConversionFailureReason = {
+  TIMEOUT: 'TIMEOUT',
+  RESOURCE_LIMIT: 'RESOURCE_LIMIT',
+  INVALID_FILE: 'INVALID_FILE',
+  ERROR: 'ERROR',
+} as const;
+
+export type ModelConversionWarningParams = {
+  reason: ModelConversionFailureReason;
+  /** Název souboru modelu, jak ho učitel nahrál. */
+  fileName: string;
+};
+
+/**
+ * Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).
+ * Není to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`
+ * je `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.
+ */
+export interface ModelConversionWarning {
+  /** Kód z `ProblemCode`. */
+  code: ModelConversionWarningCode;
+  params: ModelConversionWarningParams;
+}
+
+/**
  * Pole společná výpisu i detailu modelu.
  */
 export type ModelBase = EntityBase & {
@@ -195,6 +236,19 @@ export type ModelBase = EntityBase & {
   /** Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování. */
   readonly processingOperationId?: Id | null;
   model?: ModelFile;
+  /**
+   * Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005
+   * R28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se
+   * přes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).
+   * `null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),
+   * nic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.
+   */
+  readonly viewerFileId?: Id | null;
+  /**
+   * Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje
+   * z originálu (ADR 0005 R28/R29). `null` = bez upozornění.
+   */
+  readonly conversionWarning?: ModelConversionWarning | null;
   /**
    * Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba
    * `isAdvanced` („pokročilé nahrání“) zanikla.
@@ -566,6 +620,16 @@ export interface MoodleImportSummary {
 }
 
 /**
+ * Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel
+ * má vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se
+ * zobrazuje z originálu. Bez upozornění je seznam prázdný.
+ */
+export interface ModelProcessingResult {
+  /** @maxItems 10 */
+  warnings: ModelConversionWarning[];
+}
+
+/**
  * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.
  */
@@ -595,6 +659,7 @@ export const ProblemCode = {
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
+  MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 } as const;
@@ -648,7 +713,8 @@ export interface Problem {
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
-   * `/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů
+   * `/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.
+   * Význam a `params` nových kódů
    * v `docs/api/README.md` (tabulka Chyby).
    */
   type: string;
@@ -698,10 +764,10 @@ export interface Operation {
   resource?: OperationResource;
   /**
    * Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
-   * `chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný
-   * zdroj je v `resource`.
+   * `chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`
+   * (upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.
    */
-  result?: FileCheckResult | MoodleImportSummary | null;
+  result?: FileCheckResult | MoodleImportSummary | ModelProcessingResult | null;
   /** U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`). */
   error?: Problem | null;
   /** Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`). */

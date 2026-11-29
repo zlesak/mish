@@ -714,6 +714,25 @@ components:
               description: Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování.
             model:
               $ref: '#/components/schemas/ModelFile'
+            viewerFileId:
+              oneOf:
+                - $ref: './common.yaml#/components/schemas/Id'
+                - type: 'null'
+              readOnly: true
+              description: |
+                Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005
+                R28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se
+                přes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).
+                `null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),
+                nic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.
+            conversionWarning:
+              oneOf:
+                - $ref: './common.yaml#/components/schemas/ModelConversionWarning'
+                - type: 'null'
+              readOnly: true
+              description: |
+                Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje
+                z originálu (ADR 0005 R28/R29). `null` = bez upozornění.
             hasTextures:
               type: boolean
               readOnly: true

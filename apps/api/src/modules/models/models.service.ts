@@ -41,6 +41,7 @@ import {
   type UploadDocument,
 } from './model';
 import { OwnerDirectory } from './options';
+import { ModelConversion } from './processing/convert/conversion';
 
 interface ProcessingPayload {
   readonly modelId: string;
@@ -68,6 +69,7 @@ export class ModelsService implements OnModuleInit {
     private readonly operations: OperationsService,
     private readonly owners: OwnerDirectory,
     private readonly users: UsersPublicApi,
+    private readonly conversion: ModelConversion,
   ) {}
 
   models(db: Db = this.mongo.db()): Collection<ModelDocument> {
@@ -433,7 +435,18 @@ export class ModelsService implements OnModuleInit {
     });
     const root = stored(tree);
     const textures = deriveTextures(root, (id) => csvText.get(id) ?? null);
-    const oldIds = model.fileIds.filter((id) => !ids.includes(id));
+
+    // CONVERT (ADR 0005 R28/R29, M2-12): in a worker thread; a failure is a warning, the model keeps its original.
+    await ctx.progress(70, 'CONVERT');
+    const conversion = await this.conversion.convert(
+      ctx,
+      { id: modelId, ownerId: model.ownerId ?? model.creatorId },
+      root,
+      files.get(tree.uploadId),
+    );
+    // The converted file belongs to the model like the tree's files: downloads (FILE-019), release and delete.
+    const fileIds = conversion.viewerFileId === null ? ids : [...ids, conversion.viewerFileId];
+    const oldIds = model.fileIds.filter((id) => !fileIds.includes(id));
 
     await ctx.progress(90, 'SAVE');
     const switched = await this.inTransaction(async (session) => {
@@ -443,7 +456,9 @@ export class ModelsService implements OnModuleInit {
         {
           $set: {
             files: root,
-            fileIds: ids,
+            fileIds,
+            viewerFileId: conversion.viewerFileId,
+            conversionWarning: conversion.warning,
             mainTexture: textures.mainTexture,
             otherTextures: [...textures.otherTextures],
             hasTextures: textures.hasTextures,
@@ -479,7 +494,11 @@ export class ModelsService implements OnModuleInit {
       throw new OperationFailedError({ code: 'NOT_FOUND' });
     }
     await this.deleteReleased(ctx.db, oldIds);
-    return { type: 'model' as const, id: modelId, location: modelLocation(modelId) };
+    // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
+    return {
+      resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },
+      result: { warnings: conversion.warning === null ? [] : [conversion.warning] },
+    };
   }
 
   /**

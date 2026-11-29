@@ -42,8 +42,15 @@ export interface ModelDocument {
   version: number;
   /** The current file tree; null until the first model-processing succeeds. */
   files: ModelFileNode | null;
-  /** Every stored file id of `files` (FILE-019 checks a download against it). */
+  /** Every stored file id of `files`, plus `viewerFileId` (FILE-019 checks a download against it). */
   fileIds: string[];
+  /**
+   * The GLB converted from the model file (ADR 0005 R28, M2-12), always one of `fileIds`; null/absent = the viewer
+   * loads the original (`files.id`): not converted (flag off, nothing to gain) or the conversion failed.
+   */
+  viewerFileId?: string | null;
+  /** Why the last processing could not convert the model file (teacher warning); null/absent = no warning. */
+  conversionWarning?: ConversionWarning | null;
   mainTexture: StoredTexture | null;
   otherTextures: StoredTexture[];
   hasTextures: boolean;
@@ -53,11 +60,22 @@ export interface ModelDocument {
   usage: { chapters: UsageChapter[] };
 }
 
+/** common.yaml `ModelConversionWarning`: the model is shown from its original file. */
+export interface ConversionWarning {
+  readonly code: 'MODEL_CONVERSION_FAILED';
+  readonly params: {
+    readonly reason: 'TIMEOUT' | 'RESOURCE_LIMIT' | 'INVALID_FILE' | 'ERROR';
+    readonly fileName: string;
+  };
+}
+
 /**
+ * `derived`: a file the server made (the converted GLB, M2-12), reserved for its model from the start and never
+ * reservable by a request; otherwise treated like the model's other files.
  * `released`: the file of an old tree after a replacement switched the model (MOD-008). Terminal: never reservable
  * again, only deleted (DEVCR MINOR-2: "an upload is used once").
  */
-export type UploadState = 'checking' | 'clean' | 'failed' | 'released';
+export type UploadState = 'checking' | 'clean' | 'failed' | 'released' | 'derived';
 
 /** A file in the staging area (uploadModelFile). `_id` = its GridFS file id = `uploadId`. */
 export interface UploadDocument {
@@ -200,6 +218,8 @@ function baseView(doc: ModelDocument) {
     processingState: doc.processingState,
     processingOperationId: doc.processingOperationId,
     ...(doc.files === null ? {} : { model: doc.files }),
+    viewerFileId: doc.viewerFileId ?? null,
+    conversionWarning: doc.conversionWarning ?? null,
     hasTextures: doc.hasTextures,
   };
 }

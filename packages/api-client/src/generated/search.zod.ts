@@ -58,6 +58,8 @@ export const reindexSearchResponseResultTwoSubchaptersMin = 0;
 export const reindexSearchResponseResultTwoImagesMin = 0;
 
 export const reindexSearchResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
+export const reindexSearchResponseResultThreeWarningsMax = 10;
+
 export const reindexSearchResponseErrorOneTypeDefault = `about:blank`;
 export const reindexSearchResponseErrorOneStatusMin = 400;
 export const reindexSearchResponseErrorOneStatusMax = 599;
@@ -176,11 +178,36 @@ export const ReindexSearchResponse = zod
           .describe(
             'Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo\na co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.\n',
           ),
+        zod
+          .object({
+            warnings: zod
+              .array(
+                zod
+                  .object({
+                    code: zod.enum(['MODEL_CONVERSION_FAILED']).describe('Kód z `ProblemCode`.'),
+                    params: zod.object({
+                      reason: zod
+                        .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
+                        .describe(
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                        ),
+                      fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
+                    }),
+                  })
+                  .describe(
+                    'Upozornění, že se soubor modelu nepodařilo převést na GLB s Meshopt (krok `CONVERT`, ADR 0005 R28/R29).\nNení to chyba nahrání: model zůstává s originálním souborem, který prohlížeč zobrazí (`viewerFileId`\nje `null`), jen se načítá pomaleji. Text skládá UI z katalogu podle `code` a `params` jako u `Problem`.\n',
+                  ),
+              )
+              .max(reindexSearchResponseResultThreeWarningsMax),
+          })
+          .describe(
+            'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný\nzdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -190,7 +217,7 @@ export const ReindexSearchResponse = zod
               .string()
               .default(reindexSearchResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -223,6 +250,7 @@ export const ReindexSearchResponse = zod
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
                 'ARCHIVE_REJECTED',
+                'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])

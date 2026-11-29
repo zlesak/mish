@@ -21,6 +21,8 @@ export interface ModelDetailInput {
   version?: number;
   /** Root of the file tree: the model file. */
   model?: { id: string } | null;
+  /** The converted GLB (Meshopt, M2-12); null = load the original `model.id`. */
+  viewerFileId?: string | null;
   mainTexture?: ModelDetailTexture | null;
   otherTextures?: readonly ModelDetailTexture[];
 }
@@ -57,7 +59,7 @@ export function fromModelDetail(
   { fileUrl = defaultFileUrl }: FromModelDetailOptions = {},
 ): ViewerModelInput | null {
   const modelId = detail?.id;
-  const fileId = detail?.model?.id;
+  const fileId = detail?.model?.id ? (detail.viewerFileId ?? detail.model.id) : undefined;
   if (!detail || !modelId || !fileId) return null;
 
   const textures: ViewerTexture[] = [];

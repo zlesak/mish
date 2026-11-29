@@ -53,6 +53,13 @@ describe('fromModelDetail', () => {
     expect(many.map((m) => fromModelDetail(m)?.model.id)).toEqual(['m1']);
   });
 
+  it('loads the converted GLB when the server has one (viewerFileId, M2-12), the original otherwise', () => {
+    expect(fromModelDetail({ ...detail, viewerFileId: 'f-glb' })?.model.url).toBe('/api/models/m1/files/f-glb');
+    expect(fromModelDetail({ ...detail, viewerFileId: null })?.model.url).toBe('/api/models/m1/files/f-model');
+    // Without a model file there is nothing to show, converted or not.
+    expect(fromModelDetail({ ...detail, model: null, viewerFileId: 'f-glb' })).toBeNull();
+  });
+
   it('maps the files to download URLs, the other textures to masks and their CSV to areas (FILE-011)', () => {
     expect(fromModelDetail(detail)).toEqual({
       name: 'Stehenní kost',

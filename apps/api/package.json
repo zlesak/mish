@@ -11,6 +11,8 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
     "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/model-files": "workspace:*",
@@ -21,6 +23,7 @@
     "@nestjs/platform-express": "12.6.3",
     "busboy": "1.6.0",
     "express": "5.3.0",
+    "meshoptimizer": "1.1.1",
     "migrate-mongo": "14.0.7",
     "mongodb": "7.9.1",
     "reflect-metadata": "0.2.2",
@@ -35,6 +38,7 @@
     "@types/supertest": "7.2.1",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "jpeg-js": "0.4.4",
     "supertest": "7.3.2",
     "testcontainers": "12.2.2",
     "unplugin-swc": "2.0.0",
