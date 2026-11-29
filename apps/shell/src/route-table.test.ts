@@ -16,6 +16,7 @@ describe('route table', () => {
     const problems = sources.flatMap((file) =>
       routeTableProblems(readFileSync(path.join(src, file), 'utf8'), [
         /^paths\.\w+$/,
+        /^legacyPaths\.\w+$/,
         /^`\$\{remotes\[name\]\.basePath\}\/\*`$/,
       ]).map((p) => `${file}: ${p}`),
     );

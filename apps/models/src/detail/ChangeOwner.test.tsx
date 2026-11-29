@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+// "Změnit vlastníka" of a model (#113, M2-13): only the administrator has it; the picker lists known teachers
+// (listUsers), confirming sends ownerId + version, a refused owner shows the reason, the previous owner is not offered
+// as a reason to keep editing (the API decides; the UI only asks).
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+import { fakeApi, json } from '../test/fakeApi';
+
+vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: () => null }));
+
+const model = {
+  id: 'm1',
+  name: 'Koule',
+  state: 'published',
+  processingState: 'ready',
+  ownerId: 'alice-sub',
+  version: 3,
+};
+const teachers = {
+  elements: [
+    { id: 'alice-sub', name: 'Alice Nováková', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+    { id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+  ],
+  page: 0,
+  size: 50,
+  totalElements: 2,
+  totalPages: 1,
+};
+let ownerAnswer: () => Response = () => json({ ...model, ownerId: 'dana-sub', version: 4 });
+const { api, calls } = fakeApi({
+  'GET /api/models/m1': () => json(model),
+  'GET /api/models/m1/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'GET /api/users': () => json(teachers),
+  'PUT /api/models/m1/owner': () => ownerAnswer(),
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('carol-sub', ['student', 'admin'], 'carol')).restore();
+  i18n = await loadI18n();
+  vi.stubGlobal('fetch', api);
+});
+afterEach(() => cleanup());
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
+
+async function pickDana(user: ReturnType<typeof userEvent.setup>) {
+  render(remote(i18n, '/models/m1'));
+  await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+  const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+  await user.click(await within(picker).findByRole('button', { name: /Dana Svobodová/ }));
+  await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
+}
+
+describe('model: change owner (admin)', () => {
+  it('asks for teachers only, confirms, and sends the new ownerId with the current version', async () => {
+    const user = userEvent.setup();
+    await pickDana(user);
+    const confirm = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    expect(within(confirm).getByText(t('owner.confirm.text', { name: 'Koule', owner: 'Dana Svobodová' }))).toBeTruthy();
+    const usersCall = api.mock.calls.map(([u]) => String(u)).find((u) => u.includes('/api/users'));
+    expect(usersCall).toContain('role=teacher');
+    expect(calls('PUT', '/api/models/m1/owner')).toBe(0);
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await waitFor(() => expect(calls('PUT', '/api/models/m1/owner')).toBe(1));
+    const put = api.mock.calls.find(([, init]) => init?.method === 'PUT')!;
+    expect(JSON.parse(String(put[1]?.body))).toEqual({ ownerId: 'dana-sub', version: 3 });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('a 422 OWNER_NOT_TEACHER keeps the dialog open with the reason, nothing is closed silently', async () => {
+    ownerAnswer = () =>
+      json(
+        {
+          type: '/problems/validation',
+          title: 'x',
+          status: 422,
+          code: 'VALIDATION_FAILED',
+          errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }],
+        },
+        422,
+      );
+    const user = userEvent.setup();
+    await pickDana(user);
+    const confirm = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    expect((await within(confirm).findByRole('alert')).textContent).toBe(t('owner.notTeacher'));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    ownerAnswer = () => json({ ...model, ownerId: 'dana-sub', version: 4 });
+  });
+
+  it('Back returns to the picker; cancelling the picker sends nothing', async () => {
+    const user = userEvent.setup();
+    await pickDana(user);
+    const confirm = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.back') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+    await user.click(within(picker).getByRole('button', { name: t('common.cancel') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls('PUT', '/api/models/m1/owner')).toBe(0);
+  });
+});

@@ -1,0 +1,111 @@
+{
+  "id": "chapter-find",
+  "title": "Jak najít kapitolu",
+  "area": "chapter",
+  "roles": [],
+  "blocks": [
+    {
+      "id": "intro",
+      "type": "paragraph",
+      "data": {
+        "text": "Kapitoly jsou výukové texty s 3D modelem. Tento návod ukazuje, jak najít tu, kterou potřebujete, a otevřít ji."
+      }
+    },
+    {
+      "id": "s1",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i1",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/docs/img/chapter-find-list.webp"
+        },
+        "alt": "Seznam kapitol s políčkem pro hledání a kartami kapitol",
+        "caption": "Výpis kapitol",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Do pole <b>Hledat kapitoly</b> napište část názvu. Seznam se zúží na kapitoly, které slovo obsahují; velikost písmen ani diakritika nehrají roli.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i2",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/docs/img/chapter-find-search.webp"
+        },
+        "alt": "Výpis kapitol zúžený na kapitolu, jejíž název obsahuje hledané slovo",
+        "caption": "Hledání v názvech kapitol",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Kapitolu otevřete kliknutím na její název.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/docs/img/chapter-find-reader.webp"
+        },
+        "alt": "Otevřená kapitola s obsahem, podkapitolami a modelem",
+        "caption": "Otevřená kapitola",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "outro",
+      "type": "paragraph",
+      "data": {
+        "text": "Uvnitř kapitoly se mezi podkapitolami přepínáte tlačítky dole nebo přes <i>Obsah kapitoly</i>, kde lze hledat i v textu."
+      }
+    }
+  ]
+}

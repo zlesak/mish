@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+// "Změnit vlastníka" of a chapter (#113, M2-13): the administrator's button in the reader, the picker of known teachers,
+// the confirmation, the request (ownerId + version) and the refusal of a non-teacher.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { I18nextProvider, type I18n } from '@mish/i18n';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Chapter } from '@mish/api-client/chapters';
+import { ChangeOwner } from './ChangeOwner';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+const chapter = {
+  id: 'c1',
+  name: 'Stehenní kost',
+  version: 5,
+  state: 'published',
+  ownerId: 'alice-sub',
+  modelIds: [],
+  content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } }] },
+};
+const teachers = {
+  elements: [
+    { id: 'alice-sub', name: 'Alice Nováková', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+    { id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+  ],
+  page: 0,
+  size: 50,
+  totalElements: 2,
+  totalPages: 1,
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+let refuse = false;
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const key = `${init?.method ?? 'GET'} ${url.pathname}`;
+  if (key === 'GET /api/chapters/c1') return json(chapter);
+  if (key === 'GET /api/users') return json(teachers);
+  if (key === 'PUT /api/chapters/c1/owner')
+    return refuse
+      ? json(
+          {
+            type: '/problems/validation',
+            title: 'x',
+            status: 422,
+            code: 'VALIDATION_FAILED',
+            errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }],
+          },
+          422,
+        )
+      : json({ ...chapter, ownerId: 'dana-sub', version: 6 });
+  return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('carol-sub', ['student', 'admin'], 'carol')).restore();
+  i18n = await loadI18n();
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => cleanup());
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
+const puts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
+
+async function pickDana(user: ReturnType<typeof userEvent.setup>) {
+  render(remote(i18n, '/chapters/c1'));
+  await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+  const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+  await user.click(await within(picker).findByRole('button', { name: /Dana Svobodová/ }));
+  await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
+  return screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+}
+
+describe('chapter: change owner (admin)', () => {
+  it('lists teachers, confirms, then sends the new ownerId with the current version', async () => {
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    expect(
+      within(confirm).getByText(t('owner.confirm.text', { name: 'Stehenní kost', owner: 'Dana Svobodová' })),
+    ).toBeTruthy();
+    expect(fetchSpy.mock.calls.map(([u]) => String(u)).find((u) => u.includes('/api/users'))).toContain('role=teacher');
+    expect(puts()).toHaveLength(0);
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(JSON.parse(String(puts()[0]![1]?.body))).toEqual({ ownerId: 'dana-sub', version: 5 });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('a 422 OWNER_NOT_TEACHER stays in the dialog with the reason', async () => {
+    refuse = true;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    expect((await within(confirm).findByRole('alert')).textContent).toBe(t('owner.notTeacher'));
+    refuse = false;
+  });
+});
+
+describe('who has the button', () => {
+  it('no one but the administrator: for any other viewer the component renders nothing and asks nothing', () => {
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChangeOwner chapter={chapter as Chapter} isAdmin={false} onChanged={() => undefined} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    expect(container.textContent).toBe('');
+  });
+});

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
+import { useAuth } from '@mish/auth';
 import { useGetChapter, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
@@ -14,6 +15,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { hrefs, SUBCHAPTER_PARAM } from '../routes';
+import { ChangeOwner } from './ChangeOwner';
 import { Scene } from './Scene';
 import { searchQuery } from './search';
 import { readingSteps, stepIndexOf, type ReadingStep } from './steps';
@@ -83,11 +85,19 @@ function Loader(props: RemoteAppProps) {
     );
   }
   // Another chapter or a new version remounts the reader (its search ranges point into the rendered text).
-  return <Reading key={`${query.data.id}:${query.data.version}`} {...props} chapter={query.data} />;
+  return (
+    <Reading
+      key={`${query.data.id}:${query.data.version}`}
+      {...props}
+      chapter={query.data}
+      onChanged={() => void query.refetch()}
+    />
+  );
 }
 
-function Reading({ Page, basePath, chapter }: RemoteAppProps & { chapter: Chapter }) {
+function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
   const { t } = useTranslation('chapters');
+  const isAdmin = useAuth().hasRole('admin');
   const tocId = useId();
   const problemText = useProblemText();
   const [params] = useSearchParams();
@@ -166,7 +176,10 @@ function Reading({ Page, basePath, chapter }: RemoteAppProps & { chapter: Chapte
   const stepLabel = (s: ReadingStep, index: number) => t('reader.progress.step', { number: index + 1, title: s.title });
 
   return (
-    <Page title={name}>
+    <Page
+      title={name}
+      actions={isAdmin ? <ChangeOwner chapter={chapter} isAdmin={isAdmin} onChanged={onChanged} /> : undefined}
+    >
       <div className={styles.reader}>
         {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
 
