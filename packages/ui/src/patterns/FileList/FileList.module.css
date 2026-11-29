@@ -1,0 +1,177 @@
+/* Boards MNahrani / MAntivir / MStavy2 (.files, .file): type badge, name with facts, a detail column, actions;
+   progress and error take the full width under the name. Narrow containers stack the detail under the name. */
+.list {
+  /* Type badge 40 px (board .ic). */
+  --file-type: calc(var(--mish-space-8) + var(--mish-space-2));
+
+  container-type: inline-size;
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  overflow-wrap: anywhere;
+  display: grid;
+
+  /* The detail column: at most the width of a content select (board 220 px; 14rem, like the container breakpoints). */
+  grid-template-columns: var(--file-type) minmax(0, 1fr) minmax(0, 14rem) auto;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+
+  /* 10 × 12 px inside a 1 px border; the 2 px border of a wrong row takes 1 px of it, so the content does not move. */
+  padding: calc(var(--mish-space-2) + var(--mish-border-width-strong)) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.bad,
+.warn {
+  padding: calc(var(--mish-space-2) + var(--mish-border-width)) calc(var(--mish-space-3) - var(--mish-border-width));
+  border-width: var(--mish-border-width-strong);
+}
+
+.bad {
+  border-color: var(--mish-color-danger);
+}
+
+.warn {
+  border-color: var(--mish-color-warning);
+}
+
+.type {
+  display: grid;
+  place-items: center;
+  inline-size: var(--file-type);
+  block-size: var(--file-type);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-font-family-mono);
+  font-size: var(--mish-text-overline-size);
+  font-weight: var(--mish-font-weight-bold);
+  line-height: 1;
+}
+
+.name {
+  display: grid;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.fileName {
+  font-family: var(--mish-text-body-strong-family);
+  font-weight: var(--mish-text-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-mono-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+  overflow-wrap: anywhere;
+}
+
+.status {
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  vertical-align: bottom;
+}
+
+.statusIcon {
+  flex: none;
+  margin-inline-end: var(--mish-space-1);
+  vertical-align: text-bottom;
+}
+
+.uploading,
+.checking {
+  color: var(--mish-color-ink);
+}
+
+.clean {
+  color: var(--mish-color-success);
+}
+
+.blocked {
+  color: var(--mish-color-danger);
+}
+
+.unverified {
+  color: var(--mish-color-warning);
+}
+
+.detail {
+  min-inline-size: 0;
+}
+
+.actions {
+  grid-row: 1;
+  grid-column: -2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  justify-content: flex-end;
+}
+
+.progress,
+.error {
+  grid-column: 2 / -1;
+}
+
+.error {
+  display: flex;
+  gap: var(--mish-space-1);
+  align-items: flex-start;
+  color: var(--mish-color-danger);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.compact .file {
+  grid-template-columns: var(--file-type) minmax(0, 1fr) auto;
+}
+
+.compact .detail {
+  grid-column: 2 / -1;
+}
+
+.compact .detail:empty {
+  display: none;
+}
+
+@container (width < 40rem) {
+  .file {
+    grid-template-columns: var(--file-type) minmax(0, 1fr) auto;
+  }
+
+  .detail {
+    grid-column: 2 / -1;
+  }
+
+  .detail:empty {
+    display: none;
+  }
+}
+
+@container (width < 20rem) {
+  .file {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .type {
+    display: none;
+  }
+
+  .detail,
+  .progress,
+  .error {
+    grid-column: 1 / -1;
+  }
+}

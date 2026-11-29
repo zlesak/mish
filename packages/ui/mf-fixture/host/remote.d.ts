@@ -10,5 +10,9 @@ declare module 'fixture_remote/ListingPage' {
   const ListingPage: () => import('react').ReactElement;
   export default ListingPage;
 }
+declare module 'fixture_remote/ListingFilterPage' {
+  const ListingFilterPage: () => import('react').ReactElement;
+  export default ListingFilterPage;
+}
 // Global CSS of @mish/ui, imported once by the shell.
 declare module '@mish/ui/global.css';

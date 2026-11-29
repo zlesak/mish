@@ -23,6 +23,15 @@
     "./app-header": "./src/entries/app-header.ts",
     "./app-footer": "./src/entries/app-footer.ts",
     "./page": "./src/entries/page.ts",
+    "./filter-bar": "./src/entries/filter-bar.ts",
+    "./date-field": "./src/entries/date-field.ts",
+    "./checkbox": "./src/entries/checkbox.ts",
+    "./chip": "./src/entries/chip.ts",
+    "./file-list": "./src/entries/file-list.ts",
+    "./drop-zone": "./src/entries/drop-zone.ts",
+    "./progress": "./src/entries/progress.ts",
+    "./check-panel": "./src/entries/check-panel.ts",
+    "./select-dialog": "./src/entries/select-dialog.ts",
     "./global.css": "./src/global.css"
   },
   "scripts": {
@@ -38,6 +47,7 @@
     "test-mf": "playwright test -c playwright.mf.config.ts"
   },
   "dependencies": {
+    "@mish/i18n": "workspace:*",
     "@mish/tokens": "workspace:*",
     "react-aria-components": "1.22.1"
   },
@@ -64,6 +74,7 @@
     "playwright": "1.65.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-router": "7.18.7",
     "storybook": "10.6.9",
     "storybook-react-rsbuild": "3.6.4"
   }

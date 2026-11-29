@@ -1,0 +1,65 @@
+/* Board KStavy "Výběr modelu" (.arealist): rows as full-width buttons, the chosen one with a navy 2 px border on
+   info-bg; the second name in the serif face. */
+.content {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.search:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.list {
+  display: grid;
+  gap: var(--mish-space-1);
+
+  /* About six rows, then the list scrolls (board 180 px was too short for 44 px rows). */
+  max-block-size: calc(6 * var(--mish-size-target-min) + 5 * var(--mish-space-1));
+  margin: 0;
+  padding: var(--mish-focus-width);
+  overflow: auto;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-2);
+  align-items: baseline;
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2) calc(var(--mish-space-3) - var(--mish-border-width));
+  border: var(--mish-border-width-strong) solid transparent;
+  border-radius: var(--mish-radius-md);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.option[aria-pressed='true'] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-info-bg);
+}
+
+.label {
+  overflow-wrap: anywhere;
+}
+
+.secondary {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-font-family-serif);
+}
+
+.hint {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}

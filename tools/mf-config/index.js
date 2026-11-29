@@ -44,6 +44,16 @@ export const singletons = Object.freeze({
   '@mish/ui/app-header': '@mish/ui',
   '@mish/ui/app-footer': '@mish/ui',
   '@mish/ui/page': '@mish/ui',
+  // Content slices (M2: listings #91, model upload #44/#86, chapter editor).
+  '@mish/ui/filter-bar': '@mish/ui',
+  '@mish/ui/date-field': '@mish/ui',
+  '@mish/ui/checkbox': '@mish/ui',
+  '@mish/ui/chip': '@mish/ui',
+  '@mish/ui/file-list': '@mish/ui',
+  '@mish/ui/drop-zone': '@mish/ui',
+  '@mish/ui/progress': '@mish/ui',
+  '@mish/ui/check-panel': '@mish/ui',
+  '@mish/ui/select-dialog': '@mish/ui',
 });
 
 /**

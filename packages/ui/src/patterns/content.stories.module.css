@@ -1,0 +1,40 @@
+/* Helpers of the M2-3 stories only: stand-ins for what the apps put into the slots (quiet buttons, inputs). */
+.quiet {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: 0;
+  border-radius: var(--mish-radius-md);
+  background: transparent;
+  color: var(--mish-color-navy);
+  font: inherit;
+  font-weight: var(--mish-text-label-weight);
+  cursor: pointer;
+}
+
+.autotag {
+  color: var(--mish-color-success);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-label-weight);
+}
+
+.input {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
+.stack {
+  display: grid;
+  gap: var(--mish-space-4);
+  max-inline-size: var(--mish-size-content-max);
+}
+
+.panelFields {
+  display: contents;
+}
