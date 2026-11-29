@@ -32,7 +32,9 @@ import {
   type QuickChapterView,
 } from './chapter';
 import { ModelsPublicApi } from '../models';
-import { OwnerDirectory } from './ports';
+import { UsersPublicApi } from '../users';
+import { ChapterTextSearch, OwnerDirectory } from './ports';
+import { literalRegex } from '../../shared/query-text';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
 
 /** Thrown inside a transaction to abort it with an expected failure. */
@@ -63,6 +65,8 @@ export class ChaptersService {
     private readonly events: DomainEventPublisher,
     private readonly models: ModelsPublicApi,
     private readonly owners: OwnerDirectory,
+    private readonly search: ChapterTextSearch,
+    private readonly users: UsersPublicApi,
   ) {}
 
   get collection(): Collection<ChapterDocument> {
@@ -88,14 +92,20 @@ export class ChaptersService {
     const access = readFilter(filter, principal, new Date());
     if (access === null) return empty;
     const and: Filter<ChapterDocument>[] = [access];
-    // `searchText` in the content comes with the `search` module (M2-9, R26); until then it matches the name. Both
-    // given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
-    for (const text of [query.name?.trim(), query.searchText?.trim()]) {
-      if (text) and.push({ name: { $regex: escapeRegex(text), $options: 'i' } });
+    // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
+    const name = query.name?.trim();
+    if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
+    // SRC-007, R26: `searchText` = the name contains it (here, at once) OR the indexed text contains every word of it
+    // (the `search` projection, after its consumer ran, AS-05). The ids come without authorization; the access filter
+    // above and the other filters still apply to them.
+    const searchText = query.searchText?.trim();
+    if (searchText) {
+      const ids = await this.search.matchChapterIds(searchText);
+      and.push({ $or: [{ name: { $regex: literalRegex(searchText), $options: 'i' } }, { _id: { $in: [...ids] } }] });
     }
     if (query.creatorId !== undefined) and.push({ creatorId: query.creatorId });
     if (query.creatorName?.trim()) {
-      and.push({ creatorName: { $regex: escapeRegex(query.creatorName.trim()), $options: 'i' } });
+      and.push({ creatorName: { $regex: literalRegex(query.creatorName.trim()), $options: 'i' } });
     }
     if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
     if (query.state !== undefined) and.push({ state: query.state });
@@ -144,8 +154,10 @@ export class ChaptersService {
       state: 'draft',
       ownerId: principal.sub,
       creatorId: principal.sub,
-      // The token's name is not part of the principal (AUD-007); names come from `users` (M2-9, R32).
-      creatorName: null,
+      // R32: the creator's display name from the known users. The users interceptor records the caller before this
+      // handler runs, so a verified request is known; if that write failed the name stays null (never a guess).
+      // Existing documents are not backfilled (pre-release data).
+      creatorName: await this.users.displayName(principal.sub),
       created: now,
       updated: now,
       version: 1,
@@ -564,5 +576,3 @@ function grantView(chapterId: string, g: AccessGrantDocument, now: Date): Access
     created: g.created.toISOString(),
   };
 }
-
-export const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

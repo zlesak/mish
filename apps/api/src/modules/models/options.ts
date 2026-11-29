@@ -36,15 +36,9 @@ export const MODELS_OPTIONS = Symbol('mish.models.options');
 export const VIRUS_SCANNER = Symbol('mish.models.virus-scanner');
 
 /**
- * Who may own content (ADR 0005 R32, #113): a known user with the teacher role. The `users` module (M2-9) provides it;
- * until then the default refuses everyone (fail closed), so changeModelOwner answers 422 OWNER_NOT_TEACHER.
+ * Who may own content (ADR 0005 R32, #113): a known user with the teacher role. ModelsModule provides it from the
+ * `users` module (UsersPublicApi.isTeacher); changeModelOwner answers 422 OWNER_NOT_TEACHER for anyone else.
  */
 export abstract class OwnerDirectory {
   abstract isTeacher(sub: string): Promise<boolean>;
-}
-
-export class NoOwnerDirectory extends OwnerDirectory {
-  override async isTeacher(): Promise<boolean> {
-    return false;
-  }
 }

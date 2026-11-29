@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { INestApplication } from '@nestjs/common';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -30,7 +30,7 @@ import { CHAPTERS_COLLECTION, type AccessGrantDocument, type ChapterDocument } f
 import { isTooLarge } from './chapters.service';
 import { ChaptersModule, ChaptersPublicApi } from './index';
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
-import { InterimOwnerDirectory, OwnerDirectory } from './ports';
+import { ChapterTextSearch, OwnerDirectory } from './ports';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
 // matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
@@ -68,6 +68,25 @@ const fakeModels: ModelsPublicApi = {
 const owners = { allow: true };
 const fakeOwners: OwnerDirectory = { isTeacher: async () => owners.allow };
 
+/**
+ * The `search` port (R26) as the app gets it from search's global SearchIndexModule: here a fake whose hits the test
+ * sets (`textHits`), so these tests see exactly what `chapters` does with the ids. The real index: search.test.ts.
+ */
+const textHits = { ids: [] as string[], queries: [] as string[] };
+@Global()
+@Module({
+  providers: [
+    {
+      provide: ChapterTextSearch,
+      useValue: {
+        matchChapterIds: async (q: string) => (textHits.queries.push(q), textHits.ids),
+      } satisfies ChapterTextSearch,
+    },
+  ],
+  exports: [ChapterTextSearch],
+})
+class FakeTextSearchModule {}
+
 let t: TestDatabase;
 let app: INestApplication;
 let issuer: TestIssuer;
@@ -84,6 +103,7 @@ beforeAll(async () => {
         logger: log.logger,
         keys: issuer.keys,
       }),
+      FakeTextSearchModule,
       ChaptersModule,
     ],
   })
@@ -106,6 +126,8 @@ beforeEach(async () => {
   models.set('m-pub2', { name: 'Femur', published: true, areas: {} });
   models.set('m-draft', { name: 'Pánev koncept', published: false, areas: {} });
   owners.allow = true;
+  textHits.ids = [];
+  textHits.queries = [];
   for (const c of [CHAPTERS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency']) await t.db.collection(c).deleteMany({});
 });
 
@@ -878,6 +900,55 @@ describe('listChapters filters (#91)', () => {
   });
 });
 
+describe('listChapters?searchText with the search index (R26, SRC-007, M2-9)', () => {
+  const ids = async (q: string, who = alice) =>
+    (
+      (
+        await http()
+          .get(`/api/chapters?${q}`)
+          .set(await who())
+      ).body.elements as { id: string }[]
+    ).map((e) => e.id);
+
+  it('SRC-007: the name contains the text OR the index matched the content; the trimmed text goes to search', async () => {
+    const byName = await createId({ name: 'Mozek' });
+    const byContent = await createId({ name: 'Lebka' });
+    await createId({ name: 'Pánev' });
+    textHits.ids = [byContent, 'no-such-chapter'];
+    expect(await ids('searchText=%20%20mozek%20&sortBy=name')).toEqual([byContent, byName]);
+    expect(textHits.queries).toEqual(['mozek']);
+  });
+
+  it('SRC-007: the other filters still apply to content hits (owner, name AND searchText)', async () => {
+    const mine = await createId({ name: 'Lebka' });
+    const danas = await createId({ name: 'Lebka' }, dana);
+    textHits.ids = [mine, danas];
+    expect(await ids('searchText=mozek&ownerId=dana')).toEqual([danas]);
+    expect(await ids('searchText=mozek&name=pánev')).toEqual([]);
+  });
+
+  it('a student never gets a draft or an ungranted chapter that the index matched (access filter of the list)', async () => {
+    const draft = await createId({ name: 'Koncept' });
+    const pub = await createId({ name: 'Veřejná' });
+    await publish(pub);
+    const ungranted = await createId({ name: 'Bez zpřístupnění' });
+    await publish(ungranted);
+    await chapters().updateOne({ _id: ungranted }, { $set: { accessGrants: [] } });
+    textHits.ids = [draft, pub, ungranted];
+    const res = await http()
+      .get('/api/chapters?searchText=mozek')
+      .set(await bart());
+    expect(res.body.total).toBe(1);
+    expect((res.body.elements as { id: string }[]).map((e) => e.id)).toEqual([pub]);
+  });
+
+  it('a blank searchText is no filter and does not ask the index (SRC-012)', async () => {
+    await createId();
+    expect(await ids('searchText=%20%20')).toHaveLength(1);
+    expect(textHits.queries).toEqual([]);
+  });
+});
+
 // --------------------------------------------------------------------------------------------- owner change (#113)
 
 describe('changeChapterOwner (#113, D6, R32)', () => {
@@ -918,10 +989,6 @@ describe('changeChapterOwner (#113, D6, R32)', () => {
     expect(res.status).toBe(422);
     expect(res.body.errors).toEqual([{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }]);
     expect((await chapters().findOne({ _id: id }))!.ownerId).toBe('alice');
-  });
-
-  it('TODO(M2-9) interim: the interim owner directory refuses everyone (fail closed)', async () => {
-    expect(await new InterimOwnerDirectory().isTeacher()).toBe(false);
   });
 });
 
@@ -1505,6 +1572,33 @@ describe('DEVCR MINOR-3: inclusive grant bounds in detail and list, and the full
     const v3 = (await eventsOf(id)).filter((e) => (e.data as { version: number }).version === 3);
     expect(v3.map((e) => e.type)).toEqual(['ChapterModelsChanged', 'ChapterUpdated']);
     expect(v3[0]!.data).toMatchObject({ state: 'draft', modelIds: ['m-pub'] });
+  });
+});
+
+describe('DEVCR-M2-9 MINOR-1: a control character in a list query is 400, never 500', () => {
+  it('name, searchText, creatorName and modelName with a NUL (or ESC) → 400 REQUEST_INVALID naming the parameter', async () => {
+    await createId();
+    for (const parameter of ['name', 'searchText', 'creatorName', 'modelName']) {
+      for (const value of ['a\u0000b', '\u0000', '\u001b[1m']) {
+        const res = await http()
+          .get('/api/chapters')
+          .query({ [parameter]: value })
+          .set(await alice());
+        expect([parameter, JSON.stringify(value), res.status, res.body.code, res.body.errors?.[0]?.parameter]).toEqual([
+          parameter,
+          JSON.stringify(value),
+          400,
+          'REQUEST_INVALID',
+          parameter,
+        ]);
+      }
+    }
+    // whitespace control characters are ordinary text
+    const tab = await http()
+      .get('/api/chapters')
+      .query({ name: 'Leb\tka', searchText: 'leb\nka' })
+      .set(await alice());
+    expect(tab.status).toBe(200);
   });
 });
 

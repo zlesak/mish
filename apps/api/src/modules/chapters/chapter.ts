@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { queryText } from '../../shared/query-text';
 import type { ChapterContent } from '@mish/content';
 
 /**
@@ -190,10 +191,10 @@ export const listQuerySchema = z.object({
   size: z.coerce.number().int().min(1).max(100).default(10),
   sortBy: z.enum(SORT_FIELDS).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
-  name: z.string().max(200).optional(),
-  searchText: z.string().max(200).optional(),
+  name: queryText(200).optional(),
+  searchText: queryText(200).optional(),
   creatorId: z.string().max(64).optional(),
-  creatorName: z.string().max(200).optional(),
+  creatorName: queryText(200).optional(),
   createdFrom: dateTime.optional(),
   createdTo: dateTime.optional(),
   updatedFrom: dateTime.optional(),
@@ -201,6 +202,6 @@ export const listQuerySchema = z.object({
   state: z.enum(['draft', 'published']).optional(),
   ownerId: z.string().max(64).optional(),
   modelId: idSchema.optional(),
-  modelName: z.string().max(200).optional(),
+  modelName: queryText(200).optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;

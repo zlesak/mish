@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
+import { queryText } from '../../shared/query-text';
 import type { DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
 
 /**
@@ -98,8 +99,6 @@ export const toObjectId = (id: string): ObjectId | null => (/^[0-9a-f]{24}$/i.te
 /** Name key for searching: NFD, no combining marks, lower case. */
 export const nameKey = (name: string): string => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 // ------------------------------------------------------------------------------------------------- request bodies
 
 const fileSenseType = z.enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE']);
@@ -152,10 +151,10 @@ export const listQuerySchema = z.object({
   size: z.coerce.number().int().min(1).max(100).default(10),
   sortBy: z.enum(['name', 'created', 'updated']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
-  name: z.string().max(200).optional(),
-  searchText: z.string().max(200).optional(),
+  name: queryText(200).optional(),
+  searchText: queryText(200).optional(),
   creatorId: z.string().max(64).optional(),
-  creatorName: z.string().max(200).optional(),
+  creatorName: queryText(200).optional(),
   createdFrom: z.iso.datetime({ offset: true }).optional(),
   createdTo: z.iso.datetime({ offset: true }).optional(),
   updatedFrom: z.iso.datetime({ offset: true }).optional(),

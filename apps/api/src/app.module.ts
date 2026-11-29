@@ -8,6 +8,8 @@ import { ModelsModule } from './modules/models';
 import { OperationsModule } from './modules/operations';
 import { PingModule } from './modules/ping';
 import { RumModule } from './modules/rum';
+import { SearchModule } from './modules/search';
+import { UsersModule } from './modules/users';
 import { RELEASE_COMMIT } from './version/release-commit';
 
 /** App root: the service kit (config, auth, matrix guard, logs, audit, health) once, then the modules. */
@@ -28,6 +30,8 @@ export class AppModule {
         ModelsModule,
         RumModule.register(),
         ChaptersModule,
+        UsersModule,
+        SearchModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: RELEASE_COMMIT, useValue: release.commit }],
