@@ -1,0 +1,707 @@
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { ObjectId, type ClientSession, type Collection, type Db, type Filter, type MongoClient } from 'mongodb';
+import {
+  AuditLog,
+  DomainEventPublisher,
+  err,
+  KIT_AUDIT,
+  KIT_MONGO,
+  ok,
+  type AppError,
+  type PendingFilter,
+  type Principal,
+  type ProblemFieldError,
+  type Result,
+} from '@mish/service-kit';
+import {
+  checkFileTree,
+  checkMainTexture,
+  decodeText,
+  deriveTextures,
+  parseAreasCsv,
+  uploadIdsOf,
+  type InputFileDesc,
+  type ModelFileNode,
+} from '@mish/model-files';
+import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
+import { deleteFiles, readAll } from './file-store';
+import {
+  escapeRegex,
+  LIST_PROJECTION,
+  MODELS_COLLECTION,
+  modelLocation,
+  nameKey,
+  toObjectId,
+  UPLOADS_COLLECTION,
+  type ListQuery,
+  type ModelDocument,
+  type ModelInput,
+  type ModelUpdate,
+  type UploadDocument,
+} from './model';
+import { OwnerDirectory } from './options';
+
+interface ProcessingPayload {
+  readonly modelId: string;
+  /** First upload (the model is removed when processing fails) or a replacement (the old files stay). */
+  readonly mode: 'create' | 'replace';
+}
+
+/** Events of the module (docs/events.md "Modely"), all version 1; data carry ids and names only (T-B3-06). */
+type ModelEventType = 'ModelChanged' | 'ModelPublished' | 'ModelUnpublished' | 'ModelDeleted';
+
+const MAX_BATCH = 20;
+const PROCESSING_ATTEMPTS = 3;
+
+/**
+ * The `models` module's core: models as drafts or published (#46), created from checked uploads (R30), processed by the
+ * `model-processing` operation (MOD-002, FILE-010 on the server), versioned (MOD-018, R36), deleted only when unused
+ * (MOD-010, decided at the write against the usage projection, R27 / W7-B).
+ */
+@Injectable()
+export class ModelsService implements OnModuleInit {
+  constructor(
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    private readonly events: DomainEventPublisher,
+    private readonly operations: OperationsService,
+    private readonly owners: OwnerDirectory,
+  ) {}
+
+  models(db: Db = this.mongo.db()): Collection<ModelDocument> {
+    return db.collection<ModelDocument>(MODELS_COLLECTION);
+  }
+
+  private uploads(db: Db = this.mongo.db()): Collection<UploadDocument> {
+    return db.collection<UploadDocument>(UPLOADS_COLLECTION);
+  }
+
+  onModuleInit(): void {
+    this.operations.registerKind<ProcessingPayload>('model-processing', {
+      cancellable: false,
+      maxAttempts: PROCESSING_ATTEMPTS,
+      run: (ctx) => this.processWithCompensation(ctx),
+    });
+  }
+
+  private async inTransaction<T>(work: (session: ClientSession) => Promise<T>, client = this.mongo): Promise<T> {
+    const session = client.startSession();
+    try {
+      return await session.withTransaction(() => work(session));
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private publish(session: ClientSession, type: ModelEventType, doc: ModelDocument, version = doc.version) {
+    const id = doc._id.toHexString();
+    const data =
+      type === 'ModelChanged'
+        ? { modelId: id, name: doc.name, state: doc.state, version, ownerId: doc.ownerId }
+        : { modelId: id, name: doc.name, version };
+    return this.events.publish(session, { type, version: 1, aggregate: { type: 'model', id }, data });
+  }
+
+  // ------------------------------------------------------------------------------------------------------- reading
+
+  async get(id: string): Promise<ModelDocument | null> {
+    const oid = toObjectId(id);
+    return oid === null ? null : this.models().findOne({ _id: oid });
+  }
+
+  /** The list filter of the matrix (README "výpisy nevracejí 403"): published for a student, everything otherwise. */
+  private accessFilter(filter: PendingFilter): Filter<ModelDocument> | null {
+    if (filter.unrestricted) return {};
+    const alternatives = filter.anyOf.map(({ when }) => {
+      const clause: Filter<ModelDocument> = {};
+      for (const condition of when) {
+        if (condition === 'published') clause.state = 'published';
+        else if (condition === 'draft') clause.state = 'draft';
+        // Fail closed: a condition this list cannot express must not be dropped.
+        else throw new Error(`listModels cannot filter by condition ${condition}`);
+      }
+      return clause;
+    });
+    return alternatives.length === 0 ? null : { $or: alternatives };
+  }
+
+  async list(query: ListQuery, filter: PendingFilter, principal: Principal) {
+    const access = this.accessFilter(filter);
+    if (access === null) return { total: 0, page: query.page, elements: [] as ModelDocument[] };
+    const where: Filter<ModelDocument>[] = [access];
+    const text = [query.name, query.searchText].filter((t): t is string => t !== undefined && t.trim() !== '');
+    for (const t of text) where.push({ nameKey: { $regex: escapeRegex(nameKey(t.trim())) } });
+    if (query.state !== undefined) where.push({ state: query.state });
+    if (query.creatorId !== undefined) where.push({ creatorId: query.creatorId });
+    if (query.creatorName !== undefined) where.push({ creatorName: query.creatorName });
+    if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
+    const range = (from?: string, to?: string) => ({
+      ...(from === undefined ? {} : { $gte: new Date(from) }),
+      ...(to === undefined ? {} : { $lte: new Date(to) }),
+    });
+    if (query.createdFrom !== undefined || query.createdTo !== undefined)
+      where.push({ created: range(query.createdFrom, query.createdTo) });
+    if (query.updatedFrom !== undefined || query.updatedTo !== undefined)
+      where.push({ updated: range(query.updatedFrom, query.updatedTo) });
+    // Filter Použití: teachers and admins only (model.read-usage); a student's parameter is ignored (model.yaml).
+    if (query.inUse !== undefined && (principal.roles.has('teacher') || principal.roles.has('admin')))
+      where.push(
+        query.inUse === 'true' ? { 'usage.chapters.0': { $exists: true } } : { 'usage.chapters.0': { $exists: false } },
+      );
+    const all: Filter<ModelDocument> = { $and: where };
+    const sortField = query.sortBy === 'name' ? 'nameKey' : query.sortBy;
+    const dir = query.sortDir === 'asc' ? 1 : -1;
+    const [elements, total] = await Promise.all([
+      this.models()
+        .find(all, { projection: LIST_PROJECTION })
+        .sort({ [sortField]: dir, _id: dir })
+        .skip(query.page * query.size)
+        .limit(query.size)
+        .toArray(),
+      this.models().countDocuments(all),
+    ]);
+    return { total, page: query.page, elements };
+  }
+
+  /** MOD-014: in the order of `ids`, duplicates once, missing or not visible left out. */
+  async byIds(ids: readonly string[], filter: PendingFilter): Promise<ModelDocument[]> {
+    const access = this.accessFilter(filter);
+    if (access === null) return [];
+    const unique = [...new Set(ids)].slice(0, MAX_BATCH);
+    const oids = unique.map(toObjectId).filter((o): o is ObjectId => o !== null);
+    const docs = await this.models()
+      .find({ $and: [access, { _id: { $in: oids } }] })
+      .toArray();
+    const byId = new Map(docs.map((d) => [d._id.toHexString(), d]));
+    return unique.map((id) => byId.get(id)).filter((d): d is ModelDocument => d !== undefined);
+  }
+
+  // ------------------------------------------------------------------------------------------- create and update
+
+  /**
+   * R30: the tree must name the caller's own checked, unused uploads. Unknown, foreign, failed or used → 422
+   * UPLOAD_UNKNOWN; still checking → 409 FILE_SCAN_PENDING. Reserves the uploads for `modelId` in the session.
+   */
+  private async reserveUploads(
+    tree: InputFileDesc,
+    owner: string,
+    modelId: string,
+    session: ClientSession,
+  ): Promise<Result<Map<string, UploadDocument>, AppError>> {
+    const ids = uploadIdsOf(tree);
+    const oids = ids.map(toObjectId).filter((o): o is ObjectId => o !== null);
+    const found = await this.uploads()
+      .find({ _id: { $in: oids }, ownerId: owner }, { session })
+      .toArray();
+    const usable = new Map(
+      found
+        .filter((u) => u.modelId === null && (u.state === 'clean' || u.state === 'checking'))
+        .map((u) => [u._id.toHexString(), u]),
+    );
+    const findings = [
+      ...checkFileTree(tree, (id) => {
+        const u = usable.get(id);
+        // A file still checking has no type yet: its role is checked when it is clean (here it is 409 anyway).
+        return u === undefined ? undefined : { fileType: u.fileType ?? 'glb', fileName: u.fileName };
+      }),
+      ...checkMainTexture(tree),
+    ];
+    const errors: ProblemFieldError[] = findings.map((f) => ({
+      pointer: f.pointer ?? '/files',
+      code: f.code,
+      ...(f.params === undefined ? {} : { params: f.params }),
+    }));
+    const pending = [...usable.values()].filter((u) => u.state === 'checking');
+    if (errors.some((e) => e.code === 'UPLOAD_UNKNOWN')) return err({ code: 'VALIDATION_FAILED', errors });
+    if (pending.length > 0)
+      return err({ code: 'FILE_SCAN_PENDING', params: { fileNames: pending.map((u) => u.fileName) } });
+    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
+    // Reserve: a concurrent createModel with the same uploads finds them used (conditional write).
+    const reserved = await this.uploads().updateMany(
+      { _id: { $in: oids }, ownerId: owner, modelId: null, state: 'clean' },
+      { $set: { modelId } },
+      { session },
+    );
+    if (reserved.modifiedCount !== usable.size)
+      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }] });
+    return ok(usable);
+  }
+
+  private nameError(raw: string): AppError | null {
+    // MOD-006 trim, MOD-007 a model needs a name.
+    return raw.trim() === '' ? { code: 'VALIDATION_FAILED', errors: [{ pointer: '/name', code: 'REQUIRED' }] } : null;
+  }
+
+  async create(input: ModelInput, principal: Principal): Promise<Result<OperationView, AppError>> {
+    const nameProblem = this.nameError(input.name);
+    if (nameProblem !== null) return err(nameProblem);
+    const name = input.name.trim();
+    const id = new ObjectId();
+    const now = new Date();
+    try {
+      const view = await this.inTransaction(async (session) => {
+        const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
+        if (!reserved.ok) throw new Abort(reserved.error);
+        const operation = await this.operations.start(session, {
+          kind: 'model-processing',
+          initiatorId: principal.sub,
+          input: { modelId: id.toHexString(), mode: 'create' } satisfies ProcessingPayload,
+          resource: { type: 'model', id: id.toHexString(), location: modelLocation(id.toHexString()) },
+        });
+        const doc: ModelDocument = {
+          _id: id,
+          name,
+          nameKey: nameKey(name),
+          description: input.description ?? null,
+          studentDescription: input.studentDescription ?? null,
+          state: 'draft',
+          processingState: 'processing',
+          processingOperationId: operation.id,
+          creatorId: principal.sub,
+          creatorName: null,
+          ownerId: principal.sub,
+          created: now,
+          updated: now,
+          version: 1,
+          files: null,
+          fileIds: [],
+          mainTexture: null,
+          otherTextures: [],
+          hasTextures: false,
+          pending: { files: input.files, operationId: operation.id },
+          usage: { chapters: [] },
+        };
+        await this.models().insertOne(doc, { session });
+        return operation;
+      });
+      this.audit.record({
+        action: 'create',
+        outcome: 'success',
+        entity: { type: 'model', id: id.toHexString(), name },
+      });
+      return ok(view);
+    } catch (e) {
+      if (e instanceof Abort) return err(e.error);
+      throw e;
+    }
+  }
+
+  /**
+   * MOD-018 / F18: the expected version must match, atomically with the write. Without `files` the metadata change is
+   * synchronous (an operation that is already succeeded is returned); with `files` the replacement runs as
+   * model-processing and the model switches only when it succeeds (MOD-008).
+   */
+  async update(doc: ModelDocument, input: ModelUpdate, principal: Principal): Promise<Result<OperationView, AppError>> {
+    const nameProblem = this.nameError(input.name);
+    if (nameProblem !== null) return err(nameProblem);
+    const name = input.name.trim();
+    const id = doc._id.toHexString();
+    try {
+      const view = await this.inTransaction(async (session) => {
+        const current = await this.models().findOne({ _id: doc._id }, { session });
+        if (current === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (current.version !== input.version)
+          throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+        // A replacement waits for the running processing; a model whose processing failed may get new files.
+        if (input.files !== undefined && current.pending !== null) throw new Abort({ code: 'MODEL_PROCESSING' });
+        const set: Partial<ModelDocument> = {
+          name,
+          nameKey: nameKey(name),
+          description: input.description ?? null,
+          studentDescription: input.studentDescription ?? null,
+          updated: new Date(),
+        };
+        let operation: OperationView;
+        if (input.files === undefined) {
+          operation = await this.operations.startFinished(session, {
+            kind: 'model-processing',
+            initiatorId: principal.sub,
+            resource: { type: 'model', id, location: modelLocation(id) },
+          });
+        } else {
+          const reserved = await this.reserveUploads(input.files, principal.sub, id, session);
+          if (!reserved.ok) throw new Abort(reserved.error);
+          operation = await this.operations.start(session, {
+            kind: 'model-processing',
+            initiatorId: principal.sub,
+            input: { modelId: id, mode: 'replace' } satisfies ProcessingPayload,
+            resource: { type: 'model', id, location: modelLocation(id) },
+          });
+          Object.assign(set, {
+            processingState: 'processing',
+            processingOperationId: operation.id,
+            pending: { files: input.files, operationId: operation.id },
+          });
+        }
+        const updated = await this.models().findOneAndUpdate(
+          { _id: doc._id, version: input.version },
+          { $set: set, $inc: { version: 1 } },
+          { session, returnDocument: 'after' },
+        );
+        if (updated === null)
+          throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+        if (input.files === undefined) await this.publish(session, 'ModelChanged', updated);
+        return operation;
+      });
+      this.audit.record({ action: 'update', outcome: 'success', entity: { type: 'model', id, name } });
+      return ok(view);
+    } catch (e) {
+      if (e instanceof Abort) return err(e.error);
+      throw e;
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------- processing
+
+  /** The last attempt that fails unexpectedly compensates first, so the model is not left `processing` forever. */
+  private async processWithCompensation(ctx: OperationContext<ProcessingPayload>) {
+    try {
+      return await this.process(ctx);
+    } catch (e) {
+      if (!(e instanceof OperationFailedError) && ctx.attempt >= PROCESSING_ATTEMPTS && !ctx.signal.aborted) {
+        const model = await this.models(ctx.db).findOne({ _id: new ObjectId(ctx.payload.modelId) });
+        if (model !== null && model.pending?.operationId === ctx.operationId)
+          await this.failProcessing(ctx, model, ctx.payload.mode).catch(() => undefined);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * model-processing (MOD-002, FILE-010, MOD-008): read the CSVs, refuse bad rows with their line numbers, derive the
+   * textures and areas once, then switch the model to the new tree in ONE fenced transaction (W7: a stale attempt
+   * commits nothing). Old files are deleted only after the switch; a crash in between leaves released uploads that
+   * the cleanup removes (AS-06).
+   */
+  private async process(ctx: OperationContext<ProcessingPayload>) {
+    const { modelId, mode } = ctx.payload;
+    const oid = new ObjectId(modelId);
+    const models = this.models(ctx.db);
+    const uploads = this.uploads(ctx.db);
+    const model = await models.findOne({ _id: oid });
+    if (model === null || model.pending === null || model.pending.operationId !== ctx.operationId) {
+      // Deleted meanwhile: give the reserved files back to the staging area.
+      await uploads.updateMany({ modelId }, { $set: { modelId: null } });
+      throw new OperationFailedError({ code: 'NOT_FOUND' });
+    }
+    const tree = model.pending.files;
+    const ids = uploadIdsOf(tree);
+    const files = new Map(
+      (await uploads.find({ _id: { $in: ids.map((i) => new ObjectId(i)) } }).toArray()).map((u) => [
+        u._id.toHexString(),
+        u,
+      ]),
+    );
+
+    await ctx.progress(10, 'CSV');
+    const csvText = new Map<string, string>();
+    const csvNodes: InputFileDesc[] = [];
+    const collect = (n: InputFileDesc) => {
+      if (n.fileSenseType === 'CSV_FILE') csvNodes.push(n);
+      for (const c of n.relatedFiles ?? []) collect(c);
+    };
+    collect(tree);
+    for (const node of csvNodes) {
+      const upload = files.get(node.uploadId);
+      const fileName = upload?.fileName ?? node.uploadId;
+      const text = decodeText(await readAll(ctx.db, new ObjectId(node.uploadId)));
+      const parsed = text === null ? null : parseAreasCsv(text);
+      if (parsed === null || parsed.errors.length > 0) {
+        await this.failProcessing(ctx, model, mode);
+        throw new OperationFailedError({
+          code: 'CSV_INVALID',
+          params: { fileName, lines: parsed === null ? [1] : parsed.errors.map((e) => e.line) },
+        });
+      }
+      csvText.set(node.uploadId, text!);
+    }
+
+    await ctx.progress(60, 'TEXTURES');
+    const stored = (n: InputFileDesc): ModelFileNode => ({
+      id: n.uploadId,
+      name: n.name ?? files.get(n.uploadId)?.fileName ?? null,
+      senseType: n.fileSenseType,
+      relatedFiles: (n.relatedFiles ?? []).map(stored),
+    });
+    const root = stored(tree);
+    const textures = deriveTextures(root, (id) => csvText.get(id) ?? null);
+    const oldIds = model.fileIds.filter((id) => !ids.includes(id));
+
+    await ctx.progress(90, 'SAVE');
+    const switched = await this.inTransaction(async (session) => {
+      await ctx.fence(session);
+      const after = await models.findOneAndUpdate(
+        { _id: oid, 'pending.operationId': ctx.operationId },
+        {
+          $set: {
+            files: root,
+            fileIds: ids,
+            mainTexture: textures.mainTexture,
+            otherTextures: [...textures.otherTextures],
+            hasTextures: textures.hasTextures,
+            processingState: 'ready',
+            processingOperationId: null,
+            pending: null,
+          },
+        },
+        { session, returnDocument: 'after' },
+      );
+      if (after === null) return null;
+      // The old tree is released (MOD-008: deleted only after the switch), the new one belongs to the model.
+      if (oldIds.length > 0)
+        await uploads.updateMany(
+          { _id: { $in: oldIds.map((i) => new ObjectId(i)) } },
+          { $set: { modelId: null, state: 'released', expiresAt: new Date(0) } },
+          { session },
+        );
+      // The worker's own pool (bulkhead): the outbox write goes through the session of that client.
+      await new DomainEventPublisher(ctx.db).publish(session, {
+        type: 'ModelChanged',
+        version: 1,
+        aggregate: { type: 'model', id: modelId },
+        data: { modelId, name: after.name, state: after.state, version: after.version, ownerId: after.ownerId },
+      });
+      return after;
+    }, ctx.client);
+    if (switched === null) {
+      await uploads.updateMany(
+        { modelId, _id: { $nin: model.fileIds.map((i) => new ObjectId(i)) } },
+        { $set: { modelId: null } },
+      );
+      throw new OperationFailedError({ code: 'NOT_FOUND' });
+    }
+    await this.deleteReleased(ctx.db, oldIds);
+    return { type: 'model' as const, id: modelId, location: modelLocation(modelId) };
+  }
+
+  /**
+   * FILE-006/007 after a switch: each released upload is removed only while it is still released (conditional, like
+   * the cleanup), then its file. Anything left (a crash here, a failed file delete) is removed by the cleanup: released
+   * uploads have expired, and a file without its upload document is an orphan (AS-06).
+   */
+  async deleteReleased(db: Db, ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      const oid = toObjectId(id);
+      if (oid === null) continue;
+      const gone = await this.uploads(db).findOneAndDelete({ _id: oid, modelId: null, state: 'released' });
+      if (gone !== null) await deleteFiles(db, [id]);
+    }
+  }
+
+  /** Compensation of a failed processing (OPS-004): a new model disappears, a replacement keeps the old files. */
+  private async failProcessing(
+    ctx: OperationContext<ProcessingPayload>,
+    model: ModelDocument,
+    mode: 'create' | 'replace',
+  ) {
+    const modelId = model._id.toHexString();
+    const models = this.models(ctx.db);
+    const uploads = this.uploads(ctx.db);
+    await this.inTransaction(async (session) => {
+      await ctx.fence(session);
+      const keep = model.fileIds.map((i) => new ObjectId(i));
+      await uploads.updateMany({ modelId, _id: { $nin: keep } }, { $set: { modelId: null } }, { session });
+      if (mode === 'create') {
+        // A new model disappears only while no chapter uses it (the same condition as deleteModel, W7-B): a draft
+        // chapter may already name it. Otherwise it stays as a failed draft without files: `processing` with the
+        // failed operation, so it cannot be published, may get new files or be deleted once unused (DEVCR MINOR-3).
+        const gone = await models.findOneAndDelete(
+          { _id: model._id, 'pending.operationId': ctx.operationId, 'usage.chapters': { $size: 0 } },
+          { session },
+        );
+        if (gone !== null)
+          await new DomainEventPublisher(ctx.db).publish(session, {
+            type: 'ModelDeleted',
+            version: 1,
+            aggregate: { type: 'model', id: modelId },
+            data: { modelId, name: gone.name, version: gone.version + 1 },
+          });
+        else
+          await models.updateOne(
+            { _id: model._id, 'pending.operationId': ctx.operationId },
+            { $set: { pending: null, processingOperationId: ctx.operationId } },
+            { session },
+          );
+      } else
+        // A replacement leaves the previous files. A failed draft has none: it stays failed (`processing` with the
+        // failed operation) and never becomes `ready` without files (DEVCR R2-MINOR-1).
+        await models.updateOne(
+          { _id: model._id, 'pending.operationId': ctx.operationId },
+          {
+            $set:
+              model.files === null
+                ? { pending: null, processingOperationId: ctx.operationId }
+                : { pending: null, processingState: 'ready', processingOperationId: null },
+          },
+          { session },
+        );
+    }, ctx.client);
+  }
+
+  // ------------------------------------------------------------------------------------- publication and owner
+
+  async setState(
+    doc: ModelDocument,
+    target: 'published' | 'draft',
+    version: number,
+  ): Promise<Result<ModelDocument, AppError>> {
+    try {
+      const result = await this.inTransaction(async (session) => {
+        const current = await this.models().findOne({ _id: doc._id }, { session });
+        if (current === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (current.version !== version)
+          throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+        if (current.state === target) return current; // idempotent, version unchanged (model.yaml publishModel)
+        // Only a processed model with files can be published; one without files is "not processed yet" whatever its
+        // state says (DEVCR R2-MINOR-1).
+        if (target === 'published' && (current.processingState !== 'ready' || current.files === null))
+          throw new Abort({ code: 'MODEL_PROCESSING' });
+        const after = await this.models().findOneAndUpdate(
+          {
+            _id: doc._id,
+            version,
+            state: current.state,
+            ...(target === 'published' ? { processingState: 'ready', files: { $ne: null } } : {}),
+          },
+          { $set: { state: target, updated: new Date() }, $inc: { version: 1 } },
+          { session, returnDocument: 'after' },
+        );
+        if (after === null) throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+        await this.publish(session, target === 'published' ? 'ModelPublished' : 'ModelUnpublished', after);
+        return after;
+      });
+      this.audit.record({
+        action: target === 'published' ? 'publish' : 'unpublish',
+        outcome: 'success',
+        entity: { type: 'model', id: result._id.toHexString(), name: result.name },
+      });
+      return ok(result);
+    } catch (e) {
+      if (e instanceof Abort) return err(e.error);
+      throw e;
+    }
+  }
+
+  /** #113, D6: only ownerId changes; the new owner must be a known teacher (R32, OwnerDirectory). */
+  async changeOwner(doc: ModelDocument, ownerId: string, version: number): Promise<Result<ModelDocument, AppError>> {
+    if (!(await this.owners.isTeacher(ownerId)))
+      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
+    try {
+      const result = await this.inTransaction(async (session) => {
+        const after = await this.models().findOneAndUpdate(
+          { _id: doc._id, version },
+          { $set: { ownerId, updated: new Date() }, $inc: { version: 1 } },
+          { session, returnDocument: 'after' },
+        );
+        if (after === null) {
+          const current = await this.models().findOne({ _id: doc._id }, { session });
+          throw new Abort(
+            current === null
+              ? { code: 'NOT_FOUND' }
+              : { code: 'VERSION_CONFLICT', params: { currentVersion: current.version } },
+          );
+        }
+        await this.publish(session, 'ModelChanged', after);
+        return after;
+      });
+      this.audit.record({
+        action: 'owner-changed',
+        outcome: 'success',
+        entity: { type: 'model', id: result._id.toHexString(), name: result.name },
+      });
+      return ok(result);
+    } catch (e) {
+      if (e instanceof Abort) return err(e.error);
+      throw e;
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------------- delete
+
+  /**
+   * MOD-010 / MOD-012 / R36 / W7-B: one conditional delete — the expected version AND no recorded usage — decided at the
+   * write. The usage consumer writes the same model document in its transaction, so a concurrent chapter save and this
+   * delete conflict and one of them retries: a model is never deleted while the projection records a use of it.
+   */
+  async delete(doc: ModelDocument, version: number): Promise<Result<void, AppError>> {
+    let deleted: ModelDocument;
+    try {
+      deleted = await this.inTransaction(async (session) => {
+        const gone = await this.models().findOneAndDelete(
+          { _id: doc._id, version, 'usage.chapters': { $size: 0 } },
+          { session },
+        );
+        if (gone === null) {
+          const current = await this.models().findOne({ _id: doc._id }, { session });
+          if (current === null) throw new Abort({ code: 'NOT_FOUND' });
+          if (current.version !== version)
+            throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+          throw new Abort({
+            code: 'MODEL_IN_USE',
+            // MOD-011: a chapter without a name is named by its id (the UI does that with name null).
+            params: { chapters: current.usage.chapters.map((c) => ({ id: c.id, name: c.name })), quizzes: [] },
+          });
+        }
+        await this.publish(session, 'ModelDeleted', gone, gone.version + 1);
+        // The files stay referenced by their uploads until deleted below; a crash here leaves uploads of a missing
+        // model, which the cleanup removes (AS-06).
+        return gone;
+      });
+    } catch (e) {
+      if (e instanceof Abort) return err(e.error);
+      throw e;
+    }
+    const id = deleted._id.toHexString();
+    this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'model', id, name: deleted.name } });
+    // The model's files and any upload reserved for it (a pending replacement, NIT 2).
+    const reserved = await this.uploads()
+      .find({ modelId: id }, { projection: { _id: 1 } })
+      .toArray();
+    const fileIds = [...new Set([...deleted.fileIds, ...reserved.map((u) => u._id.toHexString())])];
+    const failed = await deleteFiles(this.mongo.db(), fileIds);
+    await this.uploads().deleteMany({ modelId: id, _id: { $nin: failed.map((f) => new ObjectId(f)) } });
+    return ok(undefined);
+  }
+
+  // ------------------------------------------------------------------------------------------------- public API
+
+  async publishedModels(ids: readonly string[]) {
+    const unique = [...new Set(ids)];
+    const oids = unique.map(toObjectId).filter((o): o is ObjectId => o !== null);
+    const docs = await this.models()
+      .find({ _id: { $in: oids }, state: 'published', files: { $ne: null } }, { projection: { name: 1, version: 1 } })
+      .toArray();
+    const byId = new Map(docs.map((d) => [d._id.toHexString(), d]));
+    return unique
+      .map((id) => byId.get(id))
+      .filter((d): d is ModelDocument => d !== undefined)
+      .map((d) => ({ id: d._id.toHexString(), name: d.name, version: d.version }));
+  }
+
+  async findIdsByName(q: string, limit: number): Promise<string[]> {
+    const key = nameKey(q.trim());
+    if (key === '') return [];
+    const docs = await this.models()
+      .find({ nameKey: { $regex: escapeRegex(key) } }, { projection: { _id: 1 } })
+      .sort({ created: -1, _id: -1 })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => d._id.toHexString());
+  }
+
+  async names(ids: readonly string[]): Promise<Map<string, string>> {
+    const oids = [...new Set(ids)].map(toObjectId).filter((o): o is ObjectId => o !== null);
+    const docs = await this.models()
+      .find({ _id: { $in: oids } }, { projection: { name: 1 } })
+      .toArray();
+    return new Map(docs.map((d) => [d._id.toHexString(), d.name]));
+  }
+}
+
+/** Ends a transaction with an expected failure (no retry, the Result carries it). */
+class Abort extends Error {
+  constructor(readonly error: AppError) {
+    super(error.code);
+    this.name = 'Abort';
+  }
+}

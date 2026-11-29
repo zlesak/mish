@@ -7,9 +7,11 @@ export {
   OperationsService,
   type OperationContext,
   type OperationKindDefinition,
+  type OperationOutcome,
 } from './operations.service';
 export {
   operationLocation,
+  toView,
   type OperationKind,
   type OperationResource,
   type OperationState,

@@ -8,6 +8,8 @@
 #     quizzes[].answers, which every student-callable chapter read and search returns.
 #  2b. The same rule finds the key by the schema's x-mish-answer-key marker, not by name: QuickChapter gains a field
 #     areaHint holding TextureClickAnswerData.
+#  3. x-mish-answer-key: false only where mishAnswerKeyMarkers.js allows it: a new exemption on a property `answers`.
+#  4. Every answer-key schema carries x-mish-answer-key: true: a new HotspotAnswerData without it.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -104,3 +106,51 @@ if [[ $status -eq 0 ]] || ! grep -Eq 'mish-student-no-answer-key.*schema marked 
   exit 1
 fi
 echo "spectral canary: an answer-key schema under an innocent name was reported (exit $status)"
+
+# --- 3. an x-mish-answer-key: false exemption outside the allow-list (M2-1 re-review NIT A) -------------------------
+rm -rf "$dir"
+dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
+copy_tree "$dir"
+
+before="$(cat "$dir/docs/api/quiz.yaml")"
+perl -0pi -e 's/(\n    TextureClickAnswerData:\n)/\n    QuizHint:\n      type: object\n      properties:\n        answers:\n          type: array\n          x-mish-answer-key: false\n          items:\n            type: string\n$1/' "$dir/docs/api/quiz.yaml"
+if [[ "$(cat "$dir/docs/api/quiz.yaml")" == "$before" ]]; then
+  echo "spectral canary: could not plant the exemption" >&2
+  exit 1
+fi
+
+set +e
+output="$(cd "$dir" && "${spectral[@]}" lint docs/api/*.yaml --fail-severity=warn 2>&1)"
+status=$?
+set -e
+others="$(grep -E ' error ' <<<"$output" | grep -v 'mish-answer-key-markers' || true)"
+if [[ $status -eq 0 ]] || ! grep -Eq 'mish-answer-key-markers.*QuizHint\.properties\.answers' <<<"$output" || [[ -n "$others" ]]; then
+  echo "spectral canary: expected mish-answer-key-markers for QuizHint.answers, got exit $status:" >&2
+  echo "$output" >&2
+  exit 1
+fi
+echo "spectral canary: an exemption outside the allow-list was reported (exit $status)"
+
+# --- 4. a new answer-key schema without the marker (M2-1 re-review NIT B) ---------------------------------------------
+rm -rf "$dir"
+dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
+copy_tree "$dir"
+
+before="$(cat "$dir/docs/api/quiz.yaml")"
+perl -0pi -e 's/(\n    TextureClickAnswerData:\n)/\n    HotspotAnswerData:\n      type: object\n      properties:\n        x:\n          type: number\n$1/' "$dir/docs/api/quiz.yaml"
+if [[ "$(cat "$dir/docs/api/quiz.yaml")" == "$before" ]]; then
+  echo "spectral canary: could not plant HotspotAnswerData" >&2
+  exit 1
+fi
+
+set +e
+output="$(cd "$dir" && "${spectral[@]}" lint docs/api/*.yaml --fail-severity=warn 2>&1)"
+status=$?
+set -e
+others="$(grep -E ' error ' <<<"$output" | grep -v 'mish-answer-key-markers' | grep -v 'oas3-unused-component' || true)"
+if [[ $status -eq 0 ]] || ! grep -Eq 'mish-answer-key-markers.*HotspotAnswerData' <<<"$output" || [[ -n "$others" ]]; then
+  echo "spectral canary: expected mish-answer-key-markers for HotspotAnswerData, got exit $status:" >&2
+  echo "$output" >&2
+  exit 1
+fi
+echo "spectral canary: an unmarked answer-key schema was reported (exit $status)"

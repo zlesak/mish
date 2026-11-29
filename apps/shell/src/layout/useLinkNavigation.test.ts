@@ -71,7 +71,8 @@ describe('paths the SPA does not serve load as documents', () => {
             .replace(/[[(].*$/, '')
         : at;
     const notCovered = locations
-      .filter((at) => at !== '/')
+      // Named locations (`@upload_too_large`) are internal targets of error_page, never reached by a URI.
+      .filter((at) => at !== '/' && !at.startsWith('@'))
       .map(sample)
       .filter((at) => !isServerPath(at));
     expect(notCovered).toEqual([]);

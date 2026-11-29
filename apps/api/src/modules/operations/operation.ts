@@ -8,6 +8,7 @@ import type { Problem } from '@mish/service-kit';
 export const OPERATIONS_COLLECTION = 'operations';
 
 export const OPERATION_KINDS = [
+  'file-check',
   'model-processing',
   'chapter-import-moodle',
   'search-reindex',
@@ -27,7 +28,7 @@ export interface OperationProgress {
 }
 
 export interface OperationResource {
-  readonly type: 'model' | 'chapter' | 'search-index' | 'user';
+  readonly type: 'model' | 'model-upload' | 'chapter' | 'search-index' | 'user';
   readonly id: string;
   /** Valid only after `succeeded` (contract). */
   readonly location?: string;
@@ -39,6 +40,8 @@ export interface OperationDocument {
   state: OperationState;
   progress: OperationProgress | null;
   resource: OperationResource | null;
+  /** Kind-specific result after succeeded (common.yaml `Operation.result`, e.g. FileCheckResult); absent = null. */
+  result?: unknown;
   error: Problem | null;
   /** The kind allows cancelling at all (registration); the state decides the rest (OPS-004). */
   kindCancellable: boolean;
@@ -58,6 +61,7 @@ export interface OperationView {
   readonly state: OperationState;
   readonly progress: OperationProgress | null;
   readonly resource: OperationResource | null;
+  readonly result: unknown;
   readonly error: Problem | null;
   readonly cancellable: boolean;
   readonly initiatorId: string;
@@ -79,6 +83,7 @@ export function toView(doc: OperationDocument): OperationView {
         : doc.state === 'succeeded' || doc.resource.location === undefined
           ? doc.resource
           : { type: doc.resource.type, id: doc.resource.id },
+    result: doc.state === 'succeeded' ? (doc.result ?? null) : null,
     error: doc.state === 'failed' ? doc.error : null,
     cancellable: doc.kindCancellable && !isTerminal(doc.state),
     initiatorId: doc.initiatorId,

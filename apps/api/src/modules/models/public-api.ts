@@ -1,0 +1,53 @@
+// Public API of the `models` module for other modules (AR-03, ADR 0005 R25/R27). `chapters` reads it synchronously
+// when it publishes a chapter (CH: only published models, MODEL_NOT_PUBLISHED) and when it checks area links (#49,
+// `checkChapter` → `AreaIndex` of @mish/content). Signatures are a contract with M2-5: change only via the orchestrator.
+
+/** A published model as `chapters` needs it for publishing and for the chapter check. */
+export interface PublishedModelRef {
+  readonly id: string;
+  readonly name: string;
+  /** Model version after its last write (MOD-018). */
+  readonly version: number;
+}
+
+/**
+ * Areas of one model for the chapter check: texture id (`Texture.id` in `getModel`) → area colours from the texture's
+ * CSV (`#rrggbb`, lower case, unique, in CSV order). This is exactly one entry of `AreaIndex` from @mish/content.
+ */
+export type ModelAreas = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * Injectable from `ModelsModule` (import `ModelsModule` and inject `ModelsPublicApi`). Both methods read primary data,
+ * never a projection, and do no authorization: the caller has already authorized its own operation.
+ */
+export abstract class ModelsPublicApi {
+  /**
+   * Published models among `ids`, in the order of `ids`, duplicates once. A model that does not exist, is a draft or
+   * is still processing (`processingState: processing` on its first upload) is left out; the caller compares the
+   * result with its ids to name the missing ones (MODEL_NOT_PUBLISHED). Invalid id strings are left out, not thrown.
+   */
+  abstract getPublishedModels(ids: readonly string[]): Promise<readonly PublishedModelRef[]>;
+
+  /**
+   * Areas of a model in any state (draft too: the teacher may link areas of a draft model in a draft chapter, the
+   * publish step checks publication separately). `null` = the model does not exist (or the id is invalid).
+   */
+  abstract getAreas(modelId: string): Promise<ModelAreas | null>;
+
+  /**
+   * Ids of models whose name contains `q` (case- and diacritic-insensitive substring, any state), for the
+   * `listChapters?modelName=` filter. At most `limit` ids (default and maximum MODEL_NAME_SEARCH_LIMIT = 200), newest
+   * first. No authorization: the caller only filters chapters it may read by these ids, so a draft's name never leaks.
+   * A blank `q` returns [].
+   */
+  abstract findModelIdsByName(q: string, limit?: number): Promise<readonly string[]>;
+
+  /**
+   * id → name of existing models among `ids`, any state; missing or invalid ids are left out. For
+   * `422 MODEL_NOT_PUBLISHED` `params.models` ({ id, name }), which only the chapter's editor sees.
+   */
+  abstract getModelNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+}
+
+/** Bound of `findModelIdsByName`. */
+export const MODEL_NAME_SEARCH_LIMIT = 200;

@@ -251,6 +251,9 @@ importers:
       '@mish/flags':
         specifier: workspace:*
         version: link:../../packages/flags
+      '@mish/model-files':
+        specifier: workspace:*
+        version: link:../../packages/model-files
       '@mish/rum':
         specifier: workspace:*
         version: link:../../packages/rum
@@ -266,6 +269,9 @@ importers:
       '@nestjs/platform-express':
         specifier: 12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.6.3)(rxjs@7.8.2)(supports-color@7.2.0)
+      busboy:
+        specifier: 1.6.0
+        version: 1.6.0
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@7.2.0)
@@ -291,6 +297,9 @@ importers:
       '@swc/core':
         specifier: 1.16.22
         version: 1.16.22(@swc/helpers@0.5.24)
+      '@types/busboy':
+        specifier: 1.5.4
+        version: 1.5.4
       '@types/express':
         specifier: 5.0.6
         version: 5.0.6
@@ -807,6 +816,12 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+
+  packages/model-files:
+    devDependencies:
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/rum:
     dependencies:
@@ -3293,6 +3308,9 @@ packages:
 
   '@types/body-parser@2.2.0':
     resolution: {integrity: sha512-2xqOfKcCjEVvPzOqRa3Db4+CzY45+urO0ib+EvtV5G8z2SRhjVsEI8C6fXZjd0gLEszk27Z3UTpSgTI5Nh5QTg==}
+
+  '@types/busboy@1.5.4':
+    resolution: {integrity: sha512-kG7WrUuAKK0NoyxfQHsVE6j1m01s6kMma64E+OZenQABMQyTJop1DumUWcLwAQ2JzpefU7PDYoRDKl8uZosFjw==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -10139,6 +10157,10 @@ snapshots:
   '@types/body-parser@2.2.0':
     dependencies:
       '@types/connect': 3.4.38
+      '@types/node': 26.6.11
+
+  '@types/busboy@1.5.4':
+    dependencies:
       '@types/node': 26.6.11
 
   '@types/chai@5.2.3':

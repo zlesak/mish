@@ -86,7 +86,7 @@ a **co** je špatně (která otázka, který soubor). Přesné znění je závaz
 | Doména | Pravidel | Z toho bug ve starém systému | Přečtené testové třídy starého systému |
 |---|---:|---:|---|
 | Model (`MOD`) | 18 | 1 | 4: `ModelBackendServiceTest`, `ModelServiceTest`, `QuickModelEntityTest`, `ModelListingDataParserTest` |
-| Soubory (`FILE`) | 21 | 1 | 5: `FileStorageServiceTest`, `ModelDownloadControllerTest`, `ModelFileUrlTest`, `TextureMapHelperTest`, `ModelUploadFormKaribuTest` |
+| Soubory (`FILE`) | 22 | 1 | 5: `FileStorageServiceTest`, `ModelDownloadControllerTest`, `ModelFileUrlTest`, `TextureMapHelperTest`, `ModelUploadFormKaribuTest` |
 | Kapitola (`CH`) | 29 | 1 | 5: `ChapterBackendServiceTest`, `ChapterServiceTest`, `ChapterEntityTest`, `LinkTextAuditTest`, `MoodleZipParserTest` |
 | Kvíz – tvorba (`QZ`) | 33 | 0 | 5: `QuizAuthoringValidatorTest`, `QuizBackendServiceTest`, `QuizEditorBackendContractTest`, `QuestionEditorsTest`, `QuizServiceTest` |
 | Assessment (`ASM`) | 45 | 1 | 11: `QuizGradingServiceTest`, `QuizAttemptServiceTest`, `QuizResultBackendServiceTest`, `QuizApiClientTest`, `QuizTimerComponentTest`, `QuizPlayerComponentTest`, `QuestionRendererComponentsTest`, `QuizResultDetailCardComponentTest`, `QuizQuestionResultCardComponentTest`, `QuizScoreCardComponentTest`, `QuizViewsKaribuTest` |
@@ -99,7 +99,7 @@ a **co** je špatně (která otázka, který soubor). Přesné znění je závaz
 | Data (`DATA`) | 4 | 2 | 0 (zdroj: issue #96, `docs/backend-migration.md`) |
 | Texty (`I18N`) | 7 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
-| **Celkem** | **242** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **243** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes
@@ -156,6 +156,7 @@ zobrazí stránkování), je uvedený.
 | FILE-019 | Stažení ověří, že soubor patří do stromu modelu, ke kterému má volající přístup; jinak je odmítnuto a zapsáno do auditu jako `denied`. | student zná ObjectId souboru, který nepatří žádnému modelu, k němuž má přístup → 404 (neprozradí existenci, rozhodnutí 7 v [kontraktech](api/README.md#rozhodnutí)) + auditní záznam `download/denied` (AUD-009) | zlesak/mishappfrontend#74 (převzato do zlesak/mish#23); dnes stáhne kdokoli přihlášený cokoli, viz `ModelDownloadController` | bug ve starém systému |
 | FILE-020 | Adresa souboru pro prohlížeč je `/api/model/download/{id}`; id, které by mohlo opustit cestu, se odmítne. | `"6a6b821c95b2ddc6bb4aa8d1"` → `/api/model/download/6a6b821c95b2ddc6bb4aa8d1`; `"../../etc/passwd"`, `"id?x=1"`, `null` → chyba | `ModelFileUrlTest#buildsTheDownloadUrlForAStoredFile`, `#refusesAnIdThatCouldEscapeTheDownloadPath` | platí |
 | FILE-021 | Z adresy se id souboru přečte jako úsek za `/api/model/download/` do `?` nebo `/`; adresa mimo tuto cestu nebo s prázdným id dá `null`. | `https://mish/api/model/download/file-1?v=2` → `file-1`; `/api/model/download/file-1/preview` → `file-1`; `/api/model/download/` → `null`; `https://example.org/image.png` → `null` | `ModelFileUrlTest#readsTheFileIdBackOutOfAUrl`, `#reportsNothingForUrlsThatDoNotPointAtAStoredFile` | platí |
+| FILE-022 | OBJ nesmí odkazovat na soubory mimo nahrané: odkaz, který je cestou nebo adresou (`/`, `\`, `..`, `schéma:`), se odmítne s číslem řádku; prostý název knihovny materiálů (`mtllib femur.mtl`) je jen upozornění, protože prohlížeč ani server žádný odkaz nenačítají (OBJLoader `mtllib` ignoruje, MTL se nenahrává). OBJ bez `v` nebo `f` je poškozený, bez `vt` je upozornění. | `mtllib ../../etc/x.mtl` na řádku 4 → `file-check` `failed`, `FILE_TYPE_MISMATCH`, `errors[0] = {code: OBJ_EXTERNAL_REFERENCE, params.line: 4}`; `mtllib femur.mtl` → čistý soubor, upozornění `OBJ_MATERIAL_IGNORED` | zlesak/mish#44 („OBJ nesmí odkazovat na cizí soubory“), rozhodnutí main 29. 11. 2026 (M2-4); `@mish/model-files` `ObjInspector` | nové ve v1 |
 
 ## Kapitola (`CH`)
 

@@ -1,0 +1,262 @@
+import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { ObjectId } from 'mongodb';
+import { z } from 'zod';
+import {
+  AuditLog,
+  CurrentPrincipal,
+  IDEMPOTENT_REPLAY_HEADER,
+  KIT_AUDIT,
+  KIT_CONFIG,
+  KIT_MONGO,
+  ListFilter,
+  LoadedResource,
+  Operation,
+  ProblemException,
+  unwrap,
+  ZodBody,
+  type AppConfig,
+  type PendingFilter,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
+import type { MongoClient } from 'mongodb';
+import { operationLocation, type OperationView } from '../operations';
+import { fileInfo, openDownload } from './file-store';
+import {
+  idSchema,
+  listQuerySchema,
+  modelInputSchema,
+  modelUpdateSchema,
+  ownerChangeSchema,
+  toModelView,
+  toQuickModelView,
+  UPLOADS_COLLECTION,
+  versionInputSchema,
+  type ModelDocument,
+  type ModelInput,
+  type ModelUpdate,
+} from './model';
+import { ModelLoader } from './model.loader';
+import { ModelsService } from './models.service';
+import { UploadsService } from './uploads.service';
+
+const invalid = (issues: readonly z.core.$ZodIssue[]) =>
+  new ProblemException({
+    code: 'REQUEST_INVALID',
+    errors: issues.map((i) => ({ parameter: String(i.path[0] ?? ''), code: i.code.toUpperCase() })),
+  });
+
+const idsSchema = z.array(idSchema).min(1).max(20);
+const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1) });
+
+/** FILE-016/017/018: `attachment`, an ASCII fallback without quotes and the exact name in `filename*` (RFC 5987). */
+export function contentDisposition(name: string | null): string {
+  if (name === null || name === '') return 'attachment';
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  glb: 'model/gltf-binary',
+  obj: 'model/obj',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  csv: 'text/csv; charset=utf-8',
+};
+
+/** docs/api/model.yaml. Static paths (`uploads`, `batch`) are declared before `:modelId` (Nest matches in order). */
+@Controller('models')
+export class ModelsController {
+  constructor(
+    private readonly models: ModelsService,
+    private readonly uploads: UploadsService,
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    @Inject(KIT_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  private accepted(res: Response, view: OperationView): OperationView {
+    res.setHeader('Location', operationLocation(view.id));
+    if (view.state === 'queued' || view.state === 'running')
+      res.setHeader('Retry-After', String(this.config.OPERATION_POLL_S));
+    return view;
+  }
+
+  @Get()
+  @Operation('listModels', { filter: true })
+  async list(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    const query = listQuerySchema.safeParse(raw);
+    if (!query.success) throw invalid(query.error.issues);
+    const page = await this.models.list(query.data, filter, principal);
+    return { total: page.total, page: page.page, elements: page.elements.map(toQuickModelView) };
+  }
+
+  @Post()
+  @HttpCode(202)
+  @Operation('createModel', { idempotency: 'required', audit: { action: 'create', entity: 'model' } })
+  async create(
+    @Body(new ZodBody(modelInputSchema)) body: ModelInput,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OperationView> {
+    return this.accepted(res, unwrap(await this.models.create(body, principal)));
+  }
+
+  @Post('uploads')
+  @HttpCode(202)
+  @Operation('uploadModelFile', { audit: { action: 'upload', entity: 'model-upload' } })
+  async upload(
+    @Req() req: Request,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OperationView> {
+    const key = req.headers['idempotency-key'];
+    const result = await this.uploads.receive(req, principal.sub, typeof key === 'string' ? key : undefined);
+    if (!result.ok) {
+      // The rest of a refused body is not read: close the connection instead of keeping it alive.
+      res.setHeader('Connection', 'close');
+      return unwrap(result);
+    }
+    if (result.value.replay) res.setHeader(IDEMPOTENT_REPLAY_HEADER, 'true');
+    return this.accepted(res, result.value.operation);
+  }
+
+  @Get('batch')
+  @Operation('listModelsByIds', { filter: true })
+  async batch(@Query('ids') raw: unknown, @ListFilter() filter: PendingFilter) {
+    const ids = idsSchema.safeParse(typeof raw === 'string' ? [raw] : raw);
+    if (!ids.success) throw invalid(ids.error.issues.map((i) => ({ ...i, path: ['ids'] })));
+    return (await this.models.byIds(ids.data, filter)).map(toModelView);
+  }
+
+  @Get(':modelId')
+  @Operation('getModel', { load: ModelLoader })
+  get(@LoadedResource() resource: ResourceFacts) {
+    return toModelView(resource.entity as ModelDocument);
+  }
+
+  @Put(':modelId')
+  @HttpCode(202)
+  @Operation('updateModel', {
+    load: ModelLoader,
+    idempotency: 'required',
+    audit: { action: 'update', entity: 'model' },
+  })
+  async update(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(modelUpdateSchema)) body: ModelUpdate,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OperationView> {
+    return this.accepted(res, unwrap(await this.models.update(resource.entity as ModelDocument, body, principal)));
+  }
+
+  @Delete(':modelId')
+  @HttpCode(204)
+  @Operation('deleteModel', { load: ModelLoader, audit: { action: 'delete', entity: 'model' } })
+  async delete(@LoadedResource() resource: ResourceFacts, @Query() raw: Record<string, unknown>): Promise<void> {
+    const query = deleteQuerySchema.safeParse(raw);
+    if (!query.success) throw invalid(query.error.issues);
+    unwrap(await this.models.delete(resource.entity as ModelDocument, query.data.version));
+  }
+
+  @Get(':modelId/summary')
+  @Operation('getModelSummary', { load: ModelLoader })
+  summary(@LoadedResource() resource: ResourceFacts) {
+    return toQuickModelView(resource.entity as ModelDocument);
+  }
+
+  @Post(':modelId/publish')
+  @HttpCode(200)
+  @Operation('publishModel', { load: ModelLoader, audit: { action: 'publish', entity: 'model' } })
+  async publish(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(versionInputSchema)) body: { version: number },
+  ) {
+    return toModelView(unwrap(await this.models.setState(resource.entity as ModelDocument, 'published', body.version)));
+  }
+
+  @Post(':modelId/unpublish')
+  @HttpCode(200)
+  @Operation('unpublishModel', { load: ModelLoader, audit: { action: 'unpublish', entity: 'model' } })
+  async unpublish(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(versionInputSchema)) body: { version: number },
+  ) {
+    return toModelView(unwrap(await this.models.setState(resource.entity as ModelDocument, 'draft', body.version)));
+  }
+
+  @Put(':modelId/owner')
+  @Operation('changeModelOwner', { load: ModelLoader, audit: { action: 'owner-changed', entity: 'model' } })
+  async owner(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(ownerChangeSchema)) body: { ownerId: string; version: number },
+  ) {
+    return toModelView(
+      unwrap(await this.models.changeOwner(resource.entity as ModelDocument, body.ownerId, body.version)),
+    );
+  }
+
+  @Get(':modelId/usage')
+  @Operation('getModelUsage', { load: ModelLoader })
+  usage(@LoadedResource() resource: ResourceFacts) {
+    const doc = resource.entity as ModelDocument;
+    // Quizzes come with M3 (QuizModelsChanged); until then none, and none hidden.
+    return { chapters: doc.usage.chapters, quizzes: [], hiddenQuizzes: 0 };
+  }
+
+  /**
+   * FILE-019 / T-B4-06: the file must belong to the tree of the model in the path, which the caller may read (the
+   * guard checked the model, D7 included). A file outside the tree is 404, like a missing one, and audited as
+   * download/denied (AUD-009). Content-addressed: ETag = SHA-256, immutable private caching (R16).
+   */
+  @Get(':modelId/files/:fileId')
+  @Operation('downloadModelFile', { load: ModelLoader })
+  async download(@LoadedResource() resource: ResourceFacts, @Req() req: Request, @Res() res: Response): Promise<void> {
+    const doc = resource.entity as ModelDocument;
+    const fileId = idSchema.safeParse(req.params['fileId']);
+    // FILE-014: refused before the store is touched.
+    if (!fileId.success)
+      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'fileId', code: 'PATTERN' }] });
+    const inTree = doc.fileIds.includes(fileId.data);
+    const info = inTree ? await fileInfo(this.mongo.db(), new ObjectId(fileId.data)) : null;
+    if (info === null) {
+      this.audit.record({
+        action: 'download',
+        outcome: 'denied',
+        entity: { type: 'model', id: doc._id.toHexString(), name: doc.name },
+        reason: inTree ? 'NOT_FOUND' : 'FILE_NOT_IN_MODEL',
+        permissions: ['model.read-published', 'model.read-draft'],
+      });
+      throw new ProblemException({ code: 'NOT_FOUND' });
+    }
+    const node = findNode(doc, fileId.data);
+    const meta = (info.metadata ?? {}) as { sha256?: string };
+    const upload = await this.mongo
+      .db()
+      .collection(UPLOADS_COLLECTION)
+      .findOne<{ fileType?: string; sha256?: string }>({ _id: info._id });
+    const sha = meta.sha256 ?? upload?.sha256;
+    res.status(200);
+    res.setHeader('Content-Type', CONTENT_TYPES[upload?.fileType ?? ''] ?? 'application/octet-stream');
+    res.setHeader('Content-Length', String(info.length));
+    res.setHeader('Content-Disposition', contentDisposition(node?.name ?? null));
+    if (sha !== undefined) res.setHeader('ETag', `"${sha}"`);
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    const stream = openDownload(this.mongo.db(), info._id as ObjectId);
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
+  }
+}
+
+function findNode(doc: ModelDocument, id: string): { name: string | null } | undefined {
+  const walk = (n: NonNullable<ModelDocument['files']>): { name: string | null } | undefined =>
+    n.id === id ? n : n.relatedFiles.map(walk).find((x) => x !== undefined);
+  return doc.files === null ? undefined : walk(doc.files);
+}

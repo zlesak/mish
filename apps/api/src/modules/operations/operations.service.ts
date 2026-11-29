@@ -47,6 +47,14 @@ export interface OperationContext<P> {
   fence(session?: ClientSession): Promise<void>;
 }
 
+/** What a kind may return: the resource alone, or the resource with a kind-specific result (`Operation.result`). */
+export interface OperationOutcome {
+  readonly resource?: OperationResource | null;
+  readonly result: unknown;
+}
+
+const isOutcome = (value: OperationResource | OperationOutcome): value is OperationOutcome => 'result' in value;
+
 export interface OperationKindDefinition<P> {
   /**
    * Does the work. Return the resulting resource (or nothing); throw OperationFailedError for a final failure the
@@ -54,7 +62,7 @@ export interface OperationKindDefinition<P> {
    * out, ends the operation as failed INTERNAL_ERROR. On cancel the signal aborts: clean up what was written
    * (compensation, OPS-004) and throw.
    */
-  run(context: OperationContext<P>): Promise<OperationResource | void>;
+  run(context: OperationContext<P>): Promise<OperationResource | OperationOutcome | void>;
   /** The kind allows cancelling (OPS-004). */
   readonly cancellable: boolean;
   readonly concurrency?: number;
@@ -177,6 +185,35 @@ export class OperationsService implements OnModuleInit {
     return toView(doc);
   }
 
+  /**
+   * An operation that is finished when it is created (`succeeded`, no job): for a route whose contract always answers
+   * 202 with an operation but whose work here was synchronous (updateModel without files, model.yaml), so the client
+   * keeps one code path and has nothing to follow.
+   */
+  async startFinished(
+    session: ClientSession | undefined,
+    input: { readonly kind: OperationKind; readonly initiatorId: string; readonly resource?: OperationResource },
+  ): Promise<OperationView> {
+    const now = new Date();
+    const doc: OperationDocument = {
+      _id: randomUUID(),
+      kind: input.kind,
+      state: 'succeeded',
+      progress: null,
+      resource: input.resource ?? null,
+      error: null,
+      kindCancellable: false,
+      cancelRequested: false,
+      initiatorId: input.initiatorId,
+      created: now,
+      updated: now,
+      finished: now,
+      seq: 1,
+    };
+    await this.collection.insertOne(doc, session === undefined ? {} : { session });
+    return toView(doc);
+  }
+
   get(id: string): Promise<OperationDocument | null> {
     return this.collection.findOne({ _id: id });
   }
@@ -265,7 +302,7 @@ export class OperationsService implements OnModuleInit {
   private async finish(
     id: string,
     state: 'succeeded' | 'failed' | 'cancelled',
-    extra: { error?: OperationDocument['error']; resource?: OperationResource | null } = {},
+    extra: { error?: OperationDocument['error']; resource?: OperationResource | null; result?: unknown } = {},
     job?: JobContext<OperationJobPayload>,
   ): Promise<boolean> {
     const now = new Date();
@@ -279,6 +316,7 @@ export class OperationsService implements OnModuleInit {
             finished: now,
             ...(extra.error === undefined ? {} : { error: extra.error }),
             ...(extra.resource === undefined || extra.resource === null ? {} : { resource: extra.resource }),
+            ...(extra.result === undefined ? {} : { result: extra.result }),
           },
           $inc: { seq: 1 },
         },
@@ -346,7 +384,7 @@ export class OperationsService implements OnModuleInit {
     }, CANCEL_POLL_MS);
 
     try {
-      const resource = await definition.run({
+      const outcome = await definition.run({
         operationId: id,
         payload: job.payload.input,
         attempt: job.attempt,
@@ -357,7 +395,13 @@ export class OperationsService implements OnModuleInit {
         progress: (percent, step, params) => this.progress(id, percent, step, params),
       });
       // Success wins only while the operation is still running; a cancel that came too late does not undo finished work.
-      await this.finish(id, 'succeeded', { resource: resource ?? null }, job);
+      const done =
+        outcome === undefined
+          ? {}
+          : isOutcome(outcome)
+            ? { resource: outcome.resource ?? null, result: outcome.result }
+            : { resource: outcome };
+      await this.finish(id, 'succeeded', done, job);
     } catch (e) {
       if (e instanceof OperationFailedError) {
         await this.finish(id, 'failed', { error: toProblem(e.error) }, job);

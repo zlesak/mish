@@ -336,9 +336,13 @@ export const ListModelsResponse = zod
  * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
  * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
- * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
- * nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
- * soubor. Povinný `Idempotency-Key`.
+ * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
+ * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+ * soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+ * bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
+ * publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
+ * `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
+ * `processingOperationId` (`running` / `failed`). Povinný `Idempotency-Key`.
  * @summary Vytvoření modelu ze zkontrolovaných souborů
  */
 export const createModelHeaderIdempotencyKeyMin = 8;
@@ -359,6 +363,8 @@ export const CreateModelHeader = zod.object({
 
 export const createModelBodyNameMax = 200;
 
+export const createModelBodyDescriptionMax = 250000;
+
 export const createModelBodyStudentDescriptionMax = 2000;
 
 export const createModelBodyFilesUploadIdMax = 64;
@@ -372,7 +378,13 @@ export const CreateModelBody = zod
       .min(1)
       .max(createModelBodyNameMax)
       .describe('Název modelu; okrajové mezery se oříznou (MOD-006), prázdný se odmítne (MOD-007).'),
-    description: zod.string().nullish().describe('Prezentační metadata pro UI (viz `ModelBase.description`).'),
+    description: zod
+      .string()
+      .max(createModelBodyDescriptionMax)
+      .nullish()
+      .describe(
+        'Prezentační metadata pro UI (viz `ModelBase.description`), nejvýš 250 000 znaků (MOD-017; delší popis\nklient zkrátí na samotný náhled). Tělo požadavku server přijme do 800 KiB, i když jsou všechny znaky\ntřibajtové v UTF-8.\n',
+      ),
     studentDescription: zod
       .string()
       .max(createModelBodyStudentDescriptionMax)
@@ -1501,6 +1513,8 @@ export const UpdateModelHeader = zod.object({
 
 export const updateModelBodyNameMax = 200;
 
+export const updateModelBodyDescriptionMax = 250000;
+
 export const updateModelBodyStudentDescriptionMax = 2000;
 
 export const updateModelBodyFilesUploadIdMax = 64;
@@ -1510,7 +1524,11 @@ export const updateModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$')
 export const UpdateModelBody = zod
   .object({
     name: zod.string().min(1).max(updateModelBodyNameMax).describe('Název modelu (MOD-006, MOD-007).'),
-    description: zod.string().nullish().describe('Prezentační metadata pro UI.'),
+    description: zod
+      .string()
+      .max(updateModelBodyDescriptionMax)
+      .nullish()
+      .describe('Prezentační metadata pro UI, nejvýš 250 000 znaků (MOD-017, jako u `ModelInput`).'),
     studentDescription: zod
       .string()
       .max(updateModelBodyStudentDescriptionMax)
