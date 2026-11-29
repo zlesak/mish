@@ -5,7 +5,10 @@
  * Odvozeno z `IModelApiClient` a `ModelBackendService`, `FileStorageService` a
  * `ModelDownloadController` ve starém systému. Binární soubory leží v GridFS; dokument
  * modelu drží strom souborů (model → textury → CSV) a textury s obsahem CSV spočítané
- * jednou při nahrání.
+ * jednou při nahrání. Model je koncept nebo publikovaný (#46). Soubory se nahrávají po
+ * jednom do odkládací oblasti a kontrolují (operace `file-check`), model vzniká z id
+ * zkontrolovaných souborů (ADR 0005 R30, R31). Kdo model používá, ví tento modul
+ * z projekce použití (ADR 0005 R27).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -40,7 +43,9 @@ export const FileSenseType = {
 } as const;
 
 /**
- * Identifikátor entity (ve starém systému Mongo ObjectId jako text).
+ * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
+ * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
+ * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$
@@ -63,7 +68,8 @@ export interface ModelFile {
 }
 
 /**
- * Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.
+ * Textura pro výpis (`QuickTextureEntity` bez CSV). Obsah CSV oblastí nese jen detail (`Texture`,
+ * ADR 0005 R38): výpis ho nezobrazuje a s ním by každá stránka výpisu nesla CSV všech textur.
  */
 export interface QuickTexture {
   id?: Id;
@@ -77,12 +83,31 @@ export interface QuickTexture {
   modelId?: string;
   /** Zda jde o hlavní texturu. */
   isPrimary?: boolean;
+}
+
+/**
+ * Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.
+ */
+export type Texture = QuickTexture & {
   /**
-   * Obsah CSV anotace textury (barva → název oblasti), nebo `null`.
+   * Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.
    * @nullable
    */
   csvContent?: string | null;
-}
+};
+
+/**
+ * Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,
+ * převod; `processingOperationId`), model nejde publikovat (`409 MODEL_PROCESSING`); `ready` = soubory
+ * jsou zpracované. Kontrolu souborů (`file-check`) má každý soubor zvlášť ještě před vznikem modelu
+ * (ADR 0005 R30, R31).
+ */
+export type ProcessingState = (typeof ProcessingState)[keyof typeof ProcessingState];
+
+export const ProcessingState = {
+  processing: 'processing',
+  ready: 'ready',
+} as const;
 
 /**
  * Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.
@@ -129,36 +154,70 @@ export interface EntityBase {
 }
 
 /**
- * Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.
+ * Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi
+ * `publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i
+ * modelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník
+ * a správce (D1).
  */
-export type QuickModel = EntityBase & {
+export type PublicationState = (typeof PublicationState)[keyof typeof PublicationState];
+
+export const PublicationState = {
+  draft: 'draft',
+  published: 'published',
+} as const;
+
+/**
+ * Pole společná výpisu i detailu modelu.
+ */
+export type ModelBase = EntityBase & {
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-   * `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
+   * `ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez
    * vlastníka, mění jen správce (AUTH-009).
    * @nullable
    */
   readonly ownerId?: string | null;
+  state: PublicationState;
   /**
    * Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON
-   * `{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).
+   * `{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`, MOD-017).
    * @nullable
    */
   description?: string | null;
+  /**
+   * Popis modelu pro studenty (#46): textová alternativa 3D obsahu pro odečítač a pro studenta,
+   * kterému se model nezobrazí. Volitelný, prostý text.
+   * @maxLength 2000
+   * @nullable
+   */
+  studentDescription?: string | null;
+  processingState: ProcessingState;
   /** Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování. */
   readonly processingOperationId?: Id | null;
   model?: ModelFile;
-  /** Model používá textury po oblastech, což mění vykreslení. */
-  isAdvanced?: boolean;
+  /**
+   * Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba
+   * `isAdvanced` („pokročilé nahrání“) zanikla.
+   */
+  readonly hasTextures?: boolean;
+};
+
+/**
+ * Model ve tvaru pro výpis (`QuickModelEntity`), textury bez CSV (ADR 0005 R38).
+ */
+export type QuickModel = ModelBase & {
   mainTexture?: QuickTexture | null;
   otherTextures?: QuickTexture[];
 };
 
 /**
- * Detail modelu (`ModelEntity` bez přechodných polí formuláře). Uložená data jsou stejná
- * jako u `QuickModel`; soubory se stahují přes `downloadModelFile`.
+ * Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;
+ * soubory se stahují přes `downloadModelFile`.
  */
-export type Model = QuickModel;
+export type Model = ModelBase & {
+  mainTexture?: Texture | null;
+  otherTextures?: Texture[];
+};
 
 /**
  * Metadata stránky výpisu (`PageResult` bez prvků).
@@ -184,34 +243,54 @@ export type QuickModelPage = PageInfo & {
 };
 
 /**
- * Popis nahrávaného souboru a souborů pod ním (`InputFileDesc`). Strom je nejvýš 8 úrovní
- * hluboký a nesmí obsahovat cyklus. Soubor uvedený ve více větvích se uloží jednou.
+ * Multipart požadavek s jedním souborem modelu (ADR 0005 R30).
+ */
+export interface ModelFileUpload {
+  /**
+   * Obsah souboru; název souboru je v `Content-Disposition` části (`filename`). Nejvýš 150 MB
+   * (`docs/nfr.md`).
+   */
+  file: Blob | File;
+}
+
+/**
+ * Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací
+ * oblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)
+ * a nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).
  */
 export interface InputFileDesc {
-  /** Název části `files`, ke které uzel patří. */
-  originalFileName: string;
+  uploadId: Id;
   /**
-   * Zobrazovaný název; u kořene se stane názvem modelu.
+   * Zobrazovaný název souboru; bez něj se použije název nahraného souboru.
    * @nullable
    */
   name?: string | null;
-  /**
-   * Popis souboru.
-   * @nullable
-   */
-  description?: string | null;
   fileSenseType: FileSenseType;
   relatedFiles?: InputFileDesc[];
 }
 
 /**
- * Metadata nového modelu (`ModelMetadata`).
+ * Nový model ze zkontrolovaných souborů (ADR 0005 R30).
  */
-export interface ModelMetadata {
-  /** Prezentační metadata pro UI (viz `QuickModel.description`). */
-  description?: string;
-  /** Model používá textury po oblastech. */
-  isAdvanced?: boolean;
+export interface ModelInput {
+  /**
+   * Název modelu; okrajové mezery se oříznou (MOD-006), prázdný se odmítne (MOD-007).
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  /**
+   * Prezentační metadata pro UI (viz `ModelBase.description`).
+   * @nullable
+   */
+  description?: string | null;
+  /**
+   * Popis modelu pro studenty (#46).
+   * @maxLength 2000
+   * @nullable
+   */
+  studentDescription?: string | null;
+  files: InputFileDesc;
 }
 
 /**
@@ -223,47 +302,84 @@ export interface ModelMetadata {
 export type ExpectedVersion = number;
 
 /**
- * Metadata nahrazovaného modelu (`UpdateModelMetadata`; ID je v cestě).
+ * Úprava modelu s očekávanou verzí. Bez `files` jen metadata (synchronně), s `files` i náhrada
+ * souborů (asynchronně, MOD-008, MOD-009).
  */
-export type UpdateModelMetadata = ModelMetadata & {
+export interface ModelUpdate {
+  /**
+   * Název modelu (MOD-006, MOD-007).
+   * @minLength 1
+   * @maxLength 200
+   */
+  name: string;
+  /**
+   * Prezentační metadata pro UI.
+   * @nullable
+   */
+  description?: string | null;
+  /**
+   * Popis modelu pro studenty (#46).
+   * @maxLength 2000
+   * @nullable
+   */
+  studentDescription?: string | null;
+  files?: InputFileDesc;
   version: ExpectedVersion;
+}
+
+export type ModelUsageChaptersItem = {
+  id: Id;
+  /**
+   * Název kapitoly v okamžiku poslední události; `null` = kapitola bez názvu (MOD-011).
+   * @nullable
+   */
+  name?: string | null;
+  state: PublicationState;
+};
+
+export type ModelUsageQuizzesItem = {
+  id: Id;
+  /** @nullable */
+  name?: string | null;
 };
 
 /**
- * Multipart požadavek na nahrání modelu.
+ * Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3
+ * (`QuizModelsChanged`). Seznam je vidět jen učitelům a správci; učitel vidí všechny kapitoly
+ * (ADR 0005 R35), kvízy jen ty, které smí číst, ostatní jen počtem (`hiddenQuizzes`).
  */
-export interface ModelUpload {
-  metadata: InputFileDesc;
-  modelMetadata?: ModelMetadata;
+export interface ModelUsage {
   /**
-   * Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.
-   * @minItems 1
+   * Počet dalších kvízů nad modelem, které volající číst nesmí (jen počet, bez id a názvu).
+   * @minimum 0
    */
-  files: (Blob | File)[];
+  hiddenQuizzes: number;
+  chapters: ModelUsageChaptersItem[];
+  /** Kvízy s otázkou nad modelem, které volající smí číst (`quiz.read-*`, Q10); ve v1 do M3 vždy prázdné. */
+  quizzes: ModelUsageQuizzesItem[];
 }
 
 /**
- * Multipart požadavek na nahrazení modelu.
+ * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
  */
-export interface ModelReplace {
-  metadata: InputFileDesc;
-  modelMetadata: UpdateModelMetadata;
-  /**
-   * Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.
-   * @minItems 1
-   */
-  files: (Blob | File)[];
+export interface VersionInput {
+  version: ExpectedVersion;
 }
 
 /**
- * Stav Koncept / Publikováno (#46,
+ * Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový
+ * vlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`
+ * (`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).
  */
-export type PublicationState = (typeof PublicationState)[keyof typeof PublicationState];
-
-export const PublicationState = {
-  draft: 'draft',
-  published: 'published',
-} as const;
+export interface OwnerChange {
+  /**
+   * Claim `sub` nového vlastníka (z `listUsers`).
+   * @minLength 1
+   * @maxLength 64
+   */
+  ownerId: string;
+  version: ExpectedVersion;
+}
 
 export type AccessTargetType = (typeof AccessTargetType)[keyof typeof AccessTargetType];
 
@@ -303,11 +419,14 @@ export interface AccessGrantInput {
 }
 
 /**
- * Druh asynchronní operace (zlesak/mish#117,
+ * Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
+ * souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
+ * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
  */
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
 export const OperationKind = {
+  'file-check': 'file-check',
   'model-processing': 'model-processing',
   'chapter-import-moodle': 'chapter-import-moodle',
   'search-reindex': 'search-reindex',
@@ -350,10 +469,14 @@ export type OperationProgress = {
   params?: OperationProgressParams;
 } | null;
 
+/**
+ * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).
+ */
 export type OperationResourceType = (typeof OperationResourceType)[keyof typeof OperationResourceType];
 
 export const OperationResourceType = {
   model: 'model',
+  'model-upload': 'model-upload',
   chapter: 'chapter',
   'search-index': 'search-index',
   user: 'user',
@@ -364,11 +487,79 @@ export const OperationResourceType = {
  * @nullable
  */
 export type OperationResource = {
+  /** `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30). */
   type?: OperationResourceType;
   id?: string;
   /** URL zdroje; platí až po `succeeded`. */
   location?: string;
 } | null;
+
+/**
+ * Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani
+ * z `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne
+ * (`FILE_TYPE_MISMATCH`).
+ */
+export type UploadedFileType = (typeof UploadedFileType)[keyof typeof UploadedFileType];
+
+export const UploadedFileType = {
+  glb: 'glb',
+  obj: 'obj',
+  jpeg: 'jpeg',
+  png: 'png',
+  csv: 'csv',
+} as const;
+
+/**
+ * Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží
+ * v odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud
+ * ho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.
+ */
+export interface FileCheckResult {
+  uploadId: Id;
+  /** Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty). */
+  fileName: string;
+  /**
+   * Velikost v bajtech.
+   * @minimum 1
+   */
+  size: number;
+  fileType: UploadedFileType;
+  /** Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model. */
+  expiresAt?: string;
+}
+
+export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
+
+export type MoodleImportSummarySkippedItem = {
+  /**
+   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+   * @pattern ^[A-Z][A-Z0-9_]*$
+   */
+  code: string;
+  /** Místo v archivu (cesta souboru nebo položka manifestu). */
+  source?: string;
+  params?: MoodleImportSummarySkippedItemParams;
+};
+
+/**
+ * Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo
+ * a co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.
+ */
+export interface MoodleImportSummary {
+  chapterId: Id;
+  /**
+   * Počet převedených podkapitol (CH-025, CH-028).
+   * @minimum 0
+   */
+  subchapters: number;
+  /**
+   * Počet převedených obrázků (CH-027).
+   * @minimum 0
+   */
+  images?: number;
+  /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
+  skipped: MoodleImportSummarySkippedItem[];
+}
 
 /**
  * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
@@ -391,6 +582,15 @@ export const ProblemCode = {
   GRANT_INHERITED: 'GRANT_INHERITED',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
+  MALWARE_DETECTED: 'MALWARE_DETECTED',
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
+  FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
+  MODEL_PROCESSING: 'MODEL_PROCESSING',
+  CSV_INVALID: 'CSV_INVALID',
+  MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
+  CONTENT_INVALID: 'CONTENT_INVALID',
+  ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 } as const;
@@ -404,7 +604,7 @@ export type ProblemFieldErrorParams = { [key: string]: unknown };
  * Jedna chyba validace.
  */
 export interface ProblemFieldError {
-  /** JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`. */
+  /** JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`. */
   pointer?: string;
   /** Název parametru dotazu nebo cesty, pokud se chyba týká parametru. */
   parameter?: string;
@@ -441,7 +641,11 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-not-started`, `/problems/attempt-expired`,
    * `/problems/group-synced`, `/problems/grant-inherited`,
-   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`.
+   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
+   * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
+   * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
+   * `/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů
+   * v `docs/api/README.md` (tabulka Chyby).
    */
   type: string;
   /** Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se). */
@@ -488,6 +692,12 @@ export interface Operation {
    * @nullable
    */
   resource?: OperationResource;
+  /**
+   * Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
+   * `chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný
+   * zdroj je v `resource`.
+   */
+  result?: FileCheckResult | MoodleImportSummary | null;
   /** U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`). */
   error?: Problem | null;
   /** Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`). */
@@ -500,6 +710,12 @@ export interface Operation {
   /** @nullable */
   finished?: string | null;
 }
+
+/**
+ * Některý soubor ze stromu `files` ještě nemá dokončenou kontrolu (`/problems/file-scan-pending`,
+ * `code: FILE_SCAN_PENDING`, `params.fileNames`). UI počká na operace `file-check` a zkusí to znovu.
+ */
+export type ScanPendingResponse = Problem;
 
 export type ListModelsParams = {
   /**
@@ -525,10 +741,35 @@ export type ListModelsParams = {
   creatorId?: string;
   /** Část jména autora, bez ohledu na velikost písmen. */
   creatorName?: string;
-  /** Spodní mez okamžiku vytvoření (včetně). */
+  /**
+   * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
+   * (ADR 0004 R11, `@mish/ui` `filter-bar`).
+   */
   createdFrom?: string;
-  /** Horní mez okamžiku vytvoření (včetně). */
+  /** Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11). */
   createdTo?: string;
+  /**
+   * Spodní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC; filtr „Upraveno od–do“ (#91).
+   * UI posílá UTC hranice lokálního dne uživatele (ADR 0004 R11).
+   */
+  updatedFrom?: string;
+  /** Horní mez okamžiku poslední změny (`updated`, včetně), okamžik v UTC (R11). */
+  updatedTo?: string;
+  /**
+   * Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`
+   * prázdný výpis (koncept pro něj neexistuje, D7).
+   */
+  state?: PublicationState;
+  /** Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91, */
+  ownerId?: string;
+  /**
+   * Filtr Použití (#91): `true` = jen modely, které používá aspoň jedna kapitola (od M3 i kvíz), `false` =
+   * jen nepoužívané. Čte projekci použití (ADR 0005 R27), proto platí AS-05: model, který kapitola začala
+   * používat před chvílí, se může do doběhnutí konzumenta (obvykle do sekundy) ukázat jako nepoužívaný a
+   * naopak. Filtr Použití je jen pro učitele a správce (`model.read-usage`); studentovi se parametr
+   * ignoruje, aby výpis neprozradil existenci konceptů kapitol.
+   */
+  inUse?: boolean;
 };
 
 export type ListModelsSortBy = (typeof ListModelsSortBy)[keyof typeof ListModelsSortBy];
@@ -549,7 +790,47 @@ export const ListModelsSortDir = {
   desc: 'desc',
 } as const;
 
+export type ListModelsByIdsParams = {
+  /**
+   * Id modelů (opakovaný parametr `ids=a&ids=b`), nejvýš 20, duplicity se vrátí jednou. Limit odpovídá
+   * nejvyššímu počtu různých modelů kapitoly (CH-029), takže kapitola se načte vždy jedním požadavkem;
+   * stránka výpisu kapitol (nejvýš 100) dělí id po 20.
+   * @minItems 1
+   * @maxItems 20
+   */
+  ids: Id[];
+};
+
+export type DeleteModelParams = {
+  /**
+   * Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,
+   * kterou uživatel viděl; jinak `409 VERSION_CONFLICT` s `params.currentVersion` a nic se nesmaže.
+   */
+  version: ExpectedVersion;
+};
+
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+          : Object.entries<string | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -581,7 +862,10 @@ export const getListModelsUrl = (params?: ListModelsParams) => {
 };
 
 /**
- * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+ * modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+ * do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+ * Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
  * @summary Stránkovaný výpis modelů
  */
 export const listModels = async (
@@ -623,7 +907,10 @@ export type ListModelsQueryResult = NonNullable<Awaited<ReturnType<typeof listMo
 export type ListModelsQueryError = Problem;
 
 /**
- * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+ * modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+ * do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+ * Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
  * @summary Stránkovaný výpis modelů
  */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = Problem>(
@@ -643,7 +930,10 @@ export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TE
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+ * modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+ * do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+ * Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
  * @summary Stránkovaný výpis modelů
  */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = Problem>(
@@ -663,7 +953,10 @@ export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TE
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+ * modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+ * do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+ * Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
  * @summary Stránkovaný výpis modelů
  */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = Problem>(
@@ -675,7 +968,10 @@ export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TE
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readEntities(FilterParameters<ModelFilter>)`. Student dostane jen publikované
+ * modely, učitel a správce i koncepty (`model.read-draft`); koncept se studentovi nezapočítá ani
+ * do `total` (D7). `searchText` hledá v názvu modelu (ADR 0005 R26: fulltext je jen u kapitol).
+ * Výpis nenese obsah CSV oblastí (`QuickTexture` bez `csvContent`, ADR 0005 R38).
  * @summary Stránkovaný výpis modelů
  */
 export function useListModels<TData = Awaited<ReturnType<typeof listModels>>, TError = Problem>(
@@ -700,37 +996,37 @@ export const getCreateModelUrl = () => {
 };
 
 /**
- * `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`. Vyžaduje roli
- * `teacher` (AUTH-012). Kořen stromu `metadata` musí být typu `MODEL`; každý uzel odkazuje
- * na část `files` podle `originalFileName`. **Asynchronní** (zlesak/mish#117, #123): po
- * synchronních kontrolách (oprávnění, tvar, velikost) se soubory uloží a server vrátí `202`
- * s operací `model-processing` (antivirus #86, kontrola souborů #44, textury a CSV, MOD-002).
- * Model je v operaci jako `resource` hned, použitelný je až po `succeeded`
- * (do té doby má vyplněné `processingOperationId`). Při `failed` se model i soubory
- * odstraní (kompenzace) a důvod je v `error` operace. Povinný `Idempotency-Key`.
- * @summary Nahrání nového modelu
+ * `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`, nově ve dvou krocích
+ * (ADR 0005 R30): soubory se nejdřív nahrají po jednom (`uploadModelFile`) a zkontrolují, model se
+ * pak vytvoří ze stromu `files`, který na ně odkazuje přes `uploadId`. Vyžaduje roli `teacher`
+ * (AUTH-012). Každý soubor musí patřit volajícímu a mít dokončenou kontrolu (`file-check`
+ * `succeeded`); soubor, jehož kontrola ještě běží, je `409 FILE_SCAN_PENDING` (`params.fileNames`),
+ * soubor cizí, neznámý nebo už použitý je `422` (`errors[].code` `UPLOAD_UNKNOWN`). Kořen stromu
+ * musí být typu `MODEL` (MOD-001), typ modelu se pozná ze souborů (MOD-005, #46).
+ *
+ * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
+ * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
+ * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
+ * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
+ * nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+ * soubor. Povinný `Idempotency-Key`.
+ * @summary Vytvoření modelu ze zkontrolovaných souborů
  */
 export const createModel = async (
-  modelUpload: ModelUpload,
+  modelInput: ModelInput,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<Operation> => {
-  const formData = new FormData();
-  formData.append(`metadata`, JSON.stringify(modelUpload.metadata));
-  if (modelUpload.modelMetadata !== undefined) {
-    formData.append(`modelMetadata`, JSON.stringify(modelUpload.modelMetadata));
-  }
-  modelUpload.files.forEach((value) => formData.append(`files`, value));
-
   return apiFetch<Operation>(getCreateModelUrl(), {
     ...options,
     method: 'POST',
-    body: formData,
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(modelInput),
   });
 };
 
 export const getCreateModelMutationKey = () => ['createModel'] as const;
 
-export const getCreateModelMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+export const getCreateModelMutationOptions = <TError = Problem | ScanPendingResponse, TContext = unknown>(options?: {
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof createModel>>,
     TError,
@@ -758,22 +1054,28 @@ export const getCreateModelMutationOptions = <TError = Problem, TContext = unkno
 };
 
 export type CreateModelMutationResult = NonNullable<Awaited<ReturnType<typeof createModel>>>;
-export type CreateModelMutationBody = ModelUpload;
-export type CreateModelMutationError = Problem;
-export type CreateModelMutationVariables = { data: ModelUpload };
+export type CreateModelMutationBody = ModelInput;
+export type CreateModelMutationError = Problem | ScanPendingResponse;
+export type CreateModelMutationVariables = { data: ModelInput };
 
 /**
- * `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`. Vyžaduje roli
- * `teacher` (AUTH-012). Kořen stromu `metadata` musí být typu `MODEL`; každý uzel odkazuje
- * na část `files` podle `originalFileName`. **Asynchronní** (zlesak/mish#117, #123): po
- * synchronních kontrolách (oprávnění, tvar, velikost) se soubory uloží a server vrátí `202`
- * s operací `model-processing` (antivirus #86, kontrola souborů #44, textury a CSV, MOD-002).
- * Model je v operaci jako `resource` hned, použitelný je až po `succeeded`
- * (do té doby má vyplněné `processingOperationId`). Při `failed` se model i soubory
- * odstraní (kompenzace) a důvod je v `error` operace. Povinný `Idempotency-Key`.
- * @summary Nahrání nového modelu
+ * `IModelApiClient.create(ModelEntity)` → `ModelBackendService.upload`, nově ve dvou krocích
+ * (ADR 0005 R30): soubory se nejdřív nahrají po jednom (`uploadModelFile`) a zkontrolují, model se
+ * pak vytvoří ze stromu `files`, který na ně odkazuje přes `uploadId`. Vyžaduje roli `teacher`
+ * (AUTH-012). Každý soubor musí patřit volajícímu a mít dokončenou kontrolu (`file-check`
+ * `succeeded`); soubor, jehož kontrola ještě běží, je `409 FILE_SCAN_PENDING` (`params.fileNames`),
+ * soubor cizí, neznámý nebo už použitý je `422` (`errors[].code` `UPLOAD_UNKNOWN`). Kořen stromu
+ * musí být typu `MODEL` (MOD-001), typ modelu se pozná ze souborů (MOD-005, #46).
+ *
+ * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
+ * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
+ * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
+ * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže a důvod je v `error` operace;
+ * nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
+ * soubor. Povinný `Idempotency-Key`.
+ * @summary Vytvoření modelu ze zkontrolovaných souborů
  */
-export const useCreateModel = <TError = Problem, TContext = unknown>(
+export const useCreateModel = <TError = Problem | ScanPendingResponse, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<
       Awaited<ReturnType<typeof createModel>>,
@@ -788,12 +1090,277 @@ export const useCreateModel = <TError = Problem, TContext = unknown>(
   return useMutation(getCreateModelMutationOptions(options), queryClient);
 };
 
+export const getUploadModelFileUrl = () => {
+  return `/api/models/uploads`;
+};
+
+/**
+ * Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
+ * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
+ * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
+ * podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * `result` operace (`FileCheckResult` s `uploadId`).
+ *
+ * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
+ * skončí `failed` s `MALWARE_DETECTED` (`params.fileName`; signaturu učitel nevidí, je jen v auditu
+ * se sha256). Nedostupný clamd = krok se opakuje s backoffem (AS-07), operace zůstane `running`
+ * a model z ní nejde publikovat. „Zkusit znovu“ u jednoho souboru = nové nahrání toho souboru.
+ *
+ * Soubor patří tomu, kdo ho nahrál; nepoužitý soubor uklidí úklid osiřelých souborů (AS-06,
+ * `CleanupRegistry`) po `expiresAt`. Povinný `Idempotency-Key` (jeden klíč na soubor). „Stejné tělo“
+ * se u proudu neporovnává uložením těla: server při čtení počítá SHA-256 obsahu souboru a porovná
+ * (klíč, uživatel, název souboru, velikost, SHA-256). Shoda vrátí uloženou odpověď (původní operaci),
+ * jiný obsah se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH` a nahraný proud se zahodí.
+ * @summary Nahrání jednoho souboru modelu ke kontrole
+ */
+export const uploadModelFile = async (
+  modelFileUpload: ModelFileUpload,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Operation> => {
+  const formData = new FormData();
+  formData.append(`file`, modelFileUpload.file);
+
+  return apiFetch<Operation>(getUploadModelFileUrl(), {
+    ...options,
+    method: 'POST',
+    body: formData,
+  });
+};
+
+export const getUploadModelFileMutationKey = () => ['uploadModelFile'] as const;
+
+export const getUploadModelFileMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadModelFile>>,
+    TError,
+    UploadModelFileMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadModelFile>>,
+  TError,
+  UploadModelFileMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUploadModelFileMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadModelFile>>, UploadModelFileMutationVariables> = (
+    props,
+  ) => {
+    const { data } = props ?? {};
+
+    return uploadModelFile(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadModelFileMutationResult = NonNullable<Awaited<ReturnType<typeof uploadModelFile>>>;
+export type UploadModelFileMutationBody = ModelFileUpload;
+export type UploadModelFileMutationError = Problem;
+export type UploadModelFileMutationVariables = { data: ModelFileUpload };
+
+/**
+ * Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
+ * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
+ * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
+ * podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * `result` operace (`FileCheckResult` s `uploadId`).
+ *
+ * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
+ * skončí `failed` s `MALWARE_DETECTED` (`params.fileName`; signaturu učitel nevidí, je jen v auditu
+ * se sha256). Nedostupný clamd = krok se opakuje s backoffem (AS-07), operace zůstane `running`
+ * a model z ní nejde publikovat. „Zkusit znovu“ u jednoho souboru = nové nahrání toho souboru.
+ *
+ * Soubor patří tomu, kdo ho nahrál; nepoužitý soubor uklidí úklid osiřelých souborů (AS-06,
+ * `CleanupRegistry`) po `expiresAt`. Povinný `Idempotency-Key` (jeden klíč na soubor). „Stejné tělo“
+ * se u proudu neporovnává uložením těla: server při čtení počítá SHA-256 obsahu souboru a porovná
+ * (klíč, uživatel, název souboru, velikost, SHA-256). Shoda vrátí uloženou odpověď (původní operaci),
+ * jiný obsah se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH` a nahraný proud se zahodí.
+ * @summary Nahrání jednoho souboru modelu ke kontrole
+ */
+export const useUploadModelFile = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof uploadModelFile>>,
+      TError,
+      UploadModelFileMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadModelFile>>,
+  TError,
+  UploadModelFileMutationVariables,
+  TContext
+> => {
+  return useMutation(getUploadModelFileMutationOptions(options), queryClient);
+};
+
+export const getListModelsByIdsUrl = (params: ListModelsByIdsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['ids'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/models/batch?${stringifiedParams}` : `/api/models/batch`;
+};
+
+/**
+ * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+ * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+ * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+ * se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+ * @summary Modely podle seznamu id
+ */
+export const listModelsByIds = async (
+  params: ListModelsByIdsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Model[]> => {
+  return apiFetch<Model[]>(getListModelsByIdsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListModelsByIdsQueryKey = (params?: ListModelsByIdsParams) => {
+  return [`/api/models/batch`, ...(params ? [params] : [])] as const;
+};
+
+export const getListModelsByIdsQueryOptions = <TData = Awaited<ReturnType<typeof listModelsByIds>>, TError = Problem>(
+  params: ListModelsByIdsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listModelsByIds>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListModelsByIdsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listModelsByIds>>> = ({ signal }) =>
+    listModelsByIds(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listModelsByIds>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListModelsByIdsQueryResult = NonNullable<Awaited<ReturnType<typeof listModelsByIds>>>;
+export type ListModelsByIdsQueryError = Problem;
+
+/**
+ * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+ * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+ * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+ * se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+ * @summary Modely podle seznamu id
+ */
+export function useListModelsByIds<TData = Awaited<ReturnType<typeof listModelsByIds>>, TError = Problem>(
+  params: ListModelsByIdsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listModelsByIds>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModelsByIds>>,
+          TError,
+          Awaited<ReturnType<typeof listModelsByIds>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+ * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+ * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+ * se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+ * @summary Modely podle seznamu id
+ */
+export function useListModelsByIds<TData = Awaited<ReturnType<typeof listModelsByIds>>, TError = Problem>(
+  params: ListModelsByIdsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listModelsByIds>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModelsByIds>>,
+          TError,
+          Awaited<ReturnType<typeof listModelsByIds>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+ * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+ * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+ * se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+ * @summary Modely podle seznamu id
+ */
+export function useListModelsByIds<TData = Awaited<ReturnType<typeof listModelsByIds>>, TError = Problem>(
+  params: ListModelsByIdsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listModelsByIds>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
+ * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
+ * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
+ * se vynechá – UI u něj ukáže „Model teď není dostupný“ (#50). Detail včetně `csvContent`.
+ * @summary Modely podle seznamu id
+ */
+export function useListModelsByIds<TData = Awaited<ReturnType<typeof listModelsByIds>>, TError = Problem>(
+  params: ListModelsByIdsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listModelsByIds>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListModelsByIdsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getGetModelUrl = (modelId: string) => {
   return `/api/models/${modelId}`;
 };
 
 /**
- * `IModelApiClient.read(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+ * u textur (`Texture.csvContent`, ADR 0005 R38).
  * @summary Detail modelu
  */
 export const getModel = async (modelId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Model> => {
@@ -832,7 +1399,8 @@ export type GetModelQueryResult = NonNullable<Awaited<ReturnType<typeof getModel
 export type GetModelQueryError = Problem;
 
 /**
- * `IModelApiClient.read(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+ * u textur (`Texture.csvContent`, ADR 0005 R38).
  * @summary Detail modelu
  */
 export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError = Problem>(
@@ -848,7 +1416,8 @@ export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.read(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+ * u textur (`Texture.csvContent`, ADR 0005 R38).
  * @summary Detail modelu
  */
 export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError = Problem>(
@@ -864,7 +1433,8 @@ export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.read(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+ * u textur (`Texture.csvContent`, ADR 0005 R38).
  * @summary Detail modelu
  */
 export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError = Problem>(
@@ -876,7 +1446,8 @@ export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.read(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.read(id)`. Koncept dostane student jako `404` (D7). Detail nese obsah CSV oblastí
+ * u textur (`Texture.csvContent`, ADR 0005 R38).
  * @summary Detail modelu
  */
 export function useGetModel<TData = Awaited<ReturnType<typeof getModel>>, TError = Problem>(
@@ -901,29 +1472,29 @@ export const getUpdateModelUrl = (modelId: string) => {
 };
 
 /**
- * `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí:
- * akce `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml`
- * (cizí model jen správce, D1, #111). Nahrazuje celý strom souborů; staré soubory se
- * smažou až po přepnutí modelu. `modelMetadata.version` je očekávaná verze; při neshodě
- * `409 VERSION_CONFLICT` a nové soubory se neuloží. **Asynchronní** jako `createModel`:
- * verze se ověří synchronně, pak `202` s operací `model-processing`; model se přepne na
- * nové soubory až po `succeeded`, do té doby platí stará verze. Povinný `Idempotency-Key`.
- * @summary Nahrazení souborů a metadat modelu
+ * `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí: akce
+ * `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml` (cizí model jen správce,
+ * D1). `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT` a nic se nezmění (MOD-018).
+ *
+ * Odpověď je **vždy `202`** s operací `model-processing`, aby klient měl jednu cestu (jeden tvar
+ * odpovědi, bez rozlišování `Model` / `Operation`). Bez `files` se mění jen metadata: zápis proběhne
+ * synchronně a vrácená operace je už `succeeded` (bez kroků, `resource` = model), takže klient nemusí
+ * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
+ * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
+ * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Povinný `Idempotency-Key`.
+ * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const updateModel = async (
   modelId: string,
-  modelReplace: ModelReplace,
+  modelUpdate: ModelUpdate,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<Operation> => {
-  const formData = new FormData();
-  formData.append(`metadata`, JSON.stringify(modelReplace.metadata));
-  formData.append(`modelMetadata`, JSON.stringify(modelReplace.modelMetadata));
-  modelReplace.files.forEach((value) => formData.append(`files`, value));
-
   return apiFetch<Operation>(getUpdateModelUrl(modelId), {
     ...options,
     method: 'PUT',
-    body: formData,
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(modelUpdate),
   });
 };
 
@@ -957,19 +1528,23 @@ export const getUpdateModelMutationOptions = <TError = Problem, TContext = unkno
 };
 
 export type UpdateModelMutationResult = NonNullable<Awaited<ReturnType<typeof updateModel>>>;
-export type UpdateModelMutationBody = ModelReplace;
+export type UpdateModelMutationBody = ModelUpdate;
 export type UpdateModelMutationError = Problem;
-export type UpdateModelMutationVariables = { modelId: string; data: ModelReplace };
+export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate };
 
 /**
- * `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí:
- * akce `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml`
- * (cizí model jen správce, D1, #111). Nahrazuje celý strom souborů; staré soubory se
- * smažou až po přepnutí modelu. `modelMetadata.version` je očekávaná verze; při neshodě
- * `409 VERSION_CONFLICT` a nové soubory se neuloží. **Asynchronní** jako `createModel`:
- * verze se ověří synchronně, pak `202` s operací `model-processing`; model se přepne na
- * nové soubory až po `succeeded`, do té doby platí stará verze. Povinný `Idempotency-Key`.
- * @summary Nahrazení souborů a metadat modelu
+ * `IModelApiClient.update(id, ModelEntity)` → `ModelBackendService.update`. Kdo smí: akce
+ * `model.edit-own` / `model.edit-others` v `docs/security/permissions.yaml` (cizí model jen správce,
+ * D1). `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT` a nic se nezmění (MOD-018).
+ *
+ * Odpověď je **vždy `202`** s operací `model-processing`, aby klient měl jednu cestu (jeden tvar
+ * odpovědi, bez rozlišování `Model` / `Operation`). Bez `files` se mění jen metadata: zápis proběhne
+ * synchronně a vrácená operace je už `succeeded` (bez kroků, `resource` = model), takže klient nemusí
+ * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
+ * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
+ * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Povinný `Idempotency-Key`.
+ * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const useUpdateModel = <TError = Problem, TContext = unknown>(
   options?: {
@@ -986,20 +1561,35 @@ export const useUpdateModel = <TError = Problem, TContext = unknown>(
   return useMutation(getUpdateModelMutationOptions(options), queryClient);
 };
 
-export const getDeleteModelUrl = (modelId: string) => {
-  return `/api/models/${modelId}`;
+export const getDeleteModelUrl = (modelId: string, params: DeleteModelParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/models/${modelId}?${stringifiedParams}` : `/api/models/${modelId}`;
 };
 
 /**
- * `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce
- * `model.delete-own` / `model.delete-others` v `docs/security/permissions.yaml`. Model, který používá kapitola nebo
- * otázka kvízu, smazat nelze (MOD-010, zlesak/mish#82): `409`, `/problems/model-in-use`,
- * `code: MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy. Nesmaže se nic. Používanost
- * se kontroluje až po oprávnění, takže ne-vlastník dostane `403`, ne výčet kapitol.
+ * `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce `model.delete-own` /
+ * `model.delete-others` v `docs/security/permissions.yaml`. `version` v dotazu je očekávaná verze
+ * (ADR 0005 R36). Model, který používá kapitola nebo otázka kvízu, smazat nelze (MOD-010,
+ * zlesak/mish#82): `409 MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy, nesmaže se nic.
+ * Používanost rozhoduje projekce použití v modulu (ADR 0005 R27) **při zápisu** (podmíněné
+ * smazání), ne dřívější čtení, a kontroluje se až po oprávnění: ne-vlastník dostane `403`, ne výčet.
  * @summary Smazání modelu i se soubory
  */
-export const deleteModel = async (modelId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-  return apiFetch<void>(getDeleteModelUrl(modelId), {
+export const deleteModel = async (
+  modelId: string,
+  params: DeleteModelParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<void> => {
+  return apiFetch<void>(getDeleteModelUrl(modelId, params), {
     ...options,
     method: 'DELETE',
   });
@@ -1026,9 +1616,9 @@ export const getDeleteModelMutationOptions = <TError = Problem, TContext = unkno
   const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteModel>>, DeleteModelMutationVariables> = (
     props,
   ) => {
-    const { modelId } = props ?? {};
+    const { modelId, params } = props ?? {};
 
-    return deleteModel(modelId, requestOptions);
+    return deleteModel(modelId, params, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -1037,14 +1627,15 @@ export const getDeleteModelMutationOptions = <TError = Problem, TContext = unkno
 export type DeleteModelMutationResult = NonNullable<Awaited<ReturnType<typeof deleteModel>>>;
 
 export type DeleteModelMutationError = Problem;
-export type DeleteModelMutationVariables = { modelId: string };
+export type DeleteModelMutationVariables = { modelId: string; params: DeleteModelParams };
 
 /**
- * `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce
- * `model.delete-own` / `model.delete-others` v `docs/security/permissions.yaml`. Model, který používá kapitola nebo
- * otázka kvízu, smazat nelze (MOD-010, zlesak/mish#82): `409`, `/problems/model-in-use`,
- * `code: MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy. Nesmaže se nic. Používanost
- * se kontroluje až po oprávnění, takže ne-vlastník dostane `403`, ne výčet kapitol.
+ * `IModelApiClient.delete(id)` → `ModelBackendService.delete`. Kdo smí: akce `model.delete-own` /
+ * `model.delete-others` v `docs/security/permissions.yaml`. `version` v dotazu je očekávaná verze
+ * (ADR 0005 R36). Model, který používá kapitola nebo otázka kvízu, smazat nelze (MOD-010,
+ * zlesak/mish#82): `409 MODEL_IN_USE`, `params` vyjmenují kapitoly a kvízy, nesmaže se nic.
+ * Používanost rozhoduje projekce použití v modulu (ADR 0005 R27) **při zápisu** (podmíněné
+ * smazání), ne dřívější čtení, a kontroluje se až po oprávnění: ne-vlastník dostane `403`, ne výčet.
  * @summary Smazání modelu i se soubory
  */
 export const useDeleteModel = <TError = Problem, TContext = unknown>(
@@ -1067,7 +1658,7 @@ export const getGetModelSummaryUrl = (modelId: string) => {
 };
 
 /**
- * `IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.
  * @summary Model ve tvaru pro výpis
  */
 export const getModelSummary = async (
@@ -1109,7 +1700,7 @@ export type GetModelSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetModelSummaryQueryError = Problem;
 
 /**
- * `IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.
  * @summary Model ve tvaru pro výpis
  */
 export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSummary>>, TError = Problem>(
@@ -1129,7 +1720,7 @@ export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSum
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.
  * @summary Model ve tvaru pro výpis
  */
 export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSummary>>, TError = Problem>(
@@ -1149,7 +1740,7 @@ export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSum
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.
  * @summary Model ve tvaru pro výpis
  */
 export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSummary>>, TError = Problem>(
@@ -1161,7 +1752,7 @@ export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSum
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * `IModelApiClient.readQuick(id)`. Dostupné každému přihlášenému.
+ * `IModelApiClient.readQuick(id)`. Přístup jako u `getModel`.
  * @summary Model ve tvaru pro výpis
  */
 export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSummary>>, TError = Problem>(
@@ -1181,6 +1772,418 @@ export function useGetModelSummary<TData = Awaited<ReturnType<typeof getModelSum
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getPublishModelUrl = (modelId: string) => {
+  return `/api/models/${modelId}/publish`;
+};
+
+/**
+ * Přechod koncept → publikováno (#46). Kdo smí: `model.publish-own` / `model.publish-others` (cizí
+ * jen správce, D1). Model musí mít dokončené zpracování souborů (`processingState: ready`), jinak
+ * `409 MODEL_PROCESSING` (běží `model-processing`: CSV, textury, převod). Kontrola souborů tu nehraje
+ * roli: model vzniká jen ze zkontrolovaných souborů (ADR 0005 R30, R31).
+ * Upozornění kontroly modelu (#46) řeší UI dialogem před voláním. Publikovaný model zůstane
+ * publikovaný (idempotentní, `version` se nezvýší). Vydá událost `ModelPublished`.
+ * @summary Publikovat model
+ */
+export const publishModel = async (
+  modelId: string,
+  versionInput: VersionInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Model> => {
+  return apiFetch<Model>(getPublishModelUrl(modelId), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(versionInput),
+  });
+};
+
+export const getPublishModelMutationKey = () => ['publishModel'] as const;
+
+export const getPublishModelMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishModel>>,
+    TError,
+    PublishModelMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof publishModel>>, TError, PublishModelMutationVariables, TContext> => {
+  const mutationKey = getPublishModelMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof publishModel>>, PublishModelMutationVariables> = (
+    props,
+  ) => {
+    const { modelId, data } = props ?? {};
+
+    return publishModel(modelId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PublishModelMutationResult = NonNullable<Awaited<ReturnType<typeof publishModel>>>;
+export type PublishModelMutationBody = VersionInput;
+export type PublishModelMutationError = Problem;
+export type PublishModelMutationVariables = { modelId: string; data: VersionInput };
+
+/**
+ * Přechod koncept → publikováno (#46). Kdo smí: `model.publish-own` / `model.publish-others` (cizí
+ * jen správce, D1). Model musí mít dokončené zpracování souborů (`processingState: ready`), jinak
+ * `409 MODEL_PROCESSING` (běží `model-processing`: CSV, textury, převod). Kontrola souborů tu nehraje
+ * roli: model vzniká jen ze zkontrolovaných souborů (ADR 0005 R30, R31).
+ * Upozornění kontroly modelu (#46) řeší UI dialogem před voláním. Publikovaný model zůstane
+ * publikovaný (idempotentní, `version` se nezvýší). Vydá událost `ModelPublished`.
+ * @summary Publikovat model
+ */
+export const usePublishModel = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof publishModel>>,
+      TError,
+      PublishModelMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof publishModel>>, TError, PublishModelMutationVariables, TContext> => {
+  return useMutation(getPublishModelMutationOptions(options), queryClient);
+};
+
+export const getUnpublishModelUrl = (modelId: string) => {
+  return `/api/models/${modelId}/unpublish`;
+};
+
+/**
+ * Přechod publikováno → koncept (#46). Kdo smí: jako `publishModel`. Model používaný kapitolami
+ * zrušit jde: dopady ukáže UI předem z `getModelUsage` (ADR 0005 R27) a student pak v kapitole uvidí
+ * „Model teď není dostupný“ (#50). Vydá událost `ModelUnpublished`.
+ * @summary Zrušit publikování modelu
+ */
+export const unpublishModel = async (
+  modelId: string,
+  versionInput: VersionInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Model> => {
+  return apiFetch<Model>(getUnpublishModelUrl(modelId), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(versionInput),
+  });
+};
+
+export const getUnpublishModelMutationKey = () => ['unpublishModel'] as const;
+
+export const getUnpublishModelMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof unpublishModel>>,
+    TError,
+    UnpublishModelMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof unpublishModel>>,
+  TError,
+  UnpublishModelMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUnpublishModelMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof unpublishModel>>, UnpublishModelMutationVariables> = (
+    props,
+  ) => {
+    const { modelId, data } = props ?? {};
+
+    return unpublishModel(modelId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UnpublishModelMutationResult = NonNullable<Awaited<ReturnType<typeof unpublishModel>>>;
+export type UnpublishModelMutationBody = VersionInput;
+export type UnpublishModelMutationError = Problem;
+export type UnpublishModelMutationVariables = { modelId: string; data: VersionInput };
+
+/**
+ * Přechod publikováno → koncept (#46). Kdo smí: jako `publishModel`. Model používaný kapitolami
+ * zrušit jde: dopady ukáže UI předem z `getModelUsage` (ADR 0005 R27) a student pak v kapitole uvidí
+ * „Model teď není dostupný“ (#50). Vydá událost `ModelUnpublished`.
+ * @summary Zrušit publikování modelu
+ */
+export const useUnpublishModel = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof unpublishModel>>,
+      TError,
+      UnpublishModelMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof unpublishModel>>, TError, UnpublishModelMutationVariables, TContext> => {
+  return useMutation(getUnpublishModelMutationOptions(options), queryClient);
+};
+
+export const getChangeModelOwnerUrl = (modelId: string) => {
+  return `/api/models/${modelId}/owner`;
+};
+
+/**
+ * Předání modelu jinému učiteli (#113): mění jen `ownerId` (D6). Jen správce (`model.change-owner`).
+ * Nového vlastníka vybírá správce z učitelů, kteří se aspoň jednou přihlásili (`listUsers`, ADR 0005
+ * R32). Zapisuje se do auditu; vydá `ModelChanged`.
+ * @summary Změnit vlastníka modelu
+ */
+export const changeModelOwner = async (
+  modelId: string,
+  ownerChange: OwnerChange,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Model> => {
+  return apiFetch<Model>(getChangeModelOwnerUrl(modelId), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(ownerChange),
+  });
+};
+
+export const getChangeModelOwnerMutationKey = () => ['changeModelOwner'] as const;
+
+export const getChangeModelOwnerMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof changeModelOwner>>,
+    TError,
+    ChangeModelOwnerMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof changeModelOwner>>,
+  TError,
+  ChangeModelOwnerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getChangeModelOwnerMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof changeModelOwner>>,
+    ChangeModelOwnerMutationVariables
+  > = (props) => {
+    const { modelId, data } = props ?? {};
+
+    return changeModelOwner(modelId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChangeModelOwnerMutationResult = NonNullable<Awaited<ReturnType<typeof changeModelOwner>>>;
+export type ChangeModelOwnerMutationBody = OwnerChange;
+export type ChangeModelOwnerMutationError = Problem;
+export type ChangeModelOwnerMutationVariables = { modelId: string; data: OwnerChange };
+
+/**
+ * Předání modelu jinému učiteli (#113): mění jen `ownerId` (D6). Jen správce (`model.change-owner`).
+ * Nového vlastníka vybírá správce z učitelů, kteří se aspoň jednou přihlásili (`listUsers`, ADR 0005
+ * R32). Zapisuje se do auditu; vydá `ModelChanged`.
+ * @summary Změnit vlastníka modelu
+ */
+export const useChangeModelOwner = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof changeModelOwner>>,
+      TError,
+      ChangeModelOwnerMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof changeModelOwner>>,
+  TError,
+  ChangeModelOwnerMutationVariables,
+  TContext
+> => {
+  return useMutation(getChangeModelOwnerMutationOptions(options), queryClient);
+};
+
+export const getGetModelUsageUrl = (modelId: string) => {
+  return `/api/models/${modelId}/usage`;
+};
+
+/**
+ * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+ * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+ * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+ * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+ *
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+ * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+ * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * @summary Kde se model používá
+ */
+export const getModelUsage = async (modelId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ModelUsage> => {
+  return apiFetch<ModelUsage>(getGetModelUsageUrl(modelId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetModelUsageQueryKey = (modelId: string) => {
+  return [`/api/models/${modelId}/usage`] as const;
+};
+
+export const getGetModelUsageQueryOptions = <TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
+  modelId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelUsage>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetModelUsageQueryKey(modelId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getModelUsage>>> = ({ signal }) =>
+    getModelUsage(modelId, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: modelId !== null && modelId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getModelUsage>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetModelUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getModelUsage>>>;
+export type GetModelUsageQueryError = Problem;
+
+/**
+ * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+ * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+ * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+ * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+ *
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+ * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+ * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * @summary Kde se model používá
+ */
+export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
+  modelId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelUsage>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModelUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getModelUsage>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+ * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+ * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+ * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+ *
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+ * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+ * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * @summary Kde se model používá
+ */
+export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
+  modelId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelUsage>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModelUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getModelUsage>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+ * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+ * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+ * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+ *
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+ * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+ * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * @summary Kde se model používá
+ */
+export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
+  modelId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelUsage>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
+ * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
+ * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
+ * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
+ *
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
+ * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
+ * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * @summary Kde se model používá
+ */
+export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
+  modelId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelUsage>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetModelUsageQueryOptions(modelId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getDownloadModelFileUrl = (modelId: string, fileId: Id) => {
   return `/api/models/${modelId}/files/${fileId}`;
 };
@@ -1189,7 +2192,8 @@ export const getDownloadModelFileUrl = (modelId: string, fileId: Id) => {
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
- * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+ * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+ * konceptu student nestáhne (`404`, D7).
  *
  * **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
  * `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`
@@ -1253,7 +2257,8 @@ export type DownloadModelFileQueryError = Problem;
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
- * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+ * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+ * konceptu student nestáhne (`404`, D7).
  *
  * **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
  * `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`
@@ -1288,7 +2293,8 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
- * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+ * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+ * konceptu student nestáhne (`404`, D7).
  *
  * **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
  * `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`
@@ -1323,7 +2329,8 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
- * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+ * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+ * konceptu student nestáhne (`404`, D7).
  *
  * **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
  * `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`
@@ -1350,7 +2357,8 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
- * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Dostupné každému přihlášenému.
+ * `download` / `denied` (AUD-009; úspěšné stažení se neaudituje). Přístup jako u `getModel`: soubor
+ * konceptu student nestáhne (`404`, D7).
  *
  * **Token (zlesak/mish#81, ADR 0004 R16):** jako každá operace vyžaduje hlavičku
  * `Authorization: Bearer`. `@mish/3d-viewer` stahuje soubory přes `fetch` z `@mish/auth`

@@ -285,6 +285,7 @@ components:
                 $ref: '#/components/schemas/Question'
 
     QuizWithAnswers:
+      x-mish-answer-key: true
       description: Detail kvízu včetně klíče odpovědí (`QuizEntity`), jen pro akci `quiz.read-answer-key`.
       allOf:
         - $ref: '#/components/schemas/Quiz'
@@ -501,6 +502,7 @@ components:
 
     # --- Odpovědi (AbstractAnswerData) ---
     Answer:
+      x-mish-answer-key: true
       description: Správná odpověď k otázce, polymorfní podle `_class`.
       oneOf:
         - $ref: '#/components/schemas/MultipleChoiceAnswerData'
@@ -520,6 +522,7 @@ components:
           TextureClickAnswerData: '#/components/schemas/TextureClickAnswerData'
 
     AnswerBase:
+      x-mish-answer-key: true
       type: object
       description: Společné atributy odpovědí.
       required: [_class, type]
@@ -534,6 +537,7 @@ components:
           $ref: '#/components/schemas/QuestionType'
 
     MultipleChoiceAnswerData:
+      x-mish-answer-key: true
       description: Indexy správných možností.
       allOf:
         - $ref: '#/components/schemas/AnswerBase'
@@ -553,6 +557,7 @@ components:
                 minimum: 0
 
     SingleChoiceAnswerData:
+      x-mish-answer-key: true
       description: Index správné možnosti.
       allOf:
         - $ref: '#/components/schemas/AnswerBase'
@@ -568,6 +573,7 @@ components:
               minimum: 0
 
     OpenTextAnswerData:
+      x-mish-answer-key: true
       description: Uznávané odpovědi na otevřenou otázku.
       allOf:
         - $ref: '#/components/schemas/AnswerBase'
@@ -589,6 +595,7 @@ components:
               description: Porovnávat přesně včetně velikosti písmen.
 
     MatchingAnswerData:
+      x-mish-answer-key: true
       description: Správné dvojice; klíč je index levé položky, hodnota index pravé.
       allOf:
         - $ref: '#/components/schemas/AnswerBase'
@@ -609,6 +616,7 @@ components:
                 minimum: 0
 
     OrderingAnswerData:
+      x-mish-answer-key: true
       description: Správné pořadí položek (indexy).
       allOf:
         - $ref: '#/components/schemas/AnswerBase'
@@ -627,6 +635,7 @@ components:
                 minimum: 0
 
     TextureClickAnswerData:
+      x-mish-answer-key: true
       description: Správná oblast textury určená barvou.
       allOf:
         - $ref: '#/components/schemas/AnswerBase'

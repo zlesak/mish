@@ -3,8 +3,13 @@
  * Do not edit manually.
  * MISH – modul search
  * Odvozeno z `IChapterApiClient.search(keyword)` a `FullTextSearchService` ve starém systému.
- * Modul monolitu (ADR 0001): konzument doménových událostí z outboxu (`ChapterCreated`, `ChapterUpdated`,
- * `ChapterDeleted`, …) a drží vlastní index (název + obsah kapitoly) v Mongu.
+ * Modul monolitu (ADR 0001) s vlastní projekcí (ADR 0005 R26): konzument událostí z outboxu
+ * v procesu (`ChapterCreated`, `ChapterUpdated`, `ChapterDeleted`, `docs/events.md`), idempotentní
+ * podle `eventId`. Text kapitoly si přečte přes veřejné API modulu `chapters` a uloží ho
+ * normalizovaný: název a **jen text bloků** bez klíčů JSON a značek HTML (`extractText` z
+ * `@mish/content`, SRC-005, #74), bez diakritiky a malými písmeny. Index nikdy nerozhoduje o
+ * přístupu: vrací id kapitol a filtr přístupu dělá modul `chapters`. Ve v1 se indexují jen
+ * kapitoly; modely se hledají podle názvu ve `listModels`, kvízy v M3 v modulu `quizzes`.
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -26,7 +31,9 @@ import type {
 
 import { apiFetch } from '../fetcher.ts';
 /**
- * Identifikátor entity (ve starém systému Mongo ObjectId jako text).
+ * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
+ * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
+ * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$
@@ -86,7 +93,32 @@ export interface EntityBase {
 export type ExpectedVersion = number;
 
 /**
- * Stav Koncept / Publikováno (#46,
+ * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
+ */
+export interface VersionInput {
+  version: ExpectedVersion;
+}
+
+/**
+ * Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový
+ * vlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`
+ * (`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).
+ */
+export interface OwnerChange {
+  /**
+   * Claim `sub` nového vlastníka (z `listUsers`).
+   * @minLength 1
+   * @maxLength 64
+   */
+  ownerId: string;
+  version: ExpectedVersion;
+}
+
+/**
+ * Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi
+ * `publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i
+ * modelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník
+ * a správce (D1).
  */
 export type PublicationState = (typeof PublicationState)[keyof typeof PublicationState];
 
@@ -133,11 +165,14 @@ export interface AccessGrantInput {
 }
 
 /**
- * Druh asynchronní operace (zlesak/mish#117,
+ * Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
+ * souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
+ * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
  */
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
 export const OperationKind = {
+  'file-check': 'file-check',
   'model-processing': 'model-processing',
   'chapter-import-moodle': 'chapter-import-moodle',
   'search-reindex': 'search-reindex',
@@ -180,10 +215,14 @@ export type OperationProgress = {
   params?: OperationProgressParams;
 } | null;
 
+/**
+ * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).
+ */
 export type OperationResourceType = (typeof OperationResourceType)[keyof typeof OperationResourceType];
 
 export const OperationResourceType = {
   model: 'model',
+  'model-upload': 'model-upload',
   chapter: 'chapter',
   'search-index': 'search-index',
   user: 'user',
@@ -194,11 +233,79 @@ export const OperationResourceType = {
  * @nullable
  */
 export type OperationResource = {
+  /** `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30). */
   type?: OperationResourceType;
   id?: string;
   /** URL zdroje; platí až po `succeeded`. */
   location?: string;
 } | null;
+
+/**
+ * Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani
+ * z `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne
+ * (`FILE_TYPE_MISMATCH`).
+ */
+export type UploadedFileType = (typeof UploadedFileType)[keyof typeof UploadedFileType];
+
+export const UploadedFileType = {
+  glb: 'glb',
+  obj: 'obj',
+  jpeg: 'jpeg',
+  png: 'png',
+  csv: 'csv',
+} as const;
+
+/**
+ * Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží
+ * v odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud
+ * ho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.
+ */
+export interface FileCheckResult {
+  uploadId: Id;
+  /** Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty). */
+  fileName: string;
+  /**
+   * Velikost v bajtech.
+   * @minimum 1
+   */
+  size: number;
+  fileType: UploadedFileType;
+  /** Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model. */
+  expiresAt?: string;
+}
+
+export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
+
+export type MoodleImportSummarySkippedItem = {
+  /**
+   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+   * @pattern ^[A-Z][A-Z0-9_]*$
+   */
+  code: string;
+  /** Místo v archivu (cesta souboru nebo položka manifestu). */
+  source?: string;
+  params?: MoodleImportSummarySkippedItemParams;
+};
+
+/**
+ * Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo
+ * a co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.
+ */
+export interface MoodleImportSummary {
+  chapterId: Id;
+  /**
+   * Počet převedených podkapitol (CH-025, CH-028).
+   * @minimum 0
+   */
+  subchapters: number;
+  /**
+   * Počet převedených obrázků (CH-027).
+   * @minimum 0
+   */
+  images?: number;
+  /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
+  skipped: MoodleImportSummarySkippedItem[];
+}
 
 /**
  * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
@@ -221,6 +328,15 @@ export const ProblemCode = {
   GRANT_INHERITED: 'GRANT_INHERITED',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
+  MALWARE_DETECTED: 'MALWARE_DETECTED',
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
+  FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
+  MODEL_PROCESSING: 'MODEL_PROCESSING',
+  CSV_INVALID: 'CSV_INVALID',
+  MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
+  CONTENT_INVALID: 'CONTENT_INVALID',
+  ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 } as const;
@@ -234,7 +350,7 @@ export type ProblemFieldErrorParams = { [key: string]: unknown };
  * Jedna chyba validace.
  */
 export interface ProblemFieldError {
-  /** JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`. */
+  /** JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`. */
   pointer?: string;
   /** Název parametru dotazu nebo cesty, pokud se chyba týká parametru. */
   parameter?: string;
@@ -271,7 +387,11 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-not-started`, `/problems/attempt-expired`,
    * `/problems/group-synced`, `/problems/grant-inherited`,
-   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`.
+   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
+   * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
+   * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
+   * `/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů
+   * v `docs/api/README.md` (tabulka Chyby).
    */
   type: string;
   /** Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se). */
@@ -318,6 +438,12 @@ export interface Operation {
    * @nullable
    */
   resource?: OperationResource;
+  /**
+   * Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
+   * `chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný
+   * zdroj je v `resource`.
+   */
+  result?: FileCheckResult | MoodleImportSummary | null;
   /** U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`). */
   error?: Problem | null;
   /** Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`). */
@@ -348,137 +474,109 @@ export interface PageInfo {
 }
 
 /**
- * Role souboru ve stromu modelu.
- */
-export type FileSenseType = (typeof FileSenseType)[keyof typeof FileSenseType];
-
-export const FileSenseType = {
-  MODEL: 'MODEL',
-  MAIN_TEXTURE: 'MAIN_TEXTURE',
-  OTHER_TEXTURE: 'OTHER_TEXTURE',
-  CSV_FILE: 'CSV_FILE',
-  BACKGROUND_IMAGE: 'BACKGROUND_IMAGE',
-} as const;
-
-/**
- * Uložený soubor a soubory pod ním (`ModelFileEntity`, backend `FileIdWithName`).
- */
-export interface ModelFile {
-  id: Id;
-  /**
-   * Zobrazovaný název souboru.
-   * @nullable
-   */
-  name?: string | null;
-  senseType: FileSenseType;
-  /** Podřízené soubory (textury pod modelem, CSV pod texturou). */
-  relatedFiles?: ModelFile[];
-}
-
-/**
- * Textura pro prohlížeč (`QuickTextureEntity`), včetně obsahu CSV, který mapuje barvy na oblasti.
- */
-export interface QuickTexture {
-  id?: Id;
-  /**
-   * Název textury.
-   * @nullable
-   */
-  name?: string | null;
-  textureFileId?: Id;
-  /** ID souboru modelu (kořen stromu `model.id`), ne ID entity modelu. */
-  modelId?: string;
-  /** Zda jde o hlavní texturu. */
-  isPrimary?: boolean;
-  /**
-   * Obsah CSV anotace textury (barva → název oblasti), nebo `null`.
-   * @nullable
-   */
-  csvContent?: string | null;
-}
-
-/**
- * Model ve tvaru pro výpis (`QuickModelEntity`). Je to zároveň uložený tvar modelu.
- */
-export type QuickModel = EntityBase & {
-  /**
-   * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-   * `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
-   * vlastníka, mění jen správce (AUTH-009).
-   * @nullable
-   */
-  readonly ownerId?: string | null;
-  /**
-   * Prezentační metadata pro UI. Buď starý formát (jen data URL náhledu), nebo JSON
-   * `{"thumbnailDataUrl": "...", "background": {...}}` (`ModelService.encodeModelDescription`).
-   * @nullable
-   */
-  description?: string | null;
-  /** Běžící operace zpracování souborů (`/operations/{id}`); `null`, když model není ve zpracování. */
-  readonly processingOperationId?: Id | null;
-  model?: ModelFile;
-  /** Model používá textury po oblastech, což mění vykreslení. */
-  isAdvanced?: boolean;
-  mainTexture?: QuickTexture | null;
-  otherTextures?: QuickTexture[];
-};
-
-/**
  * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
  */
 export type QuickChapter = EntityBase & {
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-   * `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
-   * vlastníka, mění jen správce (AUTH-009).
+   * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
+   * bez vlastníka, mění jen správce (AUTH-009).
    * @nullable
    */
   readonly ownerId?: string | null;
   state?: PublicationState;
-  /** Modely kapitoly v pořadí zobrazení; hlavní model je první. */
-  modelIds?: Id[];
-  /** Modely dohledané podle `modelIds` při čtení; neexistující model se vynechá. */
-  readonly models?: readonly QuickModel[];
+  mainModelId?: Id;
+  /**
+   * Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý
+   * jednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely
+   * (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
+   */
+  readonly modelIds?: readonly Id[];
 };
 
 /**
- * Kvíz ve tvaru pro výpis (`QuickQuizEntity`).
+ * Data nástroje podle schématu v `@mish/content`.
  */
-export type QuickQuiz = EntityBase & {
-  /**
-   * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-   * `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
-   * vlastníka, mění jen správce (AUTH-009).
-   * @nullable
-   */
-  readonly ownerId?: string | null;
-  /**
-   * Kapitola kvízu; `null`, když kvíz ke kapitole nepatří nebo byla smazána.
-   * @nullable
-   */
-  chapterId?: string | null;
-  /**
-   * Název kapitoly v okamžiku uložení kvízu.
-   * @nullable
-   */
-  readonly chapterName?: string | null;
-  /**
-   * Časový limit v minutách; 0 nebo `null` znamená bez limitu.
-   * @minimum 0
-   * @nullable
-   */
-  timeLimit?: number | null;
-};
+export type ContentBlockData = { [key: string]: unknown };
+
+export type ContentBlockTunes = { [key: string]: unknown };
 
 /**
- * Detail kapitoly (`ChapterEntity`).
+ * Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho
+ * `id` se nemění přejmenováním ani přesunem (#50, CH-018).
+ */
+export interface ContentBlock {
+  /** @pattern ^[A-Za-z0-9_-]{1,64}$ */
+  id: string;
+  /** Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`). */
+  type: string;
+  /** Data nástroje podle schématu v `@mish/content`. */
+  data: ContentBlockData;
+  tunes?: ContentBlockTunes;
+}
+
+/**
+ * Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
+ * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
+ * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
+ * jsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.
+ */
+export interface ChapterContent {
+  /** Čas uložení v editoru (ms), jen informativní. */
+  time?: number;
+  /** Verze Editor.js, která dokument zapsala. */
+  version?: string;
+  /** @maxItems 2000 */
+  blocks: ContentBlock[];
+}
+
+/**
+ * Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.
+ * Podkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).
+ */
+export interface SubchapterModel {
+  /**
+   * `id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  headingBlockId: string;
+  modelId: Id;
+}
+
+/**
+ * Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese
+ * (ADR 0005 R25, #84, #73).
  */
 export type Chapter = QuickChapter & {
-  /** Dokument Editor.js uložený jako JSON text. */
-  content?: string;
-  /** Kvízy patřící ke kapitole, pro obrazovku detailu. */
-  readonly quizzes?: readonly QuickQuiz[];
+  content?: ChapterContent;
+  /** Modely podkapitol (#50). */
+  subchapterModels?: SubchapterModel[];
 };
+
+export type ContentFindingParams = { [key: string]: unknown };
+
+/**
+ * Nález kontroly kapitoly (`checkChapter`, #49): kód pro text z katalogu, blok, kterého se týká
+ * (odkaz na místo v editoru), a parametry textu.
+ */
+export interface ContentFinding {
+  /**
+   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `SUBCHAPTER_WITHOUT_MODEL`.
+   * @pattern ^[A-Z][A-Z0-9_]*$
+   */
+  code: string;
+  blockId?: string;
+  params?: ContentFindingParams;
+}
+
+/**
+ * Výsledek publikování kapitoly.
+ */
+export interface ChapterPublication {
+  chapter: Chapter;
+  /** Upozornění kontroly (#49), která publikování nebrání. */
+  warnings: ContentFinding[];
+}
 
 export type ChapterAccessGrantOriginType =
   (typeof ChapterAccessGrantOriginType)[keyof typeof ChapterAccessGrantOriginType];
@@ -520,13 +618,13 @@ export type QuickChapterPage = PageInfo & {
 };
 
 /**
- * Data kapitoly zapisovaná klientem.
+ * Data kapitoly zapisovaná klientem. Stav se mění jen `publishChapter` / `unpublishChapter`.
  */
 export interface ChapterInput {
-  state?: PublicationState;
   /**
-   * Název kapitoly, nesmí být prázdný.
+   * Název kapitoly, nesmí být prázdný (CH-001); okrajové mezery se oříznou (CH-021).
    * @minLength 1
+   * @maxLength 200
    */
   name: string;
   /**
@@ -534,390 +632,22 @@ export interface ChapterInput {
    * @nullable
    */
   description?: string | null;
+  content: ChapterContent;
+  mainModelId: Id;
   /**
-   * Dokument Editor.js jako JSON text, nesmí být prázdný (zlesak/mishappfrontend#79).
-   * @minLength 1
+   * Modely podkapitol (#50), každý nadpis nejvýš jednou. Všechny modely musí existovat (CH-005);
+   * publikované musí být až při publikování (`MODEL_NOT_PUBLISHED`). Kapitola má nejvýš **20 různých
+   * modelů** včetně výchozího (CH-029, `422` s `errors[].code` `CHAPTER_TOO_MANY_MODELS`), aby se
+   * všechny daly načíst jedním `listModelsByIds`.
+   * @maxItems 200
    */
-  content: string;
-  /**
-   * Modely kapitoly, hlavní první. Všechny musí existovat.
-   * @minItems 1
-   */
-  modelIds: Id[];
+  subchapterModels?: SubchapterModel[];
 }
 
 /**
  * Úprava kapitoly s očekávanou verzí.
  */
 export type ChapterUpdate = ChapterInput & {
-  version: ExpectedVersion;
-};
-
-/**
- * Detail modelu (`ModelEntity` bez přechodných polí formuláře). Uložená data jsou stejná
- * jako u `QuickModel`; soubory se stahují přes `downloadModelFile`.
- */
-export type Model = QuickModel;
-
-/**
- * Stránka modelů (`PageResult<QuickModelEntity>`).
- */
-export type QuickModelPage = PageInfo & {
-  elements: QuickModel[];
-};
-
-/**
- * Popis nahrávaného souboru a souborů pod ním (`InputFileDesc`). Strom je nejvýš 8 úrovní
- * hluboký a nesmí obsahovat cyklus. Soubor uvedený ve více větvích se uloží jednou.
- */
-export interface InputFileDesc {
-  /** Název části `files`, ke které uzel patří. */
-  originalFileName: string;
-  /**
-   * Zobrazovaný název; u kořene se stane názvem modelu.
-   * @nullable
-   */
-  name?: string | null;
-  /**
-   * Popis souboru.
-   * @nullable
-   */
-  description?: string | null;
-  fileSenseType: FileSenseType;
-  relatedFiles?: InputFileDesc[];
-}
-
-/**
- * Metadata nového modelu (`ModelMetadata`).
- */
-export interface ModelMetadata {
-  /** Prezentační metadata pro UI (viz `QuickModel.description`). */
-  description?: string;
-  /** Model používá textury po oblastech. */
-  isAdvanced?: boolean;
-}
-
-/**
- * Metadata nahrazovaného modelu (`UpdateModelMetadata`; ID je v cestě).
- */
-export type UpdateModelMetadata = ModelMetadata & {
-  version: ExpectedVersion;
-};
-
-/**
- * Multipart požadavek na nahrání modelu.
- */
-export interface ModelUpload {
-  metadata: InputFileDesc;
-  modelMetadata?: ModelMetadata;
-  /**
-   * Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.
-   * @minItems 1
-   */
-  files: Blob[];
-}
-
-/**
- * Multipart požadavek na nahrazení modelu.
- */
-export interface ModelReplace {
-  metadata: InputFileDesc;
-  modelMetadata: UpdateModelMetadata;
-  /**
-   * Soubory modelu, textur, CSV a obrázku pozadí. Páruje se podle názvu souboru.
-   * @minItems 1
-   */
-  files: Blob[];
-}
-
-/**
- * Typ otázky (`QuestionTypeEnum`).
- */
-export type QuestionType = (typeof QuestionType)[keyof typeof QuestionType];
-
-export const QuestionType = {
-  MULTIPLE_CHOICE: 'MULTIPLE_CHOICE',
-  SINGLE_CHOICE: 'SINGLE_CHOICE',
-  OPEN_TEXT: 'OPEN_TEXT',
-  MATCHING: 'MATCHING',
-  ORDERING: 'ORDERING',
-  TEXTURE_CLICK: 'TEXTURE_CLICK',
-} as const;
-
-/**
- * Společné atributy otázek.
- */
-export interface QuestionBase {
-  /** Název typu (diskriminátor). */
-  _class: string;
-  /**
-   * ID otázky; při zápisu ho server doplní, pokud chybí.
-   * @nullable
-   */
-  questionId?: string | null;
-  /**
-   * Znění otázky.
-   * @minLength 1
-   */
-  questionText: string;
-  type: QuestionType;
-  /**
-   * Počet bodů za správnou odpověď.
-   * @minimum 1
-   */
-  points: number;
-}
-
-/**
- * Otázka s více správnými možnostmi.
- */
-export type MultipleChoiceQuestionData = QuestionBase & {
-  _class: 'MultipleChoiceQuestionData';
-  type?: 'MULTIPLE_CHOICE';
-  /** @minItems 2 */
-  options: string[];
-};
-
-/**
- * Otázka s jednou správnou možností.
- */
-export type SingleChoiceQuestionData = QuestionBase & {
-  _class: 'SingleChoiceQuestionData';
-  type?: 'SINGLE_CHOICE';
-  /** @minItems 2 */
-  options: string[];
-};
-
-/**
- * Otázka s volnou textovou odpovědí.
- */
-export type OpenTextQuestionData = QuestionBase & {
-  _class: 'OpenTextQuestionData';
-  type?: 'OPEN_TEXT';
-  /** Nápověda v poli pro odpověď. */
-  placeholder?: string;
-};
-
-/**
- * Přiřazovací otázka – levé položky se párují s pravými.
- */
-export type MatchingQuestionData = QuestionBase & {
-  _class: 'MatchingQuestionData';
-  type?: 'MATCHING';
-  leftItems: string[];
-  rightItems: string[];
-};
-
-/**
- * Otázka na seřazení položek.
- */
-export type OrderingQuestionData = QuestionBase & {
-  _class: 'OrderingQuestionData';
-  type?: 'ORDERING';
-  items: string[];
-};
-
-/**
- * Otázka na kliknutí do oblasti textury modelu.
- */
-export type TextureClickQuestionData = QuestionBase & {
-  _class: 'TextureClickQuestionData';
-  type?: 'TEXTURE_CLICK';
-  /** ID souboru modelu (musí existovat). */
-  modelId: string;
-  /** ID souboru textury (musí existovat). */
-  textureId: string;
-};
-
-/**
- * Otázka kvízu, polymorfní podle `_class`.
- */
-export type Question =
-  | MultipleChoiceQuestionData
-  | SingleChoiceQuestionData
-  | OpenTextQuestionData
-  | MatchingQuestionData
-  | OrderingQuestionData
-  | TextureClickQuestionData;
-
-/**
- * Detail kvízu bez klíče odpovědí (`QuizEntity` s vynechaným `answers`).
- */
-export type Quiz = QuickQuiz & {
-  questions: Question[];
-};
-
-/**
- * Společné atributy odpovědí.
- */
-export interface AnswerBase {
-  /** Název typu (diskriminátor). */
-  _class: string;
-  /**
-   * ID otázky, ke které odpověď patří; při zápisu ho server nastaví podle pořadí.
-   * @nullable
-   */
-  questionId?: string | null;
-  type: QuestionType;
-}
-
-/**
- * Indexy správných možností.
- */
-export type MultipleChoiceAnswerData = AnswerBase & {
-  _class: 'MultipleChoiceAnswerData';
-  type?: 'MULTIPLE_CHOICE';
-  /**
-   * @minItems 1
-   * @items.minimum 0
-   */
-  correctItems: number[];
-};
-
-/**
- * Index správné možnosti.
- */
-export type SingleChoiceAnswerData = AnswerBase & {
-  _class: 'SingleChoiceAnswerData';
-  type?: 'SINGLE_CHOICE';
-  /** @minimum 0 */
-  correctIndex: number;
-};
-
-/**
- * Uznávané odpovědi na otevřenou otázku.
- */
-export type OpenTextAnswerData = AnswerBase & {
-  _class: 'OpenTextAnswerData';
-  type?: 'OPEN_TEXT';
-  /**
-   * Server je ořízne, vynechá prázdné a sloučí ty, které se liší jen velikostí písmen.
-   * @minItems 1
-   */
-  acceptableAnswers: string[];
-  /**
-   * Porovnávat přesně včetně velikosti písmen.
-   * @nullable
-   */
-  exactMatch?: boolean | null;
-};
-
-/**
- * Každá levá položka je spárovaná právě jednou.
- */
-export type MatchingAnswerDataCorrectMatches = { [key: string]: number };
-
-/**
- * Správné dvojice; klíč je index levé položky, hodnota index pravé.
- */
-export type MatchingAnswerData = AnswerBase & {
-  _class: 'MatchingAnswerData';
-  type?: 'MATCHING';
-  /** Každá levá položka je spárovaná právě jednou. */
-  correctMatches: MatchingAnswerDataCorrectMatches;
-};
-
-/**
- * Správné pořadí položek (indexy).
- */
-export type OrderingAnswerData = AnswerBase & {
-  _class: 'OrderingAnswerData';
-  type?: 'ORDERING';
-  /**
-   * Obsahuje každou položku právě jednou.
-   * @items.minimum 0
-   */
-  correctOrder: number[];
-};
-
-/**
- * Správná oblast textury určená barvou.
- */
-export type TextureClickAnswerData = AnswerBase & {
-  _class: 'TextureClickAnswerData';
-  type?: 'TEXTURE_CLICK';
-  /**
-   * ID souboru modelu.
-   * @nullable
-   */
-  modelId?: string | null;
-  /**
-   * ID souboru textury.
-   * @nullable
-   */
-  textureId?: string | null;
-  /**
-   * Barva oblasti z CSV anotace textury.
-   * @minLength 1
-   */
-  hexColor: string;
-};
-
-/**
- * Správná odpověď k otázce, polymorfní podle `_class`.
- */
-export type Answer =
-  | MultipleChoiceAnswerData
-  | SingleChoiceAnswerData
-  | OpenTextAnswerData
-  | MatchingAnswerData
-  | OrderingAnswerData
-  | TextureClickAnswerData;
-
-/**
- * Detail kvízu včetně klíče odpovědí (`QuizEntity`), jen pro akci `quiz.read-answer-key`.
- */
-export type QuizWithAnswers = Quiz & {
-  /** Odpovědi propojené s otázkami přes `questionId`. */
-  answers: Answer[];
-};
-
-/**
- * Stránka kvízů (`PageResult<QuickQuizEntity>`).
- */
-export type QuickQuizPage = PageInfo & {
-  elements: QuickQuiz[];
-};
-
-/**
- * Data kvízu zapisovaná klientem. `answers[i]` patří k `questions[i]`; server doplní nebo
- * zachová `questionId` a propojí podle něj otázku s odpovědí.
- */
-export interface QuizInput {
-  /**
-   * Název kvízu, nesmí být prázdný.
-   * @minLength 1
-   */
-  name: string;
-  /**
-   * Popis kvízu.
-   * @nullable
-   */
-  description?: string | null;
-  /**
-   * Kapitola kvízu; pokud je vyplněná, musí existovat.
-   * @nullable
-   */
-  chapterId?: string | null;
-  /**
-   * Časový limit v minutách; 0 nebo `null` znamená bez limitu.
-   * @minimum 0
-   * @nullable
-   */
-  timeLimit?: number | null;
-  /** @minItems 1 */
-  questions: Question[];
-  /**
-   * Stejný počet a pořadí jako `questions`; typ odpovědi musí odpovídat typu otázky.
-   * @minItems 1
-   */
-  answers: Answer[];
-}
-
-/**
- * Úprava kvízu s očekávanou verzí.
- */
-export type QuizUpdate = QuizInput & {
   version: ExpectedVersion;
 };
 
@@ -951,7 +681,8 @@ export const getReindexSearchUrl = () => {
 };
 
 /**
- * Znovu zaindexuje všechny kapitoly (např. po změně pravidel indexace, #74, nebo po
+ * Znovu zaindexuje všechny kapitoly z **primárních dat** (prochází kapitoly přes veřejné API
+ * modulu `chapters`, ne přehráním událostí; např. po změně pravidel indexace, #74, nebo po
  * obnově ze zálohy). **Asynchronní:** `202` s operací `search-reindex`. Během přestavby
  * hledání dál odpovídá ze starého indexu. Běží nejvýš jedna přestavba; další požadavek
  * vrátí běžící operaci. Povinný `Idempotency-Key`. Nová operace mimo `api.contracts`.
@@ -989,7 +720,8 @@ export type ReindexSearchMutationResult = NonNullable<Awaited<ReturnType<typeof 
 export type ReindexSearchMutationError = Problem;
 
 /**
- * Znovu zaindexuje všechny kapitoly (např. po změně pravidel indexace, #74, nebo po
+ * Znovu zaindexuje všechny kapitoly z **primárních dat** (prochází kapitoly přes veřejné API
+ * modulu `chapters`, ne přehráním událostí; např. po změně pravidel indexace, #74, nebo po
  * obnově ze zálohy). **Asynchronní:** `202` s operací `search-reindex`. Během přestavby
  * hledání dál odpovídá ze starého indexu. Běží nejvýš jedna přestavba; další požadavek
  * vrátí běžící operaci. Povinný `Idempotency-Key`. Nová operace mimo `api.contracts`.
@@ -1021,10 +753,11 @@ export const getSearchChaptersUrl = (params: SearchChaptersParams) => {
 
 /**
  * `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
- * kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
- * na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
- * seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
- * čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+ * kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+ * na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+ * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+ * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+ * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export const searchChapters = async (
@@ -1067,10 +800,11 @@ export type SearchChaptersQueryError = Problem;
 
 /**
  * `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
- * kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
- * na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
- * seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
- * čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+ * kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+ * na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+ * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+ * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+ * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1091,10 +825,11 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
- * kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
- * na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
- * seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
- * čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+ * kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+ * na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+ * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+ * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+ * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1115,10 +850,11 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
- * kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
- * na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
- * seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
- * čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+ * kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+ * na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+ * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+ * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+ * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1131,10 +867,11 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
- * kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
- * na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
- * seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
- * čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+ * kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+ * na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+ * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+ * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+ * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(

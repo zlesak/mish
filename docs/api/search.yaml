@@ -5,8 +5,13 @@ info:
   summary: Fulltextové vyhledávání v kapitolách.
   description: |
     Odvozeno z `IChapterApiClient.search(keyword)` a `FullTextSearchService` ve starém systému.
-    Modul monolitu (ADR 0001): konzument doménových událostí z outboxu (`ChapterCreated`, `ChapterUpdated`,
-    `ChapterDeleted`, …) a drží vlastní index (název + obsah kapitoly) v Mongu.
+    Modul monolitu (ADR 0001) s vlastní projekcí (ADR 0005 R26): konzument událostí z outboxu
+    v procesu (`ChapterCreated`, `ChapterUpdated`, `ChapterDeleted`, `docs/events.md`), idempotentní
+    podle `eventId`. Text kapitoly si přečte přes veřejné API modulu `chapters` a uloží ho
+    normalizovaný: název a **jen text bloků** bez klíčů JSON a značek HTML (`extractText` z
+    `@mish/content`, SRC-005, #74), bez diakritiky a malými písmeny. Index nikdy nerozhoduje o
+    přístupu: vrací id kapitol a filtr přístupu dělá modul `chapters`. Ve v1 se indexují jen
+    kapitoly; modely se hledají podle názvu ve `listModels`, kvízy v M3 v modulu `quizzes`.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -28,7 +33,8 @@ paths:
       operationId: reindexSearch
       summary: Přestavět index hledání
       description: |
-        Znovu zaindexuje všechny kapitoly (např. po změně pravidel indexace, #74, nebo po
+        Znovu zaindexuje všechny kapitoly z **primárních dat** (prochází kapitoly přes veřejné API
+        modulu `chapters`, ne přehráním událostí; např. po změně pravidel indexace, #74, nebo po
         obnově ze zálohy). **Asynchronní:** `202` s operací `search-reindex`. Během přestavby
         hledání dál odpovídá ze starého indexu. Běží nejvýš jedna přestavba; další požadavek
         vrátí běžící operaci. Povinný `Idempotency-Key`. Nová operace mimo `api.contracts`.
@@ -53,10 +59,11 @@ paths:
       summary: Vyhledání kapitol podle názvu a obsahu
       description: |
         `IChapterApiClient.search(keyword)` → `ChapterBackendService.searchFullText`. Vrací
-        kapitoly, jejichž název nebo obsah obsahuje VŠECHNA slova dotazu (doslovně, bez ohledu
-        na velikost písmen, bez stemmingu – ne Mongo `$text`). Prázdný dotaz vrátí prázdný
-        seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen kapitoly, které
-        čtenář smí číst (zpřístupnění, zlesak/mish#119), stejně jako `listChapters`.
+        kapitoly, jejichž název nebo text bloků obsahuje VŠECHNA slova dotazu (konjunkce, bez ohledu
+        na velikost písmen a diakritiku, bez stemmingu – ne Mongo `$text`, ADR 0005 R26). Prázdný
+        dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
+        kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
+        `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
       x-mish-roles: []
       x-mish-permission: [chapter.read-granted, chapter.read-own, chapter.read-others]
       parameters:

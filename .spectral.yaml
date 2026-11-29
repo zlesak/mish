@@ -1,6 +1,8 @@
 # Lint OpenAPI kontraktů v docs/api (viz docs/api/README.md).
 # Spuštění: npx @stoplight/spectral-cli lint docs/api/*.yaml
 extends: ["spectral:oas"]
+functionsDir: ./scripts/api/spectral-functions
+functions: [mishNoAnswerKey]
 
 rules:
   # Každá operace musí říct, jaké role vyžaduje (prázdné pole = jakýkoli přihlášený uživatel).
@@ -41,7 +43,7 @@ rules:
     then:
       function: pattern
       functionOptions:
-        match: "^(chapter|model|quiz|result|course|group|enrollment|access-grant|operation|search|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
+        match: "^(chapter|model|quiz|result|course|group|enrollment|access-grant|operation|search|user|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
 
   # Chyby jsou vždy RFC 9457.
   mish-error-problem-json:
@@ -60,6 +62,19 @@ rules:
     then:
       field: "401"
       function: truthy
+
+  # Odpověď studentovi nenese klíč odpovědí kvízu (#73, AUTH-025): žádná odpověď operace, kterou smí volat student
+  # (x-mish-roles [] nebo se student, veřejná operace), v žádné hloubce schématu nedosáhne na schéma označené
+  # x-mish-answer-key: true (Answer, AnswerBase, *AnswerData, QuizWithAnswers) ani na vlastnost pojmenovanou jako klíč
+  # (answers, answerKey, acceptableAnswers, correct, isCorrect, correct…; výjimka x-mish-answer-key: false u vlastnosti).
+  # Volné objekty (additionalProperties: true) pravidlo nevidí – tam drží test služby (M3). Mutanty: spectral-canary.sh.
+  mish-student-no-answer-key:
+    description: Odpověď operace dostupné studentovi nesmí obsahovat klíč odpovědí (schéma x-mish-answer-key nebo jméno klíče).
+    severity: error
+    message: "{{error}}"
+    given: "$.paths[*][get,put,post,delete,patch]"
+    then:
+      function: mishNoAnswerKey
 
 overrides:
   # common.yaml jen drží komponenty pro $ref z ostatních souborů.

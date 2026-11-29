@@ -4,7 +4,7 @@
 #
 #   1. MongoDB is a replica set with a PRIMARY, and a transaction across two collections commits
 #      (and an aborted one leaves nothing behind) — as the application user, not root.
-#   2. alice logs in through nginx and her token carries realm role `teacher`, issued for the
+#   2. alice (and the second teacher dana) log in through nginx and the token carries realm role `teacher`, issued for the
 #      public URL; 6 wrong passwords lock the account (brute-force detection), unlock restores it;
 #      a forged X-Forwarded-For does not reach Keycloak's records; the SPA client accepts the
 #      gateway's redirect URI.
@@ -136,6 +136,15 @@ if [ "$STATUS" = 200 ]; then
     test "$(jq '.realm_access.roles | index("teacher") != null' <<<"$PAYLOAD")" = true
   check "token issuer is the public URL" \
     test "$(jq -r .iss <<<"$PAYLOAD")" = "$BASE/auth/realms/mish"
+fi
+# dana: the second teacher (M2-1), so D1 "foreign content only for the owner and the admin" is testable teacher vs
+# teacher (alice owns, dana does not).
+STATUS="$(login dana password)"
+check "dana logs in (HTTP $STATUS)" test "$STATUS" = 200
+if [ "$STATUS" = 200 ]; then
+  PAYLOAD="$(jwt_payload "$(jq -r .access_token "$TMP/login.json")")"
+  check "dana's token realm_access.roles contains teacher and not admin" \
+    test "$(jq '(.realm_access.roles | index("teacher") != null) and (.realm_access.roles | index("admin") == null)' <<<"$PAYLOAD")" = true
 fi
 
 # Space the attempts beyond quickLoginCheckMilliSeconds (1 s), so the lock comes from

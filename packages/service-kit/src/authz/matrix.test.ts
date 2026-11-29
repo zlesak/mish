@@ -11,12 +11,9 @@ describe('permission matrix loader', () => {
     const m = loadMatrix();
     expect(m.actions.size).toBeGreaterThanOrEqual(70);
     expect(m.actions.get('chapter.edit-others')?.cells.admin).toEqual({ effect: 'allow', when: ['not-owner'] });
-    expect(m.operations.get('updateChapter')).toEqual([
-      'chapter.edit-own',
-      'chapter.edit-others',
-      'chapter.publish-own',
-      'chapter.publish-others',
-    ]);
+    expect(m.operations.get('updateChapter')).toEqual(['chapter.edit-own', 'chapter.edit-others']);
+    // ADR 0005: publishing is its own operation, not a change of `state` in updateChapter.
+    expect(m.operations.get('publishChapter')).toEqual(['chapter.publish-own', 'chapter.publish-others']);
   });
 
   it('lists the operations that take no token (public), apart from every action', () => {

@@ -30,7 +30,9 @@ import type {
 
 import { apiFetch } from '../fetcher.ts';
 /**
- * Identifikátor entity (ve starém systému Mongo ObjectId jako text).
+ * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
+ * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
+ * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$
@@ -82,7 +84,10 @@ export interface EntityBase {
 }
 
 /**
- * Stav Koncept / Publikováno (#46,
+ * Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi
+ * `publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i
+ * modelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník
+ * a správce (D1).
  */
 export type PublicationState = (typeof PublicationState)[keyof typeof PublicationState];
 
@@ -314,11 +319,36 @@ export interface Enrollment {
 }
 
 /**
- * Druh asynchronní operace (zlesak/mish#117,
+ * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
+ */
+export interface VersionInput {
+  version: ExpectedVersion;
+}
+
+/**
+ * Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový
+ * vlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`
+ * (`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).
+ */
+export interface OwnerChange {
+  /**
+   * Claim `sub` nového vlastníka (z `listUsers`).
+   * @minLength 1
+   * @maxLength 64
+   */
+  ownerId: string;
+  version: ExpectedVersion;
+}
+
+/**
+ * Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
+ * souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
+ * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
  */
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
 export const OperationKind = {
+  'file-check': 'file-check',
   'model-processing': 'model-processing',
   'chapter-import-moodle': 'chapter-import-moodle',
   'search-reindex': 'search-reindex',
@@ -361,10 +391,14 @@ export type OperationProgress = {
   params?: OperationProgressParams;
 } | null;
 
+/**
+ * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).
+ */
 export type OperationResourceType = (typeof OperationResourceType)[keyof typeof OperationResourceType];
 
 export const OperationResourceType = {
   model: 'model',
+  'model-upload': 'model-upload',
   chapter: 'chapter',
   'search-index': 'search-index',
   user: 'user',
@@ -375,11 +409,79 @@ export const OperationResourceType = {
  * @nullable
  */
 export type OperationResource = {
+  /** `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30). */
   type?: OperationResourceType;
   id?: string;
   /** URL zdroje; platí až po `succeeded`. */
   location?: string;
 } | null;
+
+/**
+ * Typ nahraného souboru zjištěný z **obsahu** (magické bajty, textový formát), ne z přípony ani
+ * z `Content-Type` prohlížeče (#44). Soubor jiného typu operace `file-check` odmítne
+ * (`FILE_TYPE_MISMATCH`).
+ */
+export type UploadedFileType = (typeof UploadedFileType)[keyof typeof UploadedFileType];
+
+export const UploadedFileType = {
+  glb: 'glb',
+  obj: 'obj',
+  jpeg: 'jpeg',
+  png: 'png',
+  csv: 'csv',
+} as const;
+
+/**
+ * Výsledek kontroly jednoho nahraného souboru (`file-check`, ADR 0005 R30): soubor je čistý a leží
+ * v odkládací oblasti, dokud ho nepoužije `createModel` / `updateModel` (pak patří modelu) nebo dokud
+ * ho neuklidí úklid osiřelých souborů (AS-06). Na soubor se odkazuje `uploadId`.
+ */
+export interface FileCheckResult {
+  uploadId: Id;
+  /** Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty). */
+  fileName: string;
+  /**
+   * Velikost v bajtech.
+   * @minimum 1
+   */
+  size: number;
+  fileType: UploadedFileType;
+  /** Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model. */
+  expiresAt?: string;
+}
+
+export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
+
+export type MoodleImportSummarySkippedItem = {
+  /**
+   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+   * @pattern ^[A-Z][A-Z0-9_]*$
+   */
+  code: string;
+  /** Místo v archivu (cesta souboru nebo položka manifestu). */
+  source?: string;
+  params?: MoodleImportSummarySkippedItemParams;
+};
+
+/**
+ * Souhrn importu kapitoly z Moodlu (`chapter-import-moodle`, ADR 0005 R33, #25): co se převedlo
+ * a co ne. Nová kapitola je koncept v `resource`; nepřevedené prvky učitel dořeší v editoru.
+ */
+export interface MoodleImportSummary {
+  chapterId: Id;
+  /**
+   * Počet převedených podkapitol (CH-025, CH-028).
+   * @minimum 0
+   */
+  subchapters: number;
+  /**
+   * Počet převedených obrázků (CH-027).
+   * @minimum 0
+   */
+  images?: number;
+  /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
+  skipped: MoodleImportSummarySkippedItem[];
+}
 
 /**
  * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
@@ -402,6 +504,15 @@ export const ProblemCode = {
   GRANT_INHERITED: 'GRANT_INHERITED',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
+  MALWARE_DETECTED: 'MALWARE_DETECTED',
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
+  FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
+  MODEL_PROCESSING: 'MODEL_PROCESSING',
+  CSV_INVALID: 'CSV_INVALID',
+  MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
+  CONTENT_INVALID: 'CONTENT_INVALID',
+  ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 } as const;
@@ -415,7 +526,7 @@ export type ProblemFieldErrorParams = { [key: string]: unknown };
  * Jedna chyba validace.
  */
 export interface ProblemFieldError {
-  /** JSON Pointer (RFC 6901) do těla požadavku; u multipart do části `metadata` nebo `modelMetadata`. */
+  /** JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`. */
   pointer?: string;
   /** Název parametru dotazu nebo cesty, pokud se chyba týká parametru. */
   parameter?: string;
@@ -452,7 +563,11 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-not-started`, `/problems/attempt-expired`,
    * `/problems/group-synced`, `/problems/grant-inherited`,
-   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`.
+   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
+   * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
+   * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
+   * `/problems/content-invalid`, `/problems/archive-rejected`. Význam a `params` nových kódů
+   * v `docs/api/README.md` (tabulka Chyby).
    */
   type: string;
   /** Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se). */
@@ -499,6 +614,12 @@ export interface Operation {
    * @nullable
    */
   resource?: OperationResource;
+  /**
+   * Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
+   * `chapter-import-moodle` → `MoodleImportSummary`; ostatní druhy výsledek nemají (`null`), výsledný
+   * zdroj je v `resource`.
+   */
+  result?: FileCheckResult | MoodleImportSummary | null;
   /** U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`). */
   error?: Problem | null;
   /** Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`). */
