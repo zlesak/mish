@@ -65,32 +65,23 @@ describe('expected checks of a PR', () => {
     );
   });
 
-  it('never expects the skipped dispatcher job', () => {
-    expect(checks('apps/api/src/main.ts', 'pnpm-lock.yaml')).not.toContain('Dispatch full CI');
+  it('never expects the full-ci jobs without the label (they are skipped)', () => {
+    const result = checks('apps/api/src/main.ts', 'pnpm-lock.yaml');
+    for (const job of ['Plan full CI', 'Dispatch full CI', 'Full CI result']) expect(result).not.toContain(job);
   });
 
-  it('--full-ci adds the dispatched runs: firefox, webkit, trivy, Storybooks, security scan, backup', () => {
-    expect(fullCiChecks()).toEqual(
-      expect.arrayContaining([
-        'Release images',
-        'E2E (firefox)',
-        'E2E (webkit)',
-        SCAN,
-        'Storybook axe and visual regression',
-        '3D viewer axe and WebGL render',
-        'Content reader axe and reflow',
-        'Dependencies (pnpm-lock.yaml)',
-        'Third-party images of infra/compose.yaml',
-        'Seed → backup → down -v → restore → counts match',
-      ]),
-    );
-    expect(expectedChecks(['apps/api/src/main.ts'], { fullCi: true }).checks).toContain('E2E (webkit)');
+  it('--full-ci requires the one check full-ci.yml reports on the PR, not the dispatched jobs (they never show there)', () => {
+    expect(fullCiChecks()).toEqual(['Full CI result']);
+    const result = expectedChecks(['apps/api/src/main.ts'], { fullCi: true }).checks;
+    expect(result).toEqual([...BASE, ...E2E, 'Full CI result']);
+    for (const dispatched of ['E2E (firefox)', 'E2E (webkit)', 'Dispatch full CI'])
+      expect(result).not.toContain(dispatched);
   });
 
   it('the CLI reads files from stdin and prints JSON', () => {
     const out = execFileSync('node', [script, '--full-ci'], { input: 'docs/x.md\n', encoding: 'utf8' });
     const parsed = JSON.parse(out) as { checks: string[]; fullCiAdvised: boolean };
-    expect(parsed.checks).toEqual(expect.arrayContaining([...BASE, 'E2E (firefox)']));
+    expect(parsed.checks).toEqual([...BASE, 'Full CI result']);
     expect(parsed.fullCiAdvised).toBe(false);
   });
 });

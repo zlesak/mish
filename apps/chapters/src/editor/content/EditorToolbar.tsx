@@ -1,0 +1,358 @@
+// The chapter editor's toolbar (M3-14): one row of icon buttons in groups (undo/redo · block type · inline formats ·
+// lists · "Vložit" and, inside a table, "Úpravy tabulky"), WAI-ARIA toolbar pattern (one Tab stop, arrow keys, Home/End),
+// a tooltip with the shortcut on every icon, and an overflow: what does not fit in the row moves into "Další", the row
+// never wraps and the page never scrolls sideways. No font, size, colour or alignment tools: chapters have no text
+// styling (M2), the students' renderer would ignore it. The editor commands stay in TiptapEditor.tsx.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import type { MenuAction, MenuButtonProps } from '@mish/ui/menu';
+import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
+
+type MenuModule = typeof import('@mish/ui/menu');
+const loadMenu = () => import('@mish/ui/menu');
+
+/**
+ * A menu trigger whose code (React Aria's popover stack) is loaded when it is first needed: the editor route's first load
+ * stays inside its budget (nfr.md: the menu is not part of any first load). Until then a plain button of the same look
+ * stands in; pressing it loads the menu, which opens on mount as if the user had pressed the real trigger.
+ */
+function ToolbarMenu({ children, ...props }: MenuButtonProps) {
+  const [menu, setMenu] = useState<MenuModule | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
+  // A chunk that cannot be loaded goes to the error boundary around the editor (no silent failure).
+  if (failure) throw failure;
+  if (menu)
+    return (
+      <menu.MenuButton {...props} openOnMount>
+        {children}
+      </menu.MenuButton>
+    );
+  return (
+    <Button
+      variant="quiet"
+      aria-haspopup="menu"
+      aria-expanded={false}
+      onPress={() => loadMenu().then(setMenu, setFailure)}
+    >
+      {children}
+      <span className="mish-editor-chevron" aria-hidden="true" />
+    </Button>
+  );
+}
+
+export type ToolGroup = 'history' | 'inline' | 'lists';
+
+/** An icon button. Order of the array = order in the row (what moves into "Další" first: LEAVES_FIRST). */
+export interface ToolbarTool {
+  id: string;
+  group: ToolGroup;
+  label: string;
+  icon: ToolbarIconName;
+  /** "Mod+B", "Mod+Shift+S": Mod is ⌘ on a Mac and Ctrl elsewhere. */
+  shortcut?: string;
+  /** Only for toggles. */
+  pressed?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}
+
+/** A menu entry ("Vložit", "Úpravy tabulky"). */
+export interface ToolbarMenuItem {
+  id: string;
+  label: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  hidden?: boolean;
+  onPress: () => void;
+}
+
+export interface EditorToolbarProps {
+  ready: boolean;
+  tools: ToolbarTool[];
+  blockType: { value: string; options: { value: string; text: string }[]; onChange: (value: string) => void };
+  insertItems: ToolbarMenuItem[];
+  tableItems: ToolbarMenuItem[];
+}
+
+const isMac = () =>
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** "Mod+Shift+S" for the tooltip: "⌘⇧S" on a Mac, "Ctrl+Shift+S" elsewhere. */
+export function shortcutText(shortcut: string, mac = isMac()): string {
+  const keys = shortcut.split('+');
+  if (!mac) return keys.map((key) => (key === 'Mod' ? 'Ctrl' : key)).join('+');
+  return keys.map((key) => (key === 'Mod' ? '⌘' : key === 'Shift' ? '⇧' : key)).join('');
+}
+
+/** `aria-keyshortcuts`: both spellings, the platform's own one is the one that works. */
+const ariaShortcut = (shortcut: string) => `${shortcut.replace('Mod', 'Control')} ${shortcut.replace('Mod', 'Meta')}`;
+
+/** Which buttons leave the row first when it is too narrow: history and lists before the formats (bold goes last). */
+const LEAVES_FIRST = [
+  'undo',
+  'redo',
+  'orderedList',
+  'bulletList',
+  'link',
+  'code',
+  'strike',
+  'underline',
+  'italic',
+  'bold',
+];
+const leaveRank = (id: string) => LEAVES_FIRST.indexOf(id);
+
+const GROUPS: ToolGroup[] = ['history', 'inline', 'lists'];
+/** Where the block type select sits in the row: after the history group. */
+const SELECT_AFTER: ToolGroup = 'history';
+
+interface Item {
+  el: HTMLButtonElement | HTMLSelectElement;
+  key: string;
+}
+/** The row's focusable items in DOM order: buttons and the select; menu popovers live outside the row. */
+function itemsOf(bar: HTMLElement): Item[] {
+  return [...bar.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select, button')].map((el) => ({
+    el,
+    key: el.dataset['toolItem'] ?? el.closest<HTMLElement>('[data-tool-wrap]')?.dataset['toolWrap'] ?? '',
+  }));
+}
+
+interface Tip {
+  text: string;
+  /** Where the tooltip sits under its button, so that it never reaches past the row's ends. */
+  align: 'start' | 'center' | 'end';
+  x: number;
+  y: number;
+}
+
+export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems }: EditorToolbarProps) {
+  const { t } = useTranslation('chapters');
+  const frameRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [activeKey, setActiveKey] = useState('blockType');
+  const [tip, setTip] = useState<Tip | null>(null);
+  // Overflow: how many icon buttons stay in the row (everything, until the row measures too wide).
+  const [width, setWidth] = useState(0);
+  const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
+  const shown = Math.min(fit, tools.length);
+  const hasTableMenu = tableItems.some((item) => !item.hidden);
+
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setWidth(bar.clientWidth));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+
+  // A new width or a different set of items measures from the full row again; a row that is too wide loses its last
+  // button into "Další". A layout effect: it runs before the paint, so nothing flickers. Layout is the external system
+  // being measured, which is what an effect is for.
+  const layoutKey = `${width}|${tools.length}|${hasTableMenu}|${blockType.value}`;
+  const measuredRef = useRef('');
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    if (measuredRef.current !== layoutKey) {
+      measuredRef.current = layoutKey;
+      if (shown < tools.length) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- start again from the full row after a size change
+        setFit(Number.POSITIVE_INFINITY);
+        return;
+      }
+    }
+    if (bar.scrollWidth > bar.clientWidth && shown > 0) setFit(shown - 1);
+  }, [layoutKey, shown, tools.length]);
+
+  // Roving tabindex: the item last focused (or the first enabled one) is the row's only Tab stop.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const items = itemsOf(bar);
+    const enabled = items.filter((item) => !item.el.disabled);
+    const stop = enabled.find((item) => item.key === activeKey) ?? enabled[0];
+    for (const item of items) {
+      item.el.tabIndex = item === stop ? 0 : -1;
+      // React Aria's Button passes no aria-keyshortcuts through: set it here from the shortcut it carries.
+      const keys = item.el.dataset['keys'];
+      if (keys) item.el.setAttribute('aria-keyshortcuts', keys);
+    }
+  });
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') setTip(null);
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const items = itemsOf(event.currentTarget)
+      .map((item) => item.el)
+      .filter((el) => !el.disabled);
+    const at = items.findIndex((el) => el === document.activeElement);
+    if (at < 0 || items.length === 0) return;
+    event.preventDefault();
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : (at + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+    items[next]!.focus();
+  };
+
+  const showTip = (target: HTMLElement) => {
+    const el = target.closest<HTMLElement>('[data-tip]');
+    const frame = frameRef.current;
+    if (!el || !frame) return setTip(null);
+    const box = el.getBoundingClientRect();
+    const around = frame.getBoundingClientRect();
+    const centre = box.left + box.width / 2 - around.left;
+    const align = centre < 100 ? 'start' : centre > around.width - 100 ? 'end' : 'center';
+    setTip({ text: el.dataset['tip'] ?? '', align, x: align === 'center' ? centre : 0, y: box.bottom - around.top });
+  };
+  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    const key = itemsOf(event.currentTarget).find((item) => item.el === target)?.key;
+    if (key) setActiveKey(key);
+    // A tooltip for the keyboard user, not for a press that happens to focus the button.
+    const keyboard =
+      typeof CSS === 'undefined' || !CSS.supports('selector(:focus-visible)') || target.matches(':focus-visible');
+    if (keyboard) showTip(target);
+  };
+  const onMouseOver = (event: MouseEvent<HTMLDivElement>) => showTip(event.target as HTMLElement);
+
+  const label = (item: { label: string; pressed?: boolean | undefined }) =>
+    item.pressed ? `${item.label} (${t('editor.toolbar.on')})` : item.label;
+  const actions = (items: ToolbarMenuItem[]): MenuAction[] =>
+    items
+      .filter((item) => !item.hidden)
+      .map((item) => ({ id: item.id, label: label(item), isDisabled: !ready || item.disabled === true }));
+  const menu = (items: ToolbarMenuItem[]) => (id: string | number) => items.find((item) => item.id === id)?.onPress();
+
+  const leaving = new Set(
+    [...tools]
+      .sort((a, b) => leaveRank(a.id) - leaveRank(b.id))
+      .slice(0, tools.length - shown)
+      .map((tool) => tool.id),
+  );
+  const rowTools = tools.filter((tool) => !leaving.has(tool.id));
+  const overflow = tools
+    .filter((tool) => leaving.has(tool.id))
+    .map<ToolbarMenuItem>((tool) => ({
+      id: tool.id,
+      label: tool.label,
+      pressed: tool.pressed === true,
+      disabled: tool.disabled === true,
+      onPress: tool.onPress,
+    }));
+
+  /** A divider before every group but the first that shows something. */
+  const parts: ReactNode[] = [];
+  const push = (node: ReactNode) => {
+    if (node) parts.push(node);
+  };
+  let dividers = 0;
+  const divider = () =>
+    parts.length === 0 ? null : (
+      <span key={`divider${dividers++}`} role="separator" aria-orientation="vertical" className="mish-editor-divider" />
+    );
+  const toolButton = (tool: ToolbarTool) => {
+    const tipText = tool.shortcut ? `${tool.label} (${shortcutText(tool.shortcut)})` : tool.label;
+    return (
+      <Button
+        key={tool.id}
+        variant="quiet"
+        className="mish-editor-tool"
+        data-tool-item={tool.id}
+        data-tip={tipText}
+        aria-label={tool.label}
+        {...(tool.pressed === undefined ? {} : { 'aria-pressed': tool.pressed })}
+        {...(tool.shortcut ? { 'data-keys': ariaShortcut(tool.shortcut) } : {})}
+        isDisabled={!ready || tool.disabled === true}
+        onPress={tool.onPress}
+      >
+        <ToolbarIcon name={tool.icon} />
+      </Button>
+    );
+  };
+  const menuButton = (id: string, text: string, items: ToolbarMenuItem[]) => (
+    <span key={id} className="mish-editor-menu" data-tool-wrap={id}>
+      <ToolbarMenu variant="quiet" items={actions(items)} onAction={menu(items)}>
+        {text}
+      </ToolbarMenu>
+    </span>
+  );
+
+  for (const group of GROUPS) {
+    const inGroup = rowTools.filter((tool) => tool.group === group);
+    if (inGroup.length > 0) {
+      push(divider());
+      push(
+        <span key={group} className="mish-editor-group">
+          {inGroup.map(toolButton)}
+        </span>,
+      );
+    }
+    if (group === SELECT_AFTER) {
+      push(divider());
+      push(
+        <select
+          key="blockType"
+          className="mish-editor-select"
+          data-tool-item="blockType"
+          aria-label={t('editor.toolbar.blockType')}
+          value={blockType.value}
+          disabled={!ready}
+          onChange={(event) => blockType.onChange(event.currentTarget.value)}
+        >
+          {blockType.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.text}
+            </option>
+          ))}
+        </select>,
+      );
+    }
+  }
+  push(divider());
+  push(menuButton('insert', t('editor.toolbar.insert'), insertItems));
+  if (hasTableMenu) push(menuButton('tableTools', t('editor.toolbar.tableTools'), tableItems));
+  if (overflow.length > 0) push(menuButton('more', t('editor.toolbar.more'), overflow));
+
+  return (
+    <div ref={frameRef} className="mish-editor-bar">
+      <div
+        ref={barRef}
+        role="toolbar"
+        aria-label={t('editor.toolbar.label')}
+        className="mish-editor-toolbar"
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={() => setTip(null)}
+        onMouseOver={onMouseOver}
+        onMouseLeave={() => setTip(null)}
+        onClickCapture={() => setTip(null)}
+      >
+        {parts}
+      </div>
+      {tip ? (
+        <div
+          role="tooltip"
+          className="mish-editor-tip"
+          data-align={tip.align}
+          style={{ insetBlockStart: tip.y, ...(tip.align === 'center' ? { insetInlineStart: tip.x } : {}) }}
+        >
+          {tip.text}
+        </div>
+      ) : null}
+    </div>
+  );
+}

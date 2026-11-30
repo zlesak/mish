@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // "Změnit vlastníka" of a chapter (#113, M2-13): the administrator's button in the reader, the picker of known teachers,
 // the confirmation, the request (ownerId + version) and the refusal of a non-teacher.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
@@ -76,11 +76,18 @@ async function pickDana(user: ReturnType<typeof userEvent.setup>) {
 }
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
-// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+// seconds on a 2-core CI runner. Done once here (own hook timeout 60 s), so the first test's timeout measures the page.
 beforeAll(async () => {
-  await pickDana(userEvent.setup());
-  cleanup();
-});
+  // Waits here may take seconds on a cold CI runner; the warm-up asserts nothing about speed.
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    await pickDana(userEvent.setup());
+    cleanup();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
 
 describe('chapter: change owner (admin)', () => {
   it('lists teachers, confirms, then sends the new ownerId with the current version', async () => {

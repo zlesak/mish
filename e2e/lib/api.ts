@@ -131,3 +131,30 @@ export async function deleteChapterViaApi(api: APIRequestContext, chapter: { id:
   const response = await api.delete(`/api/chapters/${chapter.id}?version=${chapter.version}`);
   if (response.status() !== 204) throw new Error(`delete chapter ${chapter.id}: ${response.status()}`);
 }
+
+/** A quiz of the test's own (lib/seed-quiz.ts `quizInput`); published when asked. Returns its id and latest version. */
+export async function createQuizViaApi(
+  api: APIRequestContext,
+  input: ReturnType<typeof import('./seed-quiz').quizInput>,
+  { publish = false }: { publish?: boolean } = {},
+): Promise<{ id: string; version: number }> {
+  const created = (await expectOk(
+    await api.post('/api/quizzes', { headers: { 'Idempotency-Key': randomUUID() }, data: input }),
+    `create quiz ${input.name}`,
+  )) as { id: string; version: number };
+  if (!publish) return created;
+  const published = (await expectOk(
+    await api.post(`/api/quizzes/${created.id}/publish`, { data: { version: created.version } }),
+    `publish quiz ${input.name}`,
+  )) as { version: number };
+  return { id: created.id, version: published.version };
+}
+
+/** Deletes a quiz of the test's own; one that is already gone (the scenario deleted it) is fine. */
+export async function deleteQuizViaApi(api: APIRequestContext, id: string) {
+  const current = await api.get(`/api/quizzes/${id}/summary`);
+  if (current.status() === 404) return;
+  const { version } = (await expectOk(current, `read quiz ${id}`)) as { version: number };
+  const response = await api.delete(`/api/quizzes/${id}?version=${version}`);
+  if (response.status() !== 204) throw new Error(`delete quiz ${id}: ${response.status()}`);
+}

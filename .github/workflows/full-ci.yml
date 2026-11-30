@@ -3,14 +3,17 @@ name: Full CI
 # Starts the heavy checks that do not run on every PR (docs/runbooks/ci.md): e2e in firefox and webkit (and chromium
 # at night), the three Storybooks, the trivy scans and the backup → restore test. The plan (which workflow, with which
 # inputs) comes from tools/ci/full-ci-plan.mjs, where the path rules and their tests live.
-# - PR label `full-ci`: every heavy check on the PR branch, again after each push while the label stays. The
-#   dispatched runs report on the head commit, so the PR shows them next to the per-PR checks. Unlabeled PRs, other
-#   labels and fork PRs skip the jobs (a fork branch cannot be dispatched here; push it to this repository first).
+# - PR label `full-ci`: every heavy check on the PR branch, again after each push while the label stays. Runs started
+#   by workflow_dispatch do not appear among the PR's checks (statusCheckRollup, `gh pr checks`), so the job `result`
+#   waits for every run it dispatched and reports them as one check, `Full CI result`, which the merge guard requires
+#   (tools/ci/expected-checks.mjs --full-ci). Unlabeled PRs, other labels and fork PRs skip the jobs (a fork branch
+#   cannot be dispatched here; push it to this repository first).
 # - Nightly: what the files changed on main since the previous window call for (all three engines after a code
 #   change); nothing when main did not change. A red dispatched run on main opens an issue (ci-alert.yml).
 # - By hand (Actions → Full CI → Run workflow): `all` on the chosen branch.
-# A run dispatched with GITHUB_TOKEN starts workflows (workflow_dispatch is the documented exception). Two jobs: `plan`
-# runs repository code with a read-only token; `dispatch` checks nothing out and only it gets actions: write.
+# A run dispatched with GITHUB_TOKEN starts workflows (workflow_dispatch is the documented exception). Three jobs:
+# `plan` runs repository code with a read-only token; `dispatch` checks nothing out and only it gets actions: write;
+# `result` checks nothing out and only reads runs (actions: read).
 on:
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -81,6 +84,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+    outputs:
+      since: ${{ steps.dispatch.outputs.since }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -88,8 +93,11 @@ jobs:
       PLAN: ${{ needs.plan.outputs.plan }}
     steps:
       - name: Dispatch
+        id: dispatch
         run: |
           set -euo pipefail
+          # A minute of slack for clock skew between the runner and GitHub; `result` takes the newest run after it.
+          echo "since=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           jq -c '.[]' <<<"$PLAN" | while read -r run; do
             workflow="$(jq -r .workflow <<<"$run")"
             # Only the heavy workflows of the plan; the plan job runs repository code, this job trusts no more than that.
@@ -100,3 +108,67 @@ jobs:
             mapfile -t fields < <(jq -r '.inputs // {} | to_entries[] | "-f", "\(.key)=\(.value)"' <<<"$run")
             gh workflow run "$workflow" --ref "$REF" "${fields[@]}"
           done
+
+  result:
+    name: Full CI result
+    needs: [plan, dispatch]
+    # Also when the dispatch failed, so the PR check is red, not skipped; skipped with the plan (no label, fork PR).
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != '[]' }}
+    runs-on: ubuntu-latest
+    # The longest dispatched run is e2e (images, then the engines in parallel: ~15 min, 20 min timeout per job).
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REF: ${{ github.head_ref || github.ref_name }}
+      PLAN: ${{ needs.plan.outputs.plan }}
+      SINCE: ${{ needs.dispatch.outputs.since }}
+      # On a PR the runs must test its head; nightly and by hand, the branch may move on in the meantime.
+      SHA: ${{ github.event.pull_request.head.sha }}
+      DISPATCH: ${{ needs.dispatch.result }}
+    steps:
+      - name: Wait for the dispatched runs
+        run: |
+          set -euo pipefail
+          if [ "$DISPATCH" != success ]; then echo "::error::Dispatch full CI: $DISPATCH"; exit 1; fi
+          deadline=$(($(date +%s) + 70 * 60))
+          mapfile -t workflows < <(jq -r '.[].workflow' <<<"$PLAN")
+          # Fail closed: an unreadable plan must not report green.
+          [ "${#workflows[@]}" -gt 0 ] || { echo "::error::no workflows in the plan: $PLAN"; exit 1; }
+          failed=()
+          echo "### Full CI result on \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
+          for workflow in "${workflows[@]}"; do
+            # The run shows up a few seconds after the dispatch.
+            id=""
+            for _ in $(seq 36); do
+              # A failed API call (rate limit, 5xx) is retried like a run that is not there yet.
+              id="$( (gh run list --workflow "$workflow" --branch "$REF" --event workflow_dispatch --limit 20 \
+                --json databaseId,headSha,createdAt || echo '[]') |
+                jq -r --arg since "$SINCE" --arg sha "$SHA" \
+                  '[.[] | select(.createdAt >= $since and ($sha == "" or .headSha == $sha))]
+                   | sort_by(.createdAt) | last | .databaseId // empty')"
+              [ -n "$id" ] && break
+              sleep 5
+            done
+            if [ -z "$id" ]; then
+              failed+=("$workflow: no run found")
+              echo "- $workflow: no run found" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            while :; do
+              line="$(gh run view "$id" --json status,conclusion,url \
+                --jq '"\(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.url)"' || true)"
+              read -r status conclusion url <<<"${line:-unknown - -}"
+              [ "$status" = completed ] && break
+              if [ "$(date +%s)" -ge "$deadline" ]; then conclusion=timed_out; break; fi
+              sleep 30
+            done
+            echo "- $workflow: $conclusion $url" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$conclusion" = success ] || failed+=("$workflow: $conclusion $url")
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf '::error::%s\n' "${failed[@]}"
+            exit 1
+          fi

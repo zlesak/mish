@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Operation } from '@mish/api-client/operations';
@@ -107,15 +107,22 @@ async function chooseModelAndFile(dialog: HTMLElement, fileName = 'kniha.zip') {
 }
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
-// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+// seconds on a 2-core CI runner. Done once here (own hook timeout 60 s), so the first test's timeout measures the page.
 beforeAll(async () => {
-  flags.on = true;
-  await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
-  const dialog = await openDialog();
-  await userEvent.click(within(dialog).getByRole('button', { name: tx('model.choose') }));
-  await screen.findByRole('dialog', { name: i18n.t('chapters:editor.picker.titleMain') });
-  cleanup();
-});
+  // Waits here may take seconds on a cold CI runner; the warm-up asserts nothing about speed.
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    flags.on = true;
+    await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
+    const dialog = await openDialog();
+    await userEvent.click(within(dialog).getByRole('button', { name: tx('model.choose') }));
+    await screen.findByRole('dialog', { name: i18n.t('chapters:editor.picker.titleMain') });
+    cleanup();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
 
 describe('the Moodle import from the chapter listing', () => {
   it('flag off: no Importovat z Moodle, the empty state keeps its editor-only text', async () => {
