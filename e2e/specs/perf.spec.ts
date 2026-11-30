@@ -1,50 +1,89 @@
 // LCP and CLS per route (docs/nfr.md, TS-06, VO-01): every route the app links to, plus the scene routes, loaded cold
 // SAMPLES times on the reference network (10 Mbit/s, 40 ms RTT, Chrome DevTools emulation) and judged at p75.
+// M2-14: the M2 routes (models, chapters) also signed in, over the seeded content, and the first display of the
+// seeded model (nfr.md "První zobrazení modelu" < 5 s on its own network, 50 Mbit/s and 20 ms).
 // Runs in its own project after the functional suite, one load at a time, so the numbers are not other tests' noise.
 // Results: test-results/vitals/<route>.json (CI artifact) and one console line per route.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { remotes } from '../../apps/shell/src/remotes';
+import type { TestUser } from '../lib/keycloak';
 import { notSwept, routeList } from '../lib/route-list';
 import { settle } from '../lib/routes';
-import { REFERENCE_NETWORK, SAMPLES, vitalsProblems, type VitalsSample } from '../lib/vitals';
+import { expectTexturedModel, MODEL_RENDERED } from '../lib/scene';
+import { readSeed } from '../lib/seed';
+import { useSession } from '../lib/session';
+import {
+  FIRST_MODEL_LIMIT_MS,
+  MODEL_NETWORK,
+  observeVitals,
+  p75,
+  readVitals,
+  REFERENCE_NETWORK,
+  SAMPLES,
+  vitalsProblems,
+  type VitalsSample,
+} from '../lib/vitals';
 
 test.describe.configure({ mode: 'serial' });
 
-/** Collects LCP and CLS from the first paint (buffered observers registered before any page script). */
-const observeVitals = () => {
-  const vitals = { lcp: null as number | null, cls: 0 };
-  (window as unknown as { __vitals: typeof vitals }).__vitals = vitals;
-  new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) vitals.lcp = entry.startTime;
-  }).observe({ type: 'largest-contentful-paint', buffered: true });
-  new PerformanceObserver((list) => {
-    for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
-      if (!entry.hadRecentInput) vitals.cls += entry.value;
-  }).observe({ type: 'layout-shift', buffered: true });
-};
+const VITALS_DIR = path.resolve(import.meta.dirname, '../test-results/vitals');
 
-/** One cold load (fresh context = empty cache and no service worker) on the reference network. */
-async function sample(browser: Browser, baseURL: string, route: string): Promise<VitalsSample> {
+/** A cold page (fresh context = empty cache, no service worker) on `network`, signed in as `user` when given. */
+async function coldPage<T>(
+  browser: Browser,
+  baseURL: string,
+  network: { downloadBitsPerSecond: number; rttMs: number },
+  user: TestUser | undefined,
+  use: (page: Page, context: BrowserContext) => Promise<T>,
+): Promise<T> {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, locale: 'cs-CZ' });
   try {
+    if (user) await useSession(context, user);
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.enable');
     await cdp.send('Network.emulateNetworkConditions', {
       offline: false,
-      latency: REFERENCE_NETWORK.rttMs,
-      downloadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
-      uploadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
+      latency: network.rttMs,
+      downloadThroughput: network.downloadBitsPerSecond / 8,
+      uploadThroughput: network.downloadBitsPerSecond / 8,
     });
+    return await use(page, context);
+  } finally {
+    await context.close();
+  }
+}
+
+/** One cold load on the reference network. */
+const sample = (browser: Browser, baseURL: string, route: string, user?: TestUser) =>
+  coldPage(browser, baseURL, REFERENCE_NETWORK, user, async (page) => {
     await page.addInitScript(observeVitals);
     await page.goto(route);
     await settle(page);
     // Layout shifts after the content settled still count (e.g. a late remote); read once the network is idle.
-    return await page.evaluate(() => ({ ...(window as unknown as { __vitals: VitalsSample }).__vitals }));
-  } finally {
-    await context.close();
+    return readVitals(page);
+  });
+
+/** SAMPLES cold loads per route, one console line and one JSON file each; returns the routes' problems. */
+async function measureRoutes(browser: Browser, baseURL: string, routes: string[], user?: TestUser) {
+  mkdirSync(VITALS_DIR, { recursive: true });
+  const problems: string[] = [];
+  for (const route of routes) {
+    const samples: VitalsSample[] = [];
+    for (let i = 0; i < SAMPLES; i++) samples.push(await sample(browser, baseURL, route, user));
+    const label = user ? `${route} (${user})` : route;
+    const lcp = samples.map((s) => (s.lcp === null ? '–' : Math.round(s.lcp))).join(' / ');
+    console.log(`${label}: LCP ${lcp} ms, CLS ${samples.map((s) => s.cls.toFixed(3)).join(' / ')}`);
+    const name = (route === '/' ? 'home' : route.slice(1).replaceAll('/', '_')) + (user ? `.${user}` : '');
+    writeFileSync(
+      path.join(VITALS_DIR, `${name}.json`),
+      JSON.stringify({ route, user: user ?? null, network: REFERENCE_NETWORK, samples }, null, 2),
+    );
+    problems.push(...vitalsProblems(label, samples));
   }
+  return problems;
 }
 
 test(
@@ -52,23 +91,67 @@ test(
   { tag: ['@perf'] },
   async ({ browser, baseURL }) => {
     test.setTimeout(600_000);
-    // Every listed page a visitor can open (role routes need a sign-in first; the route sweep covers them).
+    // Every listed page a visitor can open (role routes need a sign-in first; the next test covers the M2 ones).
     const found = routeList.filter((r) => !r.role && !notSwept[r.template]).map((r) => r.path);
-    const dir = path.resolve(import.meta.dirname, '../test-results/vitals');
-    mkdirSync(dir, { recursive: true });
-    const problems: string[] = [];
-    for (const route of found) {
-      const samples: VitalsSample[] = [];
-      for (let i = 0; i < SAMPLES; i++) samples.push(await sample(browser, baseURL!, route));
-      const lcp = samples.map((s) => (s.lcp === null ? '–' : Math.round(s.lcp))).join(' / ');
-      console.log(`${route}: LCP ${lcp} ms, CLS ${samples.map((s) => s.cls.toFixed(3)).join(' / ')}`);
-      const name = route === '/' ? 'home' : route.slice(1).replaceAll('/', '_');
-      writeFileSync(
-        path.join(dir, `${name}.json`),
-        JSON.stringify({ route, network: REFERENCE_NETWORK, samples }, null, 2),
-      );
-      problems.push(...vitalsProblems(route, samples));
-    }
+    expect(await measureRoutes(browser, baseURL!, found)).toEqual([]);
+  },
+);
+
+/** Listed routes of the M2 remotes (models, chapters), with the seeded ids. */
+const m2Routes = routeList.filter((r) =>
+  [remotes.models.basePath, remotes.chapters.basePath].some((base) => r.template.startsWith(base)),
+);
+
+test(
+  'M2 routes signed in, over the seeded content: LCP < 2.5 s and CLS <= 0.1 at p75 (teacher every route, student his)',
+  { tag: ['@perf', '@stack'] },
+  async ({ browser, baseURL }) => {
+    test.setTimeout(1_200_000);
+    expect(m2Routes.length, 'the M2 remotes list their routes').toBeGreaterThanOrEqual(8);
+    const problems = [
+      // alice owns the seeded model and chapter: every route, edit pages included.
+      ...(await measureRoutes(
+        browser,
+        baseURL!,
+        m2Routes.map((r) => r.path),
+        'alice',
+      )),
+      // bart reads: the listings and the details (the role routes are the 403 page for him, swept elsewhere).
+      ...(await measureRoutes(
+        browser,
+        baseURL!,
+        m2Routes.filter((r) => !r.role).map((r) => r.path),
+        'bart',
+      )),
+    ];
     expect(problems).toEqual([]);
+  },
+);
+
+test(
+  'first display of the seeded model: detail opened → textured scene < 5 s at p75 (nfr.md, 50 Mbit/s, 20 ms)',
+  { tag: ['@perf', '@stack', '@models'] },
+  async ({ browser, baseURL }) => {
+    test.setTimeout(600_000);
+    const modelId = readSeed().model;
+    if (!modelId) throw new Error('no seeded model: the warm-up project seeds the stack first');
+    const times: number[] = [];
+    for (let i = 0; i < SAMPLES; i++)
+      times.push(
+        await coldPage(browser, baseURL!, MODEL_NETWORK, 'bart', async (page) => {
+          await page.goto(`/models/${modelId}`);
+          // The texture is part of "displayed" (nfr.md); the viewer's mark comes after the first frame with the
+          // model and its main texture, and the picture check proves the texture is really on screen.
+          await expectTexturedModel(page);
+          return page.evaluate((mark) => performance.getEntriesByName(mark)[0]!.startTime, MODEL_RENDERED);
+        }),
+      );
+    console.log(`first model display (bart, ${modelId}): ${times.map((t) => Math.round(t)).join(' / ')} ms`);
+    mkdirSync(VITALS_DIR, { recursive: true });
+    writeFileSync(
+      path.join(VITALS_DIR, 'first-model-display.json'),
+      JSON.stringify({ route: '/models/:modelId', network: MODEL_NETWORK, times }, null, 2),
+    );
+    expect(p75(times), `p75 of ${times.map((t) => Math.round(t)).join(', ')} ms`).toBeLessThan(FIRST_MODEL_LIMIT_MS);
   },
 );

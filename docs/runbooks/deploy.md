@@ -129,6 +129,7 @@ infra/deploy/compose.sh ps app                             # běží app a je he
 |---|---|
 | `deploy.sh` skončil exit 1 (nová app nenaběhla, předchozí běží) | opravit příčinu (log nové app vypsal skript), nasadit znovu |
 | exit 3 nebo `INTERRUPTED: API DOWN` (ani předchozí app neběží) | `infra/deploy/deploy.sh <verze, která naposledy fungovala>`; když nenaběhne kvůli zámku migrací, viz níže |
+| exit 4 (`seed FAILED`, jen se `SEED=1`) | vydání je nasazené a běží; opravit příčinu z výpisu seedu a spustit znovu `node scripts/seed/seed.ts --base-url <EXTERNAL_BASE_URL>` (idempotentní) |
 | přerušeno při instalaci nebo přepínání frontendu | `deploy.sh <verze>` znovu: instalace i přepnutí jsou idempotentní |
 | app a frontend se liší (`release.env` ≠ `current`) | `infra/deploy/rollback.sh` (dokončí přechod na verzi frontendu), nebo `deploy.sh <nová verze>` |
 
@@ -160,6 +161,32 @@ infra/deploy/compose.sh --profile tools down -v          # úplný úklid lokál
 
 Stará vydání ve svazku zatím nikdo nemaže (jedno vydání má jednotky MB); úklid starších než N vydání
 je úkol na M4 spolu s VM.
+
+## Seed data (D8, M2-14)
+
+Nový systém startuje bez dat starého systému (D8), staging-like stack proto dostane **ukázková seed data**: 3 modely
+(koule, válec, anuloid; každý s hlavní texturou, texturou oblastí a CSV se třemi oblastmi) a 2 publikované kapitoly
+nad nimi (podkapitoly s modely, odkazy na oblasti, obrázek s popisem pro čtečky). Návody (dokumentace) jsou součástí
+vydání (`apps/shell/public/docs`), seed jen ověří, že `/docs/index.json` odpovídá. Všechny soubory jsou **syntetické**
+(generuje je `scripts/seed/synthetic.ts` v paměti: OBJ z parametrické plochy, PNG přes zlib); skutečné modely
+uživatelů do repa nepatří a seed je nikdy nepoužívá.
+
+```bash
+SEED=1 infra/deploy/deploy.sh <verze>                         # nasadit a hned naplnit (exit 4 = nasazeno, seed selhal)
+node scripts/seed/seed.ts --base-url https://localhost:9543   # samostatně, kdykoli po nasazení (Node 24)
+```
+
+- Přihlašuje se jako `alice` (učitel testovacího realmu) heslem z `infra/keycloak/realm-mish.json` přes klienta
+  `mish-e2e`; jiný uživatel `--user`, heslo `SEED_PASSWORD`. Produkční realm klienta `mish-e2e` nemá, takže seed proti
+  produkci selže už na přihlášení (threat model T-M2-R12). Certifikát se neověřuje jen pro `localhost`.
+- **Idempotentní:** položka se hledá podle přesného názvu (končí „(ukázka)“); nalezená se použije znovu a jen se znovu
+  publikuje, když ji někdo stáhl do konceptu. Druhý běh nic nového nevytvoří (unit test `scripts/seed/seed.test.ts`).
+- Nahrání jde stejnou cestou jako z UI: odkládací oblast, `file-check` s clamd, operace `model-processing`; seed čeká
+  na konec každé operace a skončí chybou s kódem operace, když neuspěje.
+- Smazat seed data = smazat kapitoly a modely „(ukázka)“ v UI (nejdřív kapitoly: použitý model nejde smazat, MOD-010),
+  nebo `infra/deploy/compose.sh --profile tools down -v` (celý stack).
+- e2e sada má vlastní seed ve warm-upu (`e2e/lib/seeding.ts`: model, kapitola se 4 podkapitolami, model v konceptu),
+  protože její testy potřebují přesně tu strukturu; sdílí se syntetický obrázek (`scripts/seed/data.ts`).
 
 ## M1 exit (ověření)
 

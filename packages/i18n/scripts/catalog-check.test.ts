@@ -1,10 +1,11 @@
 // Mutants for check:i18n (#109): each check must fail on a deliberately broken catalog or source file. The CLI tests
 // run the real script against a copy of the repository files with one mutant, as CI would see it.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, globSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   checkCatalog,
   flattenCatalog,
@@ -13,7 +14,7 @@ import {
   renderPseudoCatalogs,
   type CheckInput,
 } from './catalog-check.ts';
-import { defaultRepoRoot, readCheckInput } from './files.ts';
+import { defaultRepoRoot, notSource, readCheckInput, sourceGlobs } from './files.ts';
 
 const real = readCheckInput();
 
@@ -252,31 +253,41 @@ describe('check:i18n mutants', () => {
   });
 });
 
-// Each test copies the catalogs and sources and spawns the CLI in a new Node process (~1 s locally, >5 s on a CI runner
-// shared with the other turbo tasks), so these tests get a generous timeout instead of Vitest's 5 s default.
-describe('check:i18n CLI (pnpm check:i18n)', { timeout: 60_000 }, () => {
+// The CLI runs in a real Node process (~1 s locally, several seconds on a CI runner shared with the other turbo tasks).
+// The tree it reads is copied once, and only the files the check reads (not tests, stories, assets or build output):
+// copying and deleting the whole of `apps` for every test took >20 s under load and its cleanup hit the 10 s hook
+// timeout, which `timeout` below does not cover. A test only changes the locales, so they alone are restored after it.
+describe('check:i18n CLI (node scripts/check-i18n.ts)', { timeout: 60_000 }, () => {
   const script = path.join(import.meta.dirname, 'check-i18n.ts');
-  let copy: string | undefined;
+  const localesPath = 'packages/i18n/locales';
+  let root: string;
 
-  afterEach(() => {
-    if (copy) rmSync(copy, { recursive: true, force: true });
-    copy = undefined;
+  const copyFile = (file: string) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    cpSync(path.join(defaultRepoRoot, file), path.join(root, file));
+  };
+  const restoreLocales = () =>
+    cpSync(path.join(defaultRepoRoot, localesPath), path.join(root, localesPath), { recursive: true });
+
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'mish-i18n-'));
+    // The sources the check scans (texts of a shared package such as @mish/3d-viewer are used only there).
+    const sources = globSync(sourceGlobs, { cwd: defaultRepoRoot })
+      .map((file) => file.split(path.sep).join('/'))
+      .filter((file) => !notSource.test(file));
+    for (const file of ['docs/api/common.yaml', 'packages/i18n/src/generated/problem-codes.ts', ...sources]) {
+      copyFile(file);
+    }
+    restoreLocales();
   });
 
-  /** Copies what the check reads into a temp tree, applies the mutant, runs the CLI. */
+  afterEach(restoreLocales);
+
+  // execFileSync reaps the CLI child before each test ends, so nothing is running when the tree is removed.
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  /** Applies the mutant to the copy and runs the CLI on it. */
   function runOnCopy(mutate: (root: string) => void): { status: number; output: string } {
-    const root = mkdtempSync(path.join(tmpdir(), 'mish-i18n-'));
-    copy = root;
-    // Sources of every package (texts of a shared package such as @mish/3d-viewer are used only there).
-    const packageSources = readdirSync(path.join(defaultRepoRoot, 'packages'))
-      .map((name) => `packages/${name}/src`)
-      .filter((dir) => existsSync(path.join(defaultRepoRoot, dir)));
-    for (const dir of ['docs/api', 'packages/i18n/locales', ...packageSources, 'apps']) {
-      cpSync(path.join(defaultRepoRoot, dir), path.join(root, dir), {
-        recursive: true,
-        filter: (from) => !from.includes('node_modules') && !from.includes(`${path.sep}dist`),
-      });
-    }
     mutate(root);
     try {
       return {

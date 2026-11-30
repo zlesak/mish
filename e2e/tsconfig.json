@@ -16,6 +16,8 @@
     "setup",
     "playwright.config.ts",
     "vitest.config.ts",
+    "../scripts/seed",
+    "../perf/upload-150mb.ts",
     "../apps/shell/src/remote-modules.d.ts"
   ]
 }

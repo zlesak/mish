@@ -1,0 +1,157 @@
+// Seed data (D8, M2-14): the synthetic files are what the API accepts (checked with the same parsers the upload uses),
+// and the seed is idempotent against a fake API: a second run creates nothing and republishes what was unpublished.
+// Runs in the e2e package's Vitest (e2e/vitest.config.ts); the real run against a stack is in docs/runbooks/deploy.md.
+import { inflateSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/classify.ts';
+import { parseAreasCsv } from '../../packages/model-files/src/csv.ts';
+import { inspectObj } from '../../packages/model-files/src/obj.ts';
+import type { SeedApi } from './api.ts';
+import { SEED_CHAPTERS, SEED_IMAGE, SEED_MODELS, type SeedFile } from './data.ts';
+import { seed } from './seed.ts';
+import { gradientTexture, hex, png } from './synthetic.ts';
+
+/** Decodes a PNG made by `png` (filter 0 rows, RGB) back to its size and pixels. */
+function decode(bytes: Buffer) {
+  expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  const idatLength = bytes.readUInt32BE(33);
+  expect(bytes.toString('ascii', 37, 41)).toBe('IDAT');
+  const rows = inflateSync(bytes.subarray(41, 41 + idatLength));
+  const at = (x: number, y: number) => {
+    const i = y * (width * 3 + 1) + 1 + x * 3;
+    return [rows[i], rows[i + 1], rows[i + 2]];
+  };
+  return { width, height, at };
+}
+
+describe('synthetic files', () => {
+  it('png: the pixels drawn are the pixels decoded, and the bytes are the same every time', () => {
+    const draw = (x: number, y: number) => [x * 10, y * 20, 7] as const;
+    const image = decode(png(5, 3, draw));
+    expect([image.width, image.height]).toEqual([5, 3]);
+    expect(image.at(4, 2)).toEqual([40, 40, 7]);
+    expect(png(5, 3, draw).equals(png(5, 3, draw))).toBe(true);
+  });
+
+  it('a main texture has many colours (the e2e scene check needs at least 50)', () => {
+    const image = decode(gradientTexture(0.35));
+    const colours = new Set<string>();
+    for (let y = 0; y < image.height; y += 4)
+      for (let x = 0; x < image.width; x += 4) colours.add(image.at(x, y).join());
+    expect(colours.size).toBeGreaterThanOrEqual(50);
+  });
+
+  const sniff = (file: SeedFile) =>
+    detectFileType(new Uint8Array(file.bytes.subarray(0, SNIFF_BYTES)), file.bytes.length);
+
+  it.each(SEED_MODELS.map((m) => [m.name, m] as const))(
+    '%s: OBJ with texture coordinates, PNG textures, a CSV naming every band colour (FILE-010/013)',
+    (_name, model) => {
+      // No finding at all: not damaged, and texture coordinates present (OBJ_WITHOUT_TEXTURE_COORDS would warn).
+      expect(inspectObj(model.obj.bytes.toString('utf8'))).toEqual([]);
+      expect(sniff(model.mainTexture).type).toBe('png');
+      expect(sniff(model.areas.texture).type).toBe('png');
+      const csv = parseAreasCsv(model.areas.csv.bytes.toString('utf8'));
+      expect(csv.errors).toEqual([]);
+      expect(csv.areas.map((a) => a.name)).toEqual(model.areas.names);
+      const bands = decode(model.areas.texture.bytes);
+      const colours = [0, 1, 2].map((i) => {
+        const [r, g, b] = bands.at(0, Math.floor(((i + 0.5) / 3) * bands.height));
+        return hex([r!, g!, b!]);
+      });
+      expect(csv.areas.map((a) => a.color.toLowerCase())).toEqual(colours);
+    },
+  );
+
+  it('three models with distinct names, two chapters; the chapter image has a text for a screen reader', () => {
+    expect(new Set(SEED_MODELS.map((m) => m.name)).size).toBe(3);
+    expect(SEED_CHAPTERS).toHaveLength(2);
+    expect(SEED_IMAGE.alt.trim().length).toBeGreaterThan(10);
+    const ref = { id: 'm', areasTextureId: 't' };
+    const input = SEED_CHAPTERS[0]!.input({ koule: ref, valec: ref, anuloid: ref }) as {
+      content: { blocks: { type: string; data: { alt?: string } }[] };
+    };
+    expect(input.content.blocks.filter((b) => b.type === 'image').map((b) => b.data.alt)).toEqual([SEED_IMAGE.alt]);
+  });
+});
+
+/** An in-memory API with the calls the seed makes; counts what it created. */
+function fakeApi() {
+  const items = { models: new Map<string, { name: string; state: string; version: number }>(), chapters: new Map() };
+  let next = 0;
+  const created = { models: 0, chapters: 0, uploads: 0 };
+  const api = {
+    baseUrl: 'https://seed.test',
+    async upload() {
+      created.uploads++;
+      return `u${next++}`;
+    },
+    async settle(operation: unknown) {
+      return operation;
+    },
+    async findByName(listing: string, name: string) {
+      const map = listing === '/api/models' ? items.models : items.chapters;
+      return [...map].find(([, item]) => item.name === name)?.[0] ?? null;
+    },
+    async call(method: string, path: string, body?: { name?: string; version?: number }) {
+      const [, , kind, id, action] = path.split('/') as [string, string, 'models' | 'chapters', string?, string?];
+      const map = items[kind];
+      if (method === 'POST' && !id) {
+        const newId = `${kind}-${next++}`;
+        map.set(newId, { name: body!.name!, state: 'draft', version: 1 });
+        created[kind]++;
+        return kind === 'models' ? { id: 'op', state: 'succeeded', resource: { id: newId } } : { id: newId };
+      }
+      const item = map.get(id!)!;
+      if (method === 'POST' && action === 'publish') {
+        expect(body?.version).toBe(item.version);
+        item.state = 'published';
+        item.version++;
+        return undefined;
+      }
+      return { id, ...item, otherTextures: [{ id: `${id}-oblasti` }] };
+    },
+  };
+  // seed() checks the release's guides with a plain fetch.
+  const guides = async () => new Response(JSON.stringify([{ id: 'a' }, { id: 'b' }]));
+  return { api: api as unknown as SeedApi, items, created, guides };
+}
+
+describe('seed', () => {
+  it('creates and publishes 3 models and 2 chapters; a second run creates nothing; an unpublished item is republished', async () => {
+    const fake = fakeApi();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = fake.guides as typeof fetch;
+    try {
+      const first = await seed(fake.api, () => {});
+      expect(fake.created).toEqual({ models: 3, chapters: 2, uploads: 12 });
+      expect(
+        [...fake.items.models.values(), ...fake.items.chapters.values()].every((i) => i.state === 'published'),
+      ).toBe(true);
+      expect(first.guides).toBe(2);
+
+      const anuloid = fake.items.models.get(first.models.anuloid.id)!;
+      anuloid.state = 'draft';
+      const second = await seed(fake.api, () => {});
+      expect(fake.created).toEqual({ models: 3, chapters: 2, uploads: 12 });
+      expect(Object.values(second.models).every((m) => m.reused)).toBe(true);
+      expect(Object.values(second.chapters).every((c) => c.reused)).toBe(true);
+      expect(anuloid.state).toBe('published');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
+
+describe('nightly 150 MB upload file (perf/upload-150mb.ts)', () => {
+  it('is an OBJ the upload accepts, of exactly the requested size', async () => {
+    const { largeObj } = await import('../../perf/upload-150mb.ts');
+    const bytes = largeObj(2_000_000);
+    expect(bytes.length).toBe(2_000_000);
+    const findings = inspectObj(bytes.toString('utf8'));
+    expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(detectFileType(new Uint8Array(bytes.subarray(0, SNIFF_BYTES)), bytes.length).type).toBe('obj');
+  });
+});
