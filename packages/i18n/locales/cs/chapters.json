@@ -351,7 +351,11 @@
       "image": "Obrázek",
       "imageEdit": "Upravit obrázek",
       "undo": "Zpět",
-      "redo": "Znovu"
+      "redo": "Znovu",
+      "insert": "Vložit",
+      "more": "Další",
+      "tableTools": "Úpravy tabulky",
+      "on": "zapnuto"
     },
     "caption": {
       "table": "Popisek tabulky",

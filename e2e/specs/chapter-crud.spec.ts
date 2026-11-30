@@ -47,6 +47,13 @@ async function visit(page: Page, path: string) {
   await page.waitForLoadState('networkidle');
 }
 
+/** Chooses an item of a toolbar menu ("Vložit"); waits for the focus to come back to the editor (Tiptap, next frame). */
+async function insertItem(page: Page, menu: string, item: string) {
+  await page.getByRole('toolbar', { name: t.toolbar.label }).getByRole('button', { name: menu, exact: true }).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^${item}`) }).click();
+  await expect(editorBox(page)).toBeFocused();
+}
+
 test(
   'Tiptap is not downloaded on /chapters and /chapters/:id, only on the editor (R34, nfr.md editor row)',
   { tag: ['@chapters', '@stack', '@platform'] },
@@ -89,15 +96,19 @@ test(
     const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
     for (const name of [t.toolbar.bold, t.toolbar.italic, t.toolbar.underline, t.toolbar.strike, t.toolbar.code])
       await toolbar.getByRole('button', { name, exact: true }).click();
-    for (const name of [t.toolbar.bulletList, t.toolbar.orderedList, t.toolbar.quote, t.toolbar.codeBlock])
+    for (const name of [t.toolbar.bulletList, t.toolbar.orderedList])
       await toolbar.getByRole('button', { name, exact: true }).click();
+    // Quote, code block and table are in "Vložit"; the menu gives the focus back to the editor on the next frame.
+    for (const name of [t.toolbar.quote, t.toolbar.codeBlock]) await insertItem(page, t.toolbar.insert, name);
     await page.keyboard.press('Enter');
-    await toolbar.getByRole('button', { name: t.toolbar.table, exact: true }).click();
+    await insertItem(page, t.toolbar.insert, t.toolbar.table);
     await toolbar.getByRole('button', { name: t.toolbar.undo, exact: true }).click();
     await toolbar.getByRole('button', { name: t.toolbar.redo, exact: true }).click();
     // The table's tools appear with the caret inside it.
     await editorBox(page).locator('th').first().click();
-    await expect(toolbar.getByRole('button', { name: t.toolbar.rowAdd })).toBeVisible();
+    await toolbar.getByRole('button', { name: t.toolbar.tableTools, exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: t.toolbar.rowAdd })).toBeVisible();
+    await page.keyboard.press('Escape');
     // No <style> element added by the editor (Tiptap would inject one without injectCSS: false).
     const inlineStyles = await page.evaluate(() =>
       [...document.querySelectorAll('style')]
@@ -127,7 +138,9 @@ test(
     await expect(page.getByRole('dialog', { name: t.link.title })).toBeVisible();
     await check('link dialog');
     await page.keyboard.press('Escape');
-    await toolbar.getByRole('button', { name: t.toolbar.image, exact: true }).click();
+    await toolbar.getByRole('button', { name: t.toolbar.insert, exact: true }).click();
+    await check('insert menu');
+    await page.getByRole('menuitem', { name: t.toolbar.image }).click();
     await expect(page.getByRole('dialog', { name: t.image.title })).toBeVisible();
     await check('image dialog');
     await page.keyboard.press('Escape');
