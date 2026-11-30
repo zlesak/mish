@@ -243,12 +243,14 @@ describe('workflows', () => {
       .map((step) => step.run ?? '')
       .join('\n');
 
-  it('security-scan gates dependencies, our images and the third-party images through trivy-gate.sh', () => {
+  it('trivy-gate.sh gates dependencies and third-party images (security-scan) and our images with their SBOM (e2e)', () => {
     const scan = runs('security-scan.yml');
     expect(scan).toMatch(/trivy-gate\.sh deps/);
-    expect(scan).toMatch(/trivy-gate\.sh image "mish-app:\$VERSION" "mish-web:\$VERSION"/);
     expect(scan).toMatch(/config --images/);
-    expect(scan).toMatch(/sbom\.sh/);
+    // Our images are scanned where they are built once per run (variant B, docs/runbooks/ci.md).
+    const e2e = runs('e2e.yml');
+    expect(e2e).toMatch(/trivy-gate\.sh image "mish-app:\$VERSION" "mish-web:\$VERSION"/);
+    expect(e2e).toMatch(/sbom\.sh/);
   });
 
   it('trivy-gate.sh fails on CRITICAL with the one justified ignore file, never on unfixed-only', () => {
@@ -280,7 +282,14 @@ describe('workflows', () => {
   });
 
   it('jobs that hand the Docker socket to a scanner keep no token on the runner', () => {
-    for (const job of Object.values(workflow('security-scan.yml').jobs) as Job[]) {
+    const scanners = [
+      ...(Object.values(workflow('security-scan.yml').jobs) as Job[]),
+      ...(Object.values(workflow('e2e.yml').jobs) as Job[]).filter((job) =>
+        job.steps.some((step) => /trivy-gate\.sh|sbom\.sh/.test(step.run ?? '')),
+      ),
+    ];
+    expect(scanners.length).toBe(3);
+    for (const job of scanners) {
       expect(checkouts(job).length).toBeGreaterThan(0);
       expect(checkouts(job).every((step) => step.with?.['persist-credentials'] === false)).toBe(true);
     }

@@ -7,7 +7,8 @@ name: MF checks
 # one e2e suite (e2e/, W14), which runs in e2e.yml against the compose stack with the deployed release images.
 # Runs when anything that ends up in the release changes; ci.yml keeps building every app on every PR. Because of the
 # path filter, this workflow must not be a required check (a PR that touches none of the paths would wait forever);
-# drop the filter first if it ever becomes one.
+# drop the filter first if it ever becomes one. Not on main (variant B, docs/runbooks/ci.md): the PR ran it, and the
+# nightly e2e run builds the release inside the web image again.
 on:
   pull_request:
     paths:
@@ -23,8 +24,6 @@ on:
       - package.json
       - .nvmrc
       - .github/workflows/mf-checks.yml
-  push:
-    branches: [main]
 
 permissions:
   contents: read

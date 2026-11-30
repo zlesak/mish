@@ -15,8 +15,8 @@ info:
     name: MISH
     url: https://github.com/zlesak/mish
   license:
-    name: Proprietary
-    identifier: LicenseRef-Proprietary
+    name: MIT
+    identifier: MIT
 servers:
   - url: /api
     description: API gateway (nginx)

@@ -282,7 +282,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 14.2.2 | Odstraněné nepotřebné funkce, ukázky a dokumentace | Image app jen s produkčními závislostmi; Keycloak bez ukázkových klientů (`mish-e2e`, T-B5-05); Storybook se nenasazuje | #14, #100 | návrh |
 | 14.2.3 | SRI u zdrojů z CDN | CDN se nepoužívá (vše ze stejného originu) | – | N/A |
 | 14.2.4 | Komponenty z důvěryhodných a udržovaných repozitářů | npm registry, oficiální image (Docker Hub / Quay pro Keycloak) s pinem verze | #13, #14 | návrh |
-| 14.2.5 | Inventář komponent (SBOM) | SBOM (syft, SPDX) obou image jako artefakt vydání (`release.yml`) a CI (`security-scan.yml`), W15 | #94 | splněno |
+| 14.2.5 | Inventář komponent (SBOM) | SBOM (syft, SPDX) obou image jako artefakt vydání (`release.yml`) a CI (`e2e.yml`, job `scan`), W15 | #94 | splněno |
 | 14.2.6 | Omezení plochy útoku izolací knihoven třetích stran | Parsování modelů a textur v odděleném poolu úloh (R17), ne v obsluze požadavků; hlubší izolace (sandbox procesu) ve v1 ne | #17 | odchylka: otevřít, pokud se parsování modelů ukáže jako zdroj zranitelností |
 | 14.3.2 | Ladicí režimy v produkci vypnuté | `NODE_ENV=production`, bez `Problem.detail` se stack trace, Keycloak bez `start-dev` | #14, #17 | návrh |
 | 14.3.3 | Hlavičky neprozrazují verze komponent | `server_tokens off`, Nest bez `X-Powered-By` | #14, #17 | návrh |
