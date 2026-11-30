@@ -34,6 +34,8 @@ export interface ViewerSelection {
   /** `null` = main texture. */
   textureId?: string | null;
   highlight?: { textureId: string; color: string } | null;
+  /** The correct area of a result (#40), outlined on the main texture besides the highlight. */
+  correctArea?: { textureId: string; color: string } | null;
 }
 
 /** For tests and diagnostics (port of the old `getThreeDebugState`). */
@@ -75,7 +77,9 @@ export class ViewerController {
   private scene: ThreeJSScene | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private known = new Map<string, ViewerModel>();
-  private shown: ViewerSelection = { activeModelId: null, textureId: null, highlight: null };
+  private shown: ViewerSelection = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
+  /** The correct area as of the last mask applied (it is part of every re-applied highlight). */
+  private correct: { textureId: string; color: string } | null = null;
   /**
    * Cancel scopes (DEVCR-V3 F1). Each model's loading operations (textures, display) carry the signal of that model
    * and of the current load generation: removing a model aborts only its own operations, the cancel button aborts the
@@ -101,7 +105,7 @@ export class ViewerController {
     const scene = this.createScene(this.callbacks);
     this.scene = scene;
     this.known.clear();
-    this.shown = { activeModelId: null, textureId: null, highlight: null };
+    this.shown = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
     this.generation = new AbortController();
     this.modelAborts.clear();
     this.pendingLoads.clear();
@@ -126,7 +130,8 @@ export class ViewerController {
     this.generation = new AbortController();
     for (const id of this.pendingLoads.keys()) {
       this.known.delete(id);
-      if (this.shown.activeModelId === id) this.shown = { activeModelId: null, textureId: null, highlight: null };
+      if (this.shown.activeModelId === id)
+        this.shown = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
     }
   }
 
@@ -201,9 +206,19 @@ export class ViewerController {
     return this.load(modelId, (s, signal) => s.showModelById(modelId, signal));
   }
   /** Highlights an area; `opacity` defaults to {@link maskOpacity}. */
-  applyMaskToMainTexture(modelId: string, textureId: string, maskColor: string, opacity?: number) {
+  applyMaskToMainTexture(
+    modelId: string,
+    textureId: string | null,
+    maskColor: string | null,
+    opacity?: number,
+    correct: { textureId: string; color: string } | null = this.correct,
+  ) {
     return this.run(
-      (s) => s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
+      (s) =>
+        // The fifth argument only when there is a correct area, so the call of every other host is unchanged.
+        correct
+          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
+          : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
     );
   }
@@ -287,9 +302,9 @@ export class ViewerController {
     const { activeModelId } = selection;
     if (activeModelId && next.has(activeModelId) && (activeChanged || activeModelId !== this.shown.activeModelId)) {
       void this.showModel(activeModelId);
-      this.shown = { activeModelId, textureId: null, highlight: null };
+      this.shown = { activeModelId, textureId: null, highlight: null, correctArea: null };
     } else if (!activeModelId || !next.has(activeModelId)) {
-      this.shown = { activeModelId: null, textureId: null, highlight: null };
+      this.shown = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
       return;
     }
 
@@ -319,13 +334,28 @@ export class ViewerController {
     const previousHighlight = this.shown.highlight ?? null;
     const highlightChanged =
       highlight?.textureId !== previousHighlight?.textureId || highlight?.color !== previousHighlight?.color;
+    const correct = selection.correctArea ?? null;
+    const previousCorrect = this.shown.correctArea ?? null;
+    const correctChanged =
+      correct?.textureId !== previousCorrect?.textureId || correct?.color !== previousCorrect?.color;
+    this.correct = correct;
 
-    if (highlight && highlightChanged) {
-      void this.applyMaskToMainTexture(modelId, highlight.textureId, highlight.color);
-    } else if ((!highlight && previousHighlight) || textureId !== (this.shown.textureId ?? null)) {
+    if ((highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
+      void this.applyMaskToMainTexture(
+        modelId,
+        highlight?.textureId ?? null,
+        highlight?.color ?? null,
+        undefined,
+        correct,
+      );
+    } else if (
+      (!highlight && previousHighlight) ||
+      (!correct && previousCorrect) ||
+      textureId !== (this.shown.textureId ?? null)
+    ) {
       void (textureId ? this.switchOtherTexture(modelId, textureId) : this.switchToMainTexture(modelId));
     }
-    this.shown = { activeModelId: modelId, textureId, highlight };
+    this.shown = { activeModelId: modelId, textureId, highlight, correctArea: correct };
   }
 
   private run(operation: (scene: ThreeJSScene) => Promise<unknown>, modelId: string | null = null): Promise<void> {

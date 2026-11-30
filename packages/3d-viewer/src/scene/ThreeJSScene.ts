@@ -373,10 +373,13 @@ export class ThreeJSScene {
     textureId: string | null,
     maskColor: string | null,
     opacity = 0.5,
+    correct: { textureId: string; color: string } | null = null,
   ): Promise<void> {
     if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
 
-    if (textureId == null || maskColor == null) {
+    // Only the correct area (a result without a selected area): outline it on the main texture.
+    const selected = textureId != null && maskColor != null;
+    if (!selected && !correct) {
       if (this.lastSelectedTextureId) await this.switchOtherTexture(modelId, this.lastSelectedTextureId);
       return;
     }
@@ -386,10 +389,11 @@ export class ThreeJSScene {
       if (!model) return;
       const result = await this.textureManager.applyMaskToMainTexture(
         model,
-        textureId,
-        maskColor,
+        selected ? textureId : (correct?.textureId ?? ''),
+        selected ? maskColor : null,
         () => this.render(),
         opacity,
+        correct,
       );
       if (!result) return;
       this.lastSelectedTextureId = result.lastSelectedTextureId;

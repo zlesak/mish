@@ -12,6 +12,13 @@ const areas: ViewerArea[] = [
   { textureId: 'areas', color: '#2da84a', label: 'Dolní polokoule' },
 ];
 
+// A texture question of a quiz (M3-6): the names of the CSV are what must never be shown, only the letters (#41, R50).
+const letterAreas: ViewerArea[] = [
+  { textureId: 'areas', color: '#d22d40', label: 'Horní polokoule', letter: 'A' },
+  { textureId: 'areas', color: '#2d6fd2', label: 'Rovník', letter: 'B' },
+  { textureId: 'areas', color: '#2da84a', label: 'Dolní polokoule', letter: 'C' },
+];
+
 const poster = {
   src: `data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#e6ebee"/><ellipse cx="160" cy="90" rx="70" ry="80" fill="#b07a55"/></svg>',
@@ -88,4 +95,35 @@ export const CollapsibleAreas: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },
   args: { detectWebGL2: () => false, poster, areaList: 'collapsible' },
+};
+
+/**
+ * Quiz mode (#41, M3-6): areas by letters only – a group of toggle buttons "Oblast A…C", title "Vybraná oblast: B"; the
+ * names in `label` are never rendered. Selecting a letter highlights the area, clicking the model selects its letter.
+ */
+export const QuizLetters: Story = {
+  tags: ['webgl-render'],
+  args: { areaLabels: 'letters', areas: letterAreas, highlightedArea: letterAreas[1], modelName: undefined },
+};
+
+/** Quiz mode without WebGL 2: the letters list is still the way to answer. */
+export const QuizLettersWithoutWebGL: Story = {
+  tags: ['settled'],
+  parameters: { viewerState: 'fallback' },
+  args: { areaLabels: 'letters', areas: letterAreas, detectWebGL2: () => false, poster },
+};
+
+/**
+ * Result of a quiz question (#40): the correct area is outlined (dashed black-and-white line and hatching, visible
+ * without colour) and named under the scene, next to the student's own selection.
+ */
+export const QuizCorrectArea: Story = {
+  tags: ['webgl-render'],
+  args: {
+    areaLabels: 'letters',
+    areas: letterAreas,
+    highlightedArea: letterAreas[0],
+    correctArea: { textureId: 'areas', color: '#2da84a' },
+    modelName: undefined,
+  },
 };

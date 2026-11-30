@@ -59,6 +59,9 @@
     "label": "Oblasti modelu",
     "toggle": "Oblasti modelu ({count, number})",
     "selected": "Vybraná oblast: {name}",
-    "picked": "Kliknutím vybraná barva neodpovídá žádné oblasti."
+    "picked": "Kliknutím vybraná barva neodpovídá žádné oblasti.",
+    "letterLabel": "Oblast {letter}",
+    "selectedLetter": "Vybraná oblast: {letter}",
+    "correct": "Správná oblast: {name}"
   }
 }
