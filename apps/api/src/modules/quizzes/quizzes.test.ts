@@ -1,0 +1,1253 @@
+import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Global, Module, type INestApplication } from '@nestjs/common';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { ObjectId, type MongoClient } from 'mongodb';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import { parseQuiz, type Quiz } from '@mish/quiz-core';
+import {
+  cellCases,
+  DomainEventPublisher,
+  KIT_MONGO,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  requiredRoles,
+  ServiceKitModule,
+  type CellCase,
+  type OutboxDocument,
+  type Principal,
+} from '@mish/service-kit';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { defaultFlagValues } from '@mish/flags';
+import { configureApp, createExpress } from '../../configure-app';
+import { runMigrations } from '../../migrations/run-migrations';
+import { ChaptersPublicApi, ChapterTextSearch } from '../chapters';
+import { FlagsModule } from '../flags';
+import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
+import { ChapterDeletedConsumer } from './chapter-deleted.consumer';
+import { QuizzesModule, QuizzesPublicApi } from './index';
+import { QuizOwnerDirectory } from './ports';
+import { CHAPTER_GUARDS_COLLECTION, QUIZZES_COLLECTION, type QuizDocument } from './quiz';
+import { makeItemId } from './quizzes.service';
+
+// The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
+// key only for owner and admin (AUTH-013, S1, S2/QZ-045), read access by the matrix in detail and list (D7, R49),
+// versions (QZ-033), events in the outbox in the write's transaction, the ChapterDeleted consumer (QZ-031), the 1 MiB
+// body limit, the port for `assessment`, every matrix cell of quiz.* over HTTP, contract shapes.
+
+const repoRoot = path.resolve(__dirname, '../../../../..');
+const matrix = loadMatrix();
+
+// --------------------------------------------------------------------------------------------------- fakes
+
+interface FakeModel {
+  name: string;
+  published: boolean;
+  areas: ModelAreas;
+}
+const models = new Map<string, FakeModel>();
+const modelCalls = { getModelForQuiz: 0 };
+const fakeModels: ModelsPublicApi = {
+  getPublishedModels: async (ids) => {
+    const out: PublishedModelRef[] = [];
+    for (const id of new Set(ids))
+      if (models.get(id)?.published) out.push({ id, name: models.get(id)!.name, version: 3 });
+    return out;
+  },
+  getAreas: async (id) => models.get(id)?.areas ?? null,
+  findModelIdsByName: async () => [],
+  getModelNames: async (ids) =>
+    new Map(ids.flatMap((id) => (models.has(id) ? [[id, models.get(id)!.name] as const] : []))),
+  getModelForQuiz: async (id) => {
+    modelCalls.getModelForQuiz++;
+    return models.has(id)
+      ? {
+          modelId: id,
+          version: 3,
+          fileId: `f-${id}`,
+          textures: [{ textureId: 't1', textureFileId: 'tf-1', isPrimary: true }],
+        }
+      : null;
+  },
+};
+
+/** Chapters: existing ones with names; `ch-hidden` exists but nobody may read it (chapter-access false for every role). */
+const chapterNames = new Map<string, string>();
+const fakeChapters = {
+  iterateChaptersForIndex: async function* () {},
+  getChapterForIndex: async () => null,
+  filterReadable: async (_p: Principal, ids: readonly string[]) =>
+    [...new Set(ids)].filter((id) => chapterNames.has(id) && id !== 'ch-hidden'),
+  readableQuickChapters: async () => [],
+  getChapterNames: async (ids: readonly string[]) =>
+    new Map(ids.flatMap((id) => (chapterNames.has(id) ? [[id, chapterNames.get(id)!] as const] : []))),
+} as unknown as ChaptersPublicApi;
+
+const owners = { allow: true };
+
+@Global()
+@Module({
+  providers: [{ provide: ChapterTextSearch, useValue: { matchChapterIds: async () => [] } }],
+  exports: [ChapterTextSearch],
+})
+class NoTextSearchModule {}
+
+let t: TestDatabase;
+let app: INestApplication;
+let issuer: TestIssuer;
+const log = captureLogger();
+
+beforeAll(async () => {
+  t = await testDatabase(inject('mongoUrl'));
+  issuer = await createTestIssuer();
+  const ref = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({
+        config: testConfig({ MONGO_URL: t.url, WORKERS_ENABLED: 'false' }),
+        matrix,
+        logger: log.logger,
+        keys: issuer.keys,
+      }),
+      NoTextSearchModule,
+      FlagsModule.forRoot(defaultFlagValues()),
+      QuizzesModule,
+    ],
+  })
+    .overrideProvider(ModelsPublicApi)
+    .useValue(fakeModels)
+    .overrideProvider(ChaptersPublicApi)
+    .useValue(fakeChapters)
+    .overrideProvider(QuizOwnerDirectory)
+    .useValue({ isTeacher: async () => owners.allow })
+    .compile();
+  app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
+  await app.init();
+});
+afterAll(async () => {
+  await app.close();
+  await t.close();
+});
+beforeEach(async () => {
+  models.clear();
+  models.set('m-pub', { name: 'Lebka', published: true, areas: { t1: ['#a1b2c3', '#00ff00'] } });
+  models.set('m-draft', { name: 'Pánev koncept', published: false, areas: { t1: ['#a1b2c3'] } });
+  chapterNames.clear();
+  chapterNames.set('ch-1', 'Mozek');
+  chapterNames.set('ch-hidden', 'Skrytá');
+  owners.allow = true;
+  modelCalls.getModelForQuiz = 0;
+  for (const c of [QUIZZES_COLLECTION, CHAPTER_GUARDS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency'])
+    await t.db.collection(c).deleteMany({});
+});
+
+const http = () => request(app.getHttpServer());
+const auth = async (sub: string, roles: string[]) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles })}`,
+});
+const alice = () => auth('alice', ['teacher']);
+const dana = () => auth('dana', ['teacher']);
+const bart = () => auth('bart', ['student']);
+const carol = () => auth('carol', ['admin']);
+type Who = () => Promise<Record<string, string>>;
+const quizzes = () => t.db.collection<QuizDocument>(QUIZZES_COLLECTION);
+const outbox = () => t.db.collection<OutboxDocument>(OUTBOX_COLLECTION);
+const eventsOf = async (id: string) =>
+  (await outbox().find({ 'envelope.aggregate.id': id }).toArray())
+    .map((d) => d.envelope)
+    .sort(
+      (a, b) =>
+        (a.data as { version: number }).version - (b.data as { version: number }).version ||
+        a.type.localeCompare(b.type),
+    );
+
+// --------------------------------------------------------------------------------------------------- builders
+
+const CANARY = 'KANAREK-1';
+const AREA = '#a1b2c3';
+const item = (itemId: string, text = itemId.toUpperCase()) => ({ itemId, text });
+const single = () => ({
+  type: 'SINGLE_CHOICE',
+  questionText: 'Která kost je v lebce?',
+  points: 1,
+  options: [item('a'), item('b')],
+  key: { type: 'SINGLE_CHOICE', correctItemId: 'b' },
+});
+const multiple = () => ({
+  type: 'MULTIPLE_CHOICE',
+  questionText: 'Vyberte svaly',
+  points: 2,
+  options: [item('a'), item('b'), item('c')],
+  key: { type: 'MULTIPLE_CHOICE', correctItemIds: ['a', 'c'] },
+});
+const open = (answers = [CANARY]) => ({
+  type: 'OPEN_TEXT',
+  questionText: 'Jak se jmenuje kost?',
+  points: 1,
+  placeholder: 'Napište název',
+  key: { type: 'OPEN_TEXT', acceptableAnswers: answers, exactMatch: false },
+});
+const matching = () => ({
+  type: 'MATCHING',
+  questionText: 'Přiřaďte',
+  points: 3,
+  leftItems: [item('l1'), item('l2'), item('l3')],
+  rightItems: [item('r1'), item('r2'), item('r3')],
+  key: { type: 'MATCHING', correctMatches: { l1: 'r1', l2: 'r2', l3: 'r3' } },
+});
+const ordering = (n = 4) => ({
+  type: 'ORDERING',
+  questionText: 'Seřaďte shora dolů',
+  points: 2,
+  items: Array.from({ length: n }, (_, i) => item(`o${i + 1}`, `Položka ${i + 1}`)),
+  key: { type: 'ORDERING', correctOrder: Array.from({ length: n }, (_, i) => `o${i + 1}`) },
+});
+const texture = (modelId = 'm-pub', areaColor = AREA) => ({
+  type: 'TEXTURE_CLICK',
+  questionText: 'Klikněte na čelní kost',
+  points: 1,
+  modelId,
+  textureId: 't1',
+  key: { type: 'TEXTURE_CLICK', areaColor },
+});
+const allTypes = () => [single(), multiple(), open(), matching(), ordering(), texture()];
+const input = (over: Record<string, unknown> = {}) => ({
+  name: 'Kvíz o Mozku',
+  description: 'Opakování lebky',
+  chapterId: null,
+  timeLimit: 10,
+  maxAttempts: null,
+  showCorrectAnswers: false,
+  questions: allTypes(),
+  ...over,
+});
+
+async function create(over: Record<string, unknown> = {}, who: Who = alice, headers: Record<string, string> = {}) {
+  return http()
+    .post('/api/quizzes')
+    .set({ ...(await who()), ...headers })
+    .send(input(over));
+}
+/** The parts of a QuizWithAnswers response the tests read. */
+interface QView {
+  questionId: string;
+  questionText: string;
+  placeholder?: string;
+  options: { itemId: string }[];
+  items: { itemId: string }[];
+  rightItems: { itemId: string }[];
+  [field: string]: unknown;
+}
+type QuizBody = { id: string; version: number; created: string; name: string; questions: QView[] } & Record<
+  string,
+  unknown
+>;
+async function createQuiz(over: Record<string, unknown> = {}, who: Who = alice) {
+  const res = await create(over, who);
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body as QuizBody;
+}
+const publish = async (id: string, version: number, who: Who = alice) =>
+  http()
+    .post(`/api/quizzes/${id}/publish`)
+    .set(await who())
+    .send({ version });
+const get = async (url: string, who: Who) =>
+  http()
+    .get(url)
+    .set(await who());
+
+// ------------------------------------------------------------------------------------------------- contract (ajv)
+
+const ajv = new Ajv2020({ strict: false, allErrors: true });
+addFormats.default(ajv);
+ajv.addFormat('int32', true).addFormat('int64', true);
+for (const file of ['common.yaml', 'quiz.yaml']) {
+  ajv.addSchema({
+    $id: `https://mish.test/api/${file}`,
+    ...parse(fs.readFileSync(path.join(repoRoot, 'docs/api', file), 'utf8')),
+  });
+}
+const expectShape = (ref: string, body: unknown) => {
+  const validate = ajv.getSchema(`https://mish.test/api/${ref}`);
+  if (validate === undefined) throw new Error(`no schema ${ref}`);
+  expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+};
+const S = (name: string) => `quiz.yaml#/components/schemas/${name}`;
+const PROBLEM = 'common.yaml#/components/schemas/Problem';
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+// ------------------------------------------------------------------------------------------------- create and read
+
+describe('create and read (QZ-034, QZ-037, QZ-004, QZ-028, QZ-036)', () => {
+  it('QZ-034/QZ-037: draft, server ids, key remapped, caller is author and owner, version 1, Location; QuizWithAnswers', async () => {
+    const res = await create({ id: 'x', state: 'published', ownerId: 'mallory' });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.headers['location']).toBe(`/api/quizzes/${res.body.id}`);
+    expect(res.body).toMatchObject({
+      state: 'draft',
+      creatorId: 'alice',
+      ownerId: 'alice',
+      version: 1,
+      questionCount: 6,
+      maxScore: 10,
+      hasTextureQuestion: true,
+      chapterId: null,
+      chapterName: null,
+      issues: [],
+    });
+    expect(res.body.id).not.toBe('x');
+    const ord = res.body.questions[4];
+    const ids = ord.items.map((i: { itemId: string }) => i.itemId);
+    expect(ids).not.toContain('o1');
+    // The key follows the re-minted ids (author order = correct order here).
+    expect(ord.key).toEqual({ type: 'ORDERING', correctOrder: ids });
+    const m = res.body.questions[3];
+    expect(m.key.correctMatches).toEqual(
+      Object.fromEntries(m.leftItems.map((l: { itemId: string }, i: number) => [l.itemId, m.rightItems[i].itemId])),
+    );
+    expectShape(S('QuizWithAnswers'), res.body);
+  });
+
+  it('R41 (PLAN §8 makeId): every server itemId is a random UUID v4, so sorting by id says nothing about the author order', async () => {
+    const res = await create();
+    const all = (res.body.questions as Record<string, { itemId: string }[]>[]).flatMap((q) =>
+      ['options', 'items', 'leftItems', 'rightItems'].flatMap((f) => (q[f] ?? []).map((i) => i.itemId)),
+    );
+    expect(all.length).toBeGreaterThan(10);
+    for (const id of all) expect(id).toMatch(UUID_V4);
+    // Statistics over the real id source: author order = key; share of "sorted by id = key" ≈ 1/4! (≤ 1/24 + 0.04).
+    let hits = 0;
+    const runs = 1000;
+    for (let r = 0; r < runs; r++) {
+      const parsed = parseQuiz(input({ questions: [ordering()] }) as never, { makeId: makeItemId });
+      if (!parsed.ok) throw new Error('fixture invalid');
+      const q = parsed.quiz.questions[0] as Extract<Quiz['questions'][number], { type: 'ORDERING' }>;
+      const sorted = q.items.map((i) => i.itemId).sort();
+      if (sorted.every((id, i) => id === q.key.correctOrder[i])) hits++;
+    }
+    expect(hits / runs).toBeLessThanOrEqual(1 / 24 + 0.04);
+  });
+
+  it('QZ-037: an update keeps itemIds of the same question, re-mints temporary ones and remaps the key', async () => {
+    const q = await createQuiz({ questions: [single()] });
+    const [a, b] = q.questions[0]!.options as { itemId: string }[];
+    const res = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await alice())
+      .send(
+        input({
+          version: 1,
+          questions: [
+            {
+              ...single(),
+              questionId: q.questions[0]!.questionId,
+              options: [item(a!.itemId), item(b!.itemId), item('tmp-new')],
+              key: { type: 'SINGLE_CHOICE', correctItemId: 'tmp-new' },
+            },
+          ],
+        }),
+      );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const opts = res.body.questions[0].options.map((o: { itemId: string }) => o.itemId);
+    expect(opts.slice(0, 2)).toEqual([a!.itemId, b!.itemId]);
+    expect(opts[2]).toMatch(UUID_V4);
+    expect(res.body.questions[0].key.correctItemId).toBe(opts[2]);
+    expect(res.body.version).toBe(2);
+  });
+
+  it('QZ-004: the chapter must exist and its name is stored; a quiz without a chapter has no chapter name', async () => {
+    const withChapter = await createQuiz({ chapterId: 'ch-1' });
+    expect(withChapter).toMatchObject({ chapterId: 'ch-1', chapterName: 'Mozek' });
+    const gone = await create({ chapterId: 'gone' });
+    expect(gone.status).toBe(422);
+    expect(gone.body).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      errors: [{ pointer: '/chapterId', code: 'CHAPTER_NOT_FOUND' }],
+    });
+    expectShape(PROBLEM, gone.body);
+    expect(await quizzes().countDocuments()).toBe(1);
+  });
+
+  it('QZ-028: an update keeps author, owner and created; read-only fields in the body are ignored', async () => {
+    const q = await createQuiz();
+    const res = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await alice())
+      .send({ ...input({ name: 'Nový' }), version: 1, creatorId: 'x', ownerId: 'x', created: '2020-01-01T00:00:00Z' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ name: 'Nový', creatorId: 'alice', ownerId: 'alice', created: q.created });
+  });
+
+  it('QZ-036: texts are plain text, stored literally', async () => {
+    const html = '<img src=x onerror=alert(1)>';
+    const q = await createQuiz({ name: html, questions: [{ ...single(), questionText: html }] });
+    expect(q.name).toBe(html);
+    expect(q.questions[0]!.questionText).toBe(html);
+  });
+
+  it('placeholder of an open question (quiz.yaml, main 30. 11.): stored and returned; over 500 characters → 400', async () => {
+    const q = await createQuiz({ questions: [open()] });
+    expect(q.questions[0]!.placeholder).toBe('Napište název');
+    const dq = await get(`/api/quizzes/${q.id}`, dana);
+    expect(dq.body.questions[0].placeholder).toBe('Napište název');
+    const long = await create({ questions: [{ ...open(), placeholder: 'x'.repeat(501) }] });
+    expect(long.status).toBe(400);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- validation
+
+describe('validation on save (QZ-006, QZ-011, QZ-024, QZ-035, R40, hostile input)', () => {
+  it('QZ-006: a question without key is a shape error (400) with a pointer', async () => {
+    const { key: _key, ...noKey } = single();
+    const res = await create({ questions: [noKey] });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('REQUEST_INVALID');
+    expect(res.body.errors[0].pointer).toMatch(/^\/questions\/0/);
+  });
+
+  it('R40: a missing exactMatch is 400, not an implicit value', async () => {
+    const q = open();
+    const res = await create({ questions: [{ ...q, key: { type: 'OPEN_TEXT', acceptableAnswers: ['x'] } }] });
+    expect(res.status).toBe(400);
+  });
+
+  it('QZ-011: a broken question is named by pointer and number (from 1)', async () => {
+    const res = await create({
+      questions: [single(), { ...ordering(), key: { type: 'ORDERING', correctOrder: ['o1', 'o2'] } }],
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors[0]).toMatchObject({ pointer: '/questions/1/key/correctOrder', params: { question: 2 } });
+  });
+
+  it('QZ-035: 101 questions → 422 /questions with params.max; the limits are domain rules, not shape', async () => {
+    const res = await create({ questions: Array.from({ length: 101 }, single) });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([{ pointer: '/questions', code: 'QUIZ_TOO_MANY_QUESTIONS', params: { max: 100 } }]);
+    const name = await create({ name: 'x'.repeat(201) });
+    expect(name.status).toBe(422);
+    expect(name.body.errors[0]).toMatchObject({ pointer: '/name', params: { max: 200 } });
+  });
+
+  it('QZ-024: a missing model or texture → VALIDATION_FAILED; an area outside the CSV → AREA_NOT_FOUND; a draft model is fine on save', async () => {
+    const gone = await create({ questions: [texture('m-gone')] });
+    expect(gone.status).toBe(422);
+    expect(gone.body.errors).toEqual([
+      { pointer: '/questions/0/modelId', code: 'MODEL_NOT_FOUND', params: { question: 1 } },
+    ]);
+    const tex = await create({ questions: [{ ...texture(), textureId: 'other' }] });
+    expect(tex.body.errors[0]).toMatchObject({ pointer: '/questions/0/textureId', code: 'TEXTURE_NOT_FOUND' });
+    const area = await create({ questions: [texture('m-pub', '#123456')] });
+    expect(area.status).toBe(422);
+    expect(area.body).toMatchObject({
+      code: 'AREA_NOT_FOUND',
+      errors: [{ pointer: '/questions/0/key/areaColor', code: 'AREA_NOT_FOUND' }],
+    });
+    // The 422 never echoes the expected value (S11).
+    expect(JSON.stringify(area.body)).not.toContain('a1b2c3');
+    expect((await create({ questions: [texture('m-draft')] })).status).toBe(201);
+  });
+
+  it('hostile: prototype keys, wrong types and huge lists never crash or pollute (R42 bounds)', async () => {
+    const proto = await create({
+      questions: [
+        { ...matching(), key: { type: 'MATCHING', correctMatches: JSON.parse('{"__proto__":"r1","l2":"r2"}') } },
+      ],
+    });
+    expect([400, 422]).toContain(proto.status);
+    expect(({} as Record<string, unknown>)['r1']).toBeUndefined();
+    const ctor = await create({ questions: [{ ...single(), type: 'constructor' }] });
+    expect(ctor.status).toBe(400);
+    const many = await create({
+      questions: [{ ...single(), options: Array.from({ length: 20_000 }, (_, i) => item(`i${i}`)) }],
+    });
+    expect(many.status).toBe(422);
+    expect(many.body.errors).toHaveLength(1);
+    const types = await create({ timeLimit: 'ten', questions: 'all' });
+    expect(types.status).toBe(400);
+    expect(await quizzes().countDocuments()).toBe(0);
+  });
+});
+
+// -------------------------------------------------------------------------------------- reading: who sees what
+
+describe('reading questions and the key (QZ-038, AUTH-013, QZ-045, Q10 A, Q16)', () => {
+  it('QZ-038: a student gets 403 ROLE_REQUIRED on getQuiz and getQuizWithAnswers; the summary has no questions', async () => {
+    const q = await createQuiz();
+    await publish(q.id, 1);
+    for (const url of [`/api/quizzes/${q.id}`, `/api/quizzes/${q.id}/with-answers`]) {
+      const res = await get(url, bart);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('ROLE_REQUIRED');
+    }
+    const summary = await get(`/api/quizzes/${q.id}/summary`, bart);
+    expect(summary.status).toBe(200);
+    expect(summary.body).not.toHaveProperty('questions');
+    expectShape(S('QuickQuiz'), summary.body);
+  });
+
+  it('AUTH-013: owner and admin read the key; another teacher reads questions without it and gets 403 on with-answers', async () => {
+    const q = await createQuiz();
+    expect((await get(`/api/quizzes/${q.id}/with-answers`, alice)).status).toBe(200);
+    const admin = await get(`/api/quizzes/${q.id}/with-answers`, carol);
+    expect(admin.status).toBe(200);
+    expectShape(S('QuizWithAnswers'), admin.body);
+    const other = await get(`/api/quizzes/${q.id}/with-answers`, dana);
+    expect(other.status).toBe(403);
+    const questions = await get(`/api/quizzes/${q.id}`, dana);
+    expect(questions.status).toBe(200);
+    expectShape(S('Quiz'), questions.body);
+    for (const question of questions.body.questions) expect(question).not.toHaveProperty('key');
+  });
+
+  it('QZ-045: getQuiz returns ordering items and the matching right column sorted by itemId, never in author order', async () => {
+    // With 6 random ids the author order equals the sorted order with probability 1/720; retry until it differs so the
+    // assertion would catch an author-order view.
+    let q: Awaited<ReturnType<typeof createQuiz>> | undefined;
+    for (let i = 0; i < 5; i++) {
+      const c = await createQuiz({
+        questions: [
+          ordering(6),
+          {
+            ...matching(),
+            leftItems: [item('l1'), item('l2'), item('l3'), item('l4'), item('l5'), item('l6')],
+            rightItems: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((r) => item(r)),
+            key: { type: 'MATCHING', correctMatches: { l1: 'r1', l2: 'r2', l3: 'r3', l4: 'r4', l5: 'r5', l6: 'r6' } },
+          },
+        ],
+      });
+      const author = c.questions[0]!.items.map((x: { itemId: string }) => x.itemId);
+      if (author.join() !== [...author].sort().join()) {
+        q = c;
+        break;
+      }
+    }
+    expect(q).toBeDefined();
+    const authorItems = q!.questions[0]!.items.map((x: { itemId: string }) => x.itemId);
+    const authorRight = q!.questions[1]!.rightItems.map((x: { itemId: string }) => x.itemId);
+    const res = await get(`/api/quizzes/${q!.id}`, dana);
+    const items = res.body.questions[0].items.map((x: { itemId: string }) => x.itemId);
+    const right = res.body.questions[1].rightItems.map((x: { itemId: string }) => x.itemId);
+    expect(items).toEqual([...authorItems].sort());
+    expect(items).not.toEqual(authorItems);
+    expect(right).toEqual([...authorRight].sort());
+    // Choices and the left column keep the author order (R41).
+    expect(res.body.questions[1].leftItems.map((x: { text: string }) => x.text)).toEqual([
+      'L1',
+      'L2',
+      'L3',
+      'L4',
+      'L5',
+      'L6',
+    ]);
+  });
+
+  it(`S1 canary: ${CANARY} and the correct area colour appear in no response a non-owner can reach, nor in events or logs`, async () => {
+    const q = await createQuiz({ chapterId: 'ch-1', showCorrectAnswers: false });
+    const pub = await publish(q.id, 1);
+    expect(pub.status, JSON.stringify(pub.body)).toBe(200);
+    expect(JSON.stringify(pub.body)).not.toContain(CANARY);
+    const reachable: [string, Who][] = [
+      ['/api/quizzes', bart],
+      [`/api/quizzes/${q.id}/summary`, bart],
+      [`/api/quizzes?chapterId=ch-1`, bart],
+      [`/api/quizzes?searchText=mozku`, bart],
+      [`/api/quizzes/${q.id}`, bart],
+      [`/api/quizzes/${q.id}/with-answers`, bart],
+      ['/api/quizzes', dana],
+      [`/api/quizzes/${q.id}`, dana],
+      [`/api/quizzes/${q.id}/summary`, dana],
+      [`/api/quizzes/${q.id}/with-answers`, dana],
+      [`/api/quizzes/${q.id}`, carol],
+    ];
+    for (const [url, who] of reachable) {
+      const body = JSON.stringify((await get(url, who)).body);
+      expect(body, url).not.toContain(CANARY);
+      expect(body.toLowerCase(), url).not.toContain(AREA);
+      expect(body, url).not.toMatch(
+        /"key"|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|areaColor/,
+      );
+    }
+    const events = JSON.stringify(await outbox().find({}).toArray());
+    expect(events).not.toContain(CANARY);
+    expect(events.toLowerCase()).not.toContain(AREA);
+    expect(log.raw()).not.toContain(CANARY);
+    expect(log.raw().toLowerCase()).not.toContain(AREA);
+  });
+});
+
+// ------------------------------------------------------------------------------------ access in detail and list
+
+describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)', () => {
+  it('D7/QZ-040: a student sees a published quiz without chapter or of a readable chapter; a draft or a hidden chapter is 404', async () => {
+    const draft = await createQuiz({ name: 'Koncept' });
+    const free = await createQuiz({ name: 'Bez kapitoly' });
+    const inCh = await createQuiz({ name: 'V kapitole', chapterId: 'ch-1' });
+    const hidden = await createQuiz({ name: 'Skrytý', chapterId: 'ch-hidden' });
+    for (const q of [free, inCh, hidden]) expect((await publish(q.id, 1)).status).toBe(200);
+    const status = async (id: string) => (await get(`/api/quizzes/${id}/summary`, bart)).status;
+    expect(await status(draft.id)).toBe(404);
+    expect(await status(free.id)).toBe(200);
+    expect(await status(inCh.id)).toBe(200);
+    expect(await status(hidden.id)).toBe(404);
+    expect(await status(new ObjectId().toHexString())).toBe(404);
+    const list = await get('/api/quizzes', bart);
+    expect(list.body.elements.map((e: { name: string }) => e.name).sort()).toEqual(['Bez kapitoly', 'V kapitole']);
+    expect(list.body.total).toBe(2);
+    expectShape(S('QuickQuizPage'), list.body);
+    expect((await get('/api/quizzes?state=draft', bart)).body).toMatchObject({ total: 0, elements: [] });
+  });
+
+  it('QZ-039: every teacher sees all quizzes incl. foreign drafts; only the owner (and admin) edits', async () => {
+    const q = await createQuiz({ name: 'Alicin koncept' });
+    const list = await get('/api/quizzes', dana);
+    expect(list.body.elements.map((e: { id: string }) => e.id)).toContain(q.id);
+    const put = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await dana())
+      .send({ ...input(), version: 1 });
+    expect(put.status).toBe(403);
+    const admin = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await carol())
+      .send({ ...input({ name: 'Upraveno správcem' }), version: 1 });
+    expect(admin.status, JSON.stringify(admin.body)).toBe(200);
+  });
+
+  it('QZ-042/SRC-009: filters by chapter, state, owner, author and name (literal, without case and diacritics); sort by author', async () => {
+    await createQuiz({ name: 'Kvíz o Mozku', chapterId: 'ch-1' });
+    await createQuiz({ name: 'a.b*c test' });
+    await createQuiz({ name: 'Danin kvíz' }, dana);
+    const names = async (q: string) =>
+      ((await get(`/api/quizzes?${q}`, alice)).body.elements as { name: string }[]).map((e) => e.name).sort();
+    expect(await names('chapterId=ch-1')).toEqual(['Kvíz o Mozku']);
+    expect(await names('searchText=KVIZ%20O%20MOZ')).toEqual(['Kvíz o Mozku']);
+    expect(await names('searchText=a.b*c')).toEqual(['a.b*c test']);
+    expect(await names('searchText=a%2Bb')).toEqual([]);
+    expect(await names('ownerId=dana')).toEqual(['Danin kvíz']);
+    expect(await names('state=published')).toEqual([]);
+    const sorted = await get('/api/quizzes?sortBy=creatorName&sortDir=desc', alice);
+    expect(sorted.status).toBe(200);
+    expect((await get('/api/quizzes?searchText=%00', alice)).status).toBe(400);
+  });
+});
+
+// -------------------------------------------------------------------------------------------------- publishing
+
+describe('publishing (#58, QZ-034, R43, QZ-043)', () => {
+  it('QZ-034: a draft model → 422 MODEL_NOT_PUBLISHED with { id, name } and pointer; once published → 200 published', async () => {
+    const q = await createQuiz({ questions: [single(), texture('m-draft')] });
+    const res = await publish(q.id, 1);
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({
+      code: 'MODEL_NOT_PUBLISHED',
+      params: { models: [{ id: 'm-draft', name: 'Pánev koncept' }] },
+      errors: [{ pointer: '/questions/1/modelId', code: 'MODEL_NOT_PUBLISHED' }],
+    });
+    expect((await quizzes().findOne({ _id: q.id }))!.state).toBe('draft');
+    models.get('m-draft')!.published = true;
+    const ok = await publish(q.id, 1);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ state: 'published', version: 2 });
+    expectShape(S('QuickQuiz'), ok.body);
+  });
+
+  it('QZ-034/R43: an area gone from the CSV → AREA_NOT_FOUND; a deleted chapter → VALIDATION_FAILED CHAPTER_NOT_FOUND', async () => {
+    const q = await createQuiz({ chapterId: 'ch-1' });
+    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    const area = await publish(q.id, 1);
+    expect(area.status).toBe(422);
+    expect(area.body).toMatchObject({ code: 'AREA_NOT_FOUND', errors: [{ pointer: '/questions/5/key/areaColor' }] });
+    models.get('m-pub')!.areas = { t1: [AREA] };
+    chapterNames.delete('ch-1');
+    const chapter = await publish(q.id, 1);
+    expect(chapter.status).toBe(422);
+    expect(chapter.body).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      errors: [{ pointer: '/chapterId', code: 'CHAPTER_NOT_FOUND' }],
+    });
+  });
+
+  it('QZ-034: updating a published quiz checks its models as publishing does; a stale publish is 409', async () => {
+    const q = await createQuiz();
+    expect((await publish(q.id, 1)).status).toBe(200);
+    const res = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await alice())
+      .send({ ...input({ questions: [texture('m-draft')] }), version: 2 });
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('MODEL_NOT_PUBLISHED');
+    expect((await publish(q.id, 1)).status).toBe(409);
+  });
+
+  it('QZ-043: issues of the detail show a texture question that no longer matches its model', async () => {
+    const q = await createQuiz();
+    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    const res = await get(`/api/quizzes/${q.id}`, alice);
+    expect(res.body.issues).toEqual([
+      { pointer: '/questions/5/key/areaColor', code: 'AREA_NOT_FOUND', params: { question: 6 } },
+    ]);
+    models.get('m-pub')!.published = false;
+    const again = await get(`/api/quizzes/${q.id}/with-answers`, alice);
+    expect(again.body.issues.map((i: { code: string }) => i.code)).toContain('MODEL_NOT_PUBLISHED');
+  });
+
+  it('#58: unpublish → draft, a student gets 404; a second unpublish changes nothing', async () => {
+    const q = await createQuiz();
+    await publish(q.id, 1);
+    const res = await http()
+      .post(`/api/quizzes/${q.id}/unpublish`)
+      .set(await alice())
+      .send({ version: 2 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ state: 'draft', version: 3 });
+    expect((await get(`/api/quizzes/${q.id}/summary`, bart)).status).toBe(404);
+    const again = await http()
+      .post(`/api/quizzes/${q.id}/unpublish`)
+      .set(await alice())
+      .send({ version: 3 });
+    expect(again.body.version).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------------------- versions, delete, owner, events
+
+describe('versions, delete and owner (QZ-033, QZ-041, QZ-030, QZ-044)', () => {
+  it('QZ-033: a stale update → 409 VERSION_CONFLICT with currentVersion; the quiz and its key stay unchanged', async () => {
+    const q = await createQuiz();
+    const before = await quizzes().findOne({ _id: q.id });
+    const res = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await alice())
+      .send({ ...input({ questions: [open(['jiná'])] }), version: 7 });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'VERSION_CONFLICT', params: { currentVersion: 1 } });
+    expect(await quizzes().findOne({ _id: q.id })).toEqual(before);
+  });
+
+  it('QZ-041: delete checks the version; QuizDeleted carries last owner, modelIds and version + 1', async () => {
+    const q = await createQuiz();
+    expect(
+      (
+        await http()
+          .delete(`/api/quizzes/${q.id}?version=3`)
+          .set(await alice())
+      ).status,
+    ).toBe(409);
+    expect(await quizzes().countDocuments()).toBe(1);
+    expect(
+      (
+        await http()
+          .delete(`/api/quizzes/${q.id}?version=1`)
+          .set(await alice())
+      ).status,
+    ).toBe(204);
+    expect(await quizzes().countDocuments()).toBe(0);
+    const deleted = (await eventsOf(q.id)).find((e) => e.type === 'QuizDeleted');
+    expect(deleted!.data).toEqual({
+      quizId: q.id,
+      name: 'Kvíz o Mozku',
+      ownerId: 'alice',
+      modelIds: ['m-pub'],
+      version: 2,
+    });
+  });
+
+  it('QZ-030/QZ-029: a missing quiz is 404 and nothing is audited as a success; a malformed id is 400', async () => {
+    const id = new ObjectId().toHexString();
+    const res = await http()
+      .delete(`/api/quizzes/${id}?version=1`)
+      .set(await alice());
+    expect(res.status).toBe(404);
+    expect(
+      log
+        .lines()
+        .some(
+          (l) => l['event.dataset'] === 'mish.audit' && l['mish.entity.id'] === id && l['event.outcome'] === 'success',
+        ),
+    ).toBe(false);
+    expect((await get('/api/quizzes/bad$id', alice)).status).toBe(400);
+  });
+
+  it('QZ-044: the admin hands a quiz to a known teacher: only ownerId changes, audited owner-changed, QuizChanged', async () => {
+    const q = await createQuiz();
+    const res = await http()
+      .put(`/api/quizzes/${q.id}/owner`)
+      .set(await carol())
+      .send({ ownerId: 'dana', version: 1 });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2 });
+    expect((await eventsOf(q.id)).at(-1)).toMatchObject({ type: 'QuizChanged', data: { ownerId: 'dana', version: 2 } });
+    expect(
+      log
+        .lines()
+        .some(
+          (l) =>
+            l['event.dataset'] === 'mish.audit' &&
+            l['event.action'] === 'owner-changed' &&
+            l['mish.entity.id'] === q.id,
+        ),
+    ).toBe(true);
+    expect((await get(`/api/quizzes/${q.id}/with-answers`, dana)).status).toBe(200);
+    expect((await get(`/api/quizzes/${q.id}/with-answers`, alice)).status).toBe(403);
+    owners.allow = false;
+    const notTeacher = await http()
+      .put(`/api/quizzes/${q.id}/owner`)
+      .set(await carol())
+      .send({ ownerId: 'bart', version: 2 });
+    expect(notTeacher.status).toBe(422);
+    expect(notTeacher.body.errors).toEqual([{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }]);
+  });
+
+  it('createQuiz with Idempotency-Key: a replay creates no second quiz', async () => {
+    const a = await create({}, alice, { 'Idempotency-Key': 'test-key-1' });
+    const b = await create({}, alice, { 'Idempotency-Key': 'test-key-1' });
+    expect(b.status).toBe(201);
+    expect(b.body.id).toBe(a.body.id);
+    expect(await quizzes().countDocuments()).toBe(1);
+  });
+});
+
+describe('events in the outbox, in the write’s transaction (AS-03, docs/events.md)', () => {
+  it('create emits QuizChanged + QuizModelsChanged with ids and names only; publish adds QuizPublished', async () => {
+    const q = await createQuiz({ chapterId: 'ch-1' });
+    await publish(q.id, 1);
+    const events = await eventsOf(q.id);
+    expect(events.map((e) => [e.type, (e.data as { version: number }).version])).toEqual([
+      ['QuizChanged', 1],
+      ['QuizModelsChanged', 1],
+      ['QuizChanged', 2],
+      ['QuizModelsChanged', 2],
+      ['QuizPublished', 2],
+    ]);
+    expect(events[0]!.data).toEqual({
+      quizId: q.id,
+      name: 'Kvíz o Mozku',
+      state: 'draft',
+      ownerId: 'alice',
+      chapterId: 'ch-1',
+      version: 1,
+    });
+    expect(events[1]!.data).toEqual({
+      quizId: q.id,
+      name: 'Kvíz o Mozku',
+      state: 'draft',
+      modelIds: ['m-pub'],
+      version: 1,
+    });
+    expect(JSON.stringify(events)).not.toContain('Opakování lebky');
+  });
+
+  it('an update emits QuizModelsChanged only when models or name change', async () => {
+    const q = await createQuiz();
+    await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await alice())
+      .send({ ...input({ description: 'Jiný popis' }), version: 1 });
+    expect(
+      (await eventsOf(q.id)).filter((e) => (e.data as { version: number }).version === 2).map((e) => e.type),
+    ).toEqual(['QuizChanged']);
+  });
+
+  it('a rolled-back write leaves no event and no quiz', async () => {
+    const publisher = app.get(DomainEventPublisher);
+    const original = publisher.publish.bind(publisher);
+    let calls = 0;
+    const spy = vi.spyOn(publisher, 'publish').mockImplementation(async (session, event) => {
+      calls++;
+      const written = await original(session, event);
+      if (calls === 2) throw new Error('boom after the first event was written');
+      return written;
+    });
+    try {
+      expect((await create()).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(calls).toBe(2);
+    expect(await outbox().countDocuments()).toBe(0);
+    expect(await quizzes().countDocuments()).toBe(0);
+  });
+});
+
+// -------------------------------------------------------------------------------------------- ChapterDeleted
+
+describe('ChapterDeleted detaches quizzes (QZ-031, CH-009, QZ-004, docs/events.md)', () => {
+  const deliver = async (data: Record<string, unknown>, eventId = new ObjectId().toHexString()) => {
+    const consumer = app.get(ChapterDeletedConsumer);
+    const session = app.get<MongoClient>(KIT_MONGO).startSession();
+    try {
+      await session.withTransaction(() =>
+        consumer.handle(
+          {
+            id: eventId,
+            type: 'ChapterDeleted',
+            version: 1,
+            aggregate: { type: 'chapter', id: String(data['chapterId']) },
+            data,
+          } as never,
+          session,
+        ),
+      );
+    } finally {
+      await session.endSession();
+    }
+  };
+
+  it('QZ-031: every quiz of the chapter is detached exactly once (repeated delivery), stays valid and publishable', async () => {
+    const a = await createQuiz({ chapterId: 'ch-1' });
+    const b = await createQuiz({ chapterId: 'ch-1' });
+    const other = await createQuiz();
+    await deliver({ chapterId: 'ch-1', modelIds: [], version: 5 });
+    await deliver({ chapterId: 'ch-1', modelIds: [], version: 5 });
+    await deliver({ chapterId: 'ch-1', modelIds: [], version: 4 });
+    for (const q of [a, b]) {
+      const doc = await quizzes().findOne({ _id: q.id });
+      expect(doc).toMatchObject({ chapterId: null, chapterName: null, version: 2 });
+      const changed = (await eventsOf(q.id)).filter(
+        (e) => e.type === 'QuizChanged' && (e.data as { version: number }).version === 2,
+      );
+      expect(changed).toHaveLength(1);
+      expect(changed[0]!.data).toMatchObject({ chapterId: null });
+    }
+    expect((await quizzes().findOne({ _id: other.id }))!.version).toBe(1);
+    expect((await publish(a.id, 2)).status).toBe(200);
+  });
+
+  it('QZ-046 (fail closed, DEVCR-M3-4 P11): deleting a hidden chapter unpublishes its published quizzes – a student gets 404 before and after', async () => {
+    const q = await createQuiz({ chapterId: 'ch-hidden' });
+    expect((await publish(q.id, 1)).status).toBe(200);
+    const summary = async () => (await get(`/api/quizzes/${q.id}/summary`, bart)).status;
+    expect(await summary()).toBe(404);
+    await deliver({ chapterId: 'ch-hidden', modelIds: [], version: 3 });
+    expect(await summary()).toBe(404);
+    expect((await get('/api/quizzes', bart)).body.total).toBe(0);
+    expect(await quizzes().findOne({ _id: q.id })).toMatchObject({ chapterId: null, state: 'draft', version: 3 });
+    const v3 = (await eventsOf(q.id)).filter((e) => (e.data as { version: number }).version === 3);
+    expect(v3.map((e) => e.type)).toEqual(['QuizChanged', 'QuizModelsChanged', 'QuizUnpublished']);
+    expect(v3[0]!.data).toEqual({
+      quizId: q.id,
+      name: 'Kvíz o Mozku',
+      state: 'draft',
+      ownerId: 'alice',
+      chapterId: null,
+      version: 3,
+    });
+    expect(v3[1]!.data).toEqual({
+      quizId: q.id,
+      name: 'Kvíz o Mozku',
+      state: 'draft',
+      modelIds: ['m-pub'],
+      version: 3,
+    });
+    // The owner re-publishes it deliberately (now without a chapter, Q11 A).
+    expect((await publish(q.id, 3)).status).toBe(200);
+    expect(await summary()).toBe(200);
+  });
+
+  it('QZ-031 tombstone: after the chapter is deleted, a save linking it is refused even if the chapter lookup still answers', async () => {
+    await deliver({ chapterId: 'ch-1', modelIds: [], version: 2 });
+    const res = await create({ chapterId: 'ch-1' });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([{ pointer: '/chapterId', code: 'CHAPTER_NOT_FOUND' }]);
+  });
+
+  it('QZ-031: a blank chapter id does nothing', async () => {
+    await createQuiz({ chapterId: 'ch-1' });
+    await deliver({ chapterId: ' ', modelIds: [], version: 2 });
+    expect(await t.db.collection(CHAPTER_GUARDS_COLLECTION).countDocuments({ deleted: true })).toBe(0);
+  });
+});
+
+// -------------------------------------------------------------------------------------------- port for M3-5
+
+describe('QuizzesPublicApi for assessment (M3-5 port, R43, R47, S1)', () => {
+  const principal = (sub: string, roles: string[]): Principal =>
+    ({ sub, roles: new Set(roles) }) as unknown as Principal;
+  const port = () => app.get(QuizzesPublicApi);
+
+  it('getQuizForAttempt: null for a draft or a hidden chapter (as getQuizSummary 404); the key and published models in memory', async () => {
+    const q = await createQuiz({ chapterId: 'ch-1', maxAttempts: 2 });
+    expect(await port().getQuizForAttempt(q.id, principal('bart', ['student']))).toBeNull();
+    await publish(q.id, 1);
+    const forAttempt = await port().getQuizForAttempt(q.id, principal('bart', ['student']));
+    expect(forAttempt).toMatchObject({
+      quizId: q.id,
+      state: 'published',
+      chapterAccess: true,
+      chapterName: 'Mozek',
+      ownerId: 'alice',
+      version: 2,
+      issues: [],
+    });
+    expect(forAttempt!.quiz.maxAttempts).toBe(2);
+    expect(JSON.stringify(forAttempt!.quiz)).toContain(CANARY);
+    expect(forAttempt!.models.get('m-pub')).toEqual({
+      fileId: 'f-m-pub',
+      version: 3,
+      textures: [{ textureId: 't1', textureFileId: 'tf-1', isPrimary: true }],
+      areas: { t1: [AREA, '#00ff00'] },
+    });
+    const hidden = await createQuiz({ chapterId: 'ch-hidden' });
+    await publish(hidden.id, 1);
+    expect(await port().getQuizForAttempt(hidden.id, principal('bart', ['student']))).toBeNull();
+    expect(await port().getQuizForAttempt('bad$', principal('bart', ['student']))).toBeNull();
+  });
+
+  it('getQuizForAttempt: an unpublished model is left out of models and reported in issues (QUIZ_NEEDS_REPAIR)', async () => {
+    const q = await createQuiz();
+    await publish(q.id, 1);
+    models.get('m-pub')!.published = false;
+    const forAttempt = await port().getQuizForAttempt(q.id, principal('bart', ['student']));
+    expect(forAttempt!.models.size).toBe(0);
+    expect(forAttempt!.issues.map((i) => i.code)).toEqual(['MODEL_NOT_PUBLISHED']);
+  });
+
+  it('quizFacts, showCorrectAnswers, getQuizSettings: no questions; deleted = absent', async () => {
+    const q = await createQuiz({ showCorrectAnswers: true });
+    const facts = await port().quizFacts(q.id, principal('bart', ['student']));
+    expect(facts).toMatchObject({
+      ownerId: 'alice',
+      conditions: { published: false, draft: true, 'chapter-access': true },
+    });
+    expect(JSON.stringify(facts)).not.toContain(CANARY);
+    expect(await port().showCorrectAnswers(q.id)).toBe(true);
+    expect((await port().getQuizSettings([q.id, 'missing'])).get(q.id)).toEqual({
+      name: 'Kvíz o Mozku',
+      state: 'draft',
+      ownerId: 'alice',
+      chapterId: null,
+      chapterName: null,
+      showCorrectAnswers: true,
+    });
+    await http()
+      .delete(`/api/quizzes/${q.id}?version=1`)
+      .set(await alice());
+    expect(await port().showCorrectAnswers(q.id)).toBeNull();
+    expect((await port().getQuizSettings([q.id])).size).toBe(0);
+    await expect(port().getQuizSettings(Array.from({ length: 1001 }, (_, i) => `q${i}`))).rejects.toThrow();
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- body limit
+
+describe('1 MiB body of quiz writes (R42, QZ-035, gated bodyLimits)', () => {
+  const big = (bytes: number) => input({ description: 'x'.repeat(bytes) });
+  it('a teacher’s 900 kB body is read (422 for the description, not 413); over 1 MiB → 413', async () => {
+    const ok = await http()
+      .post('/api/quizzes')
+      .set(await alice())
+      .send(big(900_000));
+    expect(ok.status).toBe(422);
+    const tooBig = await http()
+      .post('/api/quizzes')
+      .set(await alice())
+      .send(big(1_100_000));
+    expect(tooBig.status).toBe(413);
+  });
+  it('anonymous → 401 and student → 403 with a 900 kB body: never parsed above the default limit', async () => {
+    expect((await http().post('/api/quizzes').send(big(900_000))).status).toBe(401);
+    expect(
+      (
+        await http()
+          .post('/api/quizzes')
+          .set(await bart())
+          .send(big(900_000))
+      ).status,
+    ).toBe(403);
+  });
+});
+
+// --------------------------------------------------------------------------------------------- generated matrix cells
+
+const QUIZ_OPS = [
+  'listQuizzes',
+  'createQuiz',
+  'getQuiz',
+  'updateQuiz',
+  'deleteQuiz',
+  'getQuizSummary',
+  'getQuizWithAnswers',
+  'publishQuiz',
+  'unpublishQuiz',
+  'changeQuizOwner',
+];
+const cases = QUIZ_OPS.flatMap((op) => cellCases(matrix, op, { complementary: [['published', 'draft']] }));
+
+/** Seeds quiz q-1 with the case's facts: owner, state, chapter-access (no chapter = true, `ch-hidden` = false). */
+async function seedCase(c: CellCase, sub: string): Promise<void> {
+  const facts = c.resource(sub);
+  const conditions = facts.conditions ?? {};
+  const owned = facts.ownerId === sub;
+  const parsed = parseQuiz(input({ questions: [single()] }) as never, { makeId: makeItemId });
+  if (!parsed.ok) throw new Error('fixture invalid');
+  const now = new Date();
+  const chapterId = conditions['chapter-access'] === false ? 'ch-hidden' : null;
+  await quizzes().insertOne({
+    _id: 'q-1',
+    name: 'Kvíz',
+    nameKey: 'kviz',
+    description: 'Popis',
+    chapterId,
+    chapterName: chapterId === null ? null : 'Skrytá',
+    timeLimit: 10,
+    maxAttempts: null,
+    showCorrectAnswers: false,
+    questions: [...parsed.quiz.questions],
+    modelIds: [],
+    questionCount: 1,
+    maxScore: 1,
+    hasTextureQuestion: false,
+    state: conditions['published'] === true ? 'published' : 'draft',
+    ownerId: owned ? sub : 'someone-else',
+    creatorId: owned ? sub : 'someone-else',
+    creatorName: null,
+    creatorNameKey: '',
+    created: now,
+    updated: now,
+    version: 1,
+  });
+}
+
+async function callCase(c: CellCase) {
+  const sub = `${c.role}-sub`;
+  await seedCase(c, sub);
+  const headers = await auth(sub, [c.role]);
+  const before = await quizzes().findOne({ _id: 'q-1' });
+  const base = '/api/quizzes/q-1';
+  const res = await (() => {
+    switch (c.operationId) {
+      case 'listQuizzes':
+        return http().get('/api/quizzes').set(headers);
+      case 'createQuiz':
+        return http()
+          .post('/api/quizzes')
+          .set(headers)
+          .send(input({ questions: [single()] }));
+      case 'getQuiz':
+        return http().get(base).set(headers);
+      case 'getQuizSummary':
+        return http().get(`${base}/summary`).set(headers);
+      case 'getQuizWithAnswers':
+        return http().get(`${base}/with-answers`).set(headers);
+      case 'updateQuiz':
+        return http()
+          .put(base)
+          .set(headers)
+          .send({ ...input({ questions: [single()] }), version: 1 });
+      case 'deleteQuiz':
+        return http().delete(`${base}?version=1`).set(headers);
+      case 'publishQuiz':
+        return http().post(`${base}/publish`).set(headers).send({ version: 1 });
+      case 'unpublishQuiz':
+        return http().post(`${base}/unpublish`).set(headers).send({ version: 1 });
+      case 'changeQuizOwner':
+        return http().put(`${base}/owner`).set(headers).send({ ownerId: 'dana', version: 1 });
+      default:
+        throw new Error(`no call for ${c.operationId}`);
+    }
+  })();
+  return { before, res };
+}
+
+describe('quizzes: every matrix cell over HTTP (generated)', () => {
+  it.each(cases.filter((c) => c.shadowedBy === undefined).map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const { before, res } = await callCase(c);
+    if (c.operationId === 'listQuizzes') {
+      expect(res.status).toBe(200);
+      const ids = (res.body.elements as { id: string }[]).map((e) => e.id);
+      expect(ids.includes('q-1')).toBe(c.expected.allowed);
+      expect(res.body.total).toBe(c.expected.allowed ? 1 : 0);
+      return;
+    }
+    if (c.expected.allowed) {
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+      return;
+    }
+    expect(res.status).toBe(c.expected.status);
+    const roleGate = requiredRoles(matrix, c.operationId);
+    const code =
+      roleGate.length > 0 && !roleGate.includes(c.role)
+        ? 'ROLE_REQUIRED'
+        : c.expected.status === 404
+          ? 'NOT_FOUND'
+          : 'NOT_PERMITTED';
+    expect(res.body.code).toBe(code);
+    // A refused call changes nothing (AUTH-011) and never carries the key.
+    expect(await quizzes().findOne({ _id: 'q-1' })).toEqual(before);
+    expect(JSON.stringify(res.body)).not.toContain('correctItemId');
+  });
+
+  it.each(
+    cases.filter((c) => c.shadowedBy !== undefined).map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
+  )('%s', async (_, c) => {
+    const { res } = await callCase(c);
+    if (c.operationId === 'listQuizzes') {
+      expect((res.body.elements as { id: string }[]).map((e) => e.id)).toContain('q-1');
+    } else {
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+    }
+  });
+
+  it('covers every cell of quiz.* except quiz.take (startQuizAttempt is assessment’s route, M3-5)', () => {
+    const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
+    const actions = [...matrix.actions.keys()].filter((a) => a.startsWith('quiz.') && a !== 'quiz.take');
+    expect(actions.length).toBeGreaterThan(10);
+    for (const a of actions) for (const r of ['student', 'teacher', 'admin']) expect(covered).toContain(`${a}/${r}`);
+  });
+
+  it('anonymous gets 401 on every quizzes route (AUTH-017)', async () => {
+    for (const r of [
+      http().get('/api/quizzes'),
+      http().post('/api/quizzes').send(input()),
+      http().get('/api/quizzes/q-1'),
+      http().get('/api/quizzes/q-1/summary'),
+      http().get('/api/quizzes/q-1/with-answers'),
+      http().put('/api/quizzes/q-1').send({}),
+      http().delete('/api/quizzes/q-1?version=1'),
+      http().post('/api/quizzes/q-1/publish').send({ version: 1 }),
+      http().post('/api/quizzes/q-1/unpublish').send({ version: 1 }),
+      http().put('/api/quizzes/q-1/owner').send({}),
+    ]) {
+      expect((await r).status).toBe(401);
+    }
+  });
+
+  it('AUTH-021: a non-owner teacher with a malformed body gets 403, not 400', async () => {
+    const q = await createQuiz();
+    const res = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await dana())
+      .send({ nonsense: true });
+    expect(res.status).toBe(403);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- index migration
+
+describe('index migration of the quizzes collections', () => {
+  it('creates the list indexes and the quiz usage tombstone TTL; a second run applies nothing', async () => {
+    const db = await testDatabase(inject('mongoUrl'));
+    try {
+      const applied = await runMigrations({ url: db.url });
+      expect(applied).toContain('20261130000000-quizzes-indexes.cjs');
+      const names = (await db.db.collection(QUIZZES_COLLECTION).indexes()).map((i) => i.name);
+      expect(names).toEqual(
+        expect.arrayContaining(['state_nameKey', 'ownerId_updated', 'chapterId', 'nameKey', 'updated', 'created']),
+      );
+      const ttl = (await db.db.collection('models_usage_quizzes').indexes()).find((i) => i.name === 'tombstone_ttl');
+      expect(ttl?.expireAfterSeconds).toBe(0);
+      expect(await runMigrations({ url: db.url })).toEqual([]);
+    } finally {
+      await db.close();
+    }
+  });
+});

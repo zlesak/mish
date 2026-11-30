@@ -78,6 +78,7 @@ beforeAll(async () => {
       getAreas: async (id: string) => (id === 'm-pub' ? {} : null),
       findModelIdsByName: async () => [],
       getModelNames: async () => new Map(),
+      getModelForQuiz: async () => null,
     } satisfies ModelsPublicApi)
     .overrideProvider(OwnerDirectory)
     .useValue({ isTeacher: async () => true })

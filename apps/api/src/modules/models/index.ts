@@ -1,6 +1,12 @@
 // Public API of the `models` module (AR-03). Other modules import only from here.
 export { ModelsModule } from './models.module';
-export { MODEL_NAME_SEARCH_LIMIT, ModelsPublicApi, type ModelAreas, type PublishedModelRef } from './public-api';
+export {
+  MODEL_NAME_SEARCH_LIMIT,
+  ModelsPublicApi,
+  type ModelAreas,
+  type ModelForQuiz,
+  type PublishedModelRef,
+} from './public-api';
 /**
  * JSON body limit of createModel / updateModel, sized for the worst case of MOD-017 (DEVCR-M2-4 MINOR-1): a
  * `description` of 250 000 characters that are each 3 bytes in UTF-8 (750 000 bytes; JSON keeps them unescaped) plus

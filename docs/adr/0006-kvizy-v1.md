@@ -251,6 +251,11 @@ K rozhodnutím patří tři zápisy tvaru, které plynou z D8 a R41 a nejsou sam
   vazba učitel ↔ výsledek, kterou v1 má. Projekce místo dotazu do `quizzes`: po smazání kvízu by se vlastník neměl kde
   zjistit a čtení výsledků by záviselo na modulu kvízů (T-B3-02 izolace výsledků).
 - **Otevřít znovu, když:** přijdou kurzy (#120): pak podmínka `course-teacher` (Q12) vedle `quiz-owner`.
+- **Doplněk (30. 11., DEVCR M3-4 MAJOR-1, rozhodnutí main):** smazání kapitoly kvízy nejen odpojí (QZ-031), ale
+  publikovaný kvíz té kapitoly zároveň vrátí do konceptu (QZ-046). Důvod: Q11 A dělá z publikovaného kvízu bez kapitoly
+  kvíz pro všechny přihlášené, takže samotné odpojení by kvíz kapitoly v konceptu nebo nezpřístupněné kapitoly tiše
+  zpřístupnilo, bez akce jeho vlastníka (fail closed). Konzument `ChapterDeleted` v `quizzes` vydá ve stejné
+  transakci `QuizChanged`, `QuizUnpublished` a `QuizModelsChanged`; běžící pokusy se dopíšou ze snímku (R44, ASM-058).
 
 ### R50 – Písmena místo názvů oblastí (#41)
 

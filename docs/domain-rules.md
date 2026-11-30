@@ -88,7 +88,7 @@ a **co** je špatně (která otázka, který soubor). Přesné znění je závaz
 | Model (`MOD`) | 18 | 1 | 4: `ModelBackendServiceTest`, `ModelServiceTest`, `QuickModelEntityTest`, `ModelListingDataParserTest` |
 | Soubory (`FILE`) | 22 | 1 | 5: `FileStorageServiceTest`, `ModelDownloadControllerTest`, `ModelFileUrlTest`, `TextureMapHelperTest`, `ModelUploadFormKaribuTest` |
 | Kapitola (`CH`) | 29 | 1 | 5: `ChapterBackendServiceTest`, `ChapterServiceTest`, `ChapterEntityTest`, `LinkTextAuditTest`, `MoodleZipParserTest` |
-| Kvíz – tvorba (`QZ`) | 45 (z toho 12 nových z [ADR 0006](adr/0006-kvizy-v1.md)) | 0 | 5: `QuizAuthoringValidatorTest`, `QuizBackendServiceTest`, `QuizEditorBackendContractTest`, `QuestionEditorsTest`, `QuizServiceTest` |
+| Kvíz – tvorba (`QZ`) | 46 (z toho 13 nových z [ADR 0006](adr/0006-kvizy-v1.md)) | 0 | 5: `QuizAuthoringValidatorTest`, `QuizBackendServiceTest`, `QuizEditorBackendContractTest`, `QuestionEditorsTest`, `QuizServiceTest` |
 | Assessment (`ASM`) | 61 (z toho 16 nových z [ADR 0006](adr/0006-kvizy-v1.md)) | 1 | 11: `QuizGradingServiceTest`, `QuizAttemptServiceTest`, `QuizResultBackendServiceTest`, `QuizApiClientTest`, `QuizTimerComponentTest`, `QuizPlayerComponentTest`, `QuestionRendererComponentsTest`, `QuizResultDetailCardComponentTest`, `QuizQuestionResultCardComponentTest`, `QuizScoreCardComponentTest`, `QuizViewsKaribuTest` |
 | Vyhledávání (`SRC`) | 20 | 2 | 5: `FullTextSearchServiceTest`, `ListingQueriesTest`, `FilterParametersTest`, `ListingToolbarTest`, `ChapterListingViewKaribuTest` |
 | Oprávnění (`AUTH`) | 25 | 0 | 3 + 4 e2e: `CurrentUserProviderTest`, `SecurityConfigTest`, `LogoutControllerWebMvcTest`; `e2e/auth-role-guard`, `student-no-teacher-routes`, `student-access`, `public-routes` |
@@ -99,7 +99,7 @@ a **co** je špatně (která otázka, který soubor). Přesné znění je závaz
 | Data (`DATA`) | 4 | 2 | 0 (zdroj: issue #96, `docs/backend-migration.md`) |
 | Texty (`I18N`) | 7 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
-| **Celkem** | **271** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **272** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes
@@ -245,6 +245,7 @@ text v UI začíná „Otázka č. N“. Validaci i hodnocení drží `@mish/qui
 | QZ-043 | Publikovaný kvíz, jehož otázka už neodpovídá modelu (model není publikovaný, oblast z textury zmizela), nejde spustit (`422 QUIZ_NEEDS_REPAIR`); učitel nálezy vidí v `issues` detailu kvízu a v Kontrole editoru. Běžící pokusy a výsledky drží snímek a změna modelu je nerozbije. | oblast `#aabbcc` odstraněná z CSV → `startQuizAttempt` `422 QUIZ_NEEDS_REPAIR`, `getQuiz.issues[0].code AREA_NOT_FOUND` | #42 (minimum v1); [ADR 0006](adr/0006-kvizy-v1.md) R43 | nové ve v1 |
 | QZ-044 | Změnu vlastníka kvízu (`changeQuizOwner`) smí jen správce; mění jen `ownerId`, nový vlastník je známý učitel, zapíše se audit `owner-changed` a k výsledkům kvízu se dostane nový vlastník (ASM-055). | `carol` předá kvíz `alice` → `dana`; `dana` pak vidí výsledky kvízu | #113; D6; ADR 0005 R32; [ADR 0006](adr/0006-kvizy-v1.md) R49 | nové ve v1 |
 | QZ-045 | Otázky bez klíče (`getQuiz`) vrací položky řazení a pravý sloupec přiřazení seřazené podle `itemId` (server-náhodné, QZ-037), nikdy v autorském pořadí, protože to je u řazení klíč a u přiřazení pořadí párů; autorské pořadí je jen v klíči (`getQuizWithAnswers`, editor). | `dana` čte cizí kvízy přes `getQuiz` → `items` řazení v pořadí `itemId`, ne v pořadí zadání autorem | [ADR 0006](adr/0006-kvizy-v1.md) R41 (DEVCR M3-1 MAJOR-1) | nové ve v1 |
+| QZ-046 | Smazání kapitoly kvízy odpojí (QZ-031) a publikovaný kvíz té kapitoly zároveň vrátí do konceptu (fail closed): publikovaný kvíz bez kapitoly vidí každý přihlášený (QZ-040), takže odpojení by jinak tiše zpřístupnilo kvíz skryté kapitoly. Vydá `QuizChanged`, `QuizUnpublished` a `QuizModelsChanged` s jednou novou verzí; běžící pokusy se dopíšou ze snímku (ASM-058); vlastník kvíz publikuje znovu vědomě. | publikovaný kvíz kapitoly v konceptu, `bart` → `404`; po `ChapterDeleted` → kvíz `draft`, `chapterId null`, `bart` dál `404` | DEVCR M3-4 MAJOR-1 (rozhodnutí main 30. 11.); [ADR 0006](adr/0006-kvizy-v1.md) R49 (doplněk) | nové ve v1 |
 
 ## Assessment – pokus, časovač, hodnocení, výsledky (`ASM`)
 

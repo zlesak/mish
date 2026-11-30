@@ -10,12 +10,21 @@ import type { DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } f
 export const MODELS_COLLECTION = 'models_models';
 export const UPLOADS_COLLECTION = 'models_uploads';
 export const USAGE_COLLECTION = 'models_usage';
+/** The quizzes' entries of the usage projection (ADR 0006 extension of R27): same shape as USAGE_COLLECTION, keyed by quizId. */
+export const QUIZ_USAGE_COLLECTION = 'models_usage_quizzes';
 export const FILES_BUCKET = 'models_files';
 
 export type PublicationState = 'draft' | 'published';
 export type ProcessingState = 'processing' | 'ready';
 
 export interface UsageChapter {
+  readonly id: string;
+  readonly name: string | null;
+  readonly state: PublicationState;
+}
+
+/** A quiz that uses the model in a texture question (QuizModelsChanged, ADR 0006 R43). */
+export interface UsageQuiz {
   readonly id: string;
   readonly name: string | null;
   readonly state: PublicationState;
@@ -58,8 +67,11 @@ export interface ModelDocument {
   hasTextures: boolean;
   /** A tree waiting for model-processing (first upload or replacement, MOD-008). */
   pending: { files: InputFileDesc; operationId: string } | null;
-  /** Usage projection (ADR 0005 R27): chapters using the model, kept by the ChapterModelsChanged consumer. */
-  usage: { chapters: UsageChapter[] };
+  /**
+   * Usage projection (ADR 0005 R27, ADR 0006 extension): chapters and quizzes using the model, kept by the usage
+   * consumer. `quizzes` is absent on documents written before M3; every reader treats absent as empty.
+   */
+  usage: { chapters: UsageChapter[]; quizzes?: UsageQuiz[] };
 }
 
 /** common.yaml `ModelConversionWarning`: the model is shown from its original file. */
@@ -98,7 +110,10 @@ export interface UploadDocument {
   modelId: string | null;
 }
 
-/** A chapter's entry in the usage projection: its last applied version, or a tombstone after ChapterDeleted. */
+/**
+ * A chapter's (or quiz's) entry in the usage projection: its last applied version, or a tombstone after ChapterDeleted
+ * (QuizDeleted).
+ */
 export interface UsageDocument {
   _id: string;
   version: number;
@@ -109,6 +124,14 @@ export interface UsageDocument {
   /** Tombstones expire (TTL), like published outbox events (docs/events.md). */
   expireAt?: Date;
 }
+
+/**
+ * "No recorded usage" as a filter (MOD-010, W7-B): no chapter and no quiz. `usage.quizzes` may be absent (pre-M3
+ * documents), hence `.0 $exists: false` rather than `$size: 0`.
+ */
+export const NOT_IN_USE = { 'usage.chapters': { $size: 0 }, 'usage.quizzes.0': { $exists: false } } as const;
+/** The opposite of NOT_IN_USE: at least one chapter or quiz. */
+export const IN_USE = { $or: [{ 'usage.chapters.0': { $exists: true } }, { 'usage.quizzes.0': { $exists: true } }] };
 
 /** common.yaml `Id` shape: anything else is 400 before the store is touched (FILE-014, MOD-013). */
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);

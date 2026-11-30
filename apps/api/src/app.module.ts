@@ -8,6 +8,7 @@ import { FlagsModule } from './modules/flags';
 import { ModelsModule } from './modules/models';
 import { OperationsModule } from './modules/operations';
 import { PingModule } from './modules/ping';
+import { QuizzesModule } from './modules/quizzes';
 import { RumModule } from './modules/rum';
 import { SearchModule } from './modules/search';
 import { UsersModule } from './modules/users';
@@ -31,6 +32,7 @@ export class AppModule {
         ModelsModule,
         RumModule.register(),
         ChaptersModule,
+        QuizzesModule,
         UsersModule,
         SearchModule,
         DocsModule,

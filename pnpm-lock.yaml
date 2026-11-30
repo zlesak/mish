@@ -263,6 +263,9 @@ importers:
       '@mish/model-files':
         specifier: workspace:*
         version: link:../../packages/model-files
+      '@mish/quiz-core':
+        specifier: workspace:*
+        version: link:../../packages/quiz-core
       '@mish/rum':
         specifier: workspace:*
         version: link:../../packages/rum

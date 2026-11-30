@@ -16,6 +16,7 @@
     "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/model-files": "workspace:*",
+    "@mish/quiz-core": "workspace:*",
     "@mish/rum": "workspace:*",
     "@mish/service-kit": "workspace:*",
     "@nestjs/common": "12.6.3",

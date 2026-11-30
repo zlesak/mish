@@ -61,6 +61,7 @@ class FakeScanner implements VirusScanner {
 
 const models = new Set(['m-pub']);
 const fakeModels: ModelsPublicApi = {
+  getModelForQuiz: async () => null,
   getPublishedModels: async (ids) => ids.filter((id) => models.has(id)).map((id) => ({ id, name: id, version: 1 })),
   getAreas: async (id) => (models.has(id) ? {} : null),
   findModelIdsByName: async () => [],

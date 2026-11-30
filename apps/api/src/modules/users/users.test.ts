@@ -78,6 +78,7 @@ beforeAll(async () => {
       getAreas: async (id: string) => (id === 'm-1' ? {} : null),
       findModelIdsByName: async () => [],
       getModelNames: async () => new Map(),
+      getModelForQuiz: async () => null,
     } satisfies ModelsPublicApi)
     .compile();
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));

@@ -17,6 +17,22 @@ export interface PublishedModelRef {
 export type ModelAreas = Readonly<Record<string, readonly string[]>>;
 
 /**
+ * A model's files for the quiz player (ADR 0006 R43, `getModelForQuiz`): the entity id, the file the viewer loads
+ * (`viewerFileId` before the original), the textures with their file ids and which one is shown first, and the model
+ * version. Never the CSV, area names or texture names (S3): the attempt snapshot copies this as it is.
+ */
+export interface ModelForQuiz {
+  readonly modelId: string;
+  readonly version: number;
+  readonly fileId: string;
+  readonly textures: readonly {
+    readonly textureId: string;
+    readonly textureFileId: string;
+    readonly isPrimary: boolean;
+  }[];
+}
+
+/**
  * Injectable from `ModelsModule` (import `ModelsModule` and inject `ModelsPublicApi`). Both methods read primary data,
  * never a projection, and do no authorization: the caller has already authorized its own operation.
  */
@@ -47,6 +63,13 @@ export abstract class ModelsPublicApi {
    * `422 MODEL_NOT_PUBLISHED` `params.models` ({ id, name }), which only the chapter's editor sees.
    */
   abstract getModelNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+
+  /**
+   * R43: files of one model for an attempt (`quizzes` builds the snapshot input with it, `assessment` stores it). Any
+   * state, no authorization: the caller decides publication with `getPublishedModels`. `null` = the model does not
+   * exist, has no files yet (first processing) or the id is invalid.
+   */
+  abstract getModelForQuiz(modelId: string): Promise<ModelForQuiz | null>;
 }
 
 /** Bound of `findModelIdsByName`. */
