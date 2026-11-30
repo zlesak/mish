@@ -71,13 +71,36 @@ map "$request_method $uri" $upload_limit_key {
 limit_req_zone $upload_limit_key zone=upload:10m rate=30r/m;
 
 # Starting a quiz attempt (startQuizAttempt) and submitting it (submitQuizAttempt): a whole class
-# at once is legitimate, a loop is not.
+# at once is legitimate, a loop is not. (POST /api/results no longer exists: a submission goes to the attempt, R44.)
 map "$request_method $uri" $submit_limit_key {
     "~^POST /api/attempts(/.*)?$"  $binary_remote_addr;
-    "~^POST /api/results/?$"       $binary_remote_addr;
     default                        "";
 }
 limit_req_zone $submit_limit_key zone=submit:10m rate=20r/s;
+
+# Saving one answer of a running attempt (saveAttemptAnswer, ADR 0006 R48, R52): a client saves after every change, so
+# a class of 300 behind one university NAT address makes ~30 saves a second together (nfr.md) – an address key would
+# throttle the class. The key is therefore the caller's own token: each student has their own bucket of 5 r/s with a
+# burst of 20, and a loop of one client is cut without touching the others.
+# Which part of the token: every spelling the app still accepts as the same valid token must give the same key, or one
+# client gets several buckets. The app reads the scheme case-insensitively (DEVCR-M3-5 MAJOR-1), and the last base64url
+# character of the RS256 signature carries 2 spare bits, so 4 spellings of it verify (DEVCR-M3-5 NIT-7, checked
+# against jose). Header and payload cannot be respelled (the signature covers their text). The key is therefore the
+# signature without its last character: unique per token, and nobody can fill another user's bucket without holding
+# that user's token. A request without a JWT-shaped bearer token has an empty key, is not counted here, and the app
+# answers 401. nginx core has no hash function (ADR 0006 R52 says "hash"), so the key is that part of the signature
+# itself: it lives only in this zone's shared memory and is never logged (no access_log format here references it;
+# the default `combined` format does not either). The app caps an attempt at 2000 accepted saves (R52). Rates are first
+# values, k potvrzení (k6, M3-11). tools/ci/src/attempt-write.test.ts pins it.
+map $http_authorization $attempt_token {
+    "~*^\s*bearer\s+[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.(?<attempt_sig>[A-Za-z0-9_-]+)[A-Za-z0-9_-]\s*$"  $attempt_sig;
+    default                                                                                         "";
+}
+map "$request_method $uri" $attempt_write_key {
+    "~^PUT /api/attempts/[^/]+/answers/[^/]+$"  $attempt_token;
+    default                                     "";
+}
+limit_req_zone $attempt_write_key zone=attempt-write:32m rate=5r/s;
 
 # nginx runs unprivileged (uid 101, compose.yaml, W15): no process of the container is root, so it cannot bind
 # ports below 1024 and listens on 8080/8443 inside the container; compose publishes them as HTTP_PORT/HTTPS_PORT.
@@ -346,6 +369,19 @@ server {
             return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';
         }
         client_max_body_size 16m;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # One answer of a running attempt (saveAttemptAnswer, R48): at most 16 KiB per save (R42; the app has the same limit,
+    # apps/api assessment body-limit.ts), its own per-token zone (attempt-write above) on top of the API floor. Only the
+    # exact answer path matches; start and submit keep the general /api/ location with the `submit` zone.
+    location ~ ^/api/attempts/[^/]+/answers/[^/]+$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=attempt-write burst=20 nodelay;
+        client_max_body_size 16k;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;

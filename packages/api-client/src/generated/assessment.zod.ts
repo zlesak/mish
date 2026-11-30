@@ -1368,7 +1368,9 @@ export const GetQuizAttemptResponse = zod
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
  * pak `409 ATTEMPT_CLOSED` s `params.resultId` (ASM-047); prošlý pokus zápis sám uzavře (líné uzavření,
- * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`.
+ * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
+ * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
+ * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const saveAttemptAnswerPathAttemptIdMax = 64;
@@ -2618,7 +2620,7 @@ export const getQuizResultsOverviewResponseDistributionItemCountMin = 0;
 export const getQuizResultsOverviewResponseDistributionMax = 10;
 
 export const getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const getQuizResultsOverviewResponseQuestionsItemAnsweredCountMin = 0;
+export const getQuizResultsOverviewResponseQuestionsItemResultCountMin = 0;
 
 export const getQuizResultsOverviewResponseQuestionsItemCorrectShareMin = 0;
 export const getQuizResultsOverviewResponseQuestionsItemCorrectShareMax = 1;
@@ -2671,16 +2673,18 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .regex(getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp)
             .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
-          questionText: zod.string(),
+          questionText: zod.string().describe('Znění ze snímku nejnovějšího výsledku, který otázku obsahuje.'),
           type: zod
             .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
             .describe(
               'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
             ),
-          answeredCount: zod
+          resultCount: zod
             .int()
-            .min(getQuizResultsOverviewResponseQuestionsItemAnsweredCountMin)
-            .describe('Počet výsledků, které otázku obsahují.'),
+            .min(getQuizResultsOverviewResponseQuestionsItemResultCountMin)
+            .describe(
+              'Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.\nDřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (DEVCR M3-1 NIT 5, main 30. 11.).\n',
+            ),
           correctShare: zod
             .number()
             .min(getQuizResultsOverviewResponseQuestionsItemCorrectShareMin)
