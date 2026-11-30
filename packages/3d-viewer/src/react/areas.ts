@@ -8,7 +8,23 @@ export interface ViewerArea {
   color: string;
   /** Name shown in the area list and announced when selected (from the area annotation CSV). */
   label: string;
+  /**
+   * Letter of the area in a quiz attempt (R50). In `areaLabels: 'letters'` mode this is the only text of the area the
+   * viewer shows; `label` is never rendered then.
+   */
+  letter?: string;
 }
+
+/** How areas are named for people: by their names (default), or only by letters (quiz question, #41). */
+export type AreaLabels = 'names' | 'letters';
+
+/** The text of an area for the given mode; `''` for an area without a letter in letters mode (it is not shown). */
+export const areaText = (area: ViewerArea, mode: AreaLabels): string =>
+  mode === 'letters' ? (area.letter ?? '') : area.label;
+
+/** Areas as the viewer shows them: in letters mode only those that have a letter. */
+export const visibleAreas = (areas: readonly ViewerArea[], mode: AreaLabels): readonly ViewerArea[] =>
+  mode === 'letters' ? areas.filter((area) => !!area.letter) : areas;
 
 const rgb = (hex: string) => {
   const n = Number.parseInt(hex.replace('#', ''), 16);

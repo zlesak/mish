@@ -162,6 +162,28 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.switchToMainTexture).toHaveBeenLastCalledWith('m1');
   });
 
+  it('M3-6: outlines the correct area of a result, with or without a selected area, and drops it again', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const correctArea = { textureId: 't1', color: '#00ff00' };
+    controller.sync([model], { activeModelId: 'm1', textureId: 't1', correctArea });
+    controller.sync([model], {
+      activeModelId: 'm1',
+      textureId: 't1',
+      highlight: { textureId: 't1', color: '#ff0000' },
+      correctArea,
+    });
+    controller.sync([model], { activeModelId: 'm1', textureId: 't1' });
+    await controller.idle();
+
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', null, null, 0.5, correctArea);
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, correctArea);
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(2);
+    // Both gone: back to the plain texture instead of a stale outline.
+    expect(scene.switchOtherTexture).toHaveBeenLastCalledWith('m1', 't1');
+  });
+
   it('cancels the download of a model removed while it is loading', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));

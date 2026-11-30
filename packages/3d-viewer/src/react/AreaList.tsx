@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from '@mish/i18n';
-import type { ViewerArea } from './areas';
+import { areaText, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import styles from './ModelViewer.module.css';
 
 export interface AreaListProps {
@@ -9,6 +9,8 @@ export interface AreaListProps {
   onSelect: (area: ViewerArea) => void;
   /** Collapsed behind "Oblasti modelu (N)" on a narrow screen (`ModelViewer` `areaList: 'collapsible'`). */
   collapsible?: boolean;
+  /** `letters`: buttons show and are named by the area letter only, never by `label` (#41). */
+  areaLabels?: AreaLabels;
 }
 
 const sameArea = (a: ViewerArea | null, b: ViewerArea) => !!a && a.textureId === b.textureId && a.color === b.color;
@@ -40,10 +42,18 @@ export function useNarrowScreen(): boolean {
  * phone): on a narrow screen the list folds into a native disclosure (`<details>`), so the text and the scene are not
  * pushed down by a long list; its summary is a keyboard control whose expanded state screen readers announce.
  */
-export function AreaList({ areas, selected, onSelect, collapsible = false }: AreaListProps) {
+export function AreaList({
+  areas: allAreas,
+  selected,
+  onSelect,
+  collapsible = false,
+  areaLabels = 'names',
+}: AreaListProps) {
   const { t } = useTranslation('viewer');
   const narrow = useNarrowScreen();
+  const areas = visibleAreas(allAreas, areaLabels);
   if (areas.length === 0) return null;
+  const letters = areaLabels === 'letters';
   const list = (
     <div className={styles.areas} role="group" aria-label={t('areas.label')}>
       <ul className={styles.areaList}>
@@ -53,10 +63,11 @@ export function AreaList({ areas, selected, onSelect, collapsible = false }: Are
               type="button"
               className={styles.area}
               aria-pressed={sameArea(selected, area)}
+              {...(letters ? { 'aria-label': t('areas.letterLabel', { letter: area.letter }) } : {})}
               onClick={() => onSelect(area)}
             >
               <span className={styles.swatch} style={{ backgroundColor: area.color }} aria-hidden="true" />
-              {area.label}
+              {areaText(area, areaLabels)}
             </button>
           </li>
         ))}

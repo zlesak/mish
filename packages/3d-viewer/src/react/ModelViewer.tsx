@@ -7,7 +7,7 @@ import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { AreaPick, BackgroundSpec, LoadPhase } from '../scene/types';
 import { AreaList } from './AreaList';
-import { findArea, type ViewerArea } from './areas';
+import { areaText, findArea, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
 import { isWebGL2Available } from './webgl';
@@ -51,6 +51,19 @@ export interface ModelViewerProps {
    * narrow screen (below 40rem), e.g. under a chapter's text on a phone (M2-8). Wide screens always show it.
    */
   areaList?: 'shown' | 'collapsible';
+  /**
+   * How areas are named (#41): `names` (default, `label` of each area) or `letters` – quiz questions on a texture. In
+   * letters mode the viewer shows and announces only `area.letter` (the list is a group of toggle buttons named
+   * "Oblast C", the title "Vybraná oblast: C"); `label` is never rendered, so a host cannot leak a name by mistake.
+   * Areas without a letter are not shown.
+   */
+  areaLabels?: AreaLabels;
+  /**
+   * The correct area of a result (#40): outlined (dashed black and white line plus hatching, so it is visible without
+   * colour) on the model and named under the scene. Pass it only when the result may show the answer (R47); the
+   * viewer holds nothing else of the key.
+   */
+  correctArea?: { textureId: string; color: string } | null;
   /** Imperative API for the host, e.g. links in the chapter text (#48). */
   ref?: Ref<ModelViewerHandle>;
 }
@@ -150,6 +163,8 @@ function ViewerFallback({
   poster,
   activeModelId,
   areaList,
+  areaLabels = 'names',
+  correctArea,
   ref,
 }: ModelViewerProps) {
   const { t } = useTranslation('viewer');
@@ -160,14 +175,14 @@ function ViewerFallback({
     () => ({
       highlightArea(modelId, textureId, color) {
         if (modelId !== activeModelId) return false;
-        const area = resolveArea(areas, { modelId, textureId, color });
+        const area = resolveArea(visibleAreas(areas, areaLabels), { modelId, textureId, color });
         if (!area) return false;
         setSelected(area);
         onAreaSelect?.(area);
         return true;
       },
     }),
-    [activeModelId, areas, onAreaSelect],
+    [activeModelId, areas, areaLabels, onAreaSelect],
   );
   return (
     <div className={styles.viewer} data-viewer-state="fallback">
@@ -178,6 +193,7 @@ function ViewerFallback({
       <AreaList
         areas={areas}
         collapsible={areaList === 'collapsible'}
+        areaLabels={areaLabels}
         selected={current}
         onSelect={(area) => {
           setSelected(area);
@@ -185,14 +201,55 @@ function ViewerFallback({
         }}
       />
       <p className={styles.announcement} role="status">
-        {current?.label ? t('areas.selected', { name: current.label }) : null}
+        {selectedText(current, areaLabels, t)}
       </p>
+      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} />
     </div>
   );
 }
 
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** "Vybraná oblast: …" in the mode's words; letters mode never reads `label`. */
+function selectedText(area: ViewerArea | null | undefined, mode: AreaLabels, t: Translate): string | null {
+  if (!area) return null;
+  if (mode === 'letters') return area.letter ? t('areas.selectedLetter', { letter: area.letter }) : null;
+  return area.label ? t('areas.selected', { name: area.label }) : null;
+}
+
+/** The correct area in words, so a result does not rest on the outline alone (#40). */
+function CorrectAreaNote({
+  areas,
+  correctArea,
+  areaLabels,
+}: {
+  areas: readonly ViewerArea[];
+  correctArea: ModelViewerProps['correctArea'];
+  areaLabels: AreaLabels;
+}) {
+  const { t } = useTranslation('viewer');
+  const area = correctArea ? findArea(visibleAreas(areas, areaLabels), correctArea.textureId, correctArea.color) : null;
+  const text = area ? areaText(area, areaLabels) : '';
+  return text ? (
+    <p className={styles.correctNote} data-testid="correct-area">
+      {t('areas.correct', { name: text })}
+    </p>
+  ) : null;
+}
+
 function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnStart: boolean }) {
-  const { models, activeModelId, activeTextureId = null, areas = [], highlightedArea, modelName, onRetry, ref } = props;
+  const {
+    models,
+    activeModelId,
+    activeTextureId = null,
+    areas = [],
+    highlightedArea,
+    modelName,
+    areaLabels = 'names',
+    correctArea,
+    onRetry,
+    ref,
+  } = props;
   const { t } = useTranslation('viewer');
   const hintId = useId();
   const canvasHostRef = useRef<HTMLDivElement>(null);
@@ -266,7 +323,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         }
       },
       onAreaPicked: (pick) => {
-        const area = findArea(latestRef.current.areas ?? [], pick.textureId, pick.color) ?? null;
+        const { areas: hostAreas = [], areaLabels: mode = 'names' } = latestRef.current;
+        const area = findArea(visibleAreas(hostAreas, mode), pick.textureId, pick.color) ?? null;
         selectArea(area, pick);
       },
       onModelRendered: (modelId) => {
@@ -329,12 +387,12 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           pendingHighlightRef.current = { modelId, textureId, color };
           return false;
         }
-        const area = resolveArea(areas, { modelId, textureId, color });
+        const area = resolveArea(visibleAreas(areas, areaLabels), { modelId, textureId, color });
         if (area) selectArea(area);
         return !!area;
       },
     }),
-    [activeModelId, areas, selectArea],
+    [activeModelId, areas, areaLabels, selectArea],
   );
 
   // The host made the model of a waiting highlight active: apply it now.
@@ -342,9 +400,9 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     const pending = pendingHighlightRef.current;
     if (!pending || pending.modelId !== activeModelId) return;
     pendingHighlightRef.current = null;
-    const area = resolveArea(areas, pending);
+    const area = resolveArea(visibleAreas(areas, areaLabels), pending);
     if (area) selectArea(area);
-  }, [activeModelId, areas, selectArea]);
+  }, [activeModelId, areas, areaLabels, selectArea]);
 
   useEffect(() => {
     labelRef.current = label;
@@ -359,13 +417,25 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   // Primitives, so a new object describing the same area does not re-apply the highlight.
   const highlightTextureId = highlight?.textureId ?? null;
   const highlightColor = highlight?.color ?? null;
+  const correctTextureId = correctArea?.textureId ?? null;
+  const correctColor = correctArea?.color ?? null;
   useEffect(() => {
     controller?.sync(models, {
       activeModelId,
       textureId: activeTextureId,
       highlight: highlightTextureId && highlightColor ? { textureId: highlightTextureId, color: highlightColor } : null,
+      correctArea: correctTextureId && correctColor ? { textureId: correctTextureId, color: correctColor } : null,
     });
-  }, [controller, models, activeModelId, activeTextureId, highlightTextureId, highlightColor]);
+  }, [
+    controller,
+    models,
+    activeModelId,
+    activeTextureId,
+    highlightTextureId,
+    highlightColor,
+    correctTextureId,
+    correctColor,
+  ]);
 
   const changeOpacity = (opacity: number) => {
     setMaskOpacity(opacity);
@@ -488,12 +558,14 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       <AreaList
         areas={areas}
         collapsible={props.areaList === 'collapsible'}
+        areaLabels={areaLabels}
         selected={highlight ?? null}
         onSelect={(area) => selectArea(sameArea(area, highlight) ? null : area)}
       />
       <p className={styles.announcement} role="status">
-        {highlight?.label ? t('areas.selected', { name: highlight.label }) : unmatchedPick ? t('areas.picked') : null}
+        {selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null)}
       </p>
+      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} />
     </div>
   );
 }

@@ -8,9 +8,10 @@ export {
   type ModelDetailTexture,
   type ViewerModelInput,
 } from './adapter/modelDetail';
+export { fromQuizModel, type AttemptLetter, type AttemptModelInput, type QuizTextureInput } from './adapter/quizModel';
 export { parseAreasCsv, type AreaCsvRow } from './adapter/areasCsv';
 export { isWebGL2Available } from './react/webgl';
-export type { ViewerArea } from './react/areas';
+export type { AreaLabels, ViewerArea } from './react/areas';
 export {
   ViewerController,
   type OperationContext,

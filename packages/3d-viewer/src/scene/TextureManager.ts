@@ -152,9 +152,10 @@ export class TextureManager {
   async applyMaskToMainTexture(
     model: Model,
     textureId: string,
-    maskColor: string,
+    maskColor: string | null,
     renderFn: () => void,
     opacity = 0.5,
+    correct: { textureId: string; color: string } | null = null,
   ): Promise<MaskResult<Model> | null> {
     if (!model.loadedMainTexture) return null;
 
@@ -185,13 +186,24 @@ export class TextureManager {
     const mainData = new Uint8ClampedArray(mainImageData.data);
     const maskData = new Uint8ClampedArray(maskCtx.getImageData(0, 0, width, height).data);
     const originalData = new Uint8ClampedArray(mainData);
+    let correctRequest: MaskRequest['correct'] = null;
+    const correctEntry = correct ? model.getOtherTexture(correct.textureId) : null;
+    if (correct && correctEntry) {
+      const same = correct.textureId === textureId;
+      const correctImage = correctEntry.texture.image as SizedImage | null;
+      if (same || correctImage) {
+        const copy = same ? new Uint8ClampedArray(maskData) : this.readPixels(correctImage!, width, height);
+        correctRequest = { maskData: copy.buffer as ArrayBuffer, colorRgb: this.hexToRgb(correct.color) };
+      }
+    }
     const request: MaskRequest = {
       mainData: mainData.buffer,
       maskData: maskData.buffer,
-      maskColorRgb: this.hexToRgb(maskColor),
+      maskColorRgb: maskColor === null ? null : this.hexToRgb(maskColor),
       width,
       height,
       opacity,
+      correct: correctRequest,
     };
 
     const worker = this.startWorker();
@@ -214,7 +226,11 @@ export class TextureManager {
           console.error('Worker error:', event);
           reject(event);
         };
-        worker.postMessage(request, [request.mainData, request.maskData]);
+        worker.postMessage(request, [
+          request.mainData,
+          request.maskData,
+          ...(correctRequest ? [correctRequest.maskData] : []),
+        ]);
       });
 
       mainImageData.data.set(new Uint8ClampedArray(result));
@@ -227,9 +243,23 @@ export class TextureManager {
       worker.terminate();
     }
 
-    const maskCenter = this.findMaskCenterOn3DSurface(model, originalData, mainImageData.data, width, height);
+    // The camera flies to the selected area only; a result view with the correct area outlined keeps the view the
+    // student chose.
+    const maskCenter =
+      maskColor === null || correctRequest
+        ? null
+        : this.findMaskCenterOn3DSurface(model, originalData, mainImageData.data, width, height);
     renderFn();
     return { model, lastSelectedTextureId: textureId, maskCenter };
+  }
+
+  private readPixels(image: SizedImage, width: number, height: number): Uint8ClampedArray {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return new Uint8ClampedArray(context.getImageData(0, 0, width, height).data);
   }
 
   /** `#rgb` / `#rrggbb` (with or without `#`) → RGB 0–255. */
