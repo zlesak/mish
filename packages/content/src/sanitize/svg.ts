@@ -16,7 +16,9 @@
 // not listed. The output is canonical, so `sanitizeSvg(out) === out`: the image check accepts exactly such SVGs.
 
 import type { ImageUrlProblem } from './url.js';
-import { MAX_SVG_BYTES } from './svg-limits.js';
+// The limit by the core's package name (as the schema imports the core): on the editor's route the shared core's copy
+// is used, not a second one in the schema's chunk (MF-01, M2-10).
+import { MAX_SVG_BYTES } from '@mish/content';
 
 export { MAX_SVG_BYTES };
 export const MAX_SVG_DEPTH = 64;

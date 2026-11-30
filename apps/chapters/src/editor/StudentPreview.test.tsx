@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Model } from '@mish/api-client/models';
+import type { ChapterContent } from '@mish/content';
+import { I18nextProvider, type I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+import type { SceneViewProps } from '../reader/SceneView';
+import { StudentPreview } from './StudentPreview';
+
+// "Náhled pro studenty ukazuje stejný DOM jako čtení" (M2-10 Done): the preview and the reader render the same
+// chapter; the text of every step must be the same markup. The scene stand-in reports the same areas to both, so area
+// links are judged alike.
+vi.mock('../reader/SceneView', () => ({
+  default: function SceneStub({ activeModelId, onAreas }: SceneViewProps) {
+    useEffect(
+      () => onAreas(activeModelId, [{ textureId: 'mask', color: '#ff0000', label: 'Chocholík' }]),
+      [activeModelId, onAreas],
+    );
+    return <p>scene {activeModelId}</p>;
+  },
+}));
+
+const content: ChapterContent = {
+  blocks: [
+    { id: 'i1', type: 'paragraph', data: { text: 'Úvod <b>tučně</b>.' } },
+    { id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } },
+    {
+      id: 'p1',
+      type: 'paragraph',
+      data: {
+        text: 'Leží tu <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#ff0000">chocholík</mark> a <a href="https://example.org">odkaz</a>.',
+      },
+    },
+    { id: 'h2', type: 'header', data: { text: 'Krček', level: 2 } },
+    { id: 'l1', type: 'list', data: { style: 'ordered', items: [{ content: 'jedna', items: [] }] } },
+    { id: 's2', type: 'header', data: { text: 'Tělo', level: 1 } },
+    {
+      id: 't1',
+      type: 'table',
+      data: {
+        withHeadings: true,
+        content: [
+          ['A', 'B'],
+          ['1', '2'],
+        ],
+        caption: 'Úpony',
+      },
+    },
+    { id: 'q1', type: 'quote', data: { text: 'Citát', caption: 'Autor' } },
+    { id: 'c1', type: 'code', data: { code: 'x < y' } },
+  ],
+};
+const models = [{ id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } }];
+const chapter = {
+  id: 'c1',
+  name: 'Stehenní kost',
+  version: 1,
+  state: 'published',
+  mainModelId: 'femur',
+  modelIds: ['femur'],
+  subchapterModels: [],
+  content,
+};
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('bart-sub', ['student'], 'bart')).restore();
+  i18n = await loadI18n();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'https://app');
+      const body = url.pathname === '/api/models/batch' ? models : chapter;
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }),
+  );
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  await import('../reader/ChapterReader');
+});
+afterEach(() => cleanup());
+
+/** Every step's text as markup, in order (hidden or not). */
+const stepTexts = () =>
+  [...document.querySelectorAll('section[data-step-content]')].map(
+    (s) => `${s.getAttribute('data-step-content')}:${s.innerHTML}`,
+  );
+
+describe('Náhled pro studenty', () => {
+  it('renders every step with the same DOM as the reader', async () => {
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+    await screen.findByText('scene femur');
+    await waitFor(() => expect(document.querySelector('section[data-step-content] button')).not.toBeNull());
+    const reader = stepTexts();
+    cleanup();
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <StudentPreview
+          name="Stehenní kost"
+          description=""
+          content={content}
+          mainModelId="femur"
+          subchapterModels={{}}
+          models={models as Model[]}
+        />
+      </I18nextProvider>,
+    );
+    await screen.findByText('scene femur');
+    await waitFor(() => expect(document.querySelector('section[data-step-content] button')).not.toBeNull());
+    expect(stepTexts()).toEqual(reader);
+    expect(reader).toHaveLength(3);
+  });
+
+  it('moves between subchapters inside the preview', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <StudentPreview
+          name="Stehenní kost"
+          description="Popis"
+          content={content}
+          mainModelId="femur"
+          subchapterModels={{}}
+          models={models as Model[]}
+        />
+      </I18nextProvider>,
+    );
+    const visible = () => document.querySelector('section[data-step-content]:not([hidden])')!.textContent;
+    expect(visible()).toContain('Úvod');
+    await userEvent.setup().click(screen.getByRole('button', { name: '3. Tělo' }));
+    expect(visible()).toContain('Citát');
+  });
+});

@@ -70,5 +70,7 @@ describe('chapters listing for a student', () => {
     expect(screen.queryByText(i18n.t('chapters:list.state.draft'))).toBeNull();
     expect(requested().searchParams.has('ownerId')).toBe(false);
     expect(requested().searchParams.has('state')).toBe(false);
+    // No way into the editor (M2-10): Vytvořit kapitolu is for teachers.
+    expect(screen.queryByRole('link', { name: i18n.t('chapters:list.create') })).toBeNull();
   });
 });

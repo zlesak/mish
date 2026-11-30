@@ -1,0 +1,41 @@
+// The seam between the chapter editor page and the rich-text editor library (M2-10). The page knows only this
+// interface: the document goes in and comes out as the block JSON of @mish/content (ChapterContent, R33), so the page,
+// the Kontrola panel, the subchapter models, the preview and the save never depend on the library. The library's
+// adapter is the only module that imports it, and it is loaded lazily on the editor routes only (nfr.md `editor` row).
+import type { ComponentType, Ref } from 'react';
+import type { AreaRef, ChapterContent } from '@mish/content';
+
+/** An area of a model the teacher may link text to (texture area from the model's area CSV). */
+export interface AreaChoice extends AreaRef {
+  modelName: string;
+  textureName: string;
+  areaName: string;
+}
+
+export interface ContentEditorHandle {
+  /** The document as it is now, as block JSON (not yet sanitized: the page runs `parseContent` on it). */
+  save: () => Promise<ChapterContent>;
+  /** Moves the caret (and the view) to a block, e.g. from a Kontrola finding. Unknown ids are ignored. */
+  focusBlock: (blockId: string) => void;
+  /** Wraps the current selection in an area link (`mark.texture-link`), or changes the link the caret is in. */
+  insertAreaLink: (area: AreaRef) => void;
+}
+
+export interface ContentEditorProps {
+  /** The document to start from (the saved chapter or an empty one). Read once, when the editor starts. */
+  initial: ChapterContent;
+  /** Accessible name of the editing area. */
+  label: string;
+  /** Called after every change with the current document. */
+  onChange: (content: ChapterContent) => void;
+  /**
+   * The user asked to link the selected text to an area (toolbar button or shortcut); `current` is the link the caret
+   * is in. The page opens its area dialog and calls `insertAreaLink` with the choice.
+   */
+  onAreaLinkRequest: (current: AreaRef | null) => void;
+  /** The editor failed to start (the page shows "Editor se nepodařilo spustit"). */
+  onError: (error: unknown) => void;
+  ref?: Ref<ContentEditorHandle>;
+}
+
+export type ContentEditorComponent = ComponentType<ContentEditorProps>;

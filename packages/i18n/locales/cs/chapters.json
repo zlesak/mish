@@ -20,7 +20,7 @@
     "error": "Kapitoly se nepodařilo načíst",
     "empty": {
       "title": "Zatím tu není žádná kapitola",
-      "teacher": "Kapitoly půjde vytvořit v editoru nebo importovat z Moodle.",
+      "teacher": "Vytvořte první kapitolu v editoru.",
       "student": "Až vyučující kapitolu zveřejní, najdete ji tady."
     },
     "noMatch": {
@@ -88,7 +88,8 @@
         "from": "Upraveno od {date}",
         "to": "Upraveno do {date}"
       }
-    }
+    },
+    "create": "Vytvořit kapitolu"
   },
   "reader": {
     "title": "Kapitola",
@@ -134,6 +135,257 @@
       "label": "Podkapitoly kapitoly",
       "previous": "← Předchozí podkapitola",
       "next": "Další podkapitola →"
+    },
+    "edit": "Upravit kapitolu"
+  },
+  "editor": {
+    "title": {
+      "create": "Nová kapitola",
+      "edit": "Upravit kapitolu"
+    },
+    "loading": "Načítám kapitolu",
+    "error": "Kapitolu se nepodařilo načíst",
+    "notOwner": {
+      "title": "Tuto kapitolu může upravit jen její vlastník nebo správce",
+      "text": "Kapitolu si můžete přečíst.",
+      "back": "Zpět na kapitolu"
+    },
+    "status": {
+      "new": "Nová kapitola",
+      "editing": "Upravujete kapitolu",
+      "dirty": "neuložené změny",
+      "summary": "{subchapters, plural, =0 {Bez podkapitol} one {# podkapitola} few {# podkapitoly} other {# podkapitol}} · {models, plural, =0 {bez modelu} one {# model} few {# modely} other {# modelů}}"
+    },
+    "actions": {
+      "label": "Akce kapitoly",
+      "cancel": "Zrušit",
+      "preview": "Náhled pro studenty",
+      "backToEdit": "Zpět k úpravám",
+      "saveDraft": "Uložit koncept",
+      "publish": "Publikovat",
+      "savePublished": "Uložit a publikovat",
+      "saving": "Ukládám…",
+      "delete": "Smazat kapitolu"
+    },
+    "basics": {
+      "title": "Základní údaje",
+      "name": "Název kapitoly",
+      "description": "Popis kapitoly",
+      "descriptionHint": "Krátký popis do výpisu kapitol, nejvýš 2000 znaků."
+    },
+    "content": {
+      "title": "Obsah",
+      "hint": "Nadpis 1. úrovně začíná novou podkapitolu",
+      "label": "Obsah kapitoly",
+      "loading": "Načítám editor…",
+      "failed": {
+        "title": "Editor se nepodařilo spustit",
+        "text": "Obnovte stránku. Neuložené změny se mohou ztratit."
+      }
+    },
+    "check": {
+      "title": "Kontrola",
+      "subtitle": "Průběžně podle obsahu",
+      "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {bez upozornění} one {# upozornění} few {# upozornění} other {# upozornění}}",
+      "severity": {
+        "error": "Chyba:",
+        "warning": "Upozornění:",
+        "ok": "V pořádku:"
+      },
+      "hint": "Chyby (prázdný název, prázdný obsah, odkaz na neexistující oblast, chybějící výchozí model) brání uložení. Upozornění ne; při publikování se na ně zeptáme.",
+      "goTo": "Přejít",
+      "assign": "Přiřadit",
+      "areasOk": "Všechny odkazy na oblasti míří na existující oblasti modelů.",
+      "checkingAreas": "Ověřuji odkazy na oblasti…"
+    },
+    "findings": {
+      "CHAPTER_TITLE_EMPTY": "Kapitola nemá název.",
+      "CHAPTER_CONTENT_EMPTY": "Obsah je prázdný. Napište aspoň jeden odstavec.",
+      "AREA_LINK_MISSING": "Odkaz „{text}“ míří na oblast, která v modelu není.",
+      "CHAPTER_MAIN_MODEL_MISSING": "Kapitola nemá výchozí model. Vyberte ho v Modelech podkapitol.",
+      "BLOCK_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
+      "DOCUMENT_TOO_LARGE": "Kapitola je příliš velká (nejvýš 16 MB). Zmenšete nebo odeberte obrázky.",
+      "LINK_TEXT_NOT_DESCRIPTIVE": "Odkaz bez popisného textu („{text}“). Pojmenujte ho podle toho, kam vede.",
+      "IMAGE_ALT_MISSING": "Obrázek nemá popis pro odečítač.",
+      "SUBCHAPTER_WITHOUT_MODEL": "Podkapitola „{title}“ nemá přiřazený model; zobrazí se výchozí model kapitoly.",
+      "SUBCHAPTER_WITHOUT_TEXT": "Podkapitola „{title}“ nemá žádný text.",
+      "SUBCHAPTER_MODEL_ORPHANED": "Podkapitola „{title}“ měla model „{model}“. Její nadpis už v obsahu není, při uložení se přiřazení odebere.",
+      "SUBCHAPTER_MODEL_ORPHANED_UNTITLED": "Smazaná podkapitola měla model „{model}“. Při uložení se přiřazení odebere.",
+      "TABLE_HEADINGS_MISSING": "Tabulka nemá řádek záhlaví.",
+      "TABLE_CAPTION_MISSING": "Tabulka nemá popisek pro odečítač.",
+      "HEADING_LEVEL_SKIPPED": "Nadpis přeskakuje úroveň (z {from, number} na {to, number}).",
+      "MOODLE_BLOCK_UNCONVERTED": "Část importovaná z Moodlu se nepodařila převést. Zkontrolujte ji a přepište.",
+      "SUBCHAPTER_HEADING_INVALID": "Model je přiřazený k nadpisu, který není podkapitolou.",
+      "SUBCHAPTER_HEADING_DUPLICATE": "Podkapitola má přiřazený víc než jeden model.",
+      "CHAPTER_TOO_MANY_MODELS": "Kapitola může mít nejvýš {max, number} různých modelů.",
+      "MODEL_NOT_FOUND": "Vybraný model už neexistuje. Vyberte jiný.",
+      "CONTENT_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte."
+    },
+    "blocked": {
+      "title": "Kapitolu nejde uložit",
+      "text": "Nejdřív opravte chyby v Kontrole."
+    },
+    "saveFailed": "Kapitolu se nepodařilo uložit",
+    "publishFailed": {
+      "title": "Kapitola je uložená jako koncept, ale publikovat ji nešlo",
+      "text": "Zkontrolujte chyby a zkuste ji publikovat znovu."
+    },
+    "models": {
+      "title": "Modely podkapitol",
+      "subtitle": "Model, který se při čtení podkapitoly ukáže pod textem",
+      "main": "Celá kapitola (výchozí)",
+      "row": "{number, number}. {title}",
+      "untitled": "Podkapitola bez názvu",
+      "none": "Bez modelu, použije se výchozí",
+      "mainMissing": "Výchozí model zatím není vybraný",
+      "change": "Změnit",
+      "changeOf": "Změnit model: {row}",
+      "choose": "Vybrat model",
+      "chooseOf": "Vybrat model: {row}",
+      "remove": "Odebrat",
+      "removeOf": "Odebrat model: {row}",
+      "preview": "Náhled",
+      "previewOf": "Náhled modelu {name}",
+      "hidePreview": "Skrýt náhled",
+      "unknown": "Model není dostupný",
+      "hint": "Vybírat jde jen publikované modely. Model se vybírá ze seznamu s hledáním.",
+      "noSubchapters": "Kapitola zatím nemá podkapitoly. Podkapitolu začnete nadpisem 1. úrovně.",
+      "error": "Modely kapitoly se nepodařilo načíst"
+    },
+    "picker": {
+      "titleMain": "Vybrat výchozí model kapitoly",
+      "titleSub": "Vybrat model pro „{title}“",
+      "search": "Hledat model",
+      "list": "Modely",
+      "count": "{count, plural, =0 {Žádný model} one {# model} few {# modely} other {# modelů}}",
+      "empty": {
+        "title": "Žádný publikovaný model",
+        "text": "Do kapitoly jde vložit jen publikovaný model.",
+        "upload": "Nahrát model"
+      },
+      "hint": "Koncepty modelů se nenabízejí.",
+      "cancel": "Zrušit",
+      "confirm": "Vybrat",
+      "close": "Zavřít"
+    },
+    "area": {
+      "title": "Propojit text s oblastí modelu",
+      "model": "Model",
+      "texture": "Textura",
+      "area": "Oblast",
+      "choose": "Vyberte…",
+      "none": "Modely kapitoly zatím nemají žádné oblasti. Oblasti se zakládají souborem CSV u modelu.",
+      "confirm": "Propojit",
+      "cancel": "Zrušit",
+      "close": "Zavřít"
+    },
+    "preview": {
+      "note": "Takto kapitolu uvidí studenti. Změny zatím nejsou uložené.",
+      "invalid": "Náhled nejde zobrazit, dokud obsah obsahuje blok, který nejde uložit.",
+      "steps": "Podkapitoly náhledu"
+    },
+    "publishDialog": {
+      "title": "Publikovat kapitolu s upozorněními?",
+      "published": "Studenti uvidí změny hned po uložení.",
+      "back": "Zpět k úpravám",
+      "confirm": "Přesto publikovat",
+      "close": "Zavřít"
+    },
+    "conflict": {
+      "title": "Kapitola se mezitím změnila",
+      "text": "Někdo kapitolu uložil, zatímco jste ji upravovali. Vaše uložení by jeho změny přepsalo.",
+      "reload": "Načíst aktuální verzi",
+      "reloadNote": "Načtením aktuální verze se vaše neuložené změny ztratí.",
+      "back": "Zpět k úpravám",
+      "close": "Zavřít"
+    },
+    "leave": {
+      "title": "Odejít ze stránky?",
+      "text": "Kapitola má neuložené změny. Když odejdete, ztratí se.",
+      "stay": "Zůstat",
+      "leave": "Odejít bez uložení",
+      "close": "Zavřít"
+    },
+    "deleteDialog": {
+      "title": "Smazat kapitolu",
+      "text": "Opravdu chcete smazat kapitolu „{name}“? Smazání nejde vrátit.",
+      "models": "Modely zůstávají v knihovně modelů.",
+      "cancel": "Zrušit",
+      "confirm": "Smazat kapitolu",
+      "close": "Zavřít"
+    },
+    "toast": {
+      "created": "Kapitola je uložená jako koncept",
+      "saved": "Změny jsou uložené",
+      "published": "Kapitola je publikovaná",
+      "deleted": "Kapitola „{name}“ je smazaná"
+    },
+    "toolbar": {
+      "label": "Formátování",
+      "blockType": "Typ bloku",
+      "paragraph": "Odstavec",
+      "heading1": "Nadpis 1 (podkapitola)",
+      "heading2": "Nadpis 2",
+      "heading3": "Nadpis 3",
+      "heading4": "Nadpis 4",
+      "bold": "Tučně",
+      "italic": "Kurzíva",
+      "underline": "Podtržení",
+      "strike": "Přeškrtnutí",
+      "code": "Kód",
+      "link": "Odkaz",
+      "areaLink": "Oblast modelu",
+      "areaUnlink": "Zrušit propojení",
+      "bulletList": "Odrážky",
+      "orderedList": "Číslování",
+      "quote": "Citace",
+      "codeBlock": "Blok kódu",
+      "table": "Tabulka",
+      "rowAdd": "Přidat řádek",
+      "columnAdd": "Přidat sloupec",
+      "rowDelete": "Odebrat řádek",
+      "columnDelete": "Odebrat sloupec",
+      "headerRow": "Řádek záhlaví",
+      "tableDelete": "Smazat tabulku",
+      "image": "Obrázek",
+      "imageEdit": "Upravit obrázek",
+      "undo": "Zpět",
+      "redo": "Znovu"
+    },
+    "caption": {
+      "table": "Popisek tabulky",
+      "quote": "Autor citace"
+    },
+    "link": {
+      "title": "Odkaz",
+      "url": "Adresa odkazu",
+      "hint": "Začíná https://, http:// nebo mailto:.",
+      "invalid": "Tato adresa nejde použít. Odkaz musí začínat https://, http:// nebo mailto:.",
+      "remove": "Odebrat odkaz",
+      "cancel": "Zrušit",
+      "confirm": "Použít",
+      "close": "Zavřít"
+    },
+    "image": {
+      "title": "Vložit obrázek",
+      "editTitle": "Upravit obrázek",
+      "file": "Soubor obrázku",
+      "fileHint": "PNG, JPEG nebo WebP, nejvýš 2 MB.",
+      "type": "Obrázek musí být PNG, JPEG nebo WebP.",
+      "tooLarge": "Obrázek je větší než 2 MB.",
+      "alt": "Popis pro odečítač",
+      "altHint": "Co je na obrázku vidět, pro nevidomé studenty.",
+      "altMissing": "Popis pro odečítač je povinný.",
+      "caption": "Popisek pod obrázkem",
+      "insert": "Vložit",
+      "save": "Uložit",
+      "cancel": "Zrušit",
+      "close": "Zavřít"
+    },
+    "areaDropped": {
+      "title": "{count, plural, one {Vložený odkaz na oblast nešel použít} few {# vložené odkazy na oblasti nešly použít} other {# vložených odkazů na oblasti nešlo použít}}",
+      "text": "Odkaz nemá platný model, texturu nebo barvu oblasti. Text zůstal, propojte ho znovu tlačítkem Oblast modelu: {texts}",
+      "dismiss": "Rozumím"
     }
   },
   "owner": {

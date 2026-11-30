@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
-import { useAuth } from '@mish/auth';
 import { useGetChapter, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
@@ -14,6 +13,8 @@ import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import links from '../common/links.module.css';
 import { hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { ChangeOwner } from './ChangeOwner';
 import { Scene } from './Scene';
@@ -97,9 +98,9 @@ function Loader(props: RemoteAppProps) {
 
 function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
   const { t } = useTranslation('chapters');
-  const isAdmin = useAuth().hasRole('admin');
   const tocId = useId();
   const problemText = useProblemText();
+  const viewer = useViewer();
   const [params] = useSearchParams();
   // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
@@ -178,7 +179,20 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   return (
     <Page
       title={name}
-      actions={isAdmin ? <ChangeOwner chapter={chapter} isAdmin={isAdmin} onChanged={onChanged} /> : undefined}
+      // The editor for whoever may change the chapter (owner teacher, admin; D1) and, for an admin, the owner change
+      // (M2-13). The API decides anyway.
+      actions={
+        (viewer.canManage(chapter) && chapter.id) || viewer.isAdmin ? (
+          <>
+            {viewer.canManage(chapter) && chapter.id ? (
+              <Link className={links.quietLink} to={hrefs.edit(basePath, chapter.id)}>
+                {t('reader.edit')}
+              </Link>
+            ) : null}
+            {viewer.isAdmin ? <ChangeOwner chapter={chapter} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
+          </>
+        ) : undefined
+      }
     >
       <div className={styles.reader}>
         {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}

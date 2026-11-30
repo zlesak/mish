@@ -76,6 +76,8 @@ const goodModels = () =>
       'static/js/expose.js': { packages: [], uiEntries: [] },
       'static/js/three.js': { packages: ['three'], uiEntries: [] },
       'static/js/viewer.js': { packages: ['@mish/3d-viewer', 'three/examples'], uiEntries: [] },
+      // The chapter editor's lazy chunk: the editor library with the remote's code bundled into it (M2-10).
+      'static/js/async/editor.js': { packages: ['@tiptap/core', 'prosemirror-view'], uiEntries: [] },
     },
     [shared('three', ['static/js/three.js'], '0.187.0'), shared('@mish/3d-viewer', ['static/js/viewer.js'])],
   );
@@ -233,6 +235,7 @@ describe('MF-05 route budgets', () => {
     expect(cls('/remotes/models/static/js/three.js')).toEqual({ app: 'models', kind: 'scene' });
     expect(cls('/remotes/models/static/js/viewer.js')).toEqual({ app: 'models', kind: 'scene' });
     expect(cls('/remotes/models/static/js/react.js')).toEqual({ app: 'models', kind: 'shared' });
+    expect(cls('/remotes/models/static/js/async/editor.js')).toEqual({ app: 'models', kind: 'editor' });
     expect(cls('/static/js/missing.js')).toBeUndefined();
     expect(cls('/api/health')).toBeUndefined();
   });
@@ -322,6 +325,40 @@ describe('MF-05 route budgets', () => {
     ]);
   });
 
+  it('a route with the editor: the library in its own 160 kB row, not the remote own code, and 600 kB in total', () => {
+    const ok = [...route(), file('/remotes/models/static/js/async/editor.js', 150_000)];
+    const result = checkRouteBudget('/chapters/novy', ok);
+    expect(result.violations).toEqual([]);
+    expect(result.totals).toMatchObject({ editor: 150_000, remote: 10_000, total: 354_000 });
+    // Without its own row the same file would break "own code ≤ 100 kB" (the reason for the row); 354 kB is also over
+    // the 350 kB of a route without a scene, so the editor route is measured against 600 kB.
+    const heavy = [...route(), file('/remotes/models/static/js/async/editor.js', 260_000)];
+    expect(checkRouteBudget('/chapters/novy', heavy).violations).toEqual([
+      '/chapters/novy: rich-text editor 260.0 kB > 160 kB',
+    ]);
+  });
+
+  it('mutant: the editor library over 160 kB', () => {
+    const files = [...route(), file('/remotes/models/static/js/async/editor.js', 160_001)];
+    expect(checkRouteBudget('/chapters/novy', files).violations).toEqual([
+      '/chapters/novy: rich-text editor 160.0 kB > 160 kB',
+    ]);
+  });
+
+  it('mutant: a route with the editor over 600 kB', () => {
+    const files = [
+      ...route(),
+      file('/remotes/models/static/js/async/editor.js', 125_000),
+      file('/static/js/react.js', 160_000),
+      file('/remotes/models/static/js/expose.js', 90_000),
+      file('/static/js/app.js', 30_000),
+    ];
+    expect(checkRouteBudget('/chapters/novy', files).violations).toEqual([
+      '/chapters/novy: shared JavaScript 300.0 kB > 270 kB',
+      '/chapters/novy: route with the editor 609.0 kB > 600 kB',
+    ]);
+  });
+
   it('budgets mirror docs/nfr.md', () => {
     expect(budgets).toEqual({
       shell: 80_000,
@@ -329,6 +366,7 @@ describe('MF-05 route budgets', () => {
       remote: 100_000,
       shared: 270_000,
       scene: 250_000,
+      editor: 160_000,
       routeWithoutScene: 350_000,
       routeWithScene: 600_000,
     });

@@ -1,0 +1,292 @@
+// The Tiptap extensions of the chapter editor (R33, M2-10): the v1 tool set over Tiptap's MIT packages only, plus the
+// pieces the block format needs and Tiptap lacks: block ids, the area link (textureColorLinkTool of the old editor),
+// table and quote captions, an image with alt and caption, and the read-only block of a Moodle import.
+import { Extension, Mark, mergeAttributes, Node, type AnyExtension } from '@tiptap/core';
+import { Heading } from '@tiptap/extension-heading';
+import { Image } from '@tiptap/extension-image';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { StarterKit } from '@tiptap/starter-kit';
+import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/content';
+import { newBlockId } from './convert';
+
+/** Node types that are blocks of the document (one `data-bid` each). */
+const BLOCK_TYPES = [
+  'paragraph',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'blockquote',
+  'codeBlock',
+  'table',
+  'image',
+  'unconverted',
+];
+
+/** A string attribute kept in an HTML attribute of the same node. */
+const htmlAttr = (name: string, html: string, keepOnSplit = true) => ({
+  default: null as string | null,
+  keepOnSplit,
+  parseHTML: (el: HTMLElement) => el.getAttribute(html),
+  renderHTML: (attrs: Record<string, unknown>) => (attrs[name] ? { [html]: attrs[name] } : {}),
+});
+
+/**
+ * Block ids (`data-bid`) on every top-level block. Not copied when a block is split (Enter), and a plugin gives a new
+ * id to any top-level block without one or with a duplicate (split, paste), so ids stay unique and stable while the
+ * teacher types: a new heading keeps the id its subchapter model is stored under.
+ */
+export const BlockIds = Extension.create({
+  name: 'blockIds',
+  addGlobalAttributes() {
+    return [
+      { types: BLOCK_TYPES, attributes: { bid: htmlAttr('bid', 'data-bid', false) } },
+      {
+        types: ['bulletList', 'orderedList', 'listItem', 'image'],
+        attributes: { meta: htmlAttr('meta', 'data-meta') },
+      },
+      { types: ['blockquote'], attributes: { align: htmlAttr('align', 'data-align') } },
+    ];
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('mishBlockIds'),
+        appendTransaction: (transactions, _old, state) => {
+          if (!transactions.some((tr) => tr.docChanged)) return null;
+          const seen = new Set<string>();
+          const tr = state.tr;
+          state.doc.forEach((node, offset) => {
+            if (!BLOCK_TYPES.includes(node.type.name)) return;
+            const bid = node.attrs['bid'] as string | null;
+            if (bid && !seen.has(bid)) {
+              seen.add(bid);
+              return;
+            }
+            const id = newBlockId();
+            seen.add(id);
+            tr.setNodeAttribute(offset, 'bid', id);
+          });
+          return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
+        },
+      }),
+    ];
+  },
+});
+
+export interface AreaLinkOptions {
+  /** The teacher asked to link the selection to an area (shortcut); `current` = the link the caret is in. */
+  onRequest: (current: AreaRef | null) => void;
+  /**
+   * An area link in pasted content whose model, texture or colour is not well-formed (DEVCR-M2-10 MINOR 5): the link is
+   * not kept (the server's whitelist would drop it anyway), its text stays, and the editor tells the teacher.
+   */
+  onInvalid: (text: string) => void;
+}
+
+/** The area link (#48): `mark.texture-link` with the model, texture and area colour, as @mish/content stores it. */
+export const AreaLink = Mark.create<AreaLinkOptions>({
+  name: 'areaLink',
+  inclusive: false,
+  excludes: 'areaLink link',
+  addOptions() {
+    return { onRequest: () => undefined, onInvalid: () => undefined };
+  },
+  addAttributes() {
+    return {
+      modelId: htmlAttr('modelId', 'data-model-id'),
+      textureId: htmlAttr('textureId', 'data-texture-id'),
+      color: htmlAttr('color', 'data-color'),
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'mark.texture-link',
+        getAttrs: (el: HTMLElement) => {
+          if (areaRef(el.dataset['modelId'], el.dataset['textureId'], el.dataset['color'])) return null;
+          this.options.onInvalid(el.textContent ?? '');
+          return false;
+        },
+      },
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['mark', { class: 'texture-link', ...HTMLAttributes }, 0];
+  },
+  addKeyboardShortcuts() {
+    return {
+      'Mod-Shift-a': () => {
+        this.options.onRequest(currentArea(this.editor.getAttributes(this.name)));
+        return true;
+      },
+    };
+  },
+});
+
+/** The area link's attributes as an AreaRef, or null. */
+export function currentArea(attrs: Record<string, unknown>): AreaRef | null {
+  const { modelId, textureId, color } = attrs;
+  return typeof modelId === 'string' && typeof textureId === 'string' && typeof color === 'string'
+    ? { modelId, textureId, color }
+    : null;
+}
+
+export interface CaptionOptions {
+  /** Visible label of a caption by kind (from the text catalogue), shown before it. */
+  labels: { table: string; quote: string };
+}
+
+/**
+ * The caption of the table or quote before it (table.data.caption for screen readers, #49; quote.data.caption). Tiptap
+ * has neither, so it is a sibling block merged back into its table or quote when the document is read (convert.ts).
+ */
+export const Caption = Node.create<CaptionOptions>({
+  name: 'caption',
+  group: 'block',
+  content: 'inline*',
+  addOptions() {
+    return { labels: { table: '', quote: '' } };
+  },
+  addAttributes() {
+    return {
+      kind: {
+        default: 'table',
+        parseHTML: (el) => el.getAttribute('data-caption-kind'),
+        renderHTML: (attrs) => ({ 'data-caption-kind': attrs['kind'] }),
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'div[data-caption-kind]' }];
+  },
+  renderHTML({ HTMLAttributes, node }) {
+    const kind = node.attrs['kind'] === 'quote' ? 'quote' : 'table';
+    return ['div', { ...HTMLAttributes, class: 'mish-caption', 'data-label': this.options.labels[kind] }, 0];
+  },
+});
+
+/** An image kept inside the document (data URL, R33) with its alt text and caption. */
+export const ChapterImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      caption: {
+        default: '',
+        parseHTML: (el: HTMLElement) => el.getAttribute('data-caption') ?? '',
+        renderHTML: (attrs: Record<string, unknown>) => ({ 'data-caption': attrs['caption'] ?? '' }),
+      },
+    };
+  },
+  // DEVCR-M2-10 MINOR 2: only an image kept in the document (a checked data URL, R33) is parsed; a pasted image from
+  // anywhere else (https:, javascript:, a relative path) is left out, so the page never requests it (CSP img-src)
+  // and no broken image is left for the teacher to delete.
+  parseHTML() {
+    return [
+      {
+        tag: 'img[src]',
+        getAttrs: (el: HTMLElement) => (isAllowedImageUrl(el.getAttribute('src') ?? '') ? null : false),
+      },
+    ];
+  },
+}).configure({ inline: false, allowBase64: true });
+
+/** A piece of a Moodle import that could not be converted (M2-11): shown read-only, kept as it was. */
+export const Unconverted = Node.create({
+  name: 'unconverted',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      origin: {
+        default: 'moodle',
+        parseHTML: (el) => el.getAttribute('data-unconverted'),
+        renderHTML: (a) => ({ 'data-unconverted': a['origin'] }),
+      },
+      text: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-text') ?? '',
+        renderHTML: (a) => ({ 'data-text': a['text'] }),
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'div[data-unconverted]' }];
+  },
+  renderHTML({ HTMLAttributes, node }) {
+    return ['div', { ...HTMLAttributes, class: 'mish-unconverted' }, String(node.attrs['text'] ?? '')];
+  },
+});
+
+/**
+ * Headings inside the editor are not h1–h4 elements: the page has one h1 (its title) and the editor sits under h2
+ * sections, so a content heading is a `role="heading"` with `aria-level` one below its level (as the reader shows it,
+ * level 1 → h2). Our HTML (convert.ts) still reads `<h1>`–`<h4>`; Tiptap writes the `data-heading-level` form.
+ */
+export const ChapterHeading = Heading.extend({
+  parseHTML() {
+    return [
+      ...this.options.levels.map((level) => ({ tag: `h${level}`, attrs: { level } })),
+      {
+        tag: 'div[data-heading-level]',
+        getAttrs: (el: HTMLElement) => {
+          const level = Number(el.getAttribute('data-heading-level'));
+          return this.options.levels.includes(level as 1 | 2 | 3 | 4) ? { level } : false;
+        },
+      },
+    ];
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const level = Number(node.attrs['level']);
+    return [
+      'div',
+      mergeAttributes(HTMLAttributes, {
+        role: 'heading',
+        'aria-level': String(level + 1),
+        'data-heading-level': String(level),
+        class: `mish-heading mish-heading-${level}`,
+      }),
+      0,
+    ];
+  },
+}).configure({ levels: [1, 2, 3, 4] });
+
+export interface ChapterExtensionsOptions {
+  onAreaLinkRequest: AreaLinkOptions['onRequest'];
+  onInvalidAreaLink?: AreaLinkOptions['onInvalid'];
+  captionLabels: CaptionOptions['labels'];
+}
+
+/** Everything the editor runs with (R33): no Tiptap Pro or platform extensions. */
+export function chapterExtensions({
+  onAreaLinkRequest,
+  onInvalidAreaLink = () => undefined,
+  captionLabels,
+}: ChapterExtensionsOptions): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      heading: false,
+      horizontalRule: false,
+      trailingNode: false,
+      // Links only to http(s), mailto and relative URLs, the same check as the server's whitelist.
+      link: {
+        openOnClick: false,
+        autolink: false,
+        linkOnPaste: false,
+        isAllowedUri: (url) => safeHref(url) !== null,
+        HTMLAttributes: { target: null, rel: null },
+      },
+    }),
+    ChapterHeading,
+    Table.configure({ resizable: false }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    ChapterImage,
+    Caption.configure({ labels: captionLabels }),
+    Unconverted,
+    AreaLink.configure({ onRequest: onAreaLinkRequest, onInvalid: onInvalidAreaLink }),
+    BlockIds,
+  ];
+}

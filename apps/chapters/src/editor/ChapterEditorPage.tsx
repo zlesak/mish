@@ -1,0 +1,71 @@
+import { Link, useLocation, useParams } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import { useGetChapter } from '@mish/api-client/chapters';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import { useProblemText } from '../common/problem';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import { ChapterEditor } from './ChapterEditor';
+
+/** `/chapters/novy` (teacher, guarded in App): a new chapter, saved as a draft or published (#25). */
+export function ChapterCreatePage(props: RemoteAppProps) {
+  return <ChapterEditor {...props} />;
+}
+
+/** `/chapters/:chapterId/upravit` (teacher, guarded in App; only the owner or an admin may save, D1). */
+export function ChapterEditPage(props: RemoteAppProps) {
+  const { t } = useTranslation('chapters');
+  const { Page, NotFound, basePath } = props;
+  const viewer = useViewer();
+  const problemText = useProblemText();
+  const chapterId = useParams().chapterId ?? '';
+  const publishFailed = (useLocation().state as { publishFailed?: boolean } | null)?.publishFailed === true;
+  const query = useGetChapter(chapterId, {
+    query: { retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 2 },
+  });
+  if (query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
+    return <NotFound />;
+  const chapter = query.data;
+  if (!chapter)
+    return (
+      <Page title={t('editor.title.edit')}>
+        {query.isError ? (
+          <Notification
+            tone="danger"
+            title={t('editor.error')}
+            action={
+              <Button variant="secondary" onPress={() => void query.refetch()}>
+                {t('common.retry')}
+              </Button>
+            }
+          >
+            {problemText(query.error)}
+          </Notification>
+        ) : (
+          <Skeleton label={t('editor.loading')} rows={6} />
+        )}
+      </Page>
+    );
+  if (!viewer.canManage(chapter))
+    return (
+      <Page title={t('editor.title.edit')}>
+        <Notification tone="info" title={t('editor.notOwner.title')}>
+          {t('editor.notOwner.text')} <Link to={hrefs.detail(basePath, chapterId)}>{t('editor.notOwner.back')}</Link>
+        </Notification>
+      </Page>
+    );
+  // A new version (after a conflict reload or a save) starts the editor again from the server's data.
+  return (
+    <ChapterEditor
+      key={`${chapter.id}-${chapter.version}`}
+      {...props}
+      chapter={chapter}
+      publishFailed={publishFailed}
+      reload={() => void query.refetch()}
+    />
+  );
+}

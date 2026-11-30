@@ -1,0 +1,162 @@
+/* Chapter editor (boards KEditor, KStavy). */
+.editor,
+.sections,
+.preview {
+  display: grid;
+  gap: var(--mish-space-4);
+}
+
+.sections[hidden] {
+  display: none;
+}
+
+/* The action bar: state, summary and the buttons, kept in view while scrolling through a long chapter. */
+.actionBar {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.actionStatus {
+  display: grid;
+  gap: var(--mish-space-1);
+}
+
+.statusLine,
+.actionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.muted,
+.hint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.blocked:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.panel {
+  display: grid;
+  gap: var(--mish-space-3);
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.panel:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: baseline;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.modelRows {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modelRow,
+.modelRowEmpty {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(10rem, 1.4fr) auto;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+}
+
+/* A subchapter without its own model (SUBCHAPTER_WITHOUT_MODEL): marked like the board, not by colour alone. */
+.modelRowEmpty {
+  border-style: dashed;
+  border-color: var(--mish-color-warning);
+}
+
+.rowTitle {
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.modelName,
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.areaForm {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.selectField {
+  display: grid;
+  gap: var(--mish-space-1);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+}
+
+.selectField select {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-2);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+  font-weight: normal;
+}
+
+.selectField select:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.dialogList {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding-inline-start: var(--mish-space-6);
+}
+
+@media (width < 40rem) {
+  .modelRow,
+  .modelRowEmpty {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useImperativeHandle } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChapterContent } from '@mish/content';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { currentLocation, loadI18n, remote } from '../test/render';
+import type { ContentEditorProps } from './adapter';
+
+// The chapter editor page over a fake API and a fake rich-text editor (the adapter of adapter.ts): the test plays the
+// teacher's typing by handing the page documents, the way any library's adapter reports changes. The library itself
+// is tested with its adapter.
+const editor: { props?: ContentEditorProps; current: ChapterContent; inserted: unknown[]; focused: string[] } = {
+  current: { blocks: [] },
+  inserted: [],
+  focused: [],
+};
+vi.mock('./content', () => ({
+  ContentEditor: function FakeEditor(props: ContentEditorProps) {
+    editor.props = props;
+    useImperativeHandle(props.ref, () => ({
+      save: async () => editor.current,
+      focusBlock: (id: string) => editor.focused.push(id),
+      insertAreaLink: (area: unknown) => editor.inserted.push(area),
+    }));
+    return <div role="textbox" aria-label={props.label} />;
+  },
+}));
+// The scene is not under test here (the reader's tests cover it).
+vi.mock('../reader/SceneView', () => ({ default: () => <p>scene</p> }));
+
+const type = (content: ChapterContent) =>
+  act(() => {
+    editor.current = content;
+    editor.props!.onChange(content);
+  });
+
+const h1 = (id: string, text: string) => ({ id, type: 'header' as const, data: { text, level: 1 as const } });
+const p = (id: string, text: string) => ({ id, type: 'paragraph' as const, data: { text } });
+const area = (color: string) =>
+  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="${color}">chocholík</mark>`;
+const threeSubchapters = (link = area('#ff0000')): ChapterContent => ({
+  blocks: [
+    h1('s1', 'Hlavice'),
+    p('p1', `Leží tu ${link}.`),
+    h1('s2', 'Tělo kosti'),
+    p('p2', 'Tělo je prohnuté.'),
+    h1('s3', 'Distální konec'),
+    p('p3', 'Dva hrboly.'),
+  ],
+});
+
+const femur = {
+  id: 'femur',
+  name: 'Stehenní kost',
+  model: { id: 'f1' },
+  otherTextures: [{ id: 'mask', name: 'Povrch', textureFileId: 't1', csvContent: '#ff0000;Velký chocholík\n' }],
+};
+const tibia = { id: 'tibia', name: 'Holenní kost', model: { id: 'f2' }, otherTextures: [] };
+
+interface Call {
+  method: string;
+  url: URL;
+  body: unknown;
+  headers: Headers;
+}
+let calls: Call[];
+let stored: Record<string, unknown> | null;
+let updateStatus: number;
+let publishStatus: number;
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+const problem = (status: number, code: string, errors?: unknown[]) =>
+  json({ type: 'about:blank', title: code, status, code, ...(errors ? { errors } : {}) }, status);
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+  calls.push({ method, url, body, headers: new Headers(init?.headers) });
+  if (url.pathname === '/api/models/batch')
+    return json([femur, tibia].filter((m) => url.searchParams.getAll('ids').includes(m.id)));
+  if (url.pathname === '/api/models')
+    return json({ elements: [femur, tibia], page: 0, size: 50, totalElements: 2, totalPages: 1 });
+  if (url.pathname === '/api/chapters' && method === 'POST')
+    return json({ id: 'new1', version: 1, name: (body as { name: string }).name, state: 'draft' }, 201);
+  if (url.pathname === '/api/chapters/c1/publish')
+    return publishStatus === 200
+      ? json({ chapter: stored, warnings: [] })
+      : problem(publishStatus, 'MODEL_NOT_PUBLISHED');
+  if (url.pathname === '/api/chapters/new1/publish') return json({ chapter: {}, warnings: [] });
+  if (url.pathname === '/api/chapters/c1' && method === 'PUT')
+    return updateStatus === 200 ? json({ ...stored, version: 4 }) : problem(updateStatus, 'VERSION_CONFLICT');
+  if (url.pathname === '/api/chapters/c1' && method === 'DELETE') return json(null, 204);
+  if (url.pathname === '/api/chapters/c1' && stored) return json(stored);
+  return problem(404, 'NOT_FOUND');
+});
+
+let i18n: I18n;
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
+const user = () => userEvent.setup();
+const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.url.pathname === path);
+
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  await import('./ChapterEditorPage');
+  vi.stubGlobal('fetch', fetchSpy);
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+});
+beforeEach(() => {
+  calls = [];
+  stored = null;
+  updateStatus = 200;
+  publishStatus = 200;
+  editor.current = { blocks: [] };
+  editor.inserted = [];
+  editor.focused = [];
+  editor.props = undefined;
+});
+afterEach(() => cleanup());
+
+async function openNew() {
+  render(remote(i18n, '/chapters/novy'));
+  await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+  await waitFor(() => expect(editor.props).toBeDefined());
+}
+
+async function openStored(chapter: Record<string, unknown> = {}) {
+  stored = {
+    id: 'c1',
+    name: 'Stehenní kost',
+    description: null,
+    version: 3,
+    state: 'draft',
+    ownerId: 'alice-sub',
+    mainModelId: 'femur',
+    modelIds: ['femur', 'tibia'],
+    subchapterModels: [{ headingBlockId: 's2', modelId: 'tibia' }],
+    content: threeSubchapters(),
+    ...chapter,
+  };
+  editor.current = stored['content'] as ChapterContent;
+  render(remote(i18n, '/chapters/c1/upravit'));
+  await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
+  await waitFor(() => expect(editor.props).toBeDefined());
+}
+
+async function pickModel(rowButton: string, modelName: string) {
+  const u = user();
+  await u.click(screen.getByRole('button', { name: rowButton }));
+  const dialog = await screen.findByRole('dialog');
+  await u.click(await within(dialog).findByRole('button', { name: modelName }));
+  await u.click(within(dialog).getByRole('button', { name: t('editor.picker.confirm') }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+
+const panelRow = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+
+describe('creating a chapter (#25, #50)', () => {
+  it('name, main model, a model for subchapter 2, an area link; saved as a draft with one Idempotency-Key', async () => {
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Stehenní kost');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    // The picker asked the server for published models only (a draft cannot go into a chapter).
+    const listed = sent('GET', '/api/models');
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
+    await pickModel(
+      t('editor.models.chooseOf', { row: t('editor.models.row', { number: 2, title: 'Tělo kosti' }) }),
+      'Holenní kost',
+    );
+    expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy();
+
+    await u.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
+    const post = sent('POST', '/api/chapters')[0]!;
+    expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(post.body).toMatchObject({
+      name: 'Stehenní kost',
+      description: null,
+      mainModelId: 'femur',
+      subchapterModels: [{ headingBlockId: 's2', modelId: 'tibia' }],
+    });
+    expect((post.body as { content: ChapterContent }).content.blocks).toHaveLength(6);
+    expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(0);
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+  });
+
+  it('empty name, empty content and a link to a missing area block saving: nothing is sent (mishappfrontend#79)', async () => {
+    await openNew();
+    const u = user();
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await u.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const alert = await screen.findByText(t('editor.blocked.title'));
+    expect(alert).toBeTruthy();
+    expect(screen.getAllByText(new RegExp(t('editor.findings.CHAPTER_TITLE_EMPTY'))).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(new RegExp(t('editor.findings.CHAPTER_CONTENT_EMPTY').slice(0, 15))).length,
+    ).toBeGreaterThan(0);
+
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type(threeSubchapters(area('#0000ff')));
+    await waitFor(() =>
+      expect(screen.getAllByText(t('editor.findings.AREA_LINK_MISSING', { text: 'chocholík' })).length).toBeGreaterThan(
+        0,
+      ),
+    );
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    expect(sent('POST', '/api/chapters')).toHaveLength(0);
+    // Kontrola links to the block, through the adapter.
+    await u.click(screen.getAllByRole('button', { name: t('editor.check.goTo') })[0]!);
+    expect(editor.focused).toEqual(['p1']);
+  });
+
+  it('without a main model the chapter cannot be saved (CH-004)', async () => {
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type({ blocks: [p('p1', 'Text.')] });
+    await u.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
+    expect(sent('POST', '/api/chapters')).toHaveLength(0);
+  });
+
+  it('publishing with warnings asks first; "Přesto publikovat" saves and publishes', async () => {
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    expect(
+      within(dialog).getByText(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' })),
+    ).toBeTruthy();
+    expect(sent('POST', '/api/chapters')).toHaveLength(0);
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(1));
+    expect(sent('POST', '/api/chapters/new1/publish')[0]!.body).toEqual({ version: 1 });
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+  });
+});
+
+describe('editing a chapter', () => {
+  it('renaming a heading keeps its model; deleting it warns before saving drops the model (#50)', async () => {
+    await openStored();
+    await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
+    const renamed = threeSubchapters();
+    renamed.blocks[2] = h1('s2', 'Diafýza');
+    await type(renamed);
+    await waitFor(() => expect(within(panelRow('s2')).getByText(/Diafýza/)).toBeTruthy());
+    expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy();
+
+    await type({ blocks: renamed.blocks.filter((b) => b.id !== 's2' && b.id !== 'p2') });
+    const warning = t('editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title: 'Diafýza', model: 'Holenní kost' });
+    await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 3, subchapterModels: [] });
+    expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({ version: 4 });
+  });
+
+  it('a stale version gets "Kapitola se mezitím změnila"; loading the current version reads it again (CH-023)', async () => {
+    await openStored();
+    updateStatus = 409;
+    await type(threeSubchapters());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    const reads = sent('GET', '/api/chapters/c1').length;
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    await waitFor(() => expect(sent('GET', '/api/chapters/c1').length).toBe(reads + 1));
+  });
+
+  it('a published chapter saves with "Uložit a publikovat" and is not published again', async () => {
+    await openStored({
+      state: 'published',
+      subchapterModels: [
+        { headingBlockId: 's1', modelId: 'femur' },
+        { headingBlockId: 's2', modelId: 'tibia' },
+        { headingBlockId: 's3', modelId: 'femur' },
+      ],
+    });
+    expect(screen.queryByRole('button', { name: t('editor.actions.saveDraft') })).toBeNull();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(0);
+  });
+
+  it('deleting asks in a dialog and sends the version (R36); then the listing', async () => {
+    await openStored();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
+    await waitFor(() => expect(sent('DELETE', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('DELETE', '/api/chapters/c1')[0]!.url.searchParams.get('version')).toBe('3');
+    await waitFor(() => expect(currentLocation()).toBe('/chapters'));
+  });
+
+  it('leaving with unsaved changes asks "Odejít ze stránky?"', async () => {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    expect(currentLocation()).toBe('/chapters/c1/upravit');
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+  });
+
+  it("someone else's chapter: the editor is not offered (D1)", async () => {
+    stored = null;
+    await act(async () => {
+      stored = { id: 'c1', name: 'Cizí', version: 1, ownerId: 'dana-sub', content: { blocks: [] } };
+      render(remote(i18n, '/chapters/c1/upravit'));
+    });
+    expect(await screen.findByText(t('editor.notOwner.title'))).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: t('editor.content.label') })).toBeNull();
+  });
+
+  it('the area dialog offers only existing areas and hands the choice to the editor', async () => {
+    await openStored();
+    act(() => editor.props!.onAreaLinkRequest(null));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.area.title') });
+    const u = user();
+    await u.selectOptions(within(dialog).getByLabelText(t('editor.area.model')), 'femur');
+    await u.selectOptions(within(dialog).getByLabelText(t('editor.area.texture')), 'mask');
+    await u.selectOptions(within(dialog).getByLabelText(t('editor.area.area')), '#ff0000');
+    await u.click(within(dialog).getByRole('button', { name: t('editor.area.confirm') }));
+    expect(editor.inserted).toEqual([{ modelId: 'femur', textureId: 'mask', color: '#ff0000' }]);
+  });
+});
