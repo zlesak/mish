@@ -149,7 +149,14 @@ export function createSession(options: SessionOptions): ConversionSession {
         // BEFORE it reads anything; or not re-coded at all (an extension outside the allowlist, too many images).
         const plan = planGlb(source);
         if (plan.kind === 'unchanged') return { kind: 'unchanged', stats: stats(inputBytes), reason: plan.reason };
-        budget.take(plan.chargeBytes);
+        try {
+          budget.take(plan.chargeBytes);
+        } catch (e) {
+          // NIT-7: re-coding a GLB is only an optimisation, and the original renders fine: a plan over the budget
+          // (rare incompressible 1–2 byte data) is served as uploaded, with no warning. An OBJ has no such fallback.
+          if (!(e instanceof MemoryBudgetError)) throw e;
+          return { kind: 'unchanged', stats: stats(inputBytes), reason: 'the re-code plan exceeds the memory budget' };
+        }
         const result = await optimizeGlb(source);
         return result.kind === 'optimized'
           ? { kind: 'converted', glb: result.glb, stats: stats(result.glb.byteLength) }

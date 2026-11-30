@@ -43,9 +43,11 @@ export const ListModelsQueryParams = zod.object({
     .default(listModelsQuerySizeDefault)
     .describe('Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.'),
   sortBy: zod
-    .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
+    .enum(['name', 'created', 'updated', 'creatorName'])
     .default(listModelsQuerySortByDefault)
-    .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
+    .describe(
+      'Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,\nbez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listModelsQuerySortDirDefault).describe('Směr řazení.'),
   name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
   searchText: zod
@@ -55,7 +57,10 @@ export const ListModelsQueryParams = zod.object({
       'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
     ),
   creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
-  creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
+  creatorName: zod
+    .string()
+    .optional()
+    .describe('Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()

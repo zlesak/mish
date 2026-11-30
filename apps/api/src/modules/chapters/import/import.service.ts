@@ -2,7 +2,7 @@ import type { Readable } from 'node:stream';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import busboy from 'busboy';
 import type { Request } from 'express';
-import { ObjectId, type Collection, type MongoClient } from 'mongodb';
+import { MongoNetworkError, ObjectId, type Collection, type MongoClient } from 'mongodb';
 import {
   AuditLog,
   err,
@@ -63,17 +63,24 @@ const CONTROL = /[\u0000-\u001f\u007f]/g;
  * What a failed conversion (after VIRUS_SCAN) ends as (F6, MINOR-1): a refused archive and the conversion deadline are
  * ARCHIVE_REJECTED, anything else is a final INTERNAL_ERROR, because a conversion is deterministic in the archive and a
  * retry would only repeat it. `null` = the operation itself was aborted (cancel, job timeout, shutdown): rethrown, so
- * the queue keeps its own semantics. Transient storage errors during the conversion also end final (accepted).
+ * the queue keeps its own semantics. Transient storage errors (Mongo network, RetryableReadError) are retried by the queue.
  */
 export function conversionFailure(
   e: unknown,
   state: { readonly cancelled: boolean; readonly deadline: boolean },
 ): AppError | null {
   if (state.cancelled) return null;
+  // A transient storage error (the network to Mongo): not the archive's fault, the queue retries (bounded attempts).
+  if (isTransientStorageError(e)) return null;
   if (e instanceof ArchiveRejectedError) return { code: 'ARCHIVE_REJECTED', params: { reason: e.reason } };
   if (state.deadline) return { code: 'ARCHIVE_REJECTED', params: { reason: 'tooComplex' } };
   return { code: 'INTERNAL_ERROR' };
 }
+
+const isTransientStorageError = (e: unknown): boolean =>
+  e instanceof MongoNetworkError ||
+  (e instanceof Error &&
+    (e as { hasErrorLabel?: (label: string) => boolean }).hasErrorLabel?.('RetryableReadError') === true);
 
 /** File name as the browser sent it, without a path, bounded (summary, audit). */
 const safeName = (name: string | undefined): string =>
