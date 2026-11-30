@@ -1,0 +1,45 @@
+/* The Moodle import dialog (board KDoplnky "Import z Moodle"): steps, progress and the summary. */
+.body {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.text {
+  margin: 0;
+}
+
+.hint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.error {
+  margin: 0;
+  color: var(--mish-color-danger);
+}
+
+.model {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+}
+
+.label {
+  font-weight: var(--mish-text-label-weight);
+}
+
+.value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: var(--mish-space-1) 0;
+  padding-inline-start: var(--mish-space-4);
+}

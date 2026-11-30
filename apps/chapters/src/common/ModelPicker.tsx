@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useListModels } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
-import links from '../common/links.module.css';
+import links from './links.module.css';
 
 // The dialog (React Aria overlay, ~40 kB gzip) loads when the teacher first opens it, never with the editor page.
 const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));

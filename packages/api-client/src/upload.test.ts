@@ -85,6 +85,14 @@ describe('uploadFile (XHR with progress, R16)', () => {
     expect(progress).toEqual([50, 100]);
   });
 
+  it('sends text fields before the file, in order (importChapterFromMoodle: mainModelId first, M2-11 D1)', async () => {
+    FakeXhr.script = [{ status: 202, body: operation }];
+    await uploadFile({ ...request, fields: { mainModelId: 'm-1', other: 'x' } }, session());
+    const body = FakeXhr.sent[0]!.body;
+    expect([...body.keys()]).toEqual(['mainModelId', 'other', 'file']);
+    expect(body.get('mainModelId')).toBe('m-1');
+  });
+
   it('never puts the token in the URL', async () => {
     FakeXhr.script = [{ status: 202, body: operation }];
     await uploadFile(request, session());

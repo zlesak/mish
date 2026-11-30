@@ -21,6 +21,7 @@
     "empty": {
       "title": "There are no chapters yet",
       "teacher": "Create the first chapter in the editor.",
+      "teacherImport": "Create the first chapter in the editor, or import it from Moodle.",
       "student": "When a teacher publishes a chapter, you will find it here."
     },
     "noMatch": {
@@ -412,5 +413,76 @@
     "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
     "cancel": "Cancel",
     "close": "Close"
+  },
+  "import": {
+    "open": "Import from Moodle",
+    "title": "Import from Moodle",
+    "close": "Close",
+    "cancel": "Cancel",
+    "intro": "A Moodle book export (IMS CP package) becomes a new draft chapter. The book's chapters become subchapters.",
+    "model": {
+      "label": "Main model of the chapter",
+      "none": "Not chosen yet",
+      "choose": "Choose a model",
+      "change": "Change the model",
+      "hint": "The model is required; choose subchapter models later in the editor."
+    },
+    "file": {
+      "title": "Drop the Moodle ZIP file here",
+      "description": "At most 150 MB. In Moodle, choose Administration → Download book (IMS CP).",
+      "button": "Choose a ZIP file",
+      "chosen": "File: {name}",
+      "notZip": "Choose a ZIP file.",
+      "needModel": "Choose the main model first."
+    },
+    "start": "Import",
+    "progress": {
+      "title": "Importing from Moodle",
+      "label": "Import progress",
+      "announce": "Import: {percent} %",
+      "upload": "Uploading {name}…",
+      "VIRUS_SCAN": "Checking the file for viruses…",
+      "ARCHIVE": "Converting the book's chapters…",
+      "CHAPTER": "Saving the draft chapter…",
+      "waiting": "Waiting for processing…"
+    },
+    "done": {
+      "title": "Import finished",
+      "titleWarnings": "Import finished with warnings",
+      "created": "The chapter {name} was created as a draft: {subchapters, plural, one {# subchapter} other {# subchapters}}, {images, plural, =0 {no image} one {# image} other {# images}}.",
+      "draft": "Draft",
+      "converted": "Converted",
+      "convertedText": "text, headings (the book's chapters became subchapters), lists, tables and images, including those the book only linked to",
+      "skipped": "Not converted ({count, number})",
+      "skippedHint": "Where content was not converted, the text has marked blocks you can delete or replace.",
+      "modelsHint": "The import does not assign subchapter models; choose them in the editor.",
+      "openEditor": "Open in the editor",
+      "source": "{text} · {source}"
+    },
+    "failed": {
+      "title": "We cannot import this file",
+      "guide": "In Moodle, choose Administration → Download book (IMS CP) for the book and upload the downloaded ZIP file.",
+      "again": "Try another file"
+    },
+    "skipped": {
+      "MISSING_HTML": "A chapter of the book without a page",
+      "HTML_TOO_LARGE": "A page over {maxMegabytes, number} MB",
+      "HTML_TOO_COMPLEX": "A page too complex to convert",
+      "UNSUPPORTED_ELEMENT": "{element, select, video {Video} audio {Audio} iframe {Embedded page} h5p {Interactive H5P exercise} svg {Embedded SVG drawing} math {Formula} form {Form} other {Embedded content}}{hasSrc, select, yes { ({src})} other {}}",
+      "MISSING_IMAGE": "An image missing from the archive",
+      "EXTERNAL_IMAGE": "An image from the web is not downloaded{hasSrc, select, yes { ({src})} other {}}",
+      "IMAGE_UNSUPPORTED_TYPE": "An image in an unsupported format{hasType, select, yes { ({type})} other {}}; insert it as PNG or JPG",
+      "IMAGE_TOO_LARGE": "An image over {maxMegabytes, number} MB",
+      "IMAGE_INVALID": "An image is damaged or of another type than its extension says",
+      "SVG_SANITIZED": "An SVG drawing saved without its unsafe parts",
+      "SVG_REJECTED": "An SVG drawing could not be converted safely",
+      "ARCHIVE_LINK": "{count, plural, one {A link inside the archive was not converted, its text stays} other {# links inside the archive were not converted, their text stays}}",
+      "IMAGE_IN_INLINE": "An image in a list, table, quote or heading",
+      "TEXT_TRUNCATED": "A too long text was shortened",
+      "CONTENT_LIMIT": "The chapter reached its size limit, the rest was not converted",
+      "SUBCHAPTER_LIMIT": "A chapter of the book over the limit of 500 subchapters",
+      "MORE_SKIPPED": "{count, plural, one {and # more} other {and # more}}",
+      "other": "A part not converted"
+    }
   }
 }

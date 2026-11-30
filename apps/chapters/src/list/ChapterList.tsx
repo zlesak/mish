@@ -15,6 +15,7 @@ import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
+import { ImportAction, useMoodleImport } from '../import/ImportAction';
 import { hrefs } from '../routes';
 import {
   filterSchema,
@@ -58,10 +59,15 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const { values } = filters;
   const teacher = viewer.isTeacher;
   // Teachers create chapters in the editor (M2-10); the button exists only for them, the API checks the role anyway.
+  // M2-11: "Importovat z Moodle" next to it while the flag `chapters.moodle-import` is on.
+  const moodleImport = useMoodleImport();
   const createLink = (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)}>
-      {t('list.create')}
-    </Link>
+    <span className={styles.actions}>
+      <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+        {t('list.create')}
+      </Link>
+      {moodleImport ? <ImportAction basePath={basePath} /> : null}
+    </span>
   );
 
   // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
@@ -180,11 +186,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         }
       />
     ) : (
-      // The teacher's first step (board KStavy "Prázdný výpis"); Importovat z Moodle joins it with its page (M2-11).
+      // The teacher's first step (board KStavy "Prázdný výpis"): create in the editor or import from Moodle (M2-11).
       <EmptyState
         kind="no-content"
         title={t('list.empty.title')}
-        description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
+        description={
+          teacher ? (moodleImport ? t('list.empty.teacherImport') : t('list.empty.teacher')) : t('list.empty.student')
+        }
         {...(teacher ? { action: createLink } : {})}
       />
     );

@@ -21,6 +21,7 @@
     "empty": {
       "title": "Zatím tu není žádná kapitola",
       "teacher": "Vytvořte první kapitolu v editoru.",
+      "teacherImport": "Vytvořte první kapitolu v editoru, nebo ji importujte z Moodle.",
       "student": "Až vyučující kapitolu zveřejní, najdete ji tady."
     },
     "noMatch": {
@@ -412,5 +413,76 @@
     "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného.",
     "cancel": "Zrušit",
     "close": "Zavřít"
+  },
+  "import": {
+    "open": "Importovat z Moodle",
+    "title": "Import z Moodle",
+    "close": "Zavřít",
+    "cancel": "Zrušit",
+    "intro": "Z exportu knihy z Moodle (balíček IMS CP) vznikne nová kapitola jako koncept. Kapitoly knihy se stanou podkapitolami.",
+    "model": {
+      "label": "Výchozí model kapitoly",
+      "none": "Zatím nevybrán",
+      "choose": "Vybrat model",
+      "change": "Změnit model",
+      "hint": "Model je povinný; modely podkapitol vyberete potom v editoru."
+    },
+    "file": {
+      "title": "Přetáhněte sem soubor ZIP z Moodle",
+      "description": "Nejvýš 150 MB. V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP).",
+      "button": "Vybrat soubor ZIP",
+      "chosen": "Soubor: {name}",
+      "notZip": "Vyberte soubor ZIP.",
+      "needModel": "Nejdřív vyberte výchozí model."
+    },
+    "start": "Importovat",
+    "progress": {
+      "title": "Importujeme z Moodle",
+      "label": "Postup importu",
+      "announce": "Import: {percent} %",
+      "upload": "Nahráváme soubor {name}…",
+      "VIRUS_SCAN": "Kontrolujeme soubor antivirem…",
+      "ARCHIVE": "Převádíme kapitoly knihy…",
+      "CHAPTER": "Ukládáme koncept kapitoly…",
+      "waiting": "Čekáme na zpracování…"
+    },
+    "done": {
+      "title": "Import dokončen",
+      "titleWarnings": "Import dokončen s upozorněními",
+      "created": "Vznikla kapitola {name} jako koncept: {subchapters, plural, one {# podkapitola} few {# podkapitoly} other {# podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}.",
+      "draft": "Koncept",
+      "converted": "Převedeno",
+      "convertedText": "text, nadpisy (z kapitol knihy se staly podkapitoly), seznamy, tabulky a obrázky, i ty, na které kniha jen odkazovala",
+      "skipped": "Nepřevedeno ({count, number})",
+      "skippedHint": "Na místě nepřevedeného obsahu jsou v textu označené bloky, které můžete smazat nebo nahradit.",
+      "modelsHint": "Modely podkapitol import nepřiřazuje; vyberte je v editoru.",
+      "openEditor": "Otevřít v editoru",
+      "source": "{text} · {source}"
+    },
+    "failed": {
+      "title": "Tento soubor neumíme importovat",
+      "guide": "V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP) a nahrajte stažený soubor ZIP.",
+      "again": "Zkusit jiný soubor"
+    },
+    "skipped": {
+      "MISSING_HTML": "Kapitola knihy bez stránky",
+      "HTML_TOO_LARGE": "Stránka nad {maxMegabytes, number} MB",
+      "HTML_TOO_COMPLEX": "Stránka je na převod příliš složitá",
+      "UNSUPPORTED_ELEMENT": "{element, select, video {Video} audio {Zvuk} iframe {Vložená stránka} h5p {Interaktivní H5P cvičení} svg {Vložená kresba SVG} math {Vzorec} form {Formulář} other {Vložený obsah}}{hasSrc, select, yes { ({src})} other {}}",
+      "MISSING_IMAGE": "Obrázek chybí v archivu",
+      "EXTERNAL_IMAGE": "Obrázek z webu se nestahuje{hasSrc, select, yes { ({src})} other {}}",
+      "IMAGE_UNSUPPORTED_TYPE": "Obrázek v nepodporovaném formátu{hasType, select, yes { ({type})} other {}}; vložte ho jako PNG nebo JPG",
+      "IMAGE_TOO_LARGE": "Obrázek nad {maxMegabytes, number} MB",
+      "IMAGE_INVALID": "Obrázek je poškozený nebo jiného typu, než říká přípona",
+      "SVG_SANITIZED": "Kresba SVG uložena očištěná od nebezpečných částí",
+      "SVG_REJECTED": "Kresbu SVG nešlo bezpečně převést",
+      "ARCHIVE_LINK": "{count, plural, one {Odkaz uvnitř archivu nepřeveden, zůstal text} few {# odkazy uvnitř archivu nepřevedeny, zůstal text} other {# odkazů uvnitř archivu nepřevedeno, zůstal text}}",
+      "IMAGE_IN_INLINE": "Obrázek v seznamu, tabulce, citaci nebo nadpisu",
+      "TEXT_TRUNCATED": "Příliš dlouhý text zkrácen",
+      "CONTENT_LIMIT": "Kapitola dosáhla limitu velikosti, zbytek nepřeveden",
+      "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
+      "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
+      "other": "Nepřevedená část"
+    }
   }
 }
