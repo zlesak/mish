@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Vulnerability gate (W15, #94; .github/workflows/security-scan.yml runs it, it runs the same locally):
+# Vulnerability gate (W15, #94; .github/workflows/security-scan.yml runs `deps` and the third-party images,
+# .github/workflows/e2e.yml (job `scan`) our release images; it runs the same locally):
 #
 #   infra/security/trivy-gate.sh deps               # pnpm-lock.yaml, dev dependencies included (they run in the build)
 #   infra/security/trivy-gate.sh image <ref>...     # container images (ours and the third-party ones of compose)

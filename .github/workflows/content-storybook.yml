@@ -2,7 +2,9 @@ name: Content Storybook
 
 # @mish/content (M2-2, R34): the chapter reader. axe on every story in light and dark plus 320 px reflow (FE-04, #39),
 # and no script, event handler or unsafe URL in the rendered content (the XSS corpus story renders every sample).
-# Runs only when the package or its inputs change.
+# When (variant B, docs/runbooks/ci.md): on a PR that clearly touches the reader or the design system (paths below,
+# = PR_PATHS in tools/ci/full-ci-plan.mjs); after a change of the wider inputs (dependencies, .nvmrc) in the next
+# nightly run on main; for the PR label `full-ci` and by hand (full-ci.yml dispatches it).
 on:
   pull_request:
     paths:
@@ -10,30 +12,15 @@ on:
       - packages/ui/**
       - packages/tokens/**
       - stylelint.config.js
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - package.json
-      - .nvmrc
       - .github/workflows/content-storybook.yml
-  push:
-    branches: [main]
-    paths:
-      - packages/content/**
-      - packages/ui/**
-      - packages/tokens/**
-      - stylelint.config.js
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - package.json
-      - .nvmrc
-      - .github/workflows/content-storybook.yml
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: content-storybook-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   storybook:

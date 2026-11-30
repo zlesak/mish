@@ -1,16 +1,24 @@
 name: Security scan
 
-# Vulnerability gate and SBOM (W15, #94). infra/security/trivy-gate.sh fails on every CRITICAL finding that
+# Vulnerability gate (W15, #94). infra/security/trivy-gate.sh fails on every CRITICAL finding that
 # .trivyignore.yaml does not accept with a statement and an expiry (tools/ci checks the file); HIGH and lower are
-# reported only. Three jobs, so a red run says at once what is affected:
+# reported only. Two jobs, so a red run says at once what is affected:
 #   dependencies  pnpm-lock.yaml, dev dependencies included (they run in the build)
-#   images        mish-app and mish-web built from this commit, plus their SBOM (syft, SPDX) as an artifact
 #   third-party   every other image infra/compose.yaml runs (mongo, postgres, Keycloak, clamav, nginx)
-# The weekly run catches CVEs published after the last change: the images do not change, the database does.
+# Our release images (mish-app, mish-web) and their SBOM are scanned in e2e.yml (job `scan`) from the one build of
+# that run, so they are not built a second time here.
+# When (variant B, docs/runbooks/ci.md): on a PR that changes what is scanned (paths below, = PR_PATHS in
+# tools/ci/full-ci-plan.mjs), for the PR label `full-ci` (full-ci.yml), by hand, and weekly: the images do not change,
+# the database does.
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths:
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - infra/compose.yaml
+      - infra/security/**
+      - .trivyignore.yaml
+      - .github/workflows/security-scan.yml
   schedule:
     - cron: '17 5 * * 1'
   workflow_dispatch:
@@ -22,7 +30,7 @@ permissions:
 
 concurrency:
   group: security-scan-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   TRIVY_IN_DOCKER: '1'
@@ -44,60 +52,6 @@ jobs:
           restore-keys: trivy-db-
       - name: Trivy gate (CRITICAL fails)
         run: infra/security/trivy-gate.sh deps
-
-  images:
-    name: Release images (mish-app, mish-web) and SBOM
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.COMMIT }}
-          persist-credentials: false
-      - uses: actions/cache@v5
-        with:
-          path: .trivy-cache
-          key: trivy-db-${{ github.run_id }}
-          restore-keys: trivy-db-
-      - uses: docker/setup-buildx-action@v4
-      - name: Version
-        run: echo "VERSION=$(date -u +%Y.%m.%d)-${COMMIT:0:7}" >> "$GITHUB_ENV"
-      # Same builds and cache scopes as images.yml: on a warm cache this only loads the layers.
-      - name: Build mish-app
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: infra/docker/app.Dockerfile
-          build-args: |
-            RELEASE_COMMIT=${{ env.COMMIT }}
-            RELEASE_VERSION=${{ env.VERSION }}
-          tags: mish-app:${{ env.VERSION }}
-          load: true
-          push: false
-          cache-from: type=gha,scope=mish-app
-      - name: Build mish-web
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: infra/docker/web.Dockerfile
-          build-args: |
-            RELEASE_COMMIT=${{ env.COMMIT }}
-            RELEASE_VERSION=${{ env.VERSION }}
-          tags: mish-web:${{ env.VERSION }}
-          load: true
-          push: false
-          cache-from: type=gha,scope=mish-web
-      - name: SBOM (syft, SPDX JSON)
-        run: infra/security/sbom.sh sbom "mish-app:$VERSION" "mish-web:$VERSION"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: sbom-${{ env.VERSION }}
-          path: sbom/
-          if-no-files-found: error
-      - name: Trivy gate (CRITICAL fails)
-        run: infra/security/trivy-gate.sh image "mish-app:$VERSION" "mish-web:$VERSION"
 
   third-party:
     name: Third-party images of infra/compose.yaml
