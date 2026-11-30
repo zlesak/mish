@@ -39,6 +39,17 @@ const uiEntryMessage =
   'MF-01: import a component from its own @mish/ui entry point (e.g. @mish/ui/button), never the package root or src.';
 const uiEntryPaths = [{ name: '@mish/ui', message: uiEntryMessage }];
 const uiInternalsPattern = { group: ['@mish/ui/src/*', '@mish/ui/src'], message: uiEntryMessage };
+// S4 (ADR 0006): scoring and the answer key stay on the server. The shell and the remotes never import the server-only
+// entries of @mish/quiz-core (grading, attempt; result is grading's), statically or dynamically, by name or by path.
+const quizServerMessage =
+  'S4: @mish/quiz-core/grading and /attempt are server-only; the frontend never grades and never holds the key.';
+const quizServerRegex = 'quiz-core/(src/|dist/)?(grading|attempt|result)(/|\\.|$)';
+const quizServerPattern = { regex: quizServerRegex, message: quizServerMessage };
+const quizServerDynamic = {
+  selector: `ImportExpression[source.value=/${quizServerRegex.replaceAll('/', '\\/')}/]`,
+  message: quizServerMessage,
+};
+const apiFiles = ['apps/api/**'];
 
 export default tseslint.config(
   {
@@ -46,6 +57,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       '**/.turbo/**',
+      // Stryker sandbox (R53, local runs only)
+      '**/.stryker-tmp/**',
       '**/node_modules/**',
       'prototypes/**',
       'docs/**',
@@ -113,6 +126,37 @@ export default tseslint.config(
     files: testFiles.filter((glob) => glob.startsWith('**')).map((glob) => `apps/${glob}`),
     rules: {
       'no-restricted-imports': ['error', { paths: uiEntryPaths, patterns: [bannedStoresPattern, uiInternalsPattern] }],
+    },
+  },
+  // S4 in the shell and the remotes (repeats the patterns above, as a later block replaces the options).
+  {
+    files: ['apps/**/*.{ts,tsx}'],
+    ignores: [...testFiles, ...apiFiles],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: uiEntryPaths,
+          patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern, quizServerPattern],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        silentCatch,
+        { selector: 'ImportExpression[source.value=/service-kit\\/testing/]', message: testingMessage },
+        quizServerDynamic,
+      ],
+    },
+  },
+  {
+    files: testFiles.filter((glob) => glob.startsWith('**')).map((glob) => `apps/${glob}`),
+    ignores: apiFiles,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: uiEntryPaths, patterns: [bannedStoresPattern, uiInternalsPattern, quizServerPattern] },
+      ],
+      'no-restricted-syntax': ['error', silentCatch, quizServerDynamic],
     },
   },
 
