@@ -2,8 +2,9 @@ import type { RemoteRoute } from '@mish/mf-config/contract';
 
 /**
  * Routes of the quizzes remote under its base path; App.tsx renders them and the e2e sweep visits each (W14). The
- * examples are placeholder ids: the stage 1 pages ask the API for nothing, so any id renders. Stage 2 (M3-7) replaces
- * them with `seed:quiz` once the warm-up seeds a quiz (e2e/lib/seeding.ts). Creating and the attempt overview are for
+ * detail, edit and overview examples are the seeded quiz of the e2e stack (`seed:quiz`, e2e/lib/seeding.ts; quiz ids
+ * are server-generated). The attempt example stays a placeholder: visiting the player starts a timed attempt, which a
+ * route sweep must not do to the seeded quiz (M3-9 decides). Creating and the attempt overview are for
  * teachers (the shell's role guard); the edit route also admits an admin (App.tsx EditGuard; `role` here is what the
  * sweep and an anonymous visitor meet), and whether the user may edit this quiz the page and the API decide (D1).
  * `vysledky` (no quiz id) is "Moje výsledky" of a student and of a teacher alike (#61); `vysledky/:resultId` is one
@@ -12,10 +13,10 @@ import type { RemoteRoute } from '@mish/mf-config/contract';
 export const routes = {
   list: { path: '' },
   create: { path: 'novy', role: 'teacher' },
-  detail: { path: ':quizId', example: 'ukazkovy-kviz' },
-  edit: { path: ':quizId/upravit', example: 'ukazkovy-kviz', role: 'teacher' },
+  detail: { path: ':quizId', example: 'seed:quiz' },
+  edit: { path: ':quizId/upravit', example: 'seed:quiz', role: 'teacher' },
   attempt: { path: ':quizId/pokus', example: 'ukazkovy-kviz' },
-  overview: { path: ':quizId/vysledky', example: 'ukazkovy-kviz', role: 'teacher' },
+  overview: { path: ':quizId/vysledky', example: 'seed:quiz', role: 'teacher' },
   results: { path: 'vysledky' },
   result: { path: 'vysledky/:resultId', example: 'ukazkovy-vysledek' },
 } as const satisfies Record<string, RemoteRoute>;

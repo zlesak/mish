@@ -1,0 +1,100 @@
+/* Rows of the quizzes listing (board KvizyVypis, mish.css .rows/.row; as the chapters listing). */
+.rows {
+  display: grid;
+  gap: var(--mish-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.main {
+  display: grid;
+  gap: var(--mish-space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.title a {
+  color: var(--mish-color-navy);
+}
+
+.description {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.meta div {
+  display: flex;
+  gap: var(--mish-space-1);
+}
+
+.meta dd {
+  margin: 0;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.range {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+/* The teacher's action: Vytvořit kvíz. */
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+/* Title and its badges on one line, wrapping on a narrow screen. */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+/* Open / Edit at the end of the row. */
+.rowActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}

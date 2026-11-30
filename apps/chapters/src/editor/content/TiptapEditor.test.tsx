@@ -24,6 +24,9 @@ vi.mock('./createEditor', async (importOriginal) => {
   };
 });
 const { TiptapEditor } = await import('./TiptapEditor');
+// The toolbar menus load their code on the first press (the editor route's first-load budget): preload the chunk, so a
+// loaded runner does not stretch the first findBy past its timeout (CONTEXT lesson).
+await import('@mish/ui/menu');
 
 let i18n: I18n;
 const t = (key: string) => i18n.t(`chapters:${key}`);
@@ -84,7 +87,27 @@ function select(text: string) {
     editor.commands.setTextSelection({ from, to: from + text.length });
   });
 }
-const tool = (name: string) => within(screen.getByRole('toolbar')).getByRole('button', { name });
+// While a menu is open React Aria hides everything outside it (aria-hidden): `hidden` keeps the row reachable then.
+const tool = (name: string) =>
+  within(screen.getByRole('toolbar', { hidden: true })).getByRole('button', { name, hidden: true });
+/** Tiptap's focus command moves the focus on a later animation frame; a menu opened before that loses its focus. */
+const frames = async () => {
+  for (let i = 0; i < 2; i++) await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+};
+/** Waits until no menu is open (React Aria closes and returns the focus on a later frame), then opens one. */
+async function openMenu(u: ReturnType<typeof userEvent.setup>, menu: string) {
+  await frames();
+  await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).toBeNull(), { timeout: 5000 });
+  await u.click(tool(menu));
+  return screen.findByRole('menu', { hidden: true }, { timeout: 5000 });
+}
+/** Closes an open menu by pressing outside it (jsdom keeps the focus where it was, so Escape would not reach it). */
+const closeMenu = (u: ReturnType<typeof userEvent.setup>) => u.click(document.body);
+/** Opens a toolbar menu ("Vložit", "Úpravy tabulky", "Další") and chooses an item (its name may end in "(zapnuto)"). */
+async function choose(u: ReturnType<typeof userEvent.setup>, menu: string, item: string) {
+  await openMenu(u, menu);
+  await u.click(await screen.findByRole('menuitem', { hidden: true, name: new RegExp(`^${item}`) }));
+}
 
 describe('Tiptap adapter', () => {
   it('StrictMode starts exactly one editor, labelled as a multi-line text box, without a runtime <style>', async () => {
@@ -165,10 +188,19 @@ describe('Tiptap adapter', () => {
         text: 'Velký <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#ff0000">chocholík</mark> leží laterálně.',
       },
     });
-    // The caret inside the link: the toolbar shows it pressed and offers to remove it; asking again sends the link.
+    // The caret inside the link: "Vložit" shows it on and offers to remove it; asking again sends the link.
     select('chocholík');
-    expect(tool(t('editor.toolbar.areaLink')).getAttribute('aria-pressed')).toBe('true');
-    await userEvent.setup().click(tool(t('editor.toolbar.areaLink')));
+    const u = userEvent.setup();
+    await openMenu(u, t('editor.toolbar.insert'));
+    expect(
+      screen.getByRole('menuitem', {
+        hidden: true,
+        name: `${t('editor.toolbar.areaLink')} (${t('editor.toolbar.on')})`,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('menuitem', { hidden: true, name: t('editor.toolbar.areaUnlink') })).toBeTruthy();
+    await closeMenu(u);
+    await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.areaLink'));
     expect(onAreaLinkRequest).toHaveBeenLastCalledWith({ modelId: 'femur', textureId: 'mask', color: '#ff0000' });
   });
 
@@ -177,7 +209,7 @@ describe('Tiptap adapter', () => {
     await ready();
     act(() => ref.current!.focusBlock('p1'));
     const u = userEvent.setup();
-    await u.click(tool(t('editor.toolbar.image')));
+    await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.image'));
     const dialog = await screen.findByRole('dialog', { name: t('editor.image.title') });
     const png = Uint8Array.from(
       atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
@@ -216,7 +248,7 @@ describe('Tiptap adapter', () => {
     const { ref } = mount();
     await ready();
     act(() => ref.current!.focusBlock('p1'));
-    await userEvent.setup().click(tool(t('editor.toolbar.table')));
+    await choose(userEvent.setup(), t('editor.toolbar.insert'), t('editor.toolbar.table'));
     act(() => {
       const editor = tiptap();
       let captionPos = -1;
@@ -240,7 +272,14 @@ describe('Tiptap adapter', () => {
       });
       editor.commands.setTextSelection(cellPos + 2);
     });
-    expect(tool(t('editor.toolbar.rowAdd'))).toBeTruthy();
+    const u = userEvent.setup();
+    await choose(u, t('editor.toolbar.tableTools'), t('editor.toolbar.rowAdd'));
+    expect(tiptap().state.doc.firstChild).not.toBeNull();
+    expect(document.querySelectorAll('.ProseMirror tr')).toHaveLength(4);
+    // "Vložit" does not offer a table inside a table.
+    await openMenu(u, t('editor.toolbar.insert'));
+    const insertTable = screen.getByRole('menuitem', { hidden: true, name: t('editor.toolbar.table') });
+    expect(insertTable.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('a pasted image from anywhere but a data URL is left out; a data URL image is kept (DEVCR MINOR 2)', async () => {
@@ -284,9 +323,6 @@ describe('Tiptap adapter', () => {
     const { ref } = mount();
     await ready();
     // Tiptap's focus command moves the focus on a later animation frame: frames pass after each step before looking.
-    const frames = async () => {
-      for (let i = 0; i < 2; i++) await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
-    };
     act(() => ref.current!.focusBlock('p1'));
     await frames();
     const select = screen.getByLabelText(t('editor.toolbar.blockType'));
@@ -319,5 +355,184 @@ describe('Tiptap adapter', () => {
     await waitFor(() => expect(tabbable()).toEqual([last]));
     fireEvent.keyDown(last, { key: 'Home' });
     expect(document.activeElement).toBe(select);
+  });
+
+  it('icon buttons: the Czech name is in aria-label, nothing is drawn as text, the formats say whether they are on', async () => {
+    mount();
+    await ready();
+    const toolbar = screen.getByRole('toolbar', { name: t('editor.toolbar.label') });
+    const names = [
+      'undo',
+      'redo',
+      'bold',
+      'italic',
+      'underline',
+      'strike',
+      'code',
+      'link',
+      'bulletList',
+      'orderedList',
+    ];
+    for (const name of names) {
+      const button = tool(t(`editor.toolbar.${name}`));
+      expect(button.textContent).toBe('');
+      expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+    // Toggles carry aria-pressed from the start; undo and redo are plain buttons.
+    expect(tool(t('editor.toolbar.bold')).getAttribute('aria-pressed')).toBe('false');
+    expect(tool(t('editor.toolbar.undo')).hasAttribute('aria-pressed')).toBe(false);
+    expect(tool(t('editor.toolbar.bold')).getAttribute('aria-keyshortcuts')).toBe('Control+B Meta+B');
+    // No text styling tools (M2: chapters have no font, size, colour or alignment).
+    expect(within(toolbar).queryAllByRole('combobox')).toHaveLength(1);
+    // The pressed state follows the caret.
+    select('chocholík');
+    await userEvent.setup().click(tool(t('editor.toolbar.italic')));
+    expect(tool(t('editor.toolbar.italic')).getAttribute('aria-pressed')).toBe('true');
+    expect(tool(t('editor.toolbar.bold')).getAttribute('aria-pressed')).toBe('false');
+    // Groups are told apart by dividers: history · block type · formats · lists · "Vložit".
+    expect(within(toolbar).getAllByRole('separator')).toHaveLength(4);
+  });
+
+  it('a tooltip with the name and the shortcut shows on hover and on keyboard focus, and Escape dismisses it', async () => {
+    mount();
+    await ready();
+    const u = userEvent.setup();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await u.hover(tool(t('editor.toolbar.bold')));
+    expect(screen.getByRole('tooltip').textContent).toBe(`${t('editor.toolbar.bold')} (Ctrl+B)`);
+    await u.unhover(tool(t('editor.toolbar.bold')));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // A keyboard user: arrow from the block type select to the first format.
+    act(() => screen.getByLabelText(t('editor.toolbar.blockType')).focus());
+    await u.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(tool(t('editor.toolbar.bold')));
+    expect(screen.getByRole('tooltip').textContent).toContain('Ctrl+B');
+    await u.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // A button without a shortcut has just its name.
+    await u.hover(tool(t('editor.toolbar.link')));
+    expect(screen.getByRole('tooltip').textContent).toBe(t('editor.toolbar.link'));
+  });
+
+  it('"Vložit" holds the table, image, code block, quote and area link; a code block and a quote are commands too', async () => {
+    mount();
+    await ready();
+    const u = userEvent.setup();
+    act(() => tiptap().commands.focus());
+    await openMenu(u, t('editor.toolbar.insert'));
+    const items = screen.getAllByRole('menuitem', { hidden: true }).map((item) => item.textContent);
+    expect(items).toEqual(
+      ['table', 'image', 'codeBlock', 'quote', 'areaLink'].map((name) => t(`editor.toolbar.${name}`)),
+    );
+    // The area link needs a selection.
+    expect(
+      screen.getByRole('menuitem', { hidden: true, name: t('editor.toolbar.areaLink') }).getAttribute('aria-disabled'),
+    ).toBe('true');
+    await closeMenu(u);
+    await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.quote'));
+    expect(tiptap().isActive('blockquote')).toBe(true);
+    await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.codeBlock'));
+    expect(tiptap().isActive('codeBlock')).toBe(true);
+    // Chosen, the entry says it is on.
+    await openMenu(u, t('editor.toolbar.insert'));
+    expect(
+      screen.getByRole('menuitem', {
+        hidden: true,
+        name: `${t('editor.toolbar.codeBlock')} (${t('editor.toolbar.on')})`,
+      }),
+    ).toBeTruthy();
+  });
+
+  it('too narrow: the last buttons move into "Další" instead of wrapping, and come back when there is room', async () => {
+    // jsdom has no layout: a row is as wide as its icon buttons (44 px) plus 300 px for the rest; the room is ours.
+    let room = 1000;
+    const observers: ((entries: unknown[]) => void)[] = [];
+    const resized = () => observers.forEach((callback) => callback([]));
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const isBar = (el: Element) => el.classList.contains('mish-editor-toolbar');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return isBar(this) ? room : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return isBar(this) ? this.querySelectorAll('.mish-editor-tool').length * 44 + 300 : 0;
+      },
+    });
+    try {
+      const { ref } = mount();
+      await ready();
+      const toolbar = screen.getByRole('toolbar');
+      expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.more') })).toBeNull();
+      room = 560; // 300 + 5 × 44 = 520 fits, 6 buttons do not; undo, redo, lists and the link leave first
+      act(() => resized());
+      await waitFor(() => expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.undo') })).toBeNull());
+      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(5);
+      for (const name of ['bold', 'italic', 'underline', 'strike', 'code'])
+        expect(tool(t(`editor.toolbar.${name}`))).toBeTruthy();
+      // What moved is in "Další", in the row's order, and works from there.
+      const u = userEvent.setup();
+      await openMenu(u, t('editor.toolbar.more'));
+      expect(screen.getAllByRole('menuitem', { hidden: true }).map((item) => item.textContent)).toEqual(
+        ['undo', 'redo', 'link', 'bulletList', 'orderedList'].map((name) => t(`editor.toolbar.${name}`)),
+      );
+      await closeMenu(u);
+      act(() => ref.current!.focusBlock('p1'));
+      select('chocholík');
+      await choose(u, t('editor.toolbar.more'), t('editor.toolbar.bulletList'));
+      expect(tiptap().isActive('bulletList')).toBe(true);
+      // The overflow entry shows the state the button would.
+      await openMenu(u, t('editor.toolbar.more'));
+      expect(
+        screen.getByRole('menuitem', {
+          hidden: true,
+          name: `${t('editor.toolbar.bulletList')} (${t('editor.toolbar.on')})`,
+        }),
+      ).toBeTruthy();
+      await closeMenu(u);
+      // Room again: everything is back in the row and "Další" is gone.
+      room = 1000;
+      act(() => resized());
+      await waitFor(() => expect(tool(t('editor.toolbar.undo'))).toBeTruthy());
+      expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.more') })).toBeNull();
+      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(10);
+    } finally {
+      vi.unstubAllGlobals();
+      delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+      delete (HTMLElement.prototype as { scrollWidth?: unknown }).scrollWidth;
+    }
+  });
+
+  it('the roving Tab stop follows the focus onto the menu triggers; a menu gives the focus back on Escape', async () => {
+    mount();
+    await ready();
+    const toolbar = screen.getByRole('toolbar');
+    const u = userEvent.setup();
+    act(() => tool(t('editor.toolbar.italic')).focus());
+    const stops = () => [...toolbar.querySelectorAll<HTMLElement>('select, button')].filter((el) => el.tabIndex === 0);
+    expect(stops()).toEqual([tool(t('editor.toolbar.italic'))]);
+    await u.keyboard('{End}');
+    expect(document.activeElement).toBe(tool(t('editor.toolbar.insert')));
+    expect(stops()).toEqual([tool(t('editor.toolbar.insert'))]);
+    // Enter on a menu trigger opens the menu with the focus on its first item; Escape closes it and gives the focus back.
+    await u.keyboard('{Enter}');
+    const first = await screen.findByRole('menuitem', { hidden: true, name: t('editor.toolbar.table') });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu', { hidden: true })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(tool(t('editor.toolbar.insert'))));
   });
 });

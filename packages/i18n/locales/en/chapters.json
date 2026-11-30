@@ -351,7 +351,11 @@
       "image": "Image",
       "imageEdit": "Edit image",
       "undo": "Undo",
-      "redo": "Redo"
+      "redo": "Redo",
+      "insert": "Insert",
+      "more": "More",
+      "tableTools": "Table tools",
+      "on": "on"
     },
     "caption": {
       "table": "Table caption",
