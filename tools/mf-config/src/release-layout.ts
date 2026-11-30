@@ -3,6 +3,7 @@
 import {
   cpSync,
   existsSync,
+  readdirSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -14,7 +15,8 @@ import {
 import path from 'node:path';
 import { hostOnly, remoteNames, remotePublicPath, singletons } from '../index.js';
 import { CHUNK_MAP_FILE } from './chunk-map.ts';
-import type { AppBuild, CheckConfig, ChunkMap, Manifest } from './checks.ts';
+import type { AppBuild, CheckConfig, ChunkMap, Manifest, WorkerFile } from './checks.ts';
+import { WORKER_DIR } from './isolated-worker.ts';
 
 export const repoRoot = path.resolve(import.meta.dirname, '../../..');
 export const checkConfig: CheckConfig = { singletons, hostOnly };
@@ -131,4 +133,37 @@ export function readRelease(
       chunkMap: readJson<ChunkMap>(path.join(metaDir, base, CHUNK_MAP_FILE)),
     };
   });
+}
+
+/** Worker scripts of the apps of a release: worker chunks of each chunk map and the isolated worker assets. */
+export function readWorkers(releaseDir: string, apps: readonly AppBuild[]): WorkerFile[] {
+  const workers: WorkerFile[] = [];
+  for (const app of apps) {
+    const dir = path.join(releaseDir, app.base);
+    const files = new Map<string, readonly string[]>();
+    for (const [file, info] of Object.entries(app.chunkMap)) if (info.worker) files.set(file, info.packages);
+    const workerDir = path.join(dir, WORKER_DIR);
+    if (existsSync(workerDir)) {
+      for (const name of readdirSync(workerDir)) {
+        if (/\.m?js$/.test(name) && !files.has(`${WORKER_DIR}${name}`)) files.set(`${WORKER_DIR}${name}`, []);
+      }
+    }
+    for (const [file, packages] of files) {
+      workers.push({
+        app: app.name,
+        path: `${app.base}${file}`,
+        packages,
+        source: readFileSync(path.join(dir, file), 'utf8'),
+      });
+    }
+  }
+  return workers;
+}
+
+/** Every served file of a release, relative to its root (POSIX separators). */
+export function listServedFiles(releaseDir: string): string[] {
+  return readdirSync(releaseDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(releaseDir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort();
 }

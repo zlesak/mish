@@ -6,6 +6,7 @@ import { createRsbuild } from '@rsbuild/core';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
 import { federationDefaults, remoteExperiments, sharedSingletons, singletons } from '../index.js';
 import { ChunkMapPlugin } from '../src/chunk-map.ts';
+import { pluginIsolatedWorkers } from '../src/isolated-worker.ts';
 
 export const THREE_VERSION = '0.187.0';
 /**
@@ -24,13 +25,20 @@ export const threeShared = { three: threeEntry };
 
 export type Variant = 'baseline' | 'unshared-three' | 'deep-import' | 'addon-import';
 
-export async function buildRemote(name: string, entry: string, outDir: string, shareThree: boolean): Promise<void> {
+export async function buildRemote(
+  name: string,
+  entry: string,
+  outDir: string,
+  shareThree: boolean,
+  { isolatedWorkers = false }: { isolatedWorkers?: boolean } = {},
+): Promise<void> {
   const rsbuild = await createRsbuild({
     cwd: import.meta.dirname,
     rsbuildConfig: {
       root: import.meta.dirname,
       source: { entry: {} },
       plugins: [
+        ...(isolatedWorkers ? [pluginIsolatedWorkers()] : []),
         pluginModuleFederation({
           name,
           filename: 'remoteEntry.js',

@@ -18,6 +18,7 @@
     "./chunk-map": "./src/chunk-map.ts",
     "./checks": "./src/checks.ts",
     "./contract": "./src/contract.ts",
+    "./isolated-worker": "./src/isolated-worker.ts",
     "./release": "./src/release-layout.ts",
     "./route-table": "./src/route-table.ts"
   },

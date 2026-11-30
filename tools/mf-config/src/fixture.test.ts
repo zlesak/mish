@@ -5,9 +5,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { buildFixture, threeShared, type Variant } from '../fixture/build.ts';
-import { checkSingletonPlacement, checkSingletonVersions } from './checks.ts';
-import { readRelease } from './release-layout.ts';
+import { buildFixture, buildRemote, threeShared, type Variant } from '../fixture/build.ts';
+import { checkSingletonPlacement, checkSingletonVersions, checkWorkerIsolation } from './checks.ts';
+import { readRelease, readWorkers } from './release-layout.ts';
 
 const root = mkdtempSync(path.join(tmpdir(), 'mf-fixture-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -54,5 +54,35 @@ describe('MF-01 three once (fixture builds)', () => {
   it('mutant 3: a three addon imported by a remote outside the viewer fails', async () => {
     const found = await violations('addon-import');
     expect(found.some((v) => v.startsWith('remote_b: ') && v.includes('three/examples'))).toBe(true);
+  });
+});
+
+// BUG 1 of the real-model validation: the area-highlight worker of a remote carried the federation runtime and threw
+// on start in the release build. The worker built the way the viewer builds it passes; the old form fails the check.
+describe('Web Workers without the federation runtime (fixture builds)', () => {
+  async function workers(entry: string, isolatedWorkers: boolean) {
+    const dir = path.join(root, `worker-${path.basename(entry, '.ts')}`);
+    await buildRemote('remote_w', entry, path.join(dir, 'remotes/remote_w'), false, { isolatedWorkers });
+    const apps = readRelease(dir, ['remote_w'], { withShell: false, metaDir: dir });
+    return readWorkers(dir, apps);
+  }
+
+  it('an isolated worker is a plain script without the federation runtime', async () => {
+    const found = await workers('./worker-isolated.ts', true);
+    expect(found.map((w) => w.path)).toEqual([
+      expect.stringMatching(/^\/remotes\/remote_w\/static\/js\/worker\/echo\.worker\.\w+\.js$/),
+    ]);
+    expect(found[0]?.source).toContain('postMessage');
+    expect(checkWorkerIsolation(found)).toEqual([]);
+  });
+
+  it('mutant: new Worker(new URL(…)) in a federated build carries the federation runtime and fails', async () => {
+    const found = await workers('./worker-chunk.ts', true);
+    expect(found).toHaveLength(1);
+    const violations = checkWorkerIsolation(found);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toMatch(
+      /^remote_w: worker \/remotes\/remote_w\/static\/js\/.+ contains @module-federation\/.*\bruntime\b/,
+    );
   });
 });

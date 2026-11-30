@@ -19,6 +19,12 @@ import type {
 
 /** Performance mark set when a model's first frame is drawn (#20; read by perf tests and RUM). */
 export const MODEL_RENDERED_MARK = 'mish:model-rendered';
+/**
+ * performance mark after an area highlight was drawn on the main texture (detail: model, mask texture, colour). The
+ * release e2e waits for it: the button state and the status line change even when the worker fails (BUG 1 of the
+ * real-model validation), the highlight itself only shows here and on the canvas.
+ */
+export const AREA_HIGHLIGHTED_MARK = 'mish:area-highlighted';
 
 /**
  * One Three.js scene (ported from the old `ThreeJSScene.ts`, the orchestrator of the managers). Vaadin is gone: the
@@ -387,6 +393,7 @@ export class ThreeJSScene {
       );
       if (!result) return;
       this.lastSelectedTextureId = result.lastSelectedTextureId;
+      if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
       if (result.maskCenter) this.animateCameraToMask(result.maskCenter);
     });
   }

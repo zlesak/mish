@@ -145,6 +145,51 @@ export function checkSingletonVersions(apps: readonly AppBuild[]): string[] {
     .map(([name, set]) => `${name}: versions ${[...set].sort().join(', ')} across manifests`);
 }
 
+/** A Web Worker script of an app: a worker chunk of the chunk map, or an isolated worker asset (./isolated-worker.ts). */
+export interface WorkerFile {
+  app: string;
+  /** URL path inside the release. */
+  path: string;
+  /** Packages the chunk map lists for it (none for an isolated worker asset, which is not a chunk). */
+  packages: readonly string[];
+  source: string;
+}
+
+/** Federation runtime code: the runtime packages in the chunk map, or their globals and names in the script. */
+const FEDERATION_PACKAGE = /^@module-federation\//;
+const FEDERATION_CODE = /federation/i;
+
+/**
+ * A worker is its own realm without the shell's federation runtime core (`_FEDERATION_RUNTIME_CORE` on the page), so a
+ * worker script that carries the Module Federation runtime throws on start (BUG 1 of the real-model validation: no
+ * area highlight in the release build). Every worker must be built without it (pluginIsolatedWorkers).
+ */
+export function checkWorkerIsolation(workers: readonly WorkerFile[]): string[] {
+  const violations: string[] = [];
+  for (const worker of workers) {
+    const packages = worker.packages.filter((pkg) => FEDERATION_PACKAGE.test(pkg));
+    if (packages.length > 0 || FEDERATION_CODE.test(worker.source)) {
+      const what = packages.length > 0 ? packages.join(', ') : 'Module Federation runtime code';
+      violations.push(
+        `${worker.app}: worker ${worker.path} contains ${what}; build it with pluginIsolatedWorkers ` +
+          `(new URL('./x.worker.ts', import.meta.url) apart from new Worker(…))`,
+      );
+    }
+  }
+  return violations;
+}
+
+/**
+ * A TypeScript file served as is: a `new URL('./x.worker.ts', import.meta.url)` in an app built without
+ * pluginIsolatedWorkers becomes an asset copied verbatim, so the worker would get TypeScript (and no JS MIME type).
+ * `paths` are the served files of a release relative to its root.
+ */
+export function checkNoTypeScriptServed(paths: readonly string[]): string[] {
+  return paths
+    .filter((file) => /\.[cm]?tsx?$/.test(file))
+    .map((file) => `/${file} is TypeScript served as is; a worker file needs pluginIsolatedWorkers in that app`);
+}
+
 /** Budget rows of docs/nfr.md (gzip JavaScript, 1 kB = 1000 B). */
 export const budgets = Object.freeze({
   /** Shell own code, without shared singletons (incl. the MF runtime it provides). */

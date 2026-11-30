@@ -3,11 +3,14 @@ import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
 import { federationDefaults, remoteExperiments, remotePublicPath, sharedSingletons } from '@mish/mf-config';
 import { ChunkMapPlugin } from '@mish/mf-config/chunk-map';
+import { pluginIsolatedWorkers } from '@mish/mf-config/isolated-worker';
 import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   plugins: [
     pluginReact(),
+    // Web Workers (the viewer's area-highlight worker) built without the federation runtime, which throws in a worker.
+    pluginIsolatedWorkers(),
     pluginModuleFederation({
       name: 'chapters',
       filename: 'remoteEntry.js',
