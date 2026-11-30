@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isApiError } from '@mish/api-client';
+import { isApiError, UploadInterruptedError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
 import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
 import { problemMessage, useTranslation } from '@mish/i18n';
@@ -9,6 +9,7 @@ import { DropZone } from '@mish/ui/drop-zone';
 import { Notification } from '@mish/ui/notification';
 import { Progress } from '@mish/ui/progress';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { showToast } from '@mish/ui/toast';
 import { ModelPicker } from '../common/ModelPicker';
 import { notConverted, skippedText } from './skippedText';
 import { startImport } from './startImport';
@@ -20,7 +21,13 @@ type Phase =
   | { kind: 'uploading'; percent: number }
   | { kind: 'processing'; operation: Operation }
   | { kind: 'done'; summary: MoodleImportSummary; name: string | null }
-  | { kind: 'failed'; problem: Problem | { code: string; params?: Record<string, unknown> } };
+  | {
+      kind: 'failed';
+      problem: Problem | { code: string; params?: Record<string, unknown> };
+      /** A text of its own instead of the problem's (an interrupted upload names what happened). */
+      text?: string;
+      title?: string;
+    };
 
 export interface MoodleImportDialogProps {
   onClose: () => void;
@@ -89,6 +96,16 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        if (error instanceof UploadInterruptedError) {
+          // The connection dropped while the file was going up: nothing was imported, uploading again is the fix.
+          setPhase({
+            kind: 'failed',
+            problem: { code: 'INTERNAL_ERROR' },
+            title: t('import.failed.interruptedTitle'),
+            text: t('import.failed.interrupted'),
+          });
+          return;
+        }
         setPhase({ kind: 'failed', problem: isApiError(error) ? error : { code: 'INTERNAL_ERROR' } });
       },
     );
@@ -102,6 +119,9 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
 
   const close = () => {
     abortRef.current?.abort();
+    // Only the live view stops; the server keeps converting, and the draft appears in the teacher's list (M2-11 UI).
+    if (phase.kind === 'processing')
+      showToast({ tone: 'info', title: t('import.background.title'), description: t('import.background.text') });
     onClose();
   };
 
@@ -133,6 +153,12 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
                   {t('import.start')}
                 </Button>
               </>
+            );
+          if (phase.kind === 'processing')
+            return (
+              <Button variant="quiet" onPress={close}>
+                {t('import.background.close')}
+              </Button>
             );
           if (phase.kind === 'uploading')
             return (
@@ -200,8 +226,8 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
           )}
           {phase.kind === 'done' && <Summary summary={phase.summary} name={phase.name} />}
           {phase.kind === 'failed' && (
-            <Notification tone="danger" title={t('import.failed.title')}>
-              <p className={styles['text']}>{problemMessage(i18n, phase.problem)}</p>
+            <Notification tone="danger" title={phase.title ?? t('import.failed.title')}>
+              <p className={styles['text']}>{phase.text ?? problemMessage(i18n, phase.problem)}</p>
               {phase.problem.code === 'ARCHIVE_REJECTED' && (
                 <p className={styles['text']}>{t('import.failed.guide')}</p>
               )}

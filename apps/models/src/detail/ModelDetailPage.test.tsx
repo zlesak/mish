@@ -14,6 +14,12 @@ vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: ()
 const draft = { id: 'm1', name: 'Koule', state: 'draft', processingState: 'ready', ownerId: 'alice-sub', version: 3 };
 const published = { ...draft, id: 'm2', name: 'Pánev', state: 'published' };
 const usage = { chapters: [{ id: 'c1', name: 'Mozek', state: 'published' }], quizzes: [], hiddenQuizzes: 0 };
+const warned = {
+  ...draft,
+  id: 'm3',
+  name: 'Lebka',
+  conversionWarning: { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'RESOURCE_LIMIT', fileName: 'lebka.obj' } },
+};
 const conflict = () =>
   json(
     {
@@ -29,6 +35,8 @@ const { api, calls } = fakeApi({
   'GET /api/models/m1': () => json(draft),
   'GET /api/models/m1/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
   'POST /api/models/m1/publish': conflict,
+  'GET /api/models/m3': () => json(warned),
+  'GET /api/models/m3/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
   'GET /api/models/m2': () => json(published),
   'GET /api/models/m2/usage': () => json(usage),
   'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
@@ -57,6 +65,19 @@ describe('model detail while loading', () => {
 });
 
 describe('model detail for its owner', () => {
+  it('M3-3: the conversion warning of the last processing is shown to the owner, with the file and the reason', async () => {
+    render(remote(i18n, '/models/m3'));
+    expect(await screen.findByText(t('detail.conversionWarning'))).toBeTruthy();
+    expect(screen.getByText(/lebka\.obj/)).toBeTruthy();
+    expect(screen.getByText(/příliš velký/)).toBeTruthy();
+  });
+
+  it('M3-3: no warning when the processing left none', async () => {
+    render(remote(i18n, '/models/m1'));
+    await screen.findByRole('button', { name: t('detail.publish') });
+    expect(screen.queryByText(t('detail.conversionWarning'))).toBeNull();
+  });
+
   it('the owner (a teacher) has no "Změnit vlastníka": it is the administrator\'s action (#113)', async () => {
     render(remote(i18n, '/models/m1'));
     await screen.findByRole('button', { name: t('detail.publish') });

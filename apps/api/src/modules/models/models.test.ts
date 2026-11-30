@@ -286,6 +286,7 @@ async function seedModel(overrides: Partial<ModelDocument> = {}): Promise<ModelD
     processingOperationId: null,
     creatorId: 'alice-sub',
     creatorName: null,
+    creatorNameKey: '',
     ownerId: 'alice-sub',
     created: now,
     updated: now,
@@ -297,6 +298,7 @@ async function seedModel(overrides: Partial<ModelDocument> = {}): Promise<ModelD
     hasTextures: false,
     pending: null,
     usage: { chapters: [] },
+    ...(overrides.creatorName ? { creatorNameKey: nameKey(overrides.creatorName) } : {}),
     ...overrides,
   };
   if (overrides.name !== undefined && overrides.nameKey === undefined) doc.nameKey = nameKey(overrides.name);
@@ -1807,6 +1809,39 @@ describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part 
   });
 });
 
+describe('M3-3: listModels sorts by creatorName and finds authors without diacritics', () => {
+  const idsOf = async (query: Record<string, string>) =>
+    (
+      (
+        await http()
+          .get('/api/models')
+          .query(query)
+          .set(await auth('alice-sub'))
+      ).body.elements as { id: string }[]
+    ).map((m) => m.id);
+
+  it('MOD-LIST-creatorName: sortBy=creatorName orders by the author, accents and case ignored (was 400)', async () => {
+    const d = (await seedModel({ name: 'D', creatorName: 'Dana Dvořáková' }))._id.toHexString();
+    const c = (await seedModel({ name: 'C', creatorName: 'čeněk Černý' }))._id.toHexString();
+    const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
+    const response = await http()
+      .get('/api/models')
+      .query({ sortBy: 'creatorName', sortDir: 'asc' })
+      .set(await auth('alice-sub'));
+    expect(response.status).toBe(200);
+    expect((response.body.elements as { id: string }[]).map((m) => m.id)).toEqual([a, c, d]);
+    expect(await idsOf({ sortBy: 'creatorName', sortDir: 'desc' })).toEqual([d, c, a]);
+  });
+
+  it('MOD-LIST-creatorName: "novakova" and "DVORAKOVA" find the authors with diacritics', async () => {
+    const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
+    const d = (await seedModel({ name: 'D', creatorName: 'Dana Dvořáková' }))._id.toHexString();
+    expect(await idsOf({ creatorName: 'novakova' })).toEqual([a]);
+    expect(await idsOf({ creatorName: 'DVORAKOVA' })).toEqual([d]);
+    expect(await idsOf({ creatorName: 'dvořáková' })).toEqual([d]);
+  });
+});
+
 describe('creatorName of a new model comes from the known users (M2-9)', () => {
   it('createModel stores the creator’s known display name; unknown → null', async () => {
     const users = t.db.collection<{ _id: string; name: string; nameKey: string; roles: string[]; lastSeen: Date }>(
@@ -1823,6 +1858,7 @@ describe('creatorName of a new model comes from the known users (M2-9)', () => {
     });
     const { doc } = await createModel('alice-sub', 'Femur');
     expect(doc.creatorName).toBe('Alice Nováková');
+    expect(doc.creatorNameKey).toBe('alice novakova'); // M3-3: what the author filter and the sort read
     const spy = vi.spyOn(app.get(UsersPublicApi), 'displayNames').mockResolvedValue(new Map());
     try {
       const { doc: unknown } = await createModel('alice-sub', 'Pánev');
