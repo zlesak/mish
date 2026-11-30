@@ -1,14 +1,16 @@
 openapi: 3.1.0
 info:
   title: MISH – modul assessment
-  version: 0.1.0
-  summary: Pokusy o kvíz, časový limit, hodnocení a výsledky.
+  version: 0.2.0
+  summary: Pokusy o kvíz, čas určovaný serverem, průběžné ukládání, hodnocení a výsledky.
   description: |
-    Odvozeno z `IQuizResultApiClient`, `IQuizApiClient.readQuizStudent` a služeb
-    `QuizAttemptService`, `QuizGradingService` a `QuizResultBackendService` ve starém systému.
-    Pokus je klíčovaný dvojicí (uživatel, kvíz). Výsledek nese snímek názvů kvízu a kapitoly,
-    takže zůstane čitelný i po jejich smazání. Výsledky nejde vytvářet, upravovat ani mazat
-    jinak než odevzdáním.
+    Kontrakt modulu `assessment` podle [ADR 0006](../adr/0006-kvizy-v1.md) (R44–R50, R52). Pokus má vlastní
+    `attemptId`, patří jednomu studentovi a drží **snímek zadání včetně klíče** (klíč zůstává jen na serveru),
+    zamíchání položek a písmena oblastí (R41, R50). Čas určuje jen server (`deadline`, `serverNow`,
+    `remainingSeconds`); zápis i odevzdání se přijímají do `deadline` + tolerance 15 s (R44). Pokus se nikdy
+    nemaže; po termínu ho server uzavře z uložených odpovědí. Hodnotí jen server (`@mish/quiz-core/grading`).
+    Výsledek je neměnný snímek, čitelný i po smazání kvízu; operace pro úpravu nebo smazání výsledku nejsou.
+    Odpovědi studenta ani klíč se nelogují a nejdou do událostí (AUD-003).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -22,9 +24,9 @@ security:
   - keycloakJwt: []
 tags:
   - name: attempts
-    description: Spuštění pokusu o kvíz.
+    description: Pokusy o kvíz.
   - name: results
-    description: Odevzdání a výsledky pokusů.
+    description: Výsledky pokusů a přehled po kvízu.
 paths:
   /attempts:
     post:
@@ -32,12 +34,14 @@ paths:
       operationId: startQuizAttempt
       summary: Spuštění (nebo obnovení) pokusu o kvíz
       description: |
-        `IQuizApiClient.readQuizStudent(quizId)` → `QuizAttemptService.start`. Vrátí kvíz bez
-        klíče odpovědí a zbývající čas pokusu. Idempotentní pro dvojici (uživatel, kvíz): běžící
-        pokus se nezaloží znovu a jeho deadline se neposune, takže po znovunačtení přijde
-        zbývající čas, ne celý limit. Nedokončený pokus vyprší po jednom dni.
-        Dostupné každému přihlášenému; ve v1 jen pro publikovaný kvíz (akce `quiz.take`,
-        zlesak/mish#58), jakmile kontrakt dostane stav kvízu.
+        Akce `quiz.take`: jen publikovaný kvíz, který čtenář smí číst (kvíz bez kapitoly každý přihlášený,
+        Q11 A); koncept a kvíz nepřístupné kapitoly je `404` (D7). Běžící pokus studenta o tento kvíz se vrátí
+        (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
+        Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
+        (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+        Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
+        Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
+        přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
       x-mish-roles: []
       x-mish-permission: [quiz.take]
       requestBody:
@@ -48,11 +52,80 @@ paths:
               $ref: '#/components/schemas/AttemptStart'
       responses:
         '200':
-          description: Běžící pokus a kvíz pro studenta.
+          description: Běžící pokus (obnovení).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StudentQuiz'
+                $ref: '#/components/schemas/Attempt'
+        '201':
+          description: Nový pokus.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attempt'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    get:
+      tags: [attempts]
+      operationId: getQuizAttemptState
+      summary: Moje pokusy o kvíz (běžící pokus a počet pokusů)
+      description: |
+        Stav pokusů přihlášeného o jeden kvíz pro detail kvízu a dialog „Pokračovat v kvízu? 4 z 8 otázek“
+        (R48): běžící pokus (nebo `null`) a počet použitých pokusů. Vrací jen vlastní pokusy (filtr, ne `403`), a
+        to **bez ohledu na dnešní viditelnost kvízu**: vlastní běžící pokus vrátí i po zrušení publikování, smazání
+        kvízu nebo ztrátě přístupu ke kapitole, aby ho student mohl dopsat (ASM-058). Prázdný stav (`running: null`,
+        `attemptsUsed: 0`) je jen tehdy, když vlastní pokus o kvíz nemá. Prošlý běžící pokus server při čtení
+        uzavře (líné uzavření, ASM-048).
+      x-mish-roles: []
+      x-mish-permission: [attempt.take, attempt.access-others]
+      parameters:
+        - name: quizId
+          in: query
+          required: true
+          description: Kvíz.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: Stav pokusů.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizAttemptState'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /attempts/{attemptId}:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    get:
+      tags: [attempts]
+      operationId: getQuizAttempt
+      summary: Pokus (obnovení po zavření okna)
+      description: |
+        Pokus se zadáním ve studentském tvaru, uloženými odpovědmi a časem serveru. Čte jen ten, komu pokus
+        patří; cizí pokus je `404` (neprozradit, S6), rozepsané odpovědi nevidí učitel ani správce (R48). Prošlý
+        pokus server při čtení uzavře (ASM-048); uzavřený pokus nese `resultId`.
+      x-mish-roles: []
+      x-mish-permission: [attempt.take, attempt.access-others]
+      responses:
+        '200':
+          description: Pokus.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attempt'
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
@@ -60,15 +133,128 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /attempts/{attemptId}/answers/{questionId}:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+      - name: questionId
+        in: path
+        required: true
+        description: Otázka pokusu.
+        schema:
+          $ref: './quiz.yaml#/components/schemas/QuestionId'
+    put:
+      tags: [attempts]
+      operationId: saveAttemptAnswer
+      summary: Průběžné uložení odpovědi na jednu otázku
+      description: |
+        Po každé změně odpovědi (otevřená odpověď po pauze v psaní, ASM-014; R48). Server uloží odpověď jen
+        s vyšším `clientSeq`, než má uložená; nižší nebo stejné nic nezmění a odpověď vrátí uložené `savedSeq`
+        (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
+        server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
+        u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
+        poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+        (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
+        z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
+        s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
+        pak `409 ATTEMPT_CLOSED` s `params.resultId` (ASM-047); prošlý pokus zápis sám uzavře (líné uzavření,
+        ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`.
+      x-mish-roles: []
+      x-mish-permission: [attempt.take, attempt.access-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerSave'
+      responses:
+        '200':
+          description: Odpověď uložena (nebo novější už uložená byla).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnswerSaved'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          description: Pokus je uzavřený (`ATTEMPT_CLOSED`, `params.resultId`); odpověď se neuložila.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /attempts/{attemptId}/submit:
+    parameters:
+      - $ref: '#/components/parameters/AttemptId'
+    post:
+      tags: [attempts]
+      operationId: submitQuizAttempt
+      summary: Odevzdání a ohodnocení pokusu
+      description: |
+        Ruční i automatické odeslání (ASM-013). `answers` jsou ještě neuložené odpovědi (rozepsaná otevřená
+        odpověď, ASM-014), každá otázka nejvýš jednou; odevzdání je konečné, proto **přepíší uloženou odpověď bez
+        ohledu na `clientSeq`** (ASM-041) a ověří se jako u `saveAttemptAnswer` (ASM-057).
+        Pak server jedním podmíněným zápisem přejde `in-progress` → `submitted`, ohodnotí uložené odpovědi
+        a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
+        už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
+        (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
+        uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+        nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
+      x-mish-roles: []
+      x-mish-permission: [attempt.take, attempt.access-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttemptSubmit'
+      responses:
+        '200':
+          description: Pokus už byl uzavřený; vrací jeho výsledek.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizResult'
+        '201':
+          description: Pokus odevzdán a ohodnocen.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizResult'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
   /results:
     get:
       tags: [results]
       operationId: listQuizResults
       summary: Stránkovaný výpis výsledků
       description: |
-        `IQuizResultApiClient.readEntities(FilterParameters<QuizResultFilter>)`. Každý vidí své
-        výsledky; učitel navíc výsledky studentů svých kurzů (zlesak/mish#56, #119, AUTH-014).
-        Výpis je filtr, ne chyba: cizí výsledky se nevrátí, `403` nevzniká.
+        Výpis bez rozpisu po otázkách (AUTH-015). Každý vidí své výsledky; učitel navíc výsledky kvízů, které
+        právě vlastní (podmínka `quiz-owner`, R49), správce všechny jen ke čtení (Q4). Výpis je filtr, ne chyba:
+        cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
+        správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
+        výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
       x-mish-roles: []
       x-mish-permission: [result.read-own, result.read-others]
       parameters:
@@ -77,10 +263,10 @@ paths:
         - name: sortBy
           in: query
           required: false
-          description: Pole pro řazení; oproti ostatním výpisům navíc skóre a procenta.
+          description: Pole pro řazení (#91 řazení podle skóre).
           schema:
             type: string
-            enum: [name, created, updated, description, totalScore, percentage]
+            enum: [created, name, percentage, totalScore, userName]
             default: created
         - name: sortDir
           in: query
@@ -99,9 +285,29 @@ paths:
           description: Jen výsledky daného kvízu.
           schema:
             $ref: './common.yaml#/components/schemas/Id'
+        - name: chapterId
+          in: query
+          required: false
+          description: Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78).
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: userId
+          in: query
+          required: false
+          description: Jen výsledky jednoho uživatele (`sub`); student s cizím `userId` dostane prázdný výpis.
+          schema:
+            type: string
+            maxLength: 64
+        - name: latestPerQuiz
+          in: query
+          required: false
+          description: Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu.
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
-          description: Stránka výsledků bez zpětné vazby k otázkám.
+          description: Stránka výsledků bez rozpisu po otázkách.
           content:
             application/json:
               schema:
@@ -110,46 +316,40 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
-    post:
+
+  /results/overview:
+    get:
       tags: [results]
-      operationId: submitQuizAttempt
-      summary: Odevzdání a ohodnocení pokusu
+      operationId: getQuizResultsOverview
+      summary: Přehled výsledků jednoho kvízu (#56)
       description: |
-        `IQuizResultApiClient.validateAnswers(QuizSubmissionRequest)` →
-        `QuizResultBackendService.submit`. Pokus musí běžet a nesmí mít prošlý limit
-        (`422` s typem `/problems/attempt-not-started` nebo `/problems/attempt-expired`).
-        Pokus se spotřebuje až těsně před uložením výsledku, takže jeden pokus nejde ohodnotit
-        dvakrát a selhání před uložením pokus nezničí. Dostupné každému přihlášenému.
-        Povinný `Idempotency-Key` (#123): opakované odeslání téhož (výpadek sítě, automatické
-        odeslání po limitu) vrátí uložený výsledek místo `422 attempt-not-started`.
-      x-mish-roles: []
-      x-mish-permission: [quiz.take]
+        Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
+        (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+        (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [result.read-overview]
       parameters:
-        - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/QuizSubmissionRequest'
+        - name: quizId
+          in: query
+          required: true
+          description: Kvíz.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
       responses:
-        '201':
-          description: Výsledek uložen.
-          headers:
-            Location:
-              $ref: './common.yaml#/components/headers/Location'
+        '200':
+          description: Přehled.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QuizValidationResult'
+                $ref: '#/components/schemas/QuizResultsOverview'
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
-        '422':
-          $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
   /results/{resultId}:
     parameters:
@@ -157,10 +357,13 @@ paths:
     get:
       tags: [results]
       operationId: getQuizResult
-      summary: Detail výsledku se zpětnou vazbou k otázkám
+      summary: Detail výsledku s rozpisem po otázkách
       description: |
-        `IQuizResultApiClient.read(id)`. Cizí výsledek smí číst jen vlastník kurzu, ve kterém
-        je student zapsaný (akce `result.read-others`), jinak `403 NOT_PERMITTED`.
+        Výsledek čte jeho student, aktuální vlastník kvízu a správce (správcovo čtení cizího výsledku se
+        audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
+        studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
+        správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
+        či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
       x-mish-roles: []
       x-mish-permission: [result.read-own, result.read-others, result.read-correct-answers]
       responses:
@@ -169,7 +372,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QuizValidationResult'
+                $ref: '#/components/schemas/QuizResult'
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
@@ -186,12 +389,12 @@ paths:
       tags: [results]
       operationId: getQuizResultSummary
       summary: Výsledek ve tvaru pro výpis
-      description: '`IQuizResultApiClient.readQuick(id)`. Cizí výsledek smí číst jen vlastník kurzu studenta (`result.read-others`).'
+      description: Přístup jako u `getQuizResult`, bez rozpisu.
       x-mish-roles: []
       x-mish-permission: [result.read-own, result.read-others]
       responses:
         '200':
-          description: Výsledek bez zpětné vazby k otázkám.
+          description: Výsledek bez rozpisu po otázkách.
           content:
             application/json:
               schema:
@@ -211,6 +414,13 @@ components:
       $ref: './common.yaml#/components/securitySchemes/keycloakJwt'
 
   parameters:
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      description: ID pokusu.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
     ResultId:
       name: resultId
       in: path
@@ -228,98 +438,585 @@ components:
         quizId:
           $ref: './common.yaml#/components/schemas/Id'
 
-    StudentQuiz:
-      description: Kvíz bez klíče odpovědí se stavem pokusu (`QuizEntity` s `remainingSeconds`).
-      allOf:
-        - $ref: './quiz.yaml#/components/schemas/Quiz'
-        - type: object
-          properties:
-            remainingSeconds:
-              type: [integer, 'null']
-              format: int32
-              minimum: 0
-              description: Celé sekundy zbývající do konce pokusu; `null` u kvízu bez limitu.
+    AttemptState:
+      type: string
+      description: |
+        `in-progress` → `submitted` (odevzdal student) nebo `closed` (uzavřel server po `deadline` + tolerance
+        z uložených odpovědí). Koncový stav se nemění; z obou vznikne právě jeden výsledek (ASM-046).
+      enum: [in-progress, submitted, closed]
 
-    QuizSubmissionRequest:
+    AttemptTiming:
       type: object
-      description: Odpovědi studenta (`QuizSubmissionRequest`).
-      required: [quizId, answers]
+      description: Čas pokusu podle serveru (R44); klient odpočítává od `remainingSeconds`, ne od svých hodin.
+      required: [startedAt, deadline, serverNow, remainingSeconds]
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+        deadline:
+          type: [string, 'null']
+          format: date-time
+          description: '`startedAt` + limit (ASM-002); `null` u kvízu bez limitu (ASM-003).'
+        serverNow:
+          type: string
+          format: date-time
+          description: Čas serveru v okamžiku odpovědi.
+        remainingSeconds:
+          type: [integer, 'null']
+          format: int32
+          minimum: 0
+          description: Celé sekundy do `deadline`, nikdy záporné; `null` bez limitu (ASM-006). Tolerance se nepřičítá.
+
+    AttemptSummary:
+      description: Pokus bez zadání (dialog pokračování).
+      allOf:
+        - $ref: '#/components/schemas/AttemptTiming'
+        - type: object
+          required: [attemptId, quizId, number, state, questionCount, answeredCount]
+          properties:
+            attemptId:
+              $ref: './common.yaml#/components/schemas/Id'
+            quizId:
+              $ref: './common.yaml#/components/schemas/Id'
+            number:
+              type: integer
+              minimum: 1
+              description: Pořadí pokusu studenta o tento kvíz (od 1).
+            state:
+              $ref: '#/components/schemas/AttemptState'
+            questionCount:
+              type: integer
+              minimum: 1
+            answeredCount:
+              type: integer
+              minimum: 0
+              description: Počet otázek s uloženou odpovědí (ASM-023).
+            resultId:
+              oneOf:
+                - $ref: './common.yaml#/components/schemas/Id'
+                - type: 'null'
+              description: Výsledek uzavřeného pokusu; `null`, dokud pokus běží.
+
+    QuizAttemptState:
+      type: object
+      description: Moje pokusy o jeden kvíz.
+      required: [quizId, attemptsUsed, running]
       properties:
         quizId:
           $ref: './common.yaml#/components/schemas/Id'
+        attemptsUsed:
+          type: integer
+          minimum: 0
+          description: Počet pokusů včetně běžícího (ASM-049).
+        maxAttempts:
+          type: [integer, 'null']
+          minimum: 1
+          description: Limit pokusů ze snímku posledního vlastního pokusu; `null` bez omezení nebo bez vlastního pokusu.
+        running:
+          oneOf:
+            - $ref: '#/components/schemas/AttemptSummary'
+            - type: 'null'
+
+    Attempt:
+      description: |
+        Pokus se zadáním ve studentském tvaru (R41): bez klíče, položky řazení a pravý sloupec přiřazení
+        zamíchané pro tento pokus, oblasti textury jen jako písmena s barvou (R50). Názvy oblastí, CSV ani nic,
+        z čeho jde klíč odvodit, v pokusu nejsou (AUTH-025, S1–S3).
+      allOf:
+        - $ref: '#/components/schemas/AttemptSummary'
+        - type: object
+          required: [quizName, timeLimit, attemptsUsed, questions, savedAnswers]
+          properties:
+            quizName:
+              type: string
+              description: Název kvízu ze snímku pokusu.
+            timeLimit:
+              type: integer
+              minimum: 0
+              description: Limit v minutách ze snímku; `0` bez limitu.
+            maxAttempts:
+              type: [integer, 'null']
+              minimum: 1
+            attemptsUsed:
+              type: integer
+              minimum: 1
+            questions:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items:
+                $ref: '#/components/schemas/AttemptQuestion'
+            savedAnswers:
+              type: array
+              description: Uložené odpovědi (R48); otázka bez uložené odpovědi chybí.
+              items:
+                $ref: '#/components/schemas/SavedAnswer'
+
+    SavedAnswer:
+      type: object
+      required: [questionId, savedSeq, answer]
+      properties:
+        questionId:
+          $ref: './quiz.yaml#/components/schemas/QuestionId'
+        savedSeq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: '`clientSeq` uložené odpovědi; klient pokračuje od `savedSeq + 1` (ASM-054).'
+        answer:
+          $ref: '#/components/schemas/StudentAnswer'
+
+    AnswerSave:
+      type: object
+      description: Průběžně ukládaná odpověď (R48).
+      required: [clientSeq, answer]
+      properties:
+        clientSeq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            Pořadí změny odpovědi na tuto otázku: `savedSeq + 1` od posledního `savedSeq`, které klient od serveru
+            dostal (u otázky bez uložené odpovědi 1); server bere jen vyšší než uložené (ASM-054).
+        answer:
+          $ref: '#/components/schemas/StudentAnswer'
+
+    AnswerSaved:
+      description: Potvrzení uložení a čas serveru.
+      allOf:
+        - $ref: '#/components/schemas/AttemptTiming'
+        - type: object
+          required: [questionId, savedSeq]
+          properties:
+            questionId:
+              $ref: './quiz.yaml#/components/schemas/QuestionId'
+            savedSeq:
+              type: integer
+              format: int64
+              minimum: 0
+              description: |
+                `clientSeq` odpovědi, která je teď uložená. Vyšší než poslaná = novější už byla uložená (klient
+                zastaral a načte pokus znovu); další zápis klienta je `savedSeq + 1`.
+
+    AttemptSubmit:
+      type: object
+      description: |
+        Odevzdání; `answers` jsou jen ještě neuložené odpovědi, každá otázka nejvýš jednou. Odevzdání je konečné:
+        tyto odpovědi přepíší uložené bez ohledu na `clientSeq` (ASM-041).
+      required: [answers]
+      properties:
         answers:
           type: array
-          description: Odpovědi na otázky; nezodpovězená otázka může chybět.
+          maxItems: 100
           items:
-            $ref: '#/components/schemas/Submission'
+            type: object
+            required: [questionId, answer]
+            properties:
+              questionId:
+                $ref: './quiz.yaml#/components/schemas/QuestionId'
+              answer:
+                $ref: '#/components/schemas/StudentAnswer'
+
+    # --- Otázky ve studentském tvaru (bez klíče) -------------------------------------------------------------
+    AttemptQuestion:
+      description: Otázka v pokusu (a ve snímku výsledku) ve studentském tvaru, polymorfní podle `type`.
+      oneOf:
+        - $ref: '#/components/schemas/SingleChoiceAttemptQuestion'
+        - $ref: '#/components/schemas/MultipleChoiceAttemptQuestion'
+        - $ref: '#/components/schemas/OpenTextAttemptQuestion'
+        - $ref: '#/components/schemas/MatchingAttemptQuestion'
+        - $ref: '#/components/schemas/OrderingAttemptQuestion'
+        - $ref: '#/components/schemas/TextureClickAttemptQuestion'
+      discriminator:
+        propertyName: type
+        mapping:
+          SINGLE_CHOICE: '#/components/schemas/SingleChoiceAttemptQuestion'
+          MULTIPLE_CHOICE: '#/components/schemas/MultipleChoiceAttemptQuestion'
+          OPEN_TEXT: '#/components/schemas/OpenTextAttemptQuestion'
+          MATCHING: '#/components/schemas/MatchingAttemptQuestion'
+          ORDERING: '#/components/schemas/OrderingAttemptQuestion'
+          TEXTURE_CLICK: '#/components/schemas/TextureClickAttemptQuestion'
+
+    AttemptQuestionBase:
+      type: object
+      required: [questionId, number, type, questionText, points]
+      properties:
+        questionId:
+          $ref: './quiz.yaml#/components/schemas/QuestionId'
+        number:
+          type: integer
+          minimum: 1
+          description: Pořadí otázky v pokusu (od 1).
+        type:
+          $ref: './quiz.yaml#/components/schemas/QuestionType'
+        questionText:
+          type: string
+          description: Znění otázky, prostý text.
+        points:
+          type: integer
+          minimum: 1
+          description: Body za správnou odpověď.
+
+    SingleChoiceAttemptQuestion:
+      allOf:
+        - $ref: '#/components/schemas/AttemptQuestionBase'
+        - type: object
+          required: [options]
+          properties:
+            type:
+              const: SINGLE_CHOICE
+            options:
+              type: array
+              description: Možnosti v pořadí autora (nemíchají se, R41).
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuizItem'
+
+    MultipleChoiceAttemptQuestion:
+      allOf:
+        - $ref: '#/components/schemas/AttemptQuestionBase'
+        - type: object
+          required: [options]
+          properties:
+            type:
+              const: MULTIPLE_CHOICE
+            options:
+              type: array
+              description: Možnosti v pořadí autora (nemíchají se, R41).
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuizItem'
+
+    OpenTextAttemptQuestion:
+      allOf:
+        - $ref: '#/components/schemas/AttemptQuestionBase'
+        - type: object
+          properties:
+            type:
+              const: OPEN_TEXT
+            placeholder:
+              type: string
+              description: Nápověda v poli pro odpověď.
+
+    MatchingAttemptQuestion:
+      allOf:
+        - $ref: '#/components/schemas/AttemptQuestionBase'
+        - type: object
+          required: [leftItems, rightItems]
+          properties:
+            type:
+              const: MATCHING
+            leftItems:
+              type: array
+              description: Levý sloupec v pořadí autora.
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuizItem'
+            rightItems:
+              type: array
+              description: Pravý sloupec zamíchaný pro tento pokus (ASM-050).
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuizItem'
+
+    OrderingAttemptQuestion:
+      allOf:
+        - $ref: '#/components/schemas/AttemptQuestionBase'
+        - type: object
+          required: [items]
+          properties:
+            type:
+              const: ORDERING
+            items:
+              type: array
+              description: Položky zamíchané pro tento pokus, nikdy ve správném pořadí bez zamíchání (ASM-050).
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuizItem'
+
+    TextureClickAttemptQuestion:
+      allOf:
+        - $ref: '#/components/schemas/AttemptQuestionBase'
+        - type: object
+          required: [textureId, model, letters]
+          properties:
+            type:
+              const: TEXTURE_CLICK
+            textureId:
+              $ref: './common.yaml#/components/schemas/Id'
+            model:
+              $ref: '#/components/schemas/AttemptModel'
+            letters:
+              type: array
+              description: |
+                Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je
+                seřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči
+                k výběru oblasti klikem; názvy oblastí nejsou.
+              items:
+                type: object
+                required: [letter, color]
+                properties:
+                  letter:
+                    $ref: '#/components/schemas/AreaLetter'
+                  color:
+                    type: string
+                    pattern: '^#[0-9A-Fa-f]{6}$'
+
+    AreaLetter:
+      type: string
+      pattern: '^[A-Z]{1,3}$'
+      description: Písmeno oblasti v pokusu (R50).
+
+    AttemptModel:
+      type: object
+      description: |
+        Soubory modelu pro prohlížeč ze snímku pokusu (`ModelsPublicApi.getModelForQuiz`, R43): bez CSV a bez
+        názvů oblastí i textur. Soubory se stahují přes `downloadModelFile` (FILE-019).
+      required: [modelId, version, fileId, textures]
+      properties:
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Verze modelu ve snímku.
+        fileId:
+          $ref: './common.yaml#/components/schemas/Id'
+        textures:
+          type: array
+          items:
+            type: object
+            required: [textureId, textureFileId, isPrimary]
+            properties:
+              textureId:
+                $ref: './common.yaml#/components/schemas/Id'
+              textureFileId:
+                $ref: './common.yaml#/components/schemas/Id'
+              isPrimary:
+                type: boolean
+
+    # --- Odpovědi studenta -------------------------------------------------------------------------------------
+    StudentAnswer:
+      description: |
+        Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).
+        Prázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená
+        a špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):
+        otázka bez odpovědi je `unanswered`.
+      oneOf:
+        - $ref: '#/components/schemas/SingleChoiceAnswer'
+        - $ref: '#/components/schemas/MultipleChoiceAnswer'
+        - $ref: '#/components/schemas/OpenTextAnswer'
+        - $ref: '#/components/schemas/MatchingAnswer'
+        - $ref: '#/components/schemas/OrderingAnswer'
+        - $ref: '#/components/schemas/TextureClickAnswer'
+      discriminator:
+        propertyName: type
+        mapping:
+          SINGLE_CHOICE: '#/components/schemas/SingleChoiceAnswer'
+          MULTIPLE_CHOICE: '#/components/schemas/MultipleChoiceAnswer'
+          OPEN_TEXT: '#/components/schemas/OpenTextAnswer'
+          MATCHING: '#/components/schemas/MatchingAnswer'
+          ORDERING: '#/components/schemas/OrderingAnswer'
+          TEXTURE_CLICK: '#/components/schemas/TextureClickAnswer'
+
+    SingleChoiceAnswer:
+      type: object
+      required: [type, itemId]
+      properties:
+        type:
+          const: SINGLE_CHOICE
+        itemId:
+          $ref: './quiz.yaml#/components/schemas/ItemId'
+
+    MultipleChoiceAnswer:
+      type: object
+      required: [type, itemIds]
+      properties:
+        type:
+          const: MULTIPLE_CHOICE
+        itemIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            $ref: './quiz.yaml#/components/schemas/ItemId'
+
+    OpenTextAnswer:
+      type: object
+      required: [type, text]
+      properties:
+        type:
+          const: OPEN_TEXT
+        text:
+          type: string
+          maxLength: 1000
+          description: Text odpovědi, nejvýš 1000 znaků (R42).
+
+    MatchingAnswer:
+      type: object
+      required: [type, matches]
+      properties:
+        type:
+          const: MATCHING
+        matches:
+          type: object
+          description: '`{ levé itemId → pravé itemId }`, jen vybrané dvojice (ASM-027).'
+          maxProperties: 20
+          propertyNames:
+            pattern: '^[A-Za-z0-9_-]{1,64}$'
+          additionalProperties:
+            $ref: './quiz.yaml#/components/schemas/ItemId'
+
+    OrderingAnswer:
+      type: object
+      required: [type, order]
+      properties:
+        type:
+          const: ORDERING
+        order:
+          type: array
+          description: '`itemId` v pořadí, které student určil (ASM-026).'
+          maxItems: 20
+          uniqueItems: true
+          items:
+            $ref: './quiz.yaml#/components/schemas/ItemId'
+
+    TextureClickAnswer:
+      type: object
+      required: [type, letter]
+      properties:
+        type:
+          const: TEXTURE_CLICK
+        letter:
+          $ref: '#/components/schemas/AreaLetter'
+
+    # --- Výsledky ----------------------------------------------------------------------------------------------
+    ResultCompletion:
+      type: string
+      description: |
+        Jak pokus skončil: `submitted` = odevzdal student, `expired` = uzavřel server po termínu z uložených
+        odpovědí (ASM-046, ASM-048). Pozdní odevzdání po uzavření dostane výsledek s `expired` (R44).
+      enum: [submitted, expired]
 
     QuickQuizResult:
-      description: Skóre jednoho pokusu (`QuickQuizResult`). `name` je název kvízu v době odevzdání.
+      description: Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).
       allOf:
         - $ref: './common.yaml#/components/schemas/EntityBase'
         - type: object
+          required: [quizId, attemptId, attemptNumber, userId, completion, maxScore, totalScore, percentage]
           properties:
             quizId:
               $ref: './common.yaml#/components/schemas/Id'
+            attemptId:
+              $ref: './common.yaml#/components/schemas/Id'
+            attemptNumber:
+              type: integer
+              minimum: 1
             userId:
               type: string
-              description: Kdo kvíz vyplnil (`sub`); podle toho se výsledky omezují na vlastníka.
+              description: Kdo kvíz vyplnil (`sub`).
+            userName:
+              type: [string, 'null']
+              description: Jméno studenta (`users.displayNames`) jen ve výsledcích jiného uživatele pro učitele a správce.
+            chapterId:
+              type: [string, 'null']
+              description: Kapitola kvízu ve snímku (R46).
             chapterName:
               type: [string, 'null']
-              description: Název kapitoly v době odevzdání.
+              description: Název kapitoly ve snímku.
+            completion:
+              $ref: '#/components/schemas/ResultCompletion'
             maxScore:
               type: integer
-              format: int32
               minimum: 0
-              description: Maximální počet bodů.
             totalScore:
               type: integer
-              format: int32
               minimum: 0
-              description: Získané body.
             percentage:
               type: number
               format: double
               minimum: 0
               maximum: 100
-              description: '`totalScore / maxScore * 100`; 0 při `maxScore` 0.'
+              description: '`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'
 
-    QuizValidationResult:
-      description: Ohodnocený pokus se zpětnou vazbou ke každé otázce (`QuizValidationResult`). Klíč odpovědí v něm není.
+    QuizResult:
+      description: Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).
       allOf:
         - $ref: '#/components/schemas/QuickQuizResult'
         - type: object
+          required: [items, showsCorrectAnswers]
           properties:
-            questionResults:
+            showsCorrectAnswers:
+              type: boolean
+              description: Zda položky nesou `correctAnswer` (R47); UI podle toho vysvětlí, proč správné odpovědi chybí.
+            items:
               type: array
               items:
-                $ref: '#/components/schemas/QuizValidationQuestion'
+                $ref: '#/components/schemas/QuizResultItem'
 
-    QuizValidationQuestion:
+    QuizResultItem:
       type: object
-      description: Výsledek jedné otázky.
+      description: Výsledek jedné otázky; páruje se podle `questionId`, nikdy podle znění (R45).
+      required: [questionId, outcome, points, maxPoints, question, answer]
       properties:
-        questionText:
-          type: [string, 'null']
-          description: Znění otázky v době odevzdání.
-        isCorrect:
-          type: boolean
+        questionId:
+          $ref: './quiz.yaml#/components/schemas/QuestionId'
+        outcome:
+          type: string
+          enum: [correct, incorrect, unanswered]
           x-mish-answer-key: false
           description: |
-            Zda byla odpověď studenta správná. Hodnocení jeho vlastní odpovědi, ne klíč odpovědí: proto
-            `x-mish-answer-key: false` (výjimka z pravidla `mish-student-no-answer-key`, AUTH-025).
+            Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.
+            Je to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu
+            `scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).
         points:
           type: integer
-          format: int32
           minimum: 0
-          description: Získané body.
-        submission:
+          x-mish-answer-key: false
+          description: Získané body (0 nebo `maxPoints`, ASM-029); hodnocení vlastní odpovědi, ne klíč (výjimka jako `outcome`).
+        maxPoints:
+          type: integer
+          minimum: 1
+        question:
+          $ref: '#/components/schemas/AttemptQuestion'
+        answer:
           oneOf:
-            - $ref: '#/components/schemas/Submission'
+            - $ref: '#/components/schemas/StudentAnswer'
             - type: 'null'
+          description: Odpověď studenta; `null` u nezodpovězené otázky.
+        correctAnswer:
+          x-mish-answer-key-reveal: R47
+          description: |
+            Správná odpověď ze snímku klíče v pokusu v pojmech studenta (`CorrectAnswer`), **jen** když (pokus je
+            uzavřený – výsledek vždy je) a (kvíz má `showCorrectAnswers` zapnuté v okamžiku čtení, u smazaného kvízu
+            podle snímku, nebo čte aktuální vlastník kvízu či správce); jinak pole chybí úplně (R47, ASM-053).
+            Odhalení klíče je výjimka z pravidla `mish-student-no-answer-key` povolená jen ze seznamu
+            v `answerKeyAllowList.js`, a to jen jako odkaz na `CorrectAnswer`.
+          allOf:
+            - $ref: '#/components/schemas/CorrectAnswer'
+
+    CorrectAnswer:
+      x-mish-answer-key: true
+      description: |
+        Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):
+        `itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura
+        **písmeno pokusu** (ne barva). Studentovi se objeví jen jako `correctAnswer` výsledku za podmínek R47
+        (ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.
+      oneOf:
+        - $ref: '#/components/schemas/SingleChoiceAnswer'
+        - $ref: '#/components/schemas/MultipleChoiceAnswer'
+        - $ref: './quiz.yaml#/components/schemas/OpenTextAnswerKey'
+        - $ref: '#/components/schemas/MatchingAnswer'
+        - $ref: '#/components/schemas/OrderingAnswer'
+        - $ref: '#/components/schemas/TextureClickAnswer'
+      discriminator:
+        propertyName: type
+        mapping:
+          SINGLE_CHOICE: '#/components/schemas/SingleChoiceAnswer'
+          MULTIPLE_CHOICE: '#/components/schemas/MultipleChoiceAnswer'
+          OPEN_TEXT: './quiz.yaml#/components/schemas/OpenTextAnswerKey'
+          MATCHING: '#/components/schemas/MatchingAnswer'
+          ORDERING: '#/components/schemas/OrderingAnswer'
+          TEXTURE_CLICK: '#/components/schemas/TextureClickAnswer'
 
     QuickQuizResultPage:
-      description: Stránka výsledků (`PageResult<QuickQuizResult>`).
+      description: Stránka výsledků.
       allOf:
         - $ref: './common.yaml#/components/schemas/PageInfo'
         - type: object
@@ -330,130 +1027,73 @@ components:
               items:
                 $ref: '#/components/schemas/QuickQuizResult'
 
-    # --- Odpovědi studenta (AbstractSubmissionData), diskriminátor _class ---
-    Submission:
-      description: Odpověď studenta na otázku, polymorfní podle `_class`.
-      oneOf:
-        - $ref: '#/components/schemas/MultipleChoiceSubmissionData'
-        - $ref: '#/components/schemas/SingleChoiceSubmissionData'
-        - $ref: '#/components/schemas/OpenTextSubmissionData'
-        - $ref: '#/components/schemas/MatchingSubmissionData'
-        - $ref: '#/components/schemas/OrderingSubmissionData'
-        - $ref: '#/components/schemas/TextureClickSubmissionData'
-      discriminator:
-        propertyName: _class
-        mapping:
-          MultipleChoiceSubmissionData: '#/components/schemas/MultipleChoiceSubmissionData'
-          SingleChoiceSubmissionData: '#/components/schemas/SingleChoiceSubmissionData'
-          OpenTextSubmissionData: '#/components/schemas/OpenTextSubmissionData'
-          MatchingSubmissionData: '#/components/schemas/MatchingSubmissionData'
-          OrderingSubmissionData: '#/components/schemas/OrderingSubmissionData'
-          TextureClickSubmissionData: '#/components/schemas/TextureClickSubmissionData'
-
-    SubmissionBase:
+    QuizResultsOverview:
       type: object
-      description: Společné atributy odpovědí studenta.
-      required: [_class, questionId, type]
+      description: Přehled výsledků kvízu (#56, ASM-060).
+      required: [quizId, attemptCount, studentCount, averagePercentage, distribution, questions]
       properties:
-        _class:
-          type: string
-          description: Název typu (diskriminátor).
-        questionId:
-          type: string
-          description: ID otázky.
-        type:
-          $ref: './quiz.yaml#/components/schemas/QuestionType'
-
-    MultipleChoiceSubmissionData:
-      description: Vybrané možnosti (indexy).
-      allOf:
-        - $ref: '#/components/schemas/SubmissionBase'
-        - type: object
-          properties:
-            _class:
-              const: MultipleChoiceSubmissionData
-            type:
-              const: MULTIPLE_CHOICE
-            selectedItems:
-              type: array
-              items:
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        quizName:
+          type: [string, 'null']
+          description: Název kvízu ze snímku posledního výsledku.
+        attemptCount:
+          type: integer
+          minimum: 0
+          description: Počet výsledků (uzavřených pokusů).
+        studentCount:
+          type: integer
+          minimum: 0
+        averagePercentage:
+          type: [number, 'null']
+          format: double
+          minimum: 0
+          maximum: 100
+          description: Průměr procent; `null` bez výsledků.
+        distribution:
+          type: array
+          description: Počet výsledků v pásmech po 10 % (0–10, 10–20, … 90–100; horní mez včetně jen u posledního).
+          maxItems: 10
+          items:
+            type: object
+            required: [fromPercent, toPercent, count]
+            properties:
+              fromPercent:
                 type: integer
                 minimum: 0
-
-    SingleChoiceSubmissionData:
-      description: Vybraná možnost (index).
-      allOf:
-        - $ref: '#/components/schemas/SubmissionBase'
-        - type: object
-          properties:
-            _class:
-              const: SingleChoiceSubmissionData
-            type:
-              const: SINGLE_CHOICE
-            selectedIndex:
-              type: [integer, 'null']
-              minimum: 0
-
-    OpenTextSubmissionData:
-      description: Volná textová odpověď.
-      allOf:
-        - $ref: '#/components/schemas/SubmissionBase'
-        - type: object
-          properties:
-            _class:
-              const: OpenTextSubmissionData
-            type:
-              const: OPEN_TEXT
-            text:
-              type: [string, 'null']
-
-    MatchingSubmissionData:
-      description: Dvojice; klíč je index levé položky, hodnota index pravé.
-      allOf:
-        - $ref: '#/components/schemas/SubmissionBase'
-        - type: object
-          properties:
-            _class:
-              const: MatchingSubmissionData
-            type:
-              const: MATCHING
-            matches:
-              type: object
-              propertyNames:
-                pattern: '^[0-9]+$'
-              additionalProperties:
+                maximum: 90
+              toPercent:
+                type: integer
+                minimum: 10
+                maximum: 100
+              count:
                 type: integer
                 minimum: 0
-
-    OrderingSubmissionData:
-      description: Pořadí položek (indexy).
-      allOf:
-        - $ref: '#/components/schemas/SubmissionBase'
-        - type: object
-          properties:
-            _class:
-              const: OrderingSubmissionData
-            type:
-              const: ORDERING
-            order:
-              type: array
-              items:
+        questions:
+          type: array
+          description: Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.
+          items:
+            type: object
+            required: [questionId, questionText, type, answeredCount, correctShare, unansweredShare]
+            properties:
+              questionId:
+                $ref: './quiz.yaml#/components/schemas/QuestionId'
+              questionText:
+                type: string
+              type:
+                $ref: './quiz.yaml#/components/schemas/QuestionType'
+              answeredCount:
                 type: integer
                 minimum: 0
-
-    TextureClickSubmissionData:
-      description: Oblast, na kterou student klikl, určená barvou.
-      allOf:
-        - $ref: '#/components/schemas/SubmissionBase'
-        - type: object
-          properties:
-            _class:
-              const: TextureClickSubmissionData
-            type:
-              const: TEXTURE_CLICK
-            hexColor:
-              type: [string, 'null']
-            modelId:
-              type: [string, 'null']
-            textureId:
-              type: [string, 'null']
+                description: Počet výsledků, které otázku obsahují.
+              correctShare:
+                type: number
+                format: double
+                minimum: 0
+                maximum: 1
+                description: Podíl výsledků s `outcome` `correct`.
+              unansweredShare:
+                type: number
+                format: double
+                minimum: 0
+                maximum: 1

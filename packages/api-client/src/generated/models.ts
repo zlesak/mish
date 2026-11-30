@@ -403,8 +403,9 @@ export type ModelUsageQuizzesItem = {
 
 /**
  * Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3
- * (`QuizModelsChanged`). Seznam je vidět jen učitelům a správci; učitel vidí všechny kapitoly
- * (ADR 0005 R35), kvízy jen ty, které smí číst, ostatní jen počtem (`hiddenQuizzes`).
+ * (`QuizModelsChanged`, `QuizDeleted`; ADR 0006 rozšíření R27). Seznam je vidět jen učitelům a správci; učitel
+ * vidí všechny kapitoly (ADR 0005 R35) i všechny kvízy (ADR 0006 R49, Q10 A), takže `hiddenQuizzes` je ve v1
+ * vždy 0 a pole zůstává kvůli tvaru.
  */
 export interface ModelUsage {
   /**
@@ -413,7 +414,10 @@ export interface ModelUsage {
    */
   hiddenQuizzes: number;
   chapters: ModelUsageChaptersItem[];
-  /** Kvízy s otázkou nad modelem, které volající smí číst (`quiz.read-*`, Q10); ve v1 do M3 vždy prázdné. */
+  /**
+   * Kvízy s otázkou na texturu nad modelem z projekce použití (`QuizModelsChanged`, ADR 0006 R43); učitel a
+   * správce vidí všechny (Q10 A).
+   */
   quizzes: ModelUsageQuizzesItem[];
 }
 
@@ -631,7 +635,10 @@ export interface ModelProcessingResult {
 
 /**
  * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
- * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.
+ * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
+ * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
+ * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
+ * se uzavře, R44).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -644,8 +651,11 @@ export const ProblemCode = {
   VERSION_CONFLICT: 'VERSION_CONFLICT',
   MODEL_IN_USE: 'MODEL_IN_USE',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
-  ATTEMPT_NOT_STARTED: 'ATTEMPT_NOT_STARTED',
-  ATTEMPT_EXPIRED: 'ATTEMPT_EXPIRED',
+  ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
+  ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
+  QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  ANSWER_INVALID: 'ANSWER_INVALID',
+  AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
   GRANT_INHERITED: 'GRANT_INHERITED',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -708,7 +718,8 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-not-started`, `/problems/attempt-expired`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/grant-inherited`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
@@ -2113,13 +2124,14 @@ export const getGetModelUsageUrl = (modelId: string) => {
 /**
  * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
  * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
- * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+ * ADR 0006); po uložení kapitoly nebo kvízu se
  * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
  * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
  *
- * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
- * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
- * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+ * ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+ * změnilo.
  * @summary Kde se model používá
  */
 export const getModelUsage = async (modelId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ModelUsage> => {
@@ -2160,13 +2172,14 @@ export type GetModelUsageQueryError = Problem;
 /**
  * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
  * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
- * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+ * ADR 0006); po uložení kapitoly nebo kvízu se
  * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
  * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
  *
- * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
- * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
- * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+ * ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+ * změnilo.
  * @summary Kde se model používá
  */
 export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
@@ -2188,13 +2201,14 @@ export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage
 /**
  * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
  * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
- * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+ * ADR 0006); po uložení kapitoly nebo kvízu se
  * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
  * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
  *
- * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
- * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
- * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+ * ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+ * změnilo.
  * @summary Kde se model používá
  */
 export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
@@ -2216,13 +2230,14 @@ export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage
 /**
  * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
  * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
- * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+ * ADR 0006); po uložení kapitoly nebo kvízu se
  * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
  * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
  *
- * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
- * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
- * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+ * ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+ * změnilo.
  * @summary Kde se model používá
  */
 export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(
@@ -2236,13 +2251,14 @@ export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage
 /**
  * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
  * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
- * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+ * ADR 0006); po uložení kapitoly nebo kvízu se
  * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
  * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
  *
- * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
- * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
- * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+ * ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+ * změnilo.
  * @summary Kde se model používá
  */
 export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage>>, TError = Problem>(

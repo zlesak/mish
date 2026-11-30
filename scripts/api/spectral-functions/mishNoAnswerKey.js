@@ -4,17 +4,20 @@
 //
 // Two nets, both at any depth (Spectral hands over the resolved document, so $ref chains across files, allOf/oneOf/
 // anyOf, items and nested properties are all followed):
-//  1. Identity: every answer-key schema in the contracts carries `x-mish-answer-key: true` (Answer, AnswerBase, each
-//     *AnswerData, QuizWithAnswers). The marker survives $ref, so a field holding e.g. TextureClickAnswerData (whose
-//     key is hexColor, a name no regex could catch) is reported whatever it is called.
-//  2. Name: a property named like a key (answers, answerKey, acceptableAnswers, correct, isCorrect, correct…). A
-//     property that only looks like one is exempted with `x-mish-answer-key: false` on its own schema, next to a
-//     description saying why (QuizValidationQuestion.isCorrect: whether the student's own answer was right).
+//  1. Identity: every answer-key schema in the contracts carries `x-mish-answer-key: true` (AnswerKey, each
+//     *AnswerKey, QuizWithAnswers). The marker survives $ref, so a field holding e.g. TextureClickAnswerKey (whose
+//     key is areaColor) is reported whatever it is called.
+//  2. Name: a property named like a key (key, answers, answerKey, acceptableAnswers, areaColor, correct, isCorrect,
+//     correct…). A property that only looks like one is exempted with `x-mish-answer-key: false` on its own schema,
+//     next to a description saying why; where it may stand is listed in answerKeyAllowList.js.
+// The one place a student may receive the real key is a property marked `x-mish-answer-key-reveal` (R47: the
+// correct answer in a closed attempt's result, only when the quiz shows it); the walk does not descend into it, and
+// mishAnswerKeyMarkers.js allows the marker only where answerKeyAllowList.js lists it.
 // Limit: a free-form object (`additionalProperties: true`, e.g. ContentBlock.data, Problem.params) has no schema to
 // inspect; there the service test holds the rule (M3, #26/#27). Request bodies are not checked: the student sends his
 // own answers (QuizSubmissionRequest.answers).
 
-const KEY_NAME = /^(answers|answerKey|acceptableAnswers|correct|isCorrect|correct[A-Z0-9_].*)$/;
+const KEY_NAME = /^(key|answers|answerKey|acceptableAnswers|areaColor|correct|isCorrect|correct[A-Z0-9_].*)$/;
 // Keywords whose values are data, not schema. Applied only to keywords of a schema object, never to the names inside a
 // `properties` map: a property may well be called `example` or `description`.
 const DATA_KEYWORDS = new Set(['example', 'examples', 'description', 'default', 'enum', 'const']);
@@ -41,6 +44,7 @@ function walk(node, path, seen, found) {
   for (const [key, value] of Object.entries(node)) {
     if (key === 'properties' && isObject(value)) {
       for (const [name, schema] of Object.entries(value)) {
+        if (isObject(schema) && schema['x-mish-answer-key-reveal'] !== undefined) continue;
         const exempt = isObject(schema) && schema['x-mish-answer-key'] === false;
         if (KEY_NAME.test(name) && !exempt) found.push({ why: `property "${name}"`, path: [...path, key, name] });
         walk(schema, [...path, key, name], seen, found);
