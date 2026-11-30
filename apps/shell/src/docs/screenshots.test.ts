@@ -14,6 +14,12 @@ interface Config {
   guides: Record<string, { user: string; themes?: string[]; shots: { name: string; steps: object[] }[] }>;
 }
 interface Script {
+  stepProblems: (step: unknown) => string[];
+  uploadFiles: (upload: { files?: string[]; inline?: { name: string; text: string }[] }) => {
+    name: string;
+    mimeType: string;
+    buffer: Buffer;
+  }[];
   selectGuides: (only?: string) => string[];
   shotFile: (guide: string, shot: string, theme: string) => string;
   imageDir: (id: string, manifests?: { public: { id: string }[]; role: { id: string }[] }) => string;
@@ -69,5 +75,44 @@ describe('docs screenshots', () => {
     // The real manifests: every configured guide has a home.
     const { guides } = await load<Config>('screenshots.config.mjs');
     for (const id of Object.keys(guides)) expect(() => imageDir(id)).not.toThrow();
+  });
+
+  it('M2-14c: every step of the config is one the script can replay (files to upload exist)', async () => {
+    const { guides } = await load<Config>('screenshots.config.mjs');
+    const { stepProblems } = await load<Script>('capture-screenshots.mjs');
+    const problems = Object.entries(guides).flatMap(([id, g]) =>
+      g.shots.flatMap((shot) => shot.steps.flatMap((step) => stepProblems(step).map((p) => `${id}/${shot.name}: ${p}`))),
+    );
+    expect(problems).toEqual([]);
+  });
+
+  it('M2-14c: the step check refuses an unknown step, a missing upload file, a bad wait and an empty upload', async () => {
+    const { stepProblems } = await load<Script>('capture-screenshots.mjs');
+    expect(stepProblems({ hover: 'x' })).toEqual([expect.stringContaining('unknown step')]);
+    expect(stepProblems({ goto: '/a', wait: 5 })).toEqual([expect.stringContaining('unknown step')]);
+    expect(stepProblems({ upload: { files: ['e2e/fixtures/models/nope.obj'] } })).toEqual([
+      expect.stringContaining('no such file'),
+    ]);
+    expect(stepProblems({ upload: {} })).toEqual([expect.stringContaining('needs files')]);
+    expect(stepProblems({ upload: { inline: [{ name: 'a.csv' }] } })).toEqual([expect.stringContaining('inline')]);
+    expect(stepProblems({ wait: 60_000 })).toEqual([expect.stringContaining('wait')]);
+    expect(stepProblems({ click: { role: 'button' } })).toEqual([expect.stringContaining('click')]);
+    expect(stepProblems({ waitForCount: { text: 'bez virů' } })).toEqual([expect.stringContaining('waitForCount')]);
+    expect(stepProblems({ goto: '/chapters' })).toEqual([]);
+  });
+
+  it('M2-14c: an upload step gives the page repository files and inline text files with their types', async () => {
+    const { uploadFiles } = await load<Script>('capture-screenshots.mjs');
+    const files = uploadFiles({
+      files: ['e2e/fixtures/models/koule.obj', 'e2e/fixtures/models/koule.jpg'],
+      inline: [{ name: 'koule-oblasti.csv', text: '#ff0000;Pól\n' }],
+    });
+    expect(files.map((f) => [f.name, f.mimeType])).toEqual([
+      ['koule.obj', 'text/plain'],
+      ['koule.jpg', 'image/jpeg'],
+      ['koule-oblasti.csv', 'text/plain'],
+    ]);
+    expect(files[0]!.buffer.length).toBeGreaterThan(100);
+    expect(files[2]!.buffer.toString()).toBe('#ff0000;Pól\n');
   });
 });

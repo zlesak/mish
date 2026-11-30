@@ -1,0 +1,233 @@
+{
+  "id": "chapter-create",
+  "title": "Vytvořit kapitolu",
+  "area": "chapter",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kapitolu napíšete v editoru, nebo ji importujete z knihy v Moodle. Nová kapitola je nejdřív koncept, který vidí jen učitelé a správci."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Ve výpisu kapitol zvolte <b>Vytvořit kapitolu</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Vyplňte <b>Název kapitoly</b> a krátký <b>Popis kapitoly</b> do výpisu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "V části <b>Obsah</b> pište text. Každý <b>Nadpis 1 (podkapitola)</b> začíná novou podkapitolu; nadpisy 2 až 4 člení podkapitolu uvnitř. Typ bloku vyberete vlevo v liště formátování, kde jsou i tučné písmo, odkazy, seznamy, citace, tabulky a obrázky.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Obrázek vložte tlačítkem <b>Obrázek</b> (PNG, JPEG nebo WebP, nejvýš 2 MB) a vyplňte <b>Popis pro odečítač</b>: co je na obrázku vidět, pro nevidomé studenty. Bez popisu obrázek vložit nejde.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-create-content.webp"
+        },
+        "alt": "Editor obsahu kapitoly s lištou formátování a textem dvou podkapitol Koule a Válec, obrázkem a odkazem na oblast",
+        "caption": "Obsah kapitoly v editoru",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h4",
+      "type": "header",
+      "data": {
+        "text": "Modely podkapitol",
+        "level": 2
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 5
+        },
+        "items": [
+          {
+            "content": "V panelu <b>Modely podkapitol</b> vyberte nejdřív <b>výchozí model</b> celé kapitoly; bez něj kapitolu nejde uložit.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Podkapitole, která má ukázat jiný model, ho vyberte tlačítkem <b>Vybrat model</b>. Nabízejí se jen publikované modely, s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i6",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-create-models.webp"
+        },
+        "alt": "Panel Modely podkapitol: výchozí model Koule, podkapitola Koule bez vlastního modelu a podkapitola Válec s modelem Válec",
+        "caption": "Modely podkapitol",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h7",
+      "type": "header",
+      "data": {
+        "text": "Odkaz na oblast modelu",
+        "level": 2
+      }
+    },
+    {
+      "id": "s8",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 7
+        },
+        "items": [
+          {
+            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Oblast modelu</b> (nebo Ctrl+Shift+A).",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "V dialogu vyberte model, texturu a oblast a potvrďte <b>Propojit</b>. V editoru je slovo tečkovaně orámované, studentům se ukáže s barevným čtverečkem oblasti; po kliknutí se oblast v modelu zvýrazní.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i9",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-create-area.webp"
+        },
+        "alt": "Dialog Propojit text s oblastí modelu s výběrem modelu, textury a oblasti",
+        "caption": "Propojení textu s oblastí",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s10",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 9
+        },
+        "items": [
+          {
+            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Panel <b>Kontrola</b> předem ukáže chyby, které brání uložení (prázdný název nebo obsah, odkaz na oblast, která v modelu není, chybějící výchozí model), a upozornění. Publikování popisuje návod <i>Upravit kapitolu</i>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h11",
+      "type": "header",
+      "data": {
+        "text": "Import z Moodle",
+        "level": 2
+      }
+    },
+    {
+      "id": "s12",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V Moodle zvolte u knihy <b>Správa → Stáhnout knihu (IMS CP)</b> a uložte soubor ZIP.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Ve výpisu kapitol zvolte <b>Importovat z Moodle</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Tlačítkem <b>Vybrat model</b> zvolte výchozí model kapitoly a přetáhněte soubor ZIP (nejvýš 150 MB). Pak zvolte <b>Importovat</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i13",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-create-import.webp"
+        },
+        "alt": "Dialog Import z Moodle s výběrem výchozího modelu kapitoly a místem pro soubor ZIP",
+        "caption": "Import knihy z Moodle",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s14",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 4
+        },
+        "items": [
+          {
+            "content": "Dialog ukazuje průběh (antivirová kontrola, převod kapitol knihy) a nakonec souhrn: kolik vzniklo podkapitol a obrázků a co se převést nepodařilo, třeba video nebo interaktivní cvičení.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Otevřít v editoru</b>. Kapitoly knihy jsou podkapitolami. Zkontrolujte popisy obrázků pro odečítač; nepřevedené části jsou v textu označené bloky, které smažte nebo nahraďte, a vyberte modely podkapitol.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    }
+  ]
+}

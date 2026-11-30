@@ -78,10 +78,22 @@ export default defineConfig({
         testDir: bddDir,
         testMatch: /\.spec\.js$/,
         use,
-        grepInvert: notOnLocalServer,
+        // The M2 exit path runs only in its own project (below): it needs the staging seed data.
+        grepInvert: [/@exit/, ...(notOnLocalServer ? [notOnLocalServer] : [])],
         dependencies: stack ? [`warm-up-${name}`] : [],
       },
     ]),
+    {
+      // M2 exit (M2-14c, docs/runbooks/m2-exit.md): features/exit-m2.feature on the staging-like stack with the seed of
+      // scripts/seed, selected explicitly (`--project=exit`), never part of the usual run.
+      name: 'exit',
+      testDir: bddDir,
+      testMatch: /\.spec\.js$/,
+      use: chromium,
+      grep: /@exit/,
+      grepInvert: notOnLocalServer,
+      dependencies: stack ? ['warm-up-chromium'] : [],
+    },
     {
       name: 'perf',
       use: chromium,

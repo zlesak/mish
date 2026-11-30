@@ -89,7 +89,8 @@ type T = (key: string) => string;
 
 export function areaLabel(t: T, area: DocsArea): string {
   if (area === 'chapter') return t('area.chapter');
-  return area === 'model' ? t('area.model') : t('area.quiz');
+  if (area === 'model') return t('area.model');
+  return area === 'quiz' ? t('area.quiz') : t('area.account');
 }
 
 /** "Pro všechny" or the roles a guide is for. */

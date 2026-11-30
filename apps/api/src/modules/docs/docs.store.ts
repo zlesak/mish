@@ -15,7 +15,7 @@ export const DOCS_IMAGE_URL = '/api/docs/images/';
 export interface DocsEntry {
   readonly id: string;
   readonly title: string;
-  readonly area: 'chapter' | 'model' | 'quiz';
+  readonly area: 'chapter' | 'model' | 'quiz' | 'account';
   readonly roles: readonly Role[];
   readonly summary: string;
   readonly status: 'ready' | 'planned';

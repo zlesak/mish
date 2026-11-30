@@ -1,0 +1,96 @@
+{
+  "id": "chapter-view",
+  "title": "Zobrazit kapitolu",
+  "area": "chapter",
+  "roles": ["student", "teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kapitola je výklad rozdělený do podkapitol. Pod textem každé podkapitoly je 3D model, který k ní patří."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete kapitolu z výpisu <b>Kapitoly</b> (návod <i>Jak najít kapitolu</i>).",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Barevný pruh pod názvem ukazuje, ve které podkapitole jste. Kliknutím na jeho dílek přejdete do jiné podkapitoly; tlačítka dole vedou na předchozí a další podkapitolu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-view-toc.webp"
+        },
+        "alt": "Otevřený Obsah kapitoly s polem Hledat v kapitole, počtem výskytů hledaného slova a seznamem podkapitol",
+        "caption": "Obsah kapitoly a hledání v textu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 4
+        },
+        "items": [
+          {
+            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu pod textem zvýrazní a pod modelem se vypíše její název.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Model otáčíte myší nebo šipkami a přibližujete kolečkem nebo klávesami + a −; víc v návodu <i>Zobrazit model</i>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-view-area.webp"
+        },
+        "alt": "Model koule pod textem kapitoly se zeleně zvýrazněnou oblastí Rovník a vybraným tlačítkem Rovník v seznamu oblastí",
+        "caption": "Oblast zvýrazněná odkazem z textu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Adresa stránky si pamatuje podkapitolu, takže odkaz nebo obnovení stránky vás vrátí na stejné místo. Když model zrovna není dostupný (vyučující ho upravuje), text kapitoly jde číst dál."
+      }
+    }
+  ]
+}

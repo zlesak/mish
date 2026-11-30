@@ -4,47 +4,47 @@
     "title": "Zobrazit kapitolu",
     "area": "chapter",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Jak číst kapitolu: podkapitoly, obsah, hledání v textu a odkazy do modelu.",
-    "status": "planned"
+    "summary": "Jak číst kapitolu: podkapitoly, obsah, hledání v textu a odkazy, které zvýrazní oblast modelu.",
+    "status": "ready"
   },
   {
     "id": "chapter-create",
     "title": "Vytvořit kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Tvorba kapitoly v editoru, import z Moodle a přiřazení modelů k podkapitolám.",
-    "status": "planned"
+    "summary": "Nová kapitola v editoru: podkapitoly, obrázky, modely podkapitol, odkazy na oblasti a import z Moodle.",
+    "status": "ready"
   },
   {
     "id": "chapter-edit",
     "title": "Upravit kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Úprava existující kapitoly a její publikování.",
-    "status": "planned"
+    "summary": "Úprava kapitoly, náhled pro studenty, publikování a zrušení publikování.",
+    "status": "ready"
   },
   {
     "id": "chapter-delete",
     "title": "Smazat kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Smazání kapitoly a co se s ní stane.",
-    "status": "planned"
+    "summary": "Smazání kapitoly z editoru a co se s ní stane.",
+    "status": "ready"
   },
   {
     "id": "model-view",
     "title": "Zobrazit model",
     "area": "model",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Prohlížení 3D modelu: otáčení, přiblížení, pozadí a masky oblastí.",
-    "status": "planned"
+    "summary": "Prohlížení 3D modelu: otáčení, přiblížení, vzhled a zvýraznění pojmenovaných oblastí.",
+    "status": "ready"
   },
   {
     "id": "model-create",
     "title": "Nahrát model",
     "area": "model",
     "roles": ["teacher", "admin"],
-    "summary": "Nahrání souborů modelu, textur a popisných CSV a kontrola před publikováním.",
+    "summary": "Nahrání souborů modelu, textur a souborů oblastí, Kontrola s barevnými upozorněními a publikování.",
     "status": "ready"
   },
   {
@@ -52,8 +52,8 @@
     "title": "Upravit model",
     "area": "model",
     "roles": ["teacher", "admin"],
-    "summary": "Změna souborů a údajů modelu.",
-    "status": "planned"
+    "summary": "Změna souborů a údajů modelu, publikování a zrušení publikování.",
+    "status": "ready"
   },
   {
     "id": "model-delete",
@@ -61,7 +61,7 @@
     "area": "model",
     "roles": ["teacher", "admin"],
     "summary": "Smazání modelu, který nepoužívá žádná kapitola.",
-    "status": "planned"
+    "status": "ready"
   },
   {
     "id": "quiz-view",
@@ -94,5 +94,13 @@
     "roles": ["teacher", "admin"],
     "summary": "Smazání kvízu (kvízy přijdou v M3).",
     "status": "planned"
+  },
+  {
+    "id": "owner-change",
+    "title": "Změnit vlastníka",
+    "area": "account",
+    "roles": ["admin"],
+    "summary": "Předání modelu nebo kapitoly jinému učiteli (jen správce).",
+    "status": "ready"
   }
 ]

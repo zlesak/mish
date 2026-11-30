@@ -1,0 +1,74 @@
+{
+  "id": "model-delete",
+  "title": "Smazat model",
+  "area": "model",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Smazat jde jen model, který nepoužívá žádná kapitola. Smazání nejde vrátit."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete detail modelu a zvolte <b>Smazat</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Dialog se zeptá, jestli model opravdu chcete smazat. Používá-li model některá kapitola, vypíše ji a smazat ho nejde.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-delete-dialog.webp"
+        },
+        "alt": "Dialog Smazat model s otázkou, zda model opravdu smazat, a seznamem kapitoly Základní tvary, která model používá",
+        "caption": "Model používaný kapitolou nejde smazat",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Model nejdřív odeberte z vypsaných kapitol (v editoru kapitoly vyberte jiný model) a pak ho smažte tlačítkem <b>Smazat model</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "p5",
+      "type": "paragraph",
+      "data": {
+        "text": "Kde se model používá, vidíte i v detailu modelu pod scénou. Model, který nechcete ukazovat, ale kapitola ho potřebuje, raději jen <i>zrušte publikování</i>."
+      }
+    }
+  ]
+}

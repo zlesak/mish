@@ -6,5 +6,13 @@
     "roles": [],
     "summary": "Výpis kapitol, hledání podle názvu a otevření kapitoly.",
     "status": "ready"
+  },
+  {
+    "id": "profile-roles",
+    "title": "Profil a role",
+    "area": "account",
+    "roles": [],
+    "summary": "Přihlášení, stránka Můj profil, co smí student, učitel a správce a jak získat roli učitele.",
+    "status": "ready"
   }
 ]

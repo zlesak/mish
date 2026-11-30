@@ -143,9 +143,39 @@ describe('the shipped documentation', () => {
     expect(manifestProblems(manifest)).toEqual([]);
     expect(manifestProblems(store)).toEqual([]);
     expect(manifestProblems([...manifest, ...store])).toEqual([]); // no id in both
-    // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store.
-    expect(store).toHaveLength(12);
+    // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store, next to
+    // the admin guide `owner-change` (M2-14c).
+    expect(store.filter((e) => e.id !== 'owner-change')).toHaveLength(12);
     expect(manifest.filter((e) => e.status === 'ready').length).toBeGreaterThan(0);
+  });
+
+  it('M2-14c: every topic the M2 system has is a written guide; quizzes (M3) stay planned', () => {
+    const status = Object.fromEntries([...manifest, ...store].map((e) => [e.id, e.status]));
+    const written = ['chapter-find', 'chapter-view', 'chapter-create', 'chapter-edit', 'chapter-delete'];
+    written.push('model-view', 'model-create', 'model-edit', 'model-delete', 'profile-roles', 'owner-change');
+    for (const id of written) expect(status[id], id).toBe('ready');
+    for (const id of ['quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete']) expect(status[id], id).toBe('planned');
+  });
+
+  it('M2-14c: account guides: the profile is public, the owner change only for administrators', () => {
+    expect(manifest.find((e) => e.id === 'profile-roles')).toMatchObject({ area: 'account', roles: [] });
+    expect(store.find((e) => e.id === 'owner-change')).toMatchObject({ area: 'account', roles: ['admin'] });
+    expect(visibleEntries(store, ['teacher']).map((e) => e.id)).not.toContain('owner-change');
+    expect(visibleEntries(store, ['student']).map((e) => e.id)).not.toContain('owner-change');
+    expect(visibleEntries(store, ['admin']).map((e) => e.id)).toContain('owner-change');
+  });
+
+  it('M2-14c: every written guide has numbered steps, and every picture a caption next to its alt', () => {
+    const guides = [
+      ...manifest.filter((e) => e.status === 'ready').map((e) => readJson<DocsGuide>(`docs/${e.id}.json`)),
+      ...store.filter((e) => e.status === 'ready').map((e) => readStore<DocsGuide>(`${e.id}.json`)),
+    ];
+    for (const g of guides) {
+      const ordered = g.blocks.filter((b) => b.type === 'list' && b.data.style === 'ordered');
+      expect(ordered.length, `${g.id}: numbered steps`).toBeGreaterThan(0);
+      for (const b of g.blocks)
+        if (b.type === 'image') expect(b.data.caption?.trim(), `${g.id}: caption of ${b.data.file.url}`).toBeTruthy();
+    }
   });
 
   it('M2-14a: the public folder has no guide for a role; every role guide is in the store (served by the API)', () => {

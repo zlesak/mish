@@ -1,0 +1,96 @@
+{
+  "id": "model-view",
+  "title": "Zobrazit model",
+  "area": "model",
+  "roles": ["student", "teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Model je 3D sken preparátu s texturami. Pojmenované oblasti modelu si můžete zvýraznit."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V hlavní navigaci vyberte <b>Modely</b> a otevřete model kliknutím na jeho název. Stránka ukáže počet textur a pojmenovaných oblastí a pod nimi 3D scénu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Modelem otáčejte tažením myší nebo šipkami, přibližujte kolečkem nebo klávesami + a −, klávesa R ho vycentruje. Stejné příkazy mají tlačítka v pravém dolním rohu scény.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-view-detail.webp"
+        },
+        "alt": "Detail modelu Koule: název, počet textur a oblastí, přepínač textur a 3D scéna s tlačítky ovládání",
+        "caption": "Detail modelu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Přepínačem nad scénou zvolíte texturu, třeba povrch nebo barevnou mapu oblastí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Pod scénou je seznam oblastí. Kliknutím na oblast ji ve scéně zvýrazníte, druhým kliknutím zvýraznění zrušíte. Oblast jde vybrat i kliknutím přímo do modelu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Tlačítko <b>Zobrazit vzhled</b> nastaví průhlednost zvýraznění a pozadí scény.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-view-area.webp"
+        },
+        "alt": "3D scéna se zeleně zvýrazněnou oblastí Rovník a pod ní seznam oblastí s vybraným tlačítkem Rovník",
+        "caption": "Zvýrazněná oblast",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Když prohlížeč 3D scénu neumí (chybí WebGL 2), stránka to napíše a oblasti jde dál vybírat v seznamu. Popis modelu pro studenty je pod scénou."
+      }
+    }
+  ]
+}
