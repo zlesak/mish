@@ -9,8 +9,8 @@ export const packageDir = 'packages/i18n';
 export const generatedProblemCodesPath = `${packageDir}/src/generated/problem-codes.ts`;
 
 /** Code that may use texts: every app and package, without tests, stories and this package's scripts. */
-const sourceGlobs = ['apps/*/src/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'];
-const notSource = /(\.(test|spec|stories)\.tsx?$)|(\.d\.ts$)|(\/src\/(test|generated)\/)/;
+export const sourceGlobs = ['apps/*/src/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'];
+export const notSource = /(\.(test|spec|stories)\.tsx?$)|(\.d\.ts$)|(\/src\/(test|generated)\/)/;
 
 export const localesDir = (root: string, language: string) => path.join(root, packageDir, 'locales', language);
 
