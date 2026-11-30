@@ -29,6 +29,8 @@ const TEXT_ID = 'text-kapitoly';
 
 // The search field of "Obsah kapitoly" (React Aria text field) loads when the panel first opens.
 const TextField = lazy(() => import('@mish/ui/text-field').then((m) => ({ default: m.TextField })));
+// "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
+const QuizSection = lazy(() => import('./QuizSection'));
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -405,6 +407,11 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
             </Link>
           ) : null}
         </nav>
+        {chapter.id && chapter.state === 'published' ? (
+          <Suspense fallback={null}>
+            <QuizSection chapterId={chapter.id} />
+          </Suspense>
+        ) : null}
         <p className={styles.back}>
           <Link to={hrefs.list(basePath)}>{t('reader.backToList')}</Link>
         </p>

@@ -137,7 +137,18 @@
       "previous": "← Previous subchapter",
       "next": "Next subchapter →"
     },
-    "edit": "Edit chapter"
+    "edit": "Edit chapter",
+    "quizzes": {
+      "title": "Check your knowledge",
+      "unnamed": "Untitled quiz",
+      "questions": "{count, plural, one {# question} other {# questions}}",
+      "limit": "time limit {minutes, number} min",
+      "noLimit": "no time limit",
+      "latest": "Latest result:",
+      "score": "{percentage}, {score, number} of {max, number} points",
+      "noResult": "You have not taken this quiz yet.",
+      "error": "The quizzes of this chapter could not be loaded. {reason}"
+    }
   },
   "editor": {
     "title": {

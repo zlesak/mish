@@ -137,7 +137,18 @@
       "previous": "⟦← Přěěďčhóžíí póďkáápíťóólá⟧",
       "next": "⟦Ďáálší póóďkápííťóláá →⟧"
     },
-    "edit": "⟦ŮŮpřávííť kápííťólůů⟧"
+    "edit": "⟦ŮŮpřávííť kápííťólůů⟧",
+    "quizzes": {
+      "title": "⟦ÓÓvěřťěě ší žňáálóšťíí⟧",
+      "unnamed": "⟦Kvííž běž ňáážvů⟧",
+      "questions": "⟦{count,plural,one{# óóťážkáá} few{# óóťážkýý} other{# óóťážěěk}}⟧",
+      "limit": "⟦čáášóvýý límííť {minutes, number} mííň⟧",
+      "noLimit": "⟦běěž čášóóvéhóó límííťů⟧",
+      "latest": "⟦Póóšlěďňíí výšlěěďěk:⟧",
+      "score": "⟦{percentage}, {score, number} ž {max, number} bóóďů⟧",
+      "noResult": "⟦Žááťím jšťěě kvíž ňěěvýplňíílí.⟧",
+      "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧"
+    }
   },
   "editor": {
     "title": {

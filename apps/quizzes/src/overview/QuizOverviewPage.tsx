@@ -1,14 +1,213 @@
 import type { ComponentType } from 'react';
-import { Skeleton } from '@mish/ui/skeleton';
-import { useTranslation } from '@mish/i18n';
+import { Link, useParams } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import {
+  useGetQuizResultsOverview,
+  type QuizResultsOverview,
+  type QuizResultsOverviewQuestionsItem,
+} from '@mish/api-client/assessment';
+import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { EmptyState } from '@mish/ui/empty-state';
+import { Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import { hrefs } from '../routes';
+import { useProblemText } from '../results/problem';
+import links from '../results/links.module.css';
+import styles from './Overview.module.css';
 
-/** Stage 1 placeholder of the teacher's attempt overview; the owner of this directory (M3-10) replaces it, App.tsx keeps importing `QuizOverviewPage`. */
-export function QuizOverviewPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
+/** The quizzes remote's base path (apps/shell/src/remotes.ts) when App.tsx does not pass it. */
+const BASE_PATH = '/quizzes';
+
+/** Whether asking again could help: a quiz that is not there or is not yours stays so. */
+const retryable = (error: unknown) => !(isApiError(error) && [400, 403, 404].includes(error.status));
+
+/**
+ * `/quizzes/:quizId/vysledky`: the teacher's overview of one quiz (#56, R49, board KvizVysledky): attempts, students,
+ * average, the distribution by tenths and the success of every question. Counted by the API from the results (ASM-060);
+ * the owner of the quiz and an admin may ask, anyone else gets the error here (the API answers 403, not a filtered
+ * list). Tables first: the bars are only an addition for the eye and carry no information of their own.
+ */
+export function QuizOverviewPage({
+  Page,
+  basePath = BASE_PATH,
+}: {
+  Page: ComponentType<RemotePageProps>;
+  basePath?: string;
+}) {
   const { t } = useTranslation('quiz-results');
+  const problemText = useProblemText();
+  const { quizId = '' } = useParams();
+  const query = useGetQuizResultsOverview(
+    { quizId },
+    { query: { retry: (count, error) => retryable(error) && count < 2 } },
+  );
+  const overview = query.data;
+  const name = overview?.quizName?.trim() || undefined;
+
+  if (!overview) {
+    return (
+      <Page title={t('overview.title')}>
+        {query.isError ? (
+          <Notification
+            tone="danger"
+            title={t('overview.error')}
+            action={
+              retryable(query.error) ? (
+                <Button variant="secondary" onPress={() => void query.refetch()}>
+                  {t('common.retry')}
+                </Button>
+              ) : undefined
+            }
+          >
+            {problemText(query.error)}
+          </Notification>
+        ) : (
+          <Skeleton label={t('overview.loading')} rows={4} />
+        )}
+      </Page>
+    );
+  }
+
   return (
-    <Page title={t('overview.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+    <Page title={name ? t('overview.heading', { name }) : t('overview.title')}>
+      <nav aria-label={t('overview.breadcrumb')} className={styles.crumbs}>
+        <Link to={hrefs.list(basePath)}>{t('overview.crumbQuizzes')}</Link>
+        <span aria-hidden="true">/</span>
+        <Link to={hrefs.detail(basePath, quizId)}>{name ?? t('overview.crumbQuiz')}</Link>
+      </nav>
+      {overview.attemptCount === 0 ? (
+        <EmptyState
+          kind="no-content"
+          title={t('overview.empty.title')}
+          description={t('overview.empty.text')}
+          action={<Link to={hrefs.detail(basePath, quizId)}>{t('overview.empty.link')}</Link>}
+        />
+      ) : (
+        <Overview overview={overview} basePath={basePath} quizId={quizId} />
+      )}
     </Page>
   );
+}
+
+function Overview({ overview, basePath, quizId }: { overview: QuizResultsOverview; basePath: string; quizId: string }) {
+  const { t } = useTranslation('quiz-results');
+  const format = useFormat();
+  const percent = (value: number) => format.percentage(value, { maximumFractionDigits: 0 });
+  const peak = Math.max(1, ...overview.distribution.map((band) => band.count));
+  return (
+    <div className={styles.overview}>
+      <dl className={styles.summary}>
+        <div className={styles.stat}>
+          <dt>{t('overview.summary.attempts')}</dt>
+          <dd>{format.number(overview.attemptCount)}</dd>
+        </div>
+        <div className={styles.stat}>
+          <dt>{t('overview.summary.students')}</dt>
+          <dd>{format.number(overview.studentCount)}</dd>
+        </div>
+        <div className={styles.stat}>
+          <dt>{t('overview.summary.average')}</dt>
+          <dd>{overview.averagePercentage === null ? '–' : percent(overview.averagePercentage)}</dd>
+        </div>
+      </dl>
+      <p>
+        <Link className={links.quietLink} to={`${hrefs.results(basePath)}?kviz=${encodeURIComponent(quizId)}`}>
+          {t('overview.studentsLink')}
+        </Link>
+      </p>
+
+      <section aria-labelledby="overview-distribution" className={styles.section}>
+        <h2 id="overview-distribution" className={styles.h2}>
+          {t('overview.distribution.title')}
+        </h2>
+        <table className={styles.table}>
+          <caption className={styles.caption}>{t('overview.distribution.caption')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('overview.distribution.band')}</th>
+              <th scope="col" className={styles.number}>
+                {t('overview.distribution.count')}
+              </th>
+              <th scope="col">
+                <span className={styles.visuallyHidden}>{t('overview.distribution.chart')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {overview.distribution.map((band) => (
+              <tr key={band.fromPercent}>
+                <th scope="row">{t('overview.distribution.range', { from: band.fromPercent, to: band.toPercent })}</th>
+                <td className={styles.number}>{format.number(band.count)}</td>
+                <td className={styles.bar}>
+                  {/* The number beside it says it all: the bar is for the eye only. */}
+                  <meter min={0} max={peak} value={band.count} aria-hidden="true" tabIndex={-1} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="overview-questions" className={styles.section}>
+        <h2 id="overview-questions" className={styles.h2}>
+          {t('overview.questions.title')}
+        </h2>
+        <div className={styles.scroll}>
+          <table className={styles.table}>
+            <caption className={styles.caption}>{t('overview.questions.caption')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('overview.questions.question')}</th>
+                <th scope="col">{t('overview.questions.type')}</th>
+                <th scope="col" className={styles.number}>
+                  {t('overview.questions.results')}
+                </th>
+                <th scope="col" className={styles.number}>
+                  {t('overview.questions.correct')}
+                </th>
+                <th scope="col" className={styles.number}>
+                  {t('overview.questions.unanswered')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {overview.questions.map((question, index) => (
+                <tr key={question.questionId}>
+                  <th scope="row">
+                    <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
+                  </th>
+                  <td>{typeLabel(question.type, t)}</td>
+                  <td className={styles.number}>{format.number(question.resultCount)}</td>
+                  <td className={styles.number}>
+                    <span>{percent(question.correctShare * 100)}</span>{' '}
+                    <meter min={0} max={1} value={question.correctShare} aria-hidden="true" tabIndex={-1} />
+                  </td>
+                  <td className={styles.number}>{percent(question.unansweredShare * 100)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function typeLabel(type: QuizResultsOverviewQuestionsItem['type'], t: (key: string) => string): string {
+  switch (type) {
+    case 'SINGLE_CHOICE':
+      return t('overview.questions.types.SINGLE_CHOICE');
+    case 'MULTIPLE_CHOICE':
+      return t('overview.questions.types.MULTIPLE_CHOICE');
+    case 'OPEN_TEXT':
+      return t('overview.questions.types.OPEN_TEXT');
+    case 'MATCHING':
+      return t('overview.questions.types.MATCHING');
+    case 'ORDERING':
+      return t('overview.questions.types.ORDERING');
+    case 'TEXTURE_CLICK':
+      return t('overview.questions.types.TEXTURE_CLICK');
+  }
 }
