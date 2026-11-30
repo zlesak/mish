@@ -106,6 +106,7 @@
     "processing": "The model is being processed",
     "processingText": "We are processing the model files (areas and textures). It can be published once processing ends.",
     "processingFailed": "Processing the model files failed",
+    "conversionWarning": "The file conversion did not work",
     "fixFiles": "Fix the files",
     "sceneLoading": "Loading the model viewer…",
     "textures": "Model texture",

@@ -12,7 +12,15 @@ vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: ()
 
 const { api, calls } = fakeApi({
   'GET /api/models/m2': () =>
-    json({ id: 'm2', name: 'Pánev', state: 'published', processingState: 'ready', ownerId: 'alice-sub', version: 1 }),
+    json({
+      id: 'm2',
+      name: 'Pánev',
+      state: 'published',
+      processingState: 'ready',
+      ownerId: 'alice-sub',
+      version: 1,
+      conversionWarning: { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'TIMEOUT', fileName: 'panev.obj' } },
+    }),
   'GET /api/models/m2/usage': () => json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403),
 });
 
@@ -32,5 +40,7 @@ describe('model detail for a student', () => {
     expect(screen.queryByText(i18n.t('models:state.published'))).toBeNull();
     expect(screen.queryByRole('button', { name: i18n.t('models:detail.delete') })).toBeNull();
     expect(calls('GET', '/api/models/m2/usage')).toBe(0);
+    // M3-3: the conversion warning is the teacher's, even when the API happens to carry it.
+    expect(screen.queryByText(i18n.t('models:detail.conversionWarning'))).toBeNull();
   });
 });

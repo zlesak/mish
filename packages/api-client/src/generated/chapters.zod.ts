@@ -642,7 +642,7 @@ export const ImportChapterFromMoodleResponse = zod
               .string()
               .default(importChapterFromMoodleResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -660,8 +660,11 @@ export const ImportChapterFromMoodleResponse = zod
                 'VERSION_CONFLICT',
                 'MODEL_IN_USE',
                 'VALIDATION_FAILED',
-                'ATTEMPT_NOT_STARTED',
-                'ATTEMPT_EXPIRED',
+                'ATTEMPT_CLOSED',
+                'ATTEMPT_LIMIT_REACHED',
+                'QUIZ_NEEDS_REPAIR',
+                'ANSWER_INVALID',
+                'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
@@ -680,7 +683,7 @@ export const ImportChapterFromMoodleResponse = zod
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())

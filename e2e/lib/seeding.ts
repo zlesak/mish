@@ -7,8 +7,12 @@ import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed
 import type { TestUser } from './keycloak';
 import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type SeedKind } from './seed';
 
-interface Seeder {
+export interface Seeder {
   user: TestUser;
+  /** Listing the seed is found in by its exact name (when the recorded id is lost the stack still has it). */
+  listing: '/api/models' | '/api/chapters';
+  /** Name of the seed in that listing. */
+  name: string;
   /** The recorded item still exists as the seed (right name and state, readable by its user). */
   exists: (api: APIRequestContext, id: string) => Promise<boolean>;
   create: (api: APIRequestContext) => Promise<string>;
@@ -17,6 +21,8 @@ interface Seeder {
 const seeders: Record<SeedKind, Seeder> = {
   model: {
     user: 'alice',
+    listing: '/api/models',
+    name: SEED_MODEL_NAME,
     exists: async (api, id) => {
       const response = await api.get(`/api/models/${encodeURIComponent(id)}`);
       if (!response.ok()) return false;
@@ -28,6 +34,8 @@ const seeders: Record<SeedKind, Seeder> = {
   },
   chapter: {
     user: 'alice',
+    listing: '/api/chapters',
+    name: SEED_CHAPTER_NAME,
     exists: async (api, id) => {
       const response = await api.get(`/api/chapters/${encodeURIComponent(id)}`);
       if (!response.ok()) return false;
@@ -68,6 +76,31 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   return created.id;
 }
 
+/** The id of the item named exactly `name` in a listing, or null (as scripts/seed does for its idempotent re-run). */
+async function findByName(api: APIRequestContext, listing: Seeder['listing'], name: string): Promise<string | null> {
+  const page = await ok<{ elements: { id: string; name: string }[] }>(
+    await api.get(`${listing}?name=${encodeURIComponent(name)}&size=50`),
+    `find ${name}`,
+  );
+  return page.elements.find((item) => item.name === name)?.id ?? null;
+}
+
+/**
+ * One kind: the recorded id when it still answers, else the item found by its name (the record file was lost while the
+ * stack stayed: creating again would give a second seed with the same name and a strict-mode failure in the specs),
+ * else a new one.
+ */
+export async function ensureSeed(
+  seeder: Seeder,
+  api: APIRequestContext,
+  known: string | undefined,
+): Promise<{ id: string; reused: boolean }> {
+  if (known && (await seeder.exists(api, known))) return { id: known, reused: true };
+  const found = await findByName(api, seeder.listing, seeder.name);
+  if (found && (await seeder.exists(api, found))) return { id: found, reused: true };
+  return { id: await seeder.create(api), reused: false };
+}
+
 /** Seeds every kind in order; returns what was created or reused. */
 export async function seedStack(): Promise<Record<string, { id: string; reused: boolean }>> {
   const done: Record<string, { id: string; reused: boolean }> = {};
@@ -75,14 +108,9 @@ export async function seedStack(): Promise<Record<string, { id: string; reused: 
     const seeder = seeders[kind];
     const api = await apiAs(seeder.user);
     try {
-      const known = readSeed()[kind];
-      if (known && (await seeder.exists(api, known))) {
-        done[kind] = { id: known, reused: true };
-        continue;
-      }
-      const id = await seeder.create(api);
-      writeSeed(kind, id);
-      done[kind] = { id, reused: false };
+      const result = await ensureSeed(seeder, api, readSeed()[kind]);
+      if (result.id !== readSeed()[kind]) writeSeed(kind, result.id);
+      done[kind] = result;
     } finally {
       await api.dispose();
     }

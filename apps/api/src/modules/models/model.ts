@@ -35,6 +35,8 @@ export interface ModelDocument {
   processingOperationId: string | null;
   creatorId: string;
   creatorName: string | null;
+  /** `nameKey` of the author's name (lower case, no diacritics): the accent-insensitive author filter and the sort by author. */
+  creatorNameKey: string;
   /** D6: permissions use ownerId; creatorId stays the historical author. */
   ownerId: string | null;
   created: Date;
@@ -167,7 +169,7 @@ export const ownerChangeSchema = z.strictObject({ ownerId: z.string().min(1).max
 export const listQuerySchema = z.object({
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),
   size: z.coerce.number().int().min(1).max(100).default(10),
-  sortBy: z.enum(['name', 'created', 'updated']).default('name'),
+  sortBy: z.enum(['name', 'created', 'updated', 'creatorName']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),

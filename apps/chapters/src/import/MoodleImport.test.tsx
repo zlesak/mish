@@ -4,6 +4,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Operation } from '@mish/api-client/operations';
 import type { I18n } from '@mish/i18n';
+import { toastQueue } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote } from '../test/render';
 
@@ -29,11 +30,12 @@ vi.mock('./startImport', () => ({
   ),
 }));
 
-const stream = vi.hoisted(() => ({ final: null as unknown }));
+const stream = vi.hoisted(() => ({ final: null as unknown, hang: false }));
 vi.mock('@mish/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/api-client')>()),
   followOperation: vi.fn(async (_id: string, options: { onOperation: (o: unknown) => void }) => {
     options.onOperation({ ...(stream.final as object), state: 'running', progress: { percent: 50, step: 'ARCHIVE' } });
+    if (stream.hang) return new Promise(() => undefined); // still processing: the dialog stays on the progress
     await Promise.resolve();
     options.onOperation(stream.final);
     return { reason: 'finished', operation: stream.final };
@@ -60,6 +62,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   flags.on = true;
   upload.calls = [];
+  stream.hang = false;
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
 });
 afterEach(() => cleanup());
@@ -193,5 +196,45 @@ describe('the Moodle import from the chapter listing', () => {
     expect(alert.textContent).toContain(tx('failed.title'));
     expect(alert.textContent).toContain(i18n.t('errors:FILE_TOO_LARGE', { hasParams: 'no' }).slice(0, 10));
     expect(alert.textContent).not.toContain(tx('failed.guide'));
+  });
+
+  it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {
+    upload.answer = async () => queued();
+    stream.hang = true;
+    const add = vi.spyOn(toastQueue, 'add');
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await user.click(await within(dialog).findByRole('button', { name: tx('background.close') }));
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ title: tx('background.title'), description: tx('background.text') }),
+      expect.anything(),
+    );
+    add.mockRestore();
+  });
+
+  it('M3-3: closing before the upload finishes shows no background notice (nothing runs on the server)', async () => {
+    upload.answer = () => new Promise(() => undefined);
+    const add = vi.spyOn(toastQueue, 'add');
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await user.click(await within(dialog).findByRole('button', { name: tx('cancel') }));
+    expect(add).not.toHaveBeenCalled();
+    add.mockRestore();
+  });
+
+  it('M3-3: an interrupted upload says so, instead of the generic "something went wrong"', async () => {
+    const { UploadInterruptedError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new UploadInterruptedError();
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain(tx('failed.interruptedTitle'));
+    expect(alert.textContent).toContain(tx('failed.interrupted'));
+    expect(alert.textContent).not.toContain(i18n.t('errors:INTERNAL_ERROR'));
   });
 });

@@ -137,9 +137,10 @@ export class ModelsService implements OnModuleInit {
     for (const t of text) where.push({ nameKey: { $regex: literalRegex(nameKey(t.trim())) } });
     if (query.state !== undefined) where.push({ state: query.state });
     if (query.creatorId !== undefined) where.push({ creatorId: query.creatorId });
-    // model.yaml: a case-insensitive part of the author's name, literal like the chapters filter (DEVCR-M2-9 MINOR-3).
+    // model.yaml: a case- and accent-insensitive part of the author's name (`creatorNameKey`), literal like the
+    // chapters filter (DEVCR-M2-9 MINOR-3).
     if (query.creatorName?.trim()) {
-      where.push({ creatorName: { $regex: literalRegex(query.creatorName.trim()), $options: 'i' } });
+      where.push({ creatorNameKey: { $regex: literalRegex(nameKey(query.creatorName.trim())) } });
     }
     if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
     const range = (from?: string, to?: string) => ({
@@ -156,7 +157,8 @@ export class ModelsService implements OnModuleInit {
         query.inUse === 'true' ? { 'usage.chapters.0': { $exists: true } } : { 'usage.chapters.0': { $exists: false } },
       );
     const all: Filter<ModelDocument> = { $and: where };
-    const sortField = query.sortBy === 'name' ? 'nameKey' : query.sortBy;
+    const sortField =
+      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
     const dir = query.sortDir === 'asc' ? 1 : -1;
     const [elements, total] = await Promise.all([
       this.models()
@@ -269,6 +271,7 @@ export class ModelsService implements OnModuleInit {
           processingOperationId: operation.id,
           creatorId: principal.sub,
           creatorName,
+          creatorNameKey: nameKey(creatorName ?? ''),
           ownerId: principal.sub,
           created: now,
           updated: now,

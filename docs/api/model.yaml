@@ -41,12 +41,26 @@ paths:
       parameters:
         - $ref: './common.yaml#/components/parameters/Page'
         - $ref: './common.yaml#/components/parameters/Size'
-        - $ref: './common.yaml#/components/parameters/SortBy'
+        - name: sortBy
+          in: query
+          required: false
+          description: |
+            Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,
+            bez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.
+          schema:
+            type: string
+            enum: [name, created, updated, creatorName]
+            default: name
         - $ref: './common.yaml#/components/parameters/SortDir'
         - $ref: './common.yaml#/components/parameters/Name'
         - $ref: './common.yaml#/components/parameters/SearchText'
         - $ref: './common.yaml#/components/parameters/CreatorId'
-        - $ref: './common.yaml#/components/parameters/CreatorName'
+        - name: creatorName
+          in: query
+          required: false
+          description: Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`).
+          schema:
+            type: string
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
         - $ref: './common.yaml#/components/parameters/CreatedTo'
         - $ref: './common.yaml#/components/parameters/UpdatedFrom'
@@ -488,13 +502,14 @@ paths:
       description: |
         Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
         zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
-        plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+        plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+        ADR 0006); po uložení kapitoly nebo kvízu se
         projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
         až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
 
-        Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
-        volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
-        jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+        Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+        ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+        změnilo.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [model.read-usage]
       responses:
@@ -869,8 +884,9 @@ components:
       type: object
       description: |
         Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3
-        (`QuizModelsChanged`). Seznam je vidět jen učitelům a správci; učitel vidí všechny kapitoly
-        (ADR 0005 R35), kvízy jen ty, které smí číst, ostatní jen počtem (`hiddenQuizzes`).
+        (`QuizModelsChanged`, `QuizDeleted`; ADR 0006 rozšíření R27). Seznam je vidět jen učitelům a správci; učitel
+        vidí všechny kapitoly (ADR 0005 R35) i všechny kvízy (ADR 0006 R49, Q10 A), takže `hiddenQuizzes` je ve v1
+        vždy 0 a pole zůstává kvůli tvaru.
       required: [chapters, quizzes, hiddenQuizzes]
       properties:
         hiddenQuizzes:
@@ -893,7 +909,8 @@ components:
         quizzes:
           type: array
           description: |
-            Kvízy s otázkou nad modelem, které volající smí číst (`quiz.read-*`, Q10); ve v1 do M3 vždy prázdné.
+            Kvízy s otázkou na texturu nad modelem z projekce použití (`QuizModelsChanged`, ADR 0006 R43); učitel a
+            správce vidí všechny (Q10 A).
           items:
             type: object
             required: [id]

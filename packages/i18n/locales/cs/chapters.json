@@ -462,7 +462,14 @@
     "failed": {
       "title": "Tento soubor neumíme importovat",
       "guide": "V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP) a nahrajte stažený soubor ZIP.",
-      "again": "Zkusit jiný soubor"
+      "again": "Zkusit jiný soubor",
+      "interruptedTitle": "Nahrávání se přerušilo",
+      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu."
+    },
+    "background": {
+      "title": "Import pokračuje na pozadí",
+      "text": "Server soubor dál zpracovává. Hotový koncept najdete v seznamu kapitol pod filtrem Moje koncepty.",
+      "close": "Zavřít a nechat běžet"
     },
     "skipped": {
       "MISSING_HTML": "Kapitola knihy bez stránky",

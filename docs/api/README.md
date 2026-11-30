@@ -83,20 +83,24 @@ systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
 | `creatorId`, `creatorName` | přesné `sub` autora / podřetězec jména autora |
 | `createdFrom`, `createdTo` | interval vytvoření včetně mezí, okamžiky v UTC (UI posílá UTC hranice lokálního dne, R11) |
 | `updatedFrom`, `updatedTo` | interval poslední změny včetně mezí, UTC (filtr „Upraveno od–do“, #91) |
-| `state` | jen modely a kapitoly: Koncept / Publikováno (filtr Stav; student vidí jen publikované) |
-| `ownerId` | jen modely a kapitoly: vlastník (`sub`); „Moje“ = `ownerId` přihlášeného, „Moje koncepty“ navíc `state=draft` |
+| `state` | modely, kapitoly a kvízy: Koncept / Publikováno (filtr Stav; student vidí jen publikované) |
+| `ownerId` | modely, kapitoly a kvízy: vlastník (`sub`); „Moje“ = `ownerId` přihlášeného, „Moje koncepty“ navíc `state=draft` |
 | `inUse` | jen modely: filtr Použití z projekce použití (R27, AS-05); jen učitel a správce, studentovi se ignoruje |
 | `modelId` | jen kapitoly: kapitola obsahuje model s tímto id (filtr „Obsahuje model“) |
 | `modelName` | jen kapitoly: kapitola musí obsahovat model daného názvu |
+| `chapterId` | kvízy a výsledky: jen kvízy kapitoly / výsledky kvízů kapitoly podle snímku (ADR 0006 R46) |
 | `quizId` | jen výsledky: výsledky jednoho kvízu |
+| `userId`, `latestPerQuiz` | jen výsledky: výsledky jednoho uživatele / jen vlastní poslední výsledek každého kvízu (R46) |
 
 Odpověď výpisu je `{ "elements": [...], "total": <počet>, "page": <číslo> }`, tedy stejný tvar
 jako `PageResult`.
 
-**Polymorfní otázky, odpovědi a odevzdání.** Diskriminátor je vlastnost `_class` s názvy typů
-z Jackson `@JsonSubTypes` (`MultipleChoiceQuestionData`, `SingleChoiceAnswerData`,
-`TextureClickSubmissionData`, …); schémata se jmenují stejně. Vedle `_class` zůstává i `type`
-(`QuestionTypeEnum`) a obě hodnoty musí odpovídat (kontroluje `QuizAuthoringValidator`).
+**Polymorfní otázky, klíče a odpovědi** ([ADR 0006](../adr/0006-kvizy-v1.md)). Diskriminátor je vlastnost `type`
+(`QuestionType`: `SINGLE_CHOICE` … `TEXTURE_CLICK`); `_class` starého systému odpadá (D8). Otázka bez klíče je
+`*Question` (`getQuiz`), s klíčem `*QuestionWithKey` (vlastnost `key` se schématem `*AnswerKey`, editor a zápis),
+ve studentském tvaru v pokusu a snímku výsledku `*AttemptQuestion` (zamíchané položky, písmena oblastí), odpověď
+studenta `StudentAnswer` (`itemId`, `itemIds`, `order`, `matches`, `text`, `letter`). Možnosti a položky mají
+stabilní `itemId` přidělené serverem (R41, QZ-037); na ně, ne na pozice, odkazuje klíč i odpověď.
 
 **Soubory modelu** ([ADR 0005](../adr/0005-obsah-v1.md) R30, R31). Soubory se nahrávají **po jednom**:
 `POST /models/uploads` (`multipart/form-data` s částí `file`) vrátí `202` s operací `file-check` (velikost,
@@ -139,13 +143,17 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R31) soubor ze stromu `files` ještě nemá dokončenou kontrolu (`createModel`, `updateModel`) | 409 | `/problems/file-scan-pending` | `FILE_SCAN_PENDING` | `fileNames` |
 | (nové, R30) publikování modelu, jehož zpracování (`model-processing`) ještě běží | 409 | `/problems/model-processing` | `MODEL_PROCESSING` | – |
 | (nové, FILE-010 na serveru) chybné řádky CSV oblastí (chyba operace `model-processing`) | 422 | `/problems/csv-invalid` | `CSV_INVALID` | `fileName`, `lines` (čísla řádků od 1) |
-| (nové, #46) publikování kapitoly s modelem v konceptu | 422 | `/problems/model-not-published` | `MODEL_NOT_PUBLISHED` | `models` (`{ id, name }`) |
+| (nové, #46) publikování kapitoly nebo kvízu s modelem v konceptu | 422 | `/problems/model-not-published` | `MODEL_NOT_PUBLISHED` | `models` (`{ id, name }`) |
 | (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
 | (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |
 | (nové, R28/R29, M2-12) převod souboru modelu se nepovedl; **upozornění**, ne chyba: v `ModelProcessingResult.warnings` a `Model.conversionWarning`, operace `succeeded`, model se zobrazí z originálu | 422 | `/problems/model-conversion-failed` | `MODEL_CONVERSION_FAILED` | `reason` (`TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`), `fileName` |
 | `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
-| odevzdání bez běžícího pokusu / po limitu | 422 | `/problems/attempt-not-started`, `/problems/attempt-expired` | `ATTEMPT_NOT_STARTED`, `ATTEMPT_EXPIRED` | – |
+| (nové, R44) zápis odpovědi do uzavřeného pokusu (po `deadline` + 15 s nebo po odevzdání); odevzdání uzavřeného pokusu chybou není (`200` s výsledkem) | 409 | `/problems/attempt-closed` | `ATTEMPT_CLOSED` | `resultId` |
+| (nové, R44) nový pokus nad `maxAttempts` kvízu | 422 | `/problems/attempt-limit-reached` | `ATTEMPT_LIMIT_REACHED` | `maxAttempts` |
+| (nové, R43) spuštění kvízu, jehož otázka už neodpovídá modelu (model nepublikovaný, oblast zmizela) | 422 | `/problems/quiz-needs-repair` | `QUIZ_NEEDS_REPAIR` | – |
+| (nové, R42, R48) odpověď studenta neodpovídá snímku pokusu (neznámá otázka, jiný typ, `itemId` mimo otázku, neznámé písmeno, text nad 1000 znaků); hláška klíč neprozradí | 422 | `/problems/answer-invalid` | `ANSWER_INVALID` | v `errors[]` (`pointer` nebo `parameter`) |
+| (nové, R43) barva oblasti otázky na texturu není oblastí textury (uložení i publikování kvízu) | 422 | `/problems/area-not-found` | `AREA_NOT_FOUND` | v `errors[]` (`pointer` `/questions/{i}/key/areaColor`) |
 | neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
 | (nové) výpadek závislosti, např. nedostupné klíče Keycloaku (hlavička `Retry-After`); UI nabídne zkusit to znovu, neodhlašuje | 503 | `about:blank` | `SERVICE_UNAVAILABLE` | – |
 
@@ -197,17 +205,17 @@ implementace odmítá (`UnsupportedOperationException`), záměrně nemají žá
 | | `delete(id)` | chapter | `deleteChapter` | `DELETE /chapters/{chapterId}` | `teacher`, `admin` + matice (`chapter.delete-*`) |
 | | `search(keyword)` | search | `searchChapters` | `GET /search/chapters?q=` | přihlášený |
 | `IQuizApiClient` | `create(QuizEntity)` | quiz | `createQuiz` | `POST /quizzes` | `teacher` |
-| | `read(id)` | quiz | `getQuiz` | `GET /quizzes/{quizId}` | přihlášený |
+| | `read(id)` | quiz | `getQuiz` | `GET /quizzes/{quizId}` | `teacher`, `admin` (otázky bez klíče, R41) |
 | | `readQuick(id)` | quiz | `getQuizSummary` | `GET /quizzes/{quizId}/summary` | přihlášený |
 | | `readEntities(FilterParameters<QuizFilter>)` | quiz | `listQuizzes` | `GET /quizzes` | přihlášený |
 | | `update(id, QuizEntity)` | quiz | `updateQuiz` | `PUT /quizzes/{quizId}` | `teacher`, `admin` + matice (`quiz.edit-*`) |
-| | `delete(id)` | quiz | `deleteQuiz` | `DELETE /quizzes/{quizId}` | `teacher`, `admin` + matice (`quiz.delete-*`) |
+| | `delete(id)` | quiz | `deleteQuiz` | `DELETE /quizzes/{quizId}?version=` | `teacher`, `admin` + matice (`quiz.delete-*`) |
 | | `readAll(quizId)` | quiz | `getQuizWithAnswers` | `GET /quizzes/{quizId}/with-answers` | `teacher`, `admin` + matice (`quiz.read-answer-key`) |
-| | `readQuizStudent(quizId)` | assessment | `startQuizAttempt` | `POST /attempts` | přihlášený |
-| `IQuizResultApiClient` | `validateAnswers(QuizSubmissionRequest)` | assessment | `submitQuizAttempt` | `POST /results` | přihlášený |
-| | `read(id)` | assessment | `getQuizResult` | `GET /results/{resultId}` | přihlášený + matice (vlastní / student mého kurzu, `result.read-*`) |
-| | `readQuick(id)` | assessment | `getQuizResultSummary` | `GET /results/{resultId}/summary` | přihlášený + matice (vlastní / student mého kurzu, `result.read-*`) |
-| | `readEntities(FilterParameters<QuizResultFilter>)` | assessment | `listQuizResults` | `GET /results` | přihlášený; filtr: vlastní + studentů mých kurzů (#56, #119) |
+| | `readQuizStudent(quizId)` | assessment | `startQuizAttempt` | `POST /attempts` | přihlášený + matice (`quiz.take`) |
+| `IQuizResultApiClient` | `validateAnswers(QuizSubmissionRequest)` | assessment | `submitQuizAttempt` | `POST /attempts/{attemptId}/submit` | přihlášený + matice (vlastní pokus, `attempt.take`) |
+| | `read(id)` | assessment | `getQuizResult` | `GET /results/{resultId}` | přihlášený + matice (vlastní / vlastník kvízu / správce, `result.read-*`) |
+| | `readQuick(id)` | assessment | `getQuizResultSummary` | `GET /results/{resultId}/summary` | přihlášený + matice (vlastní / vlastník kvízu / správce, `result.read-*`) |
+| | `readEntities(FilterParameters<QuizResultFilter>)` | assessment | `listQuizResults` | `GET /results` | přihlášený; filtr: vlastní + kvízů, které vlastním; správce vše (R49) |
 | | `create(QuizValidationResult)` | – | – | nevystaveno (výsledek vzniká jen odevzdáním) | – |
 | | `update(id, QuizValidationResult)` | – | – | nevystaveno (výsledek nelze upravit) | – |
 | | `delete(id)` | – | – | nevystaveno (výsledek nelze smazat) | – |
@@ -217,7 +225,9 @@ nové ve v1: chapter 3 (zpřístupnění) + 1 (import z Moodlu), course 19 (kurz
 zápisy), search 1 (reindex), operations 4 + 1 zástupná (výmaz dat) = **55**; v M2 ([ADR 0005](../adr/0005-obsah-v1.md))
 model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`, `changeModelOwner`,
 `getModelUsage`), chapter 3 (`publishChapter`, `unpublishChapter`, `changeChapterOwner`), users 1 (`listUsers`)
-= **65** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`.
+= **65**; docs 3 (M2-14a) = **68**; v M3 ([ADR 0006](../adr/0006-kvizy-v1.md)) quiz 3 (`publishQuiz`, `unpublishQuiz`,
+`changeQuizOwner`), assessment 4 (`getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`,
+`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`.
 
 ### Schémata
 
@@ -228,9 +238,10 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 | `QuickModelEntity` / `ModelEntity` | `QuickModel` / `Model` (společné `ModelBase`) |
 | `ModelFileEntity`, `QuickTextureEntity`, `InputFileDesc`, `ModelMetadata`, `UpdateModelMetadata` | `ModelFile`, `QuickTexture` (výpis) / `Texture` (detail s `csvContent`), `InputFileDesc` (s `uploadId`), `ModelInput`, `ModelUpdate` |
 | `QuickChapterEntity` / `ChapterEntity` | `QuickChapter` / `Chapter` (zápis `ChapterInput`, `ChapterUpdate`; obsah `ChapterContent`, modely podkapitol `SubchapterModel`) |
-| `QuickQuizEntity` / `QuizEntity` | `QuickQuiz` / `Quiz` (bez odpovědí), `QuizWithAnswers`, `StudentQuiz` (s `remainingSeconds`); zápis `QuizInput`, `QuizUpdate` |
-| `AbstractQuestionData`, `AbstractAnswerData`, `AbstractSubmissionData` + podtypy | `Question`, `Answer`, `Submission` (`oneOf` + `discriminator: _class`) |
-| `QuickQuizResult` / `QuizValidationResult`, `QuizValidationQuestion`, `QuizSubmissionRequest` | stejné názvy |
+| `QuickQuizEntity` / `QuizEntity` | `QuickQuiz` / `Quiz` (otázky bez klíče, jen učitel), `QuizWithAnswers`; zápis `QuizInput`, `QuizUpdate` (ADR 0006) |
+| `AbstractQuestionData`, `AbstractAnswerData`, `AbstractSubmissionData` + podtypy | `Question` / `QuestionWithKey` (klíč `AnswerKey` ve vlastnosti `key`), `AttemptQuestion`, `StudentAnswer` (`oneOf` + `discriminator: type`) |
+| `QuizAttemptDocument` (pokus) | `Attempt`, `AttemptSummary`, `QuizAttemptState` (nově s `attemptId`, R44) |
+| `QuickQuizResult` / `QuizValidationResult`, `QuizValidationQuestion`, `QuizSubmissionRequest` | `QuickQuizResult` / `QuizResult`, `QuizResultItem` (`outcome`, R45), `AttemptSubmit`; přehled `QuizResultsOverview` |
 
 ## Rozhodnutí
 
@@ -239,9 +250,10 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
    přechodná pole formuláře), oddělené schéma nechává prostor detail později rozšířit.
 2. **`readQuizStudent` patří modulu assessment** jako `POST /attempts`, protože hlavně zakládá
    pokus (`QuizAttemptService.start`) a vrací jeho zbývající čas. `POST`, protože mění stav;
-   idempotentní pro dvojici (uživatel, kvíz), vždy `200`. Odpověď `StudentQuiz` je
-   `Quiz` + `remainingSeconds`, tedy stejný tvar jako dnešní `QuizEntity`.
-3. **`validateAnswers` je `POST /results`** (`201`): odevzdání vytváří výsledek.
+   idempotentní pro běžící pokus (`200` běžící, `201` nový, ADR 0006 R44). Odpověď `Attempt` nese otázky jen ve
+   studentském tvaru (R41).
+3. **Odevzdání je `POST /attempts/{attemptId}/submit`** (`201` výsledek, `200` u už uzavřeného pokusu; ADR 0006
+   R44): odevzdává se pokus, ne kvíz, a pokus má od M3 vlastní id. Dřívější `POST /results` zanikl.
 4. **`readAll` je `GET /quizzes/{id}/with-answers`** místo parametru dotazu, aby šla role
    `teacher` vynutit na cestě a klíč odpovědí nikdy nebyl ve stejné operaci jako studentské čtení.
 5. **Nepodporované metody výsledků nemají operaci** místo endpointu, který vrací `405`.
@@ -260,10 +272,11 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 10. **Používaný model nejde smazat: `409 model-in-use`** místo dnešní `Validation`, protože jde
     o stav zdroje, ne o vstup. Potvrzeno v zlesak/mish#82 (blokovat, kapitola na `ModelDeleted`
     nereaguje); výčet obsahuje kapitoly i kvízy.
-11. **Odevzdání bez běžícího pokusu nebo po limitu: `422`** se samostatnými `type`, aby UI
-    rozlišilo „limit vypršel“ od „kvíz nebyl spuštěn“.
-12. **Chyba validace kvízu ukazuje na otázku** přes `errors[].pointer` (`/questions/{index}`);
-    dnes je číslo otázky jen v textu zprávy („Otázka č. 3 …“).
+11. ~~Odevzdání bez běžícího pokusu nebo po limitu: `422`~~ – nahrazeno ADR 0006 R44: pokus je v cestě (cizí nebo
+    neexistující `404`), po termínu + toleranci ho server uzavře z uložených odpovědí; zápis do uzavřeného pokusu je
+    `409 ATTEMPT_CLOSED`, odevzdání uzavřeného pokusu vrátí jeho výsledek.
+12. **Chyba validace kvízu ukazuje na otázku** přes `errors[].pointer` (`/questions/{index}/…`) a `params` s číslem
+    otázky od 1 (QZ-011); dnes je číslo otázky jen v textu zprávy („Otázka č. 3 …“).
 13. **Role jsou v rozšíření `x-mish-roles`, ne v poli požadavku na zabezpečení.** OpenAPI 3.1
     role u `http` schématu povoluje, ale pravidlo `oas3-operation-security-defined` ve Spectralu
     je bere jako neznámé OAuth scopes. Rozšíření je navíc strojově kontrolované (`.spectral.yaml`).
@@ -323,6 +336,14 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
     chyba validace pak ukazuje JSON Pointerem přímo na blok (`/content/blocks/3`, `CONTENT_INVALID`) a
     podkapitolu určuje id bloku, ne text nadpisu (#50). Schéma bloků v1 drží `@mish/content` (R33).
 
+29. **Klíč odpovědí je vlastnost otázky, ne paralelní pole** (ADR 0006): `QuestionWithKey.key`, otázka bez klíče má
+    vlastní schéma, takže `getQuiz` klíč nést nemůže; `createQuiz` vrací kvíz s klíčem a id od serveru (QZ-037).
+    Jediné místo, kde student klíč dostat smí, je `QuizResultItem.correctAnswer` za podmínek R47, v jeho pojmech
+    (`CorrectAnswer`, textura jako písmeno; `x-mish-answer-key-reveal`, seznam `answerKeyAllowList.js`).
+    `getQuiz` vrací položky řazení a pravý sloupec přiřazení seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
+30. **Čas pokusu určuje server** (R44): odpovědi pokusu nesou `deadline`, `serverNow` a `remainingSeconds`; klient
+    odpočítává od `remainingSeconds`, ne od svých hodin, a zápisy se přijímají ještě 15 s po termínu.
+
 ## Otevřené otázky
 
 1. ~~Načítání modelu v Three.js s JWT~~ – rozhodnuto v zlesak/mish#81 ([ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16):
@@ -333,17 +354,15 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
    upravuje, publikuje, maže a předává jen vlastník a správce.
 4. ~~Role `admin`~~ – rozhodnuto v zlesak/mish#65 / #83: realmová role přes skupinu `MISH-spravci`,
    oprávnění v matici.
-5. **`QuizResultFilter.chapterId`** existuje, ale `QuizResultBackendService.list` ho ignoruje.
-   Kontrakt ho proto nevystavuje; doplnit, pokud ho UI potřebuje.
+5. ~~`QuizResultFilter.chapterId`~~ – rozhodnuto (ADR 0006 R46): `listQuizResults?chapterId=` podle snímku ve výsledku.
 6. ~~Fulltext ve výpisu kapitol~~ – rozhodnuto ([ADR 0005](../adr/0005-obsah-v1.md) R26, #74): index drží
    modul `search` jako projekci, `chapters` si od něj synchronně vezme id a filtruje přístup sám.
 7. ~~Modely a kvízy v detailu kapitoly~~ – rozhodnuto (ADR 0005 R25, #84): kapitola je nenese, UI je načte
    přes API modulů (rozhodnutí 25).
 8. ~~Verze u `DELETE`~~ – rozhodnuto (ADR 0005 R36, Q8): ano (rozhodnutí 27).
 9. ~~`csvContent` ve výpisu modelů~~ – rozhodnuto (ADR 0005 R38, #85): jen v detailu (`Texture`).
-10. **Stav pokusu bez čtení kvízu.** Dnes jediný způsob, jak zjistit zbývající čas, je znovu
-    zavolat `startQuizAttempt`. Pokud bude potřeba stav pokusu bez kvízu (`GET /attempts/{quizId}`),
-    je to nová operace mimo `api.contracts`.
+10. ~~Stav pokusu bez čtení kvízu~~ – rozhodnuto (ADR 0006 R44, R48): `GET /attempts/{attemptId}` a
+    `GET /attempts?quizId=` (`getQuizAttemptState`).
 11. ~~Token u SSE~~ – rozhodnuto s zlesak/mish#81 ([ADR 0004](../adr/0004-nastroje-platformy-v1.md#r16--tokeny-v-prohlížeči-soubory-modelu-a-sse-81) R16): klient čte proud přes
     `fetch` se streamem a hlavičkou `Authorization`, ne `EventSource` ani token v URL (rozhodnutí 23).
 
@@ -357,8 +376,9 @@ Ruleset [`.spectral.yaml`](../../.spectral.yaml) rozšiřuje `spectral:oas` a p�
 každá operace má `x-mish-roles` jen s realmovými rolemi (`student`, `teacher`, `admin`) a
 `x-mish-permission` s akcemi ve tvaru `<objekt>.<akce>`, všechny chybové odpovědi jsou
 `application/problem+json`, každá operace popisuje `401` a odpověď operace dostupné studentovi
-neobsahuje klíč odpovědí (schéma označené `x-mish-answer-key: true` – `Answer`, `AnswerBase`, `*AnswerData`,
-`QuizWithAnswers` – nebo vlastnost pojmenovaná jako klíč; výjimka `x-mish-answer-key: false`; vlastní funkce
+neobsahuje klíč odpovědí (schéma označené `x-mish-answer-key: true` – `AnswerKey`, `*AnswerKey`,
+`QuizWithAnswers` – nebo vlastnost pojmenovaná jako klíč; výjimky `x-mish-answer-key: false` a odhalení
+`x-mish-answer-key-reveal` jen ze seznamu `scripts/api/spectral-functions/answerKeyAllowList.js`; vlastní funkce
 [`scripts/api/spectral-functions/mishNoAnswerKey.js`](../../scripts/api/spectral-functions/mishNoAnswerKey.js), #73,
 AUTH-025). Že pravidla umí selhat, ukazuje `scripts/api/spectral-canary.sh` (mutanty).
 `common.yaml` má vypnuté `oas3-unused-component`, protože komponenty používají jen ostatní soubory.

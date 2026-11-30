@@ -42,6 +42,11 @@ describe('Problem (KD-02, docs/api/common.yaml)', () => {
     ['MODEL_NOT_PUBLISHED', 422],
     ['CONTENT_INVALID', 422],
     ['ARCHIVE_REJECTED', 422],
+    ['ATTEMPT_CLOSED', 409],
+    ['ATTEMPT_LIMIT_REACHED', 422],
+    ['QUIZ_NEEDS_REPAIR', 422],
+    ['ANSWER_INVALID', 422],
+    ['AREA_NOT_FOUND', 422],
     ['INTERNAL_ERROR', 500],
     ['SERVICE_UNAVAILABLE', 503],
   ] as const)('%s → %i', (code, status) => {

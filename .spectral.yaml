@@ -43,7 +43,7 @@ rules:
     then:
       function: pattern
       functionOptions:
-        match: "^(chapter|model|quiz|result|course|group|enrollment|access-grant|operation|search|user|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
+        match: "^(chapter|model|quiz|attempt|result|course|group|enrollment|access-grant|operation|search|user|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
 
   # Chyby jsou vždy RFC 9457.
   mish-error-problem-json:
@@ -65,8 +65,10 @@ rules:
 
   # Odpověď studentovi nenese klíč odpovědí kvízu (#73, AUTH-025): žádná odpověď operace, kterou smí volat student
   # (x-mish-roles [] nebo se student, veřejná operace), v žádné hloubce schématu nedosáhne na schéma označené
-  # x-mish-answer-key: true (Answer, AnswerBase, *AnswerData, QuizWithAnswers) ani na vlastnost pojmenovanou jako klíč
-  # (answers, answerKey, acceptableAnswers, correct, isCorrect, correct…; výjimka x-mish-answer-key: false u vlastnosti).
+  # x-mish-answer-key: true (AnswerKey, *AnswerKey, QuizWithAnswers) ani na vlastnost pojmenovanou jako klíč
+  # (key, answers, answerKey, acceptableAnswers, areaColor, correct, isCorrect, correct…; výjimka x-mish-answer-key:
+  # false u vlastnosti). Jediné místo, kde student klíč dostat smí, je vlastnost s x-mish-answer-key-reveal (R47,
+  # správná odpověď ve výsledku uzavřeného pokusu); obě výjimky jen ze seznamu answerKeyAllowList.js.
   # Volné objekty (additionalProperties: true) pravidlo nevidí – tam drží test služby (M3). Mutanty: spectral-canary.sh.
   mish-student-no-answer-key:
     description: Odpověď operace dostupné studentovi nesmí obsahovat klíč odpovědí (schéma x-mish-answer-key nebo jméno klíče).
@@ -76,9 +78,10 @@ rules:
     then:
       function: mishNoAnswerKey
 
-  # Značky x-mish-answer-key jsou součástí pravidla výše (AUTH-025, re-review M2-1 NIT A a B): každé schéma klíče
-  # odpovědí (Answer, AnswerBase, QuizWithAnswers, *AnswerData) nese x-mish-answer-key: true a výjimka false je jen
-  # na místech ze seznamu ve funkci (dnes QuizValidationQuestion.isCorrect). Mutanty: spectral-canary.sh 3 a 4.
+  # Značky x-mish-answer-key jsou součástí pravidla výše (AUTH-025, re-review M2-1 NIT A a B, ADR 0006): každé schéma
+  # klíče odpovědí (AnswerKey, *AnswerKey, QuizWithAnswers) i vlastnost key nese x-mish-answer-key: true; výjimka
+  # false a odhalení x-mish-answer-key-reveal jsou jen na místech ze seznamu
+  # scripts/api/spectral-functions/answerKeyAllowList.js. Mutanty: spectral-canary.sh 3, 4, 6 a 7.
   mish-answer-key-markers:
     description: Schéma klíče odpovědí nese x-mish-answer-key true; výjimka false jen ze seznamu.
     severity: error
