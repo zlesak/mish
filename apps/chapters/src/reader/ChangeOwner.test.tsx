@@ -58,6 +58,8 @@ let i18n: I18n;
 beforeAll(async () => {
   await fakeAuth(tokensFor('carol-sub', ['student', 'admin'], 'carol')).restore();
   i18n = await loadI18n();
+  // The dialogs are lazy chunks; loaded here once, so the tests' waits measure the page, not the module import.
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
   vi.stubGlobal('fetch', fetchSpy);
 });
 afterEach(() => cleanup());
@@ -72,6 +74,13 @@ async function pickDana(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
   return screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
 }
+
+// The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
+// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+beforeAll(async () => {
+  await pickDana(userEvent.setup());
+  cleanup();
+});
 
 describe('chapter: change owner (admin)', () => {
   it('lists teachers, confirms, then sends the new ownerId with the current version', async () => {

@@ -109,6 +109,8 @@ beforeAll(async () => {
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
   i18n = await loadI18n();
   await import('./ChapterEditorPage');
+  // The dialogs are lazy chunks; loaded here once, so the tests' waits measure the page, not the module import.
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
   vi.stubGlobal('fetch', fetchSpy);
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
 });
@@ -123,6 +125,23 @@ beforeEach(() => {
   editor.props = undefined;
 });
 afterEach(() => cleanup());
+
+// The first render of the page and the first open dialog (React Aria, jsdom) cost several hundred ms of cold code on
+// a fast machine and seconds on a 2-core CI runner; do that once here (hookTimeout 10 s), not inside the first test.
+beforeAll(async () => {
+  calls = [];
+  stored = null;
+  editor.props = undefined;
+  render(remote(i18n, '/chapters/novy'));
+  await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+  await waitFor(() => expect(editor.props).toBeDefined());
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: t('editor.models.chooseOf', { row: t('editor.models.main') }) }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByRole('button', { name: 'Stehenní kost' });
+  cleanup();
+});
 
 async function openNew() {
   render(remote(i18n, '/chapters/novy'));

@@ -124,6 +124,18 @@ const shownText = () =>
   screen.getByRole('region', { name: /^Text:/ }).querySelector<HTMLElement>('section:not([hidden])')!;
 const progress = () => screen.getByRole('navigation', { name: /Podkapitoly: / });
 
+// The first render is cold code (hundreds of ms on a fast machine, seconds on a 2-core CI runner): done once here
+// (hookTimeout 10 s), so the first test's timeout measures the page.
+beforeAll(async () => {
+  open();
+  await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+  await screen.findByText('model femur');
+  cleanup();
+  fetchSpy.mockClear();
+  highlighted.mockClear();
+  painted.clear();
+});
+
 describe('reading a chapter', () => {
   it('h1 is the chapter name; the first subchapter, its model, one request for the models (R25)', async () => {
     open();
