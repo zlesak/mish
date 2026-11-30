@@ -8,5 +8,5 @@
     "checkJs": true,
     "noEmit": true
   },
-  "include": ["src", "vitest.config.ts", "audit-report.mjs"]
+  "include": ["src", "vitest.config.ts", "audit-report.mjs", "full-ci-plan.mjs", "expected-checks.mjs"]
 }

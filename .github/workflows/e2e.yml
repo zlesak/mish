@@ -2,31 +2,47 @@ name: E2E
 
 # The one e2e suite (#15, W14; e2e/, docs/runbooks/e2e.md) against the compose stack: the release images of this commit,
 # deployed by infra/deploy/deploy.sh (the W11 procedure, incl. verify.sh) on infra/compose.yaml + compose.staging.yaml.
-# - images:   mish-app and mish-web built once (same Dockerfiles and gha cache scopes as images.yml), handed to the
-#             browser jobs as an artifact.
-# - browsers: one job per engine on its own stack, in parallel, so the wall time is one stack plus the longest engine.
-#             chromium: the whole suite (BDD sign-in and roles, sweeps over every route: axe, title/h1, security
-#             headers; MF-01 network checks, route budgets) and then the perf project (LCP/CLS on the reference
-#             network, alone) and the k6 smoke. firefox, webkit: the Czech features (sign-in and roles) and the
-#             @cross-browser specs (shell navigation, MF-06, the scene), which is where the engines differ; the sweeps are DOM/byte checks and
-#             LCP needs the DevTools protocol, so repeating them per engine would add time, not findings.
+# Which engines run when: docs/runbooks/ci.md (variant B).
+# - images:   mish-app and mish-web built **once per run** exactly as infra/deploy/build-images.sh builds them, checked
+#             (non-root, commit label, no package manager, release.json, config refusal; formerly images.yml) and handed
+#             to the other jobs as an artifact, so nothing builds them a second time for this commit.
+# - e2e:      one job per engine on its own stack, in parallel. A PR runs chromium: the whole suite (BDD sign-in and
+#             roles, sweeps over every route: axe, title/h1, security headers; MF-01 network checks, route budgets),
+#             then the perf project (LCP/CLS on the reference network, alone) and the k6 smoke. firefox and webkit
+#             (the Czech features and the @cross-browser specs, where the engines differ) run when dispatched: nightly
+#             on main together with chromium (PR runs test heads, the night tests the merged main), for the PR label
+#             `full-ci` (full-ci.yml) or by hand. A red run on main opens an issue (ci-alert.yml).
+# - scan:     trivy gate and SBOM of the same images (W15, #94; formerly a second build in security-scan.yml). On a PR
+#             only when the images' inputs change (tools/ci/full-ci-plan.mjs scan), weekly for new CVEs, when dispatched.
 # Reports (HTML, JUnit, JSON, route budgets, vitals) are uploaded per engine. Runtime target ≤ 15 min (W14 report).
-# Because of paths-ignore, this workflow must not be a required check as it is (a docs-only PR would wait forever);
-# drop the filter first if it ever becomes one (same note as mf-checks.yml).
+# Because of paths-ignore (= DOCS in tools/ci/full-ci-plan.mjs, tested), a docs-only PR reports no e2e checks; the
+# merge guard derives the expected checks from the changed files (tools/ci/expected-checks.mjs).
 on:
   pull_request:
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
-  push:
-    branches: [main]
+  schedule:
+    # Weekly: images and trivy only (the trivy database changes, the images do not).
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      browsers:
+        description: Engines separated by spaces (chromium firefox webkit); empty = images and scan only
+        type: string
+        default: chromium firefox webkit
+      scan:
+        description: Trivy gate and SBOM of the images
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PRs and dispatched runs of a PR branch cancel their older runs; runs on main finish.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -36,17 +52,52 @@ jobs:
   images:
     name: Release images
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
+      browsers: ${{ steps.plan.outputs.browsers }}
+      scan: ${{ steps.plan.outputs.scan }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.COMMIT }}
+          # The PR range decides whether the images need trivy.
+          fetch-depth: 0
+      - name: Plan (engines, scan)
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          BROWSERS: ${{ inputs.browsers }}
+          SCAN: ${{ inputs.scan }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request)
+              browsers='["chromium"]'
+              git diff --name-only "$BASE...$COMMIT" > "$RUNNER_TEMP/files"
+              scan="$(node tools/ci/full-ci-plan.mjs scan < "$RUNNER_TEMP/files")"
+              if [ "$FULL_CI_LABEL" != true ] && [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
+                echo "::warning title=full-ci::This PR changes the lockfile or i18n; their Storybooks run only at night. Treat it as RISKY and add the label full-ci (docs/runbooks/ci.md)."
+              fi ;;
+            schedule)
+              browsers='[]'
+              scan=true ;;
+            *)
+              browsers="$(jq -cn --arg b "$BROWSERS" '$b | split(" ") | map(select(. != ""))')"
+              jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
+              scan="$SCAN" ;;
+          esac
+          echo "browsers=$browsers scan=$scan"
+          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
+          echo "scan=$scan" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - name: Version
         id: version
-        run: echo "version=$(date -u +%Y.%m.%d)-${COMMIT:0:7}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "VERSION=$(date -u +%Y.%m.%d)-${COMMIT:0:7}" >> "$GITHUB_ENV"
+          echo "version=$(date -u +%Y.%m.%d)-${COMMIT:0:7}" >> "$GITHUB_OUTPUT"
       - name: Build mish-app
         uses: docker/build-push-action@v7
         with:
@@ -54,9 +105,10 @@ jobs:
           file: infra/docker/app.Dockerfile
           build-args: |
             RELEASE_COMMIT=${{ env.COMMIT }}
-            RELEASE_VERSION=${{ steps.version.outputs.version }}
-          tags: mish-app:${{ steps.version.outputs.version }}
-          outputs: type=docker,dest=${{ runner.temp }}/mish-app.tar
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-app:${{ env.VERSION }}
+          load: true
+          push: false
           cache-from: type=gha,scope=mish-app
           cache-to: type=gha,scope=mish-app,mode=max
       - name: Build mish-web (pnpm build:release + MF-01 inside)
@@ -66,11 +118,45 @@ jobs:
           file: infra/docker/web.Dockerfile
           build-args: |
             RELEASE_COMMIT=${{ env.COMMIT }}
-            RELEASE_VERSION=${{ steps.version.outputs.version }}
-          tags: mish-web:${{ steps.version.outputs.version }}
-          outputs: type=docker,dest=${{ runner.temp }}/mish-web.tar
+            RELEASE_VERSION=${{ env.VERSION }}
+          tags: mish-web:${{ env.VERSION }}
+          load: true
+          push: false
           cache-from: type=gha,scope=mish-web
           cache-to: type=gha,scope=mish-web,mode=max
+      - name: Images run as non-root and carry the commit
+        run: |
+          set -euo pipefail
+          for image in app web; do
+            user="$(docker image inspect -f '{{.Config.User}}' "mish-$image:$VERSION")"
+            rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "mish-$image:$VERSION")"
+            echo "mish-$image: user=$user revision=$rev size=$(docker image inspect -f '{{.Size}}' "mish-$image:$VERSION")"
+            [ -n "$user" ] && [ "$user" != root ] && [ "$user" != 0 ]
+            [ "$rev" = "$COMMIT" ]
+          done
+          test "$(docker run --rm --entrypoint id "mish-app:$VERSION" -u)" != 0
+          for image in app web; do
+            # No package managers at runtime (infra/docker, DEVCR-V4 N1).
+            if docker run --rm --entrypoint sh "mish-$image:$VERSION" -c 'command -v npm || command -v yarn || command -v corepack'; then
+              echo "mish-$image contains a package manager"; exit 1
+            fi
+          done
+      - name: The web image holds release.json of this commit with both remotes
+        run: |
+          set -euo pipefail
+          json="$(docker run --rm --entrypoint cat "mish-web:$VERSION" "/release/$VERSION/release.json")"
+          echo "$json"
+          test "$(jq -r '"\(.version) \(.commit) \(.remotes | length)"' <<<"$json")" = "$VERSION $COMMIT 2"
+      - name: The app refuses a bad configuration and logs one ECS line
+        run: |
+          set -euo pipefail
+          out="$(docker run --rm "mish-app:$VERSION" 2>&1 || true)"
+          echo "$out"
+          grep -q '"type":"ConfigError"' <<<"$out"
+      - name: Save the images for the other jobs
+        run: |
+          docker save -o "$RUNNER_TEMP/mish-app.tar" "mish-app:$VERSION"
+          docker save -o "$RUNNER_TEMP/mish-web.tar" "mish-web:$VERSION"
       - uses: actions/upload-artifact@v7
         with:
           name: release-images
@@ -80,12 +166,13 @@ jobs:
   e2e:
     name: E2E (${{ matrix.browser }})
     needs: images
+    if: needs.images.outputs.browsers != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON(needs.images.outputs.browsers) }}
     env:
       CI: 'true'
       VERSION: ${{ needs.images.outputs.version }}
@@ -138,3 +225,40 @@ jobs:
       - name: Stack down
         if: always()
         run: e2e/scripts/stack.sh down
+
+  # trivy and syft get the Docker socket (root on the runner): no token stays on the runner (persist-credentials).
+  scan:
+    name: Release images (mish-app, mish-web) and SBOM
+    needs: images
+    if: needs.images.outputs.scan == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.images.outputs.version }}
+      TRIVY_IN_DOCKER: '1'
+      TRIVY_CACHE_DIR: ${{ github.workspace }}/.trivy-cache
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - uses: actions/cache@v5
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/images
+      - name: Load the release images
+        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
+      - name: SBOM (syft, SPDX JSON)
+        run: infra/security/sbom.sh sbom "mish-app:$VERSION" "mish-web:$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ env.VERSION }}
+          path: sbom/
+          if-no-files-found: error
+      - name: Trivy gate (CRITICAL fails)
+        run: infra/security/trivy-gate.sh image "mish-app:$VERSION" "mish-web:$VERSION"

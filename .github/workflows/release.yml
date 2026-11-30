@@ -4,7 +4,7 @@ name: Release
 # On every push to main it opens or updates a release PR (version + CHANGELOG.md); merging that PR tags the commit
 # (v<version>) and creates the GitHub release; the sbom job then attaches the SBOM of the release images (W15).
 # Nothing is pushed or deployed here: M1 has no registry and no
-# server (PLAN §6, local staging-like only); the release images are built by images.yml and deployed with
+# server (PLAN §6, local staging-like only); the release images are built by e2e.yml (job `images`) and deployed with
 # infra/deploy (docs/runbooks/deploy.md). Configuration: release-please-config.json, .release-please-manifest.json.
 #
 # Requires the repository setting Settings → Actions → General → "Allow GitHub Actions to create and approve pull
@@ -42,9 +42,9 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # SBOM as a release artifact (W15, #94): the two images are built from the tagged commit exactly as images.yml builds
+  # SBOM as a release artifact (W15, #94): the two images are built from the tagged commit exactly as e2e.yml builds
   # them (nothing pushed), syft lists every package they ship (SPDX JSON, infra/security/sbom.sh) and the files are
-  # attached to the GitHub release next to the changelog. The vulnerability gate itself is security-scan.yml.
+  # attached to the GitHub release next to the changelog. The vulnerability gate itself is e2e.yml (job `scan`) and security-scan.yml.
   # Two jobs (DEVCR-V5 m3): the build runs the whole repository (pnpm install and build inside docker, syft with the
   # Docker socket) with a read-only token that is not kept on the runner; only the small upload job, which runs no
   # repository code and checks nothing out, may write to the release.

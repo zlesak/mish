@@ -5,6 +5,9 @@ name: Backup and restore
 # with `down -v`, runs infra/backup/restore.sh into the clean stack and compares the documents of every collection,
 # the GridFS files (count, chunks, content hash) and the realm users, then restores one module on its own.
 # Runbook: docs/runbooks/backup-restore.md. Same script locally: infra/backup/test/backup-restore-test.sh.
+# When (variant B, docs/runbooks/ci.md): on a PR that touches the backup or the services it backs up (paths below,
+# = PR_PATHS in tools/ci/full-ci-plan.mjs), weekly (the third-party images move under the same tags), for the PR label
+# `full-ci` (full-ci.yml) and by hand. Not on main: the PR that changed these paths already ran it.
 on:
   pull_request:
     paths:
@@ -13,14 +16,8 @@ on:
       - infra/mongo/**
       - infra/keycloak/**
       - .github/workflows/backup-restore.yml
-  push:
-    branches: [main]
-    paths:
-      - infra/backup/**
-      - infra/compose.yaml
-      - infra/mongo/**
-      - infra/keycloak/**
-      - .github/workflows/backup-restore.yml
+  schedule:
+    - cron: '47 5 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -28,7 +25,7 @@ permissions:
 
 concurrency:
   group: backup-restore-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backup-restore:

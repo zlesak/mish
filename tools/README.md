@@ -19,5 +19,8 @@ Nástroje monorepa, které nejsou součástí vydání.
   někdo vypne nebo glob přestane sedět na strukturu složek, spadne `pnpm turbo run test`.
 - `guards/gitleaks-canary.sh`: ověří, že gitleaks najde podstrčené tajemství (KD-05); běží v CI v jobu `secrets`.
 - `ci/` (`@mish/ci`): pomocné skripty workflow s testy — `deps-changed.sh` (mění PR závislosti? podle toho
-  `ci.yml` spouští blokující `pnpm audit`) a `audit-report.mjs` (z `pnpm audit --json` udělá text issue pro
-  `audit-nightly.yml`; na rozbitém výstupu auditu skončí chybou, aby noční běh tiše neprošel).
+  `ci.yml` spouští blokující `pnpm audit`), `audit-report.mjs` (z `pnpm audit --json` udělá text issue pro
+  `audit-nightly.yml`; na rozbitém výstupu auditu skončí chybou, aby noční běh tiše neprošel) a `full-ci-plan.mjs`
+  (pravidla cest těžkých kontrol varianty B: filtry PR, noční běh, trivy v `e2e.yml`; plán pro `full-ci.yml`;
+  [docs/runbooks/ci.md](../docs/runbooks/ci.md)) a `expected-checks.mjs` (kontroly, které musí PR hlásit zelené,
+  odvozené ze změněných souborů a z workflow; používá je merge guard).

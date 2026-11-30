@@ -1,0 +1,102 @@
+name: Full CI
+
+# Starts the heavy checks that do not run on every PR (docs/runbooks/ci.md): e2e in firefox and webkit (and chromium
+# at night), the three Storybooks, the trivy scans and the backup → restore test. The plan (which workflow, with which
+# inputs) comes from tools/ci/full-ci-plan.mjs, where the path rules and their tests live.
+# - PR label `full-ci`: every heavy check on the PR branch, again after each push while the label stays. The
+#   dispatched runs report on the head commit, so the PR shows them next to the per-PR checks. Unlabeled PRs, other
+#   labels and fork PRs skip the jobs (a fork branch cannot be dispatched here; push it to this repository first).
+# - Nightly: what the files changed on main since the previous window call for (all three engines after a code
+#   change); nothing when main did not change. A red dispatched run on main opens an issue (ci-alert.yml).
+# - By hand (Actions → Full CI → Run workflow): `all` on the chosen branch.
+# A run dispatched with GITHUB_TOKEN starts workflows (workflow_dispatch is the documented exception). Two jobs: `plan`
+# runs repository code with a read-only token; `dispatch` checks nothing out and only it gets actions: write.
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# Runs that will not dispatch (another label, no label) get a group of their own, so they never cancel a dispatch.
+concurrency:
+  group: >-
+    full-ci-${{ github.ref }}-${{ (github.event_name != 'pull_request' ||
+    (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+    (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'dispatch' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: Plan full CI
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    env:
+      EVENT: ${{ github.event_name }}
+      # The PR branch for the label, main for the night, the chosen branch by hand.
+      REF: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan
+        id: plan
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = schedule ]; then
+            mode=nightly
+            # Diff against main as it was 25 hours ago (one hour of overlap for scheduler delays): unlike
+            # `git log --since`, this also sees the files of merge commits and of branch commits made earlier.
+            base="$(git rev-list -1 --before='25 hours ago' origin/main)"
+            if [ -n "$base" ]; then git diff --name-only "$base" origin/main; else git ls-files; fi > "$RUNNER_TEMP/files"
+          else
+            mode=all
+            : > "$RUNNER_TEMP/files"
+          fi
+          plan="$(node tools/ci/full-ci-plan.mjs "$mode" < "$RUNNER_TEMP/files")"
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Full CI ($mode) on \`$REF\`"
+            jq -r '.[] | "- \(.workflow) \(.inputs // {} | to_entries | map("\(.key)=\(.value)") | join(" "))"' <<<"$plan"
+            [ "$(jq length <<<"$plan")" -gt 0 ] || echo "- nothing to run"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  dispatch:
+    name: Dispatch full CI
+    needs: plan
+    if: needs.plan.outputs.plan != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REF: ${{ github.head_ref || github.ref_name }}
+      PLAN: ${{ needs.plan.outputs.plan }}
+    steps:
+      - name: Dispatch
+        run: |
+          set -euo pipefail
+          jq -c '.[]' <<<"$PLAN" | while read -r run; do
+            workflow="$(jq -r .workflow <<<"$run")"
+            # Only the heavy workflows of the plan; the plan job runs repository code, this job trusts no more than that.
+            case "$workflow" in
+              e2e.yml | storybook.yml | viewer-storybook.yml | content-storybook.yml | security-scan.yml | backup-restore.yml) ;;
+              *) echo "refusing to dispatch $workflow"; exit 1 ;;
+            esac
+            mapfile -t fields < <(jq -r '.inputs // {} | to_entries[] | "-f", "\(.key)=\(.value)"' <<<"$run")
+            gh workflow run "$workflow" --ref "$REF" "${fields[@]}"
+          done
