@@ -1,14 +1,348 @@
-import type { ComponentType } from 'react';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
+import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { useTranslation } from '@mish/i18n';
-import type { RemotePageProps } from '@mish/mf-config/contract';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { chapterHref } from '../common/chapter-link';
+import { useProblemText } from '../common/problem';
+import type { PageProps } from '../common/props';
+import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import { TeacherActions } from './TeacherActions';
+import links from '../common/links.module.css';
+import styles from './Detail.module.css';
 
-/** Stage 1 placeholder; stage 2 (M3-7) fills the quiz detail (student and teacher view). */
-export function QuizDetail({ Page }: { Page: ComponentType<RemotePageProps> }) {
+/** A quiz that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
+const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
+
+/** The quiz as the detail uses it: a student gets the summary, a teacher or admin the quiz with its findings (`issues`). */
+type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[] };
+
+/** `/quizzes/:quizId`: the quiz before it is started, and its management for the owner (#26, #58, boards KvizDetail). */
+export function QuizDetail(props: PageProps) {
   const { t } = useTranslation('quizzes');
   return (
-    <Page title={t('detail.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+    // Not the listing's title: every page has its own (#39), also before the quiz's name is known.
+    <SignedIn Page={props.Page} title={t('detail.title')}>
+      <Loader {...props} />
+    </SignedIn>
+  );
+}
+
+function Loader(props: PageProps) {
+  const { Page, basePath } = props;
+  const { t } = useTranslation('quizzes');
+  const problemText = useProblemText();
+  const viewer = useViewer();
+  const { quizId = '' } = useParams();
+  // Whoever may see drafts reads the quiz with its findings (`getQuiz`, teacher and admin only); a student reads the
+  // summary, which the API answers 404 for a draft (D7): the page then says "Kvíz se nepodařilo načíst".
+  const staff = viewer.isTeacher || viewer.isAdmin;
+  // A missing quiz will not appear by asking again; an outage may pass.
+  const retry = (count: number, error: unknown) => !isMissing(error) && count < 2;
+  const full = useGetQuiz(quizId, { query: { enabled: staff, retry } });
+  const summary = useGetQuizSummary(quizId, { query: { enabled: !staff, retry } });
+  const query = staff ? full : summary;
+
+  if (query.isPending)
+    return (
+      <Page title={t('detail.title')}>
+        <Skeleton label={t('detail.loading')} rows={6} variant="text" />
+      </Page>
+    );
+  if (query.isError) {
+    // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
+    const missing = isMissing(query.error);
+    return (
+      <Page title={t('detail.error.title')}>
+        <div className={styles.error}>
+          <p>{missing ? t('detail.error.missing') : problemText(query.error)}</p>
+          <div className={styles.errorActions}>
+            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+              {t('detail.backToList')}
+            </Link>
+            {missing ? null : (
+              <Button variant="secondary" onPress={() => void query.refetch()}>
+                {t('common.retry')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </Page>
+    );
+  }
+  return <Detail {...props} quiz={query.data} onChanged={() => void query.refetch()} />;
+}
+
+function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQuiz; onChanged: () => void }) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  const viewer = useViewer();
+  const problemText = useProblemText();
+  const [actionError, setActionError] = useState<unknown>(null);
+  // Name and description are the teacher's plain text (R42): rendered as text, never as markup.
+  const name = quiz.name?.trim() || t('common.unnamed');
+  const staff = viewer.isTeacher || viewer.isAdmin;
+  const id = quiz.id ?? '';
+  const issues = quiz.issues ?? [];
+
+  const onError = (error: unknown) => {
+    setActionError(error);
+    // A version conflict: somebody changed the quiz meanwhile; show the current one next to the message.
+    if (isApiError(error) && error.status === 409) onChanged();
+  };
+
+  return (
+    <Page
+      title={name}
+      actions={
+        staff ? <TeacherActions quiz={quiz} basePath={basePath} onChanged={onChanged} onError={onError} /> : undefined
+      }
+    >
+      <div className={styles.detail}>
+        {actionError ? <ActionError error={actionError} problemText={problemText} /> : null}
+        {staff && issues.length > 0 ? <Repair quiz={quiz} issues={issues} /> : null}
+        <div className={staff ? undefined : styles.split}>
+          <section className={styles.panel} aria-labelledby="quiz-about">
+            <h2 id="quiz-about">{t('detail.about')}</h2>
+            {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
+            <dl className={styles.params}>
+              {staff ? (
+                <div>
+                  <dt>{t('detail.params.state')}</dt>
+                  <dd className={styles.badges}>
+                    <StatusBadge
+                      tone={quiz.state === 'published' ? 'success' : 'neutral'}
+                      label={
+                        quiz.state === 'published'
+                          ? t('detail.teacher.state.published')
+                          : t('detail.teacher.state.draft')
+                      }
+                    />
+                  </dd>
+                </div>
+              ) : null}
+              <div>
+                <dt>{t('detail.params.timeLimit')}</dt>
+                <dd>
+                  {quiz.timeLimit > 0
+                    ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
+                    : t('detail.params.noLimit')}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('detail.params.questions')}</dt>
+                <dd>{format.number(quiz.questionCount)}</dd>
+              </div>
+              <div>
+                <dt>{t('detail.params.points')}</dt>
+                <dd>{format.number(quiz.maxScore)}</dd>
+              </div>
+              <div>
+                <dt>{t('detail.params.chapter')}</dt>
+                <dd>
+                  {quiz.chapterId ? (
+                    <Link to={chapterHref(quiz.chapterId)}>{quiz.chapterName ?? quiz.chapterId}</Link>
+                  ) : (
+                    t('detail.params.noChapter')
+                  )}
+                </dd>
+              </div>
+              <Attempts quiz={quiz} staff={staff} />
+              <div>
+                <dt>{t('detail.params.showCorrect')}</dt>
+                <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
+              </div>
+              {staff && quiz.creatorName ? (
+                <div>
+                  <dt>{t('detail.params.author')}</dt>
+                  <dd>{quiz.creatorName}</dd>
+                </div>
+              ) : null}
+              {quiz.created ? (
+                <div>
+                  <dt>{t('detail.params.created')}</dt>
+                  <dd>{format.date(quiz.created)}</dd>
+                </div>
+              ) : null}
+              {quiz.updated ? (
+                <div>
+                  <dt>{t('detail.params.updated')}</dt>
+                  <dd>{format.date(quiz.updated)}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {staff ? null : <StudentStart quiz={quiz} basePath={basePath} />}
+          </section>
+          {staff ? null : <LastResult quizId={id} basePath={basePath} />}
+        </div>
+      </div>
     </Page>
+  );
+}
+
+/** The failed action of the owner's buttons: the problem's catalogue text, and for unpublished models their names. */
+function ActionError({ error, problemText }: { error: unknown; problemText: (error: unknown) => string }) {
+  const { t } = useTranslation('quizzes');
+  if (isApiError(error) && error.code === 'MODEL_NOT_PUBLISHED') {
+    const models = Array.isArray(error.params?.['models'])
+      ? (error.params['models'] as { id?: string; name?: string }[])
+      : [];
+    const names = models.map((m) => m.name ?? m.id).filter(Boolean);
+    return (
+      <Notification tone="danger" title={t('detail.teacher.modelNotPublished.title')}>
+        <p>{t('detail.teacher.modelNotPublished.text')}</p>
+        {names.length > 0 ? <p>{t('detail.teacher.modelNotPublished.models', { names: names.join(', ') })}</p> : null}
+      </Notification>
+    );
+  }
+  const conflict = isApiError(error) && error.status === 409;
+  return (
+    <Notification tone="danger" title={t('detail.teacher.actionFailed')}>
+      <p>{problemText(error)}</p>
+      {conflict ? <p>{t('detail.teacher.reloaded')}</p> : null}
+    </Notification>
+  );
+}
+
+/** `QUIZ_NEEDS_REPAIR` (R43): the quiz refers to a model or area that is gone; students cannot start it until repaired. */
+function Repair({ quiz, issues }: { quiz: QuickQuiz; issues: readonly ProblemFieldError[] }) {
+  const { t } = useTranslation('quizzes');
+  const published = quiz.state === 'published';
+  const problem = (code: string) =>
+    code === 'MODEL_NOT_PUBLISHED'
+      ? t('detail.teacher.repair.modelNotPublished')
+      : code === 'AREA_NOT_FOUND'
+        ? t('detail.teacher.repair.areaNotFound')
+        : t('detail.teacher.repair.other');
+  return (
+    <Notification
+      tone="warning"
+      title={published ? t('detail.teacher.repair.titlePublished') : t('detail.teacher.repair.titleDraft')}
+    >
+      <p>{published ? t('detail.teacher.repair.textPublished') : t('detail.teacher.repair.textDraft')}</p>
+      <ul className={styles.issues}>
+        {issues.map((issue) => {
+          const at = /^\/questions\/(\d+)/.exec(issue.pointer ?? '');
+          return (
+            <li key={`${issue.pointer ?? ''}:${issue.code}`}>
+              {at
+                ? t('detail.teacher.repair.item', { number: Number(at[1]) + 1, problem: problem(issue.code) })
+                : t('detail.teacher.repair.itemUnknown', { problem: problem(issue.code) })}
+            </li>
+          );
+        })}
+      </ul>
+    </Notification>
+  );
+}
+
+/**
+ * "Počet pokusů" and, for a student, how many were used (#40, R44). The student's state is one request; a failure
+ * leaves the limit without the count (the player and the API enforce it anyway).
+ */
+function Attempts({ quiz, staff }: { quiz: QuickQuiz; staff: boolean }) {
+  const { t } = useTranslation('quizzes');
+  const state = useAttemptState(quiz, staff);
+  const max = quiz.maxAttempts ?? null;
+  return (
+    <div>
+      <dt>{t('detail.params.attempts')}</dt>
+      <dd>
+        {max === null ? t('detail.params.attemptsUnlimited') : t('detail.params.attemptsMax', { max })}
+        {state.data
+          ? max === null
+            ? ` · ${t('detail.params.attemptsUsedOnly', { used: state.data.attemptsUsed })}`
+            : ` · ${t('detail.params.attemptsUsed', { used: state.data.attemptsUsed, max })}`
+          : null}
+      </dd>
+    </div>
+  );
+}
+
+/** The student's attempts at this quiz (R48); shared by the parameters and the start button (one request, one cache). */
+function useAttemptState(quiz: QuickQuiz, staff: boolean) {
+  return useGetQuizAttemptState({ quizId: quiz.id ?? '' }, { query: { enabled: !staff && !!quiz.id } });
+}
+
+/** "Spustit kvíz" or "Pokračovat" (R48): the player starts or restores the attempt, this only leads there. */
+function StudentStart({ quiz, basePath }: { quiz: QuickQuiz; basePath: string }) {
+  const { t } = useTranslation('quizzes');
+  const state = useAttemptState(quiz, false);
+  const id = quiz.id ?? '';
+  if (state.isPending) return <Skeleton label={t('common.loading')} rows={1} variant="text" />;
+  if (state.isError) return <Notification tone="warning" title={t('detail.attemptsState.error')} />;
+  const running = state.data.running;
+  if (running)
+    return (
+      <div className={styles.start}>
+        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)}>
+          {t('detail.start.resume')}
+        </Link>
+        <span className={styles.hint}>
+          {t('detail.start.resumeInfo', { answered: running.answeredCount, total: running.questionCount })}
+        </span>
+      </div>
+    );
+  const max = quiz.maxAttempts ?? null;
+  if (max !== null && state.data.attemptsUsed >= max)
+    return <p className={styles.hint}>{t('detail.start.limitReached')}</p>;
+  return (
+    <div className={styles.start}>
+      <Link className={links.accentLink} to={hrefs.attempt(basePath, id)}>
+        {t('detail.start.button')}
+      </Link>
+      {quiz.timeLimit > 0 ? (
+        <span className={styles.hint}>{t('detail.start.hint', { minutes: quiz.timeLimit })}</span>
+      ) : null}
+    </div>
+  );
+}
+
+/** The student's latest result of this quiz (R46 `latestPerQuiz`: always the caller's own). */
+function LastResult({ quizId, basePath }: { quizId: string; basePath: string }) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  const results = useListQuizResults({ quizId, latestPerQuiz: true, size: 1 }, { query: { enabled: !!quizId } });
+  const last = results.data?.elements[0];
+  return (
+    <aside className={styles.side} aria-labelledby="quiz-last">
+      <h2 id="quiz-last">{t('detail.last.title')}</h2>
+      {results.isPending ? (
+        <Skeleton label={t('common.loading')} rows={2} variant="text" />
+      ) : results.isError ? (
+        <p className={styles.muted}>{t('detail.last.error')}</p>
+      ) : last ? (
+        <>
+          <p className={styles.score}>
+            {t('detail.last.score', {
+              score: last.totalScore,
+              max: last.maxScore,
+              percent: format.percentage(last.percentage, { maximumFractionDigits: 0 }),
+            })}
+          </p>
+          <p className={styles.muted}>
+            {last.created ? format.dateTime(last.created) : null}
+            {last.completion === 'expired' ? ` · ${t('detail.last.expired')}` : null}
+          </p>
+          <div className={styles.start}>
+            <Link className={links.quietLink} to={hrefs.result(basePath, last.id ?? '')}>
+              {t('detail.last.link')}
+            </Link>
+            <Link className={links.quietLink} to={hrefs.results(basePath)}>
+              {t('detail.last.all')}
+            </Link>
+          </div>
+        </>
+      ) : (
+        <p className={styles.muted}>{t('detail.last.none')}</p>
+      )}
+    </aside>
   );
 }

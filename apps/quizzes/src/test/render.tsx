@@ -2,6 +2,7 @@
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue. The current location is shown in a
 // `data-location` element, so tests can read the URL the remote navigated to.
 import type { ReactNode } from 'react';
+import { vi } from 'vitest';
 import { render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -84,4 +85,19 @@ export async function warmUp(i18n: I18n, path: string): Promise<void> {
   const { unmount } = rtlRender(remote(i18n, path));
   await screen.findByRole('heading', { level: 1 }, { timeout: 8000 });
   unmount();
+}
+
+/**
+ * An API that has nothing: every request is a 404 problem. For the routing tests, which pin the page and the guard of a
+ * route and must not depend on a network (the pages ask the API for their quiz or listing).
+ */
+export function stubEmptyApi(): void {
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response(JSON.stringify({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+  );
 }

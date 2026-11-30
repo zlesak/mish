@@ -1,14 +1,384 @@
-import type { ComponentType } from 'react';
+import { lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router';
+import { useListChapters } from '@mish/api-client/chapters';
+import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
+import { useListQuizResults } from '@mish/api-client/assessment';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { EmptyState } from '@mish/ui/empty-state';
+import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import { Notification } from '@mish/ui/notification';
+import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
-import { useTranslation } from '@mish/i18n';
-import type { RemotePageProps } from '@mish/mf-config/contract';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { useProblemText } from '../common/problem';
+import type { PageProps } from '../common/props';
+import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import { chapterHref } from '../common/chapter-link';
+import { hrefs } from '../routes';
+import {
+  CHAPTER_OPTIONS,
+  filterSchema,
+  listParams,
+  pageOf,
+  panelKeys,
+  PAGE_SIZE,
+  rememberScope,
+  rememberedScope,
+  scopes,
+  studentPanelKeys,
+  type QuizFilters,
+  type Scope,
+} from './filters';
+import links from '../common/links.module.css';
+import styles from './QuizList.module.css';
 
-/** Stage 1 placeholder; stage 2 (M3-7) fills the listing with the filter bar (#91). */
-export function QuizList({ Page }: { Page: ComponentType<RemotePageProps> }) {
+// The panel's fields (date fields, the chapter query) load on the first open of "Filtry", never with the listing: the
+// listing budget (nfr.md, M2-3) holds only without them.
+const FilterFields = lazy(() => import('./FilterFields'));
+
+const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+
+/** `/quizzes`: the listing of quizzes (#26, #91, board KvizyVypis). */
+export function QuizList(props: PageProps) {
   const { t } = useTranslation('quizzes');
   return (
-    <Page title={t('page.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+    <SignedIn Page={props.Page} title={t('page.title')}>
+      <Listing {...props} />
+    </SignedIn>
+  );
+}
+
+function Listing({ Page, basePath }: PageProps) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  const viewer = useViewer();
+  const problemText = useProblemText();
+  const [params, setParams] = useSearchParams();
+  const filters = useFilterState(filterSchema, [params, setParams]);
+  const { values } = filters;
+  const teacher = viewer.isTeacher;
+  // Whoever sees drafts (R49: a teacher, an admin) gets the state badges and the Stav filter; a student never has a draft.
+  const staff = teacher || viewer.isAdmin;
+  const createLink = (
+    <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+      {t('list.create')}
+    </Link>
+  );
+
+  // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
+  // a scope in its URL, replacing the history entry (Back must not land on the unfiltered listing).
+  const appliedRef = useRef(false);
+  useEffect(() => {
+    if (appliedRef.current || !teacher) return;
+    appliedRef.current = true;
+    const scope = rememberedScope(storage());
+    if (scope && scope !== 'all' && !params.has('rozsah'))
+      setParams(writeFilters(filterSchema, { rozsah: scope }, params), { replace: true });
+  }, [teacher, params, setParams]);
+
+  const query = useListQuizzes(
+    listParams(values, { userId: viewer.user?.id, isTeacher: teacher, isAdmin: viewer.isAdmin }),
+    {
+      query: { placeholderData: keepPreviousData },
+    },
+  );
+  // "Naposledy 86 %" on a quiz the student already wrote (board KvizyVypis): one request for the latest own result of
+  // every quiz (R46), not one per row. A teacher's row shows the limit instead.
+  const latest = useListQuizResults(
+    { latestPerQuiz: true, size: 100 },
+    { query: { enabled: !staff, staleTime: 30_000 } },
+  );
+  const lastPercent = new Map(
+    (latest.data?.elements ?? []).map((result) => [result.quizId, result.percentage] as const),
+  );
+  // The name of the chapter in the "Kapitola" chip (a shared link carries only its id): the same query as the filter
+  // panel's select, so the cache is shared and the panel's first open costs nothing more.
+  const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: !!values.kapitola } });
+  const page = pageOf(values);
+  const total = query.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const elements = query.data?.elements ?? [];
+
+  // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
+  // Collected while rendering a new page of results (React's "adjust state on a prop change" pattern).
+  const [authors, setAuthors] = useState<{ from: unknown; map: ReadonlyMap<string, string> }>(() => ({
+    from: null,
+    map: new Map(),
+  }));
+  if (query.data && authors.from !== query.data) {
+    const map = new Map(authors.map);
+    for (const quiz of elements) if (quiz.creatorId) map.set(quiz.creatorId, quiz.creatorName ?? quiz.creatorId);
+    setAuthors({ from: query.data, map });
+  }
+  const chapterName =
+    chapters.data?.elements.find((c) => c.id === values.kapitola)?.name ??
+    elements.find((quiz) => quiz.chapterId === values.kapitola)?.chapterName ??
+    undefined;
+
+  const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, strana: '' }, { typing });
+
+  function scopeLabel(scope: Scope) {
+    return scope === 'mine'
+      ? t('list.filters.scope.mine')
+      : scope === 'mine-drafts'
+        ? t('list.filters.scope.mineDrafts')
+        : t('list.filters.scope.all');
+  }
+  function setScope(scope: string) {
+    rememberScope(storage(), scope as Scope);
+    update({ rozsah: scope as Scope });
+  }
+
+  const chips: FilterChip[] = [];
+  const chip = (id: keyof QuizFilters, label: string, onRemove = () => update({ [id]: '' })) =>
+    chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
+  if (values.hledat) chip('hledat', t('list.filters.chip.search', { text: values.hledat }));
+  if (teacher && values.rozsah !== 'all') chip('rozsah', scopeLabel(values.rozsah), () => setScope('all'));
+  if (staff && values.stav)
+    chip('stav', values.stav === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published'));
+  if (values.autor)
+    chip('autor', t('list.filters.chip.author', { name: authors.map.get(values.autor) ?? values.autor }));
+  if (values.kapitola) chip('kapitola', t('list.filters.chip.chapter', { name: chapterName ?? values.kapitola }));
+  if (values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
+  if (values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(total, page * PAGE_SIZE);
+  // A student's hidden teacher filters (?stav, ?rozsah from a shared link) do not count: they are never applied.
+  const filtered =
+    filters.activeCount(
+      teacher ? ['hledat', ...panelKeys, 'rozsah'] : staff ? ['hledat', ...panelKeys] : ['hledat', ...studentPanelKeys],
+    ) > 0;
+  const pageHref = (n: number) => {
+    const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
+    return next ? `?${next}` : basePath;
+  };
+
+  let body: ReactNode;
+  if (query.isError && !query.data) {
+    body = (
+      <Notification
+        tone="danger"
+        title={t('list.error')}
+        action={
+          <Button variant="secondary" onPress={() => void query.refetch()}>
+            {t('common.retry')}
+          </Button>
+        }
+      >
+        {problemText(query.error)}
+      </Notification>
+    );
+  } else if (query.isPending) {
+    body = <Skeleton label={t('list.loading')} rows={5} variant="row" />;
+  } else if (elements.length === 0 && total > 0) {
+    // A page past the end (an old shared link, quizzes deleted meanwhile): there are quizzes, just not here. The way
+    // back is the last page, with the same filters.
+    body = (
+      <EmptyState
+        kind="no-match"
+        title={t('list.pastEnd.title')}
+        description={t('list.pastEnd.text')}
+        action={<Link to={pageHref(pageCount)}>{t('list.pastEnd.link', { page: pageCount })}</Link>}
+      />
+    );
+  } else if (elements.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        kind="no-match"
+        title={t('list.noMatch.title')}
+        description={t('list.noMatch.text')}
+        action={
+          <Button variant="secondary" onPress={() => filters.clear()}>
+            {t('list.filters.clearAll')}
+          </Button>
+        }
+      />
+    ) : (
+      // The teacher's first step (board KvizStavy "Prázdný výpis kvízů"): create a quiz.
+      <EmptyState
+        kind="no-content"
+        title={t('list.empty.title')}
+        description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
+        {...(teacher ? { action: createLink } : {})}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <ul className={styles.rows} aria-busy={query.isFetching}>
+          {elements.map((quiz) => (
+            <QuizRow
+              key={quiz.id}
+              quiz={quiz}
+              basePath={basePath}
+              staff={staff}
+              canEdit={viewer.canManage(quiz)}
+              lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
+            />
+          ))}
+        </ul>
+        <div className={styles.pager}>
+          <p className={styles.range}>{t('list.range', { from, to, total })}</p>
+          {pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              hrefForPage={pageHref}
+              labels={{
+                navigation: t('list.pagination.label'),
+                previous: t('list.pagination.previous'),
+                next: t('list.pagination.next'),
+                page: (n) => t('list.pagination.page', { page: n }),
+              }}
+            />
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <Page title={t('page.title')} {...(teacher ? { actions: createLink } : {})}>
+      <FilterBar
+        label={t('list.filters.label')}
+        search={{
+          label: t('list.filters.search'),
+          placeholder: t('list.filters.searchPlaceholder'),
+          value: values.hledat,
+          onChange: (value) => update({ hledat: value }, true),
+        }}
+        {...(teacher
+          ? {
+              scope: {
+                label: t('list.filters.scope.label'),
+                options: scopes.map((id) => ({ id, label: scopeLabel(id) })),
+                value: values.rozsah,
+                onChange: setScope,
+              },
+            }
+          : {})}
+        panel={{
+          buttonLabel: t('list.filters.panel'),
+          activeCount: filters.activeCount(staff ? panelKeys : studentPanelKeys),
+          activeCountLabel: (count) => t('list.filters.activeCount', { count }),
+          applyLabel: t('list.filters.apply', { count: total }),
+          clearLabel: t('list.filters.clearPanel'),
+          onClear: () => filters.clear([...panelKeys, 'strana']),
+          children: (
+            <FilterFields
+              values={values}
+              staff={staff}
+              authors={[...authors.map].map(([id, label]) => ({ id, label }))}
+              chapterName={chapterName}
+              onChange={(patch) => update(patch)}
+            />
+          ),
+        }}
+        sort={{
+          label: t('list.filters.sort.label'),
+          options: [
+            { id: 'name', label: t('list.filters.sort.name') },
+            { id: 'updated', label: t('list.filters.sort.updated') },
+            { id: 'created', label: t('list.filters.sort.created') },
+          ],
+          value: values.razeni,
+          onChange: (id) => update({ razeni: id as QuizFilters['razeni'] }),
+        }}
+        resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
+        chips={chips}
+        clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
+      />
+      {body}
     </Page>
+  );
+}
+
+function QuizRow({
+  quiz,
+  basePath,
+  staff,
+  canEdit,
+  lastPercent,
+}: {
+  quiz: QuickQuiz;
+  basePath: string;
+  staff: boolean;
+  canEdit: boolean;
+  lastPercent: number | undefined;
+}) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  // Name and description are the teacher's plain text (R42): rendered as text, never as markup.
+  const name = quiz.name?.trim() || t('common.unnamed');
+  const id = quiz.id ?? '';
+  return (
+    <li className={styles.row}>
+      <div className={styles.main}>
+        <h2 className={styles.heading}>
+          <span className={styles.title}>
+            <Link to={hrefs.detail(basePath, id)}>{name}</Link>
+          </span>
+          {staff ? (
+            <StatusBadge
+              tone={quiz.state === 'published' ? 'success' : 'neutral'}
+              label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+            />
+          ) : null}
+          {quiz.timeLimit > 0 ? <StatusBadge tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} /> : null}
+          {!staff && lastPercent !== undefined ? (
+            <StatusBadge
+              tone="success"
+              label={t('list.lastResult', { percent: format.percentage(lastPercent, { maximumFractionDigits: 0 }) })}
+            />
+          ) : null}
+        </h2>
+        <dl className={styles.meta}>
+          <div>
+            <dt>{t('list.meta.chapter')}</dt>
+            <dd>
+              {quiz.chapterId ? (
+                <Link to={chapterHref(quiz.chapterId)}>{quiz.chapterName ?? quiz.chapterId}</Link>
+              ) : (
+                t('list.meta.noChapter')
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('list.meta.questions')}</dt>
+            <dd>{format.number(quiz.questionCount)}</dd>
+          </div>
+          <div>
+            <dt>{t('list.meta.points')}</dt>
+            <dd>{format.number(quiz.maxScore)}</dd>
+          </div>
+          {staff && quiz.creatorName ? (
+            <div>
+              <dt>{t('list.meta.author')}</dt>
+              <dd>{quiz.creatorName}</dd>
+            </div>
+          ) : null}
+          {quiz.updated ? (
+            <div>
+              <dt>{t('list.meta.updated')}</dt>
+              <dd>{format.date(quiz.updated)}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+      <div className={styles.rowActions}>
+        {canEdit ? (
+          <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
+            {t('list.edit')}
+          </Link>
+        ) : null}
+        <Link className={links.quietLink} to={hrefs.detail(basePath, id)} aria-label={`${t('list.open')}: ${name}`}>
+          {t('list.open')}
+        </Link>
+      </div>
+    </li>
   );
 }

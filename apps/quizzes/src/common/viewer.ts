@@ -9,15 +9,27 @@ export interface Viewer {
   isAdmin: boolean;
   /** Full-page sign-in that comes back to this URL. */
   signIn: () => Promise<void>;
+  /**
+   * May edit, publish and delete the quiz (permissions.yaml quiz.edit-own/-others, D1): a teacher their own quiz, an
+   * admin someone else's. The buttons exist only for them; the server decides anyway.
+   */
+  canManage: (quiz: { ownerId?: string | null }) => boolean;
 }
 
 export function useViewer(): Viewer {
   const { state, user, hasRole, signIn } = useAuth();
+  const isTeacher = hasRole('teacher');
+  const isAdmin = hasRole('admin');
   return {
     status: state.status === 'restoring' ? 'restoring' : user ? 'signed-in' : 'anonymous',
     user,
-    isTeacher: hasRole('teacher'),
-    isAdmin: hasRole('admin'),
+    isTeacher,
+    isAdmin,
     signIn: () => signIn(),
+    canManage: (quiz) => {
+      if (!user) return false;
+      const own = quiz.ownerId != null && quiz.ownerId === user.id;
+      return own ? isTeacher : isAdmin;
+    },
   };
 }

@@ -3,15 +3,221 @@
     "title": "Kvízy"
   },
   "common": {
-    "loading": "Načítám…"
+    "loading": "Načítám…",
+    "retry": "Zkusit znovu",
+    "unnamed": "Kvíz bez názvu"
   },
   "signIn": {
     "title": "Kvízy vidí jen přihlášení uživatelé",
     "text": "Přihlaste se a vrátíte se rovnou sem.",
     "button": "Přihlásit se"
   },
+  "list": {
+    "create": "Vytvořit kvíz",
+    "count": "{count, plural, =0 {Žádný kvíz} one {# kvíz} few {# kvízy} other {# kvízů}}",
+    "counting": "Počítám kvízy…",
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
+    "loading": "Načítám kvízy",
+    "error": "Kvízy se nepodařilo načíst",
+    "empty": {
+      "title": "Zatím tu není žádný kvíz",
+      "teacher": "Kvíz vytvoříte z libovolné kapitoly; otázky pak mohou používat její modely.",
+      "student": "Až vyučující kvíz zveřejní, najdete ho tady."
+    },
+    "noMatch": {
+      "title": "Žádný kvíz neodpovídá filtrům",
+      "text": "Zkuste jiné hledání nebo zrušte některé filtry."
+    },
+    "pastEnd": {
+      "title": "Tato stránka výpisu neexistuje",
+      "text": "Výpis má méně stránek, než říká odkaz.",
+      "link": "Přejít na stránku {page, number}"
+    },
+    "state": {
+      "published": "Publikováno",
+      "draft": "Koncept"
+    },
+    "timed": "{minutes, number} min",
+    "lastResult": "Naposledy {percent}",
+    "open": "Otevřít",
+    "edit": "Upravit",
+    "meta": {
+      "chapter": "Kapitola:",
+      "noChapter": "Není vázáno na kapitolu",
+      "questions": "Otázek:",
+      "points": "Bodů:",
+      "author": "Autor:",
+      "updated": "Upraveno:"
+    },
+    "pagination": {
+      "label": "Stránkování kvízů",
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "page": "Stránka {page, number}"
+    },
+    "filters": {
+      "label": "Filtry kvízů",
+      "search": "Hledat kvízy",
+      "searchPlaceholder": "Název kvízu",
+      "scope": {
+        "label": "Zobrazit",
+        "all": "Vše",
+        "mine": "Moje",
+        "mineDrafts": "Moje koncepty"
+      },
+      "panel": "Filtry",
+      "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
+      "apply": "Zobrazit {count, plural, one {# kvíz} few {# kvízy} other {# kvízů}}",
+      "clearPanel": "Zrušit filtry v panelu",
+      "clearAll": "Zrušit všechny filtry",
+      "remove": "Odebrat filtr {label}",
+      "state": {
+        "label": "Stav",
+        "any": "Všechny stavy"
+      },
+      "author": "Autor",
+      "anyAuthor": "Všichni autoři",
+      "chapter": "Kapitola",
+      "anyChapter": "Jakákoli kapitola",
+      "updatedFrom": "Upraveno od",
+      "updatedTo": "Upraveno do",
+      "sort": {
+        "label": "Řadit",
+        "name": "Podle názvu",
+        "updated": "Naposledy upravené",
+        "created": "Nejnovější"
+      },
+      "chip": {
+        "search": "Hledá se „{text}“",
+        "draft": "Jen koncepty",
+        "published": "Jen publikované",
+        "author": "Autor: {name}",
+        "chapter": "Kapitola: {name}",
+        "from": "Upraveno od {date}",
+        "to": "Upraveno do {date}"
+      }
+    }
+  },
   "detail": {
-    "title": "Kvíz"
+    "title": "Kvíz",
+    "loading": "Načítám kvíz",
+    "error": {
+      "title": "Kvíz se nepodařilo načíst",
+      "missing": "Kvíz mohl být smazán, nebo je odkaz neúplný. Vraťte se do výpisu kvízů."
+    },
+    "backToList": "Výpis kvízů",
+    "about": "O kvízu",
+    "params": {
+      "state": "Stav",
+      "timeLimit": "Časový limit",
+      "timeLimitValue": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
+      "noLimit": "Bez limitu",
+      "questions": "Otázek",
+      "points": "Bodů celkem",
+      "chapter": "Kapitola",
+      "noChapter": "Není vázáno na kapitolu",
+      "attempts": "Počet pokusů",
+      "attemptsMax": "{max, plural, one {nejvýše # pokus} few {nejvýše # pokusy} other {nejvýše # pokusů}}",
+      "attemptsUnlimited": "Bez omezení",
+      "attemptsUsed": "Využito {used, number} z {max, number}",
+      "attemptsUsedOnly": "Využito {used, number}",
+      "showCorrect": "Správné odpovědi po odeslání",
+      "yes": "ano",
+      "no": "ne",
+      "author": "Autor",
+      "created": "Vytvořeno",
+      "updated": "Aktualizováno"
+    },
+    "start": {
+      "button": "Spustit kvíz",
+      "resume": "Pokračovat v kvízu",
+      "resumeInfo": "Rozepsáno: {answered, number} z {total, number} otázek.",
+      "hint": "Po spuštění se začne odpočítávat {minutes, plural, one {# minuta} few {# minuty} other {# minut}}.",
+      "limitReached": "Využili jste všechny pokusy o tento kvíz."
+    },
+    "attemptsState": {
+      "error": "Vaše pokusy se nepodařilo načíst"
+    },
+    "last": {
+      "title": "Poslední výsledek",
+      "score": "{score, number} / {max, number} bodů · {percent}",
+      "expired": "odesláno po vypršení času",
+      "link": "Zobrazit výsledek",
+      "all": "Všechny výsledky",
+      "none": "Kvíz jste zatím nepsali.",
+      "error": "Poslední výsledek se nepodařilo načíst"
+    },
+    "teacher": {
+      "state": {
+        "published": "Publikováno",
+        "draft": "Koncept"
+      },
+      "edit": "Upravit",
+      "results": "Výsledky studentů",
+      "publish": "Publikovat",
+      "publishing": "Publikuji…",
+      "published": "Kvíz „{name}“ je publikovaný. Studenti ho uvidí ve výpisu.",
+      "unpublish": "Zrušit publikování",
+      "unpublishing": "Ruším publikování…",
+      "unpublished": "Publikování kvízu „{name}“ je zrušeno",
+      "delete": "Smazat",
+      "deleting": "Mažu…",
+      "deleted": "Kvíz „{name}“ byl smazán. Výsledky studentů zůstaly zachované.",
+      "close": "Zavřít",
+      "cancel": "Zrušit",
+      "actionFailed": "Akci se nepodařilo provést",
+      "reloaded": "Kvíz jsme načetli znovu, zkontrolujte ho a akci proveďte znovu.",
+      "unpublishDialog": {
+        "title": "Zrušit publikování kvízu?",
+        "text": "Kvíz „{name}“ zmizí ze studentského výpisu a nepůjde spustit. Studenti, kteří ho právě píšou, ho dopíšou; výsledky zůstanou.",
+        "keep": "Ponechat publikovaný"
+      },
+      "deleteDialog": {
+        "title": "Smazat kvíz",
+        "text": "Opravdu chcete smazat kvíz „{name}“? Kvíz už nepůjde spustit. Výsledky studentů zůstanou čitelné."
+      },
+      "modelNotPublished": {
+        "title": "Kvíz nelze publikovat",
+        "text": "Některé modely jeho otázek nejsou publikované. Nejdřív je publikujte.",
+        "models": "Nepublikované modely: {names}"
+      },
+      "repair": {
+        "titlePublished": "Kvíz teď nejde spustit",
+        "titleDraft": "Kvíz má nálezy, které brání publikování",
+        "textPublished": "Některá otázka odkazuje na model nebo oblast, která už není dostupná. Studenti kvíz nespustí, dokud ho neopravíte v editoru.",
+        "textDraft": "Některá otázka odkazuje na model nebo oblast, která už není dostupná. Před publikováním kvíz opravte v editoru.",
+        "item": "Otázka {number, number}: {problem}",
+        "itemUnknown": "{problem}",
+        "modelNotPublished": "model není publikovaný",
+        "areaNotFound": "oblast už v textuře není",
+        "other": "kvíz je potřeba zkontrolovat"
+      }
+    },
+    "owner": {
+      "button": "Změnit vlastníka",
+      "title": "Předat kvíz „{name}“ jinému učiteli",
+      "search": "Hledat učitele podle jména",
+      "list": "Učitelé",
+      "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+      "pick": "Vybrat",
+      "hint": "Nabízejí se učitelé, kteří se aspoň jednou přihlásili.",
+      "empty": {
+        "title": "Žádný učitel nenalezen",
+        "text": "Učitel se musí aspoň jednou přihlásit, aby se tu objevil."
+      },
+      "error": "Učitele se nepodařilo načíst",
+      "confirm": {
+        "title": "Změnit vlastníka?",
+        "text": "Kvíz „{name}“ bude patřit učiteli {owner}. Původní vlastník ho dál uvidí, ale nebude ho moci upravovat ani vidět klíč odpovědí.",
+        "button": "Změnit vlastníka",
+        "back": "Zpět"
+      },
+      "changing": "Měním vlastníka…",
+      "done": "Vlastníkem „{name}“ je nově {owner}",
+      "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného.",
+      "cancel": "Zrušit",
+      "close": "Zavřít"
+    }
   },
   "attempt": {
     "title": "Vyplňování kvízu"

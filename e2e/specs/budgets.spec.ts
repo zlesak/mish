@@ -18,6 +18,7 @@ import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/relea
 import type { TestUser } from '../lib/keycloak';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
+import { SEED_QUIZ_NAME } from '../lib/seed-quiz';
 import { useSession } from '../lib/session';
 
 const SETTLE_MS = 3000;
@@ -49,6 +50,13 @@ const seededChapter = () => {
   return `/chapters/${id}`;
 };
 
+/** The seeded quiz (lib/seed-quiz.ts); read when the test runs, after the warm-up seeded it. */
+const seededQuiz = () => {
+  const id = readSeed().quiz;
+  if (!id) throw new Error('no seeded quiz: run the warm-up project first (lib/seed.ts)');
+  return `/quizzes/${id}`;
+};
+
 /** Shell pages, and for every remote of the release its start page and a sub-route (an unknown one: the 404). */
 const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title },
@@ -74,6 +82,13 @@ const routes: BudgetRoute[] = [
   // The chapter editor as a teacher (M2-10): the editor page and the rich-text editor library in its own chunk (nfr.md
   // `editor` row ≤ 160 kB, the route ≤ 600 kB like a route with a scene); no scene until a model preview is asked for.
   { path: '/chapters/novy', h1: texts.chapters.editor.title.create, user: 'alice', as: 'chapters_novy' },
+  // The quizzes listing as a teacher sees it (M3-7): filter bar with the scope switch, state badges, rows. Signed in
+  // on purpose: an anonymous visitor gets only the sign-in notice, which would undermeasure the listing.
+  { path: '/quizzes', h1: texts.quizzes.page.title, listing: true, user: 'alice', as: 'quizzes_alice' },
+  // The same as a student sees it: the last-result query of the rows comes on top.
+  { path: '/quizzes', h1: texts.quizzes.page.title, listing: true, user: 'bart', as: 'quizzes_bart' },
+  // The detail of the seeded quiz as a student (M3-7): parameters, attempts state, last result; no dialogs, no player.
+  { path: seededQuiz, h1: SEED_QUIZ_NAME, user: 'bart', as: 'quizzes_seed' },
 ];
 
 /** One JSON per route in test-results/route-budgets/ (the numbers for the report and the CI artifact). */
