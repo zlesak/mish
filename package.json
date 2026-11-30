@@ -1,6 +1,7 @@
 {
   "name": "mish",
   "private": true,
+  "license": "MIT",
   "description": "MISH v1: NestJS modular monolith (apps/api) and Module Federation frontend (apps/shell + remotes), one build, one release.",
   "type": "module",
   "packageManager": "pnpm@12.23.0",
