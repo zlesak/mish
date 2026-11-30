@@ -22,6 +22,11 @@ export interface UploadRequest {
   fileName: string;
   /** Name of the multipart field; `file` in model.yaml `ModelFileUpload`. */
   field?: string;
+  /**
+   * Text fields sent BEFORE the file, in this order (the server streams the file and reads fields that come first,
+   * e.g. `mainModelId` of `importChapterFromMoodle`, M2-11 D1).
+   */
+  fields?: Readonly<Record<string, string>>;
   /** Extra headers, e.g. `Idempotency-Key` (one key per file, kept for every repeat). */
   headers?: Readonly<Record<string, string>>;
   /** Bytes of the request body sent so far (the body is a little larger than the file: multipart framing). */
@@ -97,6 +102,7 @@ function send(request: UploadRequest, token: string | null, session: UploadSessi
       reject(new DOMException('The upload was aborted', 'AbortError'));
     };
     const body = new FormData();
+    for (const [name, value] of Object.entries(request.fields ?? {})) body.append(name, value);
     body.append(request.field ?? 'file', request.file, request.fileName);
     xhr.send(body);
   });

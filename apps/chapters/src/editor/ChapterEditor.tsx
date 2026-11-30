@@ -37,7 +37,7 @@ import {
   subchapterTitles,
   type EditorFinding,
 } from './findings';
-import { ModelPicker, type PickerTarget } from './ModelPicker';
+import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel } from './ModelsPanel';
 import { StudentPreview } from './StudentPreview';
 import { useLeaveGuard } from './useLeaveGuard';

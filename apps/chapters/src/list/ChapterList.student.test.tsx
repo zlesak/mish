@@ -72,5 +72,7 @@ describe('chapters listing for a student', () => {
     expect(requested().searchParams.has('state')).toBe(false);
     // No way into the editor (M2-10): Vytvořit kapitolu is for teachers.
     expect(screen.queryByRole('link', { name: i18n.t('chapters:list.create') })).toBeNull();
+    // Nor Importovat z Moodle (M2-11; the flag is on by default).
+    expect(screen.queryByRole('button', { name: i18n.t('chapters:import.open') })).toBeNull();
   });
 });

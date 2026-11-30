@@ -74,3 +74,11 @@
   margin: 0;
   color: var(--mish-color-ink-muted);
 }
+
+/* The teacher's actions: Vytvořit kapitolu and Importovat z Moodle (M2-11). */
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
