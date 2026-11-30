@@ -210,6 +210,31 @@ describe('workflows (variant B)', () => {
     expect(dispatch!.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
   });
 
+  it('full-ci.yml: `Full CI result` waits for every dispatched run on the PR head, read-only, never for forks', () => {
+    const full = workflow('full-ci.yml');
+    const result = full.jobs.result! as (typeof full.jobs)[string] & {
+      name: string;
+      needs: string[];
+      env: Record<string, string>;
+      'timeout-minutes': number;
+    };
+    expect(result.name).toBe('Full CI result');
+    expect(result.permissions).toEqual({ actions: 'read' });
+    expect(result.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
+    // Runs only after the plan job, which carries the label and fork conditions; red (not skipped) when the dispatch failed.
+    expect(result.needs).toEqual(['plan', 'dispatch']);
+    expect(result.if).toMatch(/!cancelled\(\) && needs\.plan\.result == 'success'/);
+    expect(result.env.SHA).toBe('${{ github.event.pull_request.head.sha }}');
+    expect(result.env.SINCE).toBe('${{ needs.dispatch.outputs.since }}');
+    const run = result.steps.map((step) => step.run ?? '').join('\n');
+    expect(run).toMatch(/gh run list --workflow "\$workflow" --branch "\$REF" --event workflow_dispatch/);
+    expect(run).toMatch(/\.createdAt >= \$since and \(\$sha == "" or \.headSha == \$sha\)/);
+    expect(run).toMatch(/\[ "\$conclusion" = success \] \|\| failed\+=/);
+    expect(run).toMatch(/\[ "\$\{#workflows\[@\]\}" -gt 0 \]/);
+    expect(run).toMatch(/\[ "\$DISPATCH" != success \]/);
+    expect(result['timeout-minutes']).toBeGreaterThanOrEqual(30);
+  });
+
   it('ci-alert.yml watches every workflow that runs on main without a PR (dispatched, weekly) and Full CI itself', () => {
     const watched = workflow('ci-alert.yml').on.workflow_run?.workflows ?? [];
     const names = [...new Set(plan('all', []).map((run) => workflow(run.workflow).name))];

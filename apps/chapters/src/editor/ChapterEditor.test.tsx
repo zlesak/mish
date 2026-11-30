@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,21 +127,28 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 // The first render of the page and the first open dialog (React Aria, jsdom) cost several hundred ms of cold code on
-// a fast machine and seconds on a 2-core CI runner; do that once here (hookTimeout 10 s), not inside the first test.
+// a fast machine and seconds on a 2-core CI runner; do that once here (own hook timeout 60 s), not inside the first test.
 beforeAll(async () => {
-  calls = [];
-  stored = null;
-  editor.props = undefined;
-  render(remote(i18n, '/chapters/novy'));
-  await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
-  await waitFor(() => expect(editor.props).toBeDefined());
-  await userEvent
-    .setup()
-    .click(screen.getByRole('button', { name: t('editor.models.chooseOf', { row: t('editor.models.main') }) }));
-  const dialog = await screen.findByRole('dialog');
-  await within(dialog).findByRole('button', { name: 'Stehenní kost' });
-  cleanup();
-});
+  // Waits here may take seconds on a cold CI runner; the warm-up asserts nothing about speed.
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    calls = [];
+    stored = null;
+    editor.props = undefined;
+    render(remote(i18n, '/chapters/novy'));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    await waitFor(() => expect(editor.props).toBeDefined());
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: t('editor.models.chooseOf', { row: t('editor.models.main') }) }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: 'Stehenní kost' });
+    cleanup();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
 
 async function openNew() {
   render(remote(i18n, '/chapters/novy'));
