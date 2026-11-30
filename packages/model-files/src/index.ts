@@ -25,3 +25,16 @@ export {
 } from './description.js';
 export { modelsForSelect } from './select.js';
 export { FILE_ID, fileRefFromUrl, isFileId, modelFileUrl } from './urls.js';
+export {
+  AREA_ALPHA_THRESHOLD,
+  AREA_COLOR_TOLERANCE,
+  channelDistance,
+  checkAreaColors,
+  JPEG_HALO,
+  MAX_COLOR_CHECK_SIDE,
+  MAX_COLOR_FINDINGS,
+  PRESENT_MIN_SHARE,
+  similarAreaColors,
+  UNNAMED_MIN_SHARE,
+  type RgbaImage,
+} from './colors.js';

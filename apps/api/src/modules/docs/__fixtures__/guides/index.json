@@ -1,0 +1,53 @@
+[
+  {
+    "id": "for-student",
+    "title": "Návod for-student",
+    "area": "model",
+    "roles": [
+      "student"
+    ],
+    "summary": "Shrnutí for-student",
+    "status": "ready"
+  },
+  {
+    "id": "for-teacher",
+    "title": "Návod for-teacher",
+    "area": "model",
+    "roles": [
+      "teacher"
+    ],
+    "summary": "Shrnutí for-teacher",
+    "status": "ready"
+  },
+  {
+    "id": "for-admin",
+    "title": "Návod for-admin",
+    "area": "model",
+    "roles": [
+      "admin"
+    ],
+    "summary": "Shrnutí for-admin",
+    "status": "ready"
+  },
+  {
+    "id": "for-staff",
+    "title": "Návod for-staff",
+    "area": "model",
+    "roles": [
+      "teacher",
+      "admin"
+    ],
+    "summary": "Shrnutí for-staff",
+    "status": "ready"
+  },
+  {
+    "id": "planned-teacher",
+    "title": "Návod planned-teacher",
+    "area": "model",
+    "roles": [
+      "teacher"
+    ],
+    "summary": "Shrnutí planned-teacher",
+    "status": "planned"
+  }
+]

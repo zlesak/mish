@@ -27,6 +27,7 @@ import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
+import { useAreaColorChecks } from './areaColors';
 import { buildTree, formFindings, toApiTree, type FileEntry, type FormFinding } from './files';
 import { findingText } from './findingText';
 import { useLeaveGuard } from './useLeaveGuard';
@@ -122,7 +123,14 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const dirty = saving === null && dirtyForm;
   const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'));
 
-  const { errors, warnings, pending } = formFindings({ name, entries, mode, hasStoredFiles: stored.length > 0 });
+  const colorFindings = useAreaColorChecks(entries);
+  const { errors, warnings, pending } = formFindings({
+    name,
+    entries,
+    mode,
+    hasStoredFiles: stored.length > 0,
+    colorFindings,
+  });
   const blocked = errors.length > 0 || saving !== null;
   const groupOf = (entry: FileEntry | undefined) =>
     !entry || entry.status === 'invalid'
@@ -484,7 +492,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         <p>{t('form.warningsDialog.text')}</p>
         <ul>
           {warnings.map((w) => (
-            <li key={`${w.code}-${w.fileKey ?? ''}`}>{findingText(t, w)}</li>
+            <li key={`${w.code}-${w.fileKey ?? ''}-${JSON.stringify(w.params ?? {})}`}>{findingText(t, w)}</li>
           ))}
         </ul>
         <p>{t('form.warningsDialog.later')}</p>

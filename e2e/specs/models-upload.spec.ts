@@ -2,7 +2,7 @@
 // follows at most 5 operation streams per user; the form follows a few file checks over SSE and polls the rest, so
 // every row ends "bez virů" and none is reported interrupted.
 import { expect, test } from '@playwright/test';
-import { expectFilesClean, fileInput, modelFiles } from '../lib/models';
+import { allModelFiles, expectFilesClean, fileInput, modelFiles } from '../lib/models';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -25,5 +25,38 @@ test(
       files.map((f) => f.name),
     );
     await expect(page.getByText(texts.models.file.status.interrupted)).toHaveCount(0);
+  },
+);
+
+test(
+  'the colour check of areas (#43) in the real browser: a matching CSV gives no warning, a wrong colour one',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await useSession(context, 'alice');
+    await page.goto('/models/novy');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
+    // The texture is decoded in a worker of the release build (createImageBitmap, OffscreenCanvas): the fixture's
+    // three stripes are exactly the CSV's three colours, so nothing is reported, even with JPG edges on 128 px.
+    await fileInput(page).setInputFiles(allModelFiles());
+    await expectFilesClean(
+      page,
+      allModelFiles().map((f) => f.name),
+    );
+    const colourWarning = page.getByText(/v textuře koule-oblasti není|v CSV nemá název|po kompresi JPG nerozliší/);
+    await expect(page.getByText(texts.models.check.title)).toBeVisible();
+    await expect(colourWarning).toHaveCount(0);
+
+    // The same texture with a CSV that names a colour the texture does not have (a fresh tab: the first form has
+    // unsaved files and would ask before leaving).
+    const second = await context.newPage();
+    await second.goto('/models/novy');
+    const csv = modelFiles.areasCsv();
+    csv.buffer = Buffer.concat([csv.buffer, Buffer.from('#ff00ff;Navíc\n')]);
+    await fileInput(second).setInputFiles([modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), csv]);
+    await expect(second.getByText(/#ff00ff \(Navíc\) v textuře koule-oblasti není/).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(second.getByText(/#ff0000 \(Severní pól\) v textuře/)).toHaveCount(0);
   },
 );

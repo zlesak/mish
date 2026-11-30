@@ -118,6 +118,8 @@ conditions:
     description: Model nepoužívá žádná kapitola ani otázka kvízu; jinak 409 model-in-use (MOD-010, #82). Kontroluje se až po oprávnění.
   entry-role:
     description: Návod dokumentace je veřejný, nebo uvádí některou z rolí uživatele (DOC-002, DOC-003).
+  not-entry-role:
+    description: Návod dokumentace uvádí role a uživatel nemá žádnou z nich (opak entry-role; DOC-003, DOC-007).
 
 # Pořadí kontrol v @mish/service-kit (#17, #80). První neúspěšný krok určuje odpověď.
 checkOrder:
@@ -747,18 +749,31 @@ objects:
         change: Nové ve v1.
 
   documentation:
-    contract: null
+    contract: docs/api/docs.yaml
     actions:
       read:
-        operations: []
-        basis: [AUTH-017, DOC-002, DOC-003, '#60']
+        operations: [listDocsGuides, getDocsGuide, getDocsImage]
+        basis: [AUTH-017, DOC-002, DOC-003, DOC-004, '#60']
         cells:
           student: { effect: allow, when: [entry-role] }
           teacher: { effect: allow, when: [entry-role] }
           admin:   { effect: allow, when: [entry-role] }
         note: >-
-          Ve v1 statický obsah v repu, čte ho shell bez backendového modulu (#60, F15). Obsah je součástí balíčku frontendu, takže filtr podle role jen skrývá návody, nechrání je.
-          Do návodu proto nepatří nic tajného.
+          Veřejné návody (bez rolí) jsou statické soubory shellu a čte je i nepřihlášený bez API. Návody pro role
+          (a jejich obrázky) vydává jen modul docs z úložiště app po této kontrole (rozhodnutí uživatele 30. 11. 2026,
+          M2-14a); statickým souborem být nesmějí, protože filtr v prohlížeči jen skrývá. Obrázek patří k návodům,
+          které ho přesným jménem uvádějí: entry-role platí, když volající smí číst aspoň jeden z nich.
+        change: Starý systém filtruje návody na serveru podle rolí (DocumentationService); M2-13 je měl jako statické soubory.
+      read-other-roles:
+        operations: [listDocsGuides, getDocsGuide, getDocsImage]
+        basis: [DOC-003, DOC-007, D7]
+        cells:
+          student: { effect: deny, when: [not-entry-role], denyAs: 404 }
+          teacher: { effect: deny, when: [not-entry-role], denyAs: 404 }
+          admin:   { effect: deny, when: [not-entry-role], denyAs: 404 }
+        note: >-
+          Návod pro jinou roli je jako neexistující (DOC-007 „nepovolený detail vrátí nic“): 404, ne 403, aby
+          odpověď neprozradila, že návod je. Výpis takové návody vynechá (filtr).
       edit:
         operations: []
         basis: ['#60']

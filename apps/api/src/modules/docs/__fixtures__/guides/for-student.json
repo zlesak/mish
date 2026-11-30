@@ -1,0 +1,28 @@
+{
+  "id": "for-student",
+  "title": "Návod for-student",
+  "area": "model",
+  "roles": [
+    "student"
+  ],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Text návodu for-student."
+      }
+    },
+    {
+      "id": "img-for-student-pic.webp",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/for-student-pic.webp"
+        },
+        "alt": "Obrázek for-student-pic.webp",
+        "caption": "Popisek"
+      }
+    }
+  ]
+}

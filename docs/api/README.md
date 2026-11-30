@@ -17,6 +17,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`rum.yaml`](rum.yaml) | `rum` (veřejné, R23) | `/rum` |
 | [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
 | [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users` |
+| [`docs.yaml`](docs.yaml) | `docs` (návody dokumentace pro role, M2-14a) | `/docs/**` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
 Označení D1–D8 v textu jsou rozhodnutí M0 zapsaná v issues, přehled v

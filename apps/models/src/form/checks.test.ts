@@ -125,6 +125,10 @@ describe('checks right after a file is dropped (#44, #43)', () => {
 
   it('a valid CSV reports its areas; a row without a name is refused', async () => {
     expect((await checkPickedFile(file('a.csv', ['#ff0000;Hlavice\r\n#00ff00;Krček\r\n']))).areas).toBe(2);
+    // #43: two colours the viewer cannot tell apart are a warning right at the drop (the file is still used).
+    const similar = await checkPickedFile(file('a.csv', ['#ff0000;Hlavice\n#f80000;Krček\n']));
+    expect(similar.errors).toEqual([]);
+    expect(codes(similar.warnings)).toEqual(['AREA_COLORS_SIMILAR']);
     // A text that is a CSV row by its first line, but only that one line and it is broken, is a row error.
     expect(codes((await checkPickedFile(file('a.csv', ['#ff0000;']))).errors)).toEqual(['CSV_NAME_EMPTY']);
   });

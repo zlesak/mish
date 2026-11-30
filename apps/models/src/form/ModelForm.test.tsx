@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
+import { handleAreaColorRequest, type AreaColorRequest } from './areaColors.core';
 import { loadI18n, remote } from '../test/render';
 
 vi.mock('@mish/api-client', async (original) => {
@@ -105,6 +106,75 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     await user.click(await screen.findByRole('button', { name: t('form.warningsDialog.publish') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     expect(calls('POST', '/api/models/m9/publish')).toBe(1);
+  });
+});
+
+/** PNG signature + IHDR with width × height (enough for the type and size checks of the form). */
+function png(name: string, width = 64, height = 64): File {
+  const bytes = new Uint8Array(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  return new File([bytes], name);
+}
+
+/**
+ * A worker stand-in that runs the real request handler (CSV parse + @mish/model-files checkAreaColors); only the
+ * browser's image decoder is replaced by a mask painted all green.
+ */
+class GreenMaskWorker {
+  static requests: AreaColorRequest[] = [];
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: (() => void) | null = null;
+  postMessage(request: AreaColorRequest) {
+    GreenMaskWorker.requests.push(request);
+    const decode = async () => {
+      const data = new Uint8ClampedArray(64 * 64 * 4);
+      for (let p = 0; p < data.length; p += 4) data.set([0, 255, 0, 255], p);
+      return { width: 64, height: 64, data };
+    };
+    void handleAreaColorRequest(request, { decode }).then((data) => this.onmessage?.({ data } as MessageEvent));
+  }
+  terminate() {}
+}
+
+describe('the colour check of areas (#43): warnings in Kontrola and before publishing', () => {
+  beforeEach(() => {
+    GreenMaskWorker.requests = [];
+    vi.stubGlobal('Worker', GreenMaskWorker);
+    vi.stubGlobal('OffscreenCanvas', class {});
+  });
+  afterEach(() => {
+    vi.stubGlobal('Worker', undefined);
+    vi.stubGlobal('OffscreenCanvas', undefined);
+  });
+
+  it('a CSV colour the texture does not have is a warning; publishing asks about it, saving does not block', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/novy'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Femur');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, [
+      objWithUv(),
+      png('femur.png'),
+      png('parts1.png'),
+      new File(['#00ff00;Tělo\n#ff0000;Hlavice\n'], 'parts1.csv'),
+    ]);
+    const text = t('check.AREA_COLOR_MISSING', {
+      file: 'parts1.csv',
+      color: '#ff0000',
+      name: 'Hlavice',
+      texture: 'parts1',
+    });
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(GreenMaskWorker.requests).toHaveLength(1);
+    expect(GreenMaskWorker.requests[0]).toMatchObject({ width: 64, height: 64 });
+    await waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(4));
+
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(dialog.textContent).toContain(text);
+    await user.click(screen.getByRole('button', { name: t('form.warningsDialog.publish') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
   });
 });
 

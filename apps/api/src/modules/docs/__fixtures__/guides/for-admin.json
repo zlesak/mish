@@ -1,0 +1,39 @@
+{
+  "id": "for-admin",
+  "title": "Návod for-admin",
+  "area": "model",
+  "roles": [
+    "admin"
+  ],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Text návodu for-admin."
+      }
+    },
+    {
+      "id": "img-for-admin-pic.webp",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/for-admin-pic.webp"
+        },
+        "alt": "Obrázek for-admin-pic.webp",
+        "caption": "Popisek"
+      }
+    },
+    {
+      "id": "img-shared.webp",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/shared.webp"
+        },
+        "alt": "Obrázek shared.webp",
+        "caption": "Popisek"
+      }
+    }
+  ]
+}

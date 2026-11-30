@@ -1,0 +1,74 @@
+{
+  "id": "model-create",
+  "title": "Nahrát model",
+  "area": "model",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "intro",
+      "type": "paragraph",
+      "data": {
+        "text": "Model tvoří soubor modelu (.obj nebo .glb), jeho textury (.jpg nebo .png) a k dalším texturám případně soubory oblastí (.csv). Nahrává ho učitel; návod popisuje nový model, úprava existujícího je podobná."
+      }
+    },
+    {
+      "id": "steps",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Ve výpisu modelů zvolte <b>Nahrát model</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Vyplňte <b>Název modelu</b> a podle potřeby <b>Popis pro studenty</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Přetáhněte do formuláře všechny soubory najednou, nebo je vyberte tlačítkem <b>Vybrat soubory</b>. Každý soubor se sám zařadí: model, textury (první je hlavní) a oblasti.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Sledujte panel <b>Kontrola</b>. Chyby brání uložení. Upozornění nebrání, ale před publikováním se na ně formulář ještě zeptá.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept vidí jen učitelé a správci, publikovaný model i studenti.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "csv",
+      "type": "header",
+      "data": {
+        "text": "Soubor oblastí (CSV)",
+        "level": 2
+      }
+    },
+    {
+      "id": "csv-format",
+      "type": "paragraph",
+      "data": {
+        "text": "Každý řádek má tvar <code>#rrggbb;Název oblasti</code> a soubor se jmenuje stejně jako textura, ke které patří (<code>oblasti.csv</code> k <code>oblasti.jpg</code>). Hlavní textura oblasti nemá. Soubor uložte v kódování UTF-8 (v Excelu „CSV UTF-8“)."
+      }
+    },
+    {
+      "id": "csv-colors",
+      "type": "paragraph",
+      "data": {
+        "text": "Formulář po přetažení porovná barvy z CSV s texturou a upozorní na barvu, která v textuře není (nabídne nejbližší barvu z textury), na barvu textury, která v CSV nemá název, a na dvě barvy tak podobné, že je prohlížeč po kompresi JPG nerozliší. Malé odchylky, které vzniknou kompresí JPG, nevadí."
+      }
+    }
+  ]
+}

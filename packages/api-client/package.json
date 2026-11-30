@@ -22,7 +22,9 @@
     "./operations": "./src/generated/operations.ts",
     "./operations/zod": "./src/generated/operations.zod.ts",
     "./users": "./src/generated/users.ts",
-    "./users/zod": "./src/generated/users.zod.ts"
+    "./users/zod": "./src/generated/users.zod.ts",
+    "./docs": "./src/generated/docs.ts",
+    "./docs/zod": "./src/generated/docs.zod.ts"
   },
   "scripts": {
     "generate": "orval --config orval.config.ts",

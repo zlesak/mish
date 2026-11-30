@@ -42,7 +42,7 @@ Tento záznam je zapisuje s variantami a se spouštěči, kdy je otevřít znovu
 | [R34](#r34--zobrazení-kapitoly-studentovi) | zobrazení kapitoly | **vlastní React renderer** v `@mish/content` | M2-2, M2-8, M2-13 |
 | [R35](#r35--vidí-učitel-cizí-koncept-kapitoly-q10) | cizí koncept kapitoly (Q10) | **každý učitel vidí všechny kapitoly**, upravuje vlastník a správce | M2-1, M2-5 |
 | [R36](#r36--ověřuje-i-delete-verzi-q8) | `DELETE` s verzí (Q8) | **ano**, `?version=` a `409 VERSION_CONFLICT` | M2-1 |
-| [R37](#r37--kde-žije-dokumentace-60) | dokumentace | **líná routa shellu**, statický JSON bloků v repu | M2-13 |
+| [R37](#r37--kde-žije-dokumentace-60) | dokumentace | **líná routa shellu**, statický JSON bloků v repu; návody pro role přes API (dodatek 30. 11.) | M2-13, M2-14a |
 | [R38](#r38--csvcontent-ve-výpisu-85) | `csvContent` ve výpisu | **jen v detailu** | M2-1, M2-4 |
 | [R39](#r39--další-kapitola-bez-pořadí-48) | „Další kapitola“ | **v M2 vynechat**, pořadí přijde s kurzem | M2-8 |
 
@@ -287,6 +287,13 @@ Starý `editorjs-init.ts` zapojuje 15 nástrojů; čtyři balíčky z `package.j
   znamená jednu sanitizaci. Starý `documentation_cs.json` má 25 MB kvůli base64 obrázkům, proto se obrázky vyjmou
   do souborů.
 - **Otevřít znovu, když:** přijde úprava návodů v aplikaci (po v1), nebo návody přerostou 2 MB JSON bez obrázků.
+- **Dodatek 30. 11. 2026 (rozhodnutí uživatele, M2-14a):** statický soubor si stáhne každý, kdo zná adresu, a filtr
+  rolí v prohlížeči jen skrývá. Proto statické soubory shellu zůstávají jen **veřejným** návodům (bez rolí, DOC-002).
+  **Návody pro role** (DOC-003) a jejich obrázky leží v úložišti app (`apps/api/guides/`, součást obrazu app) a vydává
+  je malý modul `docs` po kontrole matice (`documentation.read` / `documentation.read-other-roles`,
+  [`docs/api/docs.yaml`](../api/docs.yaml)): návod jiné role je 404 jako neexistující, bez tokenu 401 (AUTH-017).
+  Databáze ani úprava v aplikaci nepřibývá; formát bloků, renderer a líná routa zůstávají, shell spojí veřejný manifest
+  s výpisem z API. Věta „modul a databáze nejsou potřeba“ tím platí jen pro veřejné návody.
 
 ### R38 – `csvContent` ve výpisu (#85)
 

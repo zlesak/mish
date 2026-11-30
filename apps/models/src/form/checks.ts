@@ -10,6 +10,7 @@ import {
   MAX_FILE_BYTES,
   ObjInspector,
   parseAreasCsv,
+  similarAreaColors,
   SNIFF_BYTES,
   type CsvLineError,
   type FileFinding,
@@ -157,7 +158,13 @@ export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
         if (text === null) return { type, errors: [{ code: 'CSV_ENCODING', severity: 'error' }], warnings };
         const parsed = parseAreasCsv(text);
         if (parsed.errors.length > 0) return { type, errors: csvFindings(parsed.errors), warnings };
-        return { type, errors: [], warnings, areas: parsed.areas.length };
+        // #43: two colours the viewer cannot tell apart; the comparison with the texture runs once both are here.
+        return {
+          type,
+          errors: [],
+          warnings: [...warnings, ...similarAreaColors(parsed.areas)],
+          areas: parsed.areas.length,
+        };
       }
       case 'glb':
         return { type, errors: [], warnings, embeddedTextures: await embeddedImages(file) };

@@ -2,6 +2,9 @@
 //
 //   node scripts/docs/capture-screenshots.mjs --base https://localhost:9443 [--guide chapter-find] [--out <dir>]
 //
+// Pictures of a public guide go to apps/shell/public/docs/img, of a role guide to the app's store apps/api/guides/img
+// (served by the API after the role check, M2-14a).
+//
 // Signs in as the guide's persona through the Keycloak form of the local test realm (passwords are read from the realm
 // export, as in e2e/lib/keycloak.ts), replays the shots in light and dark mode and writes WebP files. Needs Playwright
 // (the e2e package's) with Chromium, and `cwebp` (brew install webp) for the conversion. Never run it against a real
@@ -19,6 +22,25 @@ const args = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : fallback;
 };
+
+/** Public guides (no roles) are static files of the shell; role guides live in the app's store (M2-14a). */
+export const PUBLIC_IMG = 'apps/shell/public/docs/img';
+export const ROLE_IMG = 'apps/api/guides/img';
+
+/**
+ * Where a guide's pictures go: the store of its manifest entry. A role guide's images must never land in the
+ * shell's public folder (anyone could download them); an id in neither manifest is an error.
+ */
+export function imageDir(id, manifests = readManifests()) {
+  if (manifests.public.some((e) => e.id === id)) return PUBLIC_IMG;
+  if (manifests.role.some((e) => e.id === id)) return ROLE_IMG;
+  throw new Error(`guide "${id}" is in neither apps/shell/public/docs/index.json nor apps/api/guides/index.json`);
+}
+
+function readManifests() {
+  const read = (file) => JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+  return { public: read('apps/shell/public/docs/index.json'), role: read('apps/api/guides/index.json') };
+}
 
 /** Which guide ids to capture; throws on an id the config does not know. */
 export function selectGuides(only) {
@@ -70,7 +92,7 @@ async function signIn(page, user) {
 async function main() {
   const base = args('base');
   if (!base) throw new Error('--base <url of the running stack> is required');
-  const out = path.resolve(args('out', path.join(root, 'apps/shell/public/docs/img')));
+  const outArg = args('out');
   const ids = selectGuides(args('guide'));
   try {
     execFileSync('cwebp', ['-version'], { stdio: 'ignore' });
@@ -79,12 +101,13 @@ async function main() {
   }
   const playwright = createRequire(path.join(root, 'e2e/package.json')).resolve('@playwright/test');
   const { chromium } = await import(pathToFileURL(playwright).href).then((m) => m.default ?? m);
-  mkdirSync(out, { recursive: true });
   const tmp = mkdtempSync(path.join(tmpdir(), 'mish-docs-'));
   const browser = await chromium.launch({ channel: 'chromium' });
   try {
     for (const id of ids) {
       const guide = guides[id];
+      const out = path.resolve(outArg ?? path.join(root, imageDir(id)));
+      mkdirSync(out, { recursive: true });
       for (const theme of guide.themes ?? ['light', 'dark']) {
         const context = await browser.newContext({
           baseURL: base,

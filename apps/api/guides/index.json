@@ -1,0 +1,98 @@
+[
+  {
+    "id": "chapter-view",
+    "title": "Zobrazit kapitolu",
+    "area": "chapter",
+    "roles": ["student", "teacher", "admin"],
+    "summary": "Jak číst kapitolu: podkapitoly, obsah, hledání v textu a odkazy do modelu.",
+    "status": "planned"
+  },
+  {
+    "id": "chapter-create",
+    "title": "Vytvořit kapitolu",
+    "area": "chapter",
+    "roles": ["teacher", "admin"],
+    "summary": "Tvorba kapitoly v editoru, import z Moodle a přiřazení modelů k podkapitolám.",
+    "status": "planned"
+  },
+  {
+    "id": "chapter-edit",
+    "title": "Upravit kapitolu",
+    "area": "chapter",
+    "roles": ["teacher", "admin"],
+    "summary": "Úprava existující kapitoly a její publikování.",
+    "status": "planned"
+  },
+  {
+    "id": "chapter-delete",
+    "title": "Smazat kapitolu",
+    "area": "chapter",
+    "roles": ["teacher", "admin"],
+    "summary": "Smazání kapitoly a co se s ní stane.",
+    "status": "planned"
+  },
+  {
+    "id": "model-view",
+    "title": "Zobrazit model",
+    "area": "model",
+    "roles": ["student", "teacher", "admin"],
+    "summary": "Prohlížení 3D modelu: otáčení, přiblížení, pozadí a masky oblastí.",
+    "status": "planned"
+  },
+  {
+    "id": "model-create",
+    "title": "Nahrát model",
+    "area": "model",
+    "roles": ["teacher", "admin"],
+    "summary": "Nahrání souborů modelu, textur a popisných CSV a kontrola před publikováním.",
+    "status": "ready"
+  },
+  {
+    "id": "model-edit",
+    "title": "Upravit model",
+    "area": "model",
+    "roles": ["teacher", "admin"],
+    "summary": "Změna souborů a údajů modelu.",
+    "status": "planned"
+  },
+  {
+    "id": "model-delete",
+    "title": "Smazat model",
+    "area": "model",
+    "roles": ["teacher", "admin"],
+    "summary": "Smazání modelu, který nepoužívá žádná kapitola.",
+    "status": "planned"
+  },
+  {
+    "id": "quiz-view",
+    "title": "Vykonat kvíz",
+    "area": "quiz",
+    "roles": ["student", "teacher", "admin"],
+    "summary": "Vyplnění kvízu a výsledek (kvízy přijdou v M3).",
+    "status": "planned"
+  },
+  {
+    "id": "quiz-create",
+    "title": "Vytvořit kvíz",
+    "area": "quiz",
+    "roles": ["teacher", "admin"],
+    "summary": "Tvorba kvízu (kvízy přijdou v M3).",
+    "status": "planned"
+  },
+  {
+    "id": "quiz-edit",
+    "title": "Druhy kvízových otázek",
+    "area": "quiz",
+    "roles": ["teacher", "admin"],
+    "summary": "Přehled druhů otázek (kvízy přijdou v M3).",
+    "status": "planned"
+  },
+  {
+    "id": "quiz-delete",
+    "title": "Smazat kvíz",
+    "area": "quiz",
+    "roles": ["teacher", "admin"],
+    "summary": "Smazání kvízu (kvízy přijdou v M3).",
+    "status": "planned"
+  }
+]

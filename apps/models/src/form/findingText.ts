@@ -40,6 +40,14 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
       return t('models:check.CSV_ENCODING', p);
     case 'TEXTURE_LARGE':
       return t('models:check.TEXTURE_LARGE', p);
+    case 'AREA_COLORS_SIMILAR':
+      return t('models:check.AREA_COLORS_SIMILAR', p);
+    case 'AREA_COLOR_MISSING':
+      return t('models:check.AREA_COLOR_MISSING', p);
+    case 'AREA_COLOR_MISSING_NEAREST':
+      return t('models:check.AREA_COLOR_MISSING_NEAREST', p);
+    case 'AREA_COLOR_UNNAMED':
+      return t('models:check.AREA_COLOR_UNNAMED', p);
     case 'TEXTURE_WITHOUT_AREAS':
       return t('models:check.TEXTURE_WITHOUT_AREAS', p);
     case 'FILE_UPLOADING':

@@ -527,6 +527,9 @@ importers:
       '@mish/3d-viewer':
         specifier: workspace:*
         version: link:../../packages/3d-viewer
+      '@mish/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@mish/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -897,6 +900,9 @@ importers:
 
   packages/model-files:
     devDependencies:
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
       typescript:
         specifier: 6.0.3
         version: 6.0.3

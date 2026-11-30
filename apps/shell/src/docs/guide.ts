@@ -34,6 +34,13 @@ export const imageUrl = (file: string) => `${DOCS_BASE}/img/${file}`;
 /** Where `ContentView` may load images from: the guide images of this release, nothing else. */
 const IMAGE_FILE = /^\/docs\/img\/[a-z0-9][a-z0-9-]*\.webp$/;
 export const isDocsImage = (url: string): boolean => IMAGE_FILE.test(url);
+/**
+ * Images of a role guide (M2-14a): served by the API after the role check (docs/api/docs.yaml), never a static file.
+ * The page fetches them with the token and shows `blob:` URLs.
+ */
+export const ROLE_IMAGE_BASE = '/api/docs/images/';
+const ROLE_IMAGE_FILE = /^\/api\/docs\/images\/[a-z0-9][a-z0-9-]*\.webp$/;
+export const isRoleDocsImage = (url: string): boolean => ROLE_IMAGE_FILE.test(url);
 
 /** `ROLE_TEACHER` and `teacher` are one role, `ADMINISTRATOR` is `ADMIN` (DOC-003, DOC-004). */
 export function normalizeRole(role: string): string {
@@ -78,8 +85,11 @@ export function neighbours(visible: readonly DocsEntry[], id: string) {
 const BLOCK_TYPES = new Set(['paragraph', 'header', 'list', 'quote', 'table', 'code', 'image']);
 const ID = /^[a-z][a-z0-9-]*$/;
 
-/** Everything wrong with a guide file or manifest (the schema check of the format; empty = valid). */
-export function guideProblems(guide: unknown): string[] {
+/**
+ * Everything wrong with a guide file or manifest (the schema check of the format; empty = valid). A public guide
+ * (a static file) shows images under /docs/img/; a role guide (the API store) under /api/docs/images/.
+ */
+export function guideProblems(guide: unknown, isImage: (url: string) => boolean = isDocsImage): string[] {
   const problems: string[] = [];
   const g = guide as Partial<DocsGuide> | null;
   if (typeof g !== 'object' || g === null) return ['not an object'];
@@ -97,8 +107,8 @@ export function guideProblems(guide: unknown): string[] {
     if (!b || !BLOCK_TYPES.has(b.type ?? '')) problems.push(`blocks[${i}]: type ${String(b?.type)}`);
     else if (b.type === 'image') {
       const url = b.data?.file?.url;
-      if (typeof url !== 'string' || !isDocsImage(url))
-        problems.push(`blocks[${i}]: image must be a file under ${DOCS_BASE}/img/ (no data URL)`);
+      if (typeof url !== 'string' || !isImage(url))
+        problems.push(`blocks[${i}]: image must be a file of the guide's store (no data URL, no other place)`);
       if (typeof b.data?.alt !== 'string' || b.data.alt.trim() === '') problems.push(`blocks[${i}]: image without alt`);
     }
   });
