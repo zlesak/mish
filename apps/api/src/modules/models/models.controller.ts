@@ -207,8 +207,9 @@ export class ModelsController {
   @Operation('getModelUsage', { load: ModelLoader })
   usage(@LoadedResource() resource: ResourceFacts) {
     const doc = resource.entity as ModelDocument;
-    // Quizzes come with M3 (QuizModelsChanged); until then none, and none hidden.
-    return { chapters: doc.usage.chapters, quizzes: [], hiddenQuizzes: 0 };
+    // Quizzes from the projection (QuizModelsChanged, ADR 0006 R43). Teachers see every quiz (R49 Q10 A), so none is
+    // hidden in v1; the field stays for the shape (model.yaml ModelUsage).
+    return { chapters: doc.usage.chapters, quizzes: doc.usage.quizzes ?? [], hiddenQuizzes: 0 };
   }
 
   /**

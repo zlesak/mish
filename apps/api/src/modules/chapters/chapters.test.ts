@@ -30,7 +30,7 @@ import { runMigrations } from '../../migrations/run-migrations';
 import { accessGrantFilter, grantApplies } from './access';
 import { CHAPTERS_COLLECTION, type AccessGrantDocument, type ChapterDocument } from './chapter';
 import { isTooLarge } from './chapters.service';
-import { ChaptersModule, ChaptersPublicApi } from './index';
+import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from './index';
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
 
@@ -51,6 +51,7 @@ interface FakeModel {
 }
 const models = new Map<string, FakeModel>();
 const fakeModels: ModelsPublicApi = {
+  getModelForQuiz: async () => null,
   getPublishedModels: async (ids) => {
     const out: PublishedModelRef[] = [];
     for (const id of new Set(ids)) {
@@ -1830,5 +1831,16 @@ describe('MINOR-2: recognising Mongo’s too-large refusal (the fallback behind 
     expect(isTooLarge(new Error('larger than the maximum'))).toBe(false);
     expect(isTooLarge(null)).toBe(false);
     await probe().drop();
+  });
+});
+
+describe('getChapterNames (QZ-004 for quizzes, main 30. 11.; DEVCR-M3-4 NIT-5)', () => {
+  it('names existing chapters only; exactly CHAPTER_NAMES_LIMIT distinct ids pass, one more throws', async () => {
+    const id = await createId();
+    const api = app.get(ChaptersPublicApi);
+    expect(await api.getChapterNames([id, 'gone', id])).toEqual(new Map([[id, 'Lebka']]));
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`);
+    expect((await api.getChapterNames([...ids(CHAPTER_NAMES_LIMIT), ...ids(10)])).size).toBe(0);
+    await expect(api.getChapterNames(ids(CHAPTER_NAMES_LIMIT + 1))).rejects.toThrow(/at most/);
   });
 });

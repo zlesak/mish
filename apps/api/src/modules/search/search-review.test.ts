@@ -42,6 +42,7 @@ const repoRoot = path.resolve(__dirname, '../../../../..');
 const matrix = loadMatrix();
 
 const fakeModels: ModelsPublicApi = {
+  getModelForQuiz: async () => null,
   getPublishedModels: async (ids) =>
     [...new Set(ids)].filter((id) => id === 'm-1').map((id): PublishedModelRef => ({ id, name: 'Lebka', version: 1 })),
   getAreas: async (id) => (id === 'm-1' ? {} : null),

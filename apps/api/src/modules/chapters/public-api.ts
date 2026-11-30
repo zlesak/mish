@@ -40,12 +40,21 @@ export abstract class ChaptersPublicApi {
    * `searchChapters`: the chapters among `ids` the caller may read, as QuickChapter, sorted by name. `filter` is the
    * guard's pending filter of the route (`@ListFilter()`, the actions `chapter.read-*` that listChapters has too).
    */
+  /**
+   * id → name of existing chapters among `ids` (any state), without authorization, like ModelsPublicApi.getModelNames:
+   * `quizzes` stores the chapter's name with a quiz (QZ-004) and checks that the chapter exists. Missing and invalid ids
+   * are left out. At most CHAPTER_NAMES_LIMIT distinct ids per call (more is a programming error: throws).
+   */
+  abstract getChapterNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
   abstract readableQuickChapters(
     filter: PendingFilter,
     principal: Principal,
     ids: readonly string[],
   ): Promise<QuickChapterView[]>;
 }
+
+/** Bound of getChapterNames (one `$in` query). */
+export const CHAPTER_NAMES_LIMIT = 1000;
 
 const INDEX_PROJECTION = { name: 1, state: 1, version: 1, content: 1 } as const;
 const forIndex = (doc: Pick<ChapterDocument, '_id' | 'name' | 'state' | 'version' | 'content'>): ChapterForIndex => ({
@@ -73,6 +82,15 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
   async getChapterForIndex(id: string): Promise<ChapterForIndex | null> {
     const doc = await this.chapters.collection.findOne({ _id: id }, { projection: INDEX_PROJECTION });
     return doc === null ? null : forIndex(doc);
+  }
+
+  async getChapterNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const unique = [...new Set(ids)].filter((id) => typeof id === 'string');
+    if (unique.length > CHAPTER_NAMES_LIMIT)
+      throw new Error(`getChapterNames takes at most ${CHAPTER_NAMES_LIMIT} ids`);
+    if (unique.length === 0) return new Map();
+    const docs = await this.chapters.collection.find({ _id: { $in: unique } }, { projection: { name: 1 } }).toArray();
+    return new Map(docs.map((d) => [d._id, d.name]));
   }
 
   async filterReadable(principal: Principal, ids: readonly string[]): Promise<string[]> {

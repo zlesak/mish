@@ -3,6 +3,7 @@ import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } fro
 import express, { type Express } from 'express';
 import { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_WRITE_OPERATIONS } from './modules/chapters';
 import { MODELS_JSON_BODY_LIMIT } from './modules/models';
+import { QUIZ_BODY_LIMIT, QUIZ_BODY_LIMIT_PATH, QUIZ_WRITE_OPERATIONS } from './modules/quizzes';
 import { RUM_BODY_LIMIT } from './modules/rum';
 
 /** The operations whose JSON bodies may exceed the default limit on /api/models (createModel, updateModel). */
@@ -55,6 +56,7 @@ export function configureApp<T extends INestApplication>(app: T): T {
       [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT,
       [CHAPTER_BODY_LIMIT_PATH]: { limit: CHAPTER_BODY_LIMIT, roles: rolesOf(CHAPTER_WRITE_OPERATIONS) },
       [`/${API_PREFIX}/models`]: { limit: MODELS_JSON_BODY_LIMIT, roles: rolesOf(MODEL_WRITE_OPERATIONS) },
+      [QUIZ_BODY_LIMIT_PATH]: { limit: QUIZ_BODY_LIMIT, roles: rolesOf(QUIZ_WRITE_OPERATIONS) },
     },
   });
   app.setGlobalPrefix(API_PREFIX);

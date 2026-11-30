@@ -29,7 +29,9 @@ import { deleteFiles, readAll } from './file-store';
 import { literalRegex } from '../../shared/query-text';
 import {
   LIST_PROJECTION,
+  IN_USE,
   MODELS_COLLECTION,
+  NOT_IN_USE,
   modelLocation,
   nameKey,
   toObjectId,
@@ -153,9 +155,7 @@ export class ModelsService implements OnModuleInit {
       where.push({ updated: range(query.updatedFrom, query.updatedTo) });
     // Filter Použití: teachers and admins only (model.read-usage); a student's parameter is ignored (model.yaml).
     if (query.inUse !== undefined && (principal.roles.has('teacher') || principal.roles.has('admin')))
-      where.push(
-        query.inUse === 'true' ? { 'usage.chapters.0': { $exists: true } } : { 'usage.chapters.0': { $exists: false } },
-      );
+      where.push(query.inUse === 'true' ? IN_USE : NOT_IN_USE);
     const all: Filter<ModelDocument> = { $and: where };
     const sortField =
       query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
@@ -282,7 +282,7 @@ export class ModelsService implements OnModuleInit {
           otherTextures: [],
           hasTextures: false,
           pending: { files: input.files, operationId: operation.id },
-          usage: { chapters: [] },
+          usage: { chapters: [], quizzes: [] },
         };
         await this.models().insertOne(doc, { session });
         return operation;
@@ -536,7 +536,7 @@ export class ModelsService implements OnModuleInit {
         // chapter may already name it. Otherwise it stays as a failed draft without files: `processing` with the
         // failed operation, so it cannot be published, may get new files or be deleted once unused (DEVCR MINOR-3).
         const gone = await models.findOneAndDelete(
-          { _id: model._id, 'pending.operationId': ctx.operationId, 'usage.chapters': { $size: 0 } },
+          { _id: model._id, 'pending.operationId': ctx.operationId, ...NOT_IN_USE },
           { session },
         );
         if (gone !== null)
@@ -657,10 +657,7 @@ export class ModelsService implements OnModuleInit {
     let deleted: ModelDocument;
     try {
       deleted = await this.inTransaction(async (session) => {
-        const gone = await this.models().findOneAndDelete(
-          { _id: doc._id, version, 'usage.chapters': { $size: 0 } },
-          { session },
-        );
+        const gone = await this.models().findOneAndDelete({ _id: doc._id, version, ...NOT_IN_USE }, { session });
         if (gone === null) {
           const current = await this.models().findOne({ _id: doc._id }, { session });
           if (current === null) throw new Abort({ code: 'NOT_FOUND' });
@@ -669,7 +666,11 @@ export class ModelsService implements OnModuleInit {
           throw new Abort({
             code: 'MODEL_IN_USE',
             // MOD-011: a chapter without a name is named by its id (the UI does that with name null).
-            params: { chapters: current.usage.chapters.map((c) => ({ id: c.id, name: c.name })), quizzes: [] },
+            // MOD-010 (ADR 0006): quizzes from the same projection (QuizModelsChanged), named like chapters.
+            params: {
+              chapters: current.usage.chapters.map((c) => ({ id: c.id, name: c.name })),
+              quizzes: (current.usage.quizzes ?? []).map((q) => ({ id: q.id, name: q.name })),
+            },
           });
         }
         await this.publish(session, 'ModelDeleted', gone, gone.version + 1);

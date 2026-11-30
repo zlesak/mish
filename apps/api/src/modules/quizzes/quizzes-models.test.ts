@@ -1,0 +1,376 @@
+import 'reflect-metadata';
+import { Global, Module, type INestApplication } from '@nestjs/common';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import { ObjectId, type MongoClient } from 'mongodb';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { DomainEventPublisher, KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
+import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { defaultFlagValues } from '@mish/flags';
+import { configureApp, createExpress } from '../../configure-app';
+import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi, ChapterTextSearch } from '../chapters';
+import { FlagsModule } from '../flags';
+import { ModelsModule, ModelsPublicApi } from '../models';
+import { QuizzesModule } from './index';
+import { QUIZZES_COLLECTION } from './quiz';
+
+// Stage 3: quizzes with the REAL models and chapters modules and the outbox relay running. QuizModelsChanged and
+// QuizDeleted reach the models usage projection (ADR 0006 extension of R27, MOD-010), getModelForQuiz gives files
+// without CSV or names (R43, S3), ChapterDeleted detaches quizzes through the outbox (QZ-031), and the projection is
+// checked against the primary data (R27 trigger, ADR 0005 "Zbývá").
+
+const MODELS = 'models_models';
+
+@Global()
+@Module({
+  providers: [{ provide: ChapterTextSearch, useValue: { matchChapterIds: async () => [] } }],
+  exports: [ChapterTextSearch],
+})
+class NoTextSearchModule {}
+
+let t: TestDatabase;
+let app: INestApplication;
+let issuer: TestIssuer;
+
+beforeAll(async () => {
+  t = await testDatabase(inject('mongoUrl'));
+  issuer = await createTestIssuer();
+  const ref = await Test.createTestingModule({
+    imports: [
+      ServiceKitModule.forRoot({
+        config: testConfig({ MONGO_URL: t.url, OUTBOX_POLL_MS: '20', QUEUE_POLL_MS: '20' }),
+        matrix: loadMatrix(),
+        logger: captureLogger().logger,
+        keys: issuer.keys,
+      }),
+      NoTextSearchModule,
+      FlagsModule.forRoot(defaultFlagValues()),
+      ModelsModule,
+      ChaptersModule,
+      QuizzesModule,
+    ],
+  }).compile();
+  app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
+  await app.init();
+});
+afterAll(async () => {
+  await app.close();
+  await t.close();
+});
+beforeEach(async () => {
+  for (const c of [
+    'chapters',
+    QUIZZES_COLLECTION,
+    'quizzes_chapters',
+    MODELS,
+    'models_usage',
+    'models_usage_quizzes',
+    OUTBOX_COLLECTION,
+  ])
+    await t.db.collection(c).deleteMany({});
+});
+
+const http = () => request(app.getHttpServer());
+const auth = async (sub: string, roles: string[]) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles })}`,
+});
+const alice = () => auth('alice', ['teacher']);
+
+/**
+ * A processed model as `models` stores it: a texture with a CSV of two areas (names are canaries for S3), the converted
+ * GLB as the viewer file. `legacyUsage` = the pre-M3 shape without `usage.quizzes`.
+ */
+async function seedModel(
+  name: string,
+  state: 'draft' | 'published',
+  opts: { viewer?: boolean; legacyUsage?: boolean } = {},
+): Promise<string> {
+  const _id = new ObjectId();
+  const now = new Date();
+  await t.db.collection(MODELS).insertOne({
+    _id,
+    name,
+    nameKey: name.toLowerCase(),
+    description: null,
+    studentDescription: null,
+    state,
+    processingState: 'ready',
+    processingOperationId: null,
+    creatorId: 'alice',
+    creatorName: null,
+    creatorNameKey: '',
+    ownerId: 'alice',
+    created: now,
+    updated: now,
+    version: 1,
+    files: { id: 'file-root', name: 'lebka.obj', senseType: 'MODEL', relatedFiles: [] },
+    fileIds: ['file-root', 'tex-main', 'tex-1'],
+    viewerFileId: opts.viewer === false ? null : 'glb-1',
+    mainTexture: {
+      id: 'tex-main',
+      name: 'Hlavní',
+      textureFileId: 'tex-main',
+      modelId: 'file-root',
+      isPrimary: true,
+      csvContent: null,
+    },
+    otherTextures: [
+      {
+        id: 'tex-1',
+        name: 'Kosti textura',
+        textureFileId: 'tex-1',
+        modelId: 'file-root',
+        isPrimary: false,
+        csvContent: '#A1B2C3;Čelní kost\n#00FF00;Temenní kost',
+      },
+    ],
+    hasTextures: true,
+    pending: null,
+    usage: opts.legacyUsage ? { chapters: [] } : { chapters: [], quizzes: [] },
+  });
+  return _id.toHexString();
+}
+
+const quizInput = (modelId: string, over: Record<string, unknown> = {}) => ({
+  name: 'Kvíz lebka',
+  description: 'Popis',
+  chapterId: null,
+  timeLimit: 0,
+  maxAttempts: null,
+  showCorrectAnswers: false,
+  questions: [
+    {
+      type: 'TEXTURE_CLICK',
+      questionText: 'Klikněte na čelní kost',
+      points: 1,
+      modelId,
+      textureId: 'tex-1',
+      key: { type: 'TEXTURE_CLICK', areaColor: '#a1b2c3' },
+    },
+  ],
+  ...over,
+});
+async function createQuiz(modelId: string, over: Record<string, unknown> = {}): Promise<string> {
+  const res = await http()
+    .post('/api/quizzes')
+    .set(await alice())
+    .send(quizInput(modelId, over));
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.id as string;
+}
+const usageOf = async (modelId: string) =>
+  (await t.db.collection(MODELS).findOne({ _id: new ObjectId(modelId) }))?.['usage'] as {
+    chapters: { id: string }[];
+    quizzes?: { id: string; name: string | null; state: string }[];
+  };
+const settled = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000, interval: 50 });
+/** The relay has delivered everything (no pending events). */
+const drained = () =>
+  settled(async () => {
+    expect(await t.db.collection(OUTBOX_COLLECTION).countDocuments({ status: { $ne: 'published' } })).toBe(0);
+  });
+
+describe('getModelForQuiz (R43, S3)', () => {
+  it('gives the viewer file (converted GLB first), textures with file ids and primary flag, the version – never CSV or names', async () => {
+    const id = await seedModel('Lebka', 'published');
+    const api = app.get(ModelsPublicApi);
+    const files = await api.getModelForQuiz(id);
+    expect(files).toEqual({
+      modelId: id,
+      version: 1,
+      fileId: 'glb-1',
+      textures: [
+        { textureId: 'tex-main', textureFileId: 'tex-main', isPrimary: true },
+        { textureId: 'tex-1', textureFileId: 'tex-1', isPrimary: false },
+      ],
+    });
+    expect(JSON.stringify(files)).not.toMatch(/Čelní|Kosti|Hlavní|csv|A1B2C3/i);
+    const original = await seedModel('Bez GLB', 'draft', { viewer: false });
+    expect((await api.getModelForQuiz(original))?.fileId).toBe('file-root');
+    expect(await api.getModelForQuiz(new ObjectId().toHexString())).toBeNull();
+    expect(await api.getModelForQuiz('not-an-oid')).toBeNull();
+  });
+});
+
+describe('getChapterNames (QZ-004, chapters public API, main 30. 11.)', () => {
+  it('names existing chapters, leaves missing ids out, refuses more than the bound', async () => {
+    await t.db.collection('chapters').insertOne({ _id: 'ch-a', name: 'Mozek', state: 'draft' } as never);
+    const api = app.get(ChaptersPublicApi);
+    expect(await api.getChapterNames(['ch-a', 'gone', 'ch-a'])).toEqual(new Map([['ch-a', 'Mozek']]));
+    expect(await api.getChapterNames([])).toEqual(new Map());
+    await expect(
+      api.getChapterNames(Array.from({ length: CHAPTER_NAMES_LIMIT + 1 }, (_, i) => `c${i}`)),
+    ).rejects.toThrow();
+  });
+});
+
+describe('quizzes in the models usage projection (MOD-010, ADR 0006 extension of R27)', () => {
+  it('MOD-010: a model in a quiz → 409 MODEL_IN_USE with the quiz; state follows publishing; after QuizDeleted the model goes', async () => {
+    const model = await seedModel('Lebka', 'published', { legacyUsage: true });
+    const quizId = await createQuiz(model);
+    await settled(async () =>
+      expect((await usageOf(model)).quizzes).toEqual([{ id: quizId, name: 'Kvíz lebka', state: 'draft' }]),
+    );
+    const usage = await http()
+      .get(`/api/models/${model}/usage`)
+      .set(await alice());
+    expect(usage.body).toEqual({
+      chapters: [],
+      quizzes: [{ id: quizId, name: 'Kvíz lebka', state: 'draft' }],
+      hiddenQuizzes: 0,
+    });
+    const inUse = await http()
+      .delete(`/api/models/${model}?version=1`)
+      .set(await alice());
+    expect([inUse.status, inUse.body.code, inUse.body.params]).toEqual([
+      409,
+      'MODEL_IN_USE',
+      { chapters: [], quizzes: [{ id: quizId, name: 'Kvíz lebka' }] },
+    ]);
+    expect(
+      (
+        await http()
+          .post(`/api/quizzes/${quizId}/publish`)
+          .set(await alice())
+          .send({ version: 1 })
+      ).status,
+    ).toBe(200);
+    await settled(async () => expect((await usageOf(model)).quizzes?.[0]?.state).toBe('published'));
+    const list = await http()
+      .get('/api/models?inUse=true')
+      .set(await alice());
+    expect(list.body.elements.map((m: { id: string }) => m.id)).toContain(model);
+
+    expect(
+      (
+        await http()
+          .delete(`/api/quizzes/${quizId}?version=2`)
+          .set(await alice())
+      ).status,
+    ).toBe(204);
+    await settled(async () => expect((await usageOf(model)).quizzes).toEqual([]));
+    expect(
+      (
+        await http()
+          .delete(`/api/models/${model}?version=1`)
+          .set(await alice())
+      ).status,
+    ).toBe(204);
+  });
+
+  it('a model of the pre-M3 shape (no usage.quizzes) is not in use and can be deleted', async () => {
+    const model = await seedModel('Stará', 'draft', { legacyUsage: true });
+    expect(
+      (
+        await http()
+          .delete(`/api/models/${model}?version=1`)
+          .set(await alice())
+      ).status,
+    ).toBe(204);
+  });
+
+  it('events.md: a late QuizModelsChanged v5 after QuizDeleted v6 does not bring the usage back (tombstone)', async () => {
+    const model = await seedModel('Lebka', 'published');
+    // Through the real outbox and relay, one event at a time, in the "wrong" order (events.md: order is not guaranteed).
+    const mongo = app.get<MongoClient>(KIT_MONGO);
+    const publisher = app.get(DomainEventPublisher);
+    const deliver = async (type: string, data: Record<string, unknown>) => {
+      const session = mongo.startSession();
+      try {
+        await session.withTransaction(() =>
+          publisher.publish(session, { type, version: 1, aggregate: { type: 'quiz', id: 'q-x' }, data }),
+        );
+      } finally {
+        await session.endSession();
+      }
+      await drained();
+    };
+    await deliver('QuizModelsChanged', { quizId: 'q-x', name: 'K', state: 'draft', modelIds: [model], version: 4 });
+    expect((await usageOf(model)).quizzes).toHaveLength(1);
+    await deliver('QuizDeleted', { quizId: 'q-x', name: 'K', ownerId: 'alice', modelIds: [model], version: 6 });
+    await deliver('QuizModelsChanged', { quizId: 'q-x', name: 'K', state: 'draft', modelIds: [model], version: 5 });
+    expect((await usageOf(model)).quizzes).toEqual([]);
+    // A chapter with the same id string is a different entry (separate tracking collections).
+    await deliver('ChapterModelsChanged', {
+      chapterId: 'q-x',
+      name: 'Kap',
+      state: 'draft',
+      modelIds: [model],
+      version: 1,
+    });
+    expect((await usageOf(model)).chapters).toEqual([{ id: 'q-x', name: 'Kap', state: 'draft' }]);
+  });
+
+  it('ChapterDeleted through the outbox detaches the quizzes of the chapter (QZ-031) and they stay valid', async () => {
+    const model = await seedModel('Lebka', 'published');
+    const chapter = await http()
+      .post('/api/chapters')
+      .set(await alice())
+      .send({
+        name: 'Mozek',
+        content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } }] },
+        mainModelId: model,
+        subchapterModels: [],
+      });
+    expect(chapter.status, JSON.stringify(chapter.body)).toBe(201);
+    const quizId = await createQuiz(model, { chapterId: chapter.body.id });
+    expect((await t.db.collection(QUIZZES_COLLECTION).findOne({ _id: quizId as never }))?.['chapterName']).toBe(
+      'Mozek',
+    );
+    expect(
+      (
+        await http()
+          .delete(`/api/chapters/${chapter.body.id}?version=1`)
+          .set(await alice())
+      ).status,
+    ).toBe(204);
+    await settled(async () => {
+      const quiz = await t.db.collection(QUIZZES_COLLECTION).findOne({ _id: quizId as never });
+      expect(quiz).toMatchObject({ chapterId: null, chapterName: null, version: 2 });
+    });
+    const again = await http()
+      .post('/api/quizzes')
+      .set(await alice())
+      .send(quizInput(model, { chapterId: chapter.body.id }));
+    expect(again.status).toBe(422);
+  });
+
+  it('R27 trigger: after a mix of writes the projection equals what the primary data (chapters, quizzes) say', async () => {
+    const a = await seedModel('A', 'published');
+    const b = await seedModel('B', 'published');
+    const c = await seedModel('C', 'draft');
+    const q1 = await createQuiz(a, { name: 'Q1' });
+    const q2 = await createQuiz(b, { name: 'Q2' });
+    await createQuiz(c, { name: 'Q3' });
+    // q1 moves from model a to models b and c; q2 is deleted.
+    const moved = await http()
+      .put(`/api/quizzes/${q1}`)
+      .set(await alice())
+      .send({
+        ...quizInput(b, { name: 'Q1' }),
+        questions: [quizInput(b).questions[0], { ...quizInput(c).questions[0], questionText: 'Druhá' }],
+        version: 1,
+      });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(
+      (
+        await http()
+          .delete(`/api/quizzes/${q2}?version=1`)
+          .set(await alice())
+      ).status,
+    ).toBe(204);
+    await drained();
+    // Primary data → expected usage per model.
+    const expected = new Map<string, string[]>();
+    for (const doc of await t.db.collection(QUIZZES_COLLECTION).find({}).toArray())
+      for (const m of doc['modelIds'] as string[])
+        expected.set(m, [...(expected.get(m) ?? []), String(doc['_id'])].sort());
+    for (const m of [a, b, c]) {
+      const recorded = ((await usageOf(m)).quizzes ?? []).map((x) => x.id).sort();
+      expect(recorded, `model ${m}`).toEqual(expected.get(m) ?? []);
+    }
+    expect(((await usageOf(a)).quizzes ?? []).length).toBe(0);
+  });
+});
