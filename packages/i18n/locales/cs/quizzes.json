@@ -1,0 +1,25 @@
+{
+  "page": {
+    "title": "Kvízy"
+  },
+  "common": {
+    "loading": "Načítám…"
+  },
+  "signIn": {
+    "title": "Kvízy vidí jen přihlášení uživatelé",
+    "text": "Přihlaste se a vrátíte se rovnou sem.",
+    "button": "Přihlásit se"
+  },
+  "detail": {
+    "title": "Kvíz"
+  },
+  "attempt": {
+    "title": "Vyplňování kvízu"
+  },
+  "results": {
+    "title": "Moje výsledky"
+  },
+  "result": {
+    "title": "Výsledek kvízu"
+  }
+}

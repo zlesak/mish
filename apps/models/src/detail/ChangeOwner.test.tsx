@@ -2,7 +2,7 @@
 // "Změnit vlastníka" of a model (#113, M2-13): only the administrator has it; the picker lists known teachers
 // (listUsers), confirming sends ownerId + version, a refused owner shows the reason, the previous owner is not offered
 // as a reason to keep editing (the API decides; the UI only asks).
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -56,14 +56,21 @@ async function pickDana(user: ReturnType<typeof userEvent.setup>) {
 }
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
-// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+// seconds on a 2-core CI runner. Done once here (own hook timeout 60 s), so the first test's timeout measures the page.
 beforeAll(async () => {
-  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
-  await pickDana(userEvent.setup());
-  await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
-  cleanup();
-  api.mockClear();
-});
+  // Waits here may take seconds on a cold CI runner; the warm-up asserts nothing about speed.
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
+    await pickDana(userEvent.setup());
+    await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    cleanup();
+    api.mockClear();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
 
 describe('model: change owner (admin)', () => {
   it('asks for teachers only, confirms, and sends the new ownerId with the current version', async () => {

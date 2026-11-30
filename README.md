@@ -26,7 +26,7 @@ apps/api/      ✓ NestJS modulární monolit; moduly ve složkách src/modules/
                  assessment, search, docs, courses, operations), mezi sebou jen přes index.ts (AR-03);
                  všechny cesty pod /api, zatím ukázkový modul ping a /api/health
 apps/shell/    ✓ host MF (React, Rsbuild): layout, routing, přihlášení (OIDC PKCE), lišta cookies
-apps/models/   ✓ remote MF; další remoty apps/chapters/, apps/quiz-authoring/, apps/assessment/ (jeden za řez),
+apps/models/   ✓ remote MF; další remoty apps/chapters/, apps/quizzes/ (jeden za řez, kvízy v1 jsou jeden remote),
                  stavěné a nasazované spolu se shellem, jedna verze (MF-04)
 packages/      sdílené: ui, 3d-viewer, auth, api-client, i18n (ve frontendu sdílené singletony),
                service-kit (outbox, logy, health); konvence v packages/README.md

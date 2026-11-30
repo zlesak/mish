@@ -1,0 +1,11 @@
+{
+  "common": {
+    "loading": "Loading…"
+  },
+  "results": {
+    "title": "My results"
+  },
+  "overview": {
+    "title": "Student results"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "page": {
+    "title": "Quizzes"
+  },
+  "common": {
+    "loading": "Loading…"
+  },
+  "signIn": {
+    "title": "Quizzes are visible to signed-in users only",
+    "text": "Sign in and you come straight back here.",
+    "button": "Sign in"
+  },
+  "detail": {
+    "title": "Quiz"
+  },
+  "attempt": {
+    "title": "Taking the quiz"
+  },
+  "results": {
+    "title": "My results"
+  },
+  "result": {
+    "title": "Quiz result"
+  }
+}

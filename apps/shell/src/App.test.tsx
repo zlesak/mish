@@ -37,6 +37,7 @@ describe('shell', () => {
     expect(remoteForPath('/models')).toBe('models');
     expect(remoteForPath('/models/abc')).toBe('models');
     expect(remoteForPath('/chapters/x')).toBe('chapters');
+    expect(remoteForPath('/quizzes/q1/pokus')).toBe('quizzes');
     expect(remoteForPath('/modelsx')).toBeUndefined();
     expect(remoteForPath('/')).toBeUndefined();
   });
@@ -49,6 +50,8 @@ describe('shell', () => {
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('href="/models"');
     expect(html).toContain('href="/chapters"');
+    expect(html).toContain('href="/quizzes"');
+    expect(html).toContain(i18n.t('nav.quizzes', { ns: 'shell' }));
     expect(html).toContain(i18n.t('skipLink', { ns: 'shell' }));
   });
 
