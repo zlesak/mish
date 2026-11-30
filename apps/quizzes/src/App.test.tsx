@@ -7,7 +7,7 @@ import type { I18n } from '@mish/i18n';
 import type { RemoteRoute } from '@mish/mf-config/contract';
 import { routes } from './routes';
 import { fakeAuth } from './test/auth';
-import { loadI18n, remote } from './test/render';
+import { loadI18n, remote, warmUp } from './test/render';
 
 // Server rendering while the session is still being restored: every page shows its template with one h1, never a blank or the 404.
 let i18n: I18n;
@@ -43,8 +43,12 @@ describe('quizzes remote', () => {
 });
 
 describe('quizzes remote (anonymous)', () => {
-  it('asks an anonymous visitor to sign in on the attempt route', async () => {
+  beforeAll(async () => {
     await getAuthClient().restore();
+    await warmUp(i18n, '/quizzes');
+  });
+
+  it('asks an anonymous visitor to sign in on the attempt route', async () => {
     mount(remote(i18n, '/quizzes/abc/pokus'));
     expect(await screen.findByRole('button', { name: i18n.t('signIn.button', { ns: 'quizzes' }) })).toBeTruthy();
   });

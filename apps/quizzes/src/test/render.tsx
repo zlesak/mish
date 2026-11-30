@@ -2,6 +2,7 @@
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue. The current location is shown in a
 // `data-location` element, so tests can read the URL the remote navigated to.
 import type { ReactNode } from 'react';
+import { render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -72,3 +73,15 @@ export function remote(i18n: I18n, path: string, queryClient = testQueryClient()
 /** The location the remote is at now. */
 export const currentLocation = (): string =>
   document.querySelector('[data-location]')?.getAttribute('data-location') ?? '';
+
+/**
+ * Renders `path` once and waits for its page, then unmounts: the first render of a file pays for the cold paths (React
+ * Aria, i18next, the lazy chunks resolving), which on a loaded runner took longer than findBy's 1 s. Done in
+ * `beforeAll` (hookTimeout 10 s, not the test's 1 s), so the tests themselves wait only for their own page. Needs the
+ * file's persona signed in first (`await fakeAuth(...).restore()`).
+ */
+export async function warmUp(i18n: I18n, path: string): Promise<void> {
+  const { unmount } = rtlRender(remote(i18n, path));
+  await screen.findByRole('heading', { level: 1 }, { timeout: 8000 });
+  unmount();
+}
