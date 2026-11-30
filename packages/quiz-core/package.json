@@ -1,0 +1,37 @@
+{
+  "name": "@mish/quiz-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Quiz domain core (#26, #27, ADR 0006 R40-R45, R50): types, limits R42, normalizeQuiz (questionId/itemId, QZ-022 tidy), validateQuiz with pointer findings (QZ-011), publish and reference checks (R43), maxScore (QZ-032). Server-only entries: @mish/quiz-core/attempt (snapshot, shuffle plan, letters, student shape without the key, answer check) and @mish/quiz-core/grading (grade, resultView with a field whitelist, R47). Remotes must never import the server entries (guard in tools/guards). Pure TypeScript, no I/O; time and randomness are parameters (AR-05).",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./attempt": {
+      "types": "./dist/attempt/index.d.ts",
+      "default": "./dist/attempt/index.js"
+    },
+    "./grading": {
+      "types": "./dist/grading/index.d.ts",
+      "default": "./dist/grading/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "mutation": "stryker run"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
+    "esbuild": "0.28.2",
+    "fast-check": "4.11.0",
+    "typescript": "6.0.3"
+  }
+}

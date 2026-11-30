@@ -1,0 +1,3 @@
+# Stryker (R53, local only): sandbox and report
+.stryker-tmp/
+reports/

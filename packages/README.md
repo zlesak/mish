@@ -23,6 +23,14 @@ Sdílené knihovny monorepa.
   oznamuje `FileList` ve vlastním live regionu; hlášky o celém formuláři (průběh kontroly, nedostupný antivir) dává
   stránka (`notification`).
 
+- `quiz-core/` (`@mish/quiz-core`, #26, #27, ADR 0006 R40–R45, R50): jádro kvízů jako čisté funkce bez I/O (AR-05).
+  Hlavní vstup (prohlížeč i server): typy, limity R42 (`QUIZ_LIMITS`), `normalizeQuiz` (id otázek podle QZ-025…027,
+  `itemId` přiděluje server – zachová jen id uložené verze téže otázky, R41), `validateQuiz` s `pointer` a číslem
+  otázky (QZ-011), kontrola odkazů a publikování (R43), `maxScore`. **Jen server:** `@mish/quiz-core/attempt`
+  (snímek s klíčem, míchání a písmena, studentský tvar bez klíče, kontrola odpovědi) a `@mish/quiz-core/grading`
+  (`grade`, `resultView` s whitelistem polí, R47). Remoty a shell je importovat nesmí (S4, ESLint + mutanty v
+  `tools/guards`). Mutační testy lokálně: `pnpm --filter @mish/quiz-core mutation` (Stryker, R53, práh 80 %).
+
 - `3d-viewer/` (`@mish/3d-viewer`, #20): 3D scéna (Three.js) jako React komponenta `ModelViewer` – modely a textury
   přes props, výběr oblastí jako události (kliknutím i ze seznamu oblastí z klávesnice), ovládání kamery z
   klávesnice, průběh načítání se zrušením, chyba s opakováním a náhradní zobrazení bez WebGL 2. Soubory stahuje

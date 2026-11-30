@@ -3,6 +3,9 @@ pnpm-lock.yaml
 **/dist/
 **/coverage/
 **/.turbo/
+# Stryker sandbox and report (R53, local runs only)
+**/.stryker-tmp/
+**/reports/mutation/
 # Owned by other work items or kept as written (Czech prose, tables); Prettier would reflow them.
 **/*.md
 docs/

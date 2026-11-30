@@ -190,6 +190,62 @@ const mutants: Mutant[] = [
     code: "import { createStore } from 'redux';\nexport const store = createStore;\n",
     expectRule: 'no-restricted-imports',
   },
+  {
+    rule: 'S4',
+    name: 'remote imports the server-only grading entry of @mish/quiz-core',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote imports the server-only attempt entry of @mish/quiz-core',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "import { createAttemptPlan } from '@mish/quiz-core/attempt';\nexport const p = createAttemptPlan;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote imports quiz-core grading sources by path',
+    file: 'apps/quizzes/src/result/Mutant.tsx',
+    code: "import { grade } from '../../../../packages/quiz-core/src/grading/grade.js';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote loads quiz-core grading dynamically',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "export const load = () => import('@mish/quiz-core/grading');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'the shell imports quiz-core grading',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import { resultView } from '@mish/quiz-core/grading';\nexport const r = resultView;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a remote test imports quiz-core grading',
+    file: 'apps/quizzes/src/player/Mutant.test.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'remote code still may not import the service-kit test helpers next to the S4 rule',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'KD-01',
+    name: 'catch with only a comment in a remote next to the S4 syntax rule',
+    file: 'apps/quizzes/src/player/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
+    expectRule: 'no-restricted-syntax',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
@@ -228,6 +284,22 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     const result = await lint(
       'apps/api/src/modules/ping/mutant.test.ts',
       "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: the API grades with @mish/quiz-core/grading and /attempt', async () => {
+    const result = await lint(
+      'apps/api/src/modules/assessment/mutant.ts',
+      "import { grade } from '@mish/quiz-core/grading';\nimport { createAttemptPlan } from '@mish/quiz-core/attempt';\nexport const g = [grade, createAttemptPlan];\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: a remote uses the shared validation of @mish/quiz-core', async () => {
+    const result = await lint(
+      'apps/quizzes/src/editor/Mutant.tsx',
+      "import { validateQuiz } from '@mish/quiz-core';\nexport const v = validateQuiz;\n",
     );
     expect(result.messages).toEqual([]);
   });

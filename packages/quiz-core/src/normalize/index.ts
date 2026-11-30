@@ -1,0 +1,180 @@
+// normalizeQuiz: the step before validation on every save (M3-4) – ids, tidy texts, a whitelist of known fields.
+// - questionId (QZ-025/026/027): a valid id is kept, a missing, malformed or reserved (isValidId) or repeated one is minted.
+// - itemId (R41, main 30. 11.): kept ONLY when the same question (by questionId) of the stored previous version has
+//   it; every other id (new quiz, the editor's temporary id) is minted by the server and the key is remapped. Ids a
+//   client chose could follow the correct order (i1, i2, i3) and give the ordering key away despite shuffling (S2).
+// - QZ-022 + R40 (main 30. 11.): accepted open answers are trimmed, empty ones dropped; duplicates merge into the
+//   first one – case-insensitively when exactMatch is false, only when identical when exactMatch is true.
+// - areaColor is trimmed and lower-cased (ASM-036 compares without case).
+// The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
+import { isValidId } from '../limits/index.js';
+import { isRecord, isString } from '../shared/text.js';
+import type { Question, Quiz, QuizInput } from '../types/index.js';
+
+export interface NormalizeOptions {
+  /**
+   * A new opaque id. It MUST be random and non-monotonic (R41, DEVCR MAJOR-3): ids are minted in author order, so a
+   * time-ordered or sequential id (Mongo ObjectId, ULID, UUIDv7, a counter) would let a student sort the shuffled
+   * items by id and get the author order back – for ordering questions that is the key (QZ-017). Use e.g.
+   * `crypto.randomUUID()` or `randomBytes(16).toString('base64url')`. It must pass `isValidId`; a function that
+   * keeps returning taken or invalid ids is a programming error (throws).
+   */
+  readonly makeId: () => string;
+  /** The stored version when updating: its itemIds survive (R41). */
+  readonly previous?: Quiz | null;
+}
+
+/** Comparison form of an open answer (ASM-034/035): NFC, trimmed; lower case unless exact. */
+export const foldAnswer = (s: string, exact: boolean): string => {
+  const t = s.normalize('NFC').trim();
+  return exact ? t : t.toLowerCase();
+};
+
+const trimmed = (v: unknown): unknown => (isString(v) ? v.trim() : v);
+
+type Rec = Record<string, unknown>;
+
+/** QZ-022 + R40. Non-strings are kept so that validation can report them. */
+export function tidyAcceptableAnswers(answers: unknown, exactMatch: unknown): unknown {
+  if (!Array.isArray(answers)) return answers;
+  const seen = new Set<string>();
+  const out: unknown[] = [];
+  for (const a of answers) {
+    if (!isString(a)) {
+      out.push(a);
+      continue;
+    }
+    const t = a.trim();
+    if (t === '') continue;
+    const k = foldAnswer(t, exactMatch !== false);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+  }
+  return out;
+}
+
+function fresh(makeId: () => string, used: Set<string>): string {
+  for (let tries = 0; tries < 100; tries++) {
+    const id = makeId();
+    if (!isValidId(id)) throw new Error('makeId must return a valid, non-reserved id (isValidId)');
+    if (!used.has(id)) {
+      used.add(id);
+      return id;
+    }
+  }
+  throw new Error('makeId keeps returning ids already taken; it must be random');
+}
+
+const ITEM_FIELDS = {
+  SINGLE_CHOICE: ['options'],
+  MULTIPLE_CHOICE: ['options'],
+  ORDERING: ['items'],
+  MATCHING: ['leftItems', 'rightItems'],
+} as const satisfies Record<string, readonly string[]>;
+
+function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, prevQ: Question | undefined): Rec {
+  const type = q['type'];
+  const out: Rec = { questionId, type, questionText: trimmed(q['questionText']), points: q['points'] };
+  const keep = new Set<string>();
+  if (prevQ)
+    for (const f of ['options', 'items', 'leftItems', 'rightItems']) {
+      const list = (prevQ as unknown as Rec)[f];
+      if (Array.isArray(list)) for (const it of list as { itemId: string }[]) keep.add(it.itemId);
+    }
+  const used = new Set<string>();
+  // One remap per column: a temporary id means the item of that column with it (first occurrence wins).
+  const remaps: Record<string, Map<string, string>> = {};
+  // Own properties only: a type such as `constructor` must not reach Object.prototype (DEVCR MAJOR-1).
+  const fields: readonly string[] =
+    isString(type) && Object.hasOwn(ITEM_FIELDS, type) ? (ITEM_FIELDS as Record<string, readonly string[]>)[type]! : [];
+  for (const field of fields) {
+    const list = q[field];
+    const remap = new Map<string, string>();
+    remaps[field] = remap;
+    if (!Array.isArray(list)) {
+      out[field] = list;
+      continue;
+    }
+    out[field] = list.map((item: unknown) => {
+      if (!isRecord(item)) return item;
+      const raw = item['itemId'];
+      let id: string;
+      if (isValidId(raw) && keep.has(raw) && !used.has(raw)) {
+        id = raw;
+        used.add(id);
+      } else id = fresh(opts.makeId, used);
+      if (isString(raw) && !remap.has(raw)) remap.set(raw, id);
+      return { itemId: id, text: trimmed(item['text']) };
+    });
+  }
+  const map = (field: string, v: unknown): unknown => (isString(v) ? (remaps[field]?.get(v) ?? v) : v);
+  const mapAll = (field: string, v: unknown): unknown => (Array.isArray(v) ? v.map((x) => map(field, x)) : v);
+  const key = q['key'];
+  if (!isRecord(key)) {
+    out['key'] = key;
+  } else if (type === 'SINGLE_CHOICE') {
+    out['key'] = { correctItemId: map('options', key['correctItemId']) };
+  } else if (type === 'MULTIPLE_CHOICE') {
+    out['key'] = { correctItemIds: mapAll('options', key['correctItemIds']) };
+  } else if (type === 'ORDERING') {
+    out['key'] = { correctOrder: mapAll('items', key['correctOrder']) };
+  } else if (type === 'MATCHING') {
+    const m = key['correctMatches'];
+    out['key'] = {
+      correctMatches: isRecord(m)
+        ? Object.fromEntries(Object.entries(m).map(([l, r]) => [map('leftItems', l), map('rightItems', r)]))
+        : m,
+    };
+  } else if (type === 'OPEN_TEXT') {
+    out['key'] = {
+      acceptableAnswers: tidyAcceptableAnswers(key['acceptableAnswers'], key['exactMatch']),
+      exactMatch: key['exactMatch'],
+    };
+  } else if (type === 'TEXTURE_CLICK') {
+    const c = key['areaColor'];
+    out['key'] = { areaColor: isString(c) ? c.trim().toLowerCase() : c };
+  } else {
+    out['key'] = key;
+  }
+  if (type === 'TEXTURE_CLICK') {
+    out['modelId'] = q['modelId'];
+    out['textureId'] = q['textureId'];
+  }
+  return out;
+}
+
+/**
+ * Normalized copy of `input` (never mutates it). The result is still unvalidated: pass it to validateQuiz (or use
+ * parseQuiz, which does both). Unknown fields are dropped.
+ */
+export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): QuizInput {
+  // A body that is not an object stays as it is: validateQuiz reports QUIZ_INVALID (DEVCR MAJOR-1).
+  if (!isRecord(input)) return input;
+  const i = input as unknown as Rec;
+  const questions = i['questions'];
+  const usedQ = new Set<string>();
+  // One lookup per question (a hostile body may hold many questions; validation reports the count later).
+  const previous = new Map((opts.previous?.questions ?? []).map((p) => [p.questionId, p]));
+  const out: Rec = {
+    name: trimmed(i['name']),
+    description: trimmed(i['description'] ?? ''),
+    chapterId: i['chapterId'] ?? null,
+    timeLimit: i['timeLimit'],
+    maxAttempts: i['maxAttempts'] ?? null,
+    showCorrectAnswers: i['showCorrectAnswers'] ?? false,
+    questions: Array.isArray(questions)
+      ? questions.map((q: unknown) => {
+          if (!isRecord(q)) return q;
+          const raw = q['questionId'];
+          let id: string;
+          if (isValidId(raw) && !usedQ.has(raw)) {
+            id = raw;
+            usedQ.add(raw);
+          } else id = fresh(opts.makeId, usedQ);
+          return normalizeQuestion(q, id, opts, previous.get(id));
+        })
+      : questions,
+  };
+  return out as unknown as QuizInput;
+}
