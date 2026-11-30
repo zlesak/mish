@@ -1,0 +1,561 @@
+/* The quiz player and the result (screens "Kvízy" 3, 4, 8): one card per question, the numbers above it, Previous /
+   Next below. Tokens only (FE-02); targets at least --mish-size-target-min; focus rings as outlines (FE-05). Mobile
+   (320 px): everything wraps, nothing overflows, the model stays above the letters. */
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+}
+
+.timer {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer[data-warn] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-warning);
+  background: var(--mish-color-warning-bg);
+}
+
+.progress {
+  display: grid;
+  gap: var(--mish-space-1);
+}
+
+.progressText {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.track {
+  overflow: hidden;
+  block-size: var(--mish-space-2);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface-tint);
+}
+
+.fill {
+  block-size: 100%;
+  background: var(--mish-color-navy);
+}
+
+.stepsNav {
+  overflow-x: auto;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-target-min);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-font-weight-bold);
+  cursor: pointer;
+}
+
+.step[data-done] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.step[data-outcome='correct'] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-success);
+  background: var(--mish-color-success-bg);
+  color: var(--mish-color-success);
+}
+
+.step[data-outcome='incorrect'] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-danger);
+  background: var(--mish-color-danger-bg);
+  color: var(--mish-color-danger);
+}
+
+.step[data-outcome='unanswered'] {
+  border: var(--mish-border-width-strong) dashed var(--mish-color-border-strong);
+  color: var(--mish-color-ink-muted);
+}
+
+.step[aria-current='step'] {
+  outline: var(--mish-focus-width) solid var(--mish-color-red);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.card {
+  display: grid;
+  gap: var(--mish-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.card[data-tone='warning'] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-warning);
+}
+
+.card[data-tone='success'],
+.card[data-outcome='correct'] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-success);
+}
+
+.card[data-outcome='incorrect'] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-danger);
+}
+
+.card[data-outcome='unanswered'] {
+  border: var(--mish-border-width-strong) dashed var(--mish-color-border-strong);
+}
+
+.legend {
+  display: grid;
+  float: inline-start;
+  gap: var(--mish-space-2);
+  inline-size: 100%;
+  margin-block-end: var(--mish-space-4);
+  padding: 0;
+}
+
+.legend + * {
+  clear: both;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.tag {
+  padding: 0 var(--mish-space-2);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-ink);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.tag[data-tone='done'],
+.tag[data-tone='correct'] {
+  background: var(--mish-color-success-bg);
+  color: var(--mish-color-success);
+}
+
+.tag[data-tone='todo'] {
+  background: var(--mish-color-warning-bg);
+  color: var(--mish-color-ink);
+}
+
+.tag[data-tone='incorrect'] {
+  background: var(--mish-color-danger-bg);
+  color: var(--mish-color-danger);
+}
+
+.prompt {
+  margin: 0;
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.h2 {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hint,
+.saveState,
+.muted {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.saveState {
+  min-block-size: var(--mish-text-small-line-height);
+}
+
+.options {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+.option {
+  display: flex;
+  gap: var(--mish-space-3);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.option[data-on] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-surface-tint);
+}
+
+.openField {
+  display: grid;
+  gap: var(--mish-space-1);
+  max-inline-size: var(--mish-size-measure);
+}
+
+.fieldLabel {
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+}
+
+.input {
+  min-inline-size: 0;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
+.pairs {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+}
+
+.pairLeft {
+  flex: 1 1 12rem;
+  font-weight: var(--mish-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.arrow {
+  color: var(--mish-color-ink-muted);
+}
+
+.select {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
+.order {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orderRow {
+  display: flex;
+  gap: var(--mish-space-3);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-1) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+}
+
+.orderNumber {
+  min-inline-size: var(--mish-space-6);
+  color: var(--mish-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderText {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.orderButtons {
+  display: flex;
+  gap: var(--mish-space-1);
+}
+
+.iconButton {
+  min-inline-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-target-min);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.secondaryButton {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-navy);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  cursor: pointer;
+}
+
+.iconButton:disabled {
+  color: var(--mish-color-ink-muted);
+  cursor: not-allowed;
+}
+
+/* Keeps the place of the viewer while its chunk loads (CLS <= 0.1), like apps/models .slot. */
+.sceneSlot {
+  display: grid;
+  min-block-size: 20rem;
+  min-inline-size: 0;
+}
+
+.letters {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lettersLegend {
+  margin-block-end: var(--mish-space-1);
+  padding: 0;
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.letterOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+.letterOption {
+  display: inline-flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-inline-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  font-weight: var(--mish-font-weight-bold);
+  cursor: pointer;
+}
+
+.letterOption[data-on] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.missing {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missingRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+}
+
+.missingText {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.stepButtons,
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.actionsRow {
+  justify-content: flex-start;
+}
+
+.linkButton,
+.linkButtonSecondary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-navy);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  text-decoration: none;
+}
+
+.linkButtonSecondary {
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  margin: calc(-1 * var(--mish-border-width));
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Result */
+.score {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-6);
+  align-items: center;
+}
+
+.scoreBig {
+  font-family: var(--mish-text-display-family);
+  font-size: var(--mish-text-display-size);
+  font-weight: var(--mish-text-display-weight);
+  line-height: var(--mish-text-display-line-height);
+}
+
+.params {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--mish-space-2);
+  margin: 0;
+}
+
+.params div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  justify-content: space-between;
+}
+
+.params dt {
+  color: var(--mish-color-ink-muted);
+}
+
+.params dd {
+  margin: 0;
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.answerLine {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+}
+
+.answerLine dt {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+}
+
+.answerLine dd {
+  margin: 0 0 var(--mish-space-2);
+  overflow-wrap: anywhere;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--mish-space-2);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+/* Focus rings last (they win over the states above). */
+.step:focus-visible,
+.iconButton:focus-visible,
+.secondaryButton:focus-visible,
+.select:focus-visible,
+.input:focus-visible,
+.linkButton:focus-visible,
+.linkButtonSecondary:focus-visible,
+.legend:focus-visible,
+.h2:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}

@@ -1,0 +1,168 @@
+// Quizzes for the player's e2e (M3-9) created through the API as alice: one question of each of the six types over
+// the seeded model (lib/seed.ts, published, with the areas texture of fixtures/models), or the same without the texture
+// question. The canary KANAREK-1 is in every key field that holds text (accepted answers) and is the quiz description's
+// twin only by name, so a test can prove no key reaches the student before R47 allows it (S1). Low-entropy values only.
+// `seed:quiz` arrives with M3-7 stage 2; until then each test makes its own quiz (unique name per call).
+import { randomUUID } from 'node:crypto';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { AREAS } from './models';
+import { readSeed } from './seed';
+
+/** The marker that stands for the answer key; it must never reach a student's response before R47 allows it. */
+export const CANARY = 'KANAREK-1';
+
+/** Area colours of fixtures/models/koule-oblasti.csv, by the names in AREAS (the correct one: Severní pól). */
+export const AREA_COLORS = { 'Severní pól': '#ff0000', Rovník: '#00ff00', 'Jižní pól': '#0000ff' } as const;
+export const CORRECT_AREA = AREAS[0];
+
+export interface QuizFixture {
+  id: string;
+  name: string;
+  version: number;
+  modelId: string | null;
+}
+
+const item = (itemId: string, text: string) => ({ itemId, text });
+
+interface ModelDetail {
+  otherTextures?: { id?: string; name?: string }[];
+}
+
+async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
+  if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
+  return (await response.json()) as T;
+}
+
+/** The seeded model and the id (`Texture.id`) of its areas texture (the one with the CSV). */
+async function seededAreasTexture(api: APIRequestContext): Promise<{ modelId: string; textureId: string }> {
+  const modelId = readSeed().model;
+  if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+  const model = await ok<ModelDetail>(await api.get(`/api/models/${modelId}`), 'seeded model');
+  const textureId = model.otherTextures?.find((t) => t.name === 'Oblasti')?.id ?? model.otherTextures?.[0]?.id;
+  if (!textureId) throw new Error('the seeded model has no areas texture');
+  return { modelId, textureId };
+}
+
+/** The questions in the author's order (the ordering key = this order, the matching key = these pairs). */
+function questionsFor(texture: { modelId: string; textureId: string } | null) {
+  const questions: Record<string, unknown>[] = [
+    {
+      type: 'SINGLE_CHOICE',
+      questionText: 'Která kost je nejdelší v lidském těle?',
+      points: 2,
+      options: [item('a', 'Stehenní kost'), item('b', 'Loketní kost')],
+      key: { type: 'SINGLE_CHOICE', correctItemId: 'a' },
+    },
+    {
+      type: 'MULTIPLE_CHOICE',
+      questionText: 'Které kosti jsou v dolní končetině?',
+      points: 1,
+      options: [item('a', 'Stehenní kost'), item('b', 'Loketní kost'), item('c', 'Lýtková kost')],
+      key: { type: 'MULTIPLE_CHOICE', correctItemIds: ['a', 'c'] },
+    },
+    {
+      type: 'OPEN_TEXT',
+      questionText: 'Napište heslo kanárku.',
+      points: 1,
+      key: { type: 'OPEN_TEXT', acceptableAnswers: [CANARY], exactMatch: false },
+    },
+    {
+      type: 'MATCHING',
+      questionText: 'Přiřaďte k části kosti sval.',
+      points: 3,
+      leftItems: [item('l1', 'Velký chocholík'), item('l2', 'Malý chocholík')],
+      rightItems: [item('r1', 'Střední hýžďový sval'), item('r2', 'Bedrokyčlostehenní sval')],
+      key: { type: 'MATCHING', correctMatches: { l1: 'r1', l2: 'r2' } },
+    },
+    {
+      type: 'ORDERING',
+      questionText: 'Seřaďte části stehenní kosti od hlavy.',
+      points: 3,
+      items: [item('o1', 'Hlavice'), item('o2', 'Krček'), item('o3', 'Tělo')],
+      key: { type: 'ORDERING', correctOrder: ['o1', 'o2', 'o3'] },
+    },
+  ];
+  if (texture)
+    questions.push({
+      type: 'TEXTURE_CLICK',
+      questionText: 'Označte na modelu severní pól.',
+      points: 3,
+      modelId: texture.modelId,
+      textureId: texture.textureId,
+      key: { type: 'TEXTURE_CLICK', areaColor: AREA_COLORS[CORRECT_AREA] },
+    });
+  return questions;
+}
+
+/**
+ * A published quiz of alice: six question types (with `texture: true`, the texture question last) or five. `timeLimit`
+ * in minutes (0 = none); `showCorrectAnswers` false by default (R47).
+ */
+export async function createQuizViaApi(
+  api: APIRequestContext,
+  {
+    texture = true,
+    timeLimit = 20,
+    showCorrectAnswers = false,
+    publish = true,
+  }: { texture?: boolean; timeLimit?: number; showCorrectAnswers?: boolean; publish?: boolean } = {},
+): Promise<QuizFixture> {
+  const textureRef = texture ? await seededAreasTexture(api) : null;
+  const name = `Kvíz přehrávače ${randomUUID().slice(0, 8)}`;
+  const created = await ok<{ id: string; version: number }>(
+    await api.post('/api/quizzes', {
+      headers: { 'Idempotency-Key': randomUUID() },
+      data: {
+        name,
+        description: 'Kvíz pro e2e přehrávače (M3-9).',
+        chapterId: null,
+        timeLimit,
+        maxAttempts: null,
+        showCorrectAnswers,
+        questions: questionsFor(textureRef),
+      },
+    }),
+    `create quiz ${name}`,
+  );
+  let { version } = created;
+  if (publish) {
+    const published = await ok<{ version: number }>(
+      await api.post(`/api/quizzes/${created.id}/publish`, { data: { version } }),
+      `publish quiz ${created.id}`,
+    );
+    version = published.version;
+  }
+  return { id: created.id, name, version, modelId: textureRef?.modelId ?? null };
+}
+
+/** Turns "Po odeslání ukázat studentům správné odpovědi" on (R47) for a quiz of alice. */
+export async function showCorrectAnswersViaApi(api: APIRequestContext, quiz: QuizFixture): Promise<void> {
+  const full = await ok<Record<string, unknown> & { version: number }>(
+    await api.get(`/api/quizzes/${quiz.id}/with-answers`),
+    `quiz ${quiz.id} with answers`,
+  );
+  const body = {
+    name: full['name'],
+    description: full['description'],
+    chapterId: full['chapterId'] ?? null,
+    timeLimit: full['timeLimit'],
+    maxAttempts: full['maxAttempts'] ?? null,
+    showCorrectAnswers: true,
+    questions: full['questions'],
+    version: full.version,
+  };
+  await ok(await api.put(`/api/quizzes/${quiz.id}`, { data: body }), `update quiz ${quiz.id}`);
+}
+
+/** The attempt page of a quiz. */
+export const attemptPath = (quiz: QuizFixture) => `/quizzes/${quiz.id}/pokus`;
+
+/** The question card (its fieldset) whose text is `text`. */
+export const questionCard = (page: Page, text: string) => page.getByRole('group', { name: new RegExp(escape(text)) });
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Waits until the save state of the question on screen says "Uloženo" (the server confirmed it). */
+export async function expectSaved(page: Page, card = page.locator('fieldset')): Promise<void> {
+  await expect(card.getByText('Uloženo', { exact: true })).toBeVisible();
+}

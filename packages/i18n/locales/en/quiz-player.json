@@ -1,8 +1,184 @@
 {
   "common": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "backToQuiz": "Back to the quiz",
+    "toList": "Quiz list",
+    "close": "Close"
+  },
+  "type": {
+    "SINGLE_CHOICE": "One correct answer",
+    "MULTIPLE_CHOICE": "Several correct answers",
+    "OPEN_TEXT": "Open answer",
+    "MATCHING": "Matching",
+    "ORDERING": "Ordering",
+    "TEXTURE_CLICK": "Area on the model"
+  },
+  "points": "{count, plural, one {# point} other {# points}}",
+  "player": {
+    "loading": "Loading the quiz…",
+    "loadFailed": "The quiz could not be loaded",
+    "resume": {
+      "title": "Continue the quiz?",
+      "text": "You have an attempt in progress: {answered} of {total} questions answered.",
+      "time": "The time keeps running: {minutes, plural, one {# minute} other {# minutes}} left.",
+      "timeUnderMinute": "The time keeps running: less than a minute left.",
+      "continue": "Continue the quiz"
+    },
+    "progress": "Answered {answered} of {total}",
+    "progressLabel": "Quiz progress",
+    "timer": {
+      "label": "Time left",
+      "minutes": "{minutes} min left",
+      "underMinute": "Less than a minute left",
+      "warningTitle": "Last minute",
+      "warningText": "When the time is up, the quiz is submitted automatically, including answers you are still writing."
+    },
+    "nav": {
+      "label": "Quiz questions",
+      "questionAnswered": "Question {n}, answered",
+      "questionUnanswered": "Question {n}, not answered",
+      "summary": "Summary before submitting",
+      "summaryShort": "Summary",
+      "previous": "Previous",
+      "next": "Next question",
+      "toSummary": "To the summary",
+      "position": "{n} / {total}"
+    },
+    "heading": "Question {n} of {total}",
+    "state": {
+      "answered": "Answered",
+      "unanswered": "Not answered",
+      "partial": "In progress {done} of {total}"
+    },
+    "save": {
+      "saving": "Saving…",
+      "saved": "Saved",
+      "draft": "Saved after a pause in typing",
+      "retrying": "Not saved, trying again",
+      "failed": "The answer was not saved"
+    },
+    "offline": {
+      "title": "The connection to the server was lost",
+      "text": "Your answers stay on this page and are saved once the connection is back. Do not close the page."
+    },
+    "stale": {
+      "title": "The quiz is open elsewhere too",
+      "text": "We loaded the answers saved from another window or device."
+    },
+    "writeLimit": "Further changes are no longer saved as you go. They are sent together with the quiz.",
+    "refused": "The server did not accept the answer to question {n}, so it is not sent with the quiz. Change it and the new answer is saved.",
+    "single": {
+      "hint": "Choose one option."
+    },
+    "multiple": {
+      "hint": "Tick all correct options."
+    },
+    "open": {
+      "label": "Your answer",
+      "hint": "The answer is saved automatically after a short pause in typing."
+    },
+    "matching": {
+      "hint": "For each item on the left choose one option on the right.",
+      "select": "Match for: {item}",
+      "none": "Choose…"
+    },
+    "ordering": {
+      "hint": "Order the items with the Up and Down buttons, or confirm the order shown. The order is saved after each move.",
+      "up": "Move up: {item}",
+      "down": "Move down: {item}",
+      "moved": "{item} is now at position {position} of {total}.",
+      "confirm": "Confirm this order",
+      "confirmed": "The order is saved as your answer."
+    },
+    "texture": {
+      "hint": "Click the area on the model that the question means. Without a mouse, choose a letter: the area with that letter is highlighted on the model. Area names are not shown during the quiz.",
+      "letters": "Or choose the area by its letter",
+      "letter": "Area {letter}",
+      "lettersHint": "The letters are only marks; they say nothing about the correct answer.",
+      "selected": "Area {letter} selected.",
+      "nothing": "Nothing selected yet.",
+      "scene": "3D model for the question",
+      "loadingScene": "Loading the model…"
+    },
+    "summary": {
+      "missingTitle": "{count, plural, one {# question left to answer} other {# questions left to answer}}",
+      "missingText": "The quiz can be submitted with empty questions; they count as 0 points. After submitting, answers cannot be changed.",
+      "doneTitle": "{count, plural, one {The question is answered} other {All # questions are answered}}",
+      "doneText": "You can still go through your answers with the question numbers. After submitting they cannot be changed.",
+      "goTo": "Question {n}"
+    },
+    "submit": {
+      "button": "Submit the quiz",
+      "confirm": "Submit anyway",
+      "sending": "Submitting…",
+      "failedTitle": "The quiz could not be submitted",
+      "failedText": "Your answers are still filled in. Check the connection and submit again.",
+      "again": "Submit again",
+      "retrying": "Your answers are kept and the quiz is submitted by itself once the connection is back. Do not close the page."
+    },
+    "expired": {
+      "title": "Time is up",
+      "text": "The quiz was submitted when the time limit ran out. Answers you were still writing were included.",
+      "show": "Show the result"
+    },
+    "closed": {
+      "title": "The attempt is already closed",
+      "text": "The attempt's time ran out and the server closed it from the saved answers.",
+      "show": "Show the result"
+    }
   },
   "result": {
-    "title": "Quiz result"
+    "title": "Quiz result",
+    "heading": "Result: {name}",
+    "loadFailed": "The result could not be loaded",
+    "parts": "Parts of the result",
+    "summaryStep": "Result summary",
+    "summaryShort": "Summary",
+    "stepCorrect": "Question {n}, correct",
+    "stepIncorrect": "Question {n}, incorrect",
+    "stepUnanswered": "Question {n}, not answered",
+    "previous": "Previous",
+    "next": "Next",
+    "position": "{n} / {total}",
+    "questionHeading": "Question {n} of {total}",
+    "score": "Score",
+    "grade": {
+      "excellent": "Excellent!",
+      "good": "Good job!",
+      "passed": "You passed!",
+      "failed": "Unfortunately, try again."
+    },
+    "totalScore": "Total score",
+    "totalScoreValue": "{score} / {max} points",
+    "correctCount": "Correct",
+    "correctCountValue": "{correct} of {total} questions",
+    "submittedAt": "Submitted",
+    "expiredNote": "Submitted when the time ran out",
+    "chapter": "Chapter",
+    "attempt": "Attempt",
+    "hiddenTitle": "The teacher has not published the correct answers",
+    "hiddenText": "For each question you see your answer and whether it was correct.",
+    "practice": "To practise",
+    "tryAgain": "Try again",
+    "outcome": {
+      "correct": "Correct",
+      "incorrect": "Incorrect",
+      "unanswered": "Not answered"
+    },
+    "points": "{points} / {max} pts",
+    "yourAnswer": "Your answer",
+    "correctAnswer": "Correct answer",
+    "noAnswer": "No answer",
+    "emptyAnswer": "Empty answer",
+    "nothingSelected": "Nothing selected",
+    "notMatched": "Not matched",
+    "item": "Item",
+    "yourMatch": "Your match",
+    "correctMatch": "Correct",
+    "acceptable": "Accepted answers: {answers}",
+    "exactMatch": "Letter case must match too.",
+    "area": "Area {letter}",
+    "scene": "3D model with your answer",
+    "sceneHint": "The model shows your answer. The correct area is outlined only when the teacher allowed showing correct answers."
   }
 }

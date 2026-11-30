@@ -1,8 +1,184 @@
 {
   "common": {
-    "loading": "Načítám…"
+    "loading": "Načítám…",
+    "backToQuiz": "Zpět na kvíz",
+    "toList": "Výpis kvízů",
+    "close": "Zavřít"
+  },
+  "type": {
+    "SINGLE_CHOICE": "Jedna správná odpověď",
+    "MULTIPLE_CHOICE": "Více správných odpovědí",
+    "OPEN_TEXT": "Otevřená odpověď",
+    "MATCHING": "Přiřazování",
+    "ORDERING": "Seřazování",
+    "TEXTURE_CLICK": "Označení na modelu"
+  },
+  "points": "{count, plural, one {# bod} few {# body} other {# bodů}}",
+  "player": {
+    "loading": "Načítám kvíz…",
+    "loadFailed": "Kvíz se nepodařilo načíst",
+    "resume": {
+      "title": "Pokračovat v kvízu?",
+      "text": "Máte rozpracovaný pokus: zodpovězeno {answered} z {total} otázek.",
+      "time": "Čas běží dál: zbývá {minutes, plural, one {# minuta} few {# minuty} other {# minut}}.",
+      "timeUnderMinute": "Čas běží dál: zbývá méně než minuta.",
+      "continue": "Pokračovat v kvízu"
+    },
+    "progress": "Zodpovězeno {answered} z {total}",
+    "progressLabel": "Postup kvízem",
+    "timer": {
+      "label": "Zbývající čas",
+      "minutes": "Zbývá {minutes} min",
+      "underMinute": "Zbývá méně než minuta",
+      "warningTitle": "Zbývá poslední minuta",
+      "warningText": "Po vypršení limitu se kvíz odešle automaticky, včetně rozepsaných odpovědí."
+    },
+    "nav": {
+      "label": "Otázky kvízu",
+      "questionAnswered": "Otázka {n}, zodpovězeno",
+      "questionUnanswered": "Otázka {n}, nezodpovězeno",
+      "summary": "Shrnutí před odesláním",
+      "summaryShort": "Shrnutí",
+      "previous": "Předchozí",
+      "next": "Další otázka",
+      "toSummary": "Na shrnutí",
+      "position": "{n} / {total}"
+    },
+    "heading": "Otázka {n} z {total}",
+    "state": {
+      "answered": "Zodpovězeno",
+      "unanswered": "Nezodpovězeno",
+      "partial": "Rozpracováno {done} z {total}"
+    },
+    "save": {
+      "saving": "Ukládám…",
+      "saved": "Uloženo",
+      "draft": "Uloží se po pauze v psaní",
+      "retrying": "Neuloženo, zkouším znovu",
+      "failed": "Odpověď se neuložila"
+    },
+    "offline": {
+      "title": "Spojení se serverem se přerušilo",
+      "text": "Odpovědi zůstávají na této stránce a uložíme je, jakmile se spojení obnoví. Stránku nezavírejte."
+    },
+    "stale": {
+      "title": "Kvíz je otevřený i jinde",
+      "text": "Načetli jsme odpovědi uložené z jiného okna nebo zařízení."
+    },
+    "writeLimit": "Další změny odpovědí už se průběžně neukládají. Odešlou se spolu s kvízem.",
+    "refused": "Odpověď na otázku {n} server nepřijal, a proto se s kvízem neodešle. Změňte ji, nová odpověď se uloží.",
+    "single": {
+      "hint": "Vyberte jednu možnost."
+    },
+    "multiple": {
+      "hint": "Zaškrtněte všechny správné možnosti."
+    },
+    "open": {
+      "label": "Vaše odpověď",
+      "hint": "Odpověď se ukládá sama po krátké pauze v psaní."
+    },
+    "matching": {
+      "hint": "Ke každé položce vlevo vyberte jednu možnost vpravo.",
+      "select": "Přiřazení k: {item}",
+      "none": "Vyberte…"
+    },
+    "ordering": {
+      "hint": "Seřaďte položky tlačítky Nahoru a Dolů, nebo zobrazené pořadí potvrďte. Pořadí se uloží po každém posunu.",
+      "up": "Posunout nahoru: {item}",
+      "down": "Posunout dolů: {item}",
+      "moved": "{item} je teď na pozici {position} z {total}.",
+      "confirm": "Potvrdit toto pořadí",
+      "confirmed": "Pořadí je uložené jako vaše odpověď."
+    },
+    "texture": {
+      "hint": "Klikněte do modelu na oblast, kterou otázka myslí. Bez myši vyberte písmeno: oblast s tím písmenem se v modelu zvýrazní. Názvy oblastí se během kvízu nezobrazují.",
+      "letters": "Nebo vyberte oblast podle písmene",
+      "letter": "Oblast {letter}",
+      "lettersHint": "Písmena jsou jen značky, o správnosti nic neříkají.",
+      "selected": "Vybrána oblast {letter}.",
+      "nothing": "Zatím nic nevybráno.",
+      "scene": "3D model k otázce",
+      "loadingScene": "Načítám model…"
+    },
+    "summary": {
+      "missingTitle": "{count, plural, one {Zbývá zodpovědět # otázka} few {Zbývá zodpovědět # otázky} other {Zbývá zodpovědět # otázek}}",
+      "missingText": "Kvíz jde odeslat i s prázdnými otázkami, ty se počítají za 0 bodů. Po odeslání už odpovědi změnit nejdou.",
+      "doneTitle": "{count, plural, one {Otázka je zodpovězená} few {Všechny # otázky jsou zodpovězené} other {Všech # otázek je zodpovězeno}}",
+      "doneText": "Odpovědi si ještě můžete projít přes čísla otázek. Po odeslání už změnit nejdou.",
+      "goTo": "Otázka {n}"
+    },
+    "submit": {
+      "button": "Odeslat kvíz",
+      "confirm": "Opravdu odeslat",
+      "sending": "Odesílám…",
+      "failedTitle": "Chyba při odesílání kvízu",
+      "failedText": "Odpovědi zůstaly vyplněné. Zkontrolujte připojení a odešlete znovu.",
+      "again": "Odeslat znovu",
+      "retrying": "Odpovědi zůstaly vyplněné a kvíz se odešle sám, jakmile se spojení obnoví. Stránku nezavírejte."
+    },
+    "expired": {
+      "title": "Čas vypršel",
+      "text": "Kvíz byl odeslán po vypršení časového limitu. Započítaly se i odpovědi, které jste měli rozepsané.",
+      "show": "Zobrazit výsledek"
+    },
+    "closed": {
+      "title": "Pokus už je uzavřený",
+      "text": "Termín pokusu vypršel a server ho uzavřel z uložených odpovědí.",
+      "show": "Zobrazit výsledek"
+    }
   },
   "result": {
-    "title": "Výsledek kvízu"
+    "title": "Výsledek kvízu",
+    "heading": "Výsledek: {name}",
+    "loadFailed": "Výsledek se nepodařilo načíst",
+    "parts": "Části výsledku",
+    "summaryStep": "Souhrn výsledku",
+    "summaryShort": "Souhrn",
+    "stepCorrect": "Otázka {n}, správně",
+    "stepIncorrect": "Otázka {n}, špatně",
+    "stepUnanswered": "Otázka {n}, nezodpovězeno",
+    "previous": "Předchozí",
+    "next": "Další",
+    "position": "{n} / {total}",
+    "questionHeading": "Otázka {n} z {total}",
+    "score": "Skóre",
+    "grade": {
+      "excellent": "Výborně!",
+      "good": "Dobrá práce!",
+      "passed": "Prošel/a jste!",
+      "failed": "Bohužel, zkuste to znovu."
+    },
+    "totalScore": "Celkové skóre",
+    "totalScoreValue": "{score} / {max} bodů",
+    "correctCount": "Správně",
+    "correctCountValue": "{correct} z {total} otázek",
+    "submittedAt": "Odesláno",
+    "expiredNote": "Odesláno po vypršení času",
+    "chapter": "Kapitola",
+    "attempt": "Pokus",
+    "hiddenTitle": "Správné odpovědi vyučující nezveřejnil",
+    "hiddenText": "U otázek vidíte svou odpověď a jestli byla správně.",
+    "practice": "K procvičení",
+    "tryAgain": "Zkusit znovu",
+    "outcome": {
+      "correct": "Správně",
+      "incorrect": "Špatně",
+      "unanswered": "Nezodpovězeno"
+    },
+    "points": "{points} / {max} b.",
+    "yourAnswer": "Vaše odpověď",
+    "correctAnswer": "Správná odpověď",
+    "noAnswer": "Bez odpovědi",
+    "emptyAnswer": "Prázdná odpověď",
+    "nothingSelected": "Nic nevybráno",
+    "notMatched": "Nepřiřazeno",
+    "item": "Položka",
+    "yourMatch": "Vaše přiřazení",
+    "correctMatch": "Správně",
+    "acceptable": "Uznávané odpovědi: {answers}",
+    "exactMatch": "Musí sedět i velikost písmen.",
+    "area": "Oblast {letter}",
+    "scene": "3D model s vaší odpovědí",
+    "sceneHint": "V modelu je vaše označení. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil."
   }
 }
