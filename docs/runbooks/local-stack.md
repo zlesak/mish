@@ -299,11 +299,12 @@ hodnoty jsou první odhad, **k potvrzení (k6, #130)**.
 | `api` | každý požadavek na `/api/` | 100/s, burst 500 |
 | `login` | `/auth/realms/*/login-actions/…` a token endpoint (heslo, výměna a obnova tokenu), bez ohledu na velikost písmen a koncové lomítko | 30/s, burst 300 (třída 300 studentů ≈ 600 požadavků; ne „10 za minutu“, [T-B5-03](../security/threat-model.md)) |
 | `upload` | `POST /api/models`, `PUT /api/models/{id}`, `POST /api/chapters/imports/moodle` | 10/min, burst 5 |
-| `submit` | `POST /api/attempts…` (spuštění pokusu) a `POST /api/results` (odevzdání) | 20/s, burst 300 |
+| `submit` | `POST /api/attempts` (spuštění pokusu) a `POST /api/attempts/{id}/submit` (odevzdání) | 20/s, burst 300 |
+| `attempt-write` | `PUT /api/attempts/{id}/answers/{questionId}` (průběžné uložení odpovědi, R48) – klíčem je **podpis tokenu bez posledního znaku** (z hlavičky `Authorization`, „Bearer“ v libovolné velikosti písmen jako v app; poslední znak podpisu má volné bity a jde zapsat čtyřmi platnými způsoby), ne adresa, takže třída za jednou NAT adresou se nesčítá; token jen ve sdílené paměti zóny, do logu se nepíše; bez tokenu ve tvaru JWT se nepočítá (app vrátí 401) | 5/s, burst 20 na token; app navíc strop 2000 uložení na pokus (R52, `422 ANSWER_INVALID` / `ATTEMPT_WRITE_LIMIT`) |
 
-Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, zápis kapitoly 16 MiB); jinde je limit 1 MB. `smoke.sh` ověřuje `429`
+Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, zápis kapitoly 16 MiB); jinde je limit 1 MB, u uložení odpovědi pokusu jen 16 KiB (R42). `smoke.sh` ověřuje `429`
 pro login (i když každý požadavek nese jinou `X-Forwarded-For`), upload, spuštění i odevzdání kvízu
-jako poslední krok (zóny se pak pár sekund doplňují).
+a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý token ze stejné adresy projde) jako poslední krok (zóny se pak pár sekund doplňují).
 
 ## Pasti
 

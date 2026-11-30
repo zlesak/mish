@@ -347,11 +347,14 @@ check "clamd refuses a stream over StreamMaxLength (the limit is real)" grep -q 
 # --------------------------------------------------------------------------------------------------
 echo "== Rate limits (429)"
 # flood <count> <curl args…>: <count> requests over one connection, prints "<n429>/<count>".
+# flood <n> <curl options…> <url>: the options once (curl applies them to every URL of the call), the URL n times.
+# Repeating the options per URL would accumulate them: n Authorization headers in one request, which nginx refuses
+# with 400 before any zone counts (found on the slot-B stack, M3-5 stage 2).
 flood() {
   local n="$1"; shift
-  local args=() i
-  for ((i = 0; i < n; i++)); do args+=("$@"); done
-  "${CURL[@]}" -o /dev/null -w '%{http_code}\n' "${args[@]}" | grep -c '^429$' | sed "s|\$|/$n|" || true
+  local url="${@: -1}" opts=("${@:1:$#-1}") urls=() i
+  for ((i = 0; i < n; i++)); do urls+=("$url"); done
+  "${CURL[@]}" ${opts[@]+"${opts[@]}"} -o /dev/null -w '%{http_code}\n' "${urls[@]}" | grep -c '^429$' | sed "s|\$|/$n|" || true
 }
 # Login zone (T-B5-03, W15): rate-limit-probe.mjs reads rate and burst from the running nginx (nginx -T), waits for
 # the zone to refill, then proves the limit exactly: every request under it passes, the first one over it is 429,
@@ -380,13 +383,31 @@ echo "  upload: 60 POST /api/models -> $R answered 429"
 check "model upload is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
 # Submission first, on a fresh submit zone; then wait until the general api zone (100 r/s, burst
 # 500) has refilled, so a 429 for /api/attempts can only come from the submit zone.
-R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/results")"
-echo "  submit: 400 POST /api/results (submitQuizAttempt) -> $R answered 429"
+R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/attempts/smoke-attempt/submit")"
+echo "  submit: 400 POST /api/attempts/{id}/submit (submitQuizAttempt) -> $R answered 429"
 check "quiz submission is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
 sleep 6
 R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/attempts")"
 echo "  submit: 400 POST /api/attempts (startQuizAttempt) -> $R answered 429"
 check "quiz attempt start is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+# Zone attempt-write (R52): answer saves are limited per token (5 r/s, burst 20), not per address. One token flooding
+# is cut; a second token from the same address right after still passes (a class behind one NAT). The tokens are fake
+# (the app answers 401), the zone counts before the app sees them. JWT-shaped, because the key is the signature part. Wait for the api zone to refill first.
+sleep 6
+R="$(flood 100 -X PUT -H 'Content-Type: application/json' -H 'Authorization: Bearer eyJ0.eyJ1.smokesig1x' -d '{}' "$BASE/api/attempts/smoke-attempt/answers/q1")"
+echo "  attempt-write: 100 PUT answers with one token -> $R answered 429"
+check "answer saves of one token are rate-limited (429)" bash -c '[ "${1%%/*}" -ge 50 ]' _ "$R"
+# The same token with the scheme in another case is the same bucket (DEVCR-M3-5 MAJOR-1: the key is the token alone).
+R="$(flood 15 -X PUT -H 'Content-Type: application/json' -H 'Authorization: bearer eyJ0.eyJ1.smokesig1x' -d '{}' "$BASE/api/attempts/smoke-attempt/answers/q1")"
+echo "  attempt-write: 15 PUT answers, same token as 'bearer' -> $R answered 429"
+check "the token in another case of 'Bearer' shares the bucket (429)" bash -c '[ "${1%%/*}" -ge 5 ]' _ "$R"
+# The signature's last character respelled (2 spare bits, still a valid token for the app) is the same bucket (NIT-7).
+R="$(flood 15 -X PUT -H 'Content-Type: application/json' -H 'Authorization: Bearer eyJ0.eyJ1.smokesig1y' -d '{}' "$BASE/api/attempts/smoke-attempt/answers/q1")"
+echo "  attempt-write: 15 PUT answers, same token with another last signature character -> $R answered 429"
+check "the signature's last character does not open a new bucket (429)" bash -c '[ "${1%%/*}" -ge 5 ]' _ "$R"
+R="$(flood 15 -X PUT -H 'Content-Type: application/json' -H 'Authorization: Bearer eyJ0.eyJ1.smokesig2x' -d '{}' "$BASE/api/attempts/smoke-attempt/answers/q1")"
+echo "  attempt-write: 15 PUT answers with another token, same address -> $R answered 429"
+check "another token from the same address has its own bucket (no 429)" bash -c '[ "${1%%/*}" -eq 0 ]' _ "$R"
 # RUM: 20 r/s, burst 100 per address. 400 beacons over one connection outrun it by far; the trailing slash and another
 # letter case must land in the same zone (DEVCR-V4 r2-m3). Each case waits for the zone to refill first (100 / 20 r/s).
 for path in /api/rum /api/rum/ /api/RUM; do

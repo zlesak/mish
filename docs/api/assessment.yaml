@@ -157,7 +157,9 @@ paths:
         z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
         s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
         pak `409 ATTEMPT_CLOSED` s `params.resultId` (ASM-047); prošlý pokus zápis sám uzavře (líné uzavření,
-        ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`.
+        ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
+        přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
+        `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
       x-mish-roles: []
       x-mish-permission: [attempt.take, attempt.access-others]
       requestBody:
@@ -1074,18 +1076,21 @@ components:
           description: Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.
           items:
             type: object
-            required: [questionId, questionText, type, answeredCount, correctShare, unansweredShare]
+            required: [questionId, questionText, type, resultCount, correctShare, unansweredShare]
             properties:
               questionId:
                 $ref: './quiz.yaml#/components/schemas/QuestionId'
               questionText:
                 type: string
+                description: Znění ze snímku nejnovějšího výsledku, který otázku obsahuje.
               type:
                 $ref: './quiz.yaml#/components/schemas/QuestionType'
-              answeredCount:
+              resultCount:
                 type: integer
                 minimum: 0
-                description: Počet výsledků, které otázku obsahují.
+                description: |
+                  Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
+                  Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (DEVCR M3-1 NIT 5, main 30. 11.).
               correctShare:
                 type: number
                 format: double

@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } from '@mish/service-kit';
 import express, { type Express } from 'express';
+import { ATTEMPT_ANSWER_BODY_LIMIT, ATTEMPT_ANSWER_BODY_LIMIT_PATH } from './modules/assessment';
 import { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_WRITE_OPERATIONS } from './modules/chapters';
 import { MODELS_JSON_BODY_LIMIT } from './modules/models';
 import { QUIZ_BODY_LIMIT, QUIZ_BODY_LIMIT_PATH, QUIZ_WRITE_OPERATIONS } from './modules/quizzes';
@@ -46,7 +47,8 @@ export function configureApp<T extends INestApplication>(app: T): T {
   // - createModel / updateModel carry the model's thumbnail in `description` (MOD-017), up to 800 KiB of JSON. The
   //   path is a prefix, so it also covers /api/models/uploads: harmless, the parser reads only application/json and
   //   the upload is multipart, never touched.
-  // Everything else keeps the kit's default.
+  // One path takes less: an answer save (R42, at most 16 KiB; nginx has the same limit), so a flood of saves cannot make
+  // the app read and parse 100 kB each. Everything else keeps the kit's default.
   const matrix = app.get<PermissionMatrix>(KIT_MATRIX);
   const rolesOf = (operations: readonly string[]) => [
     ...new Set(operations.flatMap((op) => requiredRoles(matrix, op))),
@@ -56,6 +58,7 @@ export function configureApp<T extends INestApplication>(app: T): T {
       [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT,
       [CHAPTER_BODY_LIMIT_PATH]: { limit: CHAPTER_BODY_LIMIT, roles: rolesOf(CHAPTER_WRITE_OPERATIONS) },
       [`/${API_PREFIX}/models`]: { limit: MODELS_JSON_BODY_LIMIT, roles: rolesOf(MODEL_WRITE_OPERATIONS) },
+      [ATTEMPT_ANSWER_BODY_LIMIT_PATH]: ATTEMPT_ANSWER_BODY_LIMIT,
       [QUIZ_BODY_LIMIT_PATH]: { limit: QUIZ_BODY_LIMIT, roles: rolesOf(QUIZ_WRITE_OPERATIONS) },
     },
   });
