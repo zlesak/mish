@@ -1,7 +1,7 @@
 // The rich-text editor of a chapter over Tiptap (user decision after the editor spike, SPIKE-editor.md; MIT packages
 // only): the adapter of ../adapter.ts. The page sees block JSON only; this module and ./convert.ts are the only ones
 // that know Tiptap. Loaded lazily (./index.ts), so no other route downloads it.
-import { useEffect, useId, useImperativeHandle, useReducer, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useImperativeHandle, useReducer, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import { checkImageDataUrl, IMAGE_TYPES, MAX_IMAGE_BYTES, plainText, safeHref } from '@mish/content';
@@ -13,6 +13,7 @@ import { LazyDialog } from '../../common/LazyDialog';
 import type { ContentEditorProps } from '../adapter';
 import { escapeText, fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
+import { EditorToolbar, type ToolbarMenuItem, type ToolbarTool } from './EditorToolbar';
 import { currentArea } from './extensions';
 import './editor.css';
 
@@ -30,8 +31,6 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
   const [dialog, setDialog] = useState<Dialog>(null);
   // Texts of pasted area links that were not kept (garbage attributes, DEVCR-M2-10 MINOR 5): told until dismissed.
   const [droppedLinks, setDroppedLinks] = useState<string[]>([]);
-  // The toolbar's one Tab stop (APG toolbar: arrow keys move between the items, DEVCR-M2-10 MINOR 4).
-  const [activeItem, setActiveItem] = useState('blockType');
   // The latest callbacks for the editor's own handlers (created once).
   const callbacksRef = useRef({ onChange, onAreaLinkRequest, onError });
   useEffect(() => {
@@ -131,86 +130,107 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
   const areaActive = active('areaLink');
   const hasSelection = editor ? !editor.state.selection.empty : false;
 
-  /** The toolbar's buttons in order; `pressed` only for toggles (marks and block kinds), `hidden` for context ones. */
-  interface Tool {
-    id: string;
-    text: string;
-    onPress: () => void;
-    pressed?: boolean;
-    disabled?: boolean;
-    hidden?: boolean;
-    shortcut?: string;
-  }
   const inTable = active('table');
-  const tools: Tool[] = [
-    { id: 'bold', text: t('editor.toolbar.bold'), pressed: active('bold'), onPress: () => run((c) => c.toggleBold()) },
+  const tableCommand = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () =>
+    run(command);
+  /** The icon buttons in the row's order (the last ones move into "Další" first). */
+  const tools: ToolbarTool[] = [
+    {
+      id: 'undo',
+      group: 'history',
+      icon: 'undo',
+      label: t('editor.toolbar.undo'),
+      shortcut: 'Mod+Z',
+      disabled: !editor?.can().undo(),
+      onPress: () => run((c) => c.undo()),
+    },
+    {
+      id: 'redo',
+      group: 'history',
+      icon: 'redo',
+      label: t('editor.toolbar.redo'),
+      shortcut: 'Mod+Shift+Z',
+      disabled: !editor?.can().redo(),
+      onPress: () => run((c) => c.redo()),
+    },
+    {
+      id: 'bold',
+      group: 'inline',
+      icon: 'bold',
+      label: t('editor.toolbar.bold'),
+      shortcut: 'Mod+B',
+      pressed: active('bold'),
+      onPress: () => run((c) => c.toggleBold()),
+    },
     {
       id: 'italic',
-      text: t('editor.toolbar.italic'),
+      group: 'inline',
+      icon: 'italic',
+      label: t('editor.toolbar.italic'),
+      shortcut: 'Mod+I',
       pressed: active('italic'),
       onPress: () => run((c) => c.toggleItalic()),
     },
     {
       id: 'underline',
-      text: t('editor.toolbar.underline'),
+      group: 'inline',
+      icon: 'underline',
+      label: t('editor.toolbar.underline'),
+      shortcut: 'Mod+U',
       pressed: active('underline'),
       onPress: () => run((c) => c.toggleUnderline()),
     },
     {
       id: 'strike',
-      text: t('editor.toolbar.strike'),
+      group: 'inline',
+      icon: 'strike',
+      label: t('editor.toolbar.strike'),
+      shortcut: 'Mod+Shift+S',
       pressed: active('strike'),
       onPress: () => run((c) => c.toggleStrike()),
     },
-    { id: 'code', text: t('editor.toolbar.code'), pressed: active('code'), onPress: () => run((c) => c.toggleCode()) },
+    {
+      id: 'code',
+      group: 'inline',
+      icon: 'code',
+      label: t('editor.toolbar.code'),
+      shortcut: 'Mod+E',
+      pressed: active('code'),
+      onPress: () => run((c) => c.toggleCode()),
+    },
     {
       id: 'link',
-      text: t('editor.toolbar.link'),
+      group: 'inline',
+      icon: 'link',
+      label: t('editor.toolbar.link'),
       pressed: active('link'),
       onPress: () => setDialog({ kind: 'link', href: String(editor?.getAttributes('link')['href'] ?? '') }),
     },
     {
-      id: 'areaLink',
-      text: t('editor.toolbar.areaLink'),
-      pressed: areaActive,
-      disabled: !hasSelection && !areaActive,
-      shortcut: 'Control+Shift+A Meta+Shift+A',
-      onPress: () => onAreaLinkRequest(currentArea(editor?.getAttributes('areaLink') ?? {})),
-    },
-    {
-      id: 'areaUnlink',
-      text: t('editor.toolbar.areaUnlink'),
-      hidden: !areaActive,
-      onPress: () => run((c) => c.extendMarkRange('areaLink').unsetMark('areaLink')),
-    },
-    {
       id: 'bulletList',
-      text: t('editor.toolbar.bulletList'),
+      group: 'lists',
+      icon: 'bulletList',
+      label: t('editor.toolbar.bulletList'),
+      shortcut: 'Mod+Shift+8',
       pressed: active('bulletList'),
       onPress: () => run((c) => c.toggleBulletList()),
     },
     {
       id: 'orderedList',
-      text: t('editor.toolbar.orderedList'),
+      group: 'lists',
+      icon: 'orderedList',
+      label: t('editor.toolbar.orderedList'),
+      shortcut: 'Mod+Shift+7',
       pressed: active('orderedList'),
       onPress: () => run((c) => c.toggleOrderedList()),
     },
-    {
-      id: 'quote',
-      text: t('editor.toolbar.quote'),
-      pressed: active('blockquote'),
-      onPress: () => run((c) => c.toggleBlockquote()),
-    },
-    {
-      id: 'codeBlock',
-      text: t('editor.toolbar.codeBlock'),
-      pressed: active('codeBlock'),
-      onPress: () => run((c) => c.toggleCodeBlock()),
-    },
+  ];
+  /** "Vložit ▾": what adds a block or a link (the area link needs a selection, or the caret in one). */
+  const insertItems: ToolbarMenuItem[] = [
     {
       id: 'table',
-      text: t('editor.toolbar.table'),
-      hidden: inTable,
+      label: t('editor.toolbar.table'),
+      disabled: inTable,
       // A table comes with its caption (table.data.caption for screen readers, #49).
       onPress: () =>
         run((c) =>
@@ -220,53 +240,74 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
           ]),
         ),
     },
-    { id: 'rowAdd', text: t('editor.toolbar.rowAdd'), hidden: !inTable, onPress: () => run((c) => c.addRowAfter()) },
-    {
-      id: 'columnAdd',
-      text: t('editor.toolbar.columnAdd'),
-      hidden: !inTable,
-      onPress: () => run((c) => c.addColumnAfter()),
-    },
-    {
-      id: 'rowDelete',
-      text: t('editor.toolbar.rowDelete'),
-      hidden: !inTable,
-      onPress: () => run((c) => c.deleteRow()),
-    },
-    {
-      id: 'columnDelete',
-      text: t('editor.toolbar.columnDelete'),
-      hidden: !inTable,
-      onPress: () => run((c) => c.deleteColumn()),
-    },
-    {
-      id: 'headerRow',
-      text: t('editor.toolbar.headerRow'),
-      hidden: !inTable,
-      onPress: () => run((c) => c.toggleHeaderRow()),
-    },
-    {
-      id: 'tableDelete',
-      text: t('editor.toolbar.tableDelete'),
-      hidden: !inTable,
-      onPress: () => run((c) => c.deleteTable()),
-    },
     {
       id: 'image',
-      text: selectedImage ? t('editor.toolbar.imageEdit') : t('editor.toolbar.image'),
+      label: selectedImage ? t('editor.toolbar.imageEdit') : t('editor.toolbar.image'),
       onPress: () => setDialog({ kind: 'image', editing: selectedImage !== null }),
     },
     {
-      id: 'undo',
-      text: t('editor.toolbar.undo'),
-      disabled: !editor?.can().undo(),
-      onPress: () => run((c) => c.undo()),
+      id: 'codeBlock',
+      label: t('editor.toolbar.codeBlock'),
+      pressed: active('codeBlock'),
+      onPress: () => run((c) => c.toggleCodeBlock()),
     },
     {
-      id: 'redo',
-      text: t('editor.toolbar.redo'),
-      disabled: !editor?.can().redo(),
-      onPress: () => run((c) => c.redo()),
+      id: 'quote',
+      label: t('editor.toolbar.quote'),
+      pressed: active('blockquote'),
+      onPress: () => run((c) => c.toggleBlockquote()),
+    },
+    {
+      id: 'areaLink',
+      label: t('editor.toolbar.areaLink'),
+      pressed: areaActive,
+      disabled: !hasSelection && !areaActive,
+      onPress: () => onAreaLinkRequest(currentArea(editor?.getAttributes('areaLink') ?? {})),
+    },
+    {
+      id: 'areaUnlink',
+      label: t('editor.toolbar.areaUnlink'),
+      hidden: !areaActive,
+      onPress: () => run((c) => c.extendMarkRange('areaLink').unsetMark('areaLink')),
+    },
+  ];
+  /** "Úpravy tabulky ▾": only with the caret in a table. */
+  const tableItems: ToolbarMenuItem[] = [
+    {
+      id: 'rowAdd',
+      label: t('editor.toolbar.rowAdd'),
+      hidden: !inTable,
+      onPress: tableCommand((c) => c.addRowAfter()),
+    },
+    {
+      id: 'columnAdd',
+      label: t('editor.toolbar.columnAdd'),
+      hidden: !inTable,
+      onPress: tableCommand((c) => c.addColumnAfter()),
+    },
+    {
+      id: 'rowDelete',
+      label: t('editor.toolbar.rowDelete'),
+      hidden: !inTable,
+      onPress: tableCommand((c) => c.deleteRow()),
+    },
+    {
+      id: 'columnDelete',
+      label: t('editor.toolbar.columnDelete'),
+      hidden: !inTable,
+      onPress: tableCommand((c) => c.deleteColumn()),
+    },
+    {
+      id: 'headerRow',
+      label: t('editor.toolbar.headerRow'),
+      hidden: !inTable,
+      onPress: tableCommand((c) => c.toggleHeaderRow()),
+    },
+    {
+      id: 'tableDelete',
+      label: t('editor.toolbar.tableDelete'),
+      hidden: !inTable,
+      onPress: tableCommand((c) => c.deleteTable()),
     },
   ];
   const blockTypes = [
@@ -291,27 +332,6 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
         : c.updateAttributes('image', { alt, caption }),
     );
 
-  const shown = tools.filter((tool) => !tool.hidden);
-  const enabledIds = ['blockType', ...shown.filter((tool) => editor && !tool.disabled).map((tool) => tool.id)];
-  const tabStop = enabledIds.includes(activeItem) ? activeItem : 'blockType';
-  /** Left/Right/Home/End move the focus between the toolbar's items (wrapping); Tab leaves the toolbar. */
-  const onToolbarKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-tool-item]')].filter(
-      (el) => !(el as HTMLButtonElement).disabled,
-    );
-    const at = items.findIndex((el) => el === document.activeElement);
-    if (at < 0 || items.length === 0) return;
-    event.preventDefault();
-    const next =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? items.length - 1
-          : (at + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
-    items[next]!.focus();
-  };
-
   return (
     <div className="mish-editor-frame">
       {droppedLinks.length > 0 ? (
@@ -328,47 +348,17 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
           {t('editor.areaDropped.text', { texts: droppedLinks.map((text) => `„${text}“`).join(', ') })}
         </Notification>
       ) : null}
-      <div
-        role="toolbar"
-        aria-label={t('editor.toolbar.label')}
-        className="mish-editor-toolbar"
-        onKeyDown={onToolbarKey}
-        onFocus={(event) => {
-          const id = (event.target as HTMLElement).dataset['toolItem'];
-          if (id) setActiveItem(id);
+      <EditorToolbar
+        ready={editor !== null}
+        tools={tools}
+        blockType={{
+          value: blockType ? String(blockType) : blockTypes[0]!.value,
+          options: blockTypes,
+          onChange: setBlockType,
         }}
-      >
-        <label className="mish-editor-select">
-          <span>{t('editor.toolbar.blockType')}</span>
-          <select
-            data-tool-item="blockType"
-            tabIndex={tabStop === 'blockType' ? 0 : -1}
-            value={blockType ? String(blockType) : blockTypes[0]!.value}
-            disabled={!editor}
-            onChange={(event) => setBlockType(event.currentTarget.value)}
-          >
-            {blockTypes.map((type) => (
-              <option key={type.value} value={type.value}>
-                {type.text}
-              </option>
-            ))}
-          </select>
-        </label>
-        {shown.map((tool) => (
-          <Button
-            key={tool.id}
-            variant="quiet"
-            data-tool-item={tool.id}
-            excludeFromTabOrder={tool.id !== tabStop}
-            {...(tool.pressed === undefined ? {} : { 'aria-pressed': tool.pressed })}
-            {...(tool.shortcut ? { 'aria-keyshortcuts': tool.shortcut } : {})}
-            isDisabled={!editor || tool.disabled === true}
-            onPress={tool.onPress}
-          >
-            {tool.text}
-          </Button>
-        ))}
-      </div>
+        insertItems={insertItems}
+        tableItems={tableItems}
+      />
       <div ref={hostRef} className="mish-editor-host" data-editor-ready={editor ? 'true' : 'false'} />
       {dialog?.kind === 'link' ? (
         <LinkDialog href={dialog.href} onClose={() => setDialog(null)} onConfirm={setLink} onRemove={removeLink} />

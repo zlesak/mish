@@ -6,42 +6,128 @@
  */
 .mish-editor-frame {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-2);
+}
+
+/* The toolbar (M3-14): one row, never wrapping; what does not fit moves into "Další" (EditorToolbar.tsx). The tooltip
+   sits outside the row (its overflow is hidden to measure the fit) in the frame around it. */
+.mish-editor-bar {
+  position: relative;
+  min-inline-size: 0;
 }
 
 .mish-editor-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--mish-space-1);
   align-items: center;
-  padding: var(--mish-space-2);
+  min-inline-size: 0;
+  padding: var(--mish-space-1) var(--mish-space-2);
+  overflow: hidden;
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-surface-tint);
 }
 
-.mish-editor-select {
+.mish-editor-group {
   display: inline-flex;
-  gap: var(--mish-space-2);
-  align-items: center;
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
+  flex: none;
+  gap: var(--mish-space-1);
 }
 
-.mish-editor-select select {
+.mish-editor-divider {
+  flex: none;
+  align-self: stretch;
+  inline-size: var(--mish-border-width);
+  margin-block: var(--mish-space-2);
+  background: var(--mish-color-border-strong);
+}
+
+/* Icon buttons: a square target of 44 px, quiet until hovered; a pressed format has the sunken surface and a border
+   (not colour alone). */
+.mish-editor-toolbar .mish-editor-tool {
+  flex: none;
+  padding-inline: 0;
+  color: var(--mish-color-navy);
+}
+
+.mish-editor-toolbar .mish-editor-tool[aria-pressed='true'] {
+  border-color: var(--mish-color-border-strong);
+  background: var(--mish-color-surface-sunken);
+  color: var(--mish-color-navy-strong);
+}
+
+.mish-editor-icon {
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+  flex: none;
+}
+
+/* "Vložit", "Úpravy tabulky" and "Další": menu triggers with a tighter side padding than the page's buttons. */
+.mish-editor-menu {
+  display: inline-flex;
+  flex: none;
+}
+
+.mish-editor-menu button {
+  padding-inline: var(--mish-space-2);
+}
+
+.mish-editor-chevron {
+  inline-size: 0.45em;
+  block-size: 0.45em;
+  border-block-end: var(--mish-border-width-strong) solid currentcolor;
+  border-inline-end: var(--mish-border-width-strong) solid currentcolor;
+  transform: translateY(-25%) rotate(45deg);
+}
+
+.mish-editor-select {
+  flex: 0 1 auto;
+  min-inline-size: 6rem;
+  max-inline-size: 12rem;
   min-block-size: var(--mish-size-target-min);
   padding-inline: var(--mish-space-2);
-  border: var(--mish-border-width) solid var(--mish-color-border);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-surface);
   color: var(--mish-color-ink);
-  font: inherit;
-  font-weight: normal;
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  text-overflow: ellipsis;
 }
 
-.mish-editor-select select:focus-visible {
+.mish-editor-select:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+}
+
+.mish-editor-tip {
+  position: absolute;
+  z-index: var(--mish-z-overlay);
+  inline-size: max-content;
+  max-inline-size: 16rem;
+  margin-block-start: var(--mish-space-1);
+  padding: var(--mish-space-1) var(--mish-space-2);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-ink);
+  color: var(--mish-color-surface);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+  pointer-events: none;
+}
+
+.mish-editor-tip[data-align='start'] {
+  inset-inline-start: 0;
+}
+
+.mish-editor-tip[data-align='center'] {
+  transform: translateX(-50%);
+}
+
+.mish-editor-tip[data-align='end'] {
+  inset-inline-end: 0;
 }
 
 .mish-editor-dialog,
