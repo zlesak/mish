@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
@@ -64,7 +64,7 @@ describe('shell', () => {
 
   it('the header has the documentation link, the mode switch (aria-pressed) and the mobile menu (#61)', () => {
     const html = render('/');
-    expect(html).toContain(`href="/informace#dokumentace" aria-label="${i18n.t('header.docs', { ns: 'shell' })}"`);
+    expect(html).toContain(`href="/dokumentace" aria-label="${i18n.t('header.docs', { ns: 'shell' })}"`);
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Tmavý režim"/);
     expect(html).toContain(`aria-label="${i18n.t('nav.menuLabel', { ns: 'shell' })}"`);
     // Icons are decorative (the name is aria-label), Lucide renders inline SVG.
@@ -86,6 +86,8 @@ describe('route templates (RUM, FE-07)', () => {
   });
 
   it.each([
+    [[{ route: { path: '/dokumentace' } }], '/dokumentace'],
+    [[{ route: { path: '/dokumentace/:guideId' } }], '/dokumentace/:guideId'],
     [[{ route: { path: '/' } }], '/'],
     [[{ route: { path: '/informace' } }], '/informace'],
     [[{ route: { path: '/models/*' } }, { route: {} }], '/models'],
@@ -150,5 +152,37 @@ describe('route templates (RUM, FE-07)', () => {
     );
     expect(currentRumRoute()).toEqual({ route, remote: 'models' });
     root.unmount();
+  });
+});
+
+// #28: the administration centre of the old system is gone; its addresses lead to the chapter listing.
+describe('administration redirect (#28)', () => {
+  function Where() {
+    return <output data-testid="where">{useLocation().pathname}</output>;
+  }
+  it.each(['/administration', '/administration/', '/administration/models', '/administration/chapters/x/edit'])(
+    '%s → /chapters (replace: Back does not return to the dead address)',
+    async (path) => {
+      const { createRoot } = await import('react-dom/client');
+      const { act } = await import('react');
+      const container = document.createElement('div');
+      const root = createRoot(container);
+      await act(async () =>
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <MemoryRouter initialEntries={['/', path]} initialIndex={1}>
+              <App />
+              <Where />
+            </MemoryRouter>
+          </I18nextProvider>,
+        ),
+      );
+      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/chapters');
+      root.unmount();
+    },
+  );
+
+  it('a look-alike path is still a 404, not a redirect', () => {
+    expect(render('/administrationx')).toContain(i18n.t('notFound.title', { ns: 'shell' }));
   });
 });

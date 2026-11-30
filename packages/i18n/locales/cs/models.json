@@ -296,5 +296,28 @@
     "UNPLACED_SECOND_CSV": "{file}: textura už má jiný soubor oblastí.",
     "UNPLACED_SECOND_MODEL": "{file}: model může mít jen jeden soubor modelu.",
     "unknown": "{file}: soubor nejde použít."
+  },
+  "owner": {
+    "button": "Změnit vlastníka",
+    "title": "Předat model „{name}“ jinému učiteli",
+    "search": "Hledat učitele podle jména",
+    "list": "Učitelé",
+    "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+    "pick": "Vybrat",
+    "hint": "Nabízejí se učitelé, kteří se aspoň jednou přihlásili.",
+    "empty": {
+      "title": "Žádný učitel nenalezen",
+      "text": "Učitel se musí aspoň jednou přihlásit, aby se tu objevil."
+    },
+    "error": "Učitele se nepodařilo načíst",
+    "confirm": {
+      "title": "Změnit vlastníka?",
+      "text": "Model „{name}“ bude patřit učiteli {owner}. Původní vlastník ho dál uvidí, ale nebude ho moci upravovat.",
+      "button": "Změnit vlastníka",
+      "back": "Zpět"
+    },
+    "changing": "Měním vlastníka…",
+    "done": "Vlastníkem „{name}“ je nově {owner}",
+    "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného."
   }
 }

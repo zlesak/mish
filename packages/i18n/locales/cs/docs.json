@@ -1,0 +1,38 @@
+{
+  "title": "Dokumentace",
+  "intro": "Návody k práci s MISH. Vidíte ty, které jsou určené pro vaši roli.",
+  "loading": "Načítám návody…",
+  "failed": "Návody se nepodařilo načíst. Zkuste stránku obnovit.",
+  "search": {
+    "label": "Hledat v návodech",
+    "placeholder": "např. kapitola"
+  },
+  "area": {
+    "label": "Oblast",
+    "all": "Vše",
+    "chapter": "Kapitoly",
+    "model": "Modely",
+    "quiz": "Kvízy"
+  },
+  "audience": {
+    "all": "Pro všechny",
+    "teacher": "Pro učitele",
+    "admin": "Pro správce"
+  },
+  "count": "{count, plural, =0 {Žádný návod} one {# návod} few {# návody} other {# návodů}}",
+  "empty": {
+    "title": "Návody se připravují",
+    "text": "Pro vaši roli zatím žádný návod není. Zkuste to později."
+  },
+  "noMatch": {
+    "title": "Nic jsme nenašli",
+    "text": "Zkuste jiné slovo nebo zrušte výběr oblasti."
+  },
+  "breadcrumb": "Cesta k návodu",
+  "related": "Související návody",
+  "nav": {
+    "label": "Další návody",
+    "previous": "← Předchozí návod",
+    "next": "Další návod →"
+  }
+}

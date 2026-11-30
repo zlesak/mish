@@ -7,6 +7,17 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import ModelsApp from '../App';
 
+// The remote's lazy chunks (pages, dialogs, picker, scene) are imported while the test file is collected: a page that
+// first loads them inside a test competes with a loaded machine for the 1 s of `findBy` (the gate's parallel turbo run).
+await Promise.all([
+  import('../detail/ModelDetailPage'),
+  import('../detail/Scene'),
+  import('../form/ModelForm'),
+  import('../listing/FilterFields'),
+  import('@mish/ui/dialog'),
+  import('@mish/ui/select-dialog'),
+]);
+
 const otherPage = 'Informace';
 /** The shell's template: a header link outside the remote (for the leave guard) and the page's h1. */
 export const Page = ({ title, actions, children }: RemotePageProps) => (
