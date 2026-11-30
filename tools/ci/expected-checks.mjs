@@ -7,14 +7,14 @@
 //
 //   git diff --name-only origin/main...HEAD | node tools/ci/expected-checks.mjs [--full-ci]
 //
-// Prints JSON { checks: string[], fullCiAdvised: boolean }. --full-ci adds the checks of the runs that the label
-// `full-ci` dispatches (full-ci.yml). fullCiAdvised: the PR changes inputs whose Storybooks run only at night
+// Prints JSON { checks: string[], fullCiAdvised: boolean }. --full-ci adds `Full CI result`, the one PR check that
+// full-ci.yml reports for the runs the label `full-ci` dispatches (those runs do not show up on the PR themselves). fullCiAdvised: the PR changes inputs whose Storybooks run only at night
 // (lockfile, i18n), so the guard should treat it as RISKY.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { any, fullCiAdvised, needsImageScan, plan } from './full-ci-plan.mjs';
+import { any, fullCiAdvised, needsImageScan } from './full-ci-plan.mjs';
 
 const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
 
@@ -29,9 +29,10 @@ const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
  */
 export const CONDITIONS = {
   'e2e.yml/scan': needsImageScan,
-  // The dispatcher is skipped without the label; with it, what counts are the runs it dispatches (--full-ci).
+  // Skipped without the label; with it, `result` stands for the dispatched runs (--full-ci).
   'full-ci.yml/plan': () => false,
   'full-ci.yml/dispatch': () => false,
+  'full-ci.yml/result': () => false,
 };
 
 /** Jobs with an `if:` that is always true on a PR (`event_name == 'pull_request'`, chromium is always planned). */
@@ -73,16 +74,14 @@ export function prChecks(file, files) {
   });
 }
 
-/** Checks of the runs the label `full-ci` dispatches on the PR branch. */
+/**
+ * The check that stands for the runs the label `full-ci` dispatches. Runs started by workflow_dispatch do not appear
+ * among a PR's checks, so full-ci.yml waits for them in the job `result` and reports one check on the PR.
+ */
 export function fullCiChecks() {
-  return plan('all', []).flatMap(({ workflow: file, inputs }) => {
-    const workflow = readWorkflow(file);
-    const browsers = (inputs?.browsers ?? '').split(' ').filter(Boolean);
-    return Object.entries(workflow.jobs).flatMap(([key, job]) => {
-      if (file === 'e2e.yml' && key === 'scan' && inputs?.scan !== 'true') return [];
-      return jobNames(job, key, browsers);
-    });
-  });
+  const result = readWorkflow('full-ci.yml').jobs.result;
+  if (!result?.name) throw new Error('full-ci.yml has no named job `result`');
+  return [result.name];
 }
 
 /**

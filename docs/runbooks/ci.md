@@ -38,7 +38,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **Content Storybook** `Content reader axe and reflow` | | `packages/content/**` + design systém | závislosti, `.nvmrc` | | ano | |
 | **Security scan** `Dependencies (pnpm-lock.yaml)`, `Third-party images of infra/compose.yaml` | | lockfile, workspace, `infra/compose.yaml`, `infra/security/**`, `.trivyignore.yaml` | | ano | ano | |
 | **Backup and restore** `Seed → backup → down -v → restore → counts match` | | `infra/backup/**`, `infra/compose.yaml`, `infra/mongo/**`, `infra/keycloak/**` | | ano | ano | |
-| **Full CI** `Plan full CI`, `Dispatch full CI` | jen se štítkem (jinak „skipped“) | | ano | | ano | |
+| **Full CI** `Plan full CI`, `Dispatch full CI`, `Full CI result` | jen se štítkem (jinak „skipped“) | | ano | | ano | |
 | **CI alert** `Issue for a red run on main` | | | po každém nočním/týdenním/ručním běhu na `main` | ano | ano (na `main`) | |
 | **Release** `Release PR and tag` (+ SBOM vydání) | | | | | | ano |
 | **Dependency audit (nightly)** `pnpm audit on main` | | | každou noc (03:17) | | | |
@@ -72,8 +72,11 @@ Každý workflow má i vlastní soubor workflow ve svém filtru cest, takže zm�
 
 1. Na PR přidej štítek **`full-ci`** (`gh pr edit <číslo> --add-label full-ci`).
 2. Workflow **Full CI** (`.github/workflows/full-ci.yml`) spustí na větvi PR: e2e ve Firefoxu a WebKitu + trivy a SBOM,
-   tři Storybooky, Security scan a Backup and restore. Běhy patří k head commitu, takže se v PR zobrazí mezi
-   ostatními kontrolami (se stejnými názvy jobů).
+   tři Storybooky, Security scan a Backup and restore. **Běhy spuštěné přes `workflow_dispatch` se mezi kontrolami
+   PR neukážou** (GitHub je do `statusCheckRollup` ani `gh pr checks` nezapočítá, i když běží na head commitu; zjištěno
+   na PR #191). Proto job **`Full CI result`** počká na každý dispatchnutý běh (stejný workflow, větev a head SHA PR,
+   vytvořený po dispatchi; nejvýš 70 min) a v PR je jedna kontrola: zelená, jen když všechny běhy skončily `success`.
+   Červená vypíše, který běh selhal, byl zrušen, vypršel nebo se vůbec nenašel (odkazy jsou v souhrnu jobu).
 3. Každý další push do PR se štítkem je spustí znovu (starší běhy téže větve se zruší). Jiný štítek nic nespouští
    a běžící plné CI nezruší (vlastní skupina concurrency). PR z forku plné CI nespustí (větev forku nejde
    dispatchnout): správce ji pushne do repozitáře a štítek dá na ten PR.
@@ -115,7 +118,8 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | MF checks, Spectral, matice | ~40–60 s |
 
 Wall time PR: ~13–15 min (CI a e2e běží souběžně; e2e = image ~4 min + Chromium ~8 min). Se štítkem `full-ci`
-přibude druhý build image v dispečovaném běhu (~4 min) a ~5 min Firefox/WebKit souběžně. Minuty na standardních
+přibude druhý build image v dispečovaném běhu (~4 min) a ~5 min Firefox/WebKit souběžně; `Full CI result` je hotové
+~10–12 min po dispatchi (čeká na nejdelší běh, e2e). Minuty na standardních
 runnerech veřejného repozitáře se neúčtují; úložiště artefaktů veřejného repozitáře se také neúčtuje, přesto mají
 image (`release-images`) retenci 1 den a reporty e2e 14 dní.
 
@@ -126,7 +130,7 @@ image (`release-images`) retenci 1 den a reporty e2e 14 dní.
   `tools/ci/src/full-ci-plan.test.ts`), takže kód z forku nedostane tajemství ani token se zápisem.
 - **Výchozí `GITHUB_TOKEN` jen pro čtení**: Settings → Actions → General → Workflow permissions → „Read repository
   contents and packages permissions“. Každý workflow si zápis žádá sám (`release.yml` contents/pull-requests,
-  `full-ci.yml` job `dispatch` actions, `audit-nightly.yml` a `ci-alert.yml` issues). „Allow GitHub Actions to create
+  `full-ci.yml` job `dispatch` actions: write, job `result` jen actions: read, `audit-nightly.yml` a `ci-alert.yml` issues). „Allow GitHub Actions to create
   and approve pull requests“ zůstává zapnuté kvůli release-please.
 - **Secret scanning a push protection**: Settings → Code security → zapnout (u veřejných repozitářů zdarma); gitleaks
   v CI zůstává.
@@ -154,9 +158,10 @@ Proto dvě vrstvy:
      název = workflow se nespustil (vypnutý v GitHubu, chyba YAML) → nesloučit;
    - žádná kontrola head commitu není `fail` ani `pending` (`skipping` je v pořádku; `cancel` jen tehdy, když stejně
      pojmenovaná kontrola z novějšího běhu téhož commitu prošla);
-   - **RISKY PR** (a každý PR s `fullCiAdvised: true`): štítek `full-ci`, guard volaný s `--full-ci` (přidá
-     `E2E (firefox)`, `E2E (webkit)`, trivy + SBOM, tři Storybooky, Security scan, Backup and restore), větev před
-     tímto během aktualizovaná vůči `main`; dál platí schválení člověkem.
+   - **RISKY PR** (a každý PR s `fullCiAdvised: true`): štítek `full-ci`, guard volaný s `--full-ci` (přidá jedinou
+     kontrolu `Full CI result`, která zastupuje E2E Firefox/WebKit, trivy + SBOM, tři Storybooky, Security scan a
+     Backup and restore – jejich vlastní joby se v PR neukážou), větev před tímto během aktualizovaná vůči `main`;
+     dál platí schválení člověkem.
 
 `expected-checks.mjs` čte `paths:`/`paths-ignore:` a názvy jobů přímo z `.github/workflows`; podmíněné joby
 (`if:`) musí být zařazené v `CONDITIONS` nebo `ALWAYS_ON_PR`, jinak test spadne. Nová kontrola na PR se tak do
