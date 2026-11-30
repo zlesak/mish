@@ -122,6 +122,13 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
         )
       ) : null}
 
+      {/* The warning of the last processing is the owner's (and the administrator's): the model works, only slower. */}
+      {(manage || viewer.isAdmin) && model.conversionWarning ? (
+        <Notification tone="warning" title={t('detail.conversionWarning')}>
+          {problemText(model.conversionWarning)}
+        </Notification>
+      ) : null}
+
       {model.model?.id ? (
         <Suspense
           fallback={

@@ -462,7 +462,14 @@
     "failed": {
       "title": "We cannot import this file",
       "guide": "In Moodle, choose Administration → Download book (IMS CP) for the book and upload the downloaded ZIP file.",
-      "again": "Try another file"
+      "again": "Try another file",
+      "interruptedTitle": "The upload was interrupted",
+      "interrupted": "The connection dropped while the file was uploading, and nothing was imported. Please upload the file again."
+    },
+    "background": {
+      "title": "The import continues in the background",
+      "text": "The server keeps processing the file. You will find the finished draft in the chapter list under the filter My drafts.",
+      "close": "Close and let it run"
     },
     "skipped": {
       "MISSING_HTML": "A chapter of the book without a page",

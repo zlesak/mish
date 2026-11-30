@@ -28,6 +28,11 @@ async function* chunks(data: Buffer | string, size = 64 * 1024): AsyncGenerator<
 const convert = (data: Buffer | string, kind: SourceKind = 'obj', runner = new ConversionRunner(LIMITS)) =>
   runner.run(chunks(data), { kind, name: 'test', signal: never });
 
+/** A GLB over the memory budget: refused before allocating as RESOURCE_LIMIT (OBJ), or served as uploaded (GLB, NIT-7). */
+const budgetRefused = (r: RunResult): boolean =>
+  (r.kind === 'failed' && r.reason === 'RESOURCE_LIMIT') ||
+  (r.kind === 'unchanged' && /memory budget/.test(String((r as { reason?: string }).reason)));
+
 function converted(result: RunResult): Uint8Array {
   if (result.kind !== 'converted') throw new Error(`not converted: ${JSON.stringify(result)}`);
   return result.glb;
@@ -394,6 +399,18 @@ function heapHeavyGlb(): Buffer {
   return Buffer.concat([header, padded]);
 }
 
+describe('NIT-7: a GLB whose re-code plan exceeds the memory budget is served as uploaded, no warning', () => {
+  it('RESOURCE_LIMIT-NIT-7: an 8 MB incompressible GLB over a small budget → unchanged, not failed', async () => {
+    const runner = new ConversionRunner({ ...LIMITS, maxMemoryMb: 64 });
+    expect((await convert(padGlb(8), 'glb', runner)).kind).toBe('unchanged');
+  });
+
+  it('RESOURCE_LIMIT-NIT-7: an OBJ over the budget still fails (nothing to show without conversion)', async () => {
+    const runner = new ConversionRunner({ ...LIMITS, maxMemoryMb: 1 });
+    expect(await convert(gridObj(120), 'obj', runner)).toMatchObject({ kind: 'failed', reason: 'RESOURCE_LIMIT' });
+  });
+});
+
 describe('ConversionRunner limits (R29: timeout, resourceLimits, memory budget, abort, concurrency 1)', () => {
   it('over the timeout → TIMEOUT, the worker is terminated (here: a source that never ends)', async () => {
     const runner = new ConversionRunner({ ...LIMITS, timeoutMs: 300 });
@@ -572,7 +589,7 @@ describe('hostile GLB: library allocations driven by declared sizes are charged 
     const file = sparseCommitGlb();
     expect(file.length).toBeLessThan(11 * 1024 * 1024);
     const { result, growthMb } = await peakRss(() => convert(file, 'glb', runner()));
-    expect(result).toMatchObject({ kind: 'failed', reason: 'RESOURCE_LIMIT' });
+    expect(budgetRefused(result), JSON.stringify({ ...result, glb: undefined })).toBe(true);
     // Without the pre-check the worker commits ~2.3 GB (container OOM-killed at 1 GiB); with it, a few copies of 10 MB.
     expect(growthMb).toBeLessThan(256);
   });
@@ -594,8 +611,8 @@ describe('hostile GLB: library allocations driven by declared sizes are charged 
         }),
     ],
     ['a Meshopt bufferView decoding to 2 GiB', meshoptBombGlb],
-  ])('%s → RESOURCE_LIMIT', async (_, make) => {
-    expect(await convert(make(), 'glb', runner())).toMatchObject({ kind: 'failed', reason: 'RESOURCE_LIMIT' });
+  ])('%s → refused over the budget', async (_, make) => {
+    expect(budgetRefused(await convert(make(), 'glb', runner()))).toBe(true);
   });
 
   it.each([
@@ -1078,9 +1095,14 @@ describe('every generator of the audit: memory used ≤ charged + constant, CPU 
     ['1500 metadata properties on one 1 MB view (gen8, G2)', () => metadataGlb(1, 1500), 'glb', ['unchanged']],
     ['vertex-heavy OBJ (gen12, 20 MB)', () => vertsObj(20), 'obj', ['converted', 'RESOURCE_LIMIT']],
     ['face-heavy OBJ (gen9, 20 MB)', () => facesObj(20), 'obj', ['converted', 'RESOURCE_LIMIT']],
-    ['a zero-filled 50M-element accessor (gen11)', () => zeroCountGlb(50_000_000), 'glb', ['RESOURCE_LIMIT']],
+    [
+      'a zero-filled 50M-element accessor (gen11)',
+      () => zeroCountGlb(50_000_000),
+      'glb',
+      ['RESOURCE_LIMIT', 'unchanged'],
+    ],
     ['sparse-override (gen3, 4 MB)', () => sparseOverrideGlb(4), 'glb', ['INVALID_FILE']],
-    ['sparse-commit (gen2)', () => sparseCommitGlb(), 'glb', ['RESOURCE_LIMIT']],
+    ['sparse-commit (gen2)', () => sparseCommitGlb(), 'glb', ['RESOURCE_LIMIT', 'unchanged']],
   ] as const)('%s', async (_, make, kind, outcomes) => {
     const r = await run(make(), kind);
     expect(outcomes as readonly string[]).toContain(r.result.kind === 'failed' ? r.result.reason : r.result.kind);
@@ -1148,7 +1170,7 @@ describe('every generator of the audit: memory used ≤ charged + constant, CPU 
     ['vertex-heavy OBJ 20 MB, budget 137 (reorder outputs)', () => vertsObj(20), 'obj', 137],
   ] as const)('small budget: %s → RESOURCE_LIMIT before allocating', async (_, make, kind, budget) => {
     const r = await run(make(), kind, budget);
-    expect(r.result).toMatchObject({ kind: 'failed', reason: 'RESOURCE_LIMIT' });
+    expect(budgetRefused(r.result), JSON.stringify({ ...r.result, glb: undefined })).toBe(true);
     expectBounded(r);
   });
 });

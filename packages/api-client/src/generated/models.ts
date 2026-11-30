@@ -799,7 +799,10 @@ export type ListModelsParams = {
    * @maximum 100
    */
   size?: number;
-  /** Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). */
+  /**
+   * Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,
+   * bez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.
+   */
   sortBy?: ListModelsSortBy;
   /** Směr řazení. */
   sortDir?: ListModelsSortDir;
@@ -809,7 +812,7 @@ export type ListModelsParams = {
   searchText?: string;
   /** Přesná identita autora (`sub`). */
   creatorId?: string;
-  /** Část jména autora, bez ohledu na velikost písmen. */
+  /** Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). */
   creatorName?: string;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
@@ -848,8 +851,6 @@ export const ListModelsSortBy = {
   name: 'name',
   created: 'created',
   updated: 'updated',
-  description: 'description',
-  creatorId: 'creatorId',
   creatorName: 'creatorName',
 } as const;
 
