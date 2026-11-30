@@ -55,6 +55,16 @@ async function pickDana(user: ReturnType<typeof userEvent.setup>) {
   await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
 }
 
+// The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
+// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+beforeAll(async () => {
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
+  await pickDana(userEvent.setup());
+  await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+  cleanup();
+  api.mockClear();
+});
+
 describe('model: change owner (admin)', () => {
   it('asks for teachers only, confirms, and sends the new ownerId with the current version', async () => {
     const user = userEvent.setup();

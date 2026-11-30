@@ -89,6 +89,15 @@ const stepTexts = () =>
     (s) => `${s.getAttribute('data-step-content')}:${s.innerHTML}`,
   );
 
+// The first render is cold code (hundreds of ms on a fast machine, seconds on a 2-core CI runner): done once here
+// (hookTimeout 10 s), so the first test's timeout measures the page.
+beforeAll(async () => {
+  render(remote(i18n, '/chapters/c1'));
+  await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+  await screen.findByText('scene femur');
+  cleanup();
+});
+
 describe('Náhled pro studenty', () => {
   it('renders every step with the same DOM as the reader', async () => {
     render(remote(i18n, '/chapters/c1'));
