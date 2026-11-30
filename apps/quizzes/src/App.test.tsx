@@ -7,12 +7,13 @@ import type { I18n } from '@mish/i18n';
 import type { RemoteRoute } from '@mish/mf-config/contract';
 import { routes } from './routes';
 import { fakeAuth } from './test/auth';
-import { loadI18n, remote, warmUp } from './test/render';
+import { loadI18n, remote, stubEmptyApi, warmUp } from './test/render';
 
 // Server rendering while the session is still being restored: every page shows its template with one h1, never a blank or the 404.
 let i18n: I18n;
 beforeAll(async () => {
   fakeAuth(null);
+  stubEmptyApi();
   i18n = await loadI18n();
 });
 

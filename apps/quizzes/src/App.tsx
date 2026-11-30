@@ -60,7 +60,7 @@ export default function QuizzesApp(props: RemoteAppProps) {
   return (
     <div data-remote="quizzes" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={lazyPage(<QuizList Page={Page} />)} />
+        <Route index element={lazyPage(<QuizList Page={Page} basePath={props.basePath} />)} />
         {/* Role guards sit outside the lazy page: a student is turned away before the editor's code downloads. */}
         <Route
           path={routes.create.path}
@@ -77,7 +77,10 @@ export default function QuizzesApp(props: RemoteAppProps) {
         <Route path={routes.attempt.path} element={lazyPage(<QuizPlayerPage Page={Page} />, t('attempt.title'))} />
         <Route path={routes.results.path} element={lazyPage(<MyResultsPage Page={Page} />, t('results.title'))} />
         <Route path={routes.result.path} element={lazyPage(<QuizResultPage Page={Page} />, t('result.title'))} />
-        <Route path={routes.detail.path} element={lazyPage(<QuizDetail Page={Page} />, t('detail.title'))} />
+        <Route
+          path={routes.detail.path}
+          element={lazyPage(<QuizDetail Page={Page} basePath={props.basePath} />, t('detail.title'))}
+        />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </div>

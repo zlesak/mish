@@ -1,16 +1,17 @@
 // Seeding the stack (lib/seed.ts): one item per kind through the API, in one serial step of the warm-up, reused
 // within a run when its recorded id still answers (idempotent). A failure throws: on a stack the suite never falls
-// back to a stand-in id. `chapter` (M2-8) comes after `model`, which it uses.
+// back to a stand-in id. `chapter` (M2-8) comes after `model`, which it uses; `quiz` (M3-7) after `chapter`.
 import type { APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi } from './api';
 import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
+import { quizInput, SEED_QUIZ_NAME } from './seed-quiz';
 import type { TestUser } from './keycloak';
 import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type SeedKind } from './seed';
 
 export interface Seeder {
   user: TestUser;
   /** Listing the seed is found in by its exact name (when the recorded id is lost the stack still has it). */
-  listing: '/api/models' | '/api/chapters';
+  listing: '/api/models' | '/api/chapters' | '/api/quizzes';
   /** Name of the seed in that listing. */
   name: string;
   /** The recorded item still exists as the seed (right name and state, readable by its user). */
@@ -18,7 +19,7 @@ export interface Seeder {
   create: (api: APIRequestContext) => Promise<string>;
 }
 
-const seeders: Record<SeedKind, Seeder> = {
+export const seeders: Record<SeedKind, Seeder> = {
   model: {
     user: 'alice',
     listing: '/api/models',
@@ -43,6 +44,26 @@ const seeders: Record<SeedKind, Seeder> = {
       return chapter.name === SEED_CHAPTER_NAME && chapter.state === 'published';
     },
     create: createSeedChapter,
+  },
+  quiz: {
+    user: 'alice',
+    listing: '/api/quizzes',
+    name: SEED_QUIZ_NAME,
+    // Found by name in any state (alice sees drafts): a seed someone unpublished by hand is published again here,
+    // never duplicated by a second seed with the same name (a strict-mode failure in the specs).
+    exists: async (api, id) => {
+      const response = await api.get(`/api/quizzes/${encodeURIComponent(id)}/summary`);
+      if (!response.ok()) return false;
+      const quiz = (await response.json()) as { name?: string; state?: string; version?: number };
+      if (quiz.name !== SEED_QUIZ_NAME) return false;
+      if (quiz.state !== 'published')
+        await ok(
+          await api.post(`/api/quizzes/${id}/publish`, { data: { version: quiz.version } }),
+          'republish seed quiz',
+        );
+      return true;
+    },
+    create: createSeedQuiz,
   },
 };
 
@@ -73,6 +94,21 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
   const { version } = await ok<{ version: number }>(await api.get(`/api/models/${draft}`), 'draft model');
   await ok(await api.post(`/api/models/${draft}/unpublish`, { data: { version } }), 'unpublish the draft model');
+  return created.id;
+}
+
+/** The seeded quiz: published, linked to the seeded chapter, one single-choice question (lib/seed-quiz.ts). */
+async function createSeedQuiz(api: APIRequestContext): Promise<string> {
+  const chapterId = readSeed().chapter;
+  if (!chapterId) throw new Error('seed quiz: no seeded chapter (the chapter kind is seeded first)');
+  const created = await ok<{ id: string; version: number }>(
+    await api.post('/api/quizzes', { data: quizInput({ name: SEED_QUIZ_NAME, chapterId }) }),
+    'create seed quiz',
+  );
+  await ok(
+    await api.post(`/api/quizzes/${created.id}/publish`, { data: { version: created.version } }),
+    'publish quiz',
+  );
   return created.id;
 }
 

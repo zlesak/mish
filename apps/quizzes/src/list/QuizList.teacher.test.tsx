@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+let i18n: I18n;
+const quiz = (over: Record<string, unknown>) => ({
+  id: 'q1',
+  name: 'Kosti stehna',
+  state: 'published',
+  ownerId: 'alice-sub',
+  creatorId: 'alice-sub',
+  creatorName: 'alice',
+  chapterId: 'c1',
+  chapterName: 'Dolní končetina',
+  timeLimit: 20,
+  questionCount: 6,
+  maxScore: 15,
+  showCorrectAnswers: false,
+  hasTextureQuestion: false,
+  updated: '2026-11-26T10:00:00Z',
+  ...over,
+});
+const page = {
+  total: 2,
+  page: 0,
+  elements: [
+    quiz({ description: '<b>není HTML</b>' }),
+    quiz({
+      id: 'q2',
+      name: 'Pánev',
+      state: 'draft',
+      ownerId: 'dana-sub',
+      chapterId: null,
+      chapterName: null,
+      timeLimit: 0,
+    }),
+  ],
+};
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+  const path = new URL(String(input), 'https://app').pathname;
+  if (path === '/api/chapters') return json({ total: 1, page: 0, elements: [{ id: 'c1', name: 'Dolní končetina' }] });
+  return json(page);
+});
+const listCalls = () =>
+  fetchSpy.mock.calls.map(([url]) => new URL(String(url), 'https://app')).filter((u) => u.pathname === '/api/quizzes');
+const rows = () => screen.getAllByRole('listitem').filter((li) => li.querySelector('h2'));
+
+beforeAll(async () => {
+  i18n = await loadI18n();
+  await import('./QuizList');
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+  localStorage.clear();
+});
+
+describe('quizzes listing for a teacher (#91)', () => {
+  it('rows link to the detail, with state, limit, chapter, counts; the count right away; text is not markup', async () => {
+    render(remote(i18n, '/quizzes'));
+    const link = await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(link.getAttribute('href')).toBe('/quizzes/q1');
+    expect(screen.getByText(i18n.t('quizzes:list.count', { count: 2 }))).toBeTruthy();
+    const [first, second] = rows();
+    expect(within(first!).getByText(i18n.t('quizzes:list.state.published'))).toBeTruthy();
+    expect(within(first!).getByText(i18n.t('quizzes:list.timed', { minutes: 20 }))).toBeTruthy();
+    expect(within(first!).getByRole('link', { name: 'Dolní končetina' }).getAttribute('href')).toBe('/chapters/c1');
+    expect(within(second!).getByText(i18n.t('quizzes:list.state.draft'))).toBeTruthy();
+    expect(within(second!).getByText(i18n.t('quizzes:list.meta.noChapter'))).toBeTruthy();
+    // Edit only on the teacher's own quiz.
+    expect(
+      within(first!)
+        .getByRole('link', { name: i18n.t('quizzes:list.edit') })
+        .getAttribute('href'),
+    ).toBe('/quizzes/q1/upravit');
+    expect(within(second!).queryByRole('link', { name: i18n.t('quizzes:list.edit') })).toBeNull();
+    // Only one request for the page: no results query for staff, no chapter query until the panel opens.
+    expect(fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname)).toEqual(['/api/quizzes']);
+  });
+
+  it('Moje koncepty, state, search and chapter from a link go to the request', async () => {
+    render(remote(i18n, '/quizzes?rozsah=mine-drafts&hledat=femur&kapitola=c1'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    const p = listCalls().at(-1)!.searchParams;
+    expect([p.get('ownerId'), p.get('state'), p.get('searchText'), p.get('chapterId')]).toEqual([
+      'alice-sub',
+      'draft',
+      'femur',
+      'c1',
+    ]);
+    // The chip names the chapter, not its id.
+    expect(
+      await screen.findByText(i18n.t('quizzes:list.filters.chip.chapter', { name: 'Dolní končetina' })),
+    ).toBeTruthy();
+  });
+
+  it('Vše / Moje / Moje koncepty: the choice is remembered on the device and goes to the request', async () => {
+    render(remote(i18n, '/quizzes'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    await userEvent.click(
+      screen.getByRole('button', { name: new RegExp(`^${i18n.t('quizzes:list.filters.scope.mine')}$`) }),
+    );
+    expect(localStorage.getItem('mish.quizzes.scope')).toBe('mine');
+    await vi.waitFor(() => expect(listCalls().at(-1)!.searchParams.get('ownerId')).toBe('alice-sub'));
+  });
+
+  it('the teacher has Vytvořit kvíz', async () => {
+    render(remote(i18n, '/quizzes'));
+    const create = await screen.findByRole('link', { name: i18n.t('quizzes:list.create') });
+    expect(create.getAttribute('href')).toBe('/quizzes/novy');
+  });
+});

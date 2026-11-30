@@ -1,6 +1,7 @@
 import type { APIRequestContext } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
-import { ensureSeed, type Seeder } from './seeding';
+import { ensureSeed, seeders, type Seeder } from './seeding';
+import { SEED_QUIZ_NAME } from './seed-quiz';
 
 // A listing that answers like the API: items by name; `exists` says whether an id is the live seed.
 function stack(items: { id: string; name: string }[]) {
@@ -44,5 +45,36 @@ describe('seeder reuse (M2 follow-up: lost record file)', () => {
     const api = stack([{ id: 'found', name: 'Seed' }]);
     const create = vi.fn(async () => 'new');
     expect(await ensureSeed(seeder(new Set(['found']), create), api, 'gone')).toEqual({ id: 'found', reused: true });
+  });
+});
+
+describe('seed:quiz reuse (round 2: a seed unpublished by hand)', () => {
+  const api = (quiz: { name: string; state: string; version: number }) => {
+    const post = vi.fn(async () => ({
+      ok: () => true,
+      status: () => 200,
+      text: async () => '',
+      json: async () => ({}),
+    }));
+    const get = vi.fn(async () => ({
+      ok: () => true,
+      status: () => 200,
+      text: async () => '',
+      json: async () => quiz,
+    }));
+    return { api: { get, post } as unknown as APIRequestContext, post };
+  };
+
+  it('a draft seed is published again with its version, not replaced by a second seed', async () => {
+    const { api: stub, post } = api({ name: SEED_QUIZ_NAME, state: 'draft', version: 3 });
+    expect(await seeders.quiz.exists(stub, 'q1')).toBe(true);
+    expect(post).toHaveBeenCalledWith('/api/quizzes/q1/publish', { data: { version: 3 } });
+  });
+
+  it('a published seed is left alone; another quiz under the id is not the seed', async () => {
+    const published = api({ name: SEED_QUIZ_NAME, state: 'published', version: 3 });
+    expect(await seeders.quiz.exists(published.api, 'q1')).toBe(true);
+    expect(published.post).not.toHaveBeenCalled();
+    expect(await seeders.quiz.exists(api({ name: 'Jiný', state: 'published', version: 1 }).api, 'q2')).toBe(false);
   });
 });
