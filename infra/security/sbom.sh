@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SBOM of the release images (W15, #94): SPDX JSON per image, made with syft from the image as built (every OS
 # package and every node module that ships, not the lockfile's wish list). release.yml attaches the files to the
-# GitHub release; security-scan.yml keeps them as a workflow artifact.
+# GitHub release; e2e.yml (job `scan`) keeps them as a workflow artifact.
 #
 #   infra/security/sbom.sh <output dir> <image ref>...      # writes <output dir>/<name>_<tag>.spdx.json
 #

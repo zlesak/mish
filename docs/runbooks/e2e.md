@@ -67,6 +67,11 @@ Bez stacku: `pnpm build:release`, potom `cd e2e && pnpm e2e` (server vydání na
 
 ## Doba běhu (lokální gate místo GitHubu)
 
+**Od varianty B ([ci.md](ci.md)) běží `e2e.yml` znovu na GitHubu:** Chromium na každém PR (kromě čistě
+dokumentačních), všechny tři prohlížeče v noci po změně `main` (nad sloučeným stavem) a Firefox a WebKit se štítkem
+`full-ci`. Měřeno na GitHubu (29. 11. 2026):
+`Release images` ~4 min, `E2E (chromium)` ~8 min, Firefox a WebKit ~4 min. Níže je historie z doby lokální brány.
+
 Od 29. 11. 2026 jsou těžké workflow na GitHubu vypnuté (šetření minut Actions) a celé CI včetně `e2e.yml` ve třech
 prohlížečích běží v **lokálním gate** (`mish-gate <PR>`, PLAN-M2 §8); merge bez jeho záznamu pro hlavu PR nejde.
 Cíl „`e2e.yml` ≤ 15 min z GitHubu“ se proto nahrazuje naměřenou dobou gate (celé CI: lint, typecheck, testy, build,

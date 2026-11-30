@@ -247,8 +247,8 @@ dál poslouchá na 8080/8443 bez roota), hesla generovaná
 (`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu), skutečný certifikát
 ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
 `start` s produkčním realmem. Verze a changelog vydání dělá release-please (R21,
-`.github/workflows/release.yml`, jen PR a tag, nic nenasazuje); image staví a kontroluje
-`.github/workflows/images.yml` (bez push).
+`.github/workflows/release.yml`, jen PR a tag, nic nenasazuje); image staví (jednou za běh),
+kontroluje a předává e2e a trivy job `images` v `.github/workflows/e2e.yml` (bez push; kdy běží: [ci.md](ci.md)).
 
 **release-please potřebuje nastavení repozitáře** „Allow GitHub Actions to create and approve pull
 requests“ (Settings → Actions → General; v zlesak/mish zapnuto 2026-11-28, API
