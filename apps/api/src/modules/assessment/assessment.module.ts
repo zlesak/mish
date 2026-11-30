@@ -1,0 +1,35 @@
+import { Module } from '@nestjs/common';
+import { QuizzesModule, QuizzesPublicApi } from '../quizzes';
+import { UsersModule } from '../users';
+import { AttemptsController, ResultsController } from './assessment.controller';
+import { AttemptsService } from './attempts.service';
+import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, ResultLoader } from './loaders';
+import { QuizOwnersConsumer } from './owners.consumer';
+import { QuizzesForAssessment } from './ports';
+import { AssessmentPublicApi, AssessmentPublicApiImpl } from './public-api';
+import { ResultsService } from './results.service';
+import { ASSESSMENT_CLOCK, type Clock } from './time';
+
+// The `assessment` module (#27, ADR 0006 R44–R50, R52): attempts with server time, per-question saves, submission and
+// close, results and the per-quiz overview. Other modules use it only through index.ts (AR-03).
+@Module({
+  // UsersPublicApi (R32): student names in teachers' result lists. QuizzesPublicApi (M3-4): the quiz with its key for a
+  // new attempt and the current showCorrectAnswers (R47); it implements the port this module owns (ports.ts).
+  imports: [UsersModule, QuizzesModule],
+  controllers: [AttemptsController, ResultsController],
+  providers: [
+    AttemptsService,
+    ResultsService,
+    QuizOwnersConsumer,
+    QuizTakeLoader,
+    AttemptLoader,
+    ResultLoader,
+    ResultDetailLoader,
+    QuizResultsLoader,
+    { provide: ASSESSMENT_CLOCK, useValue: ((): Date => new Date()) satisfies Clock },
+    { provide: QuizzesForAssessment, useExisting: QuizzesPublicApi },
+    { provide: AssessmentPublicApi, useClass: AssessmentPublicApiImpl },
+  ],
+  exports: [AssessmentPublicApi],
+})
+export class AssessmentModule {}

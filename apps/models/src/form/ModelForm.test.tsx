@@ -81,6 +81,17 @@ async function fillForm(file: File) {
   return user;
 }
 
+// The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
+// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+beforeAll(async () => {
+  await Promise.all([import('@mish/ui/dialog'), import('./ModelForm')]);
+  const user = await fillForm(objWithoutUv());
+  await user.click(screen.getByRole('button', { name: t('form.publish') }));
+  await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+  cleanup();
+  api.mockClear();
+});
+
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
   it('asks first; Zpět k úpravám saves nothing; Uložit jako koncept creates without publishing', async () => {
     const user = await fillForm(objWithoutUv());

@@ -1,0 +1,175 @@
+import { Body, Controller, Get, Headers, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import type { z } from 'zod';
+import {
+  CurrentPrincipal,
+  IDEMPOTENCY_KEY,
+  KIT_AUDIT,
+  ListFilter,
+  LoadedResource,
+  Operation,
+  ProblemException,
+  unwrap,
+  ZodBody,
+  type AuditLog,
+  type PendingFilter,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
+import {
+  answerSaveSchema,
+  attemptLocation,
+  attemptStartSchema,
+  attemptSubmitSchema,
+  overviewQuerySchema,
+  resultLocation,
+  stateQuerySchema,
+  type AnswerSave,
+  type AttemptDocument,
+  type AttemptSubmit,
+  type ResultDocument,
+} from './attempt';
+import { AttemptsService } from './attempts.service';
+import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, ResultLoader } from './loaders';
+import type { QuizForAttempt } from './ports';
+import { resultListQuerySchema, ResultsService } from './results.service';
+
+/** Query parameters: 400 REQUEST_INVALID naming the parameter (after authorization, like the body). */
+function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  throw new ProblemException({
+    code: 'REQUEST_INVALID',
+    errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? ''), code: i.code.toUpperCase() })),
+  });
+}
+
+const attemptOf = (r: ResourceFacts) => r.entity as AttemptDocument;
+
+/** docs/api/assessment.yaml, tag attempts. Every route is a matrix operation (quiz.take, attempt.*). */
+@Controller('attempts')
+export class AttemptsController {
+  constructor(
+    private readonly attempts: AttemptsService,
+    private readonly results: ResultsService,
+    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+  ) {}
+
+  @Post()
+  @Operation('startQuizAttempt', { load: QuizTakeLoader, audit: { action: 'start', entity: 'attempt' } })
+  async start(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(attemptStartSchema)) _body: { quizId: string },
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { attempt, created } = unwrap(await this.attempts.start(resource.entity as QuizForAttempt, principal));
+    if (created) {
+      res.status(201).setHeader('Location', attemptLocation(attempt._id));
+      this.audit.record({ action: 'start', outcome: 'success', entity: { type: 'attempt', id: attempt._id } });
+    } else {
+      res.status(200);
+    }
+    return this.attempts.view(attempt);
+  }
+
+  @Get()
+  @Operation('getQuizAttemptState', { filter: true })
+  state(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    return this.attempts.state(parseQuery(stateQuerySchema, raw).quizId, filter, principal);
+  }
+
+  @Get(':attemptId')
+  @Operation('getQuizAttempt', { load: AttemptLoader })
+  get(@LoadedResource() resource: ResourceFacts) {
+    return this.attempts.view(attemptOf(resource));
+  }
+
+  @Put(':attemptId/answers/:questionId')
+  @Operation('saveAttemptAnswer', { load: AttemptLoader })
+  async save(
+    @LoadedResource() resource: ResourceFacts,
+    @Param('questionId') questionId: string,
+    @Body(new ZodBody(answerSaveSchema)) body: AnswerSave,
+  ) {
+    return this.attempts.savedView(unwrap(await this.attempts.save(attemptOf(resource), questionId, body)));
+  }
+
+  /**
+   * Idempotency (AS-04, main 30. 11.): `Idempotency-Key` is required and checked like the kit does, but the natural key
+   * is the attempt: a repeated submission – with the same key or another – finds the attempt closed and gets its result
+   * (200, ASM-020). Nothing is stored under the key, so a replay is a fresh resultView (R47 at display time) and the
+   * answer key never lands in the idempotency store.
+   */
+  @Post(':attemptId/submit')
+  @Operation('submitQuizAttempt', { load: AttemptLoader, audit: { action: 'submit', entity: 'attempt' } })
+  async submit(
+    @LoadedResource() resource: ResourceFacts,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body(new ZodBody(attemptSubmitSchema)) body: AttemptSubmit,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (key === undefined || key === '') {
+      throw new ProblemException({
+        code: 'REQUEST_INVALID',
+        errors: [{ pointer: '', code: 'IDEMPOTENCY_KEY_REQUIRED', params: { header: 'Idempotency-Key' } }],
+      });
+    }
+    if (!IDEMPOTENCY_KEY.test(key)) {
+      throw new ProblemException({
+        code: 'REQUEST_INVALID',
+        errors: [{ pointer: '', code: 'IDEMPOTENCY_KEY_INVALID', params: { header: 'Idempotency-Key' } }],
+      });
+    }
+    const attempt = attemptOf(resource);
+    const { result, created } = unwrap(await this.attempts.submit(attempt, body));
+    // 201 only for a result this submission made; an attempt that was closed already – or that this very request
+    // found past the tolerance and closed from its saved answers – answers 200 with `completion: expired` (ASM-018).
+    if (created && result.completion === 'submitted') {
+      res.status(201).setHeader('Location', resultLocation(result._id));
+      this.audit.record({ action: 'submit', outcome: 'success', entity: { type: 'attempt', id: attempt._id } });
+    } else {
+      res.status(200);
+    }
+    return this.results.submitted(result, principal);
+  }
+}
+
+/** docs/api/assessment.yaml, tag results (result.*). Static paths before `{resultId}`. */
+@Controller('results')
+export class ResultsController {
+  constructor(private readonly results: ResultsService) {}
+
+  @Get()
+  @Operation('listQuizResults', { filter: true })
+  list(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    return this.results.list(parseQuery(resultListQuerySchema, raw), filter, principal);
+  }
+
+  @Get('overview')
+  @Operation('getQuizResultsOverview', { load: QuizResultsLoader })
+  overview(@Query() raw: Record<string, unknown>) {
+    return this.results.overview(parseQuery(overviewQuerySchema, raw).quizId);
+  }
+
+  @Get(':resultId')
+  @Operation('getQuizResult', { load: ResultDetailLoader })
+  get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
+    return this.results.detail(resource.entity as ResultDocument, resource, principal, true);
+  }
+
+  @Get(':resultId/summary')
+  @Operation('getQuizResultSummary', { load: ResultLoader })
+  summary(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
+    return this.results.detail(resource.entity as ResultDocument, resource, principal, false);
+  }
+}

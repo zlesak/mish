@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { defaultFlagValues, type FlagValues } from '@mish/flags';
 import { ServiceKitModule, type ServiceKitOptions } from '@mish/service-kit';
 import { HealthController } from './health/health.controller';
+import { AssessmentModule } from './modules/assessment';
 import { ChaptersModule } from './modules/chapters';
 import { DocsModule } from './modules/docs';
 import { FlagsModule } from './modules/flags';
@@ -36,6 +37,7 @@ export class AppModule {
         UsersModule,
         SearchModule,
         DocsModule,
+        AssessmentModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: RELEASE_COMMIT, useValue: release.commit }],

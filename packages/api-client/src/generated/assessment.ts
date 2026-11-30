@@ -658,13 +658,15 @@ export type QuizResultsOverviewDistributionItem = {
 
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
+  /** Znění ze snímku nejnovějšího výsledku, který otázku obsahuje. */
   questionText: string;
   type: QuestionType;
   /**
-   * Počet výsledků, které otázku obsahují.
+   * Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
+   * Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (DEVCR M3-1 NIT 5, main 30. 11.).
    * @minimum 0
    */
-  answeredCount: number;
+  resultCount: number;
   /**
    * Podíl výsledků s `outcome` `correct`.
    * @minimum 0
@@ -2030,7 +2032,9 @@ export const getSaveAttemptAnswerUrl = (attemptId: string, questionId: QuestionI
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
  * pak `409 ATTEMPT_CLOSED` s `params.resultId` (ASM-047); prošlý pokus zápis sám uzavře (líné uzavření,
- * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`.
+ * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
+ * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
+ * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const saveAttemptAnswer = async (
@@ -2098,7 +2102,9 @@ export type SaveAttemptAnswerMutationVariables = { attemptId: string; questionId
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
  * pak `409 ATTEMPT_CLOSED` s `params.resultId` (ASM-047); prošlý pokus zápis sám uzavře (líné uzavření,
- * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`.
+ * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
+ * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
+ * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const useSaveAttemptAnswer = <TError = Problem, TContext = unknown>(
