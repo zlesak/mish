@@ -3,7 +3,8 @@
 // The work is measured at size n and 4n; linear code stays near 4×, quadratic code near 16×. Measured as CPU time of
 // this thread, not wall-clock: under contention wall-clock includes the time the thread waits for a core (a run
 // with 24 busy loops on 12 cores showed a false 18× for linear code), CPU time does not. Each size is measured
-// several times, interleaved, and the fastest run counts.
+// several times, interleaved, and the fastest run counts. Every timed batch repeats the work until it takes
+// MIN_BATCH_MS of CPU (see measureScaling), so the ratio never rests on sub-millisecond measurements.
 
 /**
  * Linear growth from n to 4n stays below this; quadratic growth (16×) does not. Measured (CPU time, fastest of 3–5):
@@ -13,10 +14,21 @@
 export const MAX_GROWTH_4N = 7;
 
 export interface Scaling {
+  /** CPU ms of one batch of `reps` runs of `work(n)` (fastest batch). */
   small: number;
+  /** CPU ms of one batch of `reps` runs of `work(4n)` (fastest batch). */
   large: number;
   growth: number;
+  /** How many times `work` ran inside one timed batch (the same at both sizes). */
+  reps: number;
 }
+
+/**
+ * A timed batch lasts at least this long at size n. Below that, the clock tick and one GC or JIT hiccup dominate the
+ * ratio (CI run on GitHub's 2-core runners: 0.9 ms vs 6.8 ms gave a false 7.4× for linear code).
+ */
+export const MIN_BATCH_MS = 30;
+const MAX_REPS = 2_000;
 
 /** CPU time of this thread in ms (Node ≥ 23.9: process.threadCpuUsage; else the whole process). */
 const cpuMs = (): number => {
@@ -24,31 +36,44 @@ const cpuMs = (): number => {
   return (usage.user + usage.system) / 1000;
 };
 
-const timed = (work: () => unknown): number => {
+const batch = (work: () => unknown, reps: number): number => {
   const start = cpuMs();
-  work();
+  for (let i = 0; i < reps; i += 1) work();
   return cpuMs() - start;
 };
 
-/** Fastest of `runs` timings of `work(n)` and `work(4n)`, after one warm-up of each (JIT). */
-export function measureScaling(work: (n: number) => unknown, n: number, runs = 3): Scaling {
-  work(n);
-  work(4 * n);
+/**
+ * Fastest of `runs` timed batches of `work(n)` and of `work(4n)`, interleaved. Each batch repeats the work `reps` times
+ * (same count at both sizes, so the ratio is unchanged) with `reps` chosen so that a batch at size n takes at least
+ * MIN_BATCH_MS of CPU, however fast the machine is. Warmed up first (JIT) at both sizes.
+ */
+export function measureScaling(work: (n: number) => unknown, n: number, runs = 5): Scaling {
+  for (let i = 0; i < 3; i += 1) {
+    work(n);
+    work(4 * n);
+  }
+  // Calibration: the fastest of a few single runs, so a noisy slow sample does not make the batch needlessly small.
+  let once = Infinity;
+  for (let i = 0; i < 5; i += 1)
+    once = Math.min(
+      once,
+      batch(() => work(n), 1),
+    );
+  const reps = Math.min(MAX_REPS, Math.max(1, Math.ceil(MIN_BATCH_MS / Math.max(once, 0.01))));
   let small = Infinity;
   let large = Infinity;
   for (let i = 0; i < runs; i += 1) {
     small = Math.min(
       small,
-      timed(() => work(n)),
+      batch(() => work(n), reps),
     );
     large = Math.min(
       large,
-      timed(() => work(4 * n)),
+      batch(() => work(4 * n), reps),
     );
   }
-  // A sub-millisecond base would make the ratio noise; the sizes in the tests keep it at several milliseconds.
-  return { small, large, growth: large / Math.max(small, 0.5) };
+  return { small, large, growth: large / Math.max(small, 1), reps };
 }
 
 export const describeScaling = (label: string, n: number, s: Scaling) =>
-  `${label}: n=${n} ${s.small.toFixed(1)} ms CPU, 4n ${s.large.toFixed(1)} ms CPU, growth ${s.growth.toFixed(2)}×`;
+  `${label}: n=${n} ×${s.reps} ${s.small.toFixed(1)} ms CPU, 4n ${s.large.toFixed(1)} ms CPU, growth ${s.growth.toFixed(2)}×`;

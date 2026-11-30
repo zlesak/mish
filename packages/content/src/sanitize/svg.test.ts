@@ -236,7 +236,7 @@ describe('review fixes (DEVCR-M2-11)', () => {
     expect(s.growth, describeScaling('sanitizeSvg url(#a)…', 120, s)).toBeLessThan(MAX_GROWTH_4N);
     const start = performance.now();
     sanitizeSvg(doc(500));
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(performance.now() - start).toBeLessThan(5000); // hang guard only; the growth ratio above is the linearity gate
     // Still refused: an external url( after a local one, and url( with a space before #.
     expect(sanitizeSvg(`<svg ${NS}><g fill="url(#a)url(https://evil.example/x)"/></svg>`)).toBe(
       `<svg ${NS}><g/></svg>`,
