@@ -59,6 +59,9 @@
     "label": "⟦ÓÓblášťíí móďěělů⟧",
     "toggle": "⟦ÓÓblášťíí móďěělů ({count, number})⟧",
     "selected": "⟦Výýbřáňáá óbláášť: {name}⟧",
-    "picked": "⟦Klííkňůťíím výbřááňá báářvá ňěěóďpóóvíďáá žáďňéé óbláášťí.⟧"
+    "picked": "⟦Klííkňůťíím výbřááňá báářvá ňěěóďpóóvíďáá žáďňéé óbláášťí.⟧",
+    "letterLabel": "⟦ÓÓblášť {letter}⟧",
+    "selectedLetter": "⟦Výýbřáňáá óbláášť: {letter}⟧",
+    "correct": "⟦Špřáávňá óóblášť: {name}⟧"
   }
 }

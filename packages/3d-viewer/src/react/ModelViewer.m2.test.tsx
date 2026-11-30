@@ -73,7 +73,7 @@ beforeEach(() => {
 const state = () => document.querySelector('[data-viewer-state]')?.getAttribute('data-viewer-state');
 
 describe('Model teď není dostupný (#50)', () => {
-  it('a 404 on the model file is "not available", not a viewer error', async () => {
+  it('a 404 on the model file is "not available", not a viewer error', { timeout: 15_000 }, async () => {
     serve({ [femur.url]: 404 });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const onError = vi.fn();
@@ -88,7 +88,8 @@ describe('Model teď není dostupný (#50)', () => {
       />,
     );
 
-    await waitFor(() => expect(state()).toBe('unavailable'));
+    // Cold start of the first test on a loaded runner can exceed the default 1 s (M3-6): a deadline, not a delay.
+    await waitFor(() => expect(state()).toBe('unavailable'), { timeout: 10_000 });
     expect(screen.getAllByText('Model teď není dostupný').length).toBeGreaterThan(0);
     expect(state()).toBe('unavailable');
     expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
@@ -352,8 +353,8 @@ describe('highlightArea from outside (#48)', () => {
 
     expect(applied).toBe(true);
     expect(fromOutside).toEqual(fromList);
-    expect(pixels(fromOutside[2])).toEqual(pixels(fromList[2]));
-    expect(pixels(fromList[2])).not.toEqual(pixels('#000000')); // the highlight changes something
+    expect(pixels(fromOutside[2]!)).toEqual(pixels(fromList[2]!));
+    expect(pixels(fromList[2]!)).not.toEqual(pixels('#000000')); // the highlight changes something
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1], undefined);
     expect(screen.getByRole('button', { name: 'Krček' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Vybraná oblast: Krček')).toBeTruthy();

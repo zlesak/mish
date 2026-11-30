@@ -45,12 +45,18 @@
 }
 
 .hint,
-.announcement {
+.announcement,
+.correctNote {
   margin: 0;
   color: var(--mish-color-ink-muted);
   font-family: var(--mish-text-small-family);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
+}
+
+.correctNote {
+  color: var(--mish-color-ink);
+  font-weight: 600;
 }
 
 .visuallyHidden {

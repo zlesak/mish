@@ -4,11 +4,17 @@ import type { RGB } from './types';
 export interface MaskRequest {
   mainData: ArrayBuffer;
   maskData: ArrayBuffer;
-  maskColorRgb: RGB;
+  /** The selected area; `null` = nothing selected (only the `correct` outline, if any, is drawn). */
+  maskColorRgb: RGB | null;
   width: number;
   height: number;
   /** 0–1, how strongly the area colour covers the main texture. */
   opacity?: number;
+  /**
+   * The correct area of a result (#40): outlined and hatched on top of the selection, so it can be told apart without
+   * colour. Its mask pixels (`maskData` of its texture, same size as the main texture) and colour.
+   */
+  correct?: { maskData: ArrayBuffer; colorRgb: RGB } | null;
 }
 
 export type MaskResponse = { mainData: ArrayBuffer } | { error: string };
@@ -35,16 +41,19 @@ export function applyMask({
   width,
   height,
   opacity = 0.5,
+  correct = null,
 }: MaskRequest): Uint8ClampedArray<ArrayBuffer> {
   const src = new Uint8ClampedArray(mainData);
   const mask = new Uint8ClampedArray(maskData);
   const totalPixels = width * height;
   const out = new Uint8ClampedArray(totalPixels * 4);
-  const { r, g, b } = maskColorRgb;
+  const { r, g, b } = maskColorRgb ?? { r: 0, g: 0, b: 0 };
 
   for (let p = 0; p < totalPixels * 4; p += 4) {
     const inArea =
-      (mask[p + 3] ?? 0) > ALPHA_THRESHOLD && colorMatch(mask[p] ?? 0, mask[p + 1] ?? 0, mask[p + 2] ?? 0, r, g, b);
+      maskColorRgb !== null &&
+      (mask[p + 3] ?? 0) > ALPHA_THRESHOLD &&
+      colorMatch(mask[p] ?? 0, mask[p + 1] ?? 0, mask[p + 2] ?? 0, r, g, b);
     if (inArea) {
       out[p] = Math.round((src[p] ?? 0) * (1 - opacity) + r * opacity);
       out[p + 1] = Math.round((src[p + 1] ?? 0) * (1 - opacity) + g * opacity);
@@ -57,7 +66,52 @@ export function applyMask({
       out[p + 3] = src[p + 3] ?? 0;
     }
   }
+  if (correct) outlineArea(out, correct.maskData, correct.colorRgb, width, height);
   return out;
+}
+
+/**
+ * Marks the correct area without relying on colour (#40): a dashed black-and-white outline along its border (visible
+ * on any texture) and a light diagonal hatch inside. Border = a pixel of the area with a pixel outside it (or off the
+ * texture) `ring` pixels away in one of eight directions; `ring` grows with the texture so the line stays visible.
+ */
+function outlineArea(out: Uint8ClampedArray, maskData: ArrayBuffer, color: RGB, width: number, height: number): void {
+  const mask = new Uint8ClampedArray(maskData);
+  const inside = new Uint8Array(width * height);
+  for (let i = 0; i < inside.length; i++) {
+    const p = i * 4;
+    inside[i] =
+      (mask[p + 3] ?? 0) > ALPHA_THRESHOLD &&
+      colorMatch(mask[p] ?? 0, mask[p + 1] ?? 0, mask[p + 2] ?? 0, color.r, color.g, color.b)
+        ? 1
+        : 0;
+  }
+  const ring = Math.max(2, Math.round(Math.max(width, height) / 512));
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : (inside[y * width + x] ?? 0));
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!inside[y * width + x]) continue;
+      const p = (y * width + x) * 4;
+      const border =
+        !at(x - ring, y) ||
+        !at(x + ring, y) ||
+        !at(x, y - ring) ||
+        !at(x, y + ring) ||
+        !at(x - ring, y - ring) ||
+        !at(x + ring, y - ring) ||
+        !at(x - ring, y + ring) ||
+        !at(x + ring, y + ring);
+      if (border) {
+        const value = Math.floor((x + y) / (ring * 2)) % 2 === 0 ? 0 : 255;
+        out[p] = out[p + 1] = out[p + 2] = value;
+        out[p + 3] = 255;
+      } else if (Math.floor((x + y) / (ring * 2)) % 2 === 0) {
+        out[p] = Math.round((out[p] ?? 0) * 0.6);
+        out[p + 1] = Math.round((out[p + 1] ?? 0) * 0.6);
+        out[p + 2] = Math.round((out[p + 2] ?? 0) * 0.6);
+      }
+    }
+  }
 }
 
 /** The worker's message handler, separate from `self` so it can be tested without a worker. */

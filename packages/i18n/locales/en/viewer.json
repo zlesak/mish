@@ -59,6 +59,9 @@
     "label": "Model areas",
     "toggle": "Model areas ({count, number})",
     "selected": "Selected area: {name}",
-    "picked": "The colour you clicked does not match any area."
+    "picked": "The colour you clicked does not match any area.",
+    "letterLabel": "Area {letter}",
+    "selectedLetter": "Selected area: {letter}",
+    "correct": "Correct area: {name}"
   }
 }
