@@ -14,22 +14,25 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it } from 'vitest';
-import { assembleRelease, metaDirOf, releaseVersion } from './release-layout.ts';
+import { assembleRelease, metaDirOf, pointCurrentAt, releaseVersion } from './release-layout.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A monorepo root with built apps: shell and one remote, each with a marker file and build metadata. */
-function fakeRoot(): string {
+/**
+ * A monorepo root with built apps: shell and one remote, each with a marker file and build metadata. `bigBytes` sizes
+ * one static chunk per app (a realistic copy for the layout tests; the switch probe needs only a few bytes).
+ */
+function fakeRoot(bigBytes = 200_000): string {
   const root = mkdtempSync(path.join(tmpdir(), 'release-'));
   dirs.push(root);
   for (const app of ['shell', 'models']) {
     const dist = path.join(root, 'apps', app, 'dist');
     mkdirSync(path.join(dist, 'static'), { recursive: true });
     writeFileSync(path.join(dist, app === 'shell' ? 'index.html' : 'remoteEntry.js'), `${app}\n`);
-    writeFileSync(path.join(dist, 'static', 'big.js'), 'x'.repeat(200_000));
+    writeFileSync(path.join(dist, 'static', 'big.js'), 'x'.repeat(bigBytes));
     writeFileSync(path.join(dist, 'mf-manifest.json'), '{"shared":[]}');
     writeFileSync(path.join(dist, 'chunk-map.json'), '{}');
     writeFileSync(path.join(dist, 'mf-stats.json'), '{}');
@@ -98,27 +101,47 @@ describe('release assembly', () => {
     expect(existsSync(path.join(root, 'release/meta/v1/remotes/models/chunk-map.json'))).toBe(true);
   });
 
+  // Under a loaded gate the old form (30 full assemblies racing a busy-looping thread) ran past the test timeout
+  // (M2-14b: on a CPU-saturated Mac one tiny assembly took 0.6–7.6 s). The property is about the switch of `current`,
+  // which assembleRelease does through pointCurrentAt (first test), so the probe watches that step alone between two
+  // assembled versions: cheap, and the probe thread says when it is really probing (switches done before it started
+  // would prove nothing).
   it('current never disappears while versions are switched (probe from another thread)', async () => {
-    const root = fakeRoot();
+    const root = fakeRoot(16);
     assemble(root, 'v0');
-    const probe = path.join(root, 'release/current/remotes/models/remoteEntry.js');
+    assemble(root, 'v1');
+    const out = path.join(root, 'release');
+    const probe = path.join(out, 'current/remotes/models/remoteEntry.js');
     const stop = new Int32Array(new SharedArrayBuffer(4));
     const worker = new Worker(
       `const { workerData, parentPort } = require('node:worker_threads');
        const { existsSync } = require('node:fs');
        const stop = new Int32Array(workerData.stop);
        let ok = 0, missing = 0;
+       if (existsSync(workerData.probe)) ok++; else missing++;
+       parentPort.postMessage('probing');
        while (Atomics.load(stop, 0) === 0) existsSync(workerData.probe) ? ok++ : missing++;
        parentPort.postMessage({ ok, missing });`,
       { eval: true, workerData: { probe, stop: stop.buffer } },
     );
-    const counts = new Promise<{ ok: number; missing: number }>((resolve) => worker.once('message', resolve));
-    for (let i = 1; i <= 30; i++) assemble(root, `v${i}`);
+    const messages: unknown[] = [];
+    let wake = () => {};
+    worker.on('message', (message: unknown) => {
+      messages.push(message);
+      wake();
+    });
+    const next = async () => {
+      while (messages.length === 0) await new Promise<void>((resolve) => (wake = resolve));
+      return messages.shift();
+    };
+    expect(await next()).toBe('probing');
+    for (let i = 0; i < 20; i++) pointCurrentAt(out, `v${i % 2}`);
     Atomics.store(stop, 0, 1);
-    const { ok, missing } = await counts;
+    const { ok, missing } = (await next()) as { ok: number; missing: number };
     await worker.terminate();
     expect(ok).toBeGreaterThan(0);
     expect(missing).toBe(0);
+    expect(readdirSync(out).filter((entry) => entry.startsWith('.current-'))).toEqual([]);
   });
 
   it('names a version by day and commit', () => {

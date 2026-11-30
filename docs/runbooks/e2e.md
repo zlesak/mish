@@ -12,11 +12,12 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 |---|---|---|
 | `features/modely.feature`, `specs/models-*.spec.ts` | modely (M2-7): nahrání OBJ+JPG+CSV a publikování, student vybere oblast, koncept student nevidí, cizí model (server 403), EICAR zablokován s auditem, vypršení přihlášení při nahrávání, konflikty souborů, filtry v URL, smazání s výčtem kapitol, LCP výpisu učitelky | feature, EICAR, přihlášení a konflikty všechny tři; ostatní Chromium |
 | `features/prihlaseni.feature` | přihlášení a role (alice učitel, bart student), 403, obnovení relace po reloadu, odhlášení, chybné jméno nebo heslo = chyba přihlášení (ne timeout; zkouší se na neexistujícím jménu, aby Keycloak nezamkl alici ani barta), tokeny mimo Web Storage | všechny tři |
-| `specs/sweep.spec.ts` | **všechny routy ze seznamů aplikací** (`apps/shell/src/paths.ts` + `apps/<remote>/src/routes.ts`, sestavené v `e2e/lib/route-list.ts`) pro anonyma, alici a barta; odkazy stránek a menu účtu jako doplněk. Selže, když routa ze seznamu nebyla navštívená, nebo když odkaz vede na routu, kterou žádný seznam nezná. Na každé stránce: jeden `h1`, titulek „`h1` – MISH“ unikátní (kromě sdílených stránek 404 a 403), axe 0 serious/critical, 0 porušení CSP, scéna vykreslená **s texturou**. Bezpečnostní hlavičky všech odpovědí aplikace (CSP, `frame-ancestors 'none'` kromě `/auth-callback.*`, XFO, HSTS, nosniff, Referrer-Policy, Permissions-Policy) | Chromium |
-| `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)) | Chromium (projekt `perf`, běží sám po ostatních) |
+| `specs/sweep.spec.ts` | **všechny routy ze seznamů aplikací** (`apps/shell/src/paths.ts` + `apps/<remote>/src/routes.ts`, sestavené v `e2e/lib/route-list.ts`) pro anonyma, alici a barta; odkazy stránek a menu účtu jako doplněk. Selže, když routa ze seznamu nebyla navštívená, nebo když odkaz vede na routu, kterou žádný seznam nezná. Na každé stránce: jeden `h1`, titulek „`h1` – MISH“ unikátní (kromě sdílených stránek 404 a 403), axe 0 serious/critical, každý obrázek obsahu (`main figure img`) s neprázdným `alt` (axe bere `alt=""` jako dekoraci; seed kapitola obrázek má, M2-14), 0 porušení CSP, scéna vykreslená **s texturou**. Bezpečnostní hlavičky všech odpovědí aplikace (CSP, `frame-ancestors 'none'` kromě `/auth-callback.*`, XFO, HSTS, nosniff, Referrer-Policy, Permissions-Policy) | Chromium |
+| `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)); **M2-14:** všechny routy M2 přihlášeně nad seed daty (alice každou včetně úprav, bart výpisy a detaily) a první zobrazení seed modelu (otevření detailu → scéna s texturou) < 5 s p75 na síti 50 Mbit/s a 20 ms; LCP se čte až po nahlášení záznamu (`readVitals`, viz Flaky testy) | Chromium (projekt `perf`, běží sám po ostatních) |
 | `specs/scene.spec.ts` | `three` a prohlížeč scény stažené jednou i při přechodu mezi scénami obou remotů (MF-01 v síťovém logu); scéna v každém prohlížeči (bez WebGL 2 náhradní hláška) | Chromium; scéna všechny tři |
 | `specs/budgets.spec.ts` | rozpočty MF-05 po routách (z map chunků vydání) | Chromium |
 | `specs/shell.spec.ts`, `navigation.spec.ts` | navigace, MF-06, líné menu, toasty, písma, CSP hashe React Aria, 404 | Chromium; navigace, MF-06, menu všechny tři |
+| `specs/chapter-crud.spec.ts`, `chapters-list.spec.ts`, `admin-redirect.spec.ts` | **M2-14 (F13, staré specy):** smazání kapitoly z editoru (zmizí z výpisu, API i z použití modelu; CH-009 bez kvízů), ořezání hledaného textu a řazení výpisu (SRC-013/016/018), student na každé stránce učitele (`/models/novy`, `/chapters/novy`, úprava modelu i kapitoly) dostane 403 s důvodem | Chromium |
 | `specs/release-stack.spec.ts` | M1 exit (W11): vydání = commit z `/api/health`, `/api/ping`, PKCE přihlášení alice/bart a token přijatý API | Chromium, jen `@stack` |
 | `perf/smoke.js` | k6 smoke (3 VU, 30 s): shell, `remoteEntry`, `/api/health`, discovery Keycloaku; prahy jen „vše prošlo“ | – |
 
@@ -29,7 +30,9 @@ Seed je v rámci běhu idempotentní (zapsané id, které `GET` vrátí jako see
 nebo publikování shodí warm-up, takže na stacku se nikdy nepoužije náhradní id. Bez stacku (lokální server vydání)
 dostane routa náhradní id, které navštíví jen nepřihlášený návštěvník (stránka modelů mu ukáže výzvu k přihlášení bez
 dotazu na API). Nový druh (kapitola v M2-8) je další položka `seeders` v `seeding.ts` za modelem, žádný zámek není
-potřeba. **M2-14 tohle nahradí úplnými seed daty stacku.**
+potřeba. **M2-14:** e2e seed zůstává (testy potřebují přesně jeho strukturu: 4 podkapitoly, model v konceptu);
+kapitola dostala obrázek se syntetickým PNG ze `scripts/seed/data.ts`. Ukázková data staging-like stacku (3 modely,
+2 kapitoly) dělá `scripts/seed/seed.ts`, viz [deploy.md](deploy.md#seed-data-d8-m2-14).
 
 **Rozpočet nahrávání (M2-7):** nginx pouští na `/api/models/uploads` 30 požadavků/min s burstem **40** z jedné adresy
 (`infra/nginx/templates/default.conf.template`, zóna `upload`). Sada `@models` nahraje za běh kolem 40 souborů (seed
@@ -61,6 +64,59 @@ testovací realm přijímá přesměrování klienta `mish-spa` jen na 9543 (sta
 9543 obsazený, `E2E_PORT=9443 e2e/scripts/stack.sh up <verze>` a `BASE_URL=https://localhost:9443`.
 
 Bez stacku: `pnpm build:release`, potom `cd e2e && pnpm e2e` (server vydání nastartuje Playwright sám).
+
+## Doba běhu (lokální gate místo GitHubu)
+
+Od 29. 11. 2026 jsou těžké workflow na GitHubu vypnuté (šetření minut Actions) a celé CI včetně `e2e.yml` ve třech
+prohlížečích běží v **lokálním gate** (`mish-gate <PR>`, PLAN-M2 §8); merge bez jeho záznamu pro hlavu PR nejde.
+Cíl „`e2e.yml` ≤ 15 min z GitHubu“ se proto nahrazuje naměřenou dobou gate (celé CI: lint, typecheck, testy, build,
+image, trivy, Storybooky a e2e Chromium/Firefox/WebKit, ne jen e2e):
+
+| PR | Položka | Gate (s) |
+|---|---|---|
+| #169 | M2-5 | 1698 |
+| #170 | M2-9 | 931 |
+| #171 | M2-7 | 1537 |
+| #173 | M2-8 | 1952 |
+| #174 | M2-11 backend | 1760 |
+| #175 | oprava workeru masek | 1835 |
+| #177 | M2-13 | 2153 |
+| #178 | M2-10 | 2184 |
+
+Typicky 1500–2200 s (25–37 min) za celé CI na jednom Macu (Colima 16 GiB, 10 CPU), e2e je jeho největší část.
+Na GitHubu by běžely prohlížeče paralelně na vlastních runnerech (cíl ≤ 15 min stále platí pro `e2e.yml`, až se
+workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znovu.
+
+## Flaky testy (opravené v M2-14b)
+
+- **`tools/mf-config` „release-layout probe“** (`current never disappears…`): pod zátěží gate přetékal časový limit;
+  30 celých sestavení vydání (po 400 kB) běželo proti vláknu, které ve smyčce volá `existsSync`, a na vytíženém macOS
+  trvalo jedno malé sestavení 0,6–7,6 s. Vlastnost je o přepnutí `current`, takže test teď sleduje jen tento krok
+  (`pointCurrentAt`, který `assembleRelease` volá) mezi dvěma sestavenými verzemi, 20×, a vlákno nejdřív ohlásí, že
+  opravdu sonduje (přepnutí před jeho startem by nic nedokázala). Mutant „smazat `current` a vytvořit znovu“ test
+  shodí 5/5; pod umělou zátěží 12 jader 6 s místo 18–50 s, v klidu 0,2 s.
+- **perf LCP „no largest-contentful-paint entry“ (např. `/informace`)**: Chromium hlásí záznam LCP až po vykreslení
+  snímku a pozorovatelům ho doručí v úloze s nízkou prioritou; čtení hned po `networkidle` to na vytíženém stroji
+  předběhlo. `readVitals` (`e2e/lib/vitals.ts`) teď na záznam čeká (`waitForFunction`, při každém pokusu
+  `takeRecords()` pozorovatelů) a `null` zapíše jen stránka, která ho nenahlásí ani za 15 s; jiná chyba než timeout
+  test shodí. Sdílí ho `perf.spec.ts`, `models-listing.spec.ts` a `chapters-reader.spec.ts` (dřív tři kopie).
+
+## Noční test nahrání 150 MB
+
+`perf/upload-150mb.ts` nahraje jeden syntetický OBJ o 150 MB (vygenerovaný v paměti, ~250 MB RSS) přes nginx do
+odkládací oblasti a počká na `file-check` (velikost, typ podle obsahu, clamd). Selže, když kontrola neuspěje nebo
+nahrání + kontrola trvá déle než 60 s (cíl nfr.md „Nahrání modelu“, `--limit-s`). Workflow
+`.github/workflows/nightly.yml` je **vypnutý** jako ostatní těžké workflow: nemá `schedule` a job běží jen s proměnnou
+repozitáře `NIGHTLY_UPLOAD=true` (ruční spuštění). Lokálně, s přiděleným slotem:
+
+```bash
+infra/deploy/build-images.sh                      # nebo existující image
+e2e/scripts/stack.sh up <verze>
+node perf/upload-150mb.ts --base-url https://localhost:9543
+e2e/scripts/stack.sh down
+```
+
+Nahrávací zóna nginx pouští 30 požadavků/min; test pošle jeden, takže běh hned po e2e sadě nevadí.
 
 ## Poznámky k prostředí
 

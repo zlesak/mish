@@ -5,7 +5,14 @@ import { expect, test } from '@playwright/test';
 import { SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
-import { REFERENCE_NETWORK, SAMPLES, vitalsProblems, type VitalsSample } from '../lib/vitals';
+import {
+  REFERENCE_NETWORK,
+  SAMPLES,
+  observeVitals,
+  readVitals,
+  vitalsProblems,
+  type VitalsSample,
+} from '../lib/vitals';
 
 const scopeButton = (page: import('@playwright/test').Page, label: string) =>
   page.getByRole('group', { name: texts.models.filters.scope.label }).getByRole('button', { name: label, exact: true });
@@ -77,23 +84,13 @@ test(
         downloadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
         uploadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
       });
-      await page.addInitScript(() => {
-        const vitals = { lcp: null as number | null, cls: 0 };
-        (window as unknown as { __vitals: typeof vitals }).__vitals = vitals;
-        new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) vitals.lcp = entry.startTime;
-        }).observe({ type: 'largest-contentful-paint', buffered: true });
-        new PerformanceObserver((list) => {
-          for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
-            if (!entry.hadRecentInput) vitals.cls += entry.value;
-        }).observe({ type: 'layout-shift', buffered: true });
-      });
+      await page.addInitScript(observeVitals);
       await page.goto('/models');
       await expect(page.getByRole('link', { name: SEED_MODEL_NAME, exact: true }).first()).toBeVisible({
         timeout: 30_000,
       });
       await page.waitForLoadState('networkidle');
-      samples.push(await page.evaluate(() => ({ ...(window as unknown as { __vitals: VitalsSample }).__vitals })));
+      samples.push(await readVitals(page));
       await context.close();
     }
     console.log(`/models (alice): LCP ${samples.map((s) => Math.round(s.lcp ?? -1)).join(' / ')} ms`);

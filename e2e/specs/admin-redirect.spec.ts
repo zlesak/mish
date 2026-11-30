@@ -62,3 +62,28 @@ test(
     }
   },
 );
+
+// Old system student-no-teacher-routes / navigation-access AUTH-008/016: every teacher page, also the edit pages of
+// content he can read, is the 403 page for a student, with its reason, and none of the form is there. (/models/novy
+// is also a Czech scenario, features/prihlaseni.feature, in every browser; the sweep only visits these pages.)
+test(
+  'a student opening a teacher page (create, edit of a model and of a chapter he can read) gets the 403 page',
+  { tag: ['@shell', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'bart');
+    const { model, chapter } = readSeed();
+    if (!model || !chapter) throw new Error('no seeded model or chapter: run the warm-up project first');
+    const formParts = [
+      catalogText('models:form.drop.title'),
+      catalogText('chapters:editor.actions.delete'),
+      catalogText('models:detail.delete'),
+    ];
+    for (const path of ['/models/novy', `/models/${model}/upravit`, '/chapters/novy', `/chapters/${chapter}/upravit`]) {
+      await page.goto(path);
+      await settle(page);
+      await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(catalogText('shell:forbidden.title'));
+      await expect(page.getByText(catalogText('errors:ROLE_REQUIRED')), path).toBeVisible();
+      for (const text of formParts) await expect(page.getByText(text), `${path}: ${text}`).toHaveCount(0);
+    }
+  },
+);

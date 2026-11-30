@@ -82,7 +82,13 @@ export default defineConfig({
         dependencies: stack ? [`warm-up-${name}`] : [],
       },
     ]),
-    { name: 'perf', use: chromium, testMatch: /specs\/perf\.spec\.ts$/, dependencies: ['chromium'] },
+    {
+      name: 'perf',
+      use: chromium,
+      testMatch: /specs\/perf\.spec\.ts$/,
+      grepInvert: notOnLocalServer,
+      dependencies: ['chromium'],
+    },
   ],
   webServer: stack
     ? undefined

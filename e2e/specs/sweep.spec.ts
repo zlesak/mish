@@ -3,7 +3,8 @@
 // (header, footer, pages, the account menu) are followed as a supplement. Coverage: a listed route that was not visited
 // fails, and so does a route the links lead to that no list declares (a page someone forgot to register).
 // Per page: one h1, a title "<h1> – <app>" unique among the pages (the shared 404 and 403 pages excepted), no serious
-// or critical axe violation, no CSP violation or page error, a drawn and textured scene where there is one. Plus the
+// or critical axe violation, a text (alt) on every content picture, no CSP violation or page error, a drawn and
+// textured scene where there is one. Plus the
 // security headers of every app response (CSP, frame-ancestors 'none' except the sign-in callback).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -100,6 +101,16 @@ for (const persona of personas) {
         const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
         for (const v of violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
           problems.push(`${route}: axe ${v.id} (${v.impact}) ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+        // Content pictures (chapters, guides: <figure><img>) carry information, so an empty alt is a defect here even
+        // though axe accepts it as "decorative" (#49; M2-14 mutant: the seeded chapter's image without its alt).
+        for (const src of await page
+          .locator('main figure img')
+          .evaluateAll((images) =>
+            images
+              .filter((img) => !img.getAttribute('alt')?.trim())
+              .map((img) => (img.getAttribute('src') ?? '').slice(0, 40)),
+          ))
+          problems.push(`${route}: content image without a text for a screen reader (alt): ${src}…`);
         if (!expectNotFound) for (const link of await linksOnPage(page)) follow(link);
       };
       /**

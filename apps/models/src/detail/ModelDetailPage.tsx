@@ -56,7 +56,12 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
             {problemText(query.error)}
           </Notification>
         ) : (
-          <Skeleton label={t('detail.loading')} rows={4} />
+          <>
+            <Skeleton label={t('detail.loading')} rows={4} />
+            {/* The scene's place from the first paint (CLS <= 0.1, nfr.md): without it the 4:3 scene arriving with
+                the model pushed the page below out of the viewport (M2-14 perf, CLS 0.12–0.16 signed in). */}
+            <div className={styles.slot} data-scene-slot aria-hidden="true" />
+          </>
         )}
       </Page>
     );
@@ -120,7 +125,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
       {model.model?.id ? (
         <Suspense
           fallback={
-            <div className={styles.slot}>
+            <div className={styles.slot} data-scene-slot>
               <p role="status">{t('detail.sceneLoading')}</p>
             </div>
           }

@@ -11,7 +11,7 @@ import { measure, recordJs } from '../lib/release';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
-import { REFERENCE_NETWORK, vitalsProblems, type VitalsSample } from '../lib/vitals';
+import { REFERENCE_NETWORK, observeVitals, readVitals, vitalsProblems, type VitalsSample } from '../lib/vitals';
 
 let reading: ReadingFixture;
 test.beforeAll(async () => {
@@ -219,23 +219,13 @@ test(
           downloadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
           uploadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
         });
-        await page.addInitScript(() => {
-          const vitals = { lcp: null as number | null, cls: 0 };
-          (window as unknown as { __vitals: typeof vitals }).__vitals = vitals;
-          new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) vitals.lcp = entry.startTime;
-          }).observe({ type: 'largest-contentful-paint', buffered: true });
-          new PerformanceObserver((list) => {
-            for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
-              if (!entry.hadRecentInput) vitals.cls += entry.value;
-          }).observe({ type: 'layout-shift', buffered: true });
-        });
+        await page.addInitScript(observeVitals);
         await page.goto(`/chapters/${reading.published.id}`);
         await settle(page);
         await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
           timeout: 60_000,
         });
-        samples.push(await page.evaluate(() => ({ ...(window as unknown as { __vitals: VitalsSample }).__vitals })));
+        samples.push(await readVitals(page));
       } finally {
         await context.close();
       }

@@ -32,6 +32,8 @@ const { api, calls } = fakeApi({
   'GET /api/models/m2': () => json(published),
   'GET /api/models/m2/usage': () => json(usage),
   'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
+  // Never answers: the detail stays in its loading state.
+  'GET /api/models/pending': (() => new Promise<Response>(() => {})) as unknown as () => Response,
 });
 
 let i18n: I18n;
@@ -42,6 +44,17 @@ beforeAll(async () => {
 });
 afterEach(() => cleanup());
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
+
+// M2-14 perf (CLS <= 0.1, nfr.md): signed in, the detail's loading state was 4 skeleton rows; when the model arrived the
+// 4:3 scene pushed the footer out of the viewport (CLS 0.12–0.16 on the reference network). The loading state now holds
+// the scene's place already.
+describe('model detail while loading', () => {
+  it('holds the place of the scene before the model arrives, so the page below does not jump', async () => {
+    const { container } = render(remote(i18n, '/models/pending'));
+    await screen.findByText(t('detail.loading'));
+    expect(container.querySelectorAll('[data-scene-slot]')).toHaveLength(1);
+  });
+});
 
 describe('model detail for its owner', () => {
   it('the owner (a teacher) has no "Změnit vlastníka": it is the administrator\'s action (#113)', async () => {

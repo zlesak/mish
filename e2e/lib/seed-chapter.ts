@@ -2,7 +2,8 @@
 // the chapters specs read. Pure (no Playwright), so specs, steps and the seeder share the same names and ids.
 // Subchapters are level-1 headings (CH-015): 1 on the seeded model with an area link, 2 and 3 with "chocholík" once
 // each (3 on its own model), 4 on a model that is unpublished after the chapter was published, so a student sees
-// "Model teď není dostupný" there (#50).
+// "Model teď není dostupný" there (#50). Subchapter 2 has a picture with its alt (the sweep checks it, M2-14).
+import { SEED_IMAGE } from '../../scripts/seed/data.ts';
 import { AREAS } from './models';
 
 export const SEED_CHAPTER_NAME = 'Ukázková kapitola (e2e)';
@@ -51,6 +52,13 @@ export function seedChapterInput(models: {
         paragraph('p1a', 'Krček spojuje hlavici s tělem kosti.'),
         header(s2, 1, SEED_SUBCHAPTERS[1]),
         paragraph('p2', 'Laterálně leží velký chocholík (trochanter major).'),
+        // A picture with its text (M2-14): the route sweep fails a content image without alt (axe takes alt="" as
+        // decoration), so the seeded chapter keeps that check honest.
+        {
+          id: 'img2',
+          type: 'image',
+          data: { file: { url: SEED_IMAGE.url }, alt: SEED_IMAGE.alt, caption: SEED_IMAGE.caption },
+        },
         header(s3, 1, SEED_SUBCHAPTERS[2]),
         paragraph('p3', 'Mediálně a dorzálně je malý Chocholík, tělo je mírně prohnuté.'),
         header(s4, 1, SEED_SUBCHAPTERS[3]),

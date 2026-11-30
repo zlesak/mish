@@ -105,10 +105,18 @@ export function assembleRelease({
     rmSync(tmpMeta, { recursive: true, force: true });
     throw error;
   }
-  const link = path.join(outDir, `.current-${unique}`);
+  pointCurrentAt(outDir, version);
+  return target;
+}
+
+/**
+ * Points <outDir>/current at an existing <outDir>/<version> in one atomic step: a new symlink is renamed over the old
+ * one, so a reader (nginx, per request) always resolves either the old or the new release, never nothing.
+ */
+export function pointCurrentAt(outDir: string, version: string): void {
+  const link = path.join(outDir, `.current-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   symlinkSync(version, link);
   renameSync(link, path.join(outDir, 'current'));
-  return target;
 }
 
 const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;

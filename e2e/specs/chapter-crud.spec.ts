@@ -1,10 +1,12 @@
 // The chapter editor (M2-10: #25, #49, R33, R34; boards KEditor, KStavy) on the compose stack, the parts the Czech
 // feature (features/kapitoly-tvorba.feature) does not cover: Tiptap is downloaded only on the editor routes (network),
 // zero CSP violations while editing with every tool (injectCSS: false, no CSP change), axe on the editor with its
-// toolbar and dialogs, and the editor keyboard path (Tab to the toolbar, Ctrl/Cmd+Shift+A).
+// toolbar and dialogs, and the editor keyboard path (Tab to the toolbar, Ctrl/Cmd+Shift+A). M2-14 (old chapter-crud,
+// relations CH-009): deleting a chapter from the editor.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { isEditorPackage } from '@mish/mf-config/checks';
+import { apiAs } from '../lib/api';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
 import { apps, measure, recordJs } from '../lib/release';
 import { readSeed } from '../lib/seed';
@@ -154,5 +156,43 @@ test(
     const dialog = page.getByRole('dialog', { name: t.area.title });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('combobox', { name: t.area.model, exact: true })).toBeFocused();
+  },
+);
+
+// Old system chapter-crud "…and delete" and relations (CH-009 without quizzes, SRC-006, MOD-010 the other way): the
+// teacher deletes her chapter from the editor after a confirmation naming it; it is gone from the listing, its
+// address and the API, and its models are no longer used by it (the usage projection, R27, is eventual: polled).
+test(
+  'a teacher deletes her chapter from the editor: gone from the listing and the API, its model no longer used by it',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    const doomed = await createOwnChapter(`Smazat (e2e) ${Date.now().toString(36)}`);
+    const api = await apiAs('alice');
+    try {
+      const usedBy = async () =>
+        (
+          (await (await api.get(`/api/models/${readSeed().model}/usage`)).json()) as { chapters: { id: string }[] }
+        ).chapters
+          .map((c) => c.id)
+          .includes(doomed.id);
+      await expect.poll(usedBy, { message: 'the usage projection lists the new chapter' }).toBe(true);
+
+      await openEditor(page, `/chapters/${doomed.id}/upravit`);
+      await page.getByRole('button', { name: t.actions.delete, exact: true }).click();
+      const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
+      await expect(dialog).toContainText(doomed.name);
+      await dialog.getByRole('button', { name: t.deleteDialog.confirm, exact: true }).click();
+      await expect(page).toHaveURL(/\/chapters$/);
+      await expect(page.getByText(t.toast.deleted.replace('{name}', doomed.name))).toBeVisible();
+
+      await page.goto(`/chapters?hledat=${encodeURIComponent(doomed.name)}`);
+      await settle(page);
+      await expect(page.getByRole('heading', { level: 2, name: texts.chapters.list.noMatch.title })).toBeVisible();
+      expect((await api.get(`/api/chapters/${doomed.id}`)).status()).toBe(404);
+      await expect.poll(usedBy, { message: 'the usage projection drops the deleted chapter' }).toBe(false);
+    } finally {
+      await api.dispose();
+      await deleteChapters([doomed.id]);
+    }
   },
 );

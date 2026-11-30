@@ -1,6 +1,7 @@
 # OWASP ASVS L2 – checklist v1
 
-- **Stav:** první verze, 2026-11-28 (#94, M1). Cílová úroveň **ASVS 4.0.3, Level 2**.
+- **Stav:** první verze, 2026-11-28 (#94, M1); aktualizace M2 2026-11-30 (M2-14: V5 a V12 podle nahrávání, obsahu,
+  importu a převodu z M2-4, M2-5, M2-11, M2-12). Cílová úroveň **ASVS 4.0.3, Level 2**.
 - **Rozsah:** kapitoly V1–V5, V7–V9, V12–V14 (požadavky úrovně L1 a L2; L3 jen kde je zmíněno).
   V6 (uložená kryptografie), V10 (škodlivý kód) a V11 (business logika) doplní #94 v dalším kroku
   před penetračním testem (M5).
@@ -159,13 +160,13 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 5.1.3 | Validace vstupu pozitivní (allow list) | zod schémata z kontraktů, `enum` pro řazení (rozhodnutí 8 v kontraktech) | #17 | návrh |
 | 5.1.4 | Strukturovaná data silně typovaná a ověřená schématem | OpenAPI + zod (DS-03, KD-03); ID `^[A-Za-z0-9_-]+$` | #17, #21 | návrh |
 | 5.1.5 | Přesměrování jen na povolené cíle | `post_logout_redirect_uri` a `redirect_uri` jen z realmu; aplikace nepřesměrovává podle parametru (návrat po přihlášení jen na relativní cestu) | #21, #100 | návrh |
-| 5.2.1 | HTML z WYSIWYG sanitizované | Editor.js ukládá bloky; vykreslení komponentami bez HTML, inline formátování přes allow list značek (VO-04) | #25, #49 | návrh |
+| 5.2.1 | HTML z WYSIWYG sanitizované | Bloky JSON (Editor.js/Tiptap, M2-10); inline HTML se při uložení i importu parsuje do stromu povolených uzlů a znovu serializuje (`parseContent`, `@mish/content`), renderer staví React prvky bez `dangerouslySetInnerHTML` (VO-04); korpus 70 škodlivých vzorků s mutanty (T-B7-01) | #25, #49, M2-2, M2-5 | splněno |
 | 5.2.2 | Nestrukturovaná data sanitizovaná | Texty se ukládají doslova a kódují při výstupu (React) | #17, #18 | návrh |
 | 5.2.3 | Ochrana proti SMTP/IMAP injection | App e-maily neposílá (jen Keycloak) | – | N/A |
 | 5.2.4 | Žádné `eval()` a dynamický kód | CSP bez `unsafe-eval`; ESLint `no-eval`, `no-new-func` | #13, #14 | návrh |
 | 5.2.5 | Ochrana proti template injection | Šablony se na serveru nevykreslují (VO-06) | – | N/A |
-| 5.2.6 | Ochrana proti SSRF | App nevolá URL z vstupu; import z Moodlu (#52, po v1) s allow listem | #52 | N/A ve v1 |
-| 5.2.7 | SVG se skripty sanitizované nebo zakázané | SVG se ve v1 nenahrává (#115) | #115 | návrh |
+| 5.2.6 | Ochrana proti SSRF | App nevolá URL ze vstupu: import z Moodlu (M2-11) obrázek z cizího serveru nestahuje (`EXTERNAL_IMAGE`), odkazy dovnitř archivu zůstanou textem; převod GLB s jakoukoli URI odmítne (T-B4-11) | #115, M2-11, M2-12 | splněno |
+| 5.2.7 | SVG se skripty sanitizované nebo zakázané | SVG jako textura nebo model odmítnuto (typ podle obsahu, T-B4-05); SVG v kapitole jen kanonický výstup whitelistu `sanitizeSvg` (bez `script`, `on*`, `use`, `foreignObject`, externích `href`), vykreslené jen přes `<img>` (T-B7-02, T-B7-03, 22 škodlivých SVG v testech); zbytek T-M2-R8 | #115, M2-11 | splněno |
 | 5.2.8 | Markdown, CSS, výrazové jazyky sanitizované | CSV oblastí se parsuje jako data (FILE), ne jako výraz; žádný Markdown z uživatele ve v1 | #43 | návrh |
 | 5.3.1 | Kódování výstupu podle interpretu | React (HTML), JSON serializace, `Content-Disposition` RFC 5987 (FILE-017) | #18, #23 | návrh |
 | 5.3.2 | Kódování zachová znakovou sadu | UTF-8 všude, `charset` v `Content-Type` | #14, #17 | návrh |
@@ -174,12 +175,12 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 5.3.5 | Kódování tam, kde parametrizace není | Doslovné hledání: escapovaný regex (SRC) | #17, #24 | návrh |
 | 5.3.6 | Ochrana proti JSON injection | JSON jen přes serializátor | #17 | návrh |
 | 5.3.7 | Ochrana proti LDAP injection | LDAP se nepoužívá (případná federace řeší Keycloak) | – | N/A |
-| 5.3.8 | Ochrana proti OS command injection | App nespouští příkazy; výpočet textur v knihovně v procesu, clamd přes socket | #17, #23 | návrh |
+| 5.3.8 | Ochrana proti OS command injection | App nespouští příkazy; výpočet textur a převod modelu v JS/wasm knihovnách (převod ve `worker_threads` bez prostředí, T-B4-10/11), clamd přes socket | #17, #23, M2-12 | splněno |
 | 5.3.9 | Ochrana proti LFI/RFI | Soubory jen v GridFS podle ID, název souboru není cesta (T-B4-05) | #23 | návrh |
-| 5.3.10 | Ochrana proti XPath/XML injection | XML se ve v1 nezpracovává (MTL/OBJ jsou text, ne XML); Moodle import po v1 | #52 | N/A ve v1 |
+| 5.3.10 | Ochrana proti XPath/XML injection | XML zpracovává jen import z Moodlu (M2-11): `imsmanifest.xml` čte saxes jako proud bez XPath a bez DTD, SVG vlastní omezená čtečka (T-B7-03, T-B7-06) | #115, M2-11 | splněno |
 | 5.4.1–5.4.3 | Paměťová bezpečnost, formátovací řetězce, přetečení celých čísel | TypeScript / Node (paměťově bezpečné); velikosti a počty validované schématem | – | N/A (jazyk) |
 | 5.5.1 | Serializované objekty s kontrolou integrity | Nepoužívá se nativní serializace | – | N/A |
-| 5.5.2 | XML parser bez XXE | XML se ve v1 nezpracovává | #52 | N/A ve v1 |
+| 5.5.2 | XML parser bez XXE | Manifest i SVG: `<!DOCTYPE`, `<!ENTITY` a instrukce zpracování soubor odmítnou, jen 5 entit XML; billion laughs a hluboké vnoření v testech (T-B7-03) | #115, M2-11 | splněno |
 | 5.5.3 | Deserializace nedůvěryhodných dat bezpečná | Jen `JSON.parse` + zod; polymorfní typy přes diskriminátor `_class` s allow listem | #17 | návrh |
 | 5.5.4 | Prohlížeč parsuje JSON bezpečně | `JSON.parse` / `fetch().json()`, žádné `eval` | #21 | návrh |
 
@@ -237,10 +238,10 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
 |---|---|---|---|---|
-| 12.1.1 | Žádné velké soubory, které zaplní úložiště nebo způsobí DoS | 150 MB na soubor, `client_max_body_size` jen na nahrávání (T-B1-05) | #14, #44 | návrh |
-| 12.1.2 | Komprimované soubory kontrolované na bomby | Archivy s limity velikosti a poměru komprese (#115); clamd s `MaxScanSize` | #115 | návrh |
-| 12.1.3 | Kvóta velikosti a počtu souborů na uživatele | Limit počtu souborů a hloubky stromu modelu; kvóta na uživatele nerozhodnutá (T-B4-04) | #44 | mezera |
-| 12.2.1 | Typ souboru ověřený podle obsahu | Magic bytes, allow list typů (T-B4-05) | #44 | návrh |
+| 12.1.1 | Žádné velké soubory, které zaplní úložiště nebo způsobí DoS | 150 MiB na soubor (app `413 FILE_TOO_LARGE` při čtení proudu, nginx 151m jen na nahrávání a importu, bez bufferování), tělo proudem do GridFS (test růstu RSS), noční test 150 MB `perf/upload-150mb.ts` (M2-14, ve výchozím stavu vypnutý) | #14, #44, M2-4 | splněno |
+| 12.1.2 | Komprimované soubory kontrolované na bomby | Vlastní čtečka ZIP: počet položek, součet deklarovaných velikostí ≤ 512 MiB, poměr komprese ≤ 100, ≤ 64 MiB přečteno na import, skutečné bajty počítané při proudu; clamd `AlertExceedsMax` → `tooLarge` (T-B7-06; bomba 64 MiB i lživý manifest testem odmítnuty) | #115, M2-11 | splněno |
+| 12.1.3 | Kvóta velikosti a počtu souborů na uživatele | Limit počtu souborů a hloubky stromu modelu, zóna `upload` 30 r/m; **kvóta na uživatele po M2 chybí** (zbytkové riziko T-M2-R2) | #44 | mezera |
+| 12.2.1 | Typ souboru ověřený podle obsahu | Magic bytes (GLB, JPEG, PNG), OBJ a CSV jako text UTF-8 bez NUL, role ve stromu jen se svými typy (FILE-013, T-B4-05); obrázky v kapitole podle magických bajtů data URL | #44, M2-4, M2-2 | splněno |
 | 12.3.1 | Název souboru od uživatele se nepoužije jako cesta | GridFS podle ID, název jen metadata | #23 | návrh |
 | 12.3.2 | Název souboru validovaný proti LFI | Jako 12.3.1; ID podle FILE-020 | #23 | návrh |
 | 12.3.3 | Ochrana proti RFI / SSRF z metadat souboru | App nestahuje URL ze souborů (odkazy v OBJ/MTL/GLB se řeší jen v rámci nahraného stromu) | #23, #20 | návrh |
@@ -248,7 +249,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 12.3.5 | Metadata souboru se nepředávají do systémových API | Žádné spouštění příkazů (5.3.8) | #23 | návrh |
 | 12.3.6 | Nenačítá se funkčnost z nedůvěryhodných zdrojů | Bez CDN, remoty jen ze stejného originu (T-B6-01), závislosti z lockfile | #18, #13 | návrh |
 | 12.4.1 | Nahrané soubory mimo web root, omezená práva | GridFS v Mongu, ne souborový systém nginx | #23 | návrh |
-| 12.4.2 | Nahrané soubory kontrolované antivirem | clamd v kroku `VIRUS_SCAN`, fail-closed (D3, T-B4-01, T-B4-02) | #86 | návrh |
+| 12.4.2 | Nahrané soubory kontrolované antivirem | clamd v kroku `VIRUS_SCAN` jako první krok `file-check` i importu archivu, fail-closed, EICAR v testech i e2e (D3, T-B4-01, T-B4-02); signaturový antivirus nechává zbytek T-M2-R1 | #86, M2-4, M2-11 | splněno |
 | 12.5.1 | Web servíruje jen povolené přípony | nginx servíruje jen adresář vydání (JS, CSS, HTML, fonty, obrázky); ostatní `404` | #14 | návrh |
 | 12.5.2 | Nahrané soubory se nikdy nespustí jako HTML/JS | Stahování jen přes `/api`, `attachment` + `nosniff`; CSP | #23, #14 | návrh |
 | 12.6.1 | Allow list cílů, kam server posílá požadavky | App volá jen Mongo, clamd, Keycloak (konfigurace); odchozí provoz z kontejneru app omezený sítí compose | #14 | návrh |
@@ -306,7 +307,8 @@ Mezery a odchylky, které musí vlastník vyřešit nebo zapsat do [registru riz
 |---|---|---|---|
 | Politika hesel, upozornění, obnova, OTP pro správce | 2.1.1, 2.1.7, 2.1.8, 2.2.3, 2.3.2, 2.5.5–2.5.7, 2.8.x, 4.3.1 | #94, #100 | M1 (politika, OTP správců), SMTP s M4 |
 | Realm pro produkci bez testovacího klienta, události přihlášení ([R-23](../risks.md#registr)) | 1.2.4, 7.2.1 | #100, #101 | M1 |
-| Kvóta úložiště | 12.1.3 | #44 | M2 |
+| Kvóta úložiště (po M2 stále chybí, [T-M2-R2](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 12.1.3 | #44 | v1.1, nebo dřív podle spouštěče v T-M2-R2 |
+| Metadata obrázků (EXIF) v kapitolách a texturách ([T-M2-R10](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 8.3.x | #51 | v1.1 |
 | Logy a alerty mimo VM | 1.7.2, 7.3.3, 8.1.4 | #96 | M4 |
 | Osobní údaje: klasifikace, export a výmaz, retence, souhlas | 1.8.x, 8.3.2–8.3.5, 8.3.7, 8.3.8 | #110, #39 | M4 |
 | Správa klíčů | 1.6.1 | #94, #93 | M4 |

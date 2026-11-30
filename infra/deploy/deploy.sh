@@ -5,6 +5,7 @@
 #   infra/deploy/deploy.sh <version>              e.g. 2026.11.28-2bd33ca
 #   infra/deploy/deploy.sh <version> --rollback   used by rollback.sh (frontend first, then app)
 #   infra/deploy/deploy.sh <version> --finish     used by rollback.sh: bring the app to the frontend's release
+#   SEED=1 infra/deploy/deploy.sh <version>       then seeds the stack (scripts/seed, staging-like only; needs Node 24)
 #
 # Deploy order: install the frontend release (not served yet) → start the new app and wait until it is ready (its
 # index migrations run before it listens) → record it → switch the frontend symlink in one rename → verify. The old
@@ -16,7 +17,8 @@
 # Rollback reverses the order: the previous frontend first (it works against the newer API), then the previous app.
 #
 # Exit codes: 0 live; 1 failed, previous app ready again; 2 usage; 3 failed AND the previous app is not ready (API
-# down: docs/runbooks/deploy.md, "Přerušené nebo nepovedené nasazení"); 130 interrupted.
+# down: docs/runbooks/deploy.md, "Přerušené nebo nepovedené nasazení"); 4 live, but the seed asked for with SEED=1
+# failed (M2-14); 130 interrupted.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA="$(cd "$HERE/.." && pwd)"
@@ -193,3 +195,17 @@ esac
 PHASE=verifying
 "$HERE/verify.sh" "$VERSION"
 step "release $VERSION is live${DEPLOY_STARTED:+ (took $(( $(date +%s) - DEPLOY_STARTED )) s)}"
+
+# Seed data (D8, M2-14): only when asked (SEED=1) on a deploy, and only where the test realm is imported (the seed
+# signs in through its mish-e2e client: staging-like and e2e stacks; a production realm has no such client). The
+# release is already live and stays live; a failed seed is reported with its own exit code.
+if [ "${SEED:-}" = 1 ] && [ "$MODE" = deploy ]; then
+  PHASE=seeding
+  base_url="$(sed -n 's/^EXTERNAL_BASE_URL=//p' "$ENV_FILE" | tail -1)"
+  step "seeding $base_url (scripts/seed/seed.ts)"
+  if ! node "$INFRA/../scripts/seed/seed.ts" --base-url "$base_url"; then
+    step "seed FAILED; release $VERSION is live. Run it again: node scripts/seed/seed.ts --base-url $base_url"
+    exit 4
+  fi
+  step "seed done"
+fi
