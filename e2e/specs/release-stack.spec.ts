@@ -9,8 +9,9 @@ import { passwordOf } from '../lib/keycloak';
 import shellCs from '../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
 import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: 'json' };
 import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
+import quizzesCs from '../../packages/i18n/locales/cs/quizzes.json' with { type: 'json' };
 
-const titles = { models: modelsCs.page.title, chapters: chaptersCs.page.title };
+const titles = { models: modelsCs.page.title, chapters: chaptersCs.page.title, quizzes: quizzesCs.page.title };
 const base64url = (b: Buffer) => b.toString('base64url');
 
 /** Collects failed responses and console errors of a page, so a broken remote cannot pass unnoticed. */
@@ -24,7 +25,7 @@ function watch(page: Page) {
 }
 
 test(
-  'the release serves the shell and loads both remotes from the same release',
+  'the release serves the shell and loads every remote from the same release',
   { tag: ['@platform', '@stack'] },
   async ({ page, request }) => {
     const release = await (await request.get('/release.json')).json();

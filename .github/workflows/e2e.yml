@@ -141,12 +141,14 @@ jobs:
               echo "mish-$image contains a package manager"; exit 1
             fi
           done
-      - name: The web image holds release.json of this commit with both remotes
+      - name: The web image holds release.json of this commit with every remote
         run: |
           set -euo pipefail
           json="$(docker run --rm --entrypoint cat "mish-web:$VERSION" "/release/$VERSION/release.json")"
           echo "$json"
-          test "$(jq -r '"\(.version) \(.commit) \(.remotes | length)"' <<<"$json")" = "$VERSION $COMMIT 2"
+          # The expected remotes come from tools/mf-config (remoteNames), so adding a remote can't break this check.
+          remotes="$(node --input-type=module -e "import { remoteNames } from './tools/mf-config/index.js'; console.log(remoteNames.length)")"
+          test "$(jq -r '"\(.version) \(.commit) \(.remotes | length)"' <<<"$json")" = "$VERSION $COMMIT $remotes"
       - name: The app refuses a bad configuration and logs one ECS line
         run: |
           set -euo pipefail

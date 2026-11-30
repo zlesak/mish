@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { configureAuth, getAuthClient } from '@mish/auth';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { fakeKeycloak, tokensFor } from '../test/auth';
+import { AccountMenu } from './AccountMenu';
+
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell'] });
+  configureAuth(
+    { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
+    fakeKeycloak(tokensFor('bart-sub', ['student'], 'Bart')).environment,
+  );
+  await getAuthClient().restore();
+  await import('@mish/ui/menu');
+});
+afterEach(() => cleanup());
+
+describe('account menu of a signed-in user', () => {
+  it('leads to Moje výsledky of the quizzes remote (#61) next to the profile', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AccountMenu />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('account.signedInAs', { ns: 'shell', name: 'Bart' }) }));
+    const results = await screen.findByRole('menuitem', { name: i18n.t('account.myResults', { ns: 'shell' }) });
+    expect(results.getAttribute('href')).toBe('/quizzes/vysledky');
+    expect(screen.getByRole('menuitem', { name: i18n.t('account.profile', { ns: 'shell' }) })).toBeTruthy();
+  });
+});

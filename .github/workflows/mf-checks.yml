@@ -15,6 +15,7 @@ on:
       - apps/shell/**
       - apps/models/**
       - apps/chapters/**
+      - apps/quizzes/**
       - packages/**
       - tools/mf-config/**
       - turbo.json

@@ -6,6 +6,7 @@ import type { MenuButtonProps } from '@mish/ui/menu';
 import { showToast } from '@mish/ui/toast';
 import { RETURN_PARAM } from '../auth/config';
 import { paths } from '../paths';
+import { remotes } from '../remotes';
 import { ErrorBoundary } from '../ErrorBoundary';
 import styles from './AccountMenu.module.css';
 
@@ -38,6 +39,8 @@ export function AccountMenu() {
   const items = user
     ? [
         { id: 'profile', label: t('account.profile'), href: paths.profile },
+        // #61: the student's (and the teacher's own) attempts; the route belongs to the quizzes remote.
+        { id: 'my-results', label: t('account.myResults'), href: `${remotes.quizzes.basePath}/vysledky` },
         { id: 'sign-out', label: t('account.signOut') },
       ]
     : [

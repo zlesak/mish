@@ -30,7 +30,7 @@ const ID_LIKE = /[0-9a-f]{12,}|\d{4,}/i;
  * `remoteNames` of tools/mf-config, copied here because that module is Node-only, and privacy.test.ts checks the two
  * lists are equal. A new remote fails that test until it is added here.
  */
-export const RUM_REMOTES = ['shell', 'models', 'chapters'] as const;
+export const RUM_REMOTES = ['shell', 'models', 'chapters', 'quizzes'] as const;
 export type RumRemote = (typeof RUM_REMOTES)[number] | 'Other';
 
 /** The remote if it is known, otherwise `Other` (never free text in `mish.rum.remote`). */

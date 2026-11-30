@@ -1,0 +1,11 @@
+{
+  "common": {
+    "loading": "Načítám…"
+  },
+  "results": {
+    "title": "Moje výsledky"
+  },
+  "overview": {
+    "title": "Výsledky studentů"
+  }
+}

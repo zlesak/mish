@@ -1,0 +1,11 @@
+{
+  "common": {
+    "loading": "Načítám…"
+  },
+  "create": {
+    "title": "Nový kvíz"
+  },
+  "edit": {
+    "title": "Úprava kvízu"
+  }
+}

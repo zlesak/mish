@@ -7,6 +7,7 @@
     "label": "Hlavní navigace",
     "chapters": "Kapitoly",
     "models": "Modely",
+    "quizzes": "Kvízy",
     "menu": "Menu",
     "menuLabel": "Menu: navigace a účet"
   },
@@ -17,7 +18,8 @@
     "signOut": "Odhlásit se",
     "signedInAs": "Účet: {name}",
     "signOutFailed": "Odhlásit se nepodařilo. Zkuste to prosím za chvíli znovu.",
-    "profile": "Můj profil"
+    "profile": "Můj profil",
+    "myResults": "Moje výsledky"
   },
   "remote": {
     "loading": "Načítám…",

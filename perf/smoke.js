@@ -26,7 +26,7 @@ export default function () {
     'shell 200': (r) => r.status === 200,
     'shell carries the CSP': (r) => (r.headers['Content-Security-Policy'] || '').includes("frame-ancestors 'none'"),
   });
-  for (const remote of ['models', 'chapters']) {
+  for (const remote of ['models', 'chapters', 'quizzes']) {
     const entry = http.get(`${BASE_URL}/remotes/${remote}/remoteEntry.js`, { tags: { name: 'remoteEntry' } });
     check(entry, { 'remoteEntry 200': (r) => r.status === 200 });
   }

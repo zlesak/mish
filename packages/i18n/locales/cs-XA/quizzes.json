@@ -1,0 +1,25 @@
+{
+  "page": {
+    "title": "⟦Kvíížý⟧"
+  },
+  "common": {
+    "loading": "⟦Ňááčíťáám…⟧"
+  },
+  "signIn": {
+    "title": "⟦Kvíížý vííďí jěěň příhláášěňíí ůžííváťěělé⟧",
+    "text": "⟦Přííhlášťěě šě áá vřáťííťě šěě řóvňóóů šěěm.⟧",
+    "button": "⟦Přííhlášííť šě⟧"
+  },
+  "detail": {
+    "title": "⟦Kvííž⟧"
+  },
+  "attempt": {
+    "title": "⟦Výýplňóvááňí kvíížů⟧"
+  },
+  "results": {
+    "title": "⟦Móójě výýšlěďkýý⟧"
+  },
+  "result": {
+    "title": "⟦Výýšlěďěěk kvížůů⟧"
+  }
+}

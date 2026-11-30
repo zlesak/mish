@@ -7,6 +7,7 @@
     "label": "⟦Hláávňí ňáávígááčě⟧",
     "chapters": "⟦Káápíťóólý⟧",
     "models": "⟦Móóďělýý⟧",
+    "quizzes": "⟦Kvíížý⟧",
     "menu": "⟦Měěňů⟧",
     "menuLabel": "⟦Měěňů: ňáávígááčě áá účěěť⟧"
   },
@@ -17,7 +18,8 @@
     "signOut": "⟦ÓÓďhlášííť šě⟧",
     "signedInAs": "⟦ÚÚčěť: {name}⟧",
     "signOutFailed": "⟦ÓÓďhlášííť šě ňěěpóďáářílóó. Žkůšťěě ťó přóóším žáá čhvílíí žňóvůů.⟧",
-    "profile": "⟦Můůj přófííl⟧"
+    "profile": "⟦Můůj přófííl⟧",
+    "myResults": "⟦Móójě výýšlěďkýý⟧"
   },
   "remote": {
     "loading": "⟦Ňááčíťáám…⟧",
