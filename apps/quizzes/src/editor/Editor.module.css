@@ -1,0 +1,382 @@
+/* Quiz editor (board KvizEditor): action bar, check panel, basics, question cards. Tokens only. */
+.editor,
+.sections,
+.questions {
+  display: grid;
+  gap: var(--mish-space-4);
+}
+
+.actionBar {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.actionStatus {
+  display: grid;
+  gap: var(--mish-space-1);
+}
+
+.statusLine,
+.actionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.muted,
+.hint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.danger {
+  color: var(--mish-color-danger);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.blocked:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.panel {
+  display: grid;
+  gap: var(--mish-space-3);
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mish-space-3) var(--mish-space-4);
+}
+
+.gridText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  gap: var(--mish-space-3) var(--mish-space-4);
+}
+
+@media (width < 40rem) {
+  .grid2,
+  .gridText {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.fieldset {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.legend {
+  margin-block-end: var(--mish-space-1);
+  padding: 0;
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.label {
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.control {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
+.control:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.control[aria-invalid='true'] {
+  border-color: var(--mish-color-danger);
+  border-width: var(--mish-border-width-strong);
+}
+
+.textarea {
+  resize: vertical;
+}
+
+.error {
+  display: flex;
+  gap: var(--mish-space-1);
+  margin: 0;
+  color: var(--mish-color-danger);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.errors {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A question card (design: .editor-card): header with type, state and actions, body below. */
+.card {
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.cardInvalid {
+  border-color: var(--mish-color-danger);
+  border-width: var(--mish-border-width-strong);
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  padding: var(--mish-space-2) var(--mish-space-3);
+}
+
+.cardTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  align-items: baseline;
+  margin: 0;
+  font-family: var(--mish-text-body-strong-family);
+  font-size: var(--mish-text-body-size);
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+[data-field] {
+  scroll-margin-block-start: 8rem;
+}
+
+.cardTitle:focus-visible,
+[data-field]:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.cardType {
+  color: var(--mish-color-ink-muted);
+  font-weight: var(--mish-text-body-weight);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.snippet {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.tagOk {
+  color: var(--mish-color-success);
+}
+
+.tagBad {
+  color: var(--mish-color-danger);
+}
+
+.cardBody {
+  display: grid;
+  gap: var(--mish-space-3);
+  padding: var(--mish-space-3) var(--mish-space-4) var(--mish-space-4);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+/* One row of options, items, answers or pairs. */
+.rows {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--mish-space-2);
+  align-items: start;
+}
+
+.rowLead {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+}
+
+.rowNumber {
+  min-inline-size: 2ch;
+  color: var(--mish-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.radio,
+.check {
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+  margin: 0;
+  accent-color: var(--mish-color-navy);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mish-space-2);
+}
+
+@media (width < 40rem) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .rowActions {
+    grid-column: 1 / -1;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  align-items: center;
+}
+
+.addPanel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: end;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) dashed var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.addType {
+  flex: 1 1 16rem;
+}
+
+.scene {
+  position: relative;
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+.sceneSlot {
+  display: grid;
+  place-items: center;
+  min-block-size: 20rem;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-tint);
+}
+
+.modelLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+}
+
+.modelName {
+  font-weight: var(--mish-text-body-strong-weight);
+  overflow-wrap: anywhere;
+}
+
+.dialogList {
+  margin: 0 0 var(--mish-space-3);
+  padding-inline-start: var(--mish-space-4);
+}
+
+.quietLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  text-decoration: none;
+}
+
+.quietLink:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

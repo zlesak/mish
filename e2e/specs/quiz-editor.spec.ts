@@ -1,0 +1,111 @@
+// The quiz editor (M3-8: #90; board KvizEditor) on the compose stack, the parts the Czech feature
+// (features/kvizy-tvorba.feature) does not cover: the first-load budgets of its route (nfr.md: shared JS ≤ 270 kB; with
+// the viewer ≤ 600 kB; the viewer and three only when the author asks for the model), no scripts after the network went
+// idle, and axe on the editor with every card open (light and dark).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { checkRouteBudget } from '@mish/mf-config/checks';
+import { apiAs } from '../lib/api';
+import { seededModels } from '../lib/editor';
+import { measure, recordJs } from '../lib/release';
+import { settle } from '../lib/routes';
+import { fill, openQuizEditor, startsWith, t } from '../lib/quiz-editor';
+import { createOwnQuiz, deleteQuizzes, quizName, type OwnQuiz } from '../lib/quiz-editor-fixture';
+import { useSession } from '../lib/session';
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+const SETTLE_MS = 3000;
+/** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
+const MODEL_RENDERED = 'mish:model-rendered';
+
+/**
+ * The viewer's texture-mask worker (an isolated worker asset: not in any chunk map, its own realm) runs at once when a
+ * question's area is already chosen; it is not a row of the budgets, so it is left out of the measurement.
+ */
+const withoutWorkers = (requested: readonly string[]) =>
+  requested.filter((file) => !file.includes('/static/js/worker/'));
+
+let own: OwnQuiz;
+test.beforeAll(async () => {
+  const api = await apiAs('alice');
+  try {
+    const models = await seededModels(api);
+    own = await createOwnQuiz(quizName('Editor spec'), { modelId: models.main, textureId: models.areasTextureId });
+  } finally {
+    await api.dispose();
+  }
+});
+test.afterAll(async () => {
+  if (own) await deleteQuizzes([own.id]);
+});
+test.beforeEach(async ({ context }) => {
+  await useSession(context, 'alice');
+});
+
+function save(name: string, result: unknown, files: unknown): void {
+  const dir = path.resolve(import.meta.dirname, '../test-results/route-budgets');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ ...(result as object), files }, null, 2));
+}
+
+test(
+  'the new quiz route stays within the nfr.md budgets and loads no viewer',
+  { tag: ['@platform', '@stack'] },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await page.goto('/quizzes/novy');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.create.title);
+    await expect(page.getByRole('textbox', { name: startsWith(t.basics.name) })).toBeVisible({ timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    const idle = requested.length;
+    await page.waitForTimeout(SETTLE_MS);
+    const files = measure(withoutWorkers(requested));
+    const result = checkRouteBudget('/quizzes/novy', files);
+    save('quizzes_novy', result, files);
+    console.log(
+      `quizzes_novy: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
+    );
+    expect.soft(requested.slice(idle), 'scripts requested after the network went idle').toEqual([]);
+    expect.soft(result.totals.scene, 'the viewer is downloaded only when the model is asked for').toBe(0);
+    expect.soft(result.violations).toEqual([]);
+  },
+);
+
+test(
+  'the edit route with a model on screen stays within the scene budgets',
+  { tag: ['@platform', '@stack'] },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
+    await page.getByRole('button', { name: t.texture.showScene }).click();
+    await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, MODEL_RENDERED, {
+      timeout: 60_000,
+    });
+    await page.waitForLoadState('networkidle');
+    const idle = requested.length;
+    await page.waitForTimeout(SETTLE_MS);
+    const files = measure(withoutWorkers(requested));
+    const result = checkRouteBudget(`/quizzes/${own.id}/upravit`, files);
+    save('quizzes_upravit', result, files);
+    console.log(
+      `quizzes_upravit: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
+    );
+    expect.soft(requested.slice(idle), 'scripts requested after the network went idle').toEqual([]);
+    expect.soft(result.totals.scene, 'the viewer is part of this route').toBeGreaterThan(0);
+    expect.soft(result.violations).toEqual([]);
+  },
+);
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`axe finds no violation in the editor with every card open (${scheme})`, { tag: '@stack' }, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    for (const n of [1, 2]) await page.getByRole('button', { name: fill(t.card.expandOf, { n }) }).click();
+    await settle(page);
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  });
+}
