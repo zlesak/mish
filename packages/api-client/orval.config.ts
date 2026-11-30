@@ -13,6 +13,7 @@ export const contracts = {
   courses: 'course.yaml',
   operations: 'operations.yaml',
   users: 'users.yaml',
+  docs: 'docs.yaml',
 } as const;
 
 const outDir = process.env['MISH_API_CLIENT_OUT'] ?? 'src/generated';

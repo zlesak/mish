@@ -17,6 +17,7 @@
     "@fontsource/source-sans-3": "5.3.1",
     "@fontsource/source-serif-4": "5.3.1",
     "@mish/3d-viewer": "workspace:*",
+    "@mish/api-client": "workspace:*",
     "@mish/auth": "workspace:*",
     "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",

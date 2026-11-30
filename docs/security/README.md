@@ -41,7 +41,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 - **`conditions`** – pojmenované podmínky nad objektem (`owner`, `not-owner`, `published`, `draft`,
   `self`, `access-grant`, `chapter-access`, `course-owner`, `course-visible`, `course-teacher`,
   `chapter-owner`, `group-owner`, `group-manual`, `enrolled-self`, `join-code-valid`, `initiator`, `cancellable`,
-  `show-correct-answers`, `not-in-use`, `entry-role`).
+  `show-correct-answers`, `not-in-use`, `entry-role`, `not-entry-role`).
 - **`checkOrder`** – pořadí kontrol v modulu a odpověď při neúspěchu: 401 → 403 role → 404 →
   403 buňka → 400/422 validace → 409 při zápisu. Kontrola `version` je až u zápisu, protože je
   atomická se zápisem (podmíněný `findAndReplace`, jak to od zlesak/mishappfrontend#100 dělá i
@@ -135,6 +135,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 - *kvíz ukazuje odpovědi* (`show-correct-answers`) – kvíz má zapnuté ukazování správných odpovědí
 - *nepoužívaný* (`not-in-use`) – model nepoužívá kapitola ani kvíz
 - *role návodu* (`entry-role`) – návod je veřejný nebo uvádí roli uživatele
+- *návod jiné role* (`not-entry-role`) – návod uvádí role a uživatel žádnou z nich nemá
 - *zpřístupněno* (`access-grant`) – platné zpřístupnění kapitoly pro uživatele, jeho skupinu nebo všechny
 - *kapitola zpřístupněna* (`chapter-access`) – kvíz patří ke kapitole, kterou uživatel smí číst
 - *vlastník kurzu* (`course-owner`) – přihlášený je mezi vlastníky kurzu
@@ -218,7 +219,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `operation.cancel-others` | `cancelOperation` | ne (404) | ne (404) | **ano** – jde zrušit |  |
 | `search.reindex` | `reindexSearch` | ne | ne | **ano** | Nové ve v1. |
 | `user.read-teachers` | `listUsers` | ne | ne | **ano** | Nové ve v1. |
-| `documentation.read` | – (mimo API) | **ano** – role návodu | **ano** – role návodu | **ano** – role návodu |  |
+| `documentation.read` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | **ano** – role návodu | **ano** – role návodu | **ano** – role návodu | Starý systém filtruje návody na serveru podle rolí; M2-13 je měl jako statické soubory. |
+| `documentation.read-other-roles` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | ne (404) – návod jiné role | ne (404) – návod jiné role | ne (404) – návod jiné role |  |
 | `documentation.edit` | – (mimo API) | nikdo | nikdo | nikdo |  |
 | `audit.read` | – (mimo API) | ne | ne | **? Q5** |  |
 | `personal-data.erase` | `requestPersonalDataErasure` | ne | ne | **ano** |  |

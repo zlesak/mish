@@ -1,0 +1,39 @@
+{
+  "id": "for-teacher",
+  "title": "Návod for-teacher",
+  "area": "model",
+  "roles": [
+    "teacher"
+  ],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Text návodu for-teacher."
+      }
+    },
+    {
+      "id": "img-for-teacher-pic.webp",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/for-teacher-pic.webp"
+        },
+        "alt": "Obrázek for-teacher-pic.webp",
+        "caption": "Popisek"
+      }
+    },
+    {
+      "id": "img-shared.webp",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/shared.webp"
+        },
+        "alt": "Obrázek shared.webp",
+        "caption": "Popisek"
+      }
+    }
+  ]
+}

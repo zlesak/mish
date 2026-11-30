@@ -19,6 +19,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "jpeg-js": "0.4.4",
     "typescript": "6.0.3"
   }
 }

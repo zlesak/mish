@@ -122,6 +122,18 @@ describe('the Kontrola panel (#46, mishappfrontend#75)', () => {
     ]);
   });
 
+  it('warnings of the colour check (#43) are warnings, never errors', () => {
+    const colour = {
+      code: 'AREA_COLOR_UNNAMED',
+      severity: 'warning' as const,
+      fileKey: 'k1',
+      params: { color: '#ffe200' },
+    };
+    const result = formFindings({ ...base, entries: [entry('femur.obj', 'obj')], colorFindings: [colour] });
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([colour]);
+  });
+
   it('files still uploading or being checked block saving and are counted', () => {
     const result = formFindings({
       ...base,

@@ -1,0 +1,216 @@
+openapi: 3.1.0
+info:
+  title: MISH – návody dokumentace pro role
+  version: 0.1.0
+  summary: Návody určené jen některým rolím (např. jen učitelům), s kontrolou přístupu.
+  description: |
+    Dokumentace (#60, M2-13) má dva druhy návodů. **Veřejné** návody (bez rolí, DOC-002) zůstávají
+    statické soubory shellu (`/docs/index.json`, `/docs/<id>.json`, `/docs/img/*.webp`) a čte je
+    i nepřihlášený. **Návody pro role** (DOC-003, např. jen pro učitele) statickým souborem být
+    nesmějí: statický soubor si stáhne kdokoli, kdo zná adresu, a filtr v prohlížeči jen skrývá
+    (rozhodnutí uživatele 30. 11. 2026, M2-14a). Leží proto v úložišti app (`apps/api/guides/`,
+    součást obrazu app) a vydává je tento modul po kontrole matice (`documentation.read`).
+
+    **Kdo co dostane.** Bez tokenu `401` (AUTH-017, stejná odpověď pro každé id, nic neprozradí).
+    Přihlášený dostane jen návody, jejichž roli má (role se sčítají). Role jsou realmové role z ověřeného
+    tokenu (`realm_access.roles`, jen `student`, `teacher`, `admin`, AUTH-001). Token bez role MISH dostane `404`
+    pro každý návod i obrázek. Návod pro jinou roli je `404` jako neexistující (DOC-007,
+    `documentation.read-other-roles` s `denyAs: 404`), aby odpověď neprozradila, že existuje.
+    Obrázek vydá jen tehdy, když ho přesným jménem uvádí návod, který volající smí číst; jiné
+    jméno (i cesta, `..`, kódované varianty) je `404`, výpis adresáře neexistuje.
+
+    Web výpis návodů pro role spojí s veřejným manifestem; obrázky si stáhne s tokenem a zobrazí
+    jako `blob:` (img-src CSP to dovoluje).
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /api
+    description: API gateway (nginx)
+security:
+  - keycloakJwt: []
+tags:
+  - name: docs
+    description: Návody dokumentace pro role.
+paths:
+  /docs/guides:
+    get:
+      tags: [docs]
+      operationId: listDocsGuides
+      summary: Návody pro role, které volající smí číst
+      description: |
+        Záznamy manifestu návodů pro role, filtrované podle rolí volajícího (filtr, ne `403`). Ve stejném
+        tvaru a pořadí jako veřejný manifest shellu; i plánované (`planned`) témata, aby web věděl, co se
+        připravuje. Veřejné návody tu nejsou.
+      x-mish-roles: []
+      x-mish-permission: [documentation.read, documentation.read-other-roles]
+      responses:
+        '200':
+          description: Návody pro role, které volající smí číst.
+          headers:
+            Cache-Control:
+              description: '`private, no-cache` – odpověď závisí na rolích volajícího.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 200
+                items:
+                  $ref: '#/components/schemas/DocsEntry'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /docs/guides/{guideId}:
+    parameters:
+      - name: guideId
+        in: path
+        required: true
+        description: Id návodu (malá písmena, číslice a pomlčky). Jiný tvar je `404` (DOC-007).
+        schema:
+          type: string
+          maxLength: 64
+    get:
+      tags: [docs]
+      operationId: getDocsGuide
+      summary: Jeden návod pro role
+      description: |
+        Bloky návodu (formát `@mish/content`, jako statické návody shellu). Obrázky odkazují na
+        `/api/docs/images/<soubor>`. Neexistující, plánovaný, nepovolený (jiná role) nebo neplatné id je
+        `404` (DOC-007).
+      x-mish-roles: []
+      x-mish-permission: [documentation.read, documentation.read-other-roles]
+      responses:
+        '200':
+          description: Návod.
+          headers:
+            Cache-Control:
+              description: '`private, no-cache`.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocsGuide'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /docs/images/{fileName}:
+    parameters:
+      - name: fileName
+        in: path
+        required: true
+        description: |
+          Jméno souboru přesně tak, jak ho uvádí blok obrázku návodu (`<návod>-<snímek>[-dark].webp`). Cesta,
+          `..`, lomítko ani kódované varianty se nevykládají: jméno, které žádný povolený návod neuvádí, je `404`.
+        schema:
+          type: string
+          maxLength: 128
+    get:
+      tags: [docs]
+      operationId: getDocsImage
+      summary: Obrázek návodu pro role
+      description: |
+        Obrázek WebP, pokud ho uvádí návod, který volající smí číst (stejná kontrola jako návod). Pevný
+        `Content-Type: image/webp` a `X-Content-Type-Options: nosniff`.
+      x-mish-roles: []
+      x-mish-permission: [documentation.read, documentation.read-other-roles]
+      responses:
+        '200':
+          description: Obrázek.
+          headers:
+            Cache-Control:
+              description: '`private, no-cache` – prohlížeč se ptá znovu (ETag, `304`), aby obrázek po odhlášení nezůstal použitelný z cache.'
+              schema:
+                type: string
+            ETag:
+              description: Značka obsahu pro levné ověření (`If-None-Match` → `304`).
+              schema:
+                type: string
+            X-Content-Type-Options:
+              description: '`nosniff`.'
+              schema:
+                type: string
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Obrázek se nezměnil (`If-None-Match`).
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    keycloakJwt:
+      $ref: './common.yaml#/components/securitySchemes/keycloakJwt'
+
+  schemas:
+    DocsRole:
+      type: string
+      description: Realmová role (DOC-003); porovnává se přesně s rolemi z tokenu (AUTH-001).
+      enum: [student, teacher, admin]
+
+    DocsArea:
+      type: string
+      enum: [chapter, model, quiz]
+
+    DocsEntry:
+      type: object
+      description: Záznam manifestu (jedno téma). `planned` = návod ještě není napsaný.
+      required: [id, title, area, roles, summary, status]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z][a-z0-9-]*$'
+        title:
+          type: string
+        area:
+          $ref: '#/components/schemas/DocsArea'
+        roles:
+          type: array
+          minItems: 1
+          description: Návod vidí uživatel s kteroukoli z rolí (návody tohoto modulu mají vždy aspoň jednu).
+          items:
+            $ref: '#/components/schemas/DocsRole'
+        summary:
+          type: string
+        status:
+          type: string
+          enum: [ready, planned]
+        related:
+          type: array
+          items:
+            type: string
+
+    DocsGuide:
+      type: object
+      description: Napsaný návod.
+      required: [id, title, area, roles, blocks]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z][a-z0-9-]*$'
+        title:
+          type: string
+        area:
+          $ref: '#/components/schemas/DocsArea'
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DocsRole'
+        blocks:
+          type: array
+          maxItems: 500
+          items:
+            $ref: './chapter.yaml#/components/schemas/ContentBlock'

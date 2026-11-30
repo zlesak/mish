@@ -9,8 +9,13 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import DocsRoutes from './DocsRoutes';
 import type { DocsEntry, DocsGuide } from './guide';
 
-let roles: string[] = ['student'];
-vi.mock('@mish/auth', () => ({ useAuth: () => ({ user: { id: 'u', name: 'U', roles } }) }));
+/** null = anonymous (no user, never calls the API). */
+let roles: string[] | null = ['student'];
+vi.mock('@mish/auth', async (original) => ({
+  ...(await original<typeof import('@mish/auth')>()),
+  useAuth: () => ({ user: roles ? { id: 'u', name: 'U', roles } : undefined }),
+  authFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 vi.mock('../layout/ShellPage', () => ({
   ShellPage: ({ title, children }: { title: string; children: ReactNode }) => (
     <main>
@@ -25,15 +30,20 @@ const entry = (id: string, title: string, over: Partial<DocsEntry> = {}): DocsEn
   id,
   title,
   area: 'chapter',
-  roles: ['student', 'teacher', 'admin'],
+  roles: [],
   summary: `Popis ${title}`,
   status: 'ready',
   ...over,
 });
+/** The shell's static manifest: public guides only (M2-14a). */
 const manifest: DocsEntry[] = [
   entry('chapter-find', 'Jak najít kapitolu'),
   entry('model-view', 'Zobrazit model', { area: 'model' }),
+];
+/** The API's store: role guides, served only to a caller with a role (the fake below applies the rule). */
+const roleManifest: DocsEntry[] = [
   entry('chapter-create', 'Vytvořit kapitolu', { roles: ['teacher', 'admin'] }),
+  entry('chapter-edit', 'Upravit kapitolu', { roles: ['teacher'] }),
   entry('model-edit', 'Upravit model', { area: 'model', roles: ['teacher'], status: 'planned' }),
 ];
 const guides: Record<string, DocsGuide> = {
@@ -41,7 +51,7 @@ const guides: Record<string, DocsGuide> = {
     id: 'chapter-find',
     title: 'Jak najít kapitolu',
     area: 'chapter',
-    roles: ['student', 'teacher', 'admin'],
+    roles: [],
     blocks: [
       {
         id: 'a',
@@ -51,6 +61,8 @@ const guides: Record<string, DocsGuide> = {
       { id: 'b', type: 'image', data: { file: { url: '/docs/img/x.webp' }, alt: 'Seznam kapitol', caption: 'Výpis' } },
     ],
   },
+};
+const roleGuides: Record<string, DocsGuide> = {
   'chapter-create': {
     id: 'chapter-create',
     title: 'Vytvořit kapitolu',
@@ -58,26 +70,70 @@ const guides: Record<string, DocsGuide> = {
     roles: ['teacher', 'admin'],
     blocks: [{ id: 'a', type: 'paragraph', data: { text: 'Postup tvorby' } }],
   },
+  'chapter-edit': {
+    id: 'chapter-edit',
+    title: 'Upravit kapitolu',
+    area: 'chapter',
+    roles: ['teacher'],
+    blocks: [
+      { id: 'a', type: 'paragraph', data: { text: 'Postup úprav' } },
+      {
+        id: 'b',
+        type: 'image',
+        data: { file: { url: '/api/docs/images/chapter-edit-form.webp' }, alt: 'Editor kapitoly', caption: 'Editor' },
+      },
+    ],
+  },
 };
+const readable = (g: { roles: string[] }) => g.roles.some((r) => (roles ?? []).includes(r));
+const problem = (status: number) =>
+  new Response(JSON.stringify({ type: 'x', title: 'x', status, code: status === 401 ? 'UNAUTHENTICATED' : 'NOT_FOUND' }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
+let listFails = false;
+/** A broken server that ignores the roles (the page must still not show a guide of another role). */
+let leak = false;
+const fetchMock = vi.fn(async (input: string | URL) => {
+  const url = String(input);
+  if (url.startsWith('/api/')) {
+    if (roles === null) return problem(401);
+    if (url === '/api/docs/guides')
+      return listFails ? problem(503) : Response.json(leak ? roleManifest : roleManifest.filter(readable));
+    const guide = /^\/api\/docs\/guides\/(.+)$/.exec(url)?.[1];
+    if (guide !== undefined) {
+      const g = roleGuides[guide];
+      return g && (leak || readable(g)) ? Response.json(g) : problem(404);
+    }
+    const image = /^\/api\/docs\/images\/(.+)$/.exec(url)?.[1];
+    const owner = Object.values(roleGuides).find((g) => JSON.stringify(g.blocks).includes(`/api/docs/images/${image}`));
+    return owner && readable(owner) ? new Response(new Blob(['webp'], { type: 'image/webp' })) : problem(404);
+  }
+  const body = url === '/docs/index.json' ? manifest : guides[url.replace(/^\/docs\/|\.json$/g, '')];
+  return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
+});
+const apiCalls = () => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/'));
 
 let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['docs'] });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string) => {
-      const body = url === '/docs/index.json' ? manifest : guides[url.replace(/^\/docs\/|\.json$/g, '')];
-      return body ? new Response(JSON.stringify(body)) : new Response('', { status: 404 });
-    }),
-  );
+  vi.stubGlobal('fetch', fetchMock);
+  let n = 0;
+  URL.createObjectURL = vi.fn(() => `blob:docs/${++n}`);
+  URL.revokeObjectURL = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  fetchMock.mockClear();
+  listFails = false;
+  leak = false;
+});
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'docs', ...options });
 
 // DocsRoutes is imported statically: its code (renderer, text field) loads while the file is collected, not inside the
 // first test's 5 s.
-async function page(path: string, as: string[] = ['student']) {
+async function page(path: string, as: string[] | null = ['student']) {
   roles = as;
   return render(
     <I18nextProvider i18n={i18n}>
@@ -101,9 +157,9 @@ describe('overview', () => {
     expect(screen.getAllByText(t('audience.all'))).toHaveLength(2);
   });
 
-  it('a teacher also sees the teacher guide, marked for teachers; a planned topic stays hidden', async () => {
+  it('a teacher also sees the teacher guides from the API, marked for teachers; a planned topic stays hidden', async () => {
     await page('/dokumentace', ['student', 'teacher']);
-    await screen.findByText(t('count', { count: 3 }));
+    await screen.findByText(t('count', { count: 4 }));
     expect(cards()).toContain('Vytvořit kapitolu');
     const card = screen.getByRole('heading', { level: 2, name: 'Vytvořit kapitolu' }).closest('li')!;
     expect(within(card).getByText(t('audience.teacher'))).toBeTruthy();
@@ -159,5 +215,47 @@ describe('guide', () => {
     await page('/dokumentace/chapter-create', ['student', 'teacher']);
     await screen.findByRole('heading', { level: 1, name: 'Vytvořit kapitolu' });
     expect(screen.getByText('Postup tvorby')).toBeTruthy();
+  });
+});
+
+describe('role guides through the API (M2-14a)', () => {
+  it('an anonymous visitor sees the public guides and never calls the API', async () => {
+    await page('/dokumentace', null);
+    await screen.findByText(t('count', { count: 2 }));
+    expect(cards()).toEqual(['Jak najít kapitolu', 'Zobrazit model']);
+    expect(apiCalls()).toEqual([]);
+  });
+
+  it('an anonymous visitor asking for a teacher guide gets the 404 page, like a student (the API says 401/404)', async () => {
+    await page('/dokumentace/chapter-create', null);
+    await screen.findByRole('heading', { level: 1, name: '404' });
+    expect(apiCalls()).toEqual([]);
+    cleanup();
+    await page('/dokumentace/chapter-create', ['student']);
+    await screen.findByRole('heading', { level: 1, name: '404' });
+    expect(apiCalls()).toContain('/api/docs/guides/chapter-create');
+    expect(screen.queryByText('Postup tvorby')).toBeNull();
+  });
+
+  it('the images of a role guide come with the token and show as blob: URLs, nothing from the public folder', async () => {
+    await page('/dokumentace/chapter-edit', ['teacher']);
+    const image = await screen.findByRole('img', { name: 'Editor kapitoly' });
+    expect(image.getAttribute('src')).toMatch(/^blob:docs\//);
+    expect(apiCalls()).toContain('/api/docs/images/chapter-edit-form.webp');
+    expect(screen.getByText('Postup úprav')).toBeTruthy();
+  });
+
+  it('even a server that sent a teacher guide to a student would not get it shown (the page checks the roles too)', async () => {
+    leak = true;
+    await page('/dokumentace/chapter-create', ['student']);
+    await screen.findByRole('heading', { level: 1, name: '404' });
+    expect(screen.queryByText('Postup tvorby')).toBeNull();
+  });
+
+  it('when the role guides do not load, the public ones still show with a notice', async () => {
+    listFails = true;
+    await page('/dokumentace', ['teacher']);
+    await screen.findByText(t('roleFailed'));
+    expect(cards()).toEqual(['Jak najít kapitolu', 'Zobrazit model']);
   });
 });

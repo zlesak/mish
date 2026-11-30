@@ -132,13 +132,15 @@ export interface FormState {
   readonly mode: GlbTextureMode;
   /** Edit form: the model already has files, so new ones are optional (all or nothing: they replace the old set). */
   readonly hasStoredFiles: boolean;
+  /** Warnings of the #43 colour check (texture mask against its areas CSV), computed in a worker. */
+  readonly colorFindings?: readonly FormFinding[];
 }
 
 /**
  * What the Kontrola panel lists (#46, mishappfrontend#75: the form says what is missing). Errors keep the model from
  * being saved; warnings do not, but publishing asks about them first ("Publikovat model s upozorněními?").
  */
-export function formFindings({ name, entries, mode, hasStoredFiles }: FormState): {
+export function formFindings({ name, entries, mode, hasStoredFiles, colorFindings = [] }: FormState): {
   errors: FormFinding[];
   warnings: FormFinding[];
   pending: number;
@@ -188,6 +190,7 @@ export function formFindings({ name, entries, mode, hasStoredFiles }: FormState)
           ...about(entry),
         });
     }
+  warnings.push(...colorFindings);
   return { errors, warnings, pending };
 }
 

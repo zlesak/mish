@@ -20,11 +20,12 @@ export function DocsOverviewPage() {
   const body = (() => {
     if (entries.status === 'loading') return <p role="status">{t('loading')}</p>;
     if (entries.status !== 'ready') return <p role="alert">{t('failed')}</p>;
-    const { visible } = entries.data;
+    const { visible, roleFailed } = entries.data;
     const shown = visible.filter((entry) => (!area || entry.area === area) && matchesQuery(entry, query));
     const areas = docsAreas.filter((a) => visible.some((entry) => entry.area === a));
     return (
       <>
+        {roleFailed ? <p role="alert">{t('roleFailed')}</p> : null}
         <div className={styles.tools}>
           <TextField
             type="search"

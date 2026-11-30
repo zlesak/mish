@@ -3,6 +3,7 @@
   "intro": "Guides for working with MISH. You see the ones meant for your role.",
   "loading": "Loading guides…",
   "failed": "The guides could not be loaded. Try reloading the page.",
+  "roleFailed": "The guides for your role could not be loaded; only the guides for everyone are shown. Try reloading the page.",
   "search": {
     "label": "Search the guides",
     "placeholder": "e.g. chapter"

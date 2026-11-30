@@ -1,0 +1,29 @@
+{
+  "id": "for-staff",
+  "title": "Návod for-staff",
+  "area": "model",
+  "roles": [
+    "teacher",
+    "admin"
+  ],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Text návodu for-staff."
+      }
+    },
+    {
+      "id": "img",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/for-staff-pic.webp"
+        },
+        "alt": "Obrázek",
+        "caption": "Popisek"
+      }
+    }
+  ]
+}

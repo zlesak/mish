@@ -1,38 +1,14 @@
 // The documentation (#60, M2-13, R37): the lazy route /dokumentace with search and the area filter, a guide with
-// numbered steps and its pictures, and who sees what (DOC): a student never gets a teacher-only guide, neither in the
-// overview nor by its address. The shipped manifest has the sample guide for everyone; the teacher-only guide is
-// served by the test (the static files are replaced in the browser, the app code is the real one).
-import { expect, test, type Page } from '@playwright/test';
+// numbered steps and its pictures, and who sees what (DOC). Guides for some roles only come from the API after the
+// role check (M2-14a, docs/api/docs.yaml), never as static files: the shipped teacher guide `model-create` ("Nahrát
+// model") is 404 for a student and an anonymous visitor, by the API and in the UI; a teacher reads it.
+import { expect, request as playwrightRequest, test, type Page } from '@playwright/test';
+import { apiAs, stackUrl } from '../lib/api';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
 
-const teacherOnly = {
-  entry: {
-    id: 'ucitel-test',
-    title: 'Návod jen pro učitele (e2e)',
-    area: 'chapter',
-    roles: ['teacher', 'admin'],
-    summary: 'Tento návod vidí jen učitel.',
-    status: 'ready',
-  },
-  guide: {
-    id: 'ucitel-test',
-    title: 'Návod jen pro učitele (e2e)',
-    area: 'chapter',
-    roles: ['teacher', 'admin'],
-    blocks: [{ id: 'a', type: 'paragraph', data: { text: 'Postup jen pro učitele.' } }],
-  },
-};
-
-/** The manifest of the release plus the teacher-only guide. */
-async function withTeacherGuide(page: Page) {
-  await page.route('**/docs/index.json', async (route) => {
-    const real = (await (await route.fetch()).json()) as unknown[];
-    await route.fulfill({ json: [...real, teacherOnly.entry] });
-  });
-  await page.route('**/docs/ucitel-test.json', (route) => route.fulfill({ json: teacherOnly.guide }));
-}
+const teacherGuide = { id: 'model-create', title: 'Nahrát model', text: /Přetáhněte do formuláře všechny soubory/ };
 
 const cards = (page: Page) => page.getByRole('list').getByRole('heading', { level: 2 });
 
@@ -81,34 +57,68 @@ test(
 );
 
 test(
-  'a student does not see a teacher-only guide: not in the overview, 404 at its address (DOC)',
+  'a student does not get a teacher guide: not in the overview, 404 at its address and from the API (DOC, M2-14a)',
   { tag: ['@docs', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'bart');
-    await withTeacherGuide(page);
     await page.goto('/dokumentace');
     await settle(page);
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
-    await expect(cards(page).filter({ hasText: teacherOnly.entry.title })).toHaveCount(0);
-    await page.goto('/dokumentace/ucitel-test');
+    await expect(cards(page).filter({ hasText: teacherGuide.title })).toHaveCount(0);
+    await page.goto(`/dokumentace/${teacherGuide.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
+    await expect(page.getByText(teacherGuide.text)).toHaveCount(0);
     // A topic that is only planned (no file yet) and an unknown one look the same.
-    await page.goto('/dokumentace/chapter-create');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
+    for (const id of ['chapter-create', 'nope']) {
+      await page.goto(`/dokumentace/${id}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
+    }
+
+    const bart = await apiAs('bart');
+    try {
+      const list = await bart.get('/api/docs/guides');
+      expect(list.status()).toBe(200);
+      expect(((await list.json()) as { id: string }[]).map((e) => e.id)).not.toContain(teacherGuide.id);
+      const guide = await bart.get(`/api/docs/guides/${teacherGuide.id}`);
+      expect(guide.status()).toBe(404);
+      expect(((await guide.json()) as { code: string }).code).toBe('NOT_FOUND');
+      for (const url of ['/api/docs/images/..%2Findex.json', '/api/docs/images/model-create.json'])
+        expect((await bart.get(url)).status(), url).toBe(404);
+    } finally {
+      await bart.dispose();
+    }
   },
 );
 
 test(
-  'a teacher sees the teacher-only guide and can open it',
+  'a role guide is not a static file of the shell (nobody downloads it past the role check)',
+  { tag: ['@docs', '@stack'] },
+  async () => {
+    const anonymous = await playwrightRequest.newContext({ baseURL: stackUrl(), ignoreHTTPSErrors: true });
+    try {
+      const manifest = (await (await anonymous.get('/docs/index.json')).json()) as { roles: string[] }[];
+      expect(manifest.filter((e) => e.roles.length > 0)).toEqual([]);
+      const file = await anonymous.get(`/docs/${teacherGuide.id}.json`);
+      expect(await file.text()).not.toMatch(teacherGuide.text);
+      const api = await anonymous.get(`/api/docs/guides/${teacherGuide.id}`);
+      expect(api.status()).toBe(401);
+    } finally {
+      await anonymous.dispose();
+    }
+  },
+);
+
+test(
+  'a teacher sees the teacher guide from the API and can open it',
   { tag: ['@docs', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await withTeacherGuide(page);
     await page.goto('/dokumentace');
     await settle(page);
-    await expect(cards(page).filter({ hasText: teacherOnly.entry.title })).toHaveCount(1);
-    await page.getByRole('link', { name: teacherOnly.entry.title }).click();
-    await expect(page.getByText('Postup jen pro učitele.')).toBeVisible();
+    await expect(cards(page).filter({ hasText: teacherGuide.title })).toHaveCount(1);
+    await page.getByRole('link', { name: teacherGuide.title }).click();
+    await expect(page).toHaveURL(new RegExp(`/dokumentace/${teacherGuide.id}$`));
+    await expect(page.getByText(teacherGuide.text)).toBeVisible();
   },
 );
 
@@ -138,7 +148,10 @@ test(
     await page.goto('/dokumentace');
     await settle(page);
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
+    await expect(cards(page).filter({ hasText: teacherGuide.title })).toHaveCount(0);
     await page.getByRole('link', { name: 'Jak najít kapitolu' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jak najít kapitolu');
+    await page.goto(`/dokumentace/${teacherGuide.id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
   },
 );

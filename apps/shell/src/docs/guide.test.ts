@@ -1,12 +1,13 @@
 // The documentation format (M2-13, R37): the DOC rules for who sees a guide, the schema check (no data URLs, alt on
 // every image), and the files the manifest and the guides refer to.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   fold,
   guideProblems,
   isDocsImage,
+  isRoleDocsImage,
   manifestProblems,
   matchesQuery,
   mayRead,
@@ -18,6 +19,9 @@ import {
 
 const publicDir = path.resolve(import.meta.dirname, '../../public');
 const readJson = <T>(file: string) => JSON.parse(readFileSync(path.join(publicDir, file), 'utf8')) as T;
+/** The role guides' store in the app image (M2-14a): the API serves it after the role check. */
+const storeDir = path.resolve(import.meta.dirname, '../../../api/guides');
+const readStore = <T>(file: string) => JSON.parse(readFileSync(path.join(storeDir, file), 'utf8')) as T;
 
 const entry = (id: string, roles: string[], over: Partial<DocsEntry> = {}): DocsEntry => ({
   id,
@@ -133,34 +137,77 @@ describe('schema check', () => {
 
 describe('the shipped documentation', () => {
   const manifest = readJson<DocsEntry[]>('docs/index.json');
+  const store = readStore<DocsEntry[]>('index.json');
 
-  it('the manifest is valid and lists the 12 topics of the old documentation (planned) plus the written guides', () => {
+  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation', () => {
     expect(manifestProblems(manifest)).toEqual([]);
-    const planned = manifest.filter((e) => e.status === 'planned');
-    expect(planned).toHaveLength(12);
+    expect(manifestProblems(store)).toEqual([]);
+    expect(manifestProblems([...manifest, ...store])).toEqual([]); // no id in both
+    // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store.
+    expect(store).toHaveLength(12);
     expect(manifest.filter((e) => e.status === 'ready').length).toBeGreaterThan(0);
   });
 
-  it('every written guide has its file, is valid, matches its manifest entry and every image file exists', () => {
-    for (const e of manifest.filter((m) => m.status === 'ready')) {
-      const file = `docs/${e.id}.json`;
-      expect(existsSync(path.join(publicDir, file)), file).toBe(true);
-      const g = readJson<DocsGuide>(file);
-      expect(guideProblems(g), e.id).toEqual([]);
-      expect([g.id, g.title, g.area, g.roles]).toEqual([e.id, e.title, e.area, e.roles]);
-      for (const block of g.blocks)
-        if (block.type === 'image')
-          expect(existsSync(path.join(publicDir, block.data.file.url)), block.data.file.url).toBe(true);
-    }
+  it('M2-14a: the public folder has no guide for a role; every role guide is in the store (served by the API)', () => {
+    expect(manifest.filter((e) => e.roles.length > 0).map((e) => e.id)).toEqual([]);
+    expect(store.filter((e) => e.roles.length === 0).map((e) => e.id)).toEqual([]);
+    for (const e of store) expect(existsSync(path.join(publicDir, `docs/${e.id}.json`)), e.id).toBe(false);
   });
 
-  it('a planned topic has no file yet and no guide file is missing from the manifest', () => {
+  it('DEVCR M2-14a MINOR 7: the public folder holds only index.json, public guides and the images they show', () => {
+    // A file nobody lists (a role guide copied here, a role screenshot) would ship publicly unnoticed.
+    const ready = manifest.filter((e) => e.status === 'ready' && e.roles.length === 0);
+    const shown = new Set(
+      ready
+        .flatMap((e) => readJson<DocsGuide>(`docs/${e.id}.json`).blocks)
+        .flatMap((b) => (b.type === 'image' ? [b.data.file.url.replace('/docs/img/', '')] : [])),
+    );
+    const docsDir = path.join(publicDir, 'docs');
+    const files = readdirSync(docsDir).filter((f) => f !== 'img');
+    expect(files.filter((f) => f !== 'index.json' && !ready.some((e) => `${e.id}.json` === f))).toEqual([]);
+    expect(readdirSync(path.join(docsDir, 'img')).filter((f) => !shown.has(f))).toEqual([]);
+  });
+
+  it('every written guide has its file, is valid, matches its manifest entry and every image file exists', () => {
+    const check = (
+      entries: DocsEntry[],
+      read: (file: string) => DocsGuide,
+      isImage: (url: string) => boolean,
+      file: (url: string) => string,
+    ) => {
+      for (const e of entries.filter((m) => m.status === 'ready')) {
+        const g = read(`${e.id}.json`);
+        expect(guideProblems(g, isImage), e.id).toEqual([]);
+        expect([g.id, g.title, g.area, g.roles]).toEqual([e.id, e.title, e.area, e.roles]);
+        for (const block of g.blocks)
+          if (block.type === 'image') expect(existsSync(file(block.data.file.url)), block.data.file.url).toBe(true);
+      }
+    };
+    check(manifest, (f) => readJson<DocsGuide>(`docs/${f}`), isDocsImage, (url) => path.join(publicDir, url));
+    check(store, (f) => readStore<DocsGuide>(f), isRoleDocsImage, (url) =>
+      path.join(storeDir, 'img', url.replace('/api/docs/images/', '')),
+    );
+  });
+
+  it('a public guide shows no API image and a role guide no public one (each store serves its own)', () => {
+    expect(isRoleDocsImage('/docs/img/a.webp')).toBe(false);
+    expect(isDocsImage('/api/docs/images/a.webp')).toBe(false);
+    expect(isRoleDocsImage('/api/docs/images/a-b.webp')).toBe(true);
+    for (const bad of ['/api/docs/images/../index.json', '/api/docs/images/a.png', '/api/docs/images/', 'blob:x'])
+      expect(isRoleDocsImage(bad), bad).toBe(false);
+  });
+
+  it('a planned topic has no file yet', () => {
     for (const e of manifest.filter((m) => m.status === 'planned'))
       expect(existsSync(path.join(publicDir, `docs/${e.id}.json`)), e.id).toBe(false);
+    for (const e of store.filter((m) => m.status === 'planned'))
+      expect(existsSync(path.join(storeDir, `${e.id}.json`)), e.id).toBe(false);
   });
 
   it('no file of the documentation carries base64 data', () => {
     for (const e of manifest.filter((m) => m.status === 'ready'))
       expect(readFileSync(path.join(publicDir, `docs/${e.id}.json`), 'utf8')).not.toMatch(/base64|data:image/);
+    for (const e of store.filter((m) => m.status === 'ready'))
+      expect(readFileSync(path.join(storeDir, `${e.id}.json`), 'utf8')).not.toMatch(/base64|data:image/);
   });
 });

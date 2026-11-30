@@ -1,6 +1,7 @@
 // What the screenshots of each guide show, declaratively (M2-13). `node scripts/docs/capture-screenshots.mjs --base <url>`
 // replays these against a running stack with the seed data (the e2e warm-up seed: "Ukázková kapitola (e2e)", the
-// seeded model) and writes `<guide>-<shot>.webp` (and `-dark.webp`) into apps/shell/public/docs/img. After a UI change
+// seeded model) and writes `<guide>-<shot>.webp` (and `-dark.webp`) into apps/shell/public/docs/img (public guides) or
+// apps/api/guides/img (role guides, served by the API, M2-14a). After a UI change
 // run it again and the guides' pictures are current; the guide JSON names the files it uses.
 //
 // guide:   { user, themes?, shots }   user = a persona of the local realm (alice/dana teachers, bart student, carol admin)
