@@ -1,11 +1,136 @@
 {
   "common": {
-    "loading": "Loading…"
+    "retry": "Try again"
   },
   "results": {
-    "title": "My results"
+    "title": "My results",
+    "titleTeacher": "Quiz results",
+    "loading": "Loading results",
+    "error": "The results could not be loaded",
+    "unnamed": "Untitled quiz",
+    "count": "{count, plural, =0 {No results} one {# result} other {# results}}",
+    "counting": "Counting results…",
+    "range": "Showing {from, number}–{to, number} of {total, number}",
+    "pastEnd": {
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
+    },
+    "noMatch": {
+      "title": "No result matches the filters",
+      "text": "Try another search or remove some filters."
+    },
+    "empty": {
+      "title": "There are no results yet",
+      "student": "Once you complete your first quiz, its result appears here.",
+      "teacher": "Once someone completes one of your quizzes, its result appears here.",
+      "link": "Go to the quizzes"
+    },
+    "pagination": {
+      "label": "Results pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {page, number}"
+    },
+    "filters": {
+      "label": "Result filters",
+      "search": "Search results",
+      "searchPlaceholder": "Quiz name",
+      "panel": "Filters",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+      "apply": "Show {count, plural, one {# result} other {# results}}",
+      "clearPanel": "Clear filters in the panel",
+      "clearAll": "Clear all filters",
+      "remove": "Remove filter {label}",
+      "quiz": "Quiz",
+      "anyQuiz": "All quizzes",
+      "chapter": "Chapter",
+      "anyChapter": "All chapters",
+      "student": "Student",
+      "anyStudent": "All students",
+      "submittedFrom": "Submitted from",
+      "submittedTo": "Submitted to",
+      "chip": {
+        "search": "Searching “{text}”",
+        "quiz": "Quiz: {name}",
+        "chapter": "Chapter: {name}",
+        "student": "Student: {name}",
+        "from": "Submitted from {date}",
+        "to": "Submitted to {date}"
+      },
+      "sort": {
+        "label": "Sort",
+        "created": "Newest",
+        "percentage": "Best score",
+        "name": "By quiz",
+        "userName": "By student"
+      }
+    },
+    "grade": {
+      "excellent": "Excellent",
+      "good": "Good work",
+      "passed": "Passed",
+      "failed": "Try again"
+    },
+    "meta": {
+      "student": "Student:",
+      "you": "you",
+      "submitted": "Submitted:",
+      "score": "Score:",
+      "scoreValue": "{score, number} / {max, number} points",
+      "attempt": "Attempt:",
+      "chapter": "Chapter:",
+      "noChapter": "Not tied to a chapter",
+      "expired": "Submitted after time ran out"
+    },
+    "open": "Open",
+    "overviewLink": "Quiz overview",
+    "note": "The result of a deleted quiz stays readable; the quiz just cannot be taken again.",
+    "noteTeacher": "You see the results of the quizzes you currently own. The result of a deleted quiz stays readable."
   },
   "overview": {
-    "title": "Student results"
+    "title": "Student results",
+    "heading": "Student results: {name}",
+    "loading": "Loading the results overview",
+    "error": "The overview could not be loaded",
+    "breadcrumb": "Breadcrumbs",
+    "crumbQuizzes": "Quizzes",
+    "crumbQuiz": "Quiz",
+    "empty": {
+      "title": "Nobody has taken this quiz yet",
+      "text": "The overview appears after the first submitted attempt.",
+      "link": "Back to the quiz"
+    },
+    "summary": {
+      "attempts": "Submitted attempts",
+      "students": "Students",
+      "average": "Average score"
+    },
+    "studentsLink": "Results of individual students",
+    "distribution": {
+      "title": "Distribution of results",
+      "caption": "Number of attempts by score in tenths",
+      "band": "Score",
+      "range": "{from, number}–{to, number} %",
+      "count": "Attempts",
+      "chart": "Bar"
+    },
+    "questions": {
+      "title": "Success by question",
+      "caption": "Share of correct and unanswered responses for each question",
+      "question": "Question",
+      "type": "Type",
+      "results": "Attempts",
+      "correct": "Correct",
+      "unanswered": "Unanswered",
+      "types": {
+        "SINGLE_CHOICE": "Single choice",
+        "MULTIPLE_CHOICE": "Multiple choice",
+        "OPEN_TEXT": "Open answer",
+        "MATCHING": "Matching",
+        "ORDERING": "Ordering",
+        "TEXTURE_CLICK": "Mark on the model"
+      }
+    }
   }
 }

@@ -115,10 +115,14 @@
     "description": "Popis pro studenty",
     "usage": {
       "title": "Kde se model používá",
-      "none": "Model zatím nepoužívá žádná kapitola.",
+      "none": "Model zatím nepoužívá žádná kapitola ani kvíz.",
       "loading": "Načítám, kde se model používá",
       "unnamedChapter": "Kapitola bez názvu ({id})",
-      "hint": "Při zrušení publikování se model studentům v kapitolách skryje. Používaný model nejde smazat."
+      "hint": "Při zrušení publikování se model studentům v kapitolách skryje a otázky v kvízech, které ho používají, přestanou jít zodpovědět. Používaný model nejde smazat.",
+      "chapter": "Kapitola",
+      "quiz": "Kvíz",
+      "unnamedQuiz": "Kvíz bez názvu ({id})",
+      "hidden": "{count, plural, one {Model používá ještě # kvíz, který nemůžete zobrazit.} few {Model používají ještě # kvízy, které nemůžete zobrazit.} other {Model používá ještě # kvízů, které nemůžete zobrazit.}}"
     },
     "edit": "Upravit model",
     "publish": "Publikovat",
@@ -134,14 +138,16 @@
       "title": "Smazat model",
       "text": "Opravdu chcete smazat model {name}? Smazání nejde vrátit.",
       "used": "{count, plural, one {Model používá # kapitola, dokud ji z ní neodeberete, smazat ho nejde:} few {Model používají # kapitoly, dokud ho z nich neodeberete, smazat ho nejde:} other {Model používá # kapitol, dokud ho z nich neodeberete, smazat ho nejde:}}",
-      "confirm": "Smazat model"
+      "confirm": "Smazat model",
+      "usedQuizzes": "{count, plural, one {Model používá # kvíz, dokud z něj otázku na model neodeberete, smazat ho nejde:} few {Model používají # kvízy, dokud z nich otázky na model neodeberete, smazat ho nejde:} other {Model používá # kvízů, dokud z nich otázky na model neodeberete, smazat ho nejde:}}"
     },
     "unpublishDialog": {
       "title": "Zrušit publikování modelu",
       "text": "Model {name} se stane konceptem a studenti ho přestanou vidět.",
       "used": "{count, plural, one {Studenti ho přestanou vidět v # kapitole:} few {Studenti ho přestanou vidět v # kapitolách:} other {Studenti ho přestanou vidět v # kapitolách:}}",
-      "unused": "Model zatím nepoužívá žádná kapitola.",
-      "confirm": "Zrušit publikování"
+      "unused": "Model zatím nepoužívá žádná kapitola ani kvíz.",
+      "confirm": "Zrušit publikování",
+      "usedQuizzes": "{count, plural, one {Otázky na model v # kvízu přestanou jít zodpovědět:} few {Otázky na model v # kvízech přestanou jít zodpovědět:} other {Otázky na model v # kvízech přestanou jít zodpovědět:}}"
     }
   },
   "conflict": {

@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
+import { fakeApi, json, page, result } from './fakeResultsApi';
+
+// The teacher's view of the same listing (#56, R49): results of the quizzes alice owns, with the Student column and
+// filter. Who may see which result is the API's decision (it returns only what alice may read); the page shows it.
+const bart = result({ userName: 'Bart Student' });
+const own = result({ id: 'r9', userId: 'alice-sub', userName: null, name: 'Pánev', quizId: 'q2' });
+const { spy, requests } = fakeApi({ '/api/results': () => json(page([bart, own])) });
+
+let i18n: I18n;
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`quiz-results:${key}`, values);
+
+beforeAll(async () => {
+  i18n = await loadI18n();
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  vi.stubGlobal('fetch', spy);
+  await import('./FilterFields');
+  await warmUp(i18n, '/quizzes/vysledky');
+});
+afterEach(() => {
+  cleanup();
+  spy.mockClear();
+});
+
+describe('results listing for a teacher', () => {
+  it('#56: the page is "Výsledky kvízů" with a Student column; the teacher\'s own result says "vy"; each row links to the quiz overview', async () => {
+    render(remote(i18n, '/quizzes/vysledky'));
+    expect(await screen.findByRole('heading', { level: 1, name: t('results.titleTeacher') })).toBeTruthy();
+    const row = (await screen.findByRole('link', { name: 'Kosti stehna' })).closest('li')!;
+    expect(within(row).getByText('Bart Student')).toBeTruthy();
+    const mine = screen.getByRole('link', { name: 'Pánev' }).closest('li')!;
+    expect(within(mine).getByText(t('results.meta.you'))).toBeTruthy();
+    expect(
+      within(row)
+        .getByRole('link', { name: t('results.overviewLink') })
+        .getAttribute('href'),
+    ).toBe('/quizzes/q1/vysledky');
+  });
+
+  it("#56: filter by student is a userId query with the student's name in the chip; sorting by student is offered", async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/vysledky?student=bart-sub'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(requests('/api/results')[0]!.searchParams.get('userId')).toBe('bart-sub');
+    expect(
+      screen.getByRole('button', {
+        name: t('results.filters.remove', { label: t('results.filters.chip.student', { name: 'Bart Student' }) }),
+      }),
+    ).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText(t('results.filters.sort.label')), 'userName');
+    expect(currentLocation()).toContain('razeni=userName');
+  });
+
+  it('the Student criterion lives in the "Filtry" panel, which offers the students seen on the page', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/vysledky'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    await user.click(screen.getByRole('button', { name: new RegExp(t('results.filters.panel')) }));
+    const select = await screen.findByLabelText(t('results.filters.student'), undefined, { timeout: 10_000 });
+    await user.selectOptions(select, 'bart-sub');
+    expect(currentLocation()).toContain('student=bart-sub');
+  });
+});

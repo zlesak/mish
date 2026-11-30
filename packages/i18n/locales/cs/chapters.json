@@ -137,7 +137,18 @@
       "previous": "← Předchozí podkapitola",
       "next": "Další podkapitola →"
     },
-    "edit": "Upravit kapitolu"
+    "edit": "Upravit kapitolu",
+    "quizzes": {
+      "title": "Ověřte si znalosti",
+      "unnamed": "Kvíz bez názvu",
+      "questions": "{count, plural, one {# otázka} few {# otázky} other {# otázek}}",
+      "limit": "časový limit {minutes, number} min",
+      "noLimit": "bez časového limitu",
+      "latest": "Poslední výsledek:",
+      "score": "{percentage}, {score, number} z {max, number} bodů",
+      "noResult": "Zatím jste kvíz nevyplnili.",
+      "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}"
+    }
   },
   "editor": {
     "title": {
