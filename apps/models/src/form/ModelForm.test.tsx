@@ -2,7 +2,7 @@
 // The upload form as the teacher uses it (DEVCR-M2-7 MAJOR 3/4): the real form, @mish/auth with a fake Keycloak and
 // the real generated client over a fake API (fetch). Only the upload transport is replaced: uploadFile (XHR) answers
 // with a file-check operation and its stream ends clean at once.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -82,15 +82,22 @@ async function fillForm(file: File) {
 }
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
-// seconds on a 2-core CI runner. Done once here (hookTimeout 10 s), so the first test's timeout measures the page.
+// seconds on a 2-core CI runner. Done once here (own hook timeout 60 s), so the first test's timeout measures the page.
 beforeAll(async () => {
-  await Promise.all([import('@mish/ui/dialog'), import('./ModelForm')]);
-  const user = await fillForm(objWithoutUv());
-  await user.click(screen.getByRole('button', { name: t('form.publish') }));
-  await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
-  cleanup();
-  api.mockClear();
-});
+  // Waits here may take seconds on a cold CI runner; the warm-up asserts nothing about speed.
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    await Promise.all([import('@mish/ui/dialog'), import('./ModelForm')]);
+    const user = await fillForm(objWithoutUv());
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    cleanup();
+    api.mockClear();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
 
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
   it('asks first; Zpět k úpravám saves nothing; Uložit jako koncept creates without publishing', async () => {
