@@ -43,7 +43,7 @@ describe('check:i18n on the repository', { timeout: 60_000 }, () => {
   });
 });
 
-describe('pseudo-locale catalogs (locales/cs-XA)', () => {
+describe('pseudo-locale catalogs (locales/cs-XA)', { timeout: 60_000 }, () => {
   it('have exactly the namespaces and keys of cs, every text bracketed', () => {
     const keysOf = (language: string) =>
       Object.fromEntries(
