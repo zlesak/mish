@@ -291,3 +291,44 @@ const rewrite = (dir: string, file: string, change: (json: any) => unknown) =>
     expect(load).toThrow(/id and roles/);
   });
 });
+
+describe('M2-14c: the shipped admin guide owner-change (roles [admin]) through the real store', () => {
+  let shipped: INestApplication;
+  beforeAll(async () => {
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({
+          config: testConfig({ MONGO_URL: t.url, WORKERS_ENABLED: 'false' }),
+          matrix,
+          logger: log.logger,
+          keys: issuer.keys,
+        }),
+        DocsModule,
+      ],
+    }).compile();
+    shipped = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
+    await shipped.init();
+  });
+  afterAll(async () => {
+    await shipped.close();
+  });
+  const fetchAs = async (url: string, roles: string[]) =>
+    request(shipped.getHttpServer()).get(url).set(await as(roles));
+
+  it('an administrator reads it and its pictures; it is in the admin list only', async () => {
+    expect((await fetchAs('/api/docs/guides/owner-change', ['admin'])).status).toBe(200);
+    expect((await fetchAs('/api/docs/images/owner-change-pick.webp', ['admin'])).status).toBe(200);
+    expect(ids((await fetchAs('/api/docs/guides', ['admin'])).body)).toContain('owner-change');
+  });
+
+  it.each([['teacher'], ['student'], ['student', 'teacher']])(
+    'a non-admin (%s) gets 404 NOT_FOUND for the guide and its picture and does not see it listed',
+    async (...roles: string[]) => {
+      const guide = await fetchAs('/api/docs/guides/owner-change', roles);
+      expect(guide.status).toBe(404);
+      expect(guide.body.code).toBe('NOT_FOUND');
+      expect((await fetchAs('/api/docs/images/owner-change-pick.webp', roles)).status).toBe(404);
+      expect(ids((await fetchAs('/api/docs/guides', roles)).body)).not.toContain('owner-change');
+    },
+  );
+});

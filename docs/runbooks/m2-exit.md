@@ -1,8 +1,7 @@
-# Exit M2 (návrh runbooku)
+# Exit M2
 
-> **Návrh (M2-14b, 30. 11. 2026).** Doplní ho M2-14c: BDD feature `e2e/features/exit-m2.feature` nad staging-like
-> stackem (po UI importu z Moodlu, M2-11) a texty návodů pro nový systém se snímky obrazovky. Do té doby je to
-> kontrolní seznam pro ruční ověření a pro orchestrátora.
+Runbook uzavření M2 (M2-14b návrh, M2-14c doplnil feature exitu a návody nového systému se snímky obrazovky).
+Ruční kontrolní seznam v oddílu 3 automatizuje `e2e/features/exit-m2.feature` (oddíl 4).
 
 **Cíl exitu (PLAN-M2, #22):** učitel nahraje model (antivirus, kontrola, převod), vytvoří a publikuje kapitolu
 s modely podkapitol a odkazy na oblasti, importuje kapitolu z Moodlu; student ji najde (výpis i fulltext), přečte
@@ -29,7 +28,7 @@ SEED=1 infra/deploy/deploy.sh <verze>              # nasazení + verify.sh + see
 Očekávané: `release <verze> is live`, `seed done`, výpis seedu „3 models, 2 chapters, N guides“. Exit 4 = vydání
 běží, seed selhal (deploy.md, tabulka situací).
 
-## 3. Scénář exitu (ručně, do M2-14c jako feature)
+## 3. Scénář exitu (ručně; automaticky jako feature v oddílu 4)
 
 Jako **alice** (učitel) na https://localhost:9543:
 
@@ -49,19 +48,45 @@ Jako **bart** (student):
 
 ## 4. Automatické ověření na stacku
 
+**Feature exitu** `e2e/features/exit-m2.feature` (projekt Playwright `exit`, Chromium) projde oddíl 3 jedním
+scénářem v pořadí: alice nahraje a publikuje model (OBJ + JPG + CSV z `e2e/fixtures/models`, kontrola souborů
+s antivirem, zpracování), napíše kapitolu se dvěma podkapitolami, nahraným modelem jako výchozím, seed modelem
+„Válec (ukázka)“ u podkapitoly 2 a odkazem na oblast „Rovník“, publikuje ji přes dialog s upozorněními; bart ji najde
+fulltextem podle slova, které je jen v textu, otevře ji, odkaz zvýrazní oblast a v podkapitole 2 vidí válec; alice
+importuje knihu z Moodle (syntetický ZIP sestavený v testu, `e2e/fixtures/moodle`) do konceptu, který bart nevidí
+(API 404 i stránka); carol předá kapitolu daně (dana ji upraví, alice už ne); dokumentace ukáže návod „Vytvořit
+kapitolu“ alici a bartovi ne (404). Na konci carol vytvořený obsah smaže, takže jde spustit znovu. Seed data
+(`scripts/seed`) jsou předpoklad: první krok ověří, že je bart vidí, jinak scénář skončí s návodem, jak je založit.
+
+Feature neběží v běžné sadě (`chromium-bdd` ji vynechává): potřebuje seed data a jeho nahrávání (5 souborů) by
+s ostatními specy přetáhlo burst nahrávací zóny nginx (e2e.md). Po běžné sadě na tomtéž stacku:
+
 ```bash
+E2E_PORT=9443 e2e/scripts/stack.sh up <verze>         # deploy.sh + verify.sh (jako SEED=1 deploy.sh, seed až níž)
 cd e2e && pnpm exec bddgen
-BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> \
-  pnpm exec playwright test --project=chromium --project=chromium-bdd --project=perf
-node ../perf/upload-150mb.ts --base-url https://localhost:9543      # test 150 MB (ručně, volitelně)
+BASE_URL=https://localhost:9443 RELEASE_DIR=release/<verze> \
+  pnpm exec playwright test --project=chromium --project=chromium-bdd --project=perf   # běžná sada
+node ../scripts/seed/seed.ts --base-url https://localhost:9443   # seed staging-like (idempotentní)
+BASE_URL=https://localhost:9443 RELEASE_DIR=release/<verze> pnpm exec playwright test --project=exit
+node ../perf/upload-150mb.ts --base-url https://localhost:9443      # test 150 MB (ručně, volitelně)
 ```
 
+Na skutečném staging-like stacku (`infra/deploy/deploy.sh`, port 9543) stejně s `BASE_URL=https://localhost:9543`.
 (`RELEASE_DIR`: vydání vybalené z image jako v [deploy.md](deploy.md#m1-exit-ověření).) Očekávané: 0 selhání,
 0 flaky; perf vypíše LCP/CLS všech rout M2 a „first model display … ms“ pod 5000 ms (p75).
+
+**Naměřeno (M2-14c, 30. 11. 2026, Colima 16 GiB, slot A, vydání z větve M2-14c):** scénář exitu **27,5 s a 28,6 s**
+(dva běhy po sobě na tomtéž stacku, druhý po úklidu prvního; s warm-upem 31–33 s). Seed 20 s, nasazení stacku
+`stack.sh up` 34 s, běžná sada (`chromium`, `chromium-bdd`, `perf`) 318 s: 118 prošlo, 2 přeskočené, 0 selhání.
+
+**Návody:** dokumentace (`/dokumentace`) má návody nového systému se snímky obrazovky; po změně UI je obnoví
+`node scripts/docs/capture-screenshots.mjs --base https://localhost:9443` nad stackem se seed daty e2e i
+`scripts/seed` (deklarace snímků `scripts/docs/screenshots.config.mjs`, jen světlý režim, WebP; obrázky návodů pro
+role jdou do `apps/api/guides/img`, veřejných do `apps/shell/public/docs/img`).
 
 ## 5. Uzavření
 
 - Zapsat do reportu exitu: verzi, dobu `deploy.sh`, výsledky e2e/perf (čísla), dobu gate posledního PR, otevřená
   zbytková rizika.
 - Stack uklidit: `infra/deploy/compose.sh --profile tools down -v`; slot vrátit.
-- Issue #22 uzavřít až s M2-14c (feature `exit-m2.feature` zelená na staging-like stacku).
+- Issue #22 uzavřít, až je feature `exit-m2.feature` zelená na staging-like stacku (M2-14c ji dodal).

@@ -11,7 +11,8 @@ Většinou je to test, který má ID pravidla v názvu; u pravidel bez ID v náz
 o kvízech patří do M3; kurzy, skupiny a zápisy do v1.1 (PLAN-M2 §4, #119, #120).
 
 **Souhrn (30. 11. 2026, `main` e5d00dc + M2-14b):** 109 pravidel, 97 s testem, 12 „ne“ s důvodem (z toho 1 zrušené
-pravidlo). Nové e2e testy M2-14b jsou u CH-009, SRC-013, SRC-016, SRC-018 (a scénáře níže).
+pravidlo). Nové e2e testy M2-14b jsou u CH-009, SRC-013, SRC-016, SRC-018 (a scénáře níže). M2-14c doplnil testy
+obsahu dokumentace, DOC-003 na serveru a feature exitu M2 (oddíl na konci).
 
 **Údržba.** Při novém pravidle nebo testu se řádek doplní ručně. Kontrola, že uvedené testy existují: pro každý
 řádek najít název testu v uvedeném souboru (M2-14b ověřil všech 109 řádků skriptem, 0 chybějících).
@@ -174,8 +175,25 @@ unit test), po opravě CLS 0,001.
 |---|---|---|---|
 | **DOC-001** Záznam bez id (nebo prázdný záznam) se ignoruje. | platí | `apps/shell/src/docs/guide.test.ts`::DOC-001: an entry without an id is ignored |  |
 | **DOC-002** Záznam bez rolí (null nebo []) je veřejný, i pro nepřihlášeného. | platí | `apps/shell/src/docs/guide.test.ts`::DOC-002: no roles (empty or missing) means public, also for a user without roles |  |
-| **DOC-003** Záznam s rolemi vidí jen uživatel s některou z nich; prefix ROLE_ se při porovnání nebere v … | platí | `apps/shell/src/docs/guide.test.ts`::DOC-003: a guide with roles is for a user with any of them; ROLE_ prefix and case do not matter |  |
+| **DOC-003** Záznam s rolemi vidí jen uživatel s některou z nich; prefix ROLE_ se při porovnání nebere v … | platí | `apps/shell/src/docs/guide.test.ts`::DOC-003: a guide with roles is for a user with any of them; ROLE_ prefix and case do not matter | server: `apps/api/src/modules/docs/docs.test.ts`::a non-admin (%s) gets 404 NOT_FOUND for the guide and its picture and does not see it listed (návod `owner-change` jen pro správce, M2-14c); e2e `specs/docs.spec.ts`::M2-14c: the owner change guide is for administrators only: a teacher gets 404 in the UI and from the API |
 | **DOC-004** Role ADMINISTRATOR se považuje za ADMIN. | platí | `apps/shell/src/docs/guide.test.ts`::DOC-004: ADMINISTRATOR is ADMIN |  |
 | **DOC-005** Když nejde zjistit přihlášeného uživatele, vrátí se jen veřejné záznamy. | platí | `apps/shell/src/docs/guide.test.ts`::DOC-002: no roles (empty or missing) means public, also for a user without roles | nepřihlášený nebo neznámý uživatel = bez rolí → jen veřejné návody; návody pro roli přes API: M2-14a |
-| **DOC-006** Správa dokumentace (ukládání) pracuje se všemi záznamy bez ohledu na role. | platí | **ne** | ve v1 se dokumentace v aplikaci neukládá: návody jsou soubory v repu (`apps/shell/public/docs`, M2-13), správa = commit |
+| **DOC-006** Správa dokumentace (ukládání) pracuje se všemi záznamy bez ohledu na role. | platí | **ne** | ve v1 se dokumentace v aplikaci neukládá: návody jsou soubory v repu (veřejné `apps/shell/public/docs`, M2-13; pro role `apps/api/guides`, M2-14a), správa = commit; snímky obrazovky generuje `scripts/docs/capture-screenshots.mjs` |
 | **DOC-007** Dotaz s prázdným typem vrátí nic; detail s prázdným, neexistujícím nebo nepovoleným id vrátí … | platí | `apps/shell/src/docs/DocsPages.test.tsx`::a student asking for a teacher-only guide gets the 404 page (DOC-007), as for an unknown or unwritten one |  |
+
+## Obsah dokumentace a exit M2 (M2-14c)
+
+Návody popisují nový systém a mají snímky obrazovky nového systému (rozhodnutí uživatele 29. 11. 2026; žádné texty ani
+obrázky starého systému). Napsáno je 11 návodů: veřejné `chapter-find`, `profile-roles` (oblast `account`) a pro role
+`chapter-view`, `chapter-create` (editor, modely podkapitol, odkazy na oblasti, import z Moodle), `chapter-edit`
+(náhled, publikování), `chapter-delete`, `model-view`, `model-create` (Kontrola a barevná upozornění), `model-edit`,
+`model-delete` a `owner-change` (jen správce). Kvízy (`quiz-*`) zůstávají `planned` do M3.
+
+| Co | Test |
+|---|---|
+| Každé téma, které M2 má, je napsané; kvízy zůstávají plánované | `apps/shell/src/docs/guide.test.ts`::M2-14c: every topic the M2 system has is a written guide; quizzes (M3) stay planned |
+| Každý návod má číslované kroky a každý obrázek `alt` i popisek | `apps/shell/src/docs/guide.test.ts`::M2-14c: every written guide has numbered steps, and every picture a caption next to its alt (+ schema check `alt`) |
+| Návod `profile-roles` je veřejný, `owner-change` jen pro správce | `apps/shell/src/docs/guide.test.ts`::M2-14c: account guides: the profile is public, the owner change only for administrators; `apps/api/src/modules/docs/docs.test.ts`::M2-14c (správce 200, učitel, student 404) |
+| Každý obrázek návodu vyrábí skript snímků a každý krok skriptu jde přehrát | `apps/shell/src/docs/screenshots.test.ts`::every image of a written guide is produced by a shot of the config…; M2-14c: every step of the config is one the script can replay |
+| Na stacku se každý napsaný návod otevře pro své role se všemi obrázky načtenými a popsanými | `e2e/specs/docs.spec.ts`::M2-14c: every written guide opens for the roles it is for, with every picture loaded and described |
+| Exit M2: model → kapitola s podkapitolami, modelem podkapitoly a odkazem na oblast → publikování → student najde fulltextem a zvýrazní oblast → import z Moodle do konceptu → změna vlastníka → návod pro učitele | `e2e/features/exit-m2.feature`::Model, kapitola, čtení, import z Moodle, změna vlastníka a dokumentace na staging-like stacku (projekt `exit`, [m2-exit.md](runbooks/m2-exit.md)) |

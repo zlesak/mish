@@ -162,7 +162,7 @@ components:
 
     DocsArea:
       type: string
-      enum: [chapter, model, quiz]
+      enum: [chapter, model, quiz, account]
 
     DocsEntry:
       type: object

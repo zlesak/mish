@@ -1,0 +1,86 @@
+{
+  "id": "owner-change",
+  "title": "Změnit vlastníka",
+  "area": "account",
+  "roles": ["admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Model nebo kapitolu upravuje jen její vlastník. Když vlastník odejde nebo obsah přebírá kolega, správce ho předá jinému učiteli."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Jako správce otevřete detail modelu nebo kapitolu a zvolte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "V dialogu najděte učitele podle jména a vyberte ho. Nabízejí se učitelé, kteří se do MISH aspoň jednou přihlásili.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/owner-change-pick.webp"
+        },
+        "alt": "Dialog Předat model Koule jinému učiteli s polem pro hledání a seznamem učitelů, vybraná Dana Učitelka",
+        "caption": "Výběr nového vlastníka",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Vybrat</b> a potvrďte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/owner-change-confirm.webp"
+        },
+        "alt": "Dialog Změnit vlastníka? s textem, že model bude patřit učitelce Dana Učitelka a původní vlastník ho dál uvidí, ale nebude ho moci upravovat",
+        "caption": "Potvrzení změny vlastníka",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Nový vlastník může obsah hned upravovat. Původní vlastník ho dál vidí, ale upravit ho nemůže. Změna se zapisuje do auditního záznamu."
+      }
+    }
+  ]
+}

@@ -68,8 +68,8 @@ test(
     await page.goto(`/dokumentace/${teacherGuide.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     await expect(page.getByText(teacherGuide.text)).toHaveCount(0);
-    // A topic that is only planned (no file yet) and an unknown one look the same.
-    for (const id of ['chapter-create', 'nope']) {
+    // Another teacher guide, a topic that is only planned (no file yet) and an unknown one look the same.
+    for (const id of ['chapter-create', 'quiz-view', 'nope']) {
       await page.goto(`/dokumentace/${id}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     }
@@ -153,5 +153,68 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jak najít kapitolu');
     await page.goto(`/dokumentace/${teacherGuide.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
+  },
+);
+
+test(
+  'M2-14c: every written guide opens for the roles it is for, with every picture loaded and described',
+  { tag: ['@docs', '@stack'] },
+  async ({ browser }) => {
+    test.setTimeout(180_000);
+    const anonymous = await playwrightRequest.newContext({ baseURL: stackUrl(), ignoreHTTPSErrors: true });
+    const publicIds = ((await (await anonymous.get('/docs/index.json')).json()) as { id: string; status: string }[])
+      .filter((e) => e.status === 'ready')
+      .map((e) => e.id);
+    await anonymous.dispose();
+    const opened = new Set<string>();
+    for (const user of ['bart', 'alice', 'carol'] as const) {
+      const api = await apiAs(user);
+      const roleIds = ((await (await api.get('/api/docs/guides')).json()) as { id: string; status: string }[])
+        .filter((e) => e.status === 'ready')
+        .map((e) => e.id);
+      await api.dispose();
+      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      await useSession(context, user);
+      const page = await context.newPage();
+      for (const id of [...publicIds, ...roleIds].filter((g) => !opened.has(g))) {
+        await page.goto(`/dokumentace/${id}`);
+        await settle(page);
+        await expect(page.locator('ol li').first(), `${id}: numbered steps`).toBeVisible();
+        for (const picture of await page.locator('figure img').all()) {
+          await expect(picture, id).toHaveAttribute('alt', /\S/);
+          // Guide pictures load lazily: a reader scrolls to them.
+          await picture.scrollIntoViewIfNeeded();
+          await expect
+            .poll(() => picture.evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0)), {
+              message: id,
+            })
+            .toBeGreaterThan(0);
+        }
+        opened.add(id);
+      }
+      await context.close();
+    }
+    // Eleven written guides: chapters (4 + chapter-find), models (4), the profile and the owner change.
+    expect([...opened].sort()).toHaveLength(11);
+  },
+);
+
+test(
+  'M2-14c: the owner change guide is for administrators only: a teacher gets 404 in the UI and from the API',
+  { tag: ['@docs', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    await page.goto('/dokumentace');
+    await settle(page);
+    await expect(cards(page).filter({ hasText: 'Změnit vlastníka' })).toHaveCount(0);
+    await page.goto('/dokumentace/owner-change');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
+    const alice = await apiAs('alice');
+    try {
+      expect((await alice.get('/api/docs/guides/owner-change')).status()).toBe(404);
+      expect((await alice.get('/api/docs/images/owner-change-pick.webp')).status()).toBe(404);
+    } finally {
+      await alice.dispose();
+    }
   },
 );

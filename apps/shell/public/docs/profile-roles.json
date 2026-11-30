@@ -1,0 +1,117 @@
+{
+  "id": "profile-roles",
+  "title": "Profil a role",
+  "area": "account",
+  "roles": [],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "MISH používá přihlášení univerzity. Bez přihlášení si přečtete úvodní stránku, informace o aplikaci a tyto návody; kapitoly a modely vidí jen přihlášení uživatelé."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Vpravo nahoře zvolte <b>Přihlásit se</b> a přihlaste se univerzitním účtem. Po přihlášení se vrátíte na stránku, ze které jste přišli.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Otevřete nabídku <b>Účet</b> se svým jménem a vyberte <b>Můj profil</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "V části <b>Účet</b> vidíte své jméno a role. U každé role je napsáno, odkud ji máte.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/docs/img/profile-roles-profile.webp"
+        },
+        "alt": "Stránka Můj profil studenta: jméno, role Student s poznámkou výchozí role a nastavení vzhledu a jazyka",
+        "caption": "Můj profil",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 4
+        },
+        "items": [
+          {
+            "content": "V části <b>Nastavení</b> si vyberete světlý, tmavý nebo systémový vzhled a jazyk. Vzhled jde rychle přepnout i ikonou měsíce v hlavičce.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Jméno, e-mail a heslo se mění v přihlašovacím systému univerzity, kam vede tlačítko <b>Spravovat účet</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h5",
+      "type": "header",
+      "data": {
+        "text": "Co smí jednotlivé role",
+        "level": 2
+      }
+    },
+    {
+      "id": "u6",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Student</b> (má ho každý přihlášený): čte publikované kapitoly a prohlíží publikované modely.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Učitel</b>: navíc nahrává modely, píše a importuje kapitoly, publikuje je a upravuje ty své. Koncepty vidí jen učitelé a správci.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Správce</b>: upravuje a maže obsah všech učitelů a předává modely a kapitoly jiným učitelům.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "p7",
+      "type": "paragraph",
+      "data": {
+        "text": "Roli učitele nebo správce přiděluje univerzita zařazením do skupiny v přihlašovacím systému. Když vám stránka napíše <i>Sem nemáte přístup</i>, požádejte správce o zařazení, pak se odhlaste a znovu přihlaste."
+      }
+    }
+  ]
+}

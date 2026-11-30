@@ -53,6 +53,7 @@ export const DocsArea = {
   chapter: 'chapter',
   model: 'model',
   quiz: 'quiz',
+  account: 'account',
 } as const;
 
 export type DocsEntryStatus = (typeof DocsEntryStatus)[keyof typeof DocsEntryStatus];

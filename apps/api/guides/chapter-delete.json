@@ -1,0 +1,61 @@
+{
+  "id": "chapter-delete",
+  "title": "Smazat kapitolu",
+  "area": "chapter",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Smazat kapitolu může její vlastník nebo správce. Smazání nejde vrátit."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete kapitolu a zvolte <b>Upravit kapitolu</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Vpravo nahoře zvolte <b>Smazat kapitolu</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Potvrďte v dialogu <b>Smazat kapitolu</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-delete-dialog.webp"
+        },
+        "alt": "Dialog Smazat kapitolu s otázkou, zda kapitolu Základní tvary opravdu smazat, a poznámkou, že modely zůstávají v knihovně",
+        "caption": "Potvrzení smazání",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p4",
+      "type": "paragraph",
+      "data": {
+        "text": "Kapitola zmizí z výpisu a odkaz na ni ukáže, že kapitolu nejde načíst. Modely, které používala, zůstávají v knihovně modelů a jde je dál použít nebo smazat. Kapitolu, kterou jen nechcete ukazovat, nechte jako koncept."
+      }
+    }
+  ]
+}

@@ -10,7 +10,7 @@
 // (the e2e package's) with Chromium, and `cwebp` (brew install webp) for the conversion. Never run it against a real
 // environment: it signs in with the test users.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -61,14 +61,100 @@ function passwordOf(username) {
 
 const nameOf = (text) => new RegExp(text, 'i');
 
+/** The kinds of step a shot may use (screenshots.config.mjs documents each). */
+export const STEP_KINDS = [
+  'goto',
+  'click',
+  'fill',
+  'press',
+  'waitForText',
+  'waitForSelector',
+  'waitForCount',
+  'upload',
+  'selectText',
+  'scrollTo',
+  'wait',
+];
+
+/** Everything wrong with one step of the config (empty = the script can replay it). */
+export function stepProblems(step) {
+  const kinds = Object.keys(step ?? {});
+  if (kinds.length !== 1 || !STEP_KINDS.includes(kinds[0])) return [`unknown step ${JSON.stringify(step)}`];
+  const [kind] = kinds;
+  const value = step[kind];
+  if (kind === 'click' && !(value?.role && value?.name)) return ['click needs { role, name }'];
+  if (kind === 'fill' && !(value?.label && typeof value?.text === 'string')) return ['fill needs { label, text }'];
+  if (kind === 'upload') {
+    const files = value?.files ?? [];
+    const inline = value?.inline ?? [];
+    if (files.length + inline.length === 0) return ['upload needs files or inline files'];
+    const missing = files.filter((file) => !existsSync(path.join(root, file)));
+    if (missing.length > 0) return [`upload: no such file ${missing.join(', ')}`];
+    if (inline.some((file) => !file?.name || typeof file?.text !== 'string')) return ['inline file needs { name, text }'];
+  }
+  if (kind === 'waitForCount' && !(value?.text && Number.isInteger(value?.count) && value.count > 0))
+    return ['waitForCount needs { text, count }'];
+  if (kind === 'wait' && !(Number.isInteger(value) && value > 0 && value <= 5000)) return ['wait is 1–5000 ms'];
+  return [];
+}
+
+/** The files an upload step puts into the page's file input: repository files and small inline text files. */
+export function uploadFiles(upload) {
+  const type = (name) => (/\.jpe?g$/i.test(name) ? 'image/jpeg' : /\.png$/i.test(name) ? 'image/png' : 'text/plain');
+  return [
+    ...(upload.files ?? []).map((file) => ({
+      name: path.basename(file),
+      mimeType: type(file),
+      buffer: readFileSync(path.join(root, file)),
+    })),
+    ...(upload.inline ?? []).map((file) => ({ name: file.name, mimeType: 'text/plain', buffer: Buffer.from(file.text) })),
+  ];
+}
+
 async function runStep(page, step) {
+  const problems = stepProblems(step);
+  if (problems.length > 0) throw new Error(problems.join('; '));
   if ('goto' in step) await page.goto(step.goto);
   else if ('click' in step) await page.getByRole(step.click.role, { name: nameOf(step.click.name) }).first().click();
-  else if ('fill' in step) await page.getByLabel(nameOf(step.fill.label)).fill(step.fill.text);
+  else if ('fill' in step) await page.getByLabel(nameOf(step.fill.label)).first().fill(step.fill.text);
   else if ('press' in step) await page.keyboard.press(step.press);
-  else if ('waitForText' in step) await page.getByText(nameOf(step.waitForText)).first().waitFor();
-  else if ('wait' in step) await page.waitForTimeout(step.wait);
-  else throw new Error(`unknown step ${JSON.stringify(step)}`);
+  else if ('waitForText' in step) await page.getByText(nameOf(step.waitForText)).first().waitFor({ timeout: 60_000 });
+  else if ('waitForSelector' in step) await page.locator(step.waitForSelector).first().waitFor({ timeout: 60_000 });
+  else if ('waitForCount' in step) await waitForCount(page, step.waitForCount);
+  else if ('upload' in step) await page.locator('input[type="file"]').first().setInputFiles(uploadFiles(step.upload));
+  else if ('selectText' in step) await selectText(page, step.selectText);
+  else if ('scrollTo' in step)
+    await page.locator(step.scrollTo).first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  else await page.waitForTimeout(step.wait);
+}
+
+/** Waits until at least `count` elements show `text` (e.g. every uploaded file says "bez virů"). */
+async function waitForCount(page, { text, count }) {
+  const deadline = Date.now() + 90_000;
+  while ((await page.getByText(nameOf(text)).count()) < count) {
+    if (Date.now() > deadline) throw new Error(`fewer than ${count} × "${text}" after 90 s`);
+    await page.waitForTimeout(250);
+  }
+}
+
+/** Selects the first occurrence of `text` in the chapter editor, as a user would by dragging over it. */
+async function selectText(page, text) {
+  await page.locator('[contenteditable="true"]').first().evaluate((root, wanted) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent?.indexOf(wanted) ?? -1;
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + wanted.length);
+      root.focus();
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return;
+    }
+    throw new Error(`"${wanted}" is not in the editor`);
+  }, text);
 }
 
 async function signIn(page, user) {
@@ -87,6 +173,9 @@ async function signIn(page, user) {
     }
   }
   await page.waitForLoadState('networkidle');
+  // The cookie notice covers the bottom of every picture; a reader of the guide has dismissed it long ago.
+  const notice = page.getByRole('button', { name: 'Rozumím' });
+  if (await notice.isVisible()) await notice.click();
 }
 
 async function main() {
@@ -115,9 +204,11 @@ async function main() {
           locale: 'cs-CZ',
           timezoneId: 'Europe/Prague',
           colorScheme: theme,
-          viewport: { width: 1280, height: 800 },
+          viewport: guide.viewport ?? { width: 1280, height: 800 },
         });
         const page = await context.newPage();
+        // A shot may leave unsaved changes (a typed chapter, a chosen file); the next shot's navigation leaves them.
+        page.on('dialog', (dialog) => dialog.accept());
         await signIn(page, guide.user);
         for (const shot of guide.shots) {
           for (const step of shot.steps) await runStep(page, step);

@@ -36,7 +36,7 @@ export const ListDocsGuidesResponseItem = zod
   .object({
     id: zod.string().regex(listDocsGuidesResponseIdRegExp),
     title: zod.string(),
-    area: zod.enum(['chapter', 'model', 'quiz']),
+    area: zod.enum(['chapter', 'model', 'quiz', 'account']),
     roles: zod
       .array(
         zod
@@ -76,7 +76,7 @@ export const GetDocsGuideResponse = zod
   .object({
     id: zod.string().regex(getDocsGuideResponseIdRegExp),
     title: zod.string(),
-    area: zod.enum(['chapter', 'model', 'quiz']),
+    area: zod.enum(['chapter', 'model', 'quiz', 'account']),
     roles: zod
       .array(
         zod

@@ -5,14 +5,14 @@
   "roles": ["teacher", "admin"],
   "blocks": [
     {
-      "id": "intro",
+      "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model tvoří soubor modelu (.obj nebo .glb), jeho textury (.jpg nebo .png) a k dalším texturám případně soubory oblastí (.csv). Nahrává ho učitel; návod popisuje nový model, úprava existujícího je podobná."
+        "text": "Model tvoří soubor modelu (.obj nebo .glb), jeho textury (.jpg nebo .png) a k dalším texturám případně soubory oblastí (.csv). Nahrává ho učitel."
       }
     },
     {
-      "id": "steps",
+      "id": "s2",
       "type": "list",
       "data": {
         "style": "ordered",
@@ -26,22 +26,17 @@
             "items": []
           },
           {
-            "content": "Vyplňte <b>Název modelu</b> a podle potřeby <b>Popis pro studenty</b>.",
+            "content": "Vyplňte <b>Název modelu</b> a podle potřeby <b>Popis pro studenty</b>. Popis čte odečítač a uvidí ho student, kterému se model nezobrazí.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Přetáhněte do formuláře všechny soubory najednou, nebo je vyberte tlačítkem <b>Vybrat soubory</b>. Každý soubor se sám zařadí: model, textury (první je hlavní) a oblasti.",
+            "content": "Přetáhněte do formuláře všechny soubory najednou, nebo je vyberte tlačítkem <b>Vybrat soubory</b>. Každý soubor se sám zařadí: model, textury (první je hlavní) a oblasti. U souboru vidíte průběh nahrávání a výsledek antivirové kontroly (<i>bez virů</i>).",
             "meta": {},
             "items": []
           },
           {
-            "content": "Sledujte panel <b>Kontrola</b>. Chyby brání uložení. Upozornění nebrání, ale před publikováním se na ně formulář ještě zeptá.",
-            "meta": {},
-            "items": []
-          },
-          {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept vidí jen učitelé a správci, publikovaný model i studenti.",
+            "content": "Sledujte panel <b>Kontrola</b> nahoře. Když je všechno v pořádku, ukáže <i>Bez chyb · 0 upozornění</i> a rozpoznaný model.",
             "meta": {},
             "items": []
           }
@@ -49,7 +44,103 @@
       }
     },
     {
-      "id": "csv",
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-create-form.webp"
+        },
+        "alt": "Formulář Nahrát model s vyplněným názvem, čtyřmi nahranými soubory a Kontrolou bez chyb a upozornění",
+        "caption": "Formulář s nahranými soubory",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h4",
+      "type": "header",
+      "data": {
+        "text": "Chyby a upozornění v Kontrole",
+        "level": 2
+      }
+    },
+    {
+      "id": "p5",
+      "type": "paragraph",
+      "data": {
+        "text": "Chyby (chybí soubor modelu, poškozený soubor, CSV ve špatném tvaru, soubor zablokovaný antivirem) brání uložení. Upozornění nebrání, jen říká, co studenti uvidí jinak, než čekáte. <b>Přejít na soubor</b> vás přenese k souboru, kterého se týká."
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Formulář po přetažení porovná barvy z CSV s texturou a upozorní na barvu, která v textuře není (nabídne nejbližší barvu z textury), na barvu textury, která v CSV nemá název, a na dvě barvy tak podobné, že je prohlížeč po kompresi JPG nerozliší. Malé odchylky, které vzniknou kompresí JPG, nevadí."
+      }
+    },
+    {
+      "id": "i7",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-create-warning.webp"
+        },
+        "alt": "Panel Kontrola s upozorněním, že barva #808080 (Šedá oblast) z CSV v textuře koule-oblasti není a oblast nepůjde zvýraznit",
+        "caption": "Upozornění na barvu, která v textuře chybí",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h8",
+      "type": "header",
+      "data": {
+        "text": "Uložení a publikování",
+        "level": 2
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 5
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept vidí jen učitelé a správci, publikovaný model i studenti.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Jsou-li v Kontrole upozornění, zeptá se formulář před publikováním ještě jednou a vypíše je. Zvolte <b>Přesto publikovat</b>, <b>Uložit jako koncept</b>, nebo <b>Zpět k úpravám</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i10",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-create-publish.webp"
+        },
+        "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit jako koncept a Přesto publikovat",
+        "caption": "Dotaz před publikováním s upozorněními",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Po uložení se otevře detail modelu. Soubory se ještě zpracují (oblasti a zmenšení modelu); do té doby detail ukazuje <i>Model se zpracovává</i> a publikovat půjde, až zpracování skončí."
+      }
+    },
+    {
+      "id": "h12",
       "type": "header",
       "data": {
         "text": "Soubor oblastí (CSV)",
@@ -57,17 +148,10 @@
       }
     },
     {
-      "id": "csv-format",
+      "id": "p13",
       "type": "paragraph",
       "data": {
         "text": "Každý řádek má tvar <code>#rrggbb;Název oblasti</code> a soubor se jmenuje stejně jako textura, ke které patří (<code>oblasti.csv</code> k <code>oblasti.jpg</code>). Hlavní textura oblasti nemá. Soubor uložte v kódování UTF-8 (v Excelu „CSV UTF-8“)."
-      }
-    },
-    {
-      "id": "csv-colors",
-      "type": "paragraph",
-      "data": {
-        "text": "Formulář po přetažení porovná barvy z CSV s texturou a upozorní na barvu, která v textuře není (nabídne nejbližší barvu z textury), na barvu textury, která v CSV nemá název, a na dvě barvy tak podobné, že je prohlížeč po kompresi JPG nerozliší. Malé odchylky, které vzniknou kompresí JPG, nevadí."
       }
     }
   ]

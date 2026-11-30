@@ -1,0 +1,99 @@
+{
+  "id": "model-edit",
+  "title": "Upravit model",
+  "area": "model",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Upravit model může jeho vlastník nebo správce. Ostatní učitelé ho vidí, ale tlačítka úprav nemají."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b> a pod modelem seznam kapitol, které model používají.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-edit-detail.webp"
+        },
+        "alt": "Detail vlastního modelu s tlačítky Upravit model, Zrušit publikování a Smazat nad 3D scénou",
+        "caption": "Detail modelu s akcemi vlastníka",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Upravit model</b>. Změňte název nebo popis pro studenty.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Soubory měníte všechny najednou: když přetáhnete nové, nahradí současné soubory, proto přidejte i soubor modelu. Kontrola proběhne stejně jako při nahrání.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Uložit změny</b>, nebo <b>Publikovat</b>. Když model mezitím uložil někdo jiný, formulář nabídne načíst aktuální verzi, aby se jeho změny nepřepsaly.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-edit-form.webp"
+        },
+        "alt": "Formulář Upravit model se současnými soubory modelu a místem pro nové soubory",
+        "caption": "Úprava modelu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h6",
+      "type": "header",
+      "data": {
+        "text": "Publikování a jeho zrušení",
+        "level": 2
+      }
+    },
+    {
+      "id": "p7",
+      "type": "paragraph",
+      "data": {
+        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše). Text kapitol zůstane čitelný."
+      }
+    }
+  ]
+}
