@@ -42,6 +42,13 @@ function EditGuard({ RequireRole, children }: RemoteAppProps & { children: React
   return <RequireRole role={routes.edit.role}>{children}</RequireRole>;
 }
 
+/** The overview admits the quiz's owner teacher or an admin (R49: an admin reads every result); the API decides per quiz. */
+function OverviewGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
+  const viewer = useViewer();
+  if (viewer.status === 'signed-in' && viewer.isAdmin) return children;
+  return <RequireRole role={routes.overview.role}>{children}</RequireRole>;
+}
+
 /**
  * MF-03: the one expose of the remote; routes are relative to the base path the shell mounted it under, and any other
  * path is the shell's 404 page.
@@ -72,10 +79,17 @@ export default function QuizzesApp(props: RemoteAppProps) {
         />
         <Route
           path={routes.overview.path}
-          element={<RequireRole role={routes.overview.role}>{lazyPage(<QuizOverviewPage Page={Page} />)}</RequireRole>}
+          element={
+            <OverviewGuard {...props}>
+              {lazyPage(<QuizOverviewPage Page={Page} basePath={props.basePath} />)}
+            </OverviewGuard>
+          }
         />
         <Route path={routes.attempt.path} element={lazyPage(<QuizPlayerPage Page={Page} />, t('attempt.title'))} />
-        <Route path={routes.results.path} element={lazyPage(<MyResultsPage Page={Page} />, t('results.title'))} />
+        <Route
+          path={routes.results.path}
+          element={lazyPage(<MyResultsPage Page={Page} basePath={props.basePath} />, t('results.title'))}
+        />
         <Route path={routes.result.path} element={lazyPage(<QuizResultPage Page={Page} />, t('result.title'))} />
         <Route
           path={routes.detail.path}

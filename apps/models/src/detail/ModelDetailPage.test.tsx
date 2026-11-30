@@ -14,6 +14,15 @@ vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: ()
 const draft = { id: 'm1', name: 'Koule', state: 'draft', processingState: 'ready', ownerId: 'alice-sub', version: 3 };
 const published = { ...draft, id: 'm2', name: 'Pánev', state: 'published' };
 const usage = { chapters: [{ id: 'c1', name: 'Mozek', state: 'published' }], quizzes: [], hiddenQuizzes: 0 };
+const withQuiz = { ...published, id: 'm4', name: 'Femur' };
+const quizUsage = {
+  chapters: [],
+  quizzes: [
+    { id: 'q1', name: 'Kosti stehna' },
+    { id: 'q2', name: null },
+  ],
+  hiddenQuizzes: 0,
+};
 const warned = {
   ...draft,
   id: 'm3',
@@ -37,6 +46,9 @@ const { api, calls } = fakeApi({
   'POST /api/models/m1/publish': conflict,
   'GET /api/models/m3': () => json(warned),
   'GET /api/models/m3/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'GET /api/models/m4': () => json(withQuiz),
+  'GET /api/models/m4/usage': () => json(quizUsage),
+  'POST /api/models/m4/unpublish': () => json({ ...withQuiz, state: 'draft', version: 4 }),
   'GET /api/models/m2': () => json(published),
   'GET /api/models/m2/usage': () => json(usage),
   'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
@@ -105,5 +117,38 @@ describe('model detail for its owner', () => {
     expect(within(dialog).getByText('Mozek')).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: t('detail.unpublishDialog.confirm') }));
     await waitFor(() => expect(calls('POST', '/api/models/m2/unpublish')).toBe(1));
+  });
+
+  it('M3-10: "Kde se model používá" lists the quizzes with a link each; a quiz without a name gets its id', async () => {
+    render(remote(i18n, '/models/m4'));
+    const link = await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(link.getAttribute('href')).toBe('/quizzes/q1');
+    expect(screen.getByRole('link', { name: t('detail.usage.unnamedQuiz', { id: 'q2' }) }).getAttribute('href')).toBe(
+      '/quizzes/q2',
+    );
+    expect(screen.queryByText(t('detail.usage.none'))).toBeNull();
+  });
+
+  it('M3-10: unpublishing names the quizzes whose model question stops working (#46), then unpublishes', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m4'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    await user.click(screen.getByRole('button', { name: t('detail.unpublish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.unpublishDialog.title') });
+    expect(within(dialog).getByText(t('detail.unpublishDialog.usedQuizzes', { count: 2 }))).toBeTruthy();
+    expect(within(dialog).getByText('Kosti stehna')).toBeTruthy();
+    expect(within(dialog).queryByText(t('detail.unpublishDialog.unused'))).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: t('detail.unpublishDialog.confirm') }));
+    await waitFor(() => expect(calls('POST', '/api/models/m4/unpublish')).toBe(1));
+  });
+
+  it('M3-10: the delete dialog names the quizzes too', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m4'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    await user.click(screen.getByRole('button', { name: t('detail.delete') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.deleteDialog.title') });
+    expect(within(dialog).getByText(t('detail.deleteDialog.usedQuizzes', { count: 2 }))).toBeTruthy();
+    expect(within(dialog).getByText(t('detail.usage.unnamedQuiz', { id: 'q2' }))).toBeTruthy();
   });
 });

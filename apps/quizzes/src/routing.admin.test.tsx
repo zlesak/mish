@@ -30,4 +30,10 @@ describe('admin without the teacher role (D2)', () => {
     expect(await heading('quiz-editor', 'create.title')).toBeTruthy();
     expect(document.querySelector('[data-require-role="teacher"]')).not.toBeNull();
   });
+
+  it('reaches the overview route without the teacher guard (R49: an admin reads every result; the API decides per quiz)', async () => {
+    render(remote(i18n, '/quizzes/abc/vysledky'));
+    expect(await heading('quiz-results', 'overview.title')).toBeTruthy();
+    expect(document.querySelector('[data-require-role]')).toBeNull();
+  });
 });

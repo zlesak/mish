@@ -1,11 +1,136 @@
 {
   "common": {
-    "loading": "Načítám…"
+    "retry": "Zkusit znovu"
   },
   "results": {
-    "title": "Moje výsledky"
+    "title": "Moje výsledky",
+    "titleTeacher": "Výsledky kvízů",
+    "loading": "Načítám výsledky",
+    "error": "Výsledky se nepodařilo načíst",
+    "unnamed": "Kvíz bez názvu",
+    "count": "{count, plural, =0 {Žádný výsledek} one {# výsledek} few {# výsledky} other {# výsledků}}",
+    "counting": "Počítám výsledky…",
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
+    "pastEnd": {
+      "title": "Tato stránka výpisu neexistuje",
+      "text": "Výpis má méně stránek, než říká odkaz.",
+      "link": "Přejít na stránku {page, number}"
+    },
+    "noMatch": {
+      "title": "Žádný výsledek neodpovídá filtrům",
+      "text": "Zkuste jiné hledání nebo zrušte některé filtry."
+    },
+    "empty": {
+      "title": "Zatím tu nejsou žádné výsledky",
+      "student": "Až vyplníte první kvíz, najdete tu jeho výsledek.",
+      "teacher": "Až někdo vyplní některý z vašich kvízů, najdete tu jeho výsledek.",
+      "link": "Přejít na kvízy"
+    },
+    "pagination": {
+      "label": "Stránkování výsledků",
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "page": "Stránka {page, number}"
+    },
+    "filters": {
+      "label": "Filtry výsledků",
+      "search": "Hledat výsledky",
+      "searchPlaceholder": "Název kvízu",
+      "panel": "Filtry",
+      "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
+      "apply": "Zobrazit {count, plural, one {# výsledek} few {# výsledky} other {# výsledků}}",
+      "clearPanel": "Zrušit filtry v panelu",
+      "clearAll": "Zrušit všechny filtry",
+      "remove": "Odebrat filtr {label}",
+      "quiz": "Kvíz",
+      "anyQuiz": "Všechny kvízy",
+      "chapter": "Kapitola",
+      "anyChapter": "Všechny kapitoly",
+      "student": "Student",
+      "anyStudent": "Všichni studenti",
+      "submittedFrom": "Odesláno od",
+      "submittedTo": "Odesláno do",
+      "chip": {
+        "search": "Hledá se „{text}“",
+        "quiz": "Kvíz: {name}",
+        "chapter": "Kapitola: {name}",
+        "student": "Student: {name}",
+        "from": "Odesláno od {date}",
+        "to": "Odesláno do {date}"
+      },
+      "sort": {
+        "label": "Řadit",
+        "created": "Nejnovější",
+        "percentage": "Nejlepší skóre",
+        "name": "Podle kvízu",
+        "userName": "Podle studenta"
+      }
+    },
+    "grade": {
+      "excellent": "Výborně",
+      "good": "Dobrá práce",
+      "passed": "Prošel/a",
+      "failed": "Zkuste znovu"
+    },
+    "meta": {
+      "student": "Student:",
+      "you": "vy",
+      "submitted": "Odesláno:",
+      "score": "Skóre:",
+      "scoreValue": "{score, number} / {max, number} bodů",
+      "attempt": "Pokus:",
+      "chapter": "Kapitola:",
+      "noChapter": "Není vázáno na kapitolu",
+      "expired": "Odesláno po vypršení času"
+    },
+    "open": "Otevřít",
+    "overviewLink": "Přehled kvízu",
+    "note": "Výsledek smazaného kvízu zůstává čitelný; jen nejde kvíz spustit znovu.",
+    "noteTeacher": "Vidíte výsledky kvízů, které právě vlastníte. Výsledek smazaného kvízu zůstává čitelný."
   },
   "overview": {
-    "title": "Výsledky studentů"
+    "title": "Výsledky studentů",
+    "heading": "Výsledky studentů: {name}",
+    "loading": "Načítám přehled výsledků",
+    "error": "Přehled se nepodařilo načíst",
+    "breadcrumb": "Drobečková navigace",
+    "crumbQuizzes": "Kvízy",
+    "crumbQuiz": "Kvíz",
+    "empty": {
+      "title": "Kvíz zatím nikdo nevyplnil",
+      "text": "Přehled se objeví po prvním odevzdaném pokusu.",
+      "link": "Zpět na kvíz"
+    },
+    "summary": {
+      "attempts": "Odevzdaných pokusů",
+      "students": "Studentů",
+      "average": "Průměrná úspěšnost"
+    },
+    "studentsLink": "Výsledky jednotlivých studentů",
+    "distribution": {
+      "title": "Rozložení výsledků",
+      "caption": "Počet pokusů podle úspěšnosti po desetinách",
+      "band": "Úspěšnost",
+      "range": "{from, number}–{to, number} %",
+      "count": "Pokusů",
+      "chart": "Sloupec"
+    },
+    "questions": {
+      "title": "Úspěšnost po otázkách",
+      "caption": "Podíl správných a nezodpovězených odpovědí u každé otázky",
+      "question": "Otázka",
+      "type": "Typ",
+      "results": "Pokusů",
+      "correct": "Správně",
+      "unanswered": "Nezodpovězeno",
+      "types": {
+        "SINGLE_CHOICE": "Jedna správná",
+        "MULTIPLE_CHOICE": "Více správných",
+        "OPEN_TEXT": "Otevřená odpověď",
+        "MATCHING": "Přiřazování",
+        "ORDERING": "Řazení",
+        "TEXTURE_CLICK": "Označení na modelu"
+      }
+    }
   }
 }

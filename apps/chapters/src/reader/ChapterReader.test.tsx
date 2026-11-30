@@ -66,6 +66,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     return batchStatus === 200
       ? json(models.filter((m) => url.searchParams.getAll('ids').includes(m.id)))
       : json({ type: 'about:blank', title: 'Down', status: batchStatus, code: 'SERVICE_UNAVAILABLE' }, batchStatus);
+  // "Ověřte si znalosti" (M3-10) asks for the quizzes of the chapter: none here, so no section (QuizSection.test.tsx).
+  if (url.pathname === '/api/quizzes') return json({ elements: [], total: 0, page: 0, size: 20 });
   if (url.pathname === '/api/chapters/c1')
     return chapterStatus === 200
       ? json(chapter)

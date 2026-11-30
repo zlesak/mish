@@ -156,16 +156,25 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
             {t('detail.usage.title')}
           </h2>
           {usage.data ? (
-            usage.data.chapters.length === 0 ? (
+            usage.data.chapters.length === 0 && usage.data.quizzes.length === 0 ? (
               <p className={styles.text}>{t('detail.usage.none')}</p>
             ) : (
               <ul className={styles.usage}>
                 {usage.data.chapters.map((chapter) => (
-                  <li key={chapter.id}>
+                  <li key={`c-${chapter.id}`}>
+                    <span className={styles.kind}>{t('detail.usage.chapter')}</span>{' '}
                     <a href={`/chapters/${encodeURIComponent(chapter.id)}`}>
                       {chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.id })}
                     </a>{' '}
                     {chapter.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+                  </li>
+                ))}
+                {usage.data.quizzes.map((quiz) => (
+                  <li key={`q-${quiz.id}`}>
+                    <span className={styles.kind}>{t('detail.usage.quiz')}</span>{' '}
+                    <a href={`/quizzes/${encodeURIComponent(quiz.id)}`}>
+                      {quiz.name ?? t('detail.usage.unnamedQuiz', { id: quiz.id })}
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -175,6 +184,9 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
           ) : (
             <Skeleton label={t('detail.usage.loading')} rows={1} variant="text" />
           )}
+          {usage.data && usage.data.hiddenQuizzes > 0 ? (
+            <p className={styles.hint}>{t('detail.usage.hidden', { count: usage.data.hiddenQuizzes })}</p>
+          ) : null}
           <p className={styles.hint}>{t('detail.usage.hint')}</p>
         </section>
       ) : null}

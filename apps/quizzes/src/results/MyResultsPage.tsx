@@ -1,14 +1,327 @@
-import type { ComponentType } from 'react';
-import { Skeleton } from '@mish/ui/skeleton';
-import { useTranslation } from '@mish/i18n';
+import { lazy, useState, type ComponentType, type ReactNode } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router';
+import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
+import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { EmptyState } from '@mish/ui/empty-state';
+import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import { Notification } from '@mish/ui/notification';
+import { Pagination } from '@mish/ui/pagination';
+import { Skeleton } from '@mish/ui/skeleton';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import { gradeOf, gradeTone, type Grade } from './grade';
+import {
+  filterSchema,
+  listParams,
+  pageOf,
+  panelKeys,
+  PAGE_SIZE,
+  studentPanelKeys,
+  type ResultFilters,
+  type Sort,
+} from './filters';
+import { useProblemText } from './problem';
+import links from './links.module.css';
+import styles from './Results.module.css';
 
-/** Stage 1 placeholder of Moje výsledky; the owner of this directory (M3-10) replaces it, App.tsx keeps importing `MyResultsPage`. */
-export function MyResultsPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
+// The panel's fields (date fields, the quiz and chapter queries) load on the first open of "Filtry", never with the
+// listing: the listing budget (nfr.md) holds only without them.
+const FilterFields = lazy(() => import('./FilterFields'));
+
+/** The quizzes remote's base path (apps/shell/src/remotes.ts) when App.tsx does not pass it. */
+const BASE_PATH = '/quizzes';
+
+type Props = { Page: ComponentType<RemotePageProps>; basePath?: string };
+
+/**
+ * `/quizzes/vysledky`: "Moje výsledky" of a student (#61, #91, board KvizVysledky) and, for a teacher, the results of the
+ * quizzes they own with the Student column and filter (#56, R49); an admin reads all of them. Who sees what is the API's
+ * decision (a filter, not an error); this page only asks and shows.
+ */
+export function MyResultsPage({ Page, basePath = BASE_PATH }: Props) {
   const { t } = useTranslation('quiz-results');
+  const viewer = useViewer();
+  const teacher = viewer.isTeacher || viewer.isAdmin;
+  const title = teacher ? t('results.titleTeacher') : t('results.title');
   return (
-    <Page title={t('results.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+    <Page title={title}>
+      <Listing basePath={basePath} teacher={teacher} />
     </Page>
   );
+}
+
+function Listing({ basePath, teacher }: { basePath: string; teacher: boolean }) {
+  const { t } = useTranslation('quiz-results');
+  const format = useFormat();
+  const problemText = useProblemText();
+  const [params, setParams] = useSearchParams();
+  const filters = useFilterState(filterSchema, [params, setParams]);
+  const { values } = filters;
+
+  const query = useListQuizResults(listParams(values, { isTeacher: teacher }), {
+    query: { placeholderData: keepPreviousData },
+  });
+  const page = pageOf(values);
+  const total = query.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const elements = query.data?.elements ?? [];
+
+  // Names seen so far (the users directory and the quiz list are not asked for a chip): the Student select offers the
+  // students of the pages shown, the chips show quiz, chapter and student by name. Collected while rendering a new
+  // answer (React's "adjust state on a prop change" pattern).
+  const [seen, setSeen] = useState<{
+    from: unknown;
+    students: ReadonlyMap<string, string>;
+    quizzes: ReadonlyMap<string, string>;
+    chapters: ReadonlyMap<string, string>;
+  }>(() => ({ from: null, students: new Map(), quizzes: new Map(), chapters: new Map() }));
+  if (query.data && seen.from !== query.data) {
+    const students = new Map(seen.students);
+    const quizzes = new Map(seen.quizzes);
+    const chapters = new Map(seen.chapters);
+    for (const result of elements) {
+      if (result.userName) students.set(result.userId, result.userName);
+      if (result.name) quizzes.set(result.quizId, result.name);
+      if (result.chapterId && result.chapterName) chapters.set(result.chapterId, result.chapterName);
+    }
+    setSeen({ from: query.data, students, quizzes, chapters });
+  }
+
+  const update = (patch: Partial<ResultFilters>, typing = false) =>
+    filters.update({ ...patch, strana: '' }, { typing });
+
+  const sortLabels: Record<Sort, string> = {
+    created: t('results.filters.sort.created'),
+    percentage: t('results.filters.sort.percentage'),
+    name: t('results.filters.sort.name'),
+    userName: t('results.filters.sort.userName'),
+  };
+
+  const chips: FilterChip[] = [];
+  const chip = (id: keyof ResultFilters, label: string) =>
+    chips.push({
+      id,
+      label,
+      removeLabel: t('results.filters.remove', { label }),
+      onRemove: () => update({ [id]: '' }),
+    });
+  if (values.hledat) chip('hledat', t('results.filters.chip.search', { text: values.hledat }));
+  if (values.kviz) chip('kviz', t('results.filters.chip.quiz', { name: seen.quizzes.get(values.kviz) ?? values.kviz }));
+  if (values.kapitola)
+    chip(
+      'kapitola',
+      t('results.filters.chip.chapter', { name: seen.chapters.get(values.kapitola) ?? values.kapitola }),
+    );
+  if (teacher && values.student)
+    chip('student', t('results.filters.chip.student', { name: seen.students.get(values.student) ?? values.student }));
+  if (values.od) chip('od', t('results.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
+  if (values.do) chip('do', t('results.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(total, page * PAGE_SIZE);
+  // A student's hidden teacher criterion (?student from a shared link) is never applied, so it does not count.
+  const filtered = filters.activeCount(teacher ? ['hledat', ...panelKeys] : ['hledat', ...studentPanelKeys]) > 0;
+  const pageHref = (n: number) => {
+    const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
+    return next ? `?${next}` : basePath;
+  };
+
+  let body: ReactNode;
+  if (query.isError && !query.data) {
+    body = (
+      <Notification
+        tone="danger"
+        title={t('results.error')}
+        action={
+          <Button variant="secondary" onPress={() => void query.refetch()}>
+            {t('common.retry')}
+          </Button>
+        }
+      >
+        {problemText(query.error)}
+      </Notification>
+    );
+  } else if (query.isPending) {
+    body = <Skeleton label={t('results.loading')} rows={4} variant="row" />;
+  } else if (elements.length === 0 && total > 0) {
+    // A page past the end (an old shared link): there are results, just not here.
+    body = (
+      <EmptyState
+        kind="no-match"
+        title={t('results.pastEnd.title')}
+        description={t('results.pastEnd.text')}
+        action={<Link to={pageHref(pageCount)}>{t('results.pastEnd.link', { page: pageCount })}</Link>}
+      />
+    );
+  } else if (elements.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        kind="no-match"
+        title={t('results.noMatch.title')}
+        description={t('results.noMatch.text')}
+        action={
+          <Button variant="secondary" onPress={() => filters.clear()}>
+            {t('results.filters.clearAll')}
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        kind="no-content"
+        title={t('results.empty.title')}
+        description={teacher ? t('results.empty.teacher') : t('results.empty.student')}
+        action={<Link to={hrefs.list(basePath)}>{t('results.empty.link')}</Link>}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <ul className={styles.rows} aria-busy={query.isFetching}>
+          {elements.map((result) => (
+            <ResultRow key={result.id} result={result} basePath={basePath} teacher={teacher} />
+          ))}
+        </ul>
+        <div className={styles.pager}>
+          <p className={styles.range}>{t('results.range', { from, to, total })}</p>
+          {pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              hrefForPage={pageHref}
+              labels={{
+                navigation: t('results.pagination.label'),
+                previous: t('results.pagination.previous'),
+                next: t('results.pagination.next'),
+                page: (n) => t('results.pagination.page', { page: n }),
+              }}
+            />
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <FilterBar
+        label={t('results.filters.label')}
+        search={{
+          label: t('results.filters.search'),
+          placeholder: t('results.filters.searchPlaceholder'),
+          value: values.hledat,
+          onChange: (value) => update({ hledat: value }, true),
+        }}
+        panel={{
+          buttonLabel: t('results.filters.panel'),
+          activeCount: filters.activeCount(teacher ? panelKeys : studentPanelKeys),
+          activeCountLabel: (count) => t('results.filters.activeCount', { count }),
+          applyLabel: t('results.filters.apply', { count: total }),
+          clearLabel: t('results.filters.clearPanel'),
+          onClear: () => filters.clear([...panelKeys, 'strana']),
+          children: (
+            <FilterFields
+              values={values}
+              teacher={teacher}
+              students={[...seen.students].map(([id, label]) => ({ id, label }))}
+              onChange={(patch) => update(patch)}
+            />
+          ),
+        }}
+        sort={{
+          label: t('results.filters.sort.label'),
+          options: (teacher
+            ? (['created', 'percentage', 'name', 'userName'] as const)
+            : (['created', 'percentage', 'name'] as const)
+          ).map((id) => ({ id, label: sortLabels[id] })),
+          value: values.razeni === 'userName' && !teacher ? 'created' : values.razeni,
+          onChange: (id) => update({ razeni: id as ResultFilters['razeni'] }),
+        }}
+        resultCount={query.data ? t('results.count', { count: total }) : t('results.counting')}
+        chips={chips}
+        clearAll={{ label: t('results.filters.clearAll'), onClear: () => filters.clear() }}
+      />
+      {body}
+      <p className={styles.note}>{teacher ? t('results.noteTeacher') : t('results.note')}</p>
+    </>
+  );
+}
+
+function ResultRow({ result, basePath, teacher }: { result: QuickQuizResult; basePath: string; teacher: boolean }) {
+  const { t } = useTranslation('quiz-results');
+  const format = useFormat();
+  const grade = gradeOf(result.percentage);
+  // The name is the quiz's name at the time of the attempt (snapshot, ASM-042); plain text, never markup.
+  const name = result.name ?? t('results.unnamed');
+  const open = hrefs.result(basePath, result.id ?? '');
+  return (
+    <li className={styles.row}>
+      <div className={`${styles.score} ${styles[grade]}`} aria-hidden="true">
+        {format.percentage(result.percentage, { maximumFractionDigits: 0 })}
+      </div>
+      <div className={styles.main}>
+        <h2 className={styles.title}>
+          <Link to={open}>{name}</Link>
+          <StatusBadge tone={gradeTone[grade]} label={gradeLabel(grade, t)} />
+        </h2>
+        <dl className={styles.meta}>
+          {teacher ? (
+            <div>
+              <dt>{t('results.meta.student')}</dt>
+              <dd>{result.userName ?? t('results.meta.you')}</dd>
+            </div>
+          ) : null}
+          {result.created ? (
+            <div>
+              <dt>{t('results.meta.submitted')}</dt>
+              <dd>{format.dateTime(result.created)}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>{t('results.meta.score')}</dt>
+            <dd>{t('results.meta.scoreValue', { score: result.totalScore, max: result.maxScore })}</dd>
+          </div>
+          <div>
+            <dt>{t('results.meta.attempt')}</dt>
+            <dd>{format.number(result.attemptNumber)}</dd>
+          </div>
+          <div>
+            <dt>{t('results.meta.chapter')}</dt>
+            <dd>{result.chapterName ?? t('results.meta.noChapter')}</dd>
+          </div>
+          {result.completion === 'expired' ? (
+            <div>
+              <dd>{t('results.meta.expired')}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+      <div className={styles.actions}>
+        {teacher && result.quizId ? (
+          <Link className={links.quietLink} to={hrefs.overview(basePath, result.quizId)}>
+            {t('results.overviewLink')}
+          </Link>
+        ) : null}
+        <Link className={links.quietLink} to={open}>
+          {t('results.open')}
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+function gradeLabel(grade: Grade, t: (key: string) => string): string {
+  switch (grade) {
+    case 'excellent':
+      return t('results.grade.excellent');
+    case 'good':
+      return t('results.grade.good');
+    case 'passed':
+      return t('results.grade.passed');
+    case 'failed':
+      return t('results.grade.failed');
+  }
 }

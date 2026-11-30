@@ -115,10 +115,14 @@
     "description": "Description for students",
     "usage": {
       "title": "Where the model is used",
-      "none": "No chapter uses the model yet.",
+      "none": "No chapter or quiz uses the model yet.",
       "loading": "Loading where the model is used",
       "unnamedChapter": "Untitled chapter ({id})",
-      "hint": "Unpublishing hides the model from students in chapters. A model in use cannot be deleted."
+      "hint": "Unpublishing hides the model from students in chapters, and questions in quizzes that use it can no longer be answered. A model in use cannot be deleted.",
+      "chapter": "Chapter",
+      "quiz": "Quiz",
+      "unnamedQuiz": "Untitled quiz ({id})",
+      "hidden": "{count, plural, one {# more quiz uses the model, but you cannot view it.} other {# more quizzes use the model, but you cannot view them.}}"
     },
     "edit": "Edit model",
     "publish": "Publish",
@@ -134,14 +138,16 @@
       "title": "Delete model",
       "text": "Do you really want to delete model {name}? This cannot be undone.",
       "used": "{count, plural, one {# chapter uses the model; until you remove it there, it cannot be deleted:} other {# chapters use the model; until you remove it there, it cannot be deleted:}}",
-      "confirm": "Delete model"
+      "confirm": "Delete model",
+      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed:} other {# quizzes use the model; it cannot be deleted until their model questions are removed:}}"
     },
     "unpublishDialog": {
       "title": "Unpublish model",
       "text": "Model {name} becomes a draft and students stop seeing it.",
       "used": "{count, plural, one {Students stop seeing it in # chapter:} other {Students stop seeing it in # chapters:}}",
-      "unused": "No chapter uses the model yet.",
-      "confirm": "Unpublish"
+      "unused": "No chapter or quiz uses the model yet.",
+      "confirm": "Unpublish",
+      "usedQuizzes": "{count, plural, one {The model question in # quiz can no longer be answered:} other {The model questions in # quizzes can no longer be answered:}}"
     }
   },
   "conflict": {

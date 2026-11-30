@@ -1,0 +1,119 @@
+/* Rows of the results listing (board KvizVysledky, mish.css .rows/.row with the score column as the thumbnail). */
+.rows {
+  display: grid;
+  gap: var(--mish-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  gap: var(--mish-space-3) var(--mish-space-4);
+  align-items: center;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+@media (width <= 40rem) {
+  .row {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+  }
+}
+
+.score {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: 700;
+  text-align: center;
+}
+
+.excellent,
+.good {
+  color: var(--mish-color-success);
+}
+
+.passed {
+  color: var(--mish-color-warning);
+}
+
+.failed {
+  color: var(--mish-color-danger);
+}
+
+.main {
+  display: grid;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.title a {
+  color: var(--mish-color-navy);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.meta div {
+  display: flex;
+  gap: var(--mish-space-1);
+}
+
+.meta dd {
+  margin: 0;
+}
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.range {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.note {
+  margin: 0;
+  max-inline-size: var(--mish-size-measure);
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
