@@ -1,0 +1,215 @@
+/*
+ * The chapter editor's surface (Tiptap/ProseMirror, M2-10). Tiptap runs with injectCSS: false (the strict CSP allows no
+ * runtime <style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
+ * the teacher writes looks like what the student reads. Plain (global) CSS: ProseMirror's own class names are fixed;
+ * everything is scoped under the editor's frame.
+ */
+.mish-editor-frame {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+.mish-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  align-items: center;
+  padding: var(--mish-space-2);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface-tint);
+}
+
+.mish-editor-select {
+  display: inline-flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+}
+
+.mish-editor-select select {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-2);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+  font-weight: normal;
+}
+
+.mish-editor-select select:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.mish-editor-dialog,
+.mish-editor-file {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+/* ProseMirror's required rules (what injectCSS would add). */
+.mish-editor-host .ProseMirror {
+  position: relative;
+  min-block-size: 12rem;
+  padding: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-reading-family);
+  font-size: var(--mish-text-reading-size);
+  line-height: var(--mish-text-reading-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+
+.mish-editor-host .ProseMirror:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.mish-editor-host .ProseMirror [contenteditable='false'] {
+  white-space: normal;
+}
+
+.mish-editor-host .ProseMirror > * + * {
+  margin-block-start: var(--mish-space-3);
+}
+
+.mish-editor-host .ProseMirror-selectednode {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+}
+
+.mish-editor-host .ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+
+.mish-editor-host .ProseMirror-gapcursor {
+  position: relative;
+  display: none;
+  pointer-events: none;
+}
+
+.mish-editor-host .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+.mish-editor-host .ProseMirror-gapcursor::after {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--mish-space-1));
+  display: block;
+  inline-size: 1.25rem;
+  border-block-start: var(--mish-border-width) solid var(--mish-color-ink);
+  content: '';
+}
+
+/* Headings (role="heading" elements, one level below the document's): sizes of the reader's h2–h5. */
+.mish-editor-host .ProseMirror .mish-heading {
+  font-family: var(--mish-text-h3-family);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.mish-editor-host .ProseMirror .mish-heading-1 {
+  font-size: var(--mish-text-h2-size);
+}
+
+.mish-editor-host .ProseMirror .mish-heading-2 {
+  font-size: var(--mish-text-h3-size);
+}
+
+.mish-editor-host .ProseMirror .mish-heading-3,
+.mish-editor-host .ProseMirror .mish-heading-4 {
+  font-size: var(--mish-text-body-size);
+}
+
+/* Content, as the reader shows it (packages/content/src/react/ContentView.module.css). */
+.mish-editor-host .ProseMirror ul,
+.mish-editor-host .ProseMirror ol {
+  margin: 0;
+  padding-inline-start: var(--mish-space-6);
+}
+
+.mish-editor-host .ProseMirror blockquote {
+  margin: 0;
+  padding-inline-start: var(--mish-space-4);
+  border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-border-strong);
+}
+
+.mish-editor-host .ProseMirror pre {
+  margin: 0;
+  padding: var(--mish-space-3);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface-sunken);
+  font-family: var(--mish-text-mono-family);
+  font-size: var(--mish-text-mono-size);
+  line-height: var(--mish-text-mono-line-height);
+  white-space: pre-wrap;
+}
+
+.mish-editor-host .ProseMirror table {
+  border-collapse: collapse;
+}
+
+.mish-editor-host .ProseMirror th,
+.mish-editor-host .ProseMirror td {
+  min-inline-size: 4rem;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.mish-editor-host .ProseMirror th {
+  background: var(--mish-color-surface-tint);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.mish-editor-host .ProseMirror .selectedCell {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+}
+
+.mish-editor-host .ProseMirror img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.mish-editor-host .ProseMirror a {
+  color: var(--mish-color-navy);
+  text-decoration: underline;
+}
+
+/* Area link: underlined like in the reader, with a dotted frame so the teacher sees its extent. */
+.mish-editor-host .ProseMirror mark.texture-link {
+  background: transparent;
+  color: var(--mish-color-navy);
+  text-decoration: underline;
+  outline: var(--mish-border-width) dotted var(--mish-color-navy);
+}
+
+/* Captions of tables and quotes, labelled (data-label from the text catalogue). */
+.mish-editor-host .ProseMirror .mish-caption {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-reading-caption-family);
+  font-size: var(--mish-text-reading-caption-size);
+  font-style: var(--mish-text-reading-caption-style);
+}
+
+.mish-editor-host .ProseMirror .mish-caption::before {
+  margin-inline-end: var(--mish-space-2);
+  font-style: normal;
+  font-weight: var(--mish-text-label-weight);
+  content: attr(data-label) ':';
+}
+
+.mish-editor-host .ProseMirror .mish-unconverted {
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) dashed var(--mish-color-warning);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-warning-bg);
+}

@@ -1,0 +1,124 @@
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import type { Model } from '@mish/api-client/models';
+import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
+import type { AreaRef, ChapterContent } from '@mish/content';
+import { ContentView } from '@mish/content/react';
+import { useTranslation } from '@mish/i18n';
+import { Notification } from '@mish/ui/notification';
+import { Scene } from '../reader/Scene';
+import { readingSteps } from '../reader/steps';
+import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
+import readerStyles from '../reader/Reader.module.css';
+import styles from './Editor.module.css';
+
+export interface StudentPreviewProps {
+  name: string;
+  description: string;
+  /** The sanitized document (`parseContent`), as the server would store it. */
+  content: ChapterContent;
+  mainModelId: string | null;
+  subchapterModels: Readonly<Record<string, string>>;
+  models: readonly Model[];
+}
+
+const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
+
+/**
+ * "Náhled pro studenty" (#25, board KEditor): the unsaved chapter through the reader's own pieces (reading steps from
+ * the outline, the content renderer of @mish/content/react, the same scene), so the teacher sees the DOM a student
+ * will get (a test compares the step texts of both). Moving between subchapters stays inside the preview: the URL is
+ * the editor's and nothing is saved.
+ */
+export function StudentPreview({
+  name,
+  description,
+  content,
+  mainModelId,
+  subchapterModels,
+  models,
+}: StudentPreviewProps) {
+  const { t } = useTranslation('chapters');
+  const modelHeadingId = useId();
+  const steps = useMemo(
+    () =>
+      readingSteps({
+        name: name.trim() || t('common.unnamed'),
+        content,
+        mainModelId: mainModelId ?? undefined,
+        subchapterModels: Object.entries(subchapterModels).map(([headingBlockId, modelId]) => ({
+          headingBlockId,
+          modelId,
+        })),
+      }),
+    [name, content, mainModelId, subchapterModels, t],
+  );
+  const [index, setIndex] = useState(0);
+  const current = Math.min(index, steps.length - 1);
+  const step = steps[current]!;
+  const viewerRef = useRef<ModelViewerHandle>(null);
+  const [shown, setShown] = useState(NO_AREAS);
+  const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
+  const areas = shown.modelId === step.modelId ? shown.areas : NO_AREAS.areas;
+  const isAreaAvailable = useCallback(
+    (area: AreaRef) =>
+      area.modelId === step.modelId &&
+      areas.some((a) => a.textureId === area.textureId && a.color.toLowerCase() === area.color.toLowerCase()),
+    [areas, step.modelId],
+  );
+  const onAreaSelect = useCallback(
+    (area: AreaRef) => viewerRef.current?.highlightArea(area.modelId, area.textureId, area.color),
+    [],
+  );
+  const available = models.some((m) => m.id === step.modelId);
+  const modelName = models.find((m) => m.id === step.modelId)?.name ?? undefined;
+
+  return (
+    <div className={styles.preview} data-preview="students">
+      <Notification tone="info" title={t('editor.preview.note')} />
+      {description.trim() ? <p className={readerStyles.description}>{description.trim()}</p> : null}
+      {steps.length > 1 ? (
+        <nav aria-label={t('editor.preview.steps')}>
+          <ol className={readerStyles.segments}>
+            {steps.map((s, i) => (
+              <li key={s.id ?? 'intro'}>
+                <button
+                  type="button"
+                  className={readerStyles.segment}
+                  aria-current={i === current ? 'step' : undefined}
+                  aria-label={t('reader.progress.step', { number: i + 1, title: s.title })}
+                  title={t('reader.progress.step', { number: i + 1, title: s.title })}
+                  onClick={() => setIndex(i)}
+                />
+              </li>
+            ))}
+          </ol>
+        </nav>
+      ) : null}
+      <p className={readerStyles.position}>
+        <span>{step.title}</span>
+        <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
+      </p>
+      <div className={readerStyles.article} role="region" aria-label={t('reader.text', { title: step.title })}>
+        {steps.map((s, i) => (
+          <section key={s.id ?? 'intro'} hidden={i !== current} {...{ [STEP_CONTENT_ATTR]: i }}>
+            <ContentView content={{ blocks: s.blocks }} isAreaAvailable={isAreaAvailable} onAreaSelect={onAreaSelect} />
+          </section>
+        ))}
+      </div>
+      {step.modelId ? (
+        <section className={readerStyles.model} aria-labelledby={modelHeadingId}>
+          <h2 id={modelHeadingId} className={readerStyles.modelTitle}>
+            {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
+          </h2>
+          {available ? (
+            <Scene models={models} activeModelId={step.modelId} viewerRef={viewerRef} onAreas={onAreas} />
+          ) : (
+            <Notification tone="info" title={t('reader.model.unavailable.title')}>
+              {t('reader.model.unavailable.text')}
+            </Notification>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}

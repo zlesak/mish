@@ -13,6 +13,8 @@ import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import links from '../common/links.module.css';
 import { hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { Scene } from './Scene';
 import { searchQuery } from './search';
@@ -90,6 +92,7 @@ function Reading({ Page, basePath, chapter }: RemoteAppProps & { chapter: Chapte
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
+  const viewer = useViewer();
   const [params] = useSearchParams();
   // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
@@ -166,7 +169,19 @@ function Reading({ Page, basePath, chapter }: RemoteAppProps & { chapter: Chapte
   const stepLabel = (s: ReadingStep, index: number) => t('reader.progress.step', { number: index + 1, title: s.title });
 
   return (
-    <Page title={name}>
+    <Page
+      title={name}
+      // The editor for whoever may change the chapter (owner teacher, admin; D1). The API decides anyway.
+      {...(viewer.canManage(chapter) && chapter.id
+        ? {
+            actions: (
+              <Link className={links.quietLink} to={hrefs.edit(basePath, chapter.id)}>
+                {t('reader.edit')}
+              </Link>
+            ),
+          }
+        : {})}
+    >
       <div className={styles.reader}>
         {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
 

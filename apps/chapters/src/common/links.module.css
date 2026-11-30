@@ -1,0 +1,32 @@
+/* Links styled as buttons (navigation, not actions): same look as @mish/ui Button primary / quiet. */
+.primaryLink,
+.quietLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border-radius: var(--mish-radius-md);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  text-decoration: none;
+}
+
+.primaryLink {
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.primaryLink:hover {
+  background: var(--mish-color-navy-strong);
+}
+
+.quietLink {
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  color: var(--mish-color-navy);
+}
+
+.primaryLink:focus-visible,
+.quietLink:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}

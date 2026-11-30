@@ -1,0 +1,134 @@
+// The chapter editor in the e2e suite (M2-10): opening it, typing into Tiptap, the model picker and the area dialog,
+// and draft chapters of the test's own, created and deleted through the API. Shared by features/kapitoly-tvorba.feature
+// (steps/tvorba.steps.ts) and specs/chapter-crud.spec.ts.
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { apiAs } from './api';
+import { readSeed, SEED_MODEL_NAME } from './seed';
+import { SEED_CHAPTER_MODELS } from './seed-chapter';
+import { settle } from './routes';
+import { texts } from './texts';
+
+const t = texts.chapters.editor;
+
+/** The id of a model by its exact name (the seeded ones have unique names). */
+export async function modelIdByName(api: APIRequestContext, name: string): Promise<string> {
+  const response = await api.get(`/api/models?name=${encodeURIComponent(name)}&size=50`);
+  expect(response.ok(), `models named ${name}`).toBe(true);
+  const page = (await response.json()) as { elements: { id: string; name: string }[] };
+  const model = page.elements.find((m) => m.name === name);
+  if (!model) throw new Error(`no model named ${name}: run the warm-up project first (lib/seed.ts)`);
+  return model.id;
+}
+
+/** The seeded models: main (with areas), second (published), draft (unpublished by the warm-up). */
+export async function seededModels(api: APIRequestContext) {
+  const main = readSeed().model;
+  if (!main) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+  const detail = (await (await api.get(`/api/models/${main}`)).json()) as { otherTextures: { id: string }[] };
+  return {
+    main,
+    areasTextureId: detail.otherTextures[0]!.id,
+    second: await modelIdByName(api, SEED_CHAPTER_MODELS.second),
+    names: { main: SEED_MODEL_NAME, second: SEED_CHAPTER_MODELS.second, draft: SEED_CHAPTER_MODELS.draft },
+  };
+}
+
+export interface OwnChapter {
+  id: string;
+  name: string;
+  subchapters: readonly string[];
+}
+
+/**
+ * A draft chapter of alice's: three subchapters (H1 `e1`, `e2`, `e3`), the main model, the second model on
+ * subchapter 3, and in subchapter 1 a link to an area of the main model.
+ */
+export async function createOwnChapter(name: string): Promise<OwnChapter> {
+  const api = await apiAs('alice');
+  try {
+    const models = await seededModels(api);
+    const subchapters = ['Hlavice', 'Tělo kosti', 'Distální konec'] as const;
+    const link = `<mark class="texture-link" data-model-id="${models.main}" data-texture-id="${models.areasTextureId}" data-color="#ff0000">úpon</mark>`;
+    const response = await api.post('/api/chapters', {
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      data: {
+        name,
+        mainModelId: models.main,
+        subchapterModels: [{ headingBlockId: 'e3', modelId: models.second }],
+        content: {
+          blocks: [
+            { id: 'e1', type: 'header', data: { text: subchapters[0], level: 1 } },
+            { id: 'q1', type: 'paragraph', data: { text: `Hlavice nese ${link} svalu.` } },
+            { id: 'e2', type: 'header', data: { text: subchapters[1], level: 1 } },
+            { id: 'q2', type: 'paragraph', data: { text: 'Tělo je prohnuté.' } },
+            { id: 'e3', type: 'header', data: { text: subchapters[2], level: 1 } },
+            { id: 'q3', type: 'paragraph', data: { text: 'Dva hrboly.' } },
+          ],
+        },
+      },
+    });
+    expect(response.status(), `create chapter ${name}: ${await response.text()}`).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    return { id, name, subchapters };
+  } finally {
+    await api.dispose();
+  }
+}
+
+/** Deletes chapters by id with their current version (ignores ones already gone). */
+export async function deleteChapters(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const api = await apiAs('alice');
+  try {
+    for (const id of ids) {
+      const current = await api.get(`/api/chapters/${id}`);
+      if (current.status() === 404) continue;
+      const { version } = (await current.json()) as { version: number };
+      await api.delete(`/api/chapters/${id}?version=${version}`);
+    }
+  } finally {
+    await api.dispose();
+  }
+}
+
+export const editorBox = (page: Page) => page.getByRole('textbox', { name: t.content.label });
+
+/** Opens the editor at `path` and waits until Tiptap is ready. */
+export async function openEditor(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await settle(page);
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
+}
+
+/** Sets the block type of the block with the caret (paragraph or heading 1–4) with the toolbar select. */
+export const setBlockType = (page: Page, value: 'p' | '1' | '2' | '3' | '4') =>
+  page.getByLabel(t.toolbar.blockType).selectOption(value);
+
+/** Types a new chapter of subchapters (each a level-1 heading followed by a paragraph) into an empty editor. */
+export async function typeSubchapters(page: Page, subchapters: readonly { title: string; text: string }[]) {
+  await editorBox(page).click();
+  for (const [i, sub] of subchapters.entries()) {
+    if (i > 0) await page.keyboard.press('Enter');
+    await setBlockType(page, '1');
+    await editorBox(page).focus();
+    await page.keyboard.type(sub.title);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(sub.text);
+  }
+}
+
+/** Chooses a model in the picker opened by `button` (a row's Vybrat / Změnit). */
+export async function pickModel(page: Page, button: string, model: string) {
+  await page.getByRole('button', { name: button }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox', { name: t.picker.search }).fill(model.slice(0, 12));
+  await dialog.getByRole('button', { name: model, exact: true }).click();
+  await dialog.getByRole('button', { name: t.picker.confirm }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** The label of a subchapter row, as in the models panel ("2. Tělo kosti"). */
+export const rowLabel = (n: number, title: string) =>
+  t.models.row.replace('{number, number}', String(n)).replace('{title}', title);
+export const chooseFor = (row: string) => t.models.chooseOf.replace('{row}', row);
+export const changeFor = (row: string) => t.models.changeOf.replace('{row}', row);

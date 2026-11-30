@@ -71,6 +71,9 @@ const routes: BudgetRoute[] = [
   { path: '/chapters', h1: texts.chapters.page.title, listing: true, user: 'alice', as: 'chapters_alice' },
   // The reader of the seeded chapter as a student (M2-8): content renderer and the scene of its first subchapter.
   { path: seededChapter, h1: SEED_CHAPTER_NAME, scene: true, user: 'bart', as: 'chapters_seed' },
+  // The chapter editor as a teacher (M2-10): the editor page and the rich-text editor library in its own chunk (nfr.md
+  // `editor` row ≤ 160 kB, the route ≤ 600 kB like a route with a scene); no scene until a model preview is asked for.
+  { path: '/chapters/novy', h1: texts.chapters.editor.title.create, user: 'alice', as: 'chapters_novy' },
 ];
 
 /** One JSON per route in test-results/route-budgets/ (the numbers for the report and the CI artifact). */
@@ -104,7 +107,7 @@ for (const route of routes) {
     const kB = (n: number) => (n / 1000).toFixed(1);
     console.log(
       `${label}: total ${kB(result.totals.total)} kB = shell ${kB(result.totals.shell)} + shared ${kB(result.totals.shared)}` +
-        ` + remoteEntry ${kB(result.totals.remoteEntry)} + remote ${kB(result.totals.remote)} + scene ${kB(result.totals.scene)}`,
+        ` + remoteEntry ${kB(result.totals.remoteEntry)} + remote ${kB(result.totals.remote)} + scene ${kB(result.totals.scene)} + editor ${kB(result.totals.editor)}`,
     );
     expect.soft(late, 'scripts requested after the network went idle').toEqual([]);
     // nfr.md condition of the 225 kB row: the header's user menu (popover stack) is not part of the first load.

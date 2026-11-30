@@ -29,6 +29,7 @@ import {
   type ChapterFilters,
   type Scope,
 } from './filters';
+import links from '../common/links.module.css';
 import styles from './ChapterList.module.css';
 
 // The panel's fields (date fields, the model query) load on the first open of "Filtry", never with the listing: the
@@ -56,6 +57,12 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
+  // Teachers create chapters in the editor (M2-10); the button exists only for them, the API checks the role anyway.
+  const createLink = (
+    <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+      {t('list.create')}
+    </Link>
+  );
 
   // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
   // a scope in its URL, replacing the history entry (Back must not land on the unfiltered listing).
@@ -173,12 +180,12 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         }
       />
     ) : (
-      // Vytvořit kapitolu / Importovat z Moodle come with their pages (editor M2-10, import M2-11); until then the
-      // teacher's empty state says where chapters will come from.
+      // The teacher's first step (board KStavy "Prázdný výpis"); Importovat z Moodle joins it with its page (M2-11).
       <EmptyState
         kind="no-content"
         title={t('list.empty.title')}
         description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
+        {...(teacher ? { action: createLink } : {})}
       />
     );
   } else {
@@ -210,7 +217,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   }
 
   return (
-    <Page title={t('page.title')}>
+    <Page title={t('page.title')} {...(teacher ? { actions: createLink } : {})}>
       <FilterBar
         label={t('list.filters.label')}
         search={{

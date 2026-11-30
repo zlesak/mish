@@ -1,0 +1,615 @@
+import { Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { isApiError } from '@mish/api-client';
+import {
+  createChapter,
+  deleteChapter,
+  getGetChapterQueryKey,
+  getListChaptersQueryKey,
+  publishChapter,
+  updateChapter,
+  type Chapter,
+} from '@mish/api-client/chapters';
+import { useListModelsByIds } from '@mish/api-client/models';
+import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
+import { Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { TextField } from '@mish/ui/text-field';
+import { showToast } from '@mish/ui/toast';
+import { LazyDialog } from '../common/LazyDialog';
+import { useProblemText } from '../common/problem';
+import { hrefs } from '../routes';
+import type { ContentEditorHandle } from './adapter';
+import { AreaLinkDialog } from './AreaLinkDialog';
+import { areaCatalog } from './areas';
+import { ContentEditor } from './content';
+import { findingText } from './findingText';
+import {
+  checkEditor,
+  hasErrors,
+  serverFindings,
+  subchapterModelsToSave,
+  subchapterTitles,
+  type EditorFinding,
+} from './findings';
+import { ModelPicker, type PickerTarget } from './ModelPicker';
+import { ModelsPanel } from './ModelsPanel';
+import { StudentPreview } from './StudentPreview';
+import { useLeaveGuard } from './useLeaveGuard';
+import styles from './Editor.module.css';
+
+const EMPTY: ChapterContent = { blocks: [] };
+const MODELS_ANCHOR = 'modely-podkapitol';
+
+type Intent = 'draft' | 'publish';
+type Open = null | 'publish' | 'conflict' | 'delete';
+
+export interface ChapterEditorProps extends RemoteAppProps {
+  /** The chapter to edit; absent on /chapters/novy. */
+  chapter?: Chapter;
+  /** Arrived after a save whose publish step failed (the draft exists; publishing is what is left). */
+  publishFailed?: boolean;
+  /** Reads the chapter again (after "Kapitola se mezitím změnila"); the page then starts from the new version. */
+  reload?: () => void;
+}
+
+const sameModels = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
+
+/**
+ * The chapter editor (#25, #48, #49, #50, boards KEditor and KStavy): name and description, the content in the
+ * rich-text editor (adapter.ts), Kontrola from the server's own check, the subchapter models, "Náhled pro studenty",
+ * and saving as a draft or publishing with the warnings asked about first. Conflicts (CH-023), leaving with unsaved
+ * changes and deleting each have their dialog.
+ */
+export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, reload }: ChapterEditorProps) {
+  const { t } = useTranslation('chapters');
+  const problemText = useProblemText();
+  const queryClient = useQueryClient();
+  const baseId = useId();
+  const editing = chapter !== undefined;
+  const published = chapter?.state === 'published';
+
+  const initialModels = useMemo(
+    () => Object.fromEntries((chapter?.subchapterModels ?? []).map((s) => [s.headingBlockId, s.modelId])),
+    [chapter],
+  );
+  const initialContent = useMemo(() => (chapter?.content as ChapterContent | undefined) ?? EMPTY, [chapter]);
+  const [name, setName] = useState(chapter?.name ?? '');
+  const [description, setDescription] = useState(chapter?.description ?? '');
+  const [mainModelId, setMainModelId] = useState<string | null>(chapter?.mainModelId ?? null);
+  const [subModels, setSubModels] = useState<Record<string, string>>(initialModels);
+  const [raw, setRaw] = useState<ChapterContent>(initialContent);
+  const [contentChanged, setContentChanged] = useState(false);
+  const [knownTitles, setKnownTitles] = useState<Record<string, string>>(() => subchapterTitles(initialContent));
+  const [pickedNames, setPickedNames] = useState<Record<string, string>>({});
+
+  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  const [open, setOpen] = useState<Open>(null);
+  const [picker, setPicker] = useState<(PickerTarget & { headingId: string | null }) | null>(null);
+  const [areaRequest, setAreaRequest] = useState<{ current: AreaRef | null } | undefined>(undefined);
+  const [saving, setSaving] = useState<Intent | 'delete' | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const [refused, setRefused] = useState<EditorFinding[]>([]);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const [editorFailed, setEditorFailed] = useState(false);
+  const editorRef = useRef<ContentEditorHandle>(null);
+  const blockedRef = useRef<HTMLDivElement>(null);
+
+  // The chapter's models in one request (R25): names for the rows, area CSVs for links and the check, the preview.
+  const modelIds = useMemo(
+    () => [...new Set([...(mainModelId ? [mainModelId] : []), ...Object.values(subModels)])],
+    [mainModelId, subModels],
+  );
+  const models = useListModelsByIds(
+    { ids: modelIds },
+    { query: { enabled: modelIds.length > 0, placeholderData: keepPreviousData } },
+  );
+  const loadedModels = useMemo(() => (modelIds.length > 0 ? (models.data ?? []) : []), [modelIds, models.data]);
+  const catalog = useMemo(() => areaCatalog(loadedModels), [loadedModels]);
+  const areasReady = modelIds.length === 0 || (models.isSuccess && !models.isPlaceholderData);
+  const modelName = useCallback(
+    (id: string) => loadedModels.find((m) => m.id === id)?.name ?? pickedNames[id],
+    [loadedModels, pickedNames],
+  );
+
+  const check = useMemo(
+    () =>
+      checkEditor({
+        title: name,
+        raw,
+        mainModelId,
+        subchapterModels: subModels,
+        areas: catalog.index,
+        areasReady,
+        knownTitles,
+      }),
+    [name, raw, mainModelId, subModels, catalog.index, areasReady, knownTitles],
+  );
+  // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
+  // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
+  const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
+  if (check.content && check.content !== lastGood) setLastGood(check.content);
+  const rows = useMemo(() => buildOutline(lastGood).subchapters.map((s) => ({ id: s.id, title: s.title })), [lastGood]);
+
+  const findings = check.findings;
+  const errors = findings.filter((f) => f.severity === 'error');
+  const warnings = findings.filter((f) => f.severity === 'warning');
+  const nameOf = (id: string) => modelName(id) ?? t('editor.models.unknown');
+  const sentence = (f: EditorFinding) => findingText(t, f, nameOf);
+
+  const dirty =
+    saving === null &&
+    (contentChanged ||
+      name !== (chapter?.name ?? '') ||
+      description !== (chapter?.description ?? '') ||
+      mainModelId !== (chapter?.mainModelId ?? null) ||
+      !sameModels(subModels, initialModels));
+  const guard = useLeaveGuard(dirty);
+
+  const onContentChange = useCallback(
+    (content: ChapterContent) => {
+      setRaw(content);
+      // Remember every subchapter title seen, so a deleted heading's model warning can still name it.
+      const titles = subchapterTitles(content);
+      setKnownTitles((known) =>
+        Object.entries(titles).every(([k, v]) => known[k] === v) ? known : { ...known, ...titles },
+      );
+      if (content !== initialContent) setContentChanged(true);
+      setRefused([]);
+    },
+    [initialContent],
+  );
+  const onAreaLinkRequest = useCallback((current: AreaRef | null) => setAreaRequest({ current }), []);
+  const onEditorError = useCallback(() => setEditorFailed(true), []);
+
+  const goToBlock = (blockId: string) => {
+    setMode('edit');
+    editorRef.current?.focusBlock(blockId);
+  };
+  const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
+  const checkItem = (f: EditorFinding, index: number): CheckItem => {
+    const modelLink =
+      f.code === 'SUBCHAPTER_WITHOUT_MODEL' || f.code === 'CHAPTER_MAIN_MODEL_MISSING'
+        ? { label: t('editor.check.assign'), onPress: goToModels }
+        : undefined;
+    const blockLink = f.blockId ? { label: t('editor.check.goTo'), onPress: () => goToBlock(f.blockId!) } : undefined;
+    const link = modelLink ?? blockLink;
+    return {
+      id: `${f.severity}-${f.code}-${f.blockId ?? ''}-${index}`,
+      severity: f.severity,
+      text: sentence(f),
+      ...(link ? { link } : {}),
+    };
+  };
+  const items: CheckItem[] = [...refused, ...findings].map(checkItem);
+  if (areasReady && !findings.some((f) => f.code === 'AREA_LINK_MISSING'))
+    items.push({ id: 'areas-ok', severity: 'ok', text: t('editor.check.areasOk') });
+  if (!areasReady) items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas') });
+
+  /** The freshest document: asked from the editor (its last change may not have reached `raw` yet). */
+  async function currentCheck() {
+    const latest = editorRef.current ? await editorRef.current.save() : raw;
+    setRaw(latest);
+    return checkEditor({
+      title: name,
+      raw: latest,
+      mainModelId,
+      subchapterModels: subModels,
+      areas: catalog.index,
+      areasReady,
+      knownTitles,
+    });
+  }
+
+  async function requestSave(intent: Intent) {
+    setSaveError(null);
+    const latest = await currentCheck();
+    if (hasErrors(latest.findings) || !latest.content || !areasReady) {
+      setBlocked(true);
+      // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix.
+      requestAnimationFrame(() => blockedRef.current?.focus());
+      return;
+    }
+    setBlocked(false);
+    if (intent === 'publish' && latest.findings.some((f) => f.severity === 'warning')) {
+      setOpen('publish');
+      return;
+    }
+    await save(intent, latest.content);
+  }
+
+  async function save(intent: Intent, content: ChapterContent) {
+    setOpen(null);
+    setSaving(intent);
+    const body = {
+      name: name.trim(),
+      description: description.trim() === '' ? null : description.trim(),
+      content,
+      mainModelId: mainModelId!,
+      subchapterModels: subchapterModelsToSave(content, subModels),
+    };
+    let id = chapter?.id ?? '';
+    let saved = false;
+    try {
+      let version: number;
+      if (editing) {
+        const updated = await updateChapter(id, { ...body, version: chapter.version ?? 1 });
+        version = updated.version ?? 1;
+      } else {
+        const created = await createChapter(body, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+        id = created.id ?? '';
+        version = created.version ?? 1;
+      }
+      saved = true;
+      // A published chapter stays published after an update (chapter.yaml updateChapter): nothing more to do.
+      if (intent === 'publish' && !published) await publishChapter(id, { version });
+      finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created');
+    } catch (error) {
+      setSaving(null);
+      if (saved) {
+        // The chapter is stored (a new version or a new draft), only publishing failed: its edit page starts from
+        // the stored version and says what is left (a second save here would hit VERSION_CONFLICT or a duplicate).
+        void invalidate(id);
+        guard.release(hrefs.edit(basePath, id), { publishFailed: true });
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
+      else if (isApiError(error) && error.status === 422 && error.errors?.length) {
+        setRefused(serverFindings(error.errors, content));
+        setSaveError(error);
+        setBlocked(true);
+        requestAnimationFrame(() => blockedRef.current?.focus());
+      } else setSaveError(error);
+    }
+  }
+
+  const invalidate = (id: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey(id) }),
+      queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() }),
+    ]);
+
+  function finish(id: string, what: 'created' | 'saved' | 'published') {
+    void invalidate(id);
+    events.emit('content:changed', { kind: 'chapter', id });
+    const toast = {
+      created: t('editor.toast.created'),
+      saved: t('editor.toast.saved'),
+      published: t('editor.toast.published'),
+    }[what];
+    showToast({ tone: 'success', title: toast });
+    guard.release(hrefs.detail(basePath, id));
+  }
+
+  async function remove() {
+    if (!chapter?.id) return;
+    setSaving('delete');
+    try {
+      await deleteChapter(chapter.id, { version: chapter.version ?? 1 });
+      void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
+      events.emit('content:changed', { kind: 'chapter', id: chapter.id });
+      showToast({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
+      guard.release(hrefs.list(basePath));
+    } catch (error) {
+      setSaving(null);
+      if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
+      else {
+        setOpen(null);
+        setSaveError(error);
+      }
+    }
+  }
+
+  const blockedFindings = [...refused, ...errors];
+  const subchapterCount = rows.length;
+  const title = editing ? t('editor.title.edit') : t('editor.title.create');
+
+  return (
+    <Page
+      title={title}
+      actions={
+        editing ? (
+          <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
+            {t('editor.actions.delete')}
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className={styles.editor}>
+        <div className={styles.actionBar} role="group" aria-label={t('editor.actions.label')}>
+          <div className={styles.actionStatus}>
+            <p className={styles.statusLine}>
+              {editing ? (
+                <StatusBadge
+                  tone={published ? 'success' : 'neutral'}
+                  label={published ? t('list.state.published') : t('list.state.draft')}
+                />
+              ) : null}
+              <span>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
+              {dirty ? <span className={styles.muted}>· {t('editor.status.dirty')}</span> : null}
+            </p>
+            <p className={styles.muted}>
+              {t('editor.status.summary', { subchapters: subchapterCount, models: modelIds.length })}
+            </p>
+          </div>
+          <div className={styles.actionButtons}>
+            <Button
+              variant="quiet"
+              onPress={() => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath))}
+            >
+              {t('editor.actions.cancel')}
+            </Button>
+            <Button
+              variant="secondary"
+              aria-pressed={mode === 'preview'}
+              onPress={() => {
+                if (mode === 'preview') setMode('edit');
+                else void currentCheck().then(() => setMode('preview'));
+              }}
+            >
+              {mode === 'preview' ? t('editor.actions.backToEdit') : t('editor.actions.preview')}
+            </Button>
+            {published ? null : (
+              <Button
+                variant="secondary"
+                isPending={saving === 'draft'}
+                pendingLabel={t('editor.actions.saving')}
+                isDisabled={saving !== null}
+                onPress={() => void requestSave('draft')}
+              >
+                {t('editor.actions.saveDraft')}
+              </Button>
+            )}
+            <Button
+              isPending={saving === 'publish'}
+              pendingLabel={t('editor.actions.saving')}
+              isDisabled={saving !== null}
+              onPress={() => void requestSave('publish')}
+            >
+              {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
+            </Button>
+          </div>
+        </div>
+
+        {publishFailed ? (
+          <Notification tone="warning" title={t('editor.publishFailed.title')}>
+            {t('editor.publishFailed.text')}
+          </Notification>
+        ) : null}
+
+        {blocked && (blockedFindings.length > 0 || saveError) ? (
+          <div ref={blockedRef} tabIndex={-1} className={styles.blocked}>
+            <Notification tone="danger" title={t('editor.blocked.title')}>
+              {blockedFindings.length > 0
+                ? blockedFindings.map((f) => sentence(f)).join(' ')
+                : t('editor.blocked.text')}
+            </Notification>
+          </div>
+        ) : null}
+        {saveError && !blocked ? (
+          <Notification tone="danger" title={t('editor.saveFailed')}>
+            {problemText(saveError)}
+          </Notification>
+        ) : null}
+
+        <CheckPanel
+          title={t('editor.check.title')}
+          subtitle={t('editor.check.subtitle')}
+          items={items}
+          summary={(counts) => t('editor.check.summary', counts)}
+          severityLabels={{
+            error: t('editor.check.severity.error'),
+            warning: t('editor.check.severity.warning'),
+            ok: t('editor.check.severity.ok'),
+          }}
+          hint={t('editor.check.hint')}
+        />
+
+        {mode === 'preview' ? (
+          check.content ? (
+            <StudentPreview
+              name={name}
+              description={description}
+              content={check.content}
+              mainModelId={mainModelId}
+              subchapterModels={subModels}
+              models={loadedModels}
+            />
+          ) : (
+            <Notification tone="warning" title={t('editor.preview.invalid')} />
+          )
+        ) : null}
+
+        {/* Hidden, not unmounted, during the preview: the editor keeps its state (undo history, caret). */}
+        <div hidden={mode === 'preview'} className={styles.sections}>
+          <section className={styles.panel} aria-labelledby={`${baseId}-basics`}>
+            <h2 id={`${baseId}-basics`} className={styles.panelTitle}>
+              {t('editor.basics.title')}
+            </h2>
+            <TextField
+              label={t('editor.basics.name')}
+              value={name}
+              onChange={setName}
+              isRequired
+              maxLength={200}
+              {...(findings.some((f) => f.code === 'CHAPTER_TITLE_EMPTY') && blocked
+                ? { isInvalid: true, errorMessage: t('editor.findings.CHAPTER_TITLE_EMPTY') }
+                : {})}
+            />
+            <TextField
+              label={t('editor.basics.description')}
+              description={t('editor.basics.descriptionHint')}
+              value={description}
+              onChange={setDescription}
+              maxLength={2000}
+            />
+          </section>
+
+          <section className={styles.panel} aria-labelledby={`${baseId}-content`}>
+            <div className={styles.panelHead}>
+              <h2 id={`${baseId}-content`} className={styles.panelTitle}>
+                {t('editor.content.title')}
+              </h2>
+              <span className={styles.muted}>{t('editor.content.hint')}</span>
+            </div>
+            {editorFailed ? (
+              <Notification tone="danger" title={t('editor.content.failed.title')}>
+                {t('editor.content.failed.text')}
+              </Notification>
+            ) : (
+              <Suspense fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}>
+                <ContentEditor
+                  ref={editorRef}
+                  initial={initialContent}
+                  label={t('editor.content.label')}
+                  onChange={onContentChange}
+                  onAreaLinkRequest={onAreaLinkRequest}
+                  onError={onEditorError}
+                />
+              </Suspense>
+            )}
+          </section>
+
+          <ModelsPanel
+            id={`${baseId}-${MODELS_ANCHOR}`}
+            rows={rows}
+            mainModelId={mainModelId}
+            subchapterModels={subModels}
+            modelName={modelName}
+            models={loadedModels}
+            orphans={findings.filter((f) => f.code === 'SUBCHAPTER_MODEL_ORPHANED').map(sentence)}
+            loadError={models.isError ? problemText(models.error) : null}
+            onPick={({ headingId, title: rowTitle, selectedId }) =>
+              setPicker({ headingId, subchapterTitle: rowTitle, ...(selectedId ? { selectedId } : {}) })
+            }
+            onRemove={(headingId) =>
+              setSubModels((current) => {
+                const next = { ...current };
+                delete next[headingId];
+                return next;
+              })
+            }
+          />
+        </div>
+      </div>
+
+      <ModelPicker
+        target={picker}
+        onClose={() => setPicker(null)}
+        onSelect={(model) => {
+          setPickedNames((names) => ({ ...names, [model.id]: model.name }));
+          if (picker?.headingId) setSubModels((current) => ({ ...current, [picker.headingId!]: model.id }));
+          else setMainModelId(model.id);
+          setPicker(null);
+        }}
+      />
+
+      <AreaLinkDialog
+        request={areaRequest}
+        choices={catalog.choices}
+        onClose={() => setAreaRequest(undefined)}
+        onConfirm={(area) => editorRef.current?.insertAreaLink(area)}
+      />
+
+      <LazyDialog
+        isOpen={open === 'publish'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('editor.publishDialog.title')}
+        closeLabel={t('editor.publishDialog.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('editor.publishDialog.back')}
+            </Button>
+            <Button onPress={() => check.content && void save('publish', check.content)}>
+              {t('editor.publishDialog.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        <ul className={styles.dialogList}>
+          {warnings.map((f) => (
+            <li key={`${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`}>{sentence(f)}</li>
+          ))}
+        </ul>
+        <p>{t('editor.publishDialog.published')}</p>
+      </LazyDialog>
+
+      <LazyDialog
+        isOpen={open === 'conflict'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('editor.conflict.title')}
+        closeLabel={t('editor.conflict.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('editor.conflict.back')}
+            </Button>
+            {reload ? (
+              <Button
+                onPress={() => {
+                  setOpen(null);
+                  reload();
+                }}
+              >
+                {t('editor.conflict.reload')}
+              </Button>
+            ) : null}
+          </>
+        )}
+      >
+        <p>{t('editor.conflict.text')}</p>
+        <p>{t('editor.conflict.reloadNote')}</p>
+      </LazyDialog>
+
+      <LazyDialog
+        isOpen={open === 'delete'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('editor.deleteDialog.title')}
+        closeLabel={t('editor.deleteDialog.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('editor.deleteDialog.cancel')}
+            </Button>
+            <Button
+              isPending={saving === 'delete'}
+              pendingLabel={t('editor.actions.saving')}
+              onPress={() => void remove()}
+            >
+              {t('editor.deleteDialog.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        <p>{t('editor.deleteDialog.text', { name: chapter?.name ?? '' })}</p>
+        <p>{t('editor.deleteDialog.models')}</p>
+      </LazyDialog>
+
+      <LazyDialog
+        isOpen={guard.pending !== null}
+        onOpenChange={(isOpen) => !isOpen && guard.stay()}
+        role="alertdialog"
+        title={t('editor.leave.title')}
+        closeLabel={t('editor.leave.close')}
+        actions={() => (
+          <>
+            <Button variant="secondary" onPress={guard.stay}>
+              {t('editor.leave.stay')}
+            </Button>
+            <Button onPress={guard.leave}>{t('editor.leave.leave')}</Button>
+          </>
+        )}
+      >
+        <p>{t('editor.leave.text')}</p>
+      </LazyDialog>
+    </Page>
+  );
+}

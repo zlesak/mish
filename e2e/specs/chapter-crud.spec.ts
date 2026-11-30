@@ -1,0 +1,158 @@
+// The chapter editor (M2-10: #25, #49, R33, R34; boards KEditor, KStavy) on the compose stack, the parts the Czech
+// feature (features/kapitoly-tvorba.feature) does not cover: Tiptap is downloaded only on the editor routes (network),
+// zero CSP violations while editing with every tool (injectCSS: false, no CSP change), axe on the editor with its
+// toolbar and dialogs, and the editor keyboard path (Tab to the toolbar, Ctrl/Cmd+Shift+A).
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { isEditorPackage } from '@mish/mf-config/checks';
+import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
+import { apps, measure, recordJs } from '../lib/release';
+import { readSeed } from '../lib/seed';
+import { settle } from '../lib/routes';
+import { useSession } from '../lib/session';
+import { texts } from '../lib/texts';
+
+const t = texts.chapters.editor;
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+
+let own: OwnChapter;
+test.beforeAll(async () => {
+  own = await createOwnChapter(`Editor spec (e2e) ${Date.now().toString(36)}`);
+});
+test.afterAll(async () => {
+  if (own) await deleteChapters([own.id]);
+});
+test.beforeEach(async ({ context }) => {
+  await useSession(context, 'alice');
+});
+
+/** Downloaded files of the release that hold the editor library (Tiptap/ProseMirror: the `editor` budget kind). */
+const editorFiles = (requested: readonly string[]) =>
+  measure(requested)
+    .filter((file) => file.kind === 'editor')
+    .map((file) => file.path);
+
+/** Every release file that is editor code, by the chunk maps (what a static import would pull into a route). */
+const releaseEditorFiles = apps.flatMap((app) =>
+  Object.entries(app.chunkMap)
+    .filter(([file, info]) => file.endsWith('.js') && info.packages.some(isEditorPackage))
+    .map(([file]) => app.base + file),
+);
+
+async function visit(page: Page, path: string) {
+  await page.goto(path);
+  await settle(page);
+  await page.waitForLoadState('networkidle');
+}
+
+test(
+  'Tiptap is not downloaded on /chapters and /chapters/:id, only on the editor (R34, nfr.md editor row)',
+  { tag: ['@chapters', '@stack', '@platform'] },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await visit(page, '/chapters');
+    const seeded = readSeed().chapter;
+    if (!seeded) throw new Error('no seeded chapter: run the warm-up project first (lib/seed.ts)');
+    await visit(page, `/chapters/${seeded}`);
+    await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
+      timeout: 30_000,
+    });
+    expect(releaseEditorFiles.length, 'the release has an editor chunk').toBeGreaterThan(0);
+    expect(editorFiles(requested), 'editor code on the listing or the reader').toEqual([]);
+
+    // Mutant (M2-10 Done): a static import of the editor into the listing would put its chunk into the listing's
+    // downloads; the same check reports it.
+    expect(editorFiles([...requested, releaseEditorFiles[0]!])).toEqual([releaseEditorFiles[0]]);
+
+    await openEditor(page, '/chapters/novy');
+    expect(editorFiles(requested).length, 'Tiptap on the editor route').toBeGreaterThan(0);
+  },
+);
+
+test(
+  'editing with every tool causes no CSP violation and no page error (injectCSS: false, the CSP unchanged)',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error' && /Content Security Policy|Refused to/i.test(message.text()))
+        errors.push(message.text());
+    });
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await editorBox(page).click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Nový odstavec');
+    const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+    for (const name of [t.toolbar.bold, t.toolbar.italic, t.toolbar.underline, t.toolbar.strike, t.toolbar.code])
+      await toolbar.getByRole('button', { name, exact: true }).click();
+    for (const name of [t.toolbar.bulletList, t.toolbar.orderedList, t.toolbar.quote, t.toolbar.codeBlock])
+      await toolbar.getByRole('button', { name, exact: true }).click();
+    await page.keyboard.press('Enter');
+    await toolbar.getByRole('button', { name: t.toolbar.table, exact: true }).click();
+    await toolbar.getByRole('button', { name: t.toolbar.undo, exact: true }).click();
+    await toolbar.getByRole('button', { name: t.toolbar.redo, exact: true }).click();
+    // The table's tools appear with the caret inside it.
+    await editorBox(page).locator('th').first().click();
+    await expect(toolbar.getByRole('button', { name: t.toolbar.rowAdd })).toBeVisible();
+    // No <style> element added by the editor (Tiptap would inject one without injectCSS: false).
+    const inlineStyles = await page.evaluate(() =>
+      [...document.querySelectorAll('style')]
+        .map((s) => s.textContent ?? '')
+        .filter((text) => /ProseMirror|tiptap/.test(text)),
+    );
+    expect(inlineStyles).toEqual([]);
+    expect(errors).toEqual([]);
+  },
+);
+
+test(
+  'axe on the editor, its toolbar and its dialogs: no serious or critical violation',
+  { tag: ['@chapters', '@stack', '@a11y'] },
+  async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/upravit`);
+    const problems: string[] = [];
+    const check = async (where: string) => {
+      const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      for (const v of violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
+        problems.push(`${where}: ${v.id} (${v.impact}) ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+    };
+    await check('editor');
+    const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+    await editorBox(page).click();
+    await toolbar.getByRole('button', { name: t.toolbar.link, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: t.link.title })).toBeVisible();
+    await check('link dialog');
+    await page.keyboard.press('Escape');
+    await toolbar.getByRole('button', { name: t.toolbar.image, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: t.image.title })).toBeVisible();
+    await check('image dialog');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: t.actions.preview }).click();
+    await expect(page.locator('[data-preview="students"]')).toBeVisible();
+    await check('student preview');
+    expect(problems).toEqual([]);
+  },
+);
+
+test(
+  'keyboard: Tab reaches the toolbar and the text; Ctrl/Cmd+Shift+A on a selection opens the area dialog',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/upravit`);
+    const blockType = page.getByLabel(t.toolbar.blockType);
+    for (let i = 0; i < 80 && !(await blockType.evaluate((el) => el === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(blockType).toBeFocused();
+    for (let i = 0; i < 40 && !(await editorBox(page).evaluate((el) => el === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(editorBox(page)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.press('Shift+End');
+    await page.keyboard.press('ControlOrMeta+Shift+KeyA');
+    const dialog = page.getByRole('dialog', { name: t.area.title });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('combobox', { name: t.area.model, exact: true })).toBeFocused();
+  },
+);

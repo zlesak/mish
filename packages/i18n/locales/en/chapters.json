@@ -20,7 +20,7 @@
     "error": "The chapters could not be loaded",
     "empty": {
       "title": "There are no chapters yet",
-      "teacher": "Chapters will be created in the editor or imported from Moodle.",
+      "teacher": "Create the first chapter in the editor.",
       "student": "When a teacher publishes a chapter, you will find it here."
     },
     "noMatch": {
@@ -88,7 +88,8 @@
         "from": "Updated from {date}",
         "to": "Updated to {date}"
       }
-    }
+    },
+    "create": "Create a chapter"
   },
   "reader": {
     "title": "Chapter",
@@ -134,6 +135,257 @@
       "label": "Subchapters of the chapter",
       "previous": "← Previous subchapter",
       "next": "Next subchapter →"
+    },
+    "edit": "Edit chapter"
+  },
+  "editor": {
+    "title": {
+      "create": "New chapter",
+      "edit": "Edit chapter"
+    },
+    "loading": "Loading the chapter",
+    "error": "The chapter could not be loaded",
+    "notOwner": {
+      "title": "Only the chapter's owner or an administrator can edit it",
+      "text": "You can read the chapter.",
+      "back": "Back to the chapter"
+    },
+    "status": {
+      "new": "New chapter",
+      "editing": "You are editing the chapter",
+      "dirty": "unsaved changes",
+      "summary": "{subchapters, plural, =0 {No subchapters} one {# subchapter} other {# subchapters}} · {models, plural, =0 {no model} one {# model} other {# models}}"
+    },
+    "actions": {
+      "label": "Chapter actions",
+      "cancel": "Cancel",
+      "preview": "Preview for students",
+      "backToEdit": "Back to editing",
+      "saveDraft": "Save draft",
+      "publish": "Publish",
+      "savePublished": "Save and publish",
+      "saving": "Saving…",
+      "delete": "Delete chapter"
+    },
+    "basics": {
+      "title": "Basic details",
+      "name": "Chapter name",
+      "description": "Chapter description",
+      "descriptionHint": "A short description for the chapter list, at most 2000 characters."
+    },
+    "content": {
+      "title": "Content",
+      "hint": "A level-1 heading starts a new subchapter",
+      "label": "Chapter content",
+      "loading": "Loading the editor…",
+      "failed": {
+        "title": "The editor could not start",
+        "text": "Reload the page. Unsaved changes may be lost."
+      }
+    },
+    "check": {
+      "title": "Check",
+      "subtitle": "Updated as you write",
+      "summary": "{errors, plural, =0 {No errors} one {# error blocks saving} other {# errors block saving}} · {warnings, plural, =0 {no warnings} one {# warning} other {# warnings}}",
+      "severity": {
+        "error": "Error:",
+        "warning": "Warning:",
+        "ok": "OK:"
+      },
+      "hint": "Errors (empty name, empty content, a link to an area that does not exist, no main model) block saving. Warnings do not; we ask about them when you publish.",
+      "goTo": "Go to",
+      "assign": "Assign",
+      "areasOk": "All area links point to existing areas of the models.",
+      "checkingAreas": "Checking the area links…"
+    },
+    "findings": {
+      "CHAPTER_TITLE_EMPTY": "The chapter has no name.",
+      "CHAPTER_CONTENT_EMPTY": "The content is empty. Write at least one paragraph.",
+      "AREA_LINK_MISSING": "The link “{text}” points to an area that is not in the model.",
+      "CHAPTER_MAIN_MODEL_MISSING": "The chapter has no main model. Choose it under Subchapter models.",
+      "BLOCK_INVALID": "This block cannot be saved. Change it or delete it.",
+      "DOCUMENT_TOO_LARGE": "The chapter is too large (at most 16 MB). Make images smaller or remove some.",
+      "LINK_TEXT_NOT_DESCRIPTIVE": "A link without descriptive text (“{text}”). Name it after where it leads.",
+      "IMAGE_ALT_MISSING": "An image has no description for screen readers.",
+      "SUBCHAPTER_WITHOUT_MODEL": "The subchapter “{title}” has no model; the chapter's main model is shown.",
+      "SUBCHAPTER_WITHOUT_TEXT": "The subchapter “{title}” has no text.",
+      "SUBCHAPTER_MODEL_ORPHANED": "The subchapter “{title}” had the model “{model}”. Its heading is no longer in the content; saving removes the assignment.",
+      "SUBCHAPTER_MODEL_ORPHANED_UNTITLED": "A deleted subchapter had the model “{model}”. Saving removes the assignment.",
+      "TABLE_HEADINGS_MISSING": "A table has no header row.",
+      "TABLE_CAPTION_MISSING": "A table has no caption for screen readers.",
+      "HEADING_LEVEL_SKIPPED": "A heading skips a level (from {from, number} to {to, number}).",
+      "MOODLE_BLOCK_UNCONVERTED": "A part imported from Moodle could not be converted. Check it and rewrite it.",
+      "SUBCHAPTER_HEADING_INVALID": "A model is assigned to a heading that is not a subchapter.",
+      "SUBCHAPTER_HEADING_DUPLICATE": "A subchapter has more than one model assigned.",
+      "CHAPTER_TOO_MANY_MODELS": "A chapter can have at most {max, number} different models.",
+      "MODEL_NOT_FOUND": "The chosen model no longer exists. Choose another one.",
+      "CONTENT_INVALID": "This block cannot be saved. Change it or delete it."
+    },
+    "blocked": {
+      "title": "The chapter cannot be saved",
+      "text": "Fix the errors in Check first."
+    },
+    "saveFailed": "The chapter could not be saved",
+    "publishFailed": {
+      "title": "The chapter is saved as a draft, but it could not be published",
+      "text": "Check the errors and try publishing again."
+    },
+    "models": {
+      "title": "Subchapter models",
+      "subtitle": "The model shown under the text while a subchapter is read",
+      "main": "Whole chapter (main)",
+      "row": "{number, number}. {title}",
+      "untitled": "Untitled subchapter",
+      "none": "No model, the main one is used",
+      "mainMissing": "No main model chosen yet",
+      "change": "Change",
+      "changeOf": "Change the model: {row}",
+      "choose": "Choose a model",
+      "chooseOf": "Choose a model: {row}",
+      "remove": "Remove",
+      "removeOf": "Remove the model: {row}",
+      "preview": "Preview",
+      "previewOf": "Preview of the model {name}",
+      "hidePreview": "Hide preview",
+      "unknown": "Model not available",
+      "hint": "Only published models can be chosen. A model is chosen from a searchable list.",
+      "noSubchapters": "The chapter has no subchapters yet. A level-1 heading starts one.",
+      "error": "The chapter's models could not be loaded"
+    },
+    "picker": {
+      "titleMain": "Choose the chapter's main model",
+      "titleSub": "Choose a model for “{title}”",
+      "search": "Search models",
+      "list": "Models",
+      "count": "{count, plural, =0 {No model} one {# model} other {# models}}",
+      "empty": {
+        "title": "No published model",
+        "text": "Only a published model can go into a chapter.",
+        "upload": "Upload a model"
+      },
+      "hint": "Draft models are not offered.",
+      "cancel": "Cancel",
+      "confirm": "Choose",
+      "close": "Close"
+    },
+    "area": {
+      "title": "Link text to an area of a model",
+      "model": "Model",
+      "texture": "Texture",
+      "area": "Area",
+      "choose": "Choose…",
+      "none": "The chapter's models have no areas yet. Areas come from a CSV file of the model.",
+      "confirm": "Link",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "preview": {
+      "note": "This is how students will see the chapter. The changes are not saved yet.",
+      "invalid": "The preview cannot be shown while the content has a block that cannot be saved.",
+      "steps": "Subchapters of the preview"
+    },
+    "publishDialog": {
+      "title": "Publish the chapter with warnings?",
+      "published": "Students will see the changes as soon as they are saved.",
+      "back": "Back to editing",
+      "confirm": "Publish anyway",
+      "close": "Close"
+    },
+    "conflict": {
+      "title": "The chapter has changed meanwhile",
+      "text": "Someone saved the chapter while you were editing it. Saving would overwrite their changes.",
+      "reload": "Load the current version",
+      "reloadNote": "Loading the current version discards your unsaved changes.",
+      "back": "Back to editing",
+      "close": "Close"
+    },
+    "leave": {
+      "title": "Leave the page?",
+      "text": "The chapter has unsaved changes. If you leave, they are lost.",
+      "stay": "Stay",
+      "leave": "Leave without saving",
+      "close": "Close"
+    },
+    "deleteDialog": {
+      "title": "Delete chapter",
+      "text": "Do you really want to delete the chapter “{name}”? This cannot be undone.",
+      "models": "The models stay in the model library.",
+      "cancel": "Cancel",
+      "confirm": "Delete chapter",
+      "close": "Close"
+    },
+    "toast": {
+      "created": "The chapter is saved as a draft",
+      "saved": "The changes are saved",
+      "published": "The chapter is published",
+      "deleted": "The chapter “{name}” is deleted"
+    },
+    "toolbar": {
+      "label": "Formatting",
+      "blockType": "Block type",
+      "paragraph": "Paragraph",
+      "heading1": "Heading 1 (subchapter)",
+      "heading2": "Heading 2",
+      "heading3": "Heading 3",
+      "heading4": "Heading 4",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strike": "Strikethrough",
+      "code": "Code",
+      "link": "Link",
+      "areaLink": "Model area",
+      "areaUnlink": "Remove area link",
+      "bulletList": "Bullets",
+      "orderedList": "Numbering",
+      "quote": "Quote",
+      "codeBlock": "Code block",
+      "table": "Table",
+      "rowAdd": "Add row",
+      "columnAdd": "Add column",
+      "rowDelete": "Remove row",
+      "columnDelete": "Remove column",
+      "headerRow": "Header row",
+      "tableDelete": "Delete table",
+      "image": "Image",
+      "imageEdit": "Edit image",
+      "undo": "Undo",
+      "redo": "Redo"
+    },
+    "caption": {
+      "table": "Table caption",
+      "quote": "Quote author"
+    },
+    "link": {
+      "title": "Link",
+      "url": "Link address",
+      "hint": "Starts with https://, http:// or mailto:.",
+      "invalid": "This address cannot be used. A link must start with https://, http:// or mailto:.",
+      "remove": "Remove link",
+      "cancel": "Cancel",
+      "confirm": "Apply",
+      "close": "Close"
+    },
+    "image": {
+      "title": "Insert image",
+      "editTitle": "Edit image",
+      "file": "Image file",
+      "fileHint": "PNG, JPEG or WebP, at most 2 MB.",
+      "type": "The image must be PNG, JPEG or WebP.",
+      "tooLarge": "The image is larger than 2 MB.",
+      "alt": "Description for screen readers",
+      "altHint": "What the image shows, for blind students.",
+      "altMissing": "The description for screen readers is required.",
+      "caption": "Caption under the image",
+      "insert": "Insert",
+      "save": "Save",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "areaDropped": {
+      "title": "{count, plural, one {A pasted area link could not be used} other {# pasted area links could not be used}}",
+      "text": "The link has no valid model, texture or area colour. The text stayed; link it again with Model area: {texts}",
+      "dismiss": "Got it"
     }
   }
 }

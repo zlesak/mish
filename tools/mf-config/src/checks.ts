@@ -81,6 +81,15 @@ const SCENE_PACKAGES = new Set(['three', '@mish/3d-viewer']);
  */
 const SCENE_ONLY_DEPENDENCIES = new Set(['meshoptimizer']);
 
+/**
+ * The rich-text editor library (chapter editor, M2-10, R33): Tiptap's MIT packages with ProseMirror and their few
+ * private dependencies, loaded lazily only on the editor routes and counted in their own row (`editor`), not in the
+ * remote's own code: the library alone is ~150 kB gzip (SPIKE-editor.md), which no "own code ≤ 100 kB" row can hold
+ * (decisions of 29. 11. 2026, PLAN-M2 §8).
+ */
+const EDITOR_PACKAGE = /^(@tiptap\/.+|prosemirror-.+|orderedmap|rope-sequence|w3c-keyname|linkifyjs)$/;
+export const isEditorPackage = (pkg: string): boolean => EDITOR_PACKAGE.test(pkg);
+
 function ownersOf(pkg: string, singletonPackages: ReadonlySet<string>): readonly string[] | undefined {
   if (singletonPackages.has(pkg)) return [pkg];
   return PRIVATE_DEPENDENCIES.find(([pattern]) => pattern.test(pkg))?.[1];
@@ -210,6 +219,12 @@ export const budgets = Object.freeze({
   shared: 270_000,
   /** @mish/3d-viewer with three (routes with a scene). */
   scene: 250_000,
+  /**
+   * The rich-text editor library of the chapter editor (Tiptap) with the code bundled into its chunk (M2-10, 29. 11.
+   * 2026; 130 → 160 kB with the switch to Tiptap, measured ~150 kB): a route with it counts against `routeWithScene`
+   * (the editor route also previews models).
+   */
+  editor: 160_000,
   routeWithoutScene: 350_000,
   routeWithScene: 600_000,
 });
@@ -243,7 +258,7 @@ export function unexpectedListingUiEntries(entries: Iterable<string>): string[] 
   return [...new Set(entries)].filter((entry) => !listingFirstLoadUiEntries.includes(entry)).sort();
 }
 
-export type FileKind = 'shell' | 'remoteEntry' | 'remote' | 'shared' | 'scene';
+export type FileKind = 'shell' | 'remoteEntry' | 'remote' | 'shared' | 'scene' | 'editor';
 
 /** Which app a downloaded URL path belongs to and which budget row it counts against; undefined if not a built JS file. */
 export function classifyFile(
@@ -270,6 +285,7 @@ export function classifyFile(
   ) {
     return { app: app.name, kind: 'scene' };
   }
+  if (info.packages.some(isEditorPackage)) return { app: app.name, kind: 'editor' };
   const declared = declaredShared(app, config.singletons).has(file);
   if (declared || owners.length > 0 || info.packages.some((pkg) => SHARED_DATA.has(pkg))) {
     return { app: app.name, kind: 'shared' };
@@ -299,7 +315,15 @@ export function checkRouteBudget(
   files: readonly MeasuredFile[],
   limits: Budgets = budgets,
 ): RouteResult {
-  const totals: RouteResult['totals'] = { shell: 0, remoteEntry: 0, remote: 0, shared: 0, scene: 0, total: 0 };
+  const totals: RouteResult['totals'] = {
+    shell: 0,
+    remoteEntry: 0,
+    remote: 0,
+    shared: 0,
+    scene: 0,
+    editor: 0,
+    total: 0,
+  };
   const perRemote = new Map<string, number>();
   const violations: string[] = [];
   for (const file of files) {
@@ -317,7 +341,9 @@ export function checkRouteBudget(
   for (const [app, bytes] of perRemote) over(`own code of ${app}`, bytes, limits.remote);
   over('shared JavaScript', totals.shared, limits.shared);
   over('3D viewer and three', totals.scene, limits.scene);
+  over('rich-text editor', totals.editor, limits.editor);
   if (totals.scene > 0) over('route with a scene', totals.total, limits.routeWithScene);
+  else if (totals.editor > 0) over('route with the editor', totals.total, limits.routeWithScene);
   else over('route without a scene', totals.total, limits.routeWithoutScene);
   return { route, totals, violations };
 }

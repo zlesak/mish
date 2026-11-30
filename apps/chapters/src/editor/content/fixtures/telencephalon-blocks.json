@@ -1,0 +1,2530 @@
+{
+  "blocks": [
+    {
+      "id": "moodle-1",
+      "type": "header",
+      "data": {
+        "text": "Vývoj koncového mozku",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-2",
+      "type": "paragraph",
+      "data": {
+        "text": "Koncový mozek – telencephalon. Je vytvořen v podobě dvou polokoulí - hemisfér. V několika případech anatomické terminologie odkazuje na koncový mozek též výraz cerebrum."
+      }
+    },
+    {
+      "id": "moodle-3",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Telencephalon se vyvíjí se z prosencefala jako párová postranní výchlipka - základy <b>hemisfér</b>, které rostou v podobě dvou váčků.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Mohutně rostoucími hemisférami jsou nižší oddíly mozku postupně překrývány - proto je nutné např. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=623&amp;displayformat=dictionary\">mezimozek</a> studovat na řezech.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Nestejnoměrným růstem každé hemisféry - s maximem růstu frontálně, okcipitálně a temporálně - se hemisféra postupně tvaruje do podkovovitého tvaru. S ní nabývá podobného tvaru také řada struktur v jejím nitru, označovaných proto jako obloukovité struktury hemisféry – viz dále.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Hemisféra lidského mozku má v časném stadiu vývoje na svém povrchu šedou hmotu různého typu: <br><br>",
+            "items": []
+          },
+          {
+            "content": "V průběhu fylogeneze dochází u savců k rozvoji kortexu. Vývojově (fylogeneticky i ontogeneticky) stará kůra se označuje <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=768&amp;displayformat=dictionary\">allocortex</a></b>, vývojově mladá kůra <b>neocortex</b>. U člověka dochází během prenatálního vývoje mozku k velkému rozvoji neokortexu. Jeho expanzí jsou některé části staré kůry zatlačeny z místa své původní lokalizace na jiné místo povrchu hemisféry (čichová kůra) nebo dokonce pod povrch hemisféry (většina limbické kůry). Rozdíl je i v mikroskopické stavbě: <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=768&amp;displayformat=dictionary\">allocortex</a> má 3 vrstvy, neocortex má složitější uspořádání a popisuje se v něm 6 vrstev – viz dále.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Část kůry uprostřed laterální plochy hemisféry zaostává v růstu oproti okolní kůře a od konce 3. fetálního měsíce vklesává pod úroveň okolní kůry a vyvíjí se v <b>insulu</b> (lat. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=769&amp;displayformat=dictionary\">insula</a> - ostrůvek). Vkleslina je shora přerůstána okolním frontálním, parietálním a temporálním neokortexem v podobě 3 operkul (lat. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=770&amp;displayformat=dictionary\">operculum</a> - víčko): <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=770&amp;displayformat=dictionary\">operculum</a> frontale</b>, <b>parietale</b> (= frontoparietale), <b>temporale</b>. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=770&amp;displayformat=dictionary\">Operkula</a> kůru inzuly zcela překryjí, mezi operkuly zůstane viditelná pouze rýha na laterální straně mozku - <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a></b>. Sulcus pokračuje do hloubky jako jáma - <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=772&amp;displayformat=dictionary\">fossa lateralis cerebri</a></b>, jejíž spodinu tvoří právě inzulární kůra.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Mozková kůra zvětšuje svoji plochu vrásněním - na povrchu hemisféry tak vznikají <b>sulci</b> (brázdy) et <b>gyri</b> (závity; vyklenutá místa mezi brázdami).<br><br>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5",
+      "type": "header",
+      "data": {
+        "text": "Popis hemisféry",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-6",
+      "type": "header",
+      "data": {
+        "text": "Tvar hemisféry, plochy a póly hemisféry",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-7",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Hemisféra znamená polokoule, ve skutečnosti však má každá tvar 1/4 koule: její laterální plocha je konvexní, mediální + bazální plocha jsou téměř ploché.",
+            "items": []
+          },
+          {
+            "content": "Mezi hemisférami je hluboká rýha <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=775&amp;displayformat=dictionary\">fissura longitudinalis cerebri</a></b> (starším názvem <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=775&amp;displayformat=dictionary\">fissura interhemispherica</a></b>). Do ní zasahuje duplikatura tvrdé pleny = <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=776&amp;displayformat=dictionary\">falx cerebri</a></b>. V hloubce pod ní jsou obě hemisféry spojeny <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a></b> (kalózním tělesem).",
+            "items": []
+          },
+          {
+            "content": "Na každé z obou hemisfér se popisují 3 plochy: <b>laterální</b> (správně <b>facies superolateralis</b>), <b>mediální</b> a <b>bazální</b> a 3 póly: <b>frontální, okcipitální a temporální</b>. <br>Klasická anatomie dále popisuje 4 laloky (<b>frontální</b>, <b>parietální</b>, <b>okcipitální</b>, <b>temporální</b>), jejichž názvosloví odpovídá přilehlým kostem klenby lebeční. Jsou odděleny nejhlubšími brázdami. Jako 5. lalok se popisuje <b>inzula</b>.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-8",
+      "type": "header",
+      "data": {
+        "text": "Základní stavba hemisféry",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-9",
+      "type": "header",
+      "data": {
+        "text": "Šedá hmota:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-a",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Cortex = <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=766&amp;displayformat=dictionary\">pallium</a></b>: kůra na povrchu hemisféry – podrobný popis dále.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">Bazální ganglia</a></b>: mohutná jádra uvnitř hemisféry – podrobněji dále.<br><br>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-b",
+      "type": "header",
+      "data": {
+        "text": "Bílá hmota:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-c",
+      "type": "paragraph",
+      "data": {
+        "text": "soubor drah projekčních, komisurálních a asociačních"
+      }
+    },
+    {
+      "id": "moodle-d",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Bílá hmota pod kůrou hemisféry se dle tvaru nazývá <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=777&amp;displayformat=dictionary\">centrum semiovale</a></b> (= corpus medullare).<br><br>",
+            "items": []
+          },
+          {
+            "content": "Na úrovni <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">bazálních ganglií</a> a thalamu tvoří bílá hmota uvnitř hemisféry „pouzdra“ <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">bazálních ganglií</a> a je jimi rozdělena ve 3 kapsuly: <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=724&amp;displayformat=dictionary\">capsula interna</a></b> (funkčně nejdůležitější), <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=778&amp;displayformat=dictionary\">capsula externa</a></b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=779&amp;displayformat=dictionary\">capsula extrema</a></b>.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-e",
+      "type": "paragraph",
+      "data": {
+        "text": "V <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=724&amp;displayformat=dictionary\">capsula interna</a> se popisují tyto části:"
+      }
+    },
+    {
+      "id": "moodle-f",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">Corpus callosum</a></b> (kalózní těleso, dále jenom CC) široce propojuje neokortex obou hemisfér a umožňuje jejich funkční koordinaci. CC je tvořeno ohromným počtem myelinizovaných nervových vláken, je nejsilnější mozkovou komisurou. Vývojovou anomálií je nedokonalý vývoj či úplná vývojová absence CC: hypogeneze a ageneze CC (viz preparáty v muzeu hradecké anatomie).",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-g",
+      "type": "paragraph",
+      "data": {
+        "text": "CC patří k obloukovým strukturám (viz výše). Na sagitálním řezu se popisují tyto části kalózního tělesa - zepředu dozadu: <b>rostrum</b>, <b>genu</b>, <b>tr<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=797&amp;displayformat=dictionary\">uncus</a></b>, <b>splenium</b> <b>CC</b>. Na horizontálním řezu vytváří CC vepředu tzv. forceps minor, vzadu forceps major."
+      }
+    },
+    {
+      "id": "moodle-h",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Další komisury telencefala: <br><b>Commisura anterior</b> je silný svazek, naléhá na lamina terminalis 3. mozkové komory (vpředu), spojuje čichové korové oblasti a kůru temporálních laloků kromě sluchové a hippokampální oblasti. <br><b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=781&amp;displayformat=dictionary\">Commisura fornicis</a></b> propojuje oboustranně <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=796&amp;displayformat=dictionary\">gyrus hippocampi</a> a hippokampální formaci.<br><br>",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=759&amp;displayformat=dictionary\">Fornix</a></b> – obloukovitá dráha, propojující <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hippocampus</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=728&amp;displayformat=dictionary\">corpora mamillaria</a>. Součást Papezova okruhu. Je makroskopicky patrná. Směrem zezadu na ni popisujeme tyto úseky: <b>crura</b>, <b>commisura</b>, <b>corpus</b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=137&amp;displayformat=dictionary\">columnae</a> fornicis</b>. Corpus fornicis je uložen pod tr<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=797&amp;displayformat=dictionary\">uncus</a> CC. Mezi <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=137&amp;displayformat=dictionary\">columnae</a> fornicis a genu CC je rozepjato <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=765&amp;displayformat=dictionary\">septum pellucidum</a></b> (viz dále). <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=137&amp;displayformat=dictionary\">Columnae</a> se nakonec stáčejí dorzálně, probíhají předozadně hypothalamem a rozdělují jej na area lateralis a area medialis.<br><br><br>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-i",
+      "type": "header",
+      "data": {
+        "text": "Dutinový systém:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-j",
+      "type": "paragraph",
+      "data": {
+        "text": "V každé hemisféře se nachází postranní komora – <b>ventriculus lateralis</b>. Vyplněny jsou mozkomíšním mokem, který se tvoří v jejich plexus choroideus (cévnaté pleteni). Patří k obloukovitým strukturám hemisféry. Na stěně postranních komor se vyklenují některé korové struktury, zatlačené z povrchu hemisféry do hloubky: <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hippocampus</a></b> a <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=784&amp;displayformat=dictionary\">calcar avis</a></b>. Více viz kapitola Dutiny CNS."
+      }
+    },
+    {
+      "id": "moodle-k",
+      "type": "header",
+      "data": {
+        "text": "Mozkové laloky",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-l",
+      "type": "paragraph",
+      "data": {
+        "text": "Na každé hemisféře rozeznáváme tyto <b>mozkové laloky</b>."
+      }
+    },
+    {
+      "id": "moodle-m",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=785&amp;displayformat=dictionary\">Lobus frontalis</a></b>: sahá od frontálního pólu hemisféry dozadu k sulcus centralis, kaudálně k přední části <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a>.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=786&amp;displayformat=dictionary\">Lobus parietalis</a></b>: přední hranici tvoří sulcus centralis, zadní hranici sulcus parietooocipitalis, kaudální hranici tvoří zadní část <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a>.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=788&amp;displayformat=dictionary\">Lobus occipitalis</a></b>: mezi <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=774&amp;displayformat=dictionary\">sulcus parietooccipitalis</a> a okcipitálním pólem hemisféry, ventrokaudálně sahá k incisura preoccipitalis.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=787&amp;displayformat=dictionary\">Lobus temporalis</a></b>: kaudálně od <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a>. Od okcipitálního laloku jej odděluje incisura preoccipitalis, v dorzální části přechází směrem nahoru v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=786&amp;displayformat=dictionary\">lobus parietalis</a>.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-n",
+      "type": "paragraph",
+      "data": {
+        "text": "Všechny tyto laloky lze spatřit při laterálním pohledu na hemisféry i z mediálního pohledu na mediánní řez mozkem. Mimo tyto klasicky uváděné laloky hemisfér se v některé literatuře vyskytují další dva pojmy:"
+      }
+    },
+    {
+      "id": "moodle-o",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Lobus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=769&amp;displayformat=dictionary\">insula</a>ris</b>: považuje se za 5. mozkový lalok; jako jediný netvoří povrch hemisféry. Je ponořen pod povrchem laterální plochy hemisféry: shora ho překrývají <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=770&amp;displayformat=dictionary\">operkula</a>, s povrchem hemisféry komunikuje prostřednictvím <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a>.",
+            "items": []
+          },
+          {
+            "content": "<b>„<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=789&amp;displayformat=dictionary\">Lobus limbicus</a>“</b>: spíše funkční pojem – jde o kůru funkčně zařazenou do limbického systému. Zaujímá část mediální plochy hemisféry. Má tvar „límce“ (lat. limbus = límec), obkružujícího <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a>. Zdola ho vymezuje sulcus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a>, shora sulcus cinguli a sulcus collateralis. Limbická kůra je součástí ostatních laloků, nejde tedy o skutečný, šestý lalok.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-p",
+      "type": "header",
+      "data": {
+        "text": "Popis gyrifikace mozku",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-q",
+      "type": "header",
+      "data": {
+        "text": "Laterální plocha hemisféry - nejdůležitější sulci et gyri [Obr. 1]:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-r",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 1",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-s",
+      "type": "paragraph",
+      "data": {
+        "text": "Sulci:"
+      }
+    },
+    {
+      "id": "moodle-t",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Sulcus centralis</b> (= <b>sulcus Rolandi</b>): téměř svisle probíhající žlábek tvoří hranici mezi frontálním a parietálním lalokem. Před ním ve frontálním laloku je souběžný <b>sulcus precentralis</b>, za ním v parietálním laloku je souběžný <b>sulcus postcentralis</b>. Všechny 3 brázdy zasahují částečně také na mediální plochu hemisféry. Oba přilehlé závity patří mezi funkčně nejdůležitější - viz primární korová centra.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Brázdy frontálního laloku: <b>sulcus precentralis</b> (viz předchozí), <b>sulcus frontalis superior et inferior</b> rostrálně od předešlého - mají téměř horizontální průběh.",
+            "items": []
+          },
+          {
+            "content": "Brázdy parietálního laloku: kromě již jmenovaného <b>sulcus postcentralis</b>, <b>sulcus intraparietalis</b> - uložen za sulcus postcentralis, má téměř horizontální průběh<br><br>",
+            "items": []
+          },
+          {
+            "content": "Brázdy temporálního laloku: <b>sulcus temporalis superior </b>et<b> inferior</b>: kaudálně od <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a>, s ním souběžné, téměř horizontálně orientované",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">Sulcus lateralis</a></b> (starším názvem <b>fissura lateralis cerebri</b>, <b>fissura Sylvii</b>). Je vstupem do <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=772&amp;displayformat=dictionary\">fossa lateralis cerebri</a></b> a přístupovou cestou k inzule. Má téměř horizontální průběh. Jeho přední část tvoří hranici mezi frontálním / temporálním lalokem, jeho zadní část hranici mezi parietálním / temporálním lalokem.<br><br>",
+            "items": []
+          },
+          {
+            "content": "<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=769&amp;displayformat=dictionary\">Insula</a> je obkroužena <b>sulcus circularis <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=769&amp;displayformat=dictionary\">insula</a>e</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-u",
+      "type": "paragraph",
+      "data": {
+        "text": "Gyri:"
+      }
+    },
+    {
+      "id": "moodle-v",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Závity frontálního laloku<br><br>",
+            "items": []
+          },
+          {
+            "content": "Závity parietálního laloku:<br><br>",
+            "items": []
+          },
+          {
+            "content": "Závity temporálního laloku<br><br>",
+            "items": []
+          },
+          {
+            "content": "Závity inzulární kůry - <b>gyrus longus </b>et<b> gyri breves <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=769&amp;displayformat=dictionary\">insula</a>e</b>. Tvoří spodinu <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=772&amp;displayformat=dictionary\">fossa lateralis cerebri</a> a při pitvě mozku je lze zpřístupnit rozevřením <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=771&amp;displayformat=dictionary\">sulcus lateralis</a> do stran nebo odříznutím operkul.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-w",
+      "type": "header",
+      "data": {
+        "text": "Mediální plocha hemisféry - nejdůležitější sulci et gyri [Obr. 2]:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-x",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 2",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-y",
+      "type": "paragraph",
+      "data": {
+        "text": "Sulci:"
+      }
+    },
+    {
+      "id": "moodle-z",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Sulcus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a></b>: obloukovitá brázda obkružující kalózní těleso.",
+            "items": []
+          },
+          {
+            "content": "<b>Sulcus cinguli</b>: Nad sulcus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a>, souběžný s ním.",
+            "items": []
+          },
+          {
+            "content": "<b>Sulcus hippocampi</b>: V pokračování sulcus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a> pod úrovní diencefala. Vtlačuje do hloubky mediální plochy hemisféry část <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=767&amp;displayformat=dictionary\">archikortex</a>u, která se pak vyklenuje proti temporálnímu rohu postranní komory jako <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hippocampus</a></b>.",
+            "items": []
+          },
+          {
+            "content": "<b>Sulcus collateralis</b>: kaudálně od sulcus hippocampi.",
+            "items": []
+          },
+          {
+            "content": "<b>Sulcus rhinalis</b>: v rostrálním pokračování sulcus collateralis.<br><br>Výše jmenované brázdy vymezují podkovovitý „<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=789&amp;displayformat=dictionary\">lobus limbicus</a>“.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-10",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=773&amp;displayformat=dictionary\">Sulcus calcarinus</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=774&amp;displayformat=dictionary\">sulcus parietooccipitalis</a></b>: oba při zadním pólu mediální plochy hemisféry. Vzájemně konvergují od zadního pólu a stýkají se na mediální ploše hemisféry, čímž vymezují okrsek okcipitální kůry tvaru „V“ zvaný <b>cuneus</b> (viz gyri). Kůra v hloubi <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=773&amp;displayformat=dictionary\">sulcus calcarinus</a> se vyklenuje proti stěně zadního rohu postranní komory jako <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=784&amp;displayformat=dictionary\">calcar avis</a></b> (doslovně „ptačí ostruha“).",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-11",
+      "type": "paragraph",
+      "data": {
+        "text": "Gyri:"
+      }
+    },
+    {
+      "id": "moodle-12",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=794&amp;displayformat=dictionary\">Gyrus cinguli</a></b>: přilehlý shora ke <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a> a paralelní s ním, mezi sulcus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a> a s. cinguli, obloukovitý tvar.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=796&amp;displayformat=dictionary\">Gyrus hippocampi</a></b> (= <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=796&amp;displayformat=dictionary\">gyrus parahippocampalis</a></b>): v pokračování předešlého závitu, kaudálně od struktur diencefala viditelných na mediální ploše. Jeho přední část se nazývá <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=797&amp;displayformat=dictionary\">uncus</a></b> gyri hippocampi.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=798&amp;displayformat=dictionary\">Gyrus dentatus</a></b>: tenký, příčně vroubkovaný gyrus (odtud název - lat. dentatus = zubatý) patrný nad sulcus hippocampi po jeho rozevření. Součást tzv. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=783&amp;displayformat=dictionary\">hipokampální formace</a>.",
+            "items": []
+          },
+          {
+            "content": "<b>Area subcallosa</b>: bazálně pod rostrum <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a> (dorzálně pokračuje v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=794&amp;displayformat=dictionary\">gyrus cinguli</a>)",
+            "items": []
+          },
+          {
+            "content": "<b>Cuneus</b>: trojúhelníkovitý okrsek okcipitální kůry ohraničený <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=774&amp;displayformat=dictionary\">sulcus parietooccipitalis</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=773&amp;displayformat=dictionary\">sulcus calcarinus</a>",
+            "items": []
+          },
+          {
+            "content": "<b>Gyrus occipito-temporalis medialis et lateralis</b>: zevně od sulcus collateralis",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=800&amp;displayformat=dictionary\">Gyrus paraterminalis</a></b>: kaudálně od <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=765&amp;displayformat=dictionary\">septum pellucidum</a>. Není tvořen kůrou, ale septálními jádry a představuje povrch <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=764&amp;displayformat=dictionary\">septum verum</a></b> (viz vývoj ↑­, také viz septální oblast hemisféry ↓).",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-13",
+      "type": "paragraph",
+      "data": {
+        "text": "Na mediální plochu hemisféry zasahují částečně z její zevní plochy: <b>sulcus centralis</b>, <b>gyrus pre- a postcentralis</b> (pro tuto oblast na mediální ploše se někdy používá pojem lobulus paracentralis) a <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=791&amp;displayformat=dictionary\">gyrus frontalis sup</a>erior</b>."
+      }
+    },
+    {
+      "id": "moodle-14",
+      "type": "header",
+      "data": {
+        "text": "Bazální plocha hemisféry - nejdůležitější gyri [Obr. 3]:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-15",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 3",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-16",
+      "type": "paragraph",
+      "data": {
+        "text": "Gyri"
+      }
+    },
+    {
+      "id": "moodle-17",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Gyri orbitales</b>: skupina gyrů na spodní ploše frontálního laloku podmiňujících impressiones gyrorum v přední jámě lební",
+            "items": []
+          },
+          {
+            "content": "<b>Gyrus rectus</b>: delší gyrus mediálně od bulbus et <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=801&amp;displayformat=dictionary\">tractus olfactorius</a>, paralelní s nimi. Patří též k frontálnímu laloku.",
+            "items": []
+          },
+          {
+            "content": "Struktury<b> rhinencefala</b> (čichového mozku): <b>bulbus et <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=801&amp;displayformat=dictionary\">tractus olfactorius</a></b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=804&amp;displayformat=dictionary\">striae olfactoriae</a></b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=812&amp;displayformat=dictionary\">trigonum olfactorium</a></b> – viz dále čichová kůra.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-18",
+      "type": "paragraph",
+      "data": {
+        "text": "Při pohledu na bazální plochu hemisféry jsou vidět také gyri na spodní ploše temporálního laloku, obvykle popisované v rámci facies medialis (viz ↑): <b>gyrus temporalis inferior</b>, <b>gyrus occipito-temporalis medialis et lateralis</b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=796&amp;displayformat=dictionary\">gyrus hippocampi</a></b>.<br><br>"
+      }
+    },
+    {
+      "id": "moodle-19",
+      "type": "header",
+      "data": {
+        "text": "Topografické a klinické poznámky:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-1a",
+      "type": "paragraph",
+      "data": {
+        "text": "Spodní plocha temporálního laloku leží na os temporale, což umožňuje přestup infekce ze středního ucha do mozku a možnost vzniku temporálního abscesu.<br>Při edému mozku může <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=797&amp;displayformat=dictionary\">uncus gyri hippocampi</a> vyhřeznout přes incisura tentorii a být společně s kmenem mozkovým v incisura tentorii tuhým okrajem tentoria utlačen."
+      }
+    },
+    {
+      "id": "moodle-1b",
+      "type": "header",
+      "data": {
+        "text": "Bazální ganglia",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-1c",
+      "type": "header",
+      "data": {
+        "text": "Definice",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-1d",
+      "type": "paragraph",
+      "data": {
+        "text": "<b>Nuclei basales</b> (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">bazální ganglia</a>, dále<b> <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a></b>) jsou objemná párová jádra šedé hmoty v hloubi hemisféry [Obr. 4]. V českém jazyce jde o názvoslovnou výjimku, jinak je pojem nervová ganglia vyhrazen pro nakupeniny těl neuronů mimo CNS (senzitivní, senzorická a vegetativní ganglia nervová). <br><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> mají složitou morfologii a topografické vztahy vůči sobě navzájem i k okolním útvarům hemisféry: k dutinovému systému, kalóznímu tělesu, <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=765&amp;displayformat=dictionary\">septum pellucidum</a>, kapsulám bílé hmoty. Pochopení topografie <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> vyžaduje dobrou prostorovou představivost, proto je třeba identifikovat je a studovat na mozkových řezech [Obr. 5] [Obr. 6]."
+      }
+    },
+    {
+      "id": "moodle-1e",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 4",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-1f",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "[Obr. 5",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-1g",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 6",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-1h",
+      "type": "header",
+      "data": {
+        "text": "Vývoj <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-1i",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Původ <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> je dvojí:",
+            "items": []
+          },
+          {
+            "content": "V průběhu rozvoje kůry mozkové prorůstaly projekční dráhy do kůry (a zpět) skrze <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a></b> a vytvořily tak uvnitř hemisféry strukturu bílé hmoty zvanou <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=724&amp;displayformat=dictionary\">capsula interna</a></b> (vnitřní pouzdro, dále CI). CI rozdělila původně jednotné <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a> na dvě části: <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=806&amp;displayformat=dictionary\">nucleus caudatus</a></b> (ležící mediálněji) a <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a></b> (ležící laterálněji). <br>Pozůstatky jednotného <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striata</a> jsou u lidského mozku viditelné uvnitř bílé hmoty CI (především na frontálních řezech) jako šedé žíhání - striae šedé hmoty (lat. stria = proužek). Naproti tomu např. potkan (často používané laboratorní zvíře) nemá <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a> rozděleno.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Vznik <b>CI</b> vede dále k přemístění <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">globus pallidus</a></b> a <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=686&amp;displayformat=dictionary\">substantia nigra</a></b> z místa jejich původního uložení v diencefalu:<br><br>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1j",
+      "type": "header",
+      "data": {
+        "text": "Výčet a dělení <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-1k",
+      "type": "header",
+      "data": {
+        "text": "Klasicky se k <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> řadí:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-1l",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=806&amp;displayformat=dictionary\">Nucleus caudatus</a></b> (dále <b>NC</b>) – jádro ocasaté",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1m",
+      "type": "paragraph",
+      "data": {
+        "text": "Patří k obloukovitým strukturám hemisféry - viz dále [Obr. 7]. Má tyto části (jmenovány zepředu dozadu): <b>caput</b> (nejširší část), <b>corpus</b> (střední část v sousedství thalamu), <b>cauda</b> (nejužší část).<br>Jako všechny obloukové struktury je zachyceno v některých horizontálních a frontálních řezech mozkem 2x: v témže řezu současně průřez hlavou i ocasem NC."
+      }
+    },
+    {
+      "id": "moodle-1n",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 7",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-1o",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">Putamen</a></b> (lat. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a> - skořápka)",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1p",
+      "type": "paragraph",
+      "data": {
+        "text": "Původně tvořil jednotu s NC, ve funkční anatomii se obě označují souborně jako<b> <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a></b>."
+      }
+    },
+    {
+      "id": "moodle-1q",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">Globus pallidus</a></b> (zkráceně <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a></b>) (lat. pallidus - bledý)",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1r",
+      "type": "paragraph",
+      "data": {
+        "text": "Je diencefalického původu, spolu s laterálně uloženým <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a> vytváří <b>nucleus lentiformis</b>.<br>Na nativních i barvených mozkových řezech je světlejší než <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a>. Od <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a> je odděleno jen tenkou vrstvičkou bílé hmoty – <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=739&amp;displayformat=dictionary\">lamina medullaris lateralis</a>. Samotné <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a> je ještě rozděleno podobnou, souběžnou vrstvičkou (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=740&amp;displayformat=dictionary\">lamina medullaris medialis</a>) na <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a> externum a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a> internum. !Pozor, bílá hmota v thalamu má stejné názvosloví, nejedná se ale o totožné útvary."
+      }
+    },
+    {
+      "id": "moodle-1s",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=808&amp;displayformat=dictionary\">Claustrum</a></b> (lat. <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=808&amp;displayformat=dictionary\">claustrum</a> - závora, hranice)",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1t",
+      "type": "paragraph",
+      "data": {
+        "text": "Leží pod spodinou inzuly, od níž jej odděluje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=779&amp;displayformat=dictionary\">capsula extrema</a>.<br>Funkce jádra není zcela objasněna, jeho spoje odpovídají částečně <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>, částečně asociační kůře.<br>Na horizontálním řezu hemisférou v úrovni <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> se jeví jako proužek šedé hmoty mezi <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=778&amp;displayformat=dictionary\">capsula externa</a></b> a <b>extrema</b>, souběžně s kůrou inzuly, navnitř od ní."
+      }
+    },
+    {
+      "id": "moodle-1u",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">Corpus amygdaloideum</a></b> (zkráceně <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdala</a></b>) – (řecky amygdalé = mandle).",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1v",
+      "type": "paragraph",
+      "data": {
+        "text": "Jedná se o skupinu jader. Dotýká se povrchu hemisféry na „špičce“ temporálního laloku, bazálně pod hlavou NC a rostrálně od hippokampu."
+      }
+    },
+    {
+      "id": "moodle-1w",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=810&amp;displayformat=dictionary\">Nucleus basalis</a> (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=810&amp;displayformat=dictionary\">Meynerti</a>)</b>:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1x",
+      "type": "paragraph",
+      "data": {
+        "text": "Leží uvnitř hemisféry bazálně od pallida.<br><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=810&amp;displayformat=dictionary\">Ncl. basalis</a> lokálně souvisí s oblastmi pojmenovanými: substantia innominata, <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdala</a> extenta (extended <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdala</a>), ncl. striae terminalis (bed nucleus of <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=762&amp;displayformat=dictionary\">stria terminalis</a>). Jedná se o ostrůvky buněk mezi striatem, amygdalou a paleokortexem, kterým se přisuzují funkce podobného druhu jako má <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdala</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=764&amp;displayformat=dictionary\">septum verum</a> - motivace a odměna, strach a obrana, apod. Jejich přesná klasifikace a funkce je v současnosti předmětem intenzivního výzkumu."
+      }
+    },
+    {
+      "id": "moodle-1y",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Nucleus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=811&amp;displayformat=dictionary\">accumbens</a></b> („<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a> ventrale“) – bazálně pod caput nc. caudati. Funkčně vázáno na limbický systém (např. smích).<br><br>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-1z",
+      "type": "paragraph",
+      "data": {
+        "text": "Vývojově a funkčně lze k <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> řadit také:"
+      }
+    },
+    {
+      "id": "moodle-20",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Nucleus subthalamicus (Luysi)</b>: (viz <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=722&amp;displayformat=dictionary\">subthalamus</a>, spoje s pallidem) a",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=686&amp;displayformat=dictionary\">substantia nigra</a></b> (viz <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=597&amp;displayformat=dictionary\">mesencephalon</a>): její neurony produkují dopamin, který je axonálním transportem dopravován do <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striata</a><br><br>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-21",
+      "type": "header",
+      "data": {
+        "text": "Pojmy archi<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a>, paleo<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a>, neo<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a>",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-22",
+      "type": "paragraph",
+      "data": {
+        "text": "Pojmy respektují různé vývojové stáří různých <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>: stejný princip jako při vývojovém dělení kůry mozkové na paleo-, archi-, neokortex nebo mozečku na archi-, paleo-, <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=713&amp;displayformat=dictionary\">neocerebellum</a>:"
+      }
+    },
+    {
+      "id": "moodle-23",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "k <b>neostriatu</b> náleží <b>NC + <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a></b>",
+            "items": []
+          },
+          {
+            "content": "k <b>paleostriatu</b> náleží <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a></b>",
+            "items": []
+          },
+          {
+            "content": "k <b>archistriatu</b> náleží <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdala</a></b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-24",
+      "type": "header",
+      "data": {
+        "text": "Funkční zařazení <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-25",
+      "type": "paragraph",
+      "data": {
+        "text": "Většina <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> má funkci <b>motorickou</b> a řadí se k <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=165&amp;displayformat=dictionary\">extrapyramidové</a>mu systému</b>."
+      }
+    },
+    {
+      "id": "moodle-26",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "K motorickým <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> náleží: <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a></b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a></b>, s vývojovým a funkčním přiřazením <b>nucleus subthalamicus</b> a <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=686&amp;displayformat=dictionary\">substantia nigra</a></b>.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-27",
+      "type": "paragraph",
+      "data": {
+        "text": "Funkce:"
+      }
+    },
+    {
+      "id": "moodle-28",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">Corpus amygdaloideum</a></b> je podkorovou strukturou limbického systému. Limbický systém - funkční systém složený z korových i nekorových šedých struktur, zabezpečující emoce, sexuální chování, paměť. Podrobněji později.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=810&amp;displayformat=dictionary\">Nucleus basalis</a> (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=810&amp;displayformat=dictionary\">Meynerti</a>)</b> je cholinergním jádrem - stejně jako <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=764&amp;displayformat=dictionary\">septum verum</a> a některá jádra RF. Acetylcholin produkovaný jeho neurony je axoplazmatickým tokem dopravován do neuronů kůry mozkové a je nezbytný pro jejich funkci.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-29",
+      "type": "header",
+      "data": {
+        "text": "Spoje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-2a",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Klinicky důležité spoje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> jsou součástí buď <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=165&amp;displayformat=dictionary\">extrapyramidové</a>ho motorického systému, nebo limbického systému.<br><br>",
+            "items": []
+          },
+          {
+            "content": "V aferentních i eferentních spojích <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> se pohybuje řada neurotransmiterů tlumivých (inhibičních) i budivých (excitačních): např. <b>GABA</b> (inhibiční), <b>dopamin</b> (inhibiční), <b>glutamát</b> (excitační), <b>aspartát</b> (excitační), <b>glycin</b> (inhibiční), <b>serotonin</b>, <b>acetylcholin</b>. Spoje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> jsou tedy chemicky specifikovány např. jako gabaergní, dopaminergní, či cholinergní.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Mnoho spojů <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> má charakter okruhů.<br>Nervový okruh je funkční řetězec drah, který začíná v určitém útvaru šedé hmoty a po přepojení v jiných strukturách se opět do výchozí struktury vrací. Nejjednodušší okruhy jsou 2-neuronové a oběma směry propojují 2 různé šedé struktury. Řada okruhů je víceneuronových.<br>",
+            "items": []
+          },
+          {
+            "content": "Okruh kortiko-striato-pallido-thalamo-kortikální",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2b",
+      "type": "paragraph",
+      "data": {
+        "text": "Tzv. hlavní okruh <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>. Výchozí i cílovou strukturou okruhu je motorická kůra. Víceneuronový okruh propojuje motorickou kůru – <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=807&amp;displayformat=dictionary\">putamen</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=806&amp;displayformat=dictionary\">ncl. caudatus</a> – <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a> – nucleus ventralis anterior thalami – motorickou kůru."
+      }
+    },
+    {
+      "id": "moodle-2c",
+      "type": "paragraph",
+      "data": {
+        "text": "V okruhu dochází k doladění plánu volního pohybu před jeho vlastním provedením. Plán pohybu vytváří sekundární motorická kůra a provádí jej primární motorická kůra. Naproti tomu v mozečkovém okruhu se plán volního pohybu, vytvářený motorickou kůrou, průběžně opravuje.<br>V okruhu se pohybuje několik neurotransmiterů: v části kortiko-striatální glutamát, v části striato-pallidové a pallido-thalamické GABA, v části thalamo-kortikální mediátory glutamát a aspartát."
+      }
+    },
+    {
+      "id": "moodle-2d",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Okruh nigro-striato-nigrální:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2e",
+      "type": "paragraph",
+      "data": {
+        "text": "Dvouneuronový okruh propojuje oběma směry <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=686&amp;displayformat=dictionary\">substantia nigra</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striatum</a>. V nigro-striatální části okruhu se pohybuje neurotransmiter dopamin, ve striato-nigrální části okruhu GABA.<br> Degenerace <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=686&amp;displayformat=dictionary\">substantia nigra</a> s nedostatkem dopaminu má za následek Parkinsonovu chorobu – viz dále."
+      }
+    },
+    {
+      "id": "moodle-2f",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Spoje do RF",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2g",
+      "type": "paragraph",
+      "data": {
+        "text": "(z pallida přímo, ze <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striata</a> přes sbst. nigra) + navazující retikulospinální dráha – k ovlivnění svalového tonu."
+      }
+    },
+    {
+      "id": "moodle-2h",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Oboustranné spoje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=723&amp;displayformat=dictionary\">pallidum</a> – <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=753&amp;displayformat=dictionary\">ncl. subthalamicus</a>",
+            "items": []
+          },
+          {
+            "content": "Spoje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdaly</a>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2i",
+      "type": "paragraph",
+      "data": {
+        "text": "- nejdůležitější aferent: kůra mozková (frontální neokortex), tzv. čichový mozek (viz dále)<br> - nejdůležitější eferent: <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=721&amp;displayformat=dictionary\">hypothalamus</a> jak cestou tzv. ventrálního svazku, tak obloukovitě cestou <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=762&amp;displayformat=dictionary\">stria terminalis</a>"
+      }
+    },
+    {
+      "id": "moodle-2j",
+      "type": "header",
+      "data": {
+        "text": "Příznaky poškození <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a>",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-2k",
+      "type": "paragraph",
+      "data": {
+        "text": "Poškození <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a> (a jejich spojů) a s ním sdružená snížená tvorba příslušných neurotransmitterů a jejich následný nedostatek v cílových strukturách vyvolává charakteristické příznaky:"
+      }
+    },
+    {
+      "id": "moodle-2l",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Při poškození <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=809&amp;displayformat=dictionary\">amygdaly</a></b>, která je strukturou limbického systému, vznikají poruchy emoční:",
+            "items": []
+          },
+          {
+            "content": "Při poškození <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=810&amp;displayformat=dictionary\">nucleus basalis</a></b> dochází k nedostatku acetylcholinu (ACh) v kůře, kam je ACh dopravován. Nedostatek ACh v kůře mozkové je hlavní příčinou Alzheimerovy choroby - rychle postupující presenilní demence (nastupuje v poměrně mladém věku, nikoli v pozdním stáří) s výrazným úbytkem intelektových schopností.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Při poškození <b>motorických <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">BG</a></b> vzniká extrapyramidová symptomatologie, která je charakterizována:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2m",
+      "type": "paragraph",
+      "data": {
+        "text": "Příznaky se vyskytují v kombinaci <b>extrapyramidová hypertonie-hypokinézy</b> nebo naopak <b>extrapyramidová hypotonie-hyperkinézy</b>. Při poškození <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=165&amp;displayformat=dictionary\">extrapyramidové</a>ho systému však nejde o poruchy volní hybnosti jako u poškození pyramidového systému."
+      }
+    },
+    {
+      "id": "moodle-2n",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Příklad hypertonicko-hypokinetického syndromu:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2o",
+      "type": "paragraph",
+      "data": {
+        "text": "Parkinsonova choroba je název pro degeneraci <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=686&amp;displayformat=dictionary\">substantia nigra</a>. Chybí tlumivý vliv dopaminu na neurony <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striata</a>. Vznikají typické příznaky: zvýšení tonu svalového, pohybová chudost (tvář bez mimiky, šouravá chůze o malých krůčcích), třes. Nemoc lze léčit podáváním prekurzorů dopaminu (dopamin podávat nelze, poněvadž neprochází hemato-encefalickou bariérou)."
+      }
+    },
+    {
+      "id": "moodle-2p",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Příklad hypotonicko-hyperkinetického syndromu:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2q",
+      "type": "paragraph",
+      "data": {
+        "text": "Chorea (lat. chorea = tanec). Jedná se o mimovolní rychlé pohyby. Chorea se vyskytuje ve 2 formách: jako Huntingtonova chorea, což je dědičné onemocnění, spočívající v degeneraci neuronů <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striata</a>, nebo jako tzv. tanec sv. Víta, kde k poškození <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=805&amp;displayformat=dictionary\">striata</a> docházelo u dětí po neléčených angínách."
+      }
+    },
+    {
+      "id": "moodle-2r",
+      "type": "header",
+      "data": {
+        "text": "Septální oblast hemisféry",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-2s",
+      "type": "paragraph",
+      "data": {
+        "text": "Zahrnuje <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=765&amp;displayformat=dictionary\">septum pellucidum</a></b> a tzv. <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=764&amp;displayformat=dictionary\">septum verum</a></b>, což je starý souhrnný název pro oblast septálních jader (<b>nuclei septales</b>) na mediálním povrchu hemisféry. Obě části se stavebně i funkčně výrazně liší:"
+      }
+    },
+    {
+      "id": "moodle-2t",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=765&amp;displayformat=dictionary\">Septum pellucidum</a></b> je párová sagitálně postavená gliová lamela bez neuronů. Shora ji ohraničuje kalózní těleso, zdola <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=759&amp;displayformat=dictionary\">fornix</a>. Mezi gliovými ploténkami septa obou hemisfér je štěrbinovitá dutinka = <b>cavum <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=765&amp;displayformat=dictionary\">septi pellucidi</a></b> – vzniká rozestupem, nejde o komoru a nenachází se zde likvor.<br><br>",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=764&amp;displayformat=dictionary\">Septum verum</a></b>: Šedá hmota na povrchu mediální plochy obou hemisfér pod rostrum <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a>, kde vytváří tzv. <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=800&amp;displayformat=dictionary\">gyrus paraterminalis</a></b>. POZOR - šedá hmota tohoto gyru není tvořena kůrou (nemá vrstevnaté uspořádání), ale septálními jádry.<br><br>Funkční charakteristika:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2u",
+      "type": "header",
+      "data": {
+        "text": "Cortex cerebri - kůra mozková",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-2v",
+      "type": "paragraph",
+      "data": {
+        "text": "(= <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=766&amp;displayformat=dictionary\">pallium</a>, plášť hemisféry)"
+      }
+    },
+    {
+      "id": "moodle-2w",
+      "type": "paragraph",
+      "data": {
+        "text": "Představuje nejvyšší etáž CNS – etáž korovou. U lidského druhu došlo během vývoje ke kortikalizaci funkcí. V hierarchii kůry lidského mozku stojí nejvýše mladá kůra hemisféry - <b>neokortex</b>, z něj přitom <b>asociační kůra</b>, která je nadřazena <b>kůře primární</b> (viz dále)."
+      }
+    },
+    {
+      "id": "moodle-2x",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "tloušťka kůry činí 2-4 mm;",
+            "items": []
+          },
+          {
+            "content": "kůra lidského mozku zaujímá plochu 2 500 cm2, této plochy je dosaženo gyrifikací hemisféry. Volný povrch závitů mozkových tvoří pouze 1/3 plochy kůry, 2/3 jsou skryty mezi brázdami.",
+            "items": []
+          },
+          {
+            "content": "hmotnost kůry činí 600 g: z toho 15 miliard korových neuronů má hmotnost 180 g, větší část - 420 g - připadá na glii + cévy.",
+            "items": []
+          },
+          {
+            "content": "kůru lze znázornit na CT i MRI na řezech.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-2y",
+      "type": "header",
+      "data": {
+        "text": "Vývojové dělení kůry mozkové",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-2z",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=768&amp;displayformat=dictionary\">Allocortex</a></b>: tvoří 5% plochy kůry",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-30",
+      "type": "paragraph",
+      "data": {
+        "text": "Fylogeneticky stará kůra tvořená 3 vrstvami buněk. Prostřední vrstvu tvoří <b>pyramidové neurony</b>, které jsou hlavními eferenty paleokortexu. Zbývající 2 vrstvy jsou tvořeny interneurony. Allokortex se dle vývojového stáří dělí na:"
+      }
+    },
+    {
+      "id": "moodle-31",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Neocortex</b> - neo<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=766&amp;displayformat=dictionary\">pallium</a> (isocortex): tvoří 90% plochy kůry lidského mozku.<br>Fylogeneticky mladá kůra: její vývoj začíná u plazů, většího rozvoje doznává teprve u savců, nejvyššího rozvoje u člověka. <br>Má <b>6 vrstev buněk</b>.<br><br>",
+            "items": []
+          },
+          {
+            "content": "<b>Mesocortex</b> (5% kůry)<br>Přechodná kůra v místech přechodu allokortexu v neokortex - nese některé znaky allokortexu, jiné neokortexu. <br><br>Patří k ní:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-32",
+      "type": "paragraph",
+      "data": {
+        "text": "!! Vývojová řada paleo- → archi- → neokortex neodpovídá názvosloví vývoje mozečku (archi- → paleo- → <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=713&amp;displayformat=dictionary\">neocerebellum</a>)"
+      }
+    },
+    {
+      "id": "moodle-33",
+      "type": "header",
+      "data": {
+        "text": "Paleocortex - čichová kůra a rhinencephalon - čichový mozek",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-34",
+      "type": "paragraph",
+      "data": {
+        "text": "Oba uvedené názvy se překrývají a lze je zaměňovat. Pod pojmem paleokortex se uvádějí i útvary, které za vývoje změnily nebo ztratily korový charakter. <br>U člověka jako tvora se špatně vyvinutým čichem má čichová kůra nepatrný rozsah. Čichový orgán je u dvounožce člověka značně vzdálen od země a jejích pachů a během vývoje proto přestal být tak důležitým smyslem, jakým je u čtvernožců. Všechny morfologické útvary související s čichem - regio olfactoria sliznice nosní, struktury rhinencefala, čichové komisury - jsou u člověka oproti jiným savcům redukovány."
+      }
+    },
+    {
+      "id": "moodle-35",
+      "type": "paragraph",
+      "data": {
+        "text": "Části <b>čichového mozku</b> (vše párové):"
+      }
+    },
+    {
+      "id": "moodle-36",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>bulbus olfactorius</b>: V něm uloženy <b>mitrální buňky</b>, s jejichž dendrity jsou v kontaktu <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=1461&amp;displayformat=dictionary\">fila olfactoria</a> = svazky axonů primárních smyslových buněk čichové části nosní sliznice. Tyto axodendritické synapse = <b>glomeruli olfactorii</b>.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=801&amp;displayformat=dictionary\">tractus olfactorius</a></b> je tvořen axony mitrálních buněk (jde tedy převážně o bílou hmotu).",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=804&amp;displayformat=dictionary\">striae olfactoriae</a></b> (med. et lat.). Tvoří pokračování <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=801&amp;displayformat=dictionary\">tractus olfactorius</a> a stejně jako on jsou tvořeny bílou hmotou.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=812&amp;displayformat=dictionary\">trigonum olfactorium</a></b>: malý trojúhelníkovitý okrsek v místě rozdělení strií.",
+            "items": []
+          },
+          {
+            "content": "<b>substantia perforata anterior</b>: okrsek kůry dorzálně od trigona, perforovaný průchodem krevních cév. Spolu s následujícím představuje primární čichovou korovou oblast.",
+            "items": []
+          },
+          {
+            "content": "část <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=797&amp;displayformat=dictionary\">uncus gyri hippocampi</a></b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-37",
+      "type": "header",
+      "data": {
+        "text": "<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=767&amp;displayformat=dictionary\">Archicortex</a> - limbická kůra",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-38",
+      "type": "paragraph",
+      "data": {
+        "text": "Během vývoje zatlačena z mediální plochy hemisféry do hloubky proti postranní komoře. <br>Limbická kůra má 3 vrstvy. Jednou z vrstev jsou pyramidové neurony, které jsou neurony projekčními: jejich axony vystupují ven z kůry <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hipokampu</a> cestou <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=759&amp;displayformat=dictionary\">fornix</a>u."
+      }
+    },
+    {
+      "id": "moodle-39",
+      "type": "header",
+      "data": {
+        "text": "Části limbické kůry:",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-3a",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Největší plochu zabírá <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=783&amp;displayformat=dictionary\">hipokampální formace</a></b> (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hippocampus</a> v širším smyslu), pod povrchem mediální plochy temporálního laloku [Obr. 7]. Má následující 3 součásti:<br><br>",
+            "items": []
+          },
+          {
+            "content": "Rudimenty <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=767&amp;displayformat=dictionary\">archikortex</a>u uložené na povrchu mediální plochy hemisféry před a nad <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a> jako <b>taenia tecta, indusium griseum <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a>, striae longitudinales.</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-3b",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 7",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-3c",
+      "type": "paragraph",
+      "data": {
+        "text": "<br>Soubor axonů pyramidových buněk <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hipokampu</a> vytváří postupně tyto makroskopicky patrné útvary bílé hmoty:"
+      }
+    },
+    {
+      "id": "moodle-3d",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>alveus hippocampi</b> – „povlak“ na horní ploše <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hipokampu</a>, zřetelný na řezech",
+            "items": []
+          },
+          {
+            "content": "<b>fimbria hippocampi</b> – navazující útvar směrem dozadu, vytvoření řasy na <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hipokampu</a>",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=759&amp;displayformat=dictionary\">fornix</a></b> – dorzálně od <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hipokampu</a>, obloukem do <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=728&amp;displayformat=dictionary\">corpora mamillaria</a>. Dle průběhu se dělí na úseky, které byly zmíněny již výše: <b>crura</b>, <b>commisura</b>, <b>corpus</b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=137&amp;displayformat=dictionary\">columnae</a> fornicis</b>.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-3e",
+      "type": "paragraph",
+      "data": {
+        "text": "Funkčně je <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=767&amp;displayformat=dictionary\">archicortex</a> součástí limbického systému (viz Nervové dráhy, limbický systém)."
+      }
+    },
+    {
+      "id": "moodle-3f",
+      "type": "header",
+      "data": {
+        "text": "Neocortex - morfologické charakteristiky",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-3g",
+      "type": "paragraph",
+      "data": {
+        "text": "Neocortex je morfologicky i funkčně nejsložitěji uspořádaná kůra."
+      }
+    },
+    {
+      "id": "moodle-3h",
+      "type": "paragraph",
+      "data": {
+        "text": "Základní stavební plán: 6 vrstev buněk nad sebou: vrstvy se číslují s povrchu do hloubky římskými číslicemi <b>I-VI</b> (každá z vrstev má také název: např. vrstva III = zevní pyramidová vrstva, vrstva V = vnitřní pyramidová vrstva).<br>Základními buněčnými elementy jsou buňky <b>pyramidové</b> a <b>buňky zrnité (granulární)</b>. Pyramidové neurony (jde o projekční korové neurony – axony opouštějí kůru) se nacházejí ve vrstvě III + V, zrnité neurony (interneurony) ve vrstvě II + IV."
+      }
+    },
+    {
+      "id": "moodle-3i",
+      "type": "paragraph",
+      "data": {
+        "text": "Podle buněčného složení se neocortex obecně dělí na:"
+      }
+    },
+    {
+      "id": "moodle-3j",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Homotypický neokortex</b> - oblasti neokortexu, kde je dobře vyvinuto všech 6 korových vrstev<br><br>",
+            "items": []
+          },
+          {
+            "content": "<b>Heterotypický neokortex</b> – oblasti neokortexu, kde jsou vrstvy kůry vyvinuty nerovnoměrně:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-3k",
+      "type": "paragraph",
+      "data": {
+        "text": "Další detailní odlišnosti spočívají v tloušťce neokortexu, buněčné stavbě, uspořádání a myelinizaci nervových vláken jeho neuronů, v produkovaných mediátorech a ve vaskularizaci. Z toho vyplývají různá kritéria dělení celého kortexu, z nichž nejužívanější je buněčná stavba – cytoarchitektonika – viz další odstavec:"
+      }
+    },
+    {
+      "id": "moodle-3l",
+      "type": "header",
+      "data": {
+        "text": "Další dělení kůry:",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-3m",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Cytoarchitektonika – pojem označuje buněčnou stavbu kůry. Dle tohoto kritéria byly sestaveny cytoarchitektonické mapy. Nejznámější, dodnes používaná je cytoarchitektonická mapa Brodmannova (z r. 1907): Dle buněčné stavby rozdělil Brodmann mozkovou kůru (neo- i alokortikální) na 11 oblastí – regií. Na základě jemnějších cytologických rozdílů jsou v každém regiu vyčleněny menší okrsky - <b>Brodmannovy areae</b>, dále jenom BA. Celkem jich je 52 (číslovány arabskými číslicemi), ale ne všechny jsou popsány na lidském mozku. Nejdůležitější BA je nutné znát (ty, které budou uvedeny v následujícím textu).",
+            "items": []
+          },
+          {
+            "content": "Chemoarchitektonika – jde o chemickou charakteristiku korových neuronů na základě jimi produkovaných <b>neurotransmiterů</b>. Neurotransmitery jsou látky, vytvořené v určitých populacích neuronů a axonálním prouděním (<b>neurotransmisí</b>) dopravené do jiných populací neuronů. Je to trochu širší pojem než mediátory – patří tam např. i tzv. neuromodulátory, které samy nezpůsobí vznik akčního potenciálu, ale mohou snížit či zvýšit práh pro jeho vyvolání. Některé neurotransmitery jsou specifické pro určité populace korových neuronů.",
+            "items": []
+          },
+          {
+            "content": "Funkční dělení – je tématem následující části kapitoly.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-3n",
+      "type": "header",
+      "data": {
+        "text": "Funkční korové oblasti",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-3o",
+      "type": "paragraph",
+      "data": {
+        "text": "Jako funkční oblasti jsou označovány okrsky kůry mozkové charakterizované určitou specifickou funkcí. Protože s funkcí koresponduje rozložení a typ buněk, většině těchto oblastí se rovnou přiřazuje odpovídající cytoarchitektonické políčko s číslováním dle Brodmanna."
+      }
+    },
+    {
+      "id": "moodle-3p",
+      "type": "header",
+      "data": {
+        "text": "Rozdělení korových oblastí",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-3q",
+      "type": "paragraph",
+      "data": {
+        "text": "Dělí se na: primární, sekundární a asociační"
+      }
+    },
+    {
+      "id": "moodle-3r",
+      "type": "header",
+      "data": {
+        "text": "Primární korové oblasti:",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-3s",
+      "type": "paragraph",
+      "data": {
+        "text": "Dělí se dále na senzitivní, senzorické a motorické.<br>U člověka zaujímají poměrně malé oblasti neokortexu (většinu plochy kůry lidského mozku tvoří asociační kůra, zatímco u nižších savců je tomu opačně).<br>Reagují na jediný druh podnětu."
+      }
+    },
+    {
+      "id": "moodle-3t",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Senzitivní a senzorické primární oblasti<br><br></b>",
+            "items": []
+          },
+          {
+            "content": "<b>Motorická primární oblast</b>: patří sem pouze BA 4 v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=790&amp;displayformat=dictionary\">gyrus precentralis</a>. Z ní jsou prostřednictvím pyramidových drah ovládány volní pohyby.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-3u",
+      "type": "header",
+      "data": {
+        "text": "Sekundární korové oblasti:",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-3v",
+      "type": "paragraph",
+      "data": {
+        "text": "Přiléhají lokalizací k příslušným primárním korovým oblastem a jsou jim nadřazeny. Někdy jsou již řazeny ke <b>kůře asociační</b>."
+      }
+    },
+    {
+      "id": "moodle-3w",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Sekundární korové senzitivní a senzorické oblasti<br><br></b>",
+            "items": []
+          },
+          {
+            "content": "<b>Sekundární motorické oblasti<br><br></b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-3x",
+      "type": "header",
+      "data": {
+        "text": "Asociační (terciální) korové oblasti",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-3y",
+      "type": "paragraph",
+      "data": {
+        "text": "U člověka zabírají většinu plochy kortexu.<br>Přijímají bohatou aferentaci z oblastí primární kůry i jiných asociačních oblastí a reagují proto na více modalit podnětů.<br>Jsou nadřazeny kůře primární i sekundární, ve funkční hierarchii CNS jsou zařazeny nejvýše a představují nejsložitěji uspořádanou etáž."
+      }
+    },
+    {
+      "id": "moodle-3z",
+      "type": "header",
+      "data": {
+        "text": "Klinické poznámky:",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-40",
+      "type": "paragraph",
+      "data": {
+        "text": "Funkční mapa kortexu není dosud uzavřena. Dotváří se na základě moderních neinvazivních vyšetřovacích metod, ztrátových poranění lidských pacientů, přenášením poznatků z experimentálních savců, zejm. primátů."
+      }
+    },
+    {
+      "id": "moodle-41",
+      "type": "paragraph",
+      "data": {
+        "text": "Poškození primárních oblastí vyvolává charakteristickou neurologickou symptomatologii, kdežto poškození nadřazených korových oblastí asociačních má za následek složitější, méně jasné a v klinické praxi hůře diagnostikovatelné obrazy - proto se asociační oblasti dříve nesprávně označovaly jako klinicky němé."
+      }
+    },
+    {
+      "id": "moodle-42",
+      "type": "paragraph",
+      "data": {
+        "text": "Hemisféra mozku je funkčně vázána s kontralaterální polovinou těla. Poškozením primární kůry hemisféry či projekčních drah, spojujících kůru odstředivě a dostředivě s periferií těla, vzniká chorobná symptomatologie na druhostranné polovině těla - jde o poruchy hemi- typu (např. hemiplegie)."
+      }
+    },
+    {
+      "id": "moodle-43",
+      "type": "header",
+      "data": {
+        "text": "Výčet motorických korových oblastí",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-44",
+      "type": "header",
+      "data": {
+        "text": "Primární motorická kůra",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-45",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Zaujímá <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=790&amp;displayformat=dictionary\">gyrus precentralis</a></b> (zasahuje i na vnitřní plochu hemisféry) - <b>BA 4<br><br></b>",
+            "items": []
+          },
+          {
+            "content": "Začínají v ní obě <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=162&amp;displayformat=dictionary\">pyramidové dráhy</a> (dráhy volní hybnosti) - <b>tractus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=162&amp;displayformat=dictionary\">corticospinalis</a></b> a <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=690&amp;displayformat=dictionary\">tractus corticonuclearis</a></b>.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Primární motorická kůra provádí cestou pyramidových drah volní pohyb kontralaterální poloviny těla.<br><br>",
+            "items": []
+          },
+          {
+            "content": "Je somatotopicky uspořádána = tzv. <b>Penfieldův motorický homunkulus</b> (homunculus = latinsky „človíček“):",
+            "items": []
+          },
+          {
+            "content": "Poškození primární motorické kůry:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-46",
+      "type": "header",
+      "data": {
+        "text": "Sekundární motorické oblasti kůry:",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-47",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Premotorická oblast</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-48",
+      "type": "paragraph",
+      "data": {
+        "text": "Zabírá <b>BA 6</b> na zevní ploše frontálního laloku před <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=790&amp;displayformat=dictionary\">gyrus precentralis</a>. <br>Vytváří časoprostorový plán nových pohybových sekvencí (např. při učení chůze, plavání, jízdy na kole). Aktivuje se před provedením dosud nenaučených pohybů.<br> Poškození se neprojevuje se obrnou, ale poškozením plánu pohybu, tzv. apraxií. Pacient nedokáže např. cíleně manipulovat s dvěma předměty najednou - škrtnout zápalkou, obléct se, apod."
+      }
+    },
+    {
+      "id": "moodle-49",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Suplementární motorická oblast - SMA</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4a",
+      "type": "paragraph",
+      "data": {
+        "text": "Zabírá <b>BA 6</b> ve frontálním laloku před g. precentralis na vnitřní ploše hemisféry. Aktivuje se před vlastním provedením pohybových sekvencí již naučených, rutinních pohybů, např. hra na hudební nástroj.<br>Poškození se projeví nehybností (akinezí) a zástavou řeči.<br>Obě jmenované oblasti jsou spojeny s okruhem <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=763&amp;displayformat=dictionary\">bazálních ganglií</a> a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=745&amp;displayformat=dictionary\">ncl. ventralis anterior</a>, přispívají do pyramidového (BA 4, <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=162&amp;displayformat=dictionary\">tr. corticospinalis</a>) i <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=165&amp;displayformat=dictionary\">extrapyramidové</a>ho systému (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=684&amp;displayformat=dictionary\">ncl. ruber</a>, RF).<br>"
+      }
+    },
+    {
+      "id": "moodle-4b",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Frontální okohybné pole - FEF ( frontal eye field):</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4c",
+      "type": "paragraph",
+      "data": {
+        "text": "Zabírá<b> BA 8</b> (na zevní ploše frontálního laloku pod BA 6).<br>Kontroluje volní sdružené pohyby očí tím, že se napojuje na <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=688&amp;displayformat=dictionary\">fasciculus longitudinalis medialis</a></b> (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=688&amp;displayformat=dictionary\">FLM</a>).<br><br>Poškození frontálního okohybného pole: vzniká oboustranná deviace (stočení) bulbů na stranu poškození: pacient se \"dívá na ložisko“, volně nelze stočit oči na stranu opačnou ložisku, mimovolní pohyby očí jsou však možné."
+      }
+    },
+    {
+      "id": "moodle-4d",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=815&amp;displayformat=dictionary\">Brocovo centrum</a> mluvené řeči - BA 44 + 45</b> v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=791&amp;displayformat=dictionary\">gyrus frontalis inf</a>erior frontálního laloku, a to pouze v tzv. dominantní hemisféře. Funkce = řeč; viz dále.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4e",
+      "type": "header",
+      "data": {
+        "text": "Výčet senzitivních a senzorických korových oblastí",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-4f",
+      "type": "header",
+      "data": {
+        "text": "Primární somatosenzitivní oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4g",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Zde dochází k uvědomování si kožního čití <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=156&amp;displayformat=dictionary\">epikritic</a>kého (dotek), <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=136&amp;displayformat=dictionary\">protopat</a>ického (bolest, teplo) a „uvědomělé“ propriocepce.",
+            "items": []
+          },
+          {
+            "content": "Zabírá <b>BA 3,1,2</b> v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=792&amp;displayformat=dictionary\">gyrus postcentralis</a> parietálního laloku.",
+            "items": []
+          },
+          {
+            "content": "Je somatotopicky uspořádaná = <b>senzitivní homunkulus</b>, který \"stojí na hlavě\" stejně jako motorický homunkulus. Částem těla s bohatými kožními receptory - jako jsou např. rty, dlaně - jsou věnovány velké oblasti primární senzitivní kůry.",
+            "items": []
+          },
+          {
+            "content": "Poškození: kontralaterální hypestezie až <b>anestezie.</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4h",
+      "type": "header",
+      "data": {
+        "text": "Primární zraková oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4i",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Zde dochází k uvědomování si zrakových podnětů.",
+            "items": []
+          },
+          {
+            "content": "Zaujímá Brodmannovu areu 17 kolem <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=773&amp;displayformat=dictionary\">sulcus calcarinus</a>, na vnitřní ploše okcipitálního laloku.",
+            "items": []
+          },
+          {
+            "content": "Je retinotopicky uspořádaná: Každému bodu <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=1516&amp;displayformat=dictionary\">sítnice</a> odpovídá příslušný bod primární zrakové kůry. Do kůry příslušné hemisféry se promítají stejnostranné poloviny <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=1516&amp;displayformat=dictionary\">sítnice</a> (tj. do zrakové kůry pravé hemisféry pravé poloviny <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=1516&amp;displayformat=dictionary\">sítnice</a> a opačně), které odpovídají druhostranným polovinám zorných polí. Nad <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=773&amp;displayformat=dictionary\">sulcus calcarinus</a> se promítá horní polovina <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=1516&amp;displayformat=dictionary\">sítnice</a>, která odpovídá dolní polovině zorného pole.",
+            "items": []
+          },
+          {
+            "content": "Oboustranné poškození: korová slepota, jednostranná léze: kontralaterální homonymní hemianopsie (více viz zraková dráha).",
+            "items": []
+          },
+          {
+            "content": "Při oboustranném poškození tohoto centra si pacient neuvědomuje zrakové podněty, ale reflexivně na ně může reagovat, neboť centra pro reflexy se nacházejí v podkorové oblasti.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4j",
+      "type": "header",
+      "data": {
+        "text": "Primární sluchová oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4k",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "uvědomování si sluchových podnětů",
+            "items": []
+          },
+          {
+            "content": "<b>BA 41, 42</b> v Heschlově závitu v gyrus temporalis superior",
+            "items": []
+          },
+          {
+            "content": "Je tonotopicky uspořádaná (vyšší tóny jinde než hlubší tóny).",
+            "items": []
+          },
+          {
+            "content": "Oboustranné poškození: korová hluchota; jednostranná léze: těžká kontralaterální porucha sluchu (ale ne úplná hluchota jedné strany, protože ve sluchové dráze existují bilaterální spoje).",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4l",
+      "type": "header",
+      "data": {
+        "text": "Chuťová korová obast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4m",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "uvědomování si chuti",
+            "items": []
+          },
+          {
+            "content": "<b>BA 43</b> na zevní ploše parietálního laloku (parietální <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=770&amp;displayformat=dictionary\">operkulum</a>)",
+            "items": []
+          },
+          {
+            "content": "Jednostranné poškození: kontralaterální vyřazení chuti.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4n",
+      "type": "header",
+      "data": {
+        "text": "Čichová korová oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4o",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "uvědomování si čichu",
+            "items": []
+          },
+          {
+            "content": "paleokortex báze hemisféry",
+            "items": []
+          },
+          {
+            "content": "Ztrátové poškození: hyp-, anosmie; iritace (dráždění): čichové halucinace.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4p",
+      "type": "header",
+      "data": {
+        "text": "Sekundární senzitivní a senzorické oblasti",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-4q",
+      "type": "header",
+      "data": {
+        "text": "Zraková sekundární oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4r",
+      "type": "paragraph",
+      "data": {
+        "text": "<b>BA 18, 19</b> – <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=788&amp;displayformat=dictionary\">okcipitální lalok</a> kolem oblasti 17, zasahuje ve velké míře i na laterální plochu hemisféry."
+      }
+    },
+    {
+      "id": "moodle-4s",
+      "type": "header",
+      "data": {
+        "text": "Sluchová sekundární oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4t",
+      "type": "paragraph",
+      "data": {
+        "text": "Zadní část <b>BA 22</b> = <b>Wernickeho řečové centrum</b>: uloženo na rozhraní temporálního a parietálního laloku, pouze v 1 hemisféře (u praváků v levé - viz dále).<br>Somato-senzitivní sekundární oblast - <b>area 5, 7</b>. Interpretuje senzitivní aferenty – např. určení polohy těla v prostoru, určení tvaru hmataného předmětu,…"
+      }
+    },
+    {
+      "id": "moodle-4u",
+      "type": "header",
+      "data": {
+        "text": "Asociační korové oblasti",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-4v",
+      "type": "paragraph",
+      "data": {
+        "text": "Rozsáhlé oblasti frontálního, parietálního a temporálního kortexu.<br>Jsou spojeny s primárními, sekundárními a ostatními asociačními oblastmi kůry. Dochází v nich k zpracování více signálů.<br>Přijímané informace jsou v nich porovnávány s informacemi, uloženými v paměti. Takto jsou uskutečňovány vyšší mentální funkce."
+      }
+    },
+    {
+      "id": "moodle-4w",
+      "type": "header",
+      "data": {
+        "text": "Parietální asociační oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4x",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "v zadní části parietálního laloku, BA 5,7, 39,40",
+            "items": []
+          },
+          {
+            "content": "integruje senzitivní a zrakové informace, lokalizuje viděný předmět, apod.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-4y",
+      "type": "header",
+      "data": {
+        "text": "Frontální asociační oblast",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-4z",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Rozsáhlá a funkčně důležitá oblast asociační kůry rostrálně od sekundární motorické kůry (zahrnuje asi osm Brodmanových areí).",
+            "items": []
+          },
+          {
+            "content": "Její rozsah ve fylogenezi roste: u kočky tvoří 3%, u šimpanze 15%, u člověka 33% z celkové plochy kůry.",
+            "items": []
+          },
+          {
+            "content": "Má nejrozsáhlejší spoje ze všech asociačních oblastí: spoje se všemi oblastmi kůry (s výjimkou primárních senzorických oblastí), spoje s thalamem, RF, limbickým systémem.",
+            "items": []
+          },
+          {
+            "content": "Poškození oblasti vyvolává tzv. prefrontální syndrom s poruchou osobnosti.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-50",
+      "type": "header",
+      "data": {
+        "text": "Funkční poznatky o kůře, obloukovité struktury mozku",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-51",
+      "type": "header",
+      "data": {
+        "text": "DALŠÍ FUNKČNÍ POZNATKY O KŮŘE",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-52",
+      "type": "header",
+      "data": {
+        "text": "Lateralita hemisfér",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-53",
+      "type": "paragraph",
+      "data": {
+        "text": "Hemisféry mozku nejsou morfologicky ani funkčně stranově souměrné. K morfologickým asymetriím patří např. nesouměrnost Sylviovy rýhy. Významné jsou však především funkční rozdíly."
+      }
+    },
+    {
+      "id": "moodle-54",
+      "type": "paragraph",
+      "data": {
+        "text": "Funkční nesouměrnost mozku se projevuje vazbou určitých funkcí pouze na 1 hemisféru. Funkce vázané na 1 hemisféru se nazývají <b>funkce lateralizované</b> (funkce řečové, pravorukost); to je vrozené a částečně geneticky dané a detekovatelné na UZ i u lidského plodu (poměry L/P hemisfér i množství pohybů levé / pravé ruky). Jiné funkce lateralizované nejsou a jsou tak vázány na obě hemisféry. Funkční nesouměrnost hemisfér vyjadřují pojmy <b>dominantní</b> a <b>recesivní hemisféra</b>. Nejde však o skutečnou dominanci (nadřazenost), spíše o „dělbu práce“, specializaci."
+      }
+    },
+    {
+      "id": "moodle-55",
+      "type": "paragraph",
+      "data": {
+        "text": "Normální (standardní) dominance (v populaci asi v 70%):"
+      }
+    },
+    {
+      "id": "moodle-56",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Levá hemisféra (dominantní) je specializovaná pro vývojově mladé funkce:",
+            "items": []
+          },
+          {
+            "content": "Pravá (tzv. recesivní) hemisféra je specializovaná pro vývojově staré funkce:",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-57",
+      "type": "paragraph",
+      "data": {
+        "text": "Detailní popsání specializace hemisfér vychází z prací Rogera W. Sperryho, za které dostal v r. 1981 Novelovu cenu. Již v roce 1865 však Paul Broca napsal „Nous parlons avec l'hémisphère gauche“ – „Mluvíme levou hemisférou“."
+      }
+    },
+    {
+      "id": "moodle-58",
+      "type": "paragraph",
+      "data": {
+        "text": "<b>Odchylky laterality</b><br>Specializace hemisfér a upřednostňování jedné ruky jsou variabilní, nicméně částečně související: 95-99% praváků má řečová centra v levé polovině mozku. Zmíněná variabilita spočívá např. v přesném zrcadlovém uložení center, kompletním leváctvím, částečné preferenci levé ruky pro konkrétní a aktivity, či <b>ambidextrií</b> (obourukostí – schopností používat obě ruce stejně), apod."
+      }
+    },
+    {
+      "id": "moodle-59",
+      "type": "header",
+      "data": {
+        "text": "Spolupráce hemisfér a úloha <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a>",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-5a",
+      "type": "paragraph",
+      "data": {
+        "text": "U dospělého člověka spolu obě hemisféry spolupracují a vyměňují si vzájemně informace, díky tomu vnímání našeho okolí není „rozděleno na dvě poloviny“. Rychlé předávání informací z jedné hemisféry do druhé zprostředkovává především <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a></b>. Hemisféry spojené <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a> fungují jako celek a tvoří funkční jednotku. CC je nejmohutnější komisurou neopalia (viz výše)."
+      }
+    },
+    {
+      "id": "moodle-5b",
+      "type": "paragraph",
+      "data": {
+        "text": "Poškození CC:"
+      }
+    },
+    {
+      "id": "moodle-5c",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Vrozené poškození (ageneze, hypogeneze CC) je obvykle klinicky němé, protože funkci CC převzaly do značné míry jiné komisury. Preparáty ageneze a hypogeneze CC máme v anatomickém muzeu.",
+            "items": []
+          },
+          {
+            "content": "Získané poškození = „split brain“ (též dyskonekční syndrom) se projevuje poruchou spolupráce hemisfér, každá hemisféra funguje samostatně, jakoby „nevěděla o zkušenostech druhé hemisféry“. Např. při uchopení do pravé ruky pacient předmět správně pojmenuje, kdežto při jeho uchopení do levé („afatické“) ruky předmět pojmenovat nedovede.",
+            "items": []
+          },
+          {
+            "content": "Myelinizace CC se dokončuje teprve postnatálně. Hemisféry novorozence proto nefungují jako celek, ale každá samostatně bez spolupráce s druhou – tedy jako „split brain“.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5d",
+      "type": "header",
+      "data": {
+        "text": "Řečová centra a řečové funkce",
+        "level": 3
+      }
+    },
+    {
+      "id": "moodle-5e",
+      "type": "paragraph",
+      "data": {
+        "text": "Jde o lateralizovaná centra a lateralizované mozkové funkce.<br>Řečová centra i řečové funkce jsou při „normální dominanci“ umístěna v levé hemisféře.<br><br>Existují 2 hlavní korová řečová centra: <b>Brocovo</b> a <b>Wernickeho</b>"
+      }
+    },
+    {
+      "id": "moodle-5f",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=815&amp;displayformat=dictionary\">Brocovo centrum</a> mluvené řeči</b> (přední, motorické řečové centrum) slouží programování vokalizace – ovládá svaly hrtanu, patra, jazyka, rtů, žvýkací a krční svaly, aby vytvářely smysluplné zvuky = řeč. Zahrnuje<b> BA 44 + 45</b> ve frontálním laloku (v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=791&amp;displayformat=dictionary\">gyrus frontalis inf</a>erior).<br><br>",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=816&amp;displayformat=dictionary\">Wernickeho centrum</a></b> (zadní, senzitivní řečové centrum) představuje centrum rozumění mluvené řeči.",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5g",
+      "type": "header",
+      "data": {
+        "text": "Spoje korových řečových center",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-5h",
+      "type": "paragraph",
+      "data": {
+        "text": "Brocovo a <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=816&amp;displayformat=dictionary\">Wernickeho centrum</a> je vzájemně propojeno prostřednictvím asociačního spoje <b>fasciculus <b>arcuatus</b></b>. (dle jiných názorů fasciculus longitudinalis superior.) <br>Řečová centra jsou spojena i s dalšími okrsky kůry, které hrají roli v lidské řeči:<br><br>Příklad postupné aktivace mozkových center, která proběhne při hlasitém pojmenování viděného (při normální dominanci):"
+      }
+    },
+    {
+      "id": "moodle-5i",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "items": [
+          {
+            "content": "<b>primární zraková kůra</b> obou hemisfér - BA 17 (projekce viděného obrazu do vědomí)",
+            "items": []
+          },
+          {
+            "content": "<b>sekundární (asociační) zraková</b> <b>kůra</b> levé hemisféry - BA 18,19",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=816&amp;displayformat=dictionary\">Wernickeho centrum</a></b>: BA 39,40 v <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=795&amp;displayformat=dictionary\">gyrus supramarginalis</a> a angularis levé hemisféry - odtud do BA 22 levé hemisféry – nalezení výrazu pro sledovaný předmět",
+            "items": []
+          },
+          {
+            "content": "<b>fasciculus arcuatus</b> (propojení Wernickeho a Brocova centra)",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=815&amp;displayformat=dictionary\">Brocovo centrum</a></b> - BA 44, 45, kde vytvořen pohybový vzorec vyslovení názvu",
+            "items": []
+          },
+          {
+            "content": "<b>primární motorická kůra</b> – BA 4 v dolní části motorického homunkula",
+            "items": []
+          },
+          {
+            "content": "prostřednictvím <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=162&amp;displayformat=dictionary\">pyramidové dráhy</a></b> (<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=690&amp;displayformat=dictionary\">tr. corticonuclearis</a>) předán impulz motoneuronům v kmenových jádrech, aktivovány příčně pruhované svaly mluvidel a hlasité <b>pojmenování viděného</b>",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5j",
+      "type": "paragraph",
+      "data": {
+        "text": "Obě řečová centra se aktivují i při čtení nebo i během myšlené tvorby slov, aniž by vyšetřovaní skutečně mluvili."
+      }
+    },
+    {
+      "id": "moodle-5k",
+      "type": "paragraph",
+      "data": {
+        "text": "Poruchy řečových funkcí:"
+      }
+    },
+    {
+      "id": "moodle-5l",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Poruchy mluvené řeči:",
+            "items": [
+              {
+                "content": "<b>Dysathrie - </b>porucha artikulace, smysl jazyka není postižen.",
+                "items": []
+              },
+              {
+                "content": "<b>Dysfonie </b>- porucha tvorby zvuku vznikajícího na hlasivkách prouděním vzduchu. Plná neschopnost tvořit zvuk je <b>afonie</b>.",
+                "items": []
+              }
+            ]
+          },
+          {
+            "content": "Poruchy jazyka, poruchy lateralizovaných tzv. fatických funkcí:",
+            "items": [
+              {
+                "content": "dysfázie či <b>afázie</b>; klasická je afázie Brocova a Wernickeova:",
+                "items": [
+                  {
+                    "content": "<b>Brocova expresivní (motorická) afázie<br></b>Vzniká při poškození Brocova centra. Vyznačuje se: pomalou řečí, obtížným hledáním slov, používáním neologizmů. Pacient si řečovou poruchu uvědomuje a \"zlobí se sám na sebe\".",
+                    "items": []
+                  },
+                  {
+                    "content": "<b>Wernickeova percepční (senzorická) afázie<br></b>Vzniká při poškození Wernickeova centra. Je to porucha schopnosti rozumět řeči: pacient si připadá jako v prostředí cizí řeči, nerozumí ani vlastní řeči a proto komolí svoje slova. Pacient si poruchu neuvědomuje - \"zlobí se na okolí\", kterému nerozumí a které jeho zkomolené řeči ovšem také nerozumí.",
+                    "items": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5m",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "Poruchy dalších tzv. symbolických funkcí:",
+            "items": [
+              {
+                "content": "<b>Dyslexie, dysgrafie</b> – vrozené poruchy tvorby, resp. rozeznávání písma.",
+                "items": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5n",
+      "type": "paragraph",
+      "data": {
+        "text": "<b> </b>"
+      }
+    },
+    {
+      "id": "moodle-5o",
+      "type": "header",
+      "data": {
+        "text": "Obloukovité struktury hemisfér",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-5p",
+      "type": "paragraph",
+      "data": {
+        "text": "S růstem hemisféry získává řada útvarů v jejím nitru také podkovovitý tvar, ať jde o útvary bílé hmoty, šedé hmoty nebo dutinového systému. Jsou pak označovány jako <b>obloukovité struktury hemisféry</b> [Obr. 7]. Díky svému zakřivenému průběhu mohou být na horizontálních či frontálních řezech protnuty dvakrát. Patří k nim:"
+      }
+    },
+    {
+      "id": "moodle-5q",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "Obr. 7",
+        "caption": ""
+      }
+    },
+    {
+      "id": "moodle-5r",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corpus callosum</a></b>",
+            "items": []
+          },
+          {
+            "content": "<b>ventriculus lateralis</b> - postranní komora",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=759&amp;displayformat=dictionary\">fornix</a></b> (součást Papezova okruhu, spojuje <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=782&amp;displayformat=dictionary\">hipokampus</a> s <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=728&amp;displayformat=dictionary\">corpus mamillare</a>)<br>+ další dráhy hypothalamu: <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=762&amp;displayformat=dictionary\">stria terminalis</a></b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=677&amp;displayformat=dictionary\">stria medullaris</a></b> (viz limbický systém). <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=759&amp;displayformat=dictionary\">Fornix</a> probíhá mediálně od postranní komory.",
+            "items": []
+          },
+          {
+            "content": "<b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=806&amp;displayformat=dictionary\">nucleus caudatus</a></b> (bazální ganglion), tvoří laterální stěnu postranní komory",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5s",
+      "type": "paragraph",
+      "data": {
+        "text": "Tvar oblouku mají i útvaru na povrchu hemisféry:"
+      }
+    },
+    {
+      "id": "moodle-5t",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>sulcus <a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=780&amp;displayformat=dictionary\">corporis callosi</a></b>, <b>sulcus cinguli</b>, <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=794&amp;displayformat=dictionary\">gyrus cinguli</a></b> - brázdy a závity na mediální ploše hemisféry",
+            "items": []
+          },
+          {
+            "content": "Tvar oblouku má mimo hemisféru i <b><a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=776&amp;displayformat=dictionary\">falx cerebri</a></b> (duplikatura tvrdé pleny mezi oběma hemisférami)",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5u",
+      "type": "header",
+      "data": {
+        "text": "Chemoarchitektonika mozkové kůry",
+        "level": 2
+      }
+    },
+    {
+      "id": "moodle-5v",
+      "type": "paragraph",
+      "data": {
+        "text": "Jde o chemickou charakteristiku korových neuronů na základě jimi produkovaných <b>neurotransmiterů</b>.<br>Neurotransmitery jsou látky, vytvořené v určitých populacích neuronů a axonálním prouděním (<b>neurotransmisí</b>) dopravené do jiných populací neuronů. Je to trochu širší pojem než mediátory – patří tam např. i tzv. neuromodulátory, které samy nezpůsobí vznik akčního potenciálu, ale mohou snížit či zvýšit práh pro jeho vyvolání."
+      }
+    },
+    {
+      "id": "moodle-5w",
+      "type": "paragraph",
+      "data": {
+        "text": "Některé neurotransmitery jsou specifické pro určité populace korových neuronů."
+      }
+    },
+    {
+      "id": "moodle-5x",
+      "type": "header",
+      "data": {
+        "text": "Neurotransmitery produkované korovými neurony:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-5y",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "excitační neurotransmittery:<br><b>glutamát (GLU)</b> a <b>aspartát (ASP)<br></b>Produkovány jsou projekčními pyramidovými neurony a dopravovanými do nižších oddílu CNS (spoje kortikospinální, kortikostriatové, kortikotalamické, kortiko<a href=\"https://moodle.lfhk.cuni.cz/moodle2/mod/glossary/showentry.php?eid=625&amp;displayformat=dictionary\">pontinní</a>)<br><br>",
+            "items": []
+          },
+          {
+            "content": "inhibiční neurotransmitter:<br><b>kyselina gama-aminomáselná</b> (gama-aminobutyric acid, <b>GABA</b>)<br>Produkována nepyramidovými korovými interneurony a axonálním transportem dopravována do pyramidových neuronů kůry (GABA tlumí jejich aktivitu).",
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "moodle-5z",
+      "type": "header",
+      "data": {
+        "text": "Neurotransmittery dopravované do kůry z jiných oblastí CNS:",
+        "level": 4
+      }
+    },
+    {
+      "id": "moodle-60",
+      "type": "paragraph",
+      "data": {
+        "text": "Např.<b> acetylcholin</b>, adrenalin, serotonin.<br>Jsou nezbytné pro normální funkci korových neuronů.<br>Nedostatek acetylcholinu v korových neuronech je hlavní příčinou Alzheimerovy demence."
+      }
+    },
+    {
+      "id": "moodle-61",
+      "type": "header",
+      "data": {
+        "text": "Obrazová příloha",
+        "level": 1
+      }
+    },
+    {
+      "id": "moodle-62",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 1: Pohled na laterální plochu levé hemisféry"
+      }
+    },
+    {
+      "id": "moodle-63",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 2: Závity a brázdy mediální plochy pravé hemisféry"
+      }
+    },
+    {
+      "id": "moodle-64",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 3: Pohled na bazální plochu mozku po odstranění kmene a mozečku"
+      }
+    },
+    {
+      "id": "moodle-65",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 4: Projekce bazálních ganglií a postranních komor na povrch mozku"
+      }
+    },
+    {
+      "id": "moodle-66",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 5: Frontální řez mozkem v úrovni bazálních ganglií"
+      }
+    },
+    {
+      "id": "moodle-67",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 6: Horizontální řez mozkem v úrovni bazálních ganglií"
+      }
+    },
+    {
+      "id": "moodle-68",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+        },
+        "alt": "",
+        "caption": "Obr. 7: Hluboké útvary hemisféry šikmo zpředu a ze strany: podrobný popis corpus callosum a fornix u"
+      }
+    }
+  ]
+}

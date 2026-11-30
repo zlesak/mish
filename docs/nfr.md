@@ -37,10 +37,11 @@ obrázků, modelů a fontů. **Všechny hodnoty jsou k potvrzení** a zkalibruje
 | Shell (vlastní kód, bez sdílených singletonů) | ≤ 80 kB | k potvrzení |
 | Sdílený **JavaScript** jedné routy bez Three.js: singletony (`react`, `react-dom`, router, `@tanstack/react-query`, `@mish/i18n`, `@mish/auth`) + vstupní body `@mish/ui`, které routa vykreslí; CSS se nepočítá | ≤ 270 kB na routu | rozhodnuto 29. 11. 2026 (uživatel, PLAN-M2 §8) pod podmínkou, že uživatelské menu v hlavičce stáhne kód popoveru až při prvním otevření a výpisy načítají pole panelu Filtry (`date-field`) líně a nepoužívají `TextField`; původně ≤ 150 kB, pak ≤ 210 kB pro všechny singletony najednou, pak ≤ 225 kB, pak ≤ 235 kB, pak ≤ 245 kB; v 245 kB je i `@mish/rum` (~4,3 kB) a `@mish/flags/web` (~8,4 kB), které shell načítá na každé routě |
 | `@mish/3d-viewer` včetně `three` (jen routy se scénou, stáhne se jednou) | ≤ 250 kB | k potvrzení |
+| Knihovna editoru kapitol (Tiptap a ProseMirror) s kódem v jejím chunku (jen routy editoru, líně) | ≤ 160 kB | rozhodnuto 29. 11. 2026 (M2-10: Tiptap naměřen ~150 kB, SPIKE-editor) |
 | `remoteEntry` jednoho remotu | ≤ 16 kB | rozhodnuto 29. 11. 2026 (uživatel, mandát ke zvýšení limitů V3, PLAN-M2 §8): ~12 kB je runtime MF v každém remotu a každý sdílený modul, který remote odebírá, přidá do tabulky odběrů ~45 B gzip (měření M2-8), takže skutečný řez dojde k 15 kB bez vlastního kódu; dříve ≤ 15 kB ([ADR 0004](adr/0004-nastroje-platformy-v1.md#r15--rozpočet-remoteentry-15-kb) R15), původně ≤ 10 kB, prototyp naměřil 14,2 kB i s externím runtime MF |
 | Vstupní chunk jednoho remotu (bez sdílených) | ≤ 100 kB | k potvrzení |
 | **Celkem pro první načtení routy bez scény** | ≤ 350 kB | k potvrzení |
-| **Celkem pro první načtení routy se scénou** | ≤ 600 kB | k potvrzení |
+| **Celkem pro první načtení routy se scénou nebo s editorem kapitol** | ≤ 600 kB | k potvrzení |
 
 Naměřené hodnoty z prototypu shellu + 2 remotů jsou v [ADR 0001, Výsledek prototypu](adr/0001-stack-v1.md#výsledek-prototypu)
 (měřicí skripty v `prototypes/mf/`); rozpočty výše tím nejsou změněné kromě `remoteEntry` (10 → 15 kB

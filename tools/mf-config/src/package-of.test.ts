@@ -24,6 +24,14 @@ describe('packageOf', () => {
     expect(packageOf('/r/packages/i18n/src/i18n.ts')).toBe('@mish/i18n');
   });
 
+  it('tells @mish/content/schema (not shared, editor route only) from the shared @mish/content core', () => {
+    expect(packageOf('/r/packages/content/dist/schema/index.js')).toBe('@mish/content/schema');
+    expect(packageOf('/r/packages/content/dist/sanitize/svg.js')).toBe('@mish/content/schema');
+    expect(packageOf('/r/packages/content/dist/sanitize/svg-limits.js')).toBe('@mish/content');
+    expect(packageOf('/r/packages/content/dist/index.js')).toBe('@mish/content');
+    expect(packageOf('/r/packages/content/dist/react/ContentView.js')).toBe('@mish/content');
+  });
+
   it('tells the text catalogs of @mish/i18n (data chunks loaded per namespace) from its code', () => {
     expect(packageOf('/r/packages/i18n/locales/cs/shell.json')).toBe('@mish/i18n/locales');
   });
