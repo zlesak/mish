@@ -1,0 +1,135 @@
+// One question of a result (#70, R45, R47): its outcome, points, the student's answer and – only when the API sent
+// `correctAnswer` – the correct one. Everything comes from the item itself (the question snapshot of the attempt, matched
+// by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
+// from `correctAnswer.letter`). Plain text only (R42, S12).
+import { lazy, Suspense } from 'react';
+import { useTranslation } from '@mish/i18n';
+import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
+import { useTypeLabel } from '../player/labels';
+import styles from '../player/Player.module.css';
+
+// The model only for a texture item on screen (R51): the same lazy chunk as in the player.
+const TextureScene = lazy(() => import('../player/TextureScene'));
+
+const textOf = (items: readonly QuizItem[], itemId: string) => items.find((i) => i.itemId === itemId)?.text ?? '';
+
+function useAnswerText() {
+  const { t } = useTranslation('quiz-player');
+  /** One line of an answer (student's or correct) for the types that fit on a line. */
+  return (item: QuizResultItem, answer: StudentAnswer | CorrectAnswer | null | undefined): string => {
+    if (!answer) return t('result.noAnswer');
+    const q = item.question;
+    switch (answer.type) {
+      case 'SINGLE_CHOICE':
+        return q.type === 'SINGLE_CHOICE' ? textOf(q.options, answer.itemId) : '';
+      case 'MULTIPLE_CHOICE':
+        if (q.type !== 'MULTIPLE_CHOICE') return '';
+        return answer.itemIds.length === 0
+          ? t('result.nothingSelected')
+          : answer.itemIds.map((id) => textOf(q.options, id)).join(', ');
+      case 'OPEN_TEXT':
+        if ('acceptableAnswers' in answer)
+          return t('result.acceptable', { answers: answer.acceptableAnswers.join(' / ') });
+        return answer.text.trim() === '' ? t('result.emptyAnswer') : answer.text;
+      case 'ORDERING':
+        if (q.type !== 'ORDERING') return '';
+        return answer.order.length === 0
+          ? t('result.nothingSelected')
+          : answer.order.map((id, i) => `${i + 1}. ${textOf(q.items, id)}`).join(' · ');
+      case 'TEXTURE_CLICK':
+        return t('result.area', { letter: answer.letter });
+      case 'MATCHING':
+        return ''; // a table, below
+    }
+  };
+}
+
+export function ResultItem({ item, number, total }: { item: QuizResultItem; number: number; total: number }) {
+  const { t } = useTranslation('quiz-player');
+  const typeLabel = useTypeLabel();
+  const answerText = useAnswerText();
+  const q = item.question;
+  const correct = item.correctAnswer;
+  const outcome =
+    item.outcome === 'correct'
+      ? t('result.outcome.correct')
+      : item.outcome === 'incorrect'
+        ? t('result.outcome.incorrect')
+        : t('result.outcome.unanswered');
+
+  return (
+    <article className={styles.card} data-outcome={item.outcome} aria-labelledby="quiz-step">
+      <div className={styles.legend}>
+        <span className={styles.meta}>
+          <span>{t('result.questionHeading', { n: number, total })}</span>
+          <span>{typeLabel(q.type)}</span>
+          <span className={styles.spacer} />
+          <span className={styles.tag} data-tone={item.outcome}>
+            {outcome} · {t('result.points', { points: item.points, max: item.maxPoints })}
+          </span>
+        </span>
+        <h2 id="quiz-step" tabIndex={-1} className={styles.prompt}>
+          {q.questionText}
+        </h2>
+      </div>
+
+      {q.type === 'MATCHING' ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{t('result.item')}</th>
+                <th scope="col">{t('result.yourMatch')}</th>
+                {correct?.type === 'MATCHING' ? <th scope="col">{t('result.correctMatch')}</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {q.leftItems.map((left) => {
+                const mine = item.answer?.type === 'MATCHING' ? item.answer.matches[left.itemId] : undefined;
+                const right = correct?.type === 'MATCHING' ? correct.matches[left.itemId] : undefined;
+                return (
+                  <tr key={left.itemId}>
+                    <th scope="row">{left.text}</th>
+                    <td>{mine ? textOf(q.rightItems, mine) : t('result.notMatched')}</td>
+                    {correct?.type === 'MATCHING' ? <td>{right ? textOf(q.rightItems, right) : ''}</td> : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <dl className={styles.answerLine}>
+          <dt>{t('result.yourAnswer')}</dt>
+          <dd>{answerText(item, item.answer)}</dd>
+          {correct ? (
+            <>
+              <dt>{t('result.correctAnswer')}</dt>
+              <dd>
+                {answerText(item, correct)}
+                {correct.type === 'OPEN_TEXT' && correct.exactMatch ? ` ${t('result.exactMatch')}` : ''}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      )}
+
+      {q.type === 'TEXTURE_CLICK' ? (
+        <>
+          <section className={styles.sceneSlot} aria-label={t('result.scene')}>
+            <Suspense fallback={<p className={styles.muted}>{t('common.loading')}</p>}>
+              <TextureScene
+                model={q.model}
+                textureId={q.textureId}
+                letters={q.letters}
+                selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
+                correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
+              />
+            </Suspense>
+          </section>
+          <p className={styles.hint}>{t('result.sceneHint')}</p>
+        </>
+      ) : null}
+    </article>
+  );
+}
