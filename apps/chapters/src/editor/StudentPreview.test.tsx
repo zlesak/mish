@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -90,13 +90,20 @@ const stepTexts = () =>
   );
 
 // The first render is cold code (hundreds of ms on a fast machine, seconds on a 2-core CI runner): done once here
-// (hookTimeout 10 s), so the first test's timeout measures the page.
+// (own hook timeout 60 s), so the first test's timeout measures the page.
 beforeAll(async () => {
-  render(remote(i18n, '/chapters/c1'));
-  await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
-  await screen.findByText('scene femur');
-  cleanup();
-});
+  // Waits here may take seconds on a cold CI runner; the warm-up asserts nothing about speed.
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+    await screen.findByText('scene femur');
+    cleanup();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
 
 describe('Náhled pro studenty', () => {
   it('renders every step with the same DOM as the reader', async () => {
