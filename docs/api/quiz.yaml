@@ -1,13 +1,16 @@
 openapi: 3.1.0
 info:
   title: MISH – modul quizzes
-  version: 0.1.0
-  summary: Tvorba kvízů – zadání, otázky a klíč správných odpovědí.
+  version: 0.2.0
+  summary: Tvorba kvízů – zadání, otázky, klíč správných odpovědí, koncept a publikování.
   description: |
-    Odvozeno z `IQuizApiClient` (bez `readQuizStudent`, ten spouští pokus a patří modulu
-    assessment), `QuizBackendService` a `QuizAuthoringValidator` ve starém systému.
-    Klíč odpovědí (`answers`) dostane jen operace `getQuizWithAnswers` (akce
-    `quiz.read-answer-key`); běžné čtení ho vynechává.
+    Kontrakt modulu `quizzes` podle [ADR 0006](../adr/0006-kvizy-v1.md) (R40–R53). Tvar starého systému
+    (`IQuizApiClient`, `_class`, oddělené pole `answers` párované podle pozice) se nepřebírá: produkční data
+    nejsou (D8). Klíč odpovědí je vlastnost `key` každé otázky (`*AnswerKey`, `x-mish-answer-key: true`) a vrací
+    ho jen `getQuizWithAnswers` a `updateQuiz` (vlastník s rolí `teacher` a správce). Otázky bez klíče
+    (`getQuiz`) čte jen učitel a správce (R41); student dostane otázky jen v pokusu (modul `assessment`), ve
+    studentském tvaru se zamíchanými položkami. Hodnocení i validace běží na serveru (`@mish/quiz-core`).
+    Texty kvízu jsou prostý text (R42): server HTML neinterpretuje ani neočišťuje, UI je vykreslí jako text.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -28,7 +31,15 @@ paths:
       tags: [quizzes]
       operationId: listQuizzes
       summary: Stránkovaný výpis kvízů
-      description: '`IQuizApiClient.readEntities(FilterParameters<QuizFilter>)`. Bez otázek a odpovědí. Student dostane jen publikované kvízy ze zpřístupněných kapitol (zlesak/mish#119); kvíz bez kapitoly podle Q11.'
+      description: |
+        Výpis bez otázek a bez klíče. `searchText` (a `name`) hledá podřetězec **jen v názvu**, bez ohledu na
+        velikost písmen a diakritiku a doslovně, ne jako regex (SRC-009, SRC-008; modul `search` kvízy
+        neindexuje, PLAN M3 §1 #24). `chapterId` vrátí kvízy jedné kapitoly (sekce „Ověřte si znalosti“, #48,
+        #84); `creatorName` porovnává bez diakritiky.
+
+        Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
+        student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
+        včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
       x-mish-roles: []
       x-mish-permission: [quiz.read-granted, quiz.read-own, quiz.read-others]
       parameters:
@@ -42,6 +53,16 @@ paths:
         - $ref: './common.yaml#/components/parameters/CreatorName'
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
         - $ref: './common.yaml#/components/parameters/CreatedTo'
+        - $ref: './common.yaml#/components/parameters/UpdatedFrom'
+        - $ref: './common.yaml#/components/parameters/UpdatedTo'
+        - $ref: './common.yaml#/components/parameters/State'
+        - $ref: './common.yaml#/components/parameters/OwnerId'
+        - name: chapterId
+          in: query
+          required: false
+          description: Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46).
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
       responses:
         '200':
           description: Stránka kvízů.
@@ -58,10 +79,13 @@ paths:
       operationId: createQuiz
       summary: Vytvoření kvízu
       description: |
-        `IQuizApiClient.create(QuizEntity)` → `QuizBackendService.create`. Vyžaduje roli
-        `teacher` (AUTH-012). Validace podle `QuizAuthoringValidator`; chyba u konkrétní otázky nese
-        v `errors[].pointer` cestu `/questions/{index}`. Neexistující kapitola, model nebo
-        textura odkazovaná z těla je `422`.
+        Vyžaduje roli `teacher` (AUTH-012). Nový kvíz je koncept (`draft`); publikuje se `publishQuiz`.
+        Server tělo normalizuje a ověří (`@mish/quiz-core`: QZ pravidla a limity R42, QZ-035). Chyba u otázky
+        nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
+        (QZ-011). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
+        s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
+        QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+        `QuizModelsChanged`.
       x-mish-roles: [teacher]
       x-mish-permission: [quiz.create]
       parameters:
@@ -74,20 +98,22 @@ paths:
               $ref: '#/components/schemas/QuizInput'
       responses:
         '201':
-          description: Kvíz vytvořen.
+          description: Kvíz vytvořen, včetně klíče s id přidělenými serverem.
           headers:
             Location:
               $ref: './common.yaml#/components/headers/Location'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QuickQuiz'
+                $ref: '#/components/schemas/QuizWithAnswers'
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
@@ -97,15 +123,20 @@ paths:
     get:
       tags: [quizzes]
       operationId: getQuiz
-      summary: Detail kvízu bez klíče odpovědí
+      summary: Detail kvízu s otázkami bez klíče odpovědí
       description: |
-        `IQuizApiClient.read(id)`: otázky bez `answers` a bez spuštění pokusu (náhled kvízu).
-        Přístup jako ve výpisu (viditelnost se dědí z kapitoly, #119).
-      x-mish-roles: []
-      x-mish-permission: [quiz.read-granted, quiz.read-own, quiz.read-others]
+        Otázky bez klíče, s `itemId` (R41). Jen `teacher` a `admin` (akce `quiz.read-questions`): učitel vidí
+        každý kvíz včetně cizích konceptů (Q10 A), klíč ale jen vlastník a správce (`getQuizWithAnswers`, Q16).
+        Student dostane `403 ROLE_REQUIRED`; detail kvízu čte přes `getQuizSummary` a otázky dostane jen
+        v pokusu (QZ-038). Protože autorské pořadí je u řazení klíč a u přiřazení pořadí párů (QZ-017), vrací
+        `getQuiz` položky řazení a pravý sloupec přiřazení **seřazené podle `itemId`** (server-náhodné, R41), nikdy
+        v autorském pořadí; autorské pořadí je jen v klíči (`getQuizWithAnswers`, QZ-045). `issues` jsou nálezy
+        kontroly proti aktuálním modelům (R43, QZ-043).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.read-questions]
       responses:
         '200':
-          description: Kvíz bez odpovědí.
+          description: Kvíz s otázkami bez klíče.
           content:
             application/json:
               schema:
@@ -114,6 +145,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
     put:
@@ -121,10 +154,13 @@ paths:
       operationId: updateQuiz
       summary: Úprava kvízu
       description: |
-        `IQuizApiClient.update(id, QuizEntity)` → `QuizBackendService.update`. Kdo smí: akce
-        `quiz.edit-own` / `quiz.edit-others` v `docs/security/permissions.yaml` (cizí kvíz jen
-        správce, D1, #111). Oprávnění před validací (zlesak/mish#80), validace jako
-        u vytvoření. `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+        Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
+        (#80), validace jako u `createQuiz`. Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
+        zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
+        `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+        přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
+        `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
+        při změně modelů, názvu nebo stavu `QuizModelsChanged`.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.edit-own, quiz.edit-others]
       requestBody:
@@ -150,6 +186,8 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
           $ref: './common.yaml#/components/responses/StaleUpdate'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
     delete:
@@ -157,10 +195,14 @@ paths:
       operationId: deleteQuiz
       summary: Smazání kvízu
       description: |
-        `IQuizApiClient.delete(id)` → `QuizBackendService.delete`. Kdo smí: akce `quiz.delete-own` /
-        `quiz.delete-others` v `docs/security/permissions.yaml`. Výsledky pokusů zůstanou čitelné (nesou snímek).
+        Kdo smí: `quiz.delete-own` / `quiz.delete-others`. `version` v dotazu je očekávaná verze (jako ADR 0005
+        R36); při neshodě `409 VERSION_CONFLICT` a nic se nesmaže. Výsledky zůstanou čitelné (snímek, ASM-043),
+        běžící pokusy se dopíšou a ohodnotí ze snímku (R44, ASM-058). Vydá `QuizDeleted` (uvolní použití modelů,
+        R27; projekce vlastníka v `assessment` si nechá posledního vlastníka, R49).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.delete-own, quiz.delete-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/DeleteVersion'
       responses:
         '204':
           description: Kvíz smazán.
@@ -172,6 +214,8 @@ paths:
           $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
 
   /quizzes/{quizId}/summary:
     parameters:
@@ -179,8 +223,11 @@ paths:
     get:
       tags: [quizzes]
       operationId: getQuizSummary
-      summary: Kvíz ve tvaru pro výpis
-      description: '`IQuizApiClient.readQuick(id)`. Dostupné každému přihlášenému.'
+      summary: Kvíz ve tvaru pro výpis (detail kvízu pro studenta)
+      description: |
+        Kvíz bez otázek: název, popis, kapitola, limit, počet otázek, body, počet pokusů a zda se po odeslání
+        ukazují správné odpovědi. Přístup jako ve výpisu; koncept a kvíz nepřístupné kapitoly je pro studenta
+        `404` (D7).
       x-mish-roles: []
       x-mish-permission: [quiz.read-granted, quiz.read-own, quiz.read-others]
       responses:
@@ -203,16 +250,15 @@ paths:
     get:
       tags: [quizzes]
       operationId: getQuizWithAnswers
-      summary: Kvíz včetně klíče odpovědí
+      summary: Kvíz včetně klíče odpovědí (editor)
       description: |
-        `IQuizApiClient.readAll(quizId)` → `QuizBackendService.requireWithAnswers`, pro editor
-        kvízu. Smí vlastník kvízu s rolí `teacher` a správce (AUTH-013, D1, #111); jiný učitel zatím ne
-        (Q16 v `docs/security/README.md`). Kontrola na serveru, ne jen v UI.
+        Pro editor kvízu. Smí vlastník kvízu s rolí `teacher` a správce (AUTH-013, D1); jiný učitel ne, ani když
+        kvíz vidí (Q16 rozhodnuto „ne“, ADR 0006 R49). Kontrola na serveru, ne jen v UI.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.read-answer-key, quiz.read-answer-key-others]
       responses:
         '200':
-          description: Kvíz s odpověďmi.
+          description: Kvíz s klíčem odpovědí.
           content:
             application/json:
               schema:
@@ -225,6 +271,127 @@ paths:
           $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+
+  /quizzes/{quizId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/QuizId'
+    post:
+      tags: [quizzes]
+      operationId: publishQuiz
+      summary: Publikovat kvíz
+      description: |
+        Přechod koncept → publikováno (#58). Kdo smí: `quiz.publish-own` / `quiz.publish-others` (cizí jen
+        správce, D1). Server ověří kvíz (`checkQuizForPublish`, QZ-034) v tomto pořadí: pravidla kvízu
+        (`422 VALIDATION_FAILED`), modely otázek musí být publikované (`422 MODEL_NOT_PUBLISHED`,
+        `params.models` = `{ id, name }`, `errors[].pointer` `/questions/{i}/modelId`), barvy oblastí musí být
+        oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46).
+        Modely a oblasti se čtou synchronně přes `ModelsPublicApi`. Už publikovaný kvíz zůstane publikovaný.
+        Vydá `QuizPublished`, `QuizChanged` a `QuizModelsChanged` (stav). Tělo nese očekávanou verzi jako
+        `publishChapter`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.publish-own, quiz.publish-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Kvíz je publikovaný.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickQuiz'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /quizzes/{quizId}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/QuizId'
+    post:
+      tags: [quizzes]
+      operationId: unpublishQuiz
+      summary: Zrušit publikování kvízu
+      description: |
+        Přechod publikováno → koncept (#58). Kdo smí: jako `publishQuiz`. Koncept je pro studenta `404` (D7) a
+        nejde spustit; **běžící pokusy se dopíšou** a ohodnotí ze snímku (R44, ASM-058), výsledky zůstávají.
+        Vydá `QuizUnpublished`, `QuizChanged` a `QuizModelsChanged` (stav).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.publish-own, quiz.publish-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Kvíz je koncept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickQuiz'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+
+  /quizzes/{quizId}/owner:
+    parameters:
+      - $ref: '#/components/parameters/QuizId'
+    put:
+      tags: [quizzes]
+      operationId: changeQuizOwner
+      summary: Změnit vlastníka kvízu
+      description: |
+        Předání kvízu jinému učiteli (#113): mění jen `ownerId` (D6). Jen správce (`quiz.change-owner`); nového
+        vlastníka vybírá z učitelů, kteří se aspoň jednou přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do
+        auditu (`owner-changed`); vydá `QuizChanged`, podle kterého projekce v `assessment` pustí k výsledkům
+        kvízu nového vlastníka (R49).
+      x-mish-roles: [admin]
+      x-mish-permission: [quiz.change-owner]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/OwnerChange'
+      responses:
+        '200':
+          description: Vlastník změněn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickQuiz'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
 components:
   securitySchemes:
@@ -243,63 +410,136 @@ components:
   schemas:
     QuestionType:
       type: string
-      description: Typ otázky (`QuestionTypeEnum`).
-      enum: [MULTIPLE_CHOICE, SINGLE_CHOICE, OPEN_TEXT, MATCHING, ORDERING, TEXTURE_CLICK]
+      description: Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).
+      enum: [SINGLE_CHOICE, MULTIPLE_CHOICE, OPEN_TEXT, MATCHING, ORDERING, TEXTURE_CLICK]
+
+    ItemId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+      description: |
+        Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení
+        zůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové
+        nebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor
+        pro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.
+
+    QuestionId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+      description: Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.
+
+    QuizItem:
+      type: object
+      description: Možnost výběru nebo položka řazení či přiřazení.
+      required: [itemId, text]
+      properties:
+        itemId:
+          $ref: '#/components/schemas/ItemId'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Text položky, prostý text (R42).
 
     QuickQuiz:
-      description: Kvíz ve tvaru pro výpis (`QuickQuizEntity`).
+      description: Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).
       allOf:
         - $ref: './common.yaml#/components/schemas/EntityBase'
         - type: object
+          required: [state, timeLimit, showCorrectAnswers, questionCount, maxScore, hasTextureQuestion]
           properties:
             ownerId:
               type: [string, 'null']
               readOnly: true
               description: |
-                Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-                `ownerId = creatorId`; změna vlastníka (#113) mění jen `ownerId`. `null` = bez
-                vlastníka, mění jen správce (AUTH-009).
+                Vlastník (`sub`), podle něj se rozhoduje o oprávnění (D6, #113). Nový kvíz má
+                `ownerId = creatorId`; `changeQuizOwner` mění jen `ownerId`. `null` = bez vlastníka, mění jen
+                správce (AUTH-009).
+            state:
+              $ref: './common.yaml#/components/schemas/PublicationState'
             chapterId:
               type: [string, 'null']
-              description: Kapitola kvízu; `null`, když kvíz ke kapitole nepatří nebo byla smazána.
+              description: Kapitola kvízu; `null`, když kvíz ke kapitole nepatří nebo byla smazána (QZ-031).
             chapterName:
               type: [string, 'null']
               readOnly: true
-              description: Název kapitoly v okamžiku uložení kvízu.
+              description: Název kapitoly v okamžiku uložení kvízu (QZ-004); `null` bez kapitoly.
             timeLimit:
-              type: [integer, 'null']
+              type: integer
               format: int32
               minimum: 0
-              description: Časový limit v minutách; 0 nebo `null` znamená bez limitu.
+              maximum: 600
+              description: Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).
+            maxAttempts:
+              type: [integer, 'null']
+              format: int32
+              minimum: 1
+              maximum: 20
+              description: Nejvyšší počet pokusů jednoho studenta; `null` = bez omezení (R44, ASM-049).
+            showCorrectAnswers:
+              type: boolean
+              description: |
+                „Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota
+                v okamžiku zobrazení výsledku.
+            questionCount:
+              type: integer
+              minimum: 0
+              readOnly: true
+              description: Počet otázek.
+            maxScore:
+              type: integer
+              minimum: 0
+              readOnly: true
+              description: Součet bodů otázek (QZ-032).
+            hasTextureQuestion:
+              type: boolean
+              readOnly: true
+              description: Kvíz má otázku na texturu; UI podle toho připraví prohlížeč modelů (líně, R51).
 
     Quiz:
-      description: Detail kvízu bez klíče odpovědí (`QuizEntity` s vynechaným `answers`).
+      description: |
+        Detail kvízu s otázkami bez klíče odpovědí (`getQuiz`, jen učitel a správce). Položky řazení a pravý sloupec
+        přiřazení jsou seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
       allOf:
         - $ref: '#/components/schemas/QuickQuiz'
         - type: object
-          required: [questions]
+          required: [questions, issues]
           properties:
             questions:
               type: array
               items:
                 $ref: '#/components/schemas/Question'
+            issues:
+              $ref: '#/components/schemas/QuizIssues'
 
     QuizWithAnswers:
       x-mish-answer-key: true
-      description: Detail kvízu včetně klíče odpovědí (`QuizEntity`), jen pro akci `quiz.read-answer-key`.
+      description: Detail kvízu s klíčem odpovědí u každé otázky; jen vlastník s rolí `teacher` a správce.
       allOf:
-        - $ref: '#/components/schemas/Quiz'
+        - $ref: '#/components/schemas/QuickQuiz'
         - type: object
-          required: [answers]
+          required: [questions, issues]
           properties:
-            answers:
+            questions:
               type: array
-              description: Odpovědi propojené s otázkami přes `questionId`.
               items:
-                $ref: '#/components/schemas/Answer'
+                $ref: '#/components/schemas/QuestionWithKey'
+            issues:
+              $ref: '#/components/schemas/QuizIssues'
+
+    QuizIssues:
+      type: array
+      readOnly: true
+      maxItems: 200
+      description: |
+        Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž
+        model není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),
+        s `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz
+        jde publikovat i spustit.
+      items:
+        $ref: './common.yaml#/components/schemas/ProblemFieldError'
 
     QuickQuizPage:
-      description: Stránka kvízů (`PageResult<QuickQuizEntity>`).
+      description: Stránka kvízů.
       allOf:
         - $ref: './common.yaml#/components/schemas/PageInfo'
         - type: object
@@ -313,36 +553,44 @@ components:
     QuizInput:
       type: object
       description: |
-        Data kvízu zapisovaná klientem. `answers[i]` patří k `questions[i]`; server doplní nebo
-        zachová `questionId` a propojí podle něj otázku s odpovědí.
-      required: [name, questions, answers]
+        Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`
+        s `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).
+      required: [name, description, timeLimit, maxAttempts, showCorrectAnswers, questions]
       properties:
         name:
           type: string
           minLength: 1
-          description: Název kvízu, nesmí být prázdný.
+          maxLength: 200
+          description: Název kvízu, nesmí být prázdný (QZ-001).
         description:
-          type: [string, 'null']
-          description: Popis kvízu.
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Popis kvízu, povinný (QZ-003, R42).
         chapterId:
           type: [string, 'null']
-          description: Kapitola kvízu; pokud je vyplněná, musí existovat.
+          description: Kapitola kvízu; pokud je vyplněná, musí existovat (QZ-004). `null` = kvíz bez kapitoly (Q11 A).
         timeLimit:
-          type: [integer, 'null']
+          type: integer
           format: int32
           minimum: 0
-          description: Časový limit v minutách; 0 nebo `null` znamená bez limitu.
+          maximum: 600
+          description: Časový limit v minutách, povinný; `0` = bez limitu (QZ-002).
+        maxAttempts:
+          type: [integer, 'null']
+          format: int32
+          minimum: 1
+          maximum: 20
+          description: Nejvyšší počet pokusů; `null` = bez omezení (R44).
+        showCorrectAnswers:
+          type: boolean
+          description: Po odeslání ukázat studentům správné odpovědi (R47); editor předvyplní `false`.
         questions:
           type: array
           minItems: 1
+          maxItems: 100
           items:
-            $ref: '#/components/schemas/Question'
-        answers:
-          type: array
-          minItems: 1
-          description: Stejný počet a pořadí jako `questions`; typ odpovědi musí odpovídat typu otázky.
-          items:
-            $ref: '#/components/schemas/Answer'
+            $ref: '#/components/schemas/QuestionWithKey'
 
     QuizUpdate:
       description: Úprava kvízu s očekávanou verzí.
@@ -354,305 +602,322 @@ components:
             version:
               $ref: './common.yaml#/components/schemas/ExpectedVersion'
 
-    # --- Otázky (AbstractQuestionData), diskriminátor _class jako Jackson @JsonTypeInfo ---
+    # --- Otázky bez klíče (getQuiz) ---------------------------------------------------------------------------
     Question:
-      description: Otázka kvízu, polymorfní podle `_class`.
+      description: Otázka kvízu bez klíče, polymorfní podle `type`.
       oneOf:
-        - $ref: '#/components/schemas/MultipleChoiceQuestionData'
-        - $ref: '#/components/schemas/SingleChoiceQuestionData'
-        - $ref: '#/components/schemas/OpenTextQuestionData'
-        - $ref: '#/components/schemas/MatchingQuestionData'
-        - $ref: '#/components/schemas/OrderingQuestionData'
-        - $ref: '#/components/schemas/TextureClickQuestionData'
+        - $ref: '#/components/schemas/SingleChoiceQuestion'
+        - $ref: '#/components/schemas/MultipleChoiceQuestion'
+        - $ref: '#/components/schemas/OpenTextQuestion'
+        - $ref: '#/components/schemas/MatchingQuestion'
+        - $ref: '#/components/schemas/OrderingQuestion'
+        - $ref: '#/components/schemas/TextureClickQuestion'
       discriminator:
-        propertyName: _class
+        propertyName: type
         mapping:
-          MultipleChoiceQuestionData: '#/components/schemas/MultipleChoiceQuestionData'
-          SingleChoiceQuestionData: '#/components/schemas/SingleChoiceQuestionData'
-          OpenTextQuestionData: '#/components/schemas/OpenTextQuestionData'
-          MatchingQuestionData: '#/components/schemas/MatchingQuestionData'
-          OrderingQuestionData: '#/components/schemas/OrderingQuestionData'
-          TextureClickQuestionData: '#/components/schemas/TextureClickQuestionData'
+          SINGLE_CHOICE: '#/components/schemas/SingleChoiceQuestion'
+          MULTIPLE_CHOICE: '#/components/schemas/MultipleChoiceQuestion'
+          OPEN_TEXT: '#/components/schemas/OpenTextQuestion'
+          MATCHING: '#/components/schemas/MatchingQuestion'
+          ORDERING: '#/components/schemas/OrderingQuestion'
+          TEXTURE_CLICK: '#/components/schemas/TextureClickQuestion'
 
     QuestionBase:
       type: object
       description: Společné atributy otázek.
-      required: [_class, type, questionText, points]
+      required: [type, questionText, points]
       properties:
-        _class:
-          type: string
-          description: Název typu (diskriminátor).
         questionId:
-          type: [string, 'null']
-          description: ID otázky; při zápisu ho server doplní, pokud chybí.
+          $ref: '#/components/schemas/QuestionId'
+        type:
+          $ref: '#/components/schemas/QuestionType'
         questionText:
           type: string
           minLength: 1
-          description: Znění otázky.
-        type:
-          $ref: '#/components/schemas/QuestionType'
+          maxLength: 2000
+          description: Znění otázky, prostý text (QZ-008, R42).
         points:
           type: integer
           format: int32
           minimum: 1
-          description: Počet bodů za správnou odpověď.
+          maximum: 100
+          description: Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).
 
-    MultipleChoiceQuestionData:
-      description: Otázka s více správnými možnostmi.
+    SingleChoiceQuestion:
+      description: Otázka s jednou správnou možností; možnosti se studentovi nemíchají (R41).
       allOf:
         - $ref: '#/components/schemas/QuestionBase'
         - type: object
           required: [options]
           properties:
-            _class:
-              const: MultipleChoiceQuestionData
-            type:
-              const: MULTIPLE_CHOICE
-            options:
-              type: array
-              minItems: 2
-              items:
-                type: string
-
-    SingleChoiceQuestionData:
-      description: Otázka s jednou správnou možností.
-      allOf:
-        - $ref: '#/components/schemas/QuestionBase'
-        - type: object
-          required: [options]
-          properties:
-            _class:
-              const: SingleChoiceQuestionData
             type:
               const: SINGLE_CHOICE
             options:
               type: array
               minItems: 2
+              maxItems: 20
               items:
-                type: string
+                $ref: '#/components/schemas/QuizItem'
 
-    OpenTextQuestionData:
+    MultipleChoiceQuestion:
+      description: Otázka s jednou nebo více správnými možnostmi; možnosti se nemíchají (R41).
+      allOf:
+        - $ref: '#/components/schemas/QuestionBase'
+        - type: object
+          required: [options]
+          properties:
+            type:
+              const: MULTIPLE_CHOICE
+            options:
+              type: array
+              minItems: 2
+              maxItems: 20
+              items:
+                $ref: '#/components/schemas/QuizItem'
+
+    OpenTextQuestion:
       description: Otázka s volnou textovou odpovědí.
       allOf:
         - $ref: '#/components/schemas/QuestionBase'
         - type: object
           properties:
-            _class:
-              const: OpenTextQuestionData
             type:
               const: OPEN_TEXT
             placeholder:
               type: string
+              maxLength: 500
               default: ''
               description: Nápověda v poli pro odpověď.
 
-    MatchingQuestionData:
-      description: Přiřazovací otázka – levé položky se párují s pravými.
+    MatchingQuestion:
+      description: |
+        Přiřazovací otázka. V `QuestionWithKey` (editor) je pravý sloupec v pořadí autora; v `Question` (`getQuiz`)
+        seřazený podle `itemId` (QZ-045) a student ho dostane zamíchaný (R41).
       allOf:
         - $ref: '#/components/schemas/QuestionBase'
         - type: object
           required: [leftItems, rightItems]
           properties:
-            _class:
-              const: MatchingQuestionData
             type:
               const: MATCHING
             leftItems:
               type: array
+              minItems: 2
+              maxItems: 20
               items:
-                type: string
+                $ref: '#/components/schemas/QuizItem'
             rightItems:
               type: array
+              minItems: 2
+              maxItems: 20
               items:
-                type: string
+                $ref: '#/components/schemas/QuizItem'
 
-    OrderingQuestionData:
-      description: Otázka na seřazení položek.
+    OrderingQuestion:
+      description: |
+        Otázka na seřazení položek. V `QuestionWithKey` (editor) jsou položky v pořadí autora; v `Question`
+        (`getQuiz`) seřazené podle `itemId` (QZ-045), protože autorské pořadí je klíč, a student je dostane zamíchané (R41).
       allOf:
         - $ref: '#/components/schemas/QuestionBase'
         - type: object
           required: [items]
           properties:
-            _class:
-              const: OrderingQuestionData
             type:
               const: ORDERING
             items:
               type: array
+              minItems: 2
+              maxItems: 20
               items:
-                type: string
+                $ref: '#/components/schemas/QuizItem'
 
-    TextureClickQuestionData:
-      description: Otázka na kliknutí do oblasti textury modelu.
+    TextureClickQuestion:
+      description: |
+        Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je
+        `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`).
       allOf:
         - $ref: '#/components/schemas/QuestionBase'
         - type: object
           required: [modelId, textureId]
           properties:
-            _class:
-              const: TextureClickQuestionData
             type:
               const: TEXTURE_CLICK
             modelId:
-              type: string
-              description: ID souboru modelu (musí existovat).
+              $ref: './common.yaml#/components/schemas/Id'
             textureId:
-              type: string
-              description: ID souboru textury (musí existovat).
+              $ref: './common.yaml#/components/schemas/Id'
 
-    # --- Odpovědi (AbstractAnswerData) ---
-    Answer:
-      x-mish-answer-key: true
-      description: Správná odpověď k otázce, polymorfní podle `_class`.
+    # --- Otázky s klíčem (editor, zápis) ---------------------------------------------------------------------
+    QuestionWithKey:
+      description: Otázka kvízu s klíčem odpovědi ve vlastnosti `key`, polymorfní podle `type`.
       oneOf:
-        - $ref: '#/components/schemas/MultipleChoiceAnswerData'
-        - $ref: '#/components/schemas/SingleChoiceAnswerData'
-        - $ref: '#/components/schemas/OpenTextAnswerData'
-        - $ref: '#/components/schemas/MatchingAnswerData'
-        - $ref: '#/components/schemas/OrderingAnswerData'
-        - $ref: '#/components/schemas/TextureClickAnswerData'
+        - $ref: '#/components/schemas/SingleChoiceQuestionWithKey'
+        - $ref: '#/components/schemas/MultipleChoiceQuestionWithKey'
+        - $ref: '#/components/schemas/OpenTextQuestionWithKey'
+        - $ref: '#/components/schemas/MatchingQuestionWithKey'
+        - $ref: '#/components/schemas/OrderingQuestionWithKey'
+        - $ref: '#/components/schemas/TextureClickQuestionWithKey'
       discriminator:
-        propertyName: _class
+        propertyName: type
         mapping:
-          MultipleChoiceAnswerData: '#/components/schemas/MultipleChoiceAnswerData'
-          SingleChoiceAnswerData: '#/components/schemas/SingleChoiceAnswerData'
-          OpenTextAnswerData: '#/components/schemas/OpenTextAnswerData'
-          MatchingAnswerData: '#/components/schemas/MatchingAnswerData'
-          OrderingAnswerData: '#/components/schemas/OrderingAnswerData'
-          TextureClickAnswerData: '#/components/schemas/TextureClickAnswerData'
+          SINGLE_CHOICE: '#/components/schemas/SingleChoiceQuestionWithKey'
+          MULTIPLE_CHOICE: '#/components/schemas/MultipleChoiceQuestionWithKey'
+          OPEN_TEXT: '#/components/schemas/OpenTextQuestionWithKey'
+          MATCHING: '#/components/schemas/MatchingQuestionWithKey'
+          ORDERING: '#/components/schemas/OrderingQuestionWithKey'
+          TEXTURE_CLICK: '#/components/schemas/TextureClickQuestionWithKey'
 
-    AnswerBase:
+    SingleChoiceQuestionWithKey:
+      allOf:
+        - $ref: '#/components/schemas/SingleChoiceQuestion'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              $ref: '#/components/schemas/SingleChoiceAnswerKey'
+
+    MultipleChoiceQuestionWithKey:
+      allOf:
+        - $ref: '#/components/schemas/MultipleChoiceQuestion'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              $ref: '#/components/schemas/MultipleChoiceAnswerKey'
+
+    OpenTextQuestionWithKey:
+      allOf:
+        - $ref: '#/components/schemas/OpenTextQuestion'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              $ref: '#/components/schemas/OpenTextAnswerKey'
+
+    MatchingQuestionWithKey:
+      allOf:
+        - $ref: '#/components/schemas/MatchingQuestion'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              $ref: '#/components/schemas/MatchingAnswerKey'
+
+    OrderingQuestionWithKey:
+      allOf:
+        - $ref: '#/components/schemas/OrderingQuestion'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              $ref: '#/components/schemas/OrderingAnswerKey'
+
+    TextureClickQuestionWithKey:
+      allOf:
+        - $ref: '#/components/schemas/TextureClickQuestion'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              $ref: '#/components/schemas/TextureClickAnswerKey'
+
+    # --- Klíče odpovědí (x-mish-answer-key: true, AUTH-025) ---------------------------------------------------
+    SingleChoiceAnswerKey:
       x-mish-answer-key: true
       type: object
-      description: Společné atributy odpovědí.
-      required: [_class, type]
+      description: Správná možnost (QZ-013).
+      required: [type, correctItemId]
       properties:
-        _class:
-          type: string
-          description: Název typu (diskriminátor).
-        questionId:
-          type: [string, 'null']
-          description: ID otázky, ke které odpověď patří; při zápisu ho server nastaví podle pořadí.
         type:
-          $ref: '#/components/schemas/QuestionType'
+          const: SINGLE_CHOICE
+        correctItemId:
+          $ref: '#/components/schemas/ItemId'
 
-    MultipleChoiceAnswerData:
+    MultipleChoiceAnswerKey:
       x-mish-answer-key: true
-      description: Indexy správných možností.
-      allOf:
-        - $ref: '#/components/schemas/AnswerBase'
-        - type: object
-          required: [correctItems]
-          properties:
-            _class:
-              const: MultipleChoiceAnswerData
-            type:
-              const: MULTIPLE_CHOICE
-            correctItems:
-              type: array
-              minItems: 1
-              uniqueItems: true
-              items:
-                type: integer
-                minimum: 0
+      type: object
+      description: Správné možnosti, aspoň jedna, žádná dvakrát (QZ-014); hodnotí se jako množina (ASM-030).
+      required: [type, correctItemIds]
+      properties:
+        type:
+          const: MULTIPLE_CHOICE
+        correctItemIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ItemId'
 
-    SingleChoiceAnswerData:
+    OpenTextAnswerKey:
       x-mish-answer-key: true
-      description: Index správné možnosti.
-      allOf:
-        - $ref: '#/components/schemas/AnswerBase'
-        - type: object
-          required: [correctIndex]
-          properties:
-            _class:
-              const: SingleChoiceAnswerData
-            type:
-              const: SINGLE_CHOICE
-            correctIndex:
-              type: integer
-              minimum: 0
+      type: object
+      description: Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).
+      required: [type, acceptableAnswers, exactMatch]
+      properties:
+        type:
+          const: OPEN_TEXT
+        acceptableAnswers:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: |
+            Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody
+            i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        exactMatch:
+          type: boolean
+          description: |
+            Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.
+            Chybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.
 
-    OpenTextAnswerData:
+    MatchingAnswerKey:
       x-mish-answer-key: true
-      description: Uznávané odpovědi na otevřenou otázku.
-      allOf:
-        - $ref: '#/components/schemas/AnswerBase'
-        - type: object
-          required: [acceptableAnswers]
-          properties:
-            _class:
-              const: OpenTextAnswerData
-            type:
-              const: OPEN_TEXT
-            acceptableAnswers:
-              type: array
-              minItems: 1
-              description: Server je ořízne, vynechá prázdné a sloučí ty, které se liší jen velikostí písmen.
-              items:
-                type: string
-            exactMatch:
-              type: [boolean, 'null']
-              description: Porovnávat přesně včetně velikosti písmen.
+      type: object
+      description: |
+        Správné dvojice `{ levé itemId → pravé itemId }`: každá levá položka právě jednou, žádná pravá dvakrát
+        (QZ-018, QZ-019, QZ-020, R41).
+      required: [type, correctMatches]
+      properties:
+        type:
+          const: MATCHING
+        correctMatches:
+          type: object
+          minProperties: 1
+          maxProperties: 20
+          propertyNames:
+            pattern: '^[A-Za-z0-9_-]{1,64}$'
+          additionalProperties:
+            $ref: '#/components/schemas/ItemId'
 
-    MatchingAnswerData:
+    OrderingAnswerKey:
       x-mish-answer-key: true
-      description: Správné dvojice; klíč je index levé položky, hodnota index pravé.
-      allOf:
-        - $ref: '#/components/schemas/AnswerBase'
-        - type: object
-          required: [correctMatches]
-          properties:
-            _class:
-              const: MatchingAnswerData
-            type:
-              const: MATCHING
-            correctMatches:
-              type: object
-              description: Každá levá položka je spárovaná právě jednou.
-              propertyNames:
-                pattern: '^[0-9]+$'
-              additionalProperties:
-                type: integer
-                minimum: 0
+      type: object
+      description: Správné pořadí jako `itemId` položek, každá právě jednou (QZ-016, R41).
+      required: [type, correctOrder]
+      properties:
+        type:
+          const: ORDERING
+        correctOrder:
+          type: array
+          minItems: 2
+          maxItems: 20
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ItemId'
 
-    OrderingAnswerData:
+    TextureClickAnswerKey:
       x-mish-answer-key: true
-      description: Správné pořadí položek (indexy).
-      allOf:
-        - $ref: '#/components/schemas/AnswerBase'
-        - type: object
-          required: [correctOrder]
-          properties:
-            _class:
-              const: OrderingAnswerData
-            type:
-              const: ORDERING
-            correctOrder:
-              type: array
-              description: Obsahuje každou položku právě jednou.
-              items:
-                type: integer
-                minimum: 0
-
-    TextureClickAnswerData:
-      x-mish-answer-key: true
-      description: Správná oblast textury určená barvou.
-      allOf:
-        - $ref: '#/components/schemas/AnswerBase'
-        - type: object
-          required: [hexColor]
-          properties:
-            _class:
-              const: TextureClickAnswerData
-            type:
-              const: TEXTURE_CLICK
-            modelId:
-              type: [string, 'null']
-              description: ID souboru modelu.
-            textureId:
-              type: [string, 'null']
-              description: ID souboru textury.
-            hexColor:
-              type: string
-              minLength: 1
-              description: Barva oblasti z CSV anotace textury.
+      type: object
+      description: Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky.
+      required: [type, areaColor]
+      properties:
+        type:
+          const: TEXTURE_CLICK
+        areaColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          description: Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).

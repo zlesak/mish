@@ -17,7 +17,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 |---|---|
 | #65 – realmové role `student`, `teacher`, `admin` v `realm_access.roles`, přidělené skupinami (`MISH-ucitele` → `teacher`, `MISH-spravci` → `admin`), výchozí role `student` | Tři sloupce rolí; služby čtou role jen z tokenu, změna se projeví po dalším přihlášení. Staré role `create_chapter`, `create_quiz`, `student_action` končí. |
 | #119 – přístup ke kapitole = platné zpřístupnění pro studenta, jeho skupinu nebo všechny přihlášené (od–do); kurz oprávnění nenese ([ADR 0003](../adr/0003-kurzy-a-pristup.md)) | `chapter.read-granted` s podmínkou `access-grant`; kvíz dědí přes `chapter-access`; objekty `course`, `group`, `enrollment`, `access-grant`. |
-| #56 / #119 – učitel vidí výsledky studentů svého kurzu (pravidlo F16 „výsledky ke svým kvízům“ zrušeno, #97) | `result.read-others` pro `teacher` s podmínkou `course-teacher`. |
+| #56 – učitel vidí výsledky kvízů, které vlastní ([ADR 0006](../adr/0006-kvizy-v1.md) R49; výsledky podle kurzu #119 až v1.1, Q12) | `result.read-others`, `result.read-correct-answers`, `result.read-overview` pro `teacher` s podmínkou `quiz-owner`. |
 | #121 / #111 – LTI Instructor nedává `teacher`; skupiny `moodle` nejdou ručně měnit; kurzy, skupiny, zápisy a zpřístupnění spravují vlastníci a správce | poznámka u role `teacher`, podmínka `group-manual`, cizí kurz/skupina pro učitele `deny`. |
 | #80 – oprávnění před validací | `checkOrder`: role a podmínky buňky se kontrolují dřív než tvar a doménová pravidla. |
 | #64 – 403 vysvětlí, jak získat roli | Zamítnutí rolí vrací `ROLE_REQUIRED` s `params.roles`, zamítnutí buňkou `NOT_PERMITTED`. |
@@ -28,6 +28,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 | [D2](../adr/README.md#rozhodnutí-m0) (#65) – `admin` nezahrnuje `teacher` | Tvorba obsahu (`*.create`, `group.create`, import) jen `teacher`. |
 | [D5](../adr/README.md#rozhodnutí-m0) (#119) – publikování kapitoly založí zpřístupnění „všem přihlášeným“ | `chapter.publish-*` (`publishChapter`, `unpublishChapter`), CRS-013. |
 | [ADR 0005](../adr/0005-obsah-v1.md) (R27, R30, R32, R35, R36) – obsah v1 | `chapter.read-others` pro učitele `allow` (R35, Q10 u kapitol), `?version=` u `DELETE` (R36, Q8), `model.upload-file` (R30), `model.read-usage` (R27), `user.read-teachers` (R32). |
+| [ADR 0006](../adr/0006-kvizy-v1.md) (R41, R44, R47, R48, R49) – kvízy v1 | `quiz.read-questions` (otázky jen učitel a správce, R41), `quiz.read-others` pro učitele `allow` (Q10 A), Q11 A v podmínce `chapter-access`, Q16 `deny`, objekt `attempt` (vlastní pokus, cizí 404), `result.*` s `quiz-owner`, správce čte výsledky s auditem (Q4). |
 | [D6](../adr/README.md#rozhodnutí-m0) (#113) – samostatné `ownerId`, `creatorId` je historický autor | Podmínka `owner` = `ownerId`; změna vlastníka mění jen `ownerId`. |
 | [D7](../adr/README.md#rozhodnutí-m0) (#119) – koncept a nezpřístupněný obsah jsou pro studenta 404 | `denyAs: 404` u `*.read-others` / `*.read-draft`. |
 | #117 / #123 – dlouhé operace jako `202` + `/operations/{id}` | Objekt `operation`: číst a zrušit smí ten, kdo operaci spustil, a správce; `search.reindex` a `personal-data.erase` jen správce. |
@@ -39,14 +40,14 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
   sjednocení oprávnění. `student` má každý (výchozí role realmu), takže učitel si může vyzkoušet
   kvíz a vidí své vlastní výsledky.
 - **`conditions`** – pojmenované podmínky nad objektem (`owner`, `not-owner`, `published`, `draft`,
-  `self`, `access-grant`, `chapter-access`, `course-owner`, `course-visible`, `course-teacher`,
+  `self`, `access-grant`, `chapter-access`, `course-owner`, `course-visible`, `course-teacher`, `quiz-owner`,
   `chapter-owner`, `group-owner`, `group-manual`, `enrolled-self`, `join-code-valid`, `initiator`, `cancellable`,
   `show-correct-answers`, `not-in-use`, `entry-role`, `not-entry-role`).
 - **`checkOrder`** – pořadí kontrol v modulu a odpověď při neúspěchu: 401 → 403 role → 404 →
   403 buňka → 400/422 validace → 409 při zápisu. Kontrola `version` je až u zápisu, protože je
   atomická se zápisem (podmíněný `findAndReplace`, jak to od zlesak/mishappfrontend#100 dělá i
   starý systém).
-- **`questions`** – otevřené otázky (Q3, Q4, Q5, Q10–Q16; Q1, Q2, Q6, Q7, Q8, Q9 jsou rozhodnuté nebo zrušené; Q10 je rozhodnutá jen pro kapitoly) s možnostmi a případným předpokladem.
+- **`questions`** – otevřené otázky (Q3, Q5, Q10, Q12–Q15; Q1, Q2, Q4, Q6–Q9, Q11 a Q16 jsou rozhodnuté nebo zrušené; Q10 je rozhodnutá pro kapitoly a kvízy, otevřená zůstává pro kurzy; Q12 je odložená do v1.1) s možnostmi a případným předpokladem.
 - **`objects.<objekt>.actions.<akce>`** – jedna akce:
   - `operations` – `operationId` z [`docs/api`](../api/README.md), které akci provádějí. Prázdný
     seznam znamená, že operace v kontraktu zatím není (`contractGap` říká proč a kde vznikne), nebo
@@ -66,7 +67,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 
 **`undecided`** znamená, že issues buňku nerozhodují. Do rozhodnutí ji `@mish/service-kit` vynucuje
 jako `deny` (výchozí zamítnutí) a generátor pro ni vytvoří test zamítnutí, který v názvu nese otázku
-(`PERM quiz.read-others/teacher: undecided (Q10) → denied …`). Po rozhodnutí se buňka přepíše na
+(`PERM course.read-others/teacher: undecided (Q10) → denied …`). Po rozhodnutí se buňka přepíše na
 `allow`/`deny`, otázka se odstraní a vygenerovaný test se změní s ní.
 
 ## Vazba na kontrakty
@@ -131,16 +132,17 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 - *cizí* (`not-owner`) – přihlášený vlastníkem není, nebo objekt vlastníka nemá
 - *publikované* (`published`) – stav Publikováno
 - *koncept* (`draft`) – stav Koncept
-- *vlastní* (`self`) – výsledek patří přihlášenému
+- *vlastní* (`self`) – výsledek nebo pokus patří přihlášenému
 - *kvíz ukazuje odpovědi* (`show-correct-answers`) – kvíz má zapnuté ukazování správných odpovědí
 - *nepoužívaný* (`not-in-use`) – model nepoužívá kapitola ani kvíz
 - *role návodu* (`entry-role`) – návod je veřejný nebo uvádí roli uživatele
 - *návod jiné role* (`not-entry-role`) – návod uvádí role a uživatel žádnou z nich nemá
 - *zpřístupněno* (`access-grant`) – platné zpřístupnění kapitoly pro uživatele, jeho skupinu nebo všechny
-- *kapitola zpřístupněna* (`chapter-access`) – kvíz patří ke kapitole, kterou uživatel smí číst
+- *kapitola zpřístupněna* (`chapter-access`) – kvíz patří ke kapitole, kterou uživatel smí číst, nebo ke kapitole nepatří (Q11 A)
 - *vlastník kurzu* (`course-owner`) – přihlášený je mezi vlastníky kurzu
 - *vidí kapitolu kurzu* (`course-visible`) – uživatel smí číst aspoň jednu kapitolu kurzu
-- *student mého kurzu* (`course-teacher`) – student výsledku je zapsaný v kurzu, který uživatel vlastní
+- *student mého kurzu* (`course-teacher`) – student výsledku je zapsaný v kurzu, který uživatel vlastní (ve v1 nepoužito)
+- *vlastník kvízu* (`quiz-owner`) – uživatel je aktuálním (po smazání posledním) vlastníkem kvízu výsledku
 - *vlastník kapitoly* (`chapter-owner`) – přihlášený vlastní kapitolu zpřístupnění
 - *vlastník skupiny* (`group-owner`) – přihlášený vlastní skupinu
 - *ruční skupina* (`group-manual`) – skupina má zdroj `manual`
@@ -175,24 +177,27 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `model.delete-others` | `deleteModel` | ne | ne | **ano** – cizí, nepoužívaný |  |
 | `model.change-owner` | `changeModelOwner` | ne | ne | **ano** | Nové. |
 | `model.read-usage` | `getModelUsage` | ne | **ano** | **ano** | Nové – starý systém výčet ukazuje jen v hlášce odmítnutého smazání. |
-| `quiz.read-granted` | `listQuizzes`, `getQuiz`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna (Q11) | **ano** – publikované, kapitola zpřístupněna (Q11) | **ano** – publikované, kapitola zpřístupněna (Q11) | Dnes vidí každý kvíz každý přihlášený. |
-| `quiz.read-own` | `listQuizzes`, `getQuiz`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
-| `quiz.read-others` | `listQuizzes`, `getQuiz`, `getQuizSummary` | ne (404) | **? Q10** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
+| `quiz.read-granted` | `listQuizzes`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes vidí každý kvíz každý přihlášený. |
+| `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
+| `quiz.read-others` | `listQuizzes`, `getQuizSummary` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
+| `quiz.read-questions` | `getQuiz` | ne | **ano** | **ano** | Dnes čte otázky kvízu každý přihlášený (náhled bez klíče). |
 | `quiz.read-answer-key` | `getQuizWithAnswers` | ne | **ano** – vlastník | **ano** | Dnes stačí role create_quiz pro jakýkoli kvíz; nově vlastník s rolí teacher a správce. |
-| `quiz.read-answer-key-others` | `getQuizWithAnswers` | ne | **? Q16** – cizí, kapitola zpřístupněna | ne |  |
+| `quiz.read-answer-key-others` | `getQuizWithAnswers` | ne | ne | ne |  |
 | `quiz.create` | `createQuiz` | ne | **ano** | ne |  |
 | `quiz.edit-own` | `updateQuiz` | ne | **ano** – vlastník | ne | Autor bez role teacher svůj kvíz už neupraví. |
 | `quiz.edit-others` | `updateQuiz` | ne | ne | **ano** – cizí |  |
-| `quiz.publish-own` | – (chybí v kontraktu) | ne | **ano** – vlastník | ne |  |
-| `quiz.publish-others` | – (chybí v kontraktu) | ne | ne | **ano** – cizí |  |
+| `quiz.publish-own` | `publishQuiz`, `unpublishQuiz` | ne | **ano** – vlastník | ne |  |
+| `quiz.publish-others` | `publishQuiz`, `unpublishQuiz` | ne | ne | **ano** – cizí |  |
 | `quiz.delete-own` | `deleteQuiz` | ne | **ano** – vlastník | ne |  |
 | `quiz.delete-others` | `deleteQuiz` | ne | ne | **ano** – cizí |  |
-| `quiz.change-owner` | – (chybí v kontraktu) | ne | ne | **ano** | Nové. |
-| `quiz.take` | `startQuizAttempt`, `submitQuizAttempt` | **ano** – publikované, kapitola zpřístupněna (Q11) | **ano** – publikované, kapitola zpřístupněna (Q11) | **ano** – publikované, kapitola zpřístupněna (Q11) | Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly. |
+| `quiz.change-owner` | `changeQuizOwner` | ne | ne | **ano** | Nové. |
+| `quiz.take` | `startQuizAttempt` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly. |
+| `attempt.take` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje. |
+| `attempt.access-others` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | ne (404) | ne (404) | ne (404) |  |
 | `result.read-own` | `listQuizResults`, `getQuizResult`, `getQuizResultSummary` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní |  |
-| `result.read-others` | `listQuizResults`, `getQuizResult`, `getQuizResultSummary` | ne | **ano** – student mého kurzu (Q12) | **? Q4** | Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen studentů svého kurzu (#56, |
-| `result.read-correct-answers` | `getQuizResult` | **ano** – vlastní, kvíz ukazuje odpovědi | **ano** – student mého kurzu (Q12) | **? Q4** | Dnes výsledek správné odpovědi neukazuje nikomu. |
-| `result.quiz-overview` | – (chybí v kontraktu) | ne | **ano** – student mého kurzu (Q12) | **? Q4** | Nové. |
+| `result.read-others` | `listQuizResults`, `getQuizResult`, `getQuizResultSummary` | ne | **ano** – vlastník kvízu | **ano** | Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen kvízů, které vlastní (R49); výsledky podle kurzu v1.1 (Q12). |
+| `result.read-correct-answers` | `getQuizResult` | **ano** – vlastní, kvíz ukazuje odpovědi | **ano** – vlastník kvízu | **ano** | Dnes výsledek správné odpovědi neukazuje nikomu. |
+| `result.read-overview` | `getQuizResultsOverview` | ne | **ano** – vlastník kvízu | **ano** | Nové. |
 | `result.edit-or-delete` | – (mimo API) | nikdo | nikdo | nikdo |  |
 | `course.read-visible` | `listCourses`, `getCourse` | **ano** – publikované, vidí kapitolu kurzu | **ano** – publikované, vidí kapitolu kurzu | **ano** – publikované, vidí kapitolu kurzu | Nové ve v1 (#119); obrazovky ve v1.1 (#120). |
 | `course.read-own` | `listCourses`, `getCourse` | ne | **ano** – vlastník kurzu | ne |  |
@@ -226,9 +231,10 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `personal-data.erase` | `requestPersonalDataErasure` | ne | ne | **ano** |  |
 | `personal-data.export-own` | – (mimo API) | nikdo | nikdo | nikdo |  |
 
-Akce bez operace jsou v matici dopředu, aby je řezy fáze 2 (#56, #58, #113, #120)
-dostaly s hotovým pravidlem; operace se do kontraktu přidá s nimi (validace F05). Operace modelů a
-kapitol z M2 (#46, #47, #113) doplnila položka M2-1 ([ADR 0005](../adr/0005-obsah-v1.md)).
+Akce bez operace jsou v matici dopředu, aby je řezy fáze 2 (#120) dostaly s hotovým pravidlem; operace se
+do kontraktu přidá s nimi (validace F05). Operace modelů a kapitol z M2 (#46, #47, #113) doplnila položka M2-1
+([ADR 0005](../adr/0005-obsah-v1.md)), operace kvízů, pokusů a výsledků z M3 (#56, #58, #113) položka M3-1
+([ADR 0006](../adr/0006-kvizy-v1.md)).
 
 ## Otevřené otázky
 
@@ -237,18 +243,16 @@ Buňky `undecided` a předpoklady. Rozhodnutí se zapíše do issue, pak do `per
 | # | Otázka | Možnosti / předpoklad | Buňky |
 |---|---|---|---|
 | Q3 | Má v1 spoluvlastníky obsahu („případně spoluvlastní“, #111)? | Předpoklad: kapitola, model, kvíz mají jednoho vlastníka; kurz má seznam vlastníků (#119). | podmínka `owner` |
-| Q4 | Vidí správce výsledky všech studentů (např. po odchodu učitele)? (#111, #110) | – | `result.read-others`, `result.read-correct-answers`, `result.quiz-overview` (admin) |
 | Q5 | Kdo čte auditní stopu a kde? V aplikaci na to není obrazovka ani operace. (#17, #96) | – | `audit.read` (admin) |
 | ~~Q1, Q2, Q6, Q9~~ | Rozhodnuto: Q1 = D1 (cizí obsah jen vlastník a správce), Q2 = D2 (admin ≠ teacher), Q6 = D7 (404), Q9 = D6 (`ownerId`). | – | – |
 | ~~Q7~~ | Zrušena: pořadí kapitol je v kurzu (#119), mění ho vlastník kurzu (`course.edit-own`). | – | – |
+| ~~Q4, Q11, Q16~~ | Rozhodnuto ([ADR 0006](../adr/0006-kvizy-v1.md) R49): Q4 správce čte všechny výsledky jen ke čtení s auditem; Q11 A publikovaný kvíz bez kapitoly vidí a spustí každý přihlášený; Q16 klíč cizího kvízu učitel nečte. | – | `result.*` (admin), `chapter-access`, `quiz.read-answer-key-others` |
 | ~~Q8~~ | Rozhodnuto ([ADR 0005](../adr/0005-obsah-v1.md) R36): `DELETE` ověřuje `version` (`?version=`, `409 VERSION_CONFLICT`). | – | `*.delete-*` |
-| Q10 | Vidí učitel cizí kapitolu a kurz bez zpřístupnění (i koncept)? #47: „koncept vidí jen učitelé“, #119: „bez zpřístupnění jen vlastníci a správce“. Rozhoduje i vložení cizí kapitoly do svého kurzu a viditelnost kvízu, jehož kapitolu učitel číst nesmí. Do rozhodnutí ne. | A: každý učitel vše; B: jen vlastník a správce, ostatní přes zpřístupnění. **Pro kapitoly rozhodnuto A** ([ADR 0005](../adr/0005-obsah-v1.md) R35); kurz (v1.1) a kvíz (M3) zůstávají otevřené. | `quiz.read-others`, `course.read-others` (teacher) |
-| Q11 | Kdo vidí a spustí kvíz bez kapitoly (QZ-004)? (#119) | A: všichni přihlášení jako dnes; B: jen vlastník a správce | podmínka `chapter-access` u `quiz.read-granted`, `quiz.take` |
-| Q12 | Vidí učitel všechny výsledky studentů svého kurzu, nebo jen u kvízů z kapitol kurzu? (#56, #119) | Návrh: jen kvízy z kapitol kurzu. | `result.read-others`, `result.read-correct-answers`, `result.quiz-overview` (teacher) |
+| Q10 | Vidí učitel cizí kapitolu a kurz bez zpřístupnění (i koncept)? #47: „koncept vidí jen učitelé“, #119: „bez zpřístupnění jen vlastníci a správce“. Rozhoduje i vložení cizí kapitoly do svého kurzu a viditelnost kvízu, jehož kapitolu učitel číst nesmí. Do rozhodnutí ne. | A: každý učitel vše; B: jen vlastník a správce, ostatní přes zpřístupnění. **Pro kapitoly rozhodnuto A** ([ADR 0005](../adr/0005-obsah-v1.md) R35), **pro kvízy A** ([ADR 0006](../adr/0006-kvizy-v1.md) R49, bez klíče); kurz (v1.1) zůstává otevřený. | `course.read-others` (teacher) |
+| Q12 | Vidí učitel všechny výsledky studentů svého kurzu, nebo jen u kvízů z kapitol kurzu? (#56, #119) | Návrh: jen kvízy z kapitol kurzu. **Odloženo do v1.1** s kurzy (ADR 0006 R49); ve v1 učitel vidí výsledky kvízů, které vlastní (`quiz-owner`). | žádná ve v1 (podmínka `course-teacher`) |
 | Q13 | Rozepíše se zpřístupnění kurzu i na cizí kapitoly v kurzu? (#119) | – | `course.grant-access` (teacher) |
 | Q14 | Vidí učitel cizí skupiny (pro zápis do kurzu a zpřístupnění), nebo jen své? (#119, #120) | – | `group.read-others` (teacher) |
 | Q15 | Smí vlastník kurzu přidat a odebrat spoluvlastníky, nebo jen správce? (#119) | – | `course.manage-owners` (teacher) |
-| Q16 | Smí učitel, který kvíz nevlastní, ale smí číst jeho kapitolu, číst klíč odpovědí? (AUTH-013, #111) | Návrh: ne – podle D1 cizí kvíz neupraví. | `quiz.read-answer-key-others` (teacher) |
 
 ## Jak matici změnit
 

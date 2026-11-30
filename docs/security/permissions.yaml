@@ -9,8 +9,8 @@
 #     MISH role jen čte z tokenu.
 #   - #119: přístup studenta ke kapitole = platné zpřístupnění kapitoly pro něj, jeho skupinu nebo
 #     všechny přihlášené (volitelně od–do); kurz je jen seskupení a oprávnění nenese.
-#   - #56 / #119: učitel vidí výsledky studentů svého kurzu (nahrazuje pravidlo F16 „výsledky ke
-#     svým kvízům“, přijaté riziko v #97 zrušeno).
+#   - #56: učitel vidí výsledky kvízů, které vlastní (ADR 0006 R49, podmínka quiz-owner); výsledky podle
+#     kurzu (#119, Q12) až s kurzy ve v1.1.
 #   - #121 / #111: LTI role Instructor nedává globální teacher; skupiny se zdrojem moodle nejdou
 #     ručně měnit. Kurzy, skupiny, zápisy a zpřístupnění spravují jejich vlastníci a správce.
 #   - #80: oprávnění se kontroluje před validací.
@@ -33,6 +33,12 @@
 #     R35 učitel vidí všechny kapitoly včetně konceptů (Q10 pro kapitoly, varianta A); R36 i DELETE
 #     ověřuje version (Q8); R30 nahrávání po souborech (model.upload-file); R27 použití modelu
 #     (model.read-usage); R32 výběr nového vlastníka ze známých uživatelů (user.read-teachers).
+#   - ADR 0006 „Kvízy v1“ (docs/adr/0006-kvizy-v1.md, rozhodnutí uživatele 30. 11. 2026):
+#     R41 otázky kvízu (getQuiz) jen učitel a správce, student je dostane jen v pokusu (quiz.read-questions);
+#     R44/R48 pokus patří studentovi, cizí pokus 404 (attempt.*); R47 správné odpovědi ve výsledku
+#     (result.read-correct-answers); R49 Q4 správce čte výsledky s auditem, Q10 A učitel vidí všechny kvízy
+#     i koncepty bez klíče, Q11 A publikovaný kvíz bez kapitoly vidí každý přihlášený, Q16 ne, podmínka
+#     quiz-owner místo course-teacher u výsledků.
 #
 # Buňka, kterou issues nerozhodují, má effect: undecided a odkaz na otázku v sekci questions.
 # Do rozhodnutí ji modul vynucuje jako deny (výchozí zamítnutí) a test buňky se nepíše.
@@ -69,13 +75,12 @@ conditions:
   published:
     description: Objekt je ve stavu Publikováno (#46, #47, #58).
     note: >-
-      Kontrakt má state u kapitoly, modelu (#46, ADR 0005) a kurzu. Kvíz se do doby, než #58 (M3)
-      přidá state, chová jako publikovaný (podmínka published u něj vždy platí).
+      Kontrakt má state u kapitoly, modelu (#46, ADR 0005), kvízu (#58, ADR 0006) a kurzu.
   # Dn v poznámkách buněk = rozhodnutí M0 z hlavičky (D1 #111, D2 #65, D5/D7 #119, D6 #113, D8 #11).
   draft:
     description: Objekt je ve stavu Koncept (#46, #47, #58).
   self:
-    description: Výsledek patří přihlášenému (result.userId == token.sub).
+    description: Výsledek nebo pokus patří přihlášenému (result.userId / attempt.userId == token.sub).
   access-grant:
     description: >-
       Kapitola má platné zpřístupnění pro přihlášeného: pro něj osobně, pro skupinu, jejímž je
@@ -84,7 +89,7 @@ conditions:
   chapter-access:
     description: >-
       Kvíz patří ke kapitole, kterou přihlášený smí číst podle chapter.read-granted (viditelnost
-      se dědí, #119). Kvíz bez kapitoly viz Q11.
+      se dědí, #119), nebo kvíz ke kapitole nepatří (Q11 A, ADR 0006 R49: kvíz bez kapitoly vidí každý přihlášený).
   course-owner:
     description: Přihlášený je mezi vlastníky kurzu (kurz má seznam vlastníků, #119).
   course-visible:
@@ -92,7 +97,12 @@ conditions:
   course-teacher:
     description: >-
       Student, jehož je výsledek, je zapsaný (přímo nebo přes skupinu) v kurzu, který přihlášený
-      vlastní (#56, #119). Zda musí kvíz výsledku patřit ke kapitole téhož kurzu, viz Q12.
+      vlastní (#56, #119). Ve v1 ho žádná buňka nepoužívá (kurzy v1.1, ADR 0006 R49); viz Q12.
+  quiz-owner:
+    description: >-
+      Přihlášený je aktuálním vlastníkem kvízu, ke kterému výsledek patří; po smazání kvízu jeho poslední
+      vlastník (ADR 0006 R49). Modul assessment to čte ze své projekce quizId → ownerId plněné událostmi
+      QuizChanged a QuizDeleted (náhrobek), ne dotazem do quizzes.
   chapter-owner:
     description: Přihlášený vlastní kapitolu, ke které zpřístupnění patří.
   group-owner:
@@ -113,7 +123,9 @@ conditions:
   join-code-valid:
     description: Kód kurzu pro samozápis existuje a je v době platnosti (#120).
   show-correct-answers:
-    description: Kvíz má zapnuté „Po odeslání ukázat studentům správné odpovědi“ (#40, ASM-044); rozhoduje nastavení v okamžiku zobrazení.
+    description: >-
+      Kvíz má zapnuté „Po odeslání ukázat studentům správné odpovědi“ (#40, ASM-053, ADR 0006 R47); rozhoduje
+      nastavení v okamžiku zobrazení, u smazaného kvízu snímek v pokusu.
   not-in-use:
     description: Model nepoužívá žádná kapitola ani otázka kvízu; jinak 409 model-in-use (MOD-010, #82). Kontroluje se až po oprávnění.
   entry-role:
@@ -145,9 +157,7 @@ questions:
     assumption: >-
       ve v1 má kapitola, model a kvíz jednoho vlastníka; kurz má seznam vlastníků (#119), takže
       spoluvlastnictví existuje jen u kurzu
-  Q4:
-    issue: '#111, #110'
-    question: Vidí správce výsledky všech studentů (např. kvízy po odchodu učitele), nebo žádné cizí?
+  # Q4 rozhodnuta (ADR 0006 R49): správce čte všechny výsledky jen ke čtení, čtení cizího výsledku se audituje.
   Q5:
     issue: '#17, #96'
     question: Kdo čte auditní stopu a kde? V aplikaci na to dnes není obrazovka ani operace; logy (ECS) čte provoz.
@@ -162,20 +172,19 @@ questions:
       učitelé“, #119 „kapitola bez zpřístupnění je vidět jen učitelům (vlastníkům) a správci“.
       Rozhoduje i to, zda smí učitel vložit cizí kapitolu do svého kurzu a zda vidí kvíz, jehož
       kapitolu číst nesmí. Do rozhodnutí: ne (deny). Pro kapitoly rozhodnuto ADR 0005 R35 (varianta A,
-      chapter.read-others); kurz (v1.1, #120) a kvíz (M3, #58) zůstávají otevřené.
+      chapter.read-others), pro kvízy ADR 0006 R49 (varianta A, quiz.read-others bez klíče); kurz (v1.1,
+      #120) zůstává otevřený.
     options:
       - 'A: každý učitel vidí všechny kapitoly a kurzy (i koncepty)'
       - 'B: jen vlastník a správce; ostatní učitelé jako studenti přes zpřístupnění'
-  Q11:
-    issue: '#119, QZ-004'
-    question: Kdo vidí a smí spustit kvíz, který nepatří k žádné kapitole (QZ-004 to dovoluje)?
-    options:
-      - 'A: všichni přihlášení (jako dnes)'
-      - 'B: jen vlastník a správce; kvíz pro studenty musí patřit ke kapitole'
+  # Q11 rozhodnuta (ADR 0006 R49, varianta A): publikovaný kvíz bez kapitoly vidí a spustí každý přihlášený.
   Q12:
     issue: '#56, #119'
     question: Vidí učitel všechny výsledky studentů svého kurzu, nebo jen výsledky kvízů z kapitol toho kurzu?
     proposal: jen kvízy z kapitol kurzu (jinak by viděl výsledky z cizích předmětů)
+    note: >-
+      Odloženo do v1.1 s kurzy (#119, #120; ADR 0006 R49). Ve v1 vidí učitel výsledky kvízů, které vlastní
+      (podmínka quiz-owner); žádná buňka na Q12 neodkazuje.
   Q13:
     issue: '#119'
     question: >-
@@ -187,12 +196,7 @@ questions:
   Q15:
     issue: '#119'
     question: Smí vlastník kurzu přidat a odebrat další vlastníky (spoluvlastníky), nebo jen správce?
-  Q16:
-    issue: '#111, AUTH-013'
-    question: >-
-      Smí učitel, který kvíz nevlastní, ale smí číst jeho kapitolu, číst klíč odpovědí? Podle D1
-      cizí kvíz neupraví, klíč tedy k úpravě nepotřebuje.
-    proposal: ne (jen vlastník a správce)
+  # Q16 rozhodnuta (ADR 0006 R49): ne – klíč odpovědí čte jen vlastník kvízu a správce.
 
 # Veřejné operace: přijímají požadavek bez tokenu. Nejsou to buňky (anonymous dál nesmí nic, co matice
 # rozhoduje) a nesmí být v žádné akci. V kontraktu nesou x-mish-public: true místo x-mish-roles a
@@ -394,7 +398,7 @@ objects:
         operations: [getModelUsage]
         basis: [MOD-010, '#46', 'ADR 0005 R27']
         cells:
-          teacher: { effect: allow, note: 'kapitoly všechny (R35); kvízy jen ty, které smí číst podle quiz.read-* (do Q10 jen vlastní), ostatní jen počtem' }
+          teacher: { effect: allow, note: 'kapitoly všechny (R35); kvízy všechny (Q10 A, ADR 0006 R49), hiddenQuizzes je ve v1 vždy 0' }
           admin:   { effect: allow }
         note: „Kde se model používá“ a dopady zrušení publikování; student použití nevidí (uvidí jen „Model teď není dostupný“).
         change: Nové – starý systém výčet ukazuje jen v hlášce odmítnutého smazání.
@@ -403,28 +407,42 @@ objects:
     contract: docs/api/quiz.yaml
     actions:
       read-granted:
-        operations: [listQuizzes, getQuiz, getQuizSummary]
-        basis: [AUTH-013, AUTH-017, '#58', '#119', CRS-007]
+        operations: [listQuizzes, getQuizSummary]
+        basis: [AUTH-017, '#58', '#119', CRS-007, 'ADR 0006 R49']
         cells:
-          student: { effect: allow, when: [published, chapter-access], question: Q11 }
-          teacher: { effect: allow, when: [published, chapter-access], question: Q11 }
-          admin:   { effect: allow, when: [published, chapter-access], question: Q11 }
-        note: Bez klíče odpovědí (AUTH-013). Viditelnost kvízu se dědí z kapitoly (#119).
+          student: { effect: allow, when: [published, chapter-access] }
+          teacher: { effect: allow, when: [published, chapter-access] }
+          admin:   { effect: allow, when: [published, chapter-access] }
+        note: >-
+          Kvíz bez otázek a bez klíče. Viditelnost se dědí z kapitoly (#119); publikovaný kvíz bez kapitoly vidí
+          každý přihlášený (Q11 A, podmínka chapter-access).
         change: Dnes vidí každý kvíz každý přihlášený.
       read-own:
-        operations: [listQuizzes, getQuiz, getQuizSummary]
+        operations: [listQuizzes, getQuizSummary]
         basis: ['#58']
         cells:
           teacher: { effect: allow, when: [owner], note: 'koncept i publikovaný' }
       read-others:
-        operations: [listQuizzes, getQuiz, getQuizSummary]
-        basis: ['#58', '#119']
+        operations: [listQuizzes, getQuizSummary]
+        basis: ['#58', '#119', 'ADR 0006 R49']
         cells:
           student: { effect: deny, when: [not-owner], denyAs: 404, note: D7 }
-          teacher: { effect: undecided, when: [not-owner], question: Q10 }
+          teacher: { effect: allow, when: [not-owner], note: 'ADR 0006 R49 (Q10 varianta A): každý učitel vidí všechny kvízy včetně konceptů, bez klíče; upravuje jen vlastník a správce (D1)' }
           admin:   { effect: allow, when: [not-owner], note: 'kvůli změně vlastníka (#113) a úpravám cizího obsahu (D1)' }
         note: Koncept nebo kvíz kapitoly, kterou čtenář číst nesmí (mimo read-granted a read-own).
         change: Nové – starý systém koncepty ani zpřístupnění nemá.
+      read-questions:
+        operations: [getQuiz]
+        basis: [AUTH-013, 'ADR 0006 R41', QZ-038]
+        cells:
+          teacher: { effect: allow, note: 'Q10 A: i cizí kvíz a koncept; bez klíče' }
+          admin:   { effect: allow }
+        note: >-
+          Otázky bez klíče. Student je dostane jen v pokusu, ve studentském tvaru se zamíchanými položkami (R41):
+          z otázek v autorském pořadí by šel odvodit klíč řazení (QZ-017), proto pro něj getQuiz končí 403
+          ROLE_REQUIRED. Ani učitel tu autorské pořadí nedostane: položky řazení a pravý sloupec přiřazení jsou
+          seřazené podle itemId (QZ-045), klíč je jen v read-answer-key.
+        change: Dnes čte otázky kvízu každý přihlášený (náhled bez klíče).
       read-answer-key:
         operations: [getQuizWithAnswers]
         basis: [AUTH-013]
@@ -434,10 +452,10 @@ objects:
         change: Dnes stačí role create_quiz pro jakýkoli kvíz; nově vlastník s rolí teacher a správce.
       read-answer-key-others:
         operations: [getQuizWithAnswers]
-        basis: [AUTH-013, '#111']
+        basis: [AUTH-013, '#111', 'ADR 0006 R49']
         cells:
-          teacher: { effect: undecided, when: [not-owner, chapter-access], question: Q16 }
-        note: Bez přístupu ke kapitole kvízu klíč neuvidí nikdo kromě vlastníka a správce.
+          teacher: { effect: deny, when: [not-owner], note: 'Q16 rozhodnuto: ne (ADR 0006 R49); cizí kvíz učitel neupraví (D1), klíč nepotřebuje' }
+        note: Klíč cizího kvízu nedostane žádný učitel, ani když kvíz vidí (Q10 A).
       create:
         operations: [createQuiz]
         basis: [AUTH-012, '#65']
@@ -457,22 +475,20 @@ objects:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       publish-own:
-        operations: []
-        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #58).
-        basis: ['#58']
+        operations: [publishQuiz, unpublishQuiz]
+        basis: ['#58', QZ-034]
         cells:
           teacher: { effect: allow, when: [owner] }
-        note: Platí i pro zrušení publikování.
+        note: Platí i pro zrušení publikování. Publikovat jde jen platný kvíz s publikovanými modely a existujícími oblastmi (R43).
       publish-others:
-        operations: []
-        contractGap: Stav koncept/publikováno ani operace publikování v kontraktu zatím nejsou (F05, #58).
+        operations: [publishQuiz, unpublishQuiz]
         basis: ['#58', '#45']
         cells:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       delete-own:
         operations: [deleteQuiz]
-        basis: [AUTH-006, AUTH-007, AUTH-010]
+        basis: [AUTH-006, AUTH-007, AUTH-010, 'ADR 0005 R36']
         cells:
           teacher: { effect: allow, when: [owner] }
       delete-others:
@@ -482,21 +498,48 @@ objects:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
       change-owner:
-        operations: []
-        contractGap: Operace patří do #113 (fáze 2); mění jen ownerId (D6).
-        basis: ['#113', '#45']
+        operations: [changeQuizOwner]
+        basis: ['#113', '#45', 'ADR 0005 R32']
         cells:
           admin: { effect: allow }
+        note: Mění jen ownerId (D6); nový vlastník je známý uživatel s rolí teacher (user.read-teachers). K výsledkům kvízu pustí nového vlastníka (R49).
         change: Nové.
       take:
-        operations: [startQuizAttempt, submitQuizAttempt]
-        basis: [ASM-001, '#58']
+        operations: [startQuizAttempt]
+        basis: [ASM-001, '#58', 'ADR 0006 R44']
         cells:
-          student: { effect: allow, when: [published, chapter-access], question: Q11 }
-          teacher: { effect: allow, when: [published, chapter-access], question: Q11 }
-          admin:   { effect: allow, when: [published, chapter-access], question: Q11 }
-        note: Koncept nejde spustit nikým (#58); kvíz kapitoly, ke které čtenář nemá přístup, také ne (#119). Učitel a správce mají výchozí roli student, kvíz si tedy mohou vyzkoušet.
+          student: { effect: allow, when: [published, chapter-access] }
+          teacher: { effect: allow, when: [published, chapter-access] }
+          admin:   { effect: allow, when: [published, chapter-access] }
+        note: >-
+          Spuštění pokusu. Koncept nejde spustit nikým (#58); kvíz kapitoly, ke které čtenář nemá přístup, také ne
+          (#119); kvíz bez kapitoly každý přihlášený (Q11 A). Učitel a správce mají výchozí roli student, kvíz si
+          tedy mohou vyzkoušet. Další kroky pokusu řídí akce attempt.*.
         change: Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly.
+
+  attempt:
+    contract: docs/api/assessment.yaml
+    actions:
+      take:
+        operations: [getQuizAttemptState, getQuizAttempt, saveAttemptAnswer, submitQuizAttempt]
+        basis: [ASM-001, ASM-054, 'ADR 0006 R44', 'ADR 0006 R48']
+        cells:
+          student: { effect: allow, when: [self] }
+          teacher: { effect: allow, when: [self] }
+          admin:   { effect: allow, when: [self] }
+        note: >-
+          Čtení, průběžné ukládání a odevzdání vlastního pokusu. Zápis po termínu odmítá až krok write (409
+          ATTEMPT_CLOSED); zrušení publikování ani smazání kvízu běžící pokus nezastaví (R44) a getQuizAttemptState
+          vlastní pokus vrátí i u kvízu, který už čtenář nevidí (self stačí, ASM-058).
+        change: Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje.
+      access-others:
+        operations: [getQuizAttemptState, getQuizAttempt, saveAttemptAnswer, submitQuizAttempt]
+        basis: ['ADR 0006 R48', T-X-06]
+        cells:
+          student: { effect: deny, denyAs: 404 }
+          teacher: { effect: deny, denyAs: 404, note: 'rozepsané odpovědi nevidí učitel (R48); výsledek ano, přes result.*' }
+          admin:   { effect: deny, denyAs: 404, note: 'ani správce: pokus je rozpracovaná práce studenta, výsledek čte přes result.read-others' }
+        note: Cizí pokus je pro každého jako neexistující (404), aby odpověď neprozradila, že pokus je (S6).
 
   result:
     contract: docs/api/assessment.yaml
@@ -510,34 +553,36 @@ objects:
           admin:   { effect: allow, when: [self] }
       read-others:
         operations: [listQuizResults, getQuizResult, getQuizResultSummary]
-        basis: [AUTH-014, CRS-010, '#56', '#119']
+        basis: [AUTH-014, ASM-055, '#56', 'ADR 0006 R49']
         cells:
           student: { effect: deny }
-          teacher: { effect: allow, when: [course-teacher], question: Q12 }
-          admin:   { effect: undecided, question: Q4 }
-        change: Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen studentů svého kurzu (#56, #119).
+          teacher: { effect: allow, when: [quiz-owner], note: 'jen kvízy, které učitel právě vlastní (po smazání poslední vlastník); jiný učitel ne' }
+          admin:   { effect: allow, note: 'Q4 rozhodnuto (R49): jen ke čtení, každé čtení cizího výsledku zapíše audit result.read-others' }
+        change: Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen kvízů, které vlastní (R49); výsledky podle kurzu v1.1 (Q12).
       read-correct-answers:
         operations: [getQuizResult]
-        basis: [ASM-044, '#40', '#56']
+        basis: [ASM-053, '#40', 'ADR 0006 R47']
         cells:
           student: { effect: allow, when: [self, show-correct-answers] }
-          teacher: { effect: allow, when: [course-teacher], question: Q12, note: 'u vlastního pokusu jako student (self + show-correct-answers)' }
-          admin:   { effect: undecided, question: Q4 }
-        contractGap: Pole se správnými odpověďmi ve výsledku přijde s #40.
+          teacher: { effect: allow, when: [quiz-owner], note: 'u vlastního pokusu jako student (self + show-correct-answers)' }
+          admin:   { effect: allow, note: 'Q4 (R49)' }
+        note: >-
+          Rozhoduje, zda položky výsledku nesou correctAnswer (klíč ze snímku pokusu). Výsledek existuje jen
+          k uzavřenému pokusu, takže podmínka „pokus uzavřený“ z R47 platí vždy. Bez této akce pole v odpovědi chybí.
         change: Dnes výsledek správné odpovědi neukazuje nikomu.
-      quiz-overview:
-        operations: []
-        contractGap: Přehled po kvízu (počty, průměr, úspěšnost otázek) přijde s #56.
-        basis: ['#56', '#119']
+      read-overview:
+        operations: [getQuizResultsOverview]
+        basis: ['#56', ASM-060, 'ADR 0006 R49']
         cells:
-          teacher: { effect: allow, when: [course-teacher], question: Q12 }
-          admin:   { effect: undecided, question: Q4 }
+          teacher: { effect: allow, when: [quiz-owner] }
+          admin:   { effect: allow, note: 'Q4 (R49)' }
+        note: Přehled po kvízu (počty, průměr, rozložení, úspěšnost otázek) počítaný z výsledků.
         change: Nové.
       edit-or-delete:
         operations: []
-        basis: ['docs/api/README.md rozhodnutí 5']
+        basis: ['docs/api/README.md rozhodnutí 5', ASM-061]
         cells: {}
-        note: Výsledek nelze upravit ani smazat nikým (operace záměrně nejsou). Výmaz osobních dat řeší #110.
+        note: Výsledek ani pokus nelze upravit ani smazat nikým (operace záměrně nejsou, R44). Výmaz osobních dat řeší #110 (port erase v assessment).
 
   course:
     contract: docs/api/course.yaml

@@ -220,7 +220,10 @@ export interface ModelProcessingResult {
 
 /**
  * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
- * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.
+ * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
+ * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
+ * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
+ * se uzavře, R44).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -233,8 +236,11 @@ export const ProblemCode = {
   VERSION_CONFLICT: 'VERSION_CONFLICT',
   MODEL_IN_USE: 'MODEL_IN_USE',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
-  ATTEMPT_NOT_STARTED: 'ATTEMPT_NOT_STARTED',
-  ATTEMPT_EXPIRED: 'ATTEMPT_EXPIRED',
+  ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
+  ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
+  QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  ANSWER_INVALID: 'ANSWER_INVALID',
+  AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
   GRANT_INHERITED: 'GRANT_INHERITED',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -297,7 +303,8 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-not-started`, `/problems/attempt-expired`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/grant-inherited`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,

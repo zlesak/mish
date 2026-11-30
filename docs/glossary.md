@@ -31,8 +31,8 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 |---|---|---|---|
 | `models` | `/models` | `models` | |
 | `chapters` | `/chapters` (vč. `/access-grants`, `/search/chapters` přes `search`) | `chapters` | zpřístupnění kapitol drží `chapters` (ADR 0003) |
-| `quizzes` | `/quizzes` | `quiz-authoring` | jméno remotu podle #5 („Quiz Authoring“), k potvrzení |
-| `assessment` | `/attempts`, `/results` | `assessment` | |
+| `quizzes` | `/quizzes` | `quizzes` | jeden remote pro tvorbu, vyplňování i výsledky ([ADR 0006](adr/0006-kvizy-v1.md) R51); remote `quiz-authoring` z #5 nevzniká |
+| `assessment` | `/attempts`, `/results` | — (UI v remotu `quizzes`) | pokusy a výsledky; samostatný remote `assessment` nevzniká (ADR 0006 R51) |
 | `search` | `/search` | — (UI ve výpisech) | |
 | `docs` | — | ve shellu | dokumentace podle rolí |
 | `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003) |
@@ -107,14 +107,17 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | kvíz | quiz | sada otázek, volitelně ke kapitole | **N8**: routy starého systému `/quizes`, `/quizes-results` (překlep); kontrakt `/quizzes` |
 | otázka | question | jedna otázka kvízu (`questionText`, `points`, `type`) | — |
 | typ otázky | question type | viz tabulka níže | — |
-| možnost | option | volba u otázky s výběrem | — |
-| položka | item | prvek u přiřazování a seřazování | — |
-| správná odpověď | answer | autorovo řešení otázky (`Answer`, `…AnswerData`) | **N9** |
-| klíč odpovědí | answer key | správné odpovědi celého kvízu (`answers`); student ho nedostane | N9 |
+| možnost | option | volba u otázky s výběrem (`QuizItem` s `itemId`) | — |
+| položka | item | prvek u přiřazování a seřazování (`QuizItem` s `itemId`, ADR 0006 R41) | — |
+| správná odpověď | answer key of a question | autorovo řešení otázky (vlastnost `key`, `…AnswerKey`) | **N9** |
+| klíč odpovědí | answer key | správné odpovědi celého kvízu (`key` všech otázek); student ho nedostane, jen podle R47 jako `correctAnswer` výsledku | N9 |
+| koncept / publikovaný kvíz | draft / published | stav kvízu (`state`, #58); koncept student nevidí ani nespustí | — |
 | přijatelná odpověď | accepted answer | jedna z uznávaných odpovědí u otevřené otázky | N9 |
 | body | points | body za otázku | — |
-| časový limit | time limit | minuty na pokus (`timeLimit`); 0 / `null` = bez limitu | — |
-| validace kvízu | quiz validation | kontrola zadání před uložením (`QuizValidationResult`) | — |
+| časový limit | time limit | minuty na pokus (`timeLimit`, 0–600); 0 = bez limitu | — |
+| počet pokusů | max attempts (`maxAttempts`) | kolikrát smí student kvíz vyplnit; `null` = bez omezení (R44) | — |
+| validace kvízu | quiz validation | kontrola zadání před uložením (`@mish/quiz-core`, `422` s `pointer`) | — |
+| Kontrola | check panel | panel editoru s nálezy validace a `issues` (R43) | — |
 
 Typy otázek (`QuestionType`):
 
@@ -131,14 +134,16 @@ Typy otázek (`QuestionType`):
 
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
-| pokus | attempt | jedno vyplňování kvízu studentem; patří dvojici uživatel + kvíz (ASM-001) | — |
-| termín | deadline | čas spuštění + časový limit | — |
-| zbývající čas | remaining time (`remainingSeconds`) | celé sekundy do termínu | — |
-| odpověď studenta | submission | co student na otázku odpověděl (`Submission`, `…SubmissionData`) | **N9** |
-| odevzdání | quiz submission (`QuizSubmissionRequest`) | odeslání celého pokusu | **N10**: UI „Odeslat kvíz“, katalog „odevzdání“, kód `submission` jak pro jednu odpověď, tak pro celé odevzdání |
+| pokus | attempt (`attemptId`) | jedno vyplňování kvízu studentem; stavy `in-progress`, `submitted`, `closed` (ASM-001, ASM-046) | — |
+| termín | deadline | čas spuštění podle serveru + časový limit; zápis a odevzdání se přijímají ještě 15 s (tolerance, R44) | — |
+| zbývající čas | remaining time (`remainingSeconds`) | celé sekundy do termínu podle serveru (`serverNow`) | — |
+| odpověď studenta | student answer (`StudentAnswer`) | co student na otázku odpověděl; ukládá se průběžně s `clientSeq` (R48) | **N9** |
+| písmeno oblasti | area letter | náhradní označení oblasti textury v pokusu místo jejího názvu (R50) | — |
+| odevzdání | quiz attempt submission (`submitQuizAttempt`) | odeslání celého pokusu | **N10**: UI „Odeslat kvíz“, katalog „odevzdání“, kód `submission` jak pro jednu odpověď, tak pro celé odevzdání |
 | automatické odeslání | auto-submit | odeslání při vypršení času (ASM-013) | — |
 | hodnocení | grading | výpočet bodů | UI „Procentuální hodnocení“ = procento |
 | výsledek | result | uložené skóre pokusu (`QuickQuizResult`, `ResultId`); nemění se | **N2** (`Quick*`) |
+| výsledek otázky | outcome | `correct` / `incorrect` / `unanswered` („Nezodpovězeno“, R45) | — |
 | skóre / získané body | total score (`totalScore`) | součet bodů | — |
 | maximum bodů | max score (`maxScore`) | — | — |
 | úspěšnost | percentage | `totalScore / maxScore * 100` | — |
@@ -166,7 +171,7 @@ Typy otázek (`QuestionType`):
 | mikrofrontend | micro-frontend | samostatně sestavitelná část UI pro jeden řez | — |
 | shell | shell (host) | hostitelská aplikace: layout, navigace, routing, přihlášení; načítá remoty | epic a #5 píší „shell (host)“; v kódu `shell` |
 | remote | remote | mikrofrontend jednoho řezu načítaný shellem (Module Federation); ve v1 se vydává se shellem v jedné verzi | v textech nepřekládat („vzdálený modul“ nepoužívat) |
-| řez | slice | vertikální část systému: modul backendu + remote + data (models, chapters, quiz-authoring, assessment) | remote `quiz-authoring` (podle „Quiz Authoring“ v #5) vs. modul backendu `quizzes`; sjednotit, nebo ponechat jako rozdíl tvorba vs. doména — k rozhodnutí |
+| řez | slice | vertikální část systému: modul backendu + remote + data (models, chapters, quizzes + assessment) | rozhodnuto ADR 0006 R51: řezy Quiz Authoring a Assessment jsou moduly `quizzes` a `assessment` s jedním remotem `quizzes` |
 | sdílený singleton | shared singleton | balíček, který se v prohlížeči načte jednou pro shell i všechny remoty (`react`, `@mish/ui`, `@mish/3d-viewer`, …) | — |
 | kontrakt remotu | remote contract | typované rozhraní, které remote vystavuje shellu (routy, stránka, metadata) | odlišit od kontraktu API (`docs/api`) |
 | vydání | release | jedna verze shellu, remotů a app nasazená najednou | — |

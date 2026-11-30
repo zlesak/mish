@@ -637,7 +637,7 @@ export const CreateModelResponse = zod
               .string()
               .default(createModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -655,8 +655,11 @@ export const CreateModelResponse = zod
                 'VERSION_CONFLICT',
                 'MODEL_IN_USE',
                 'VALIDATION_FAILED',
-                'ATTEMPT_NOT_STARTED',
-                'ATTEMPT_EXPIRED',
+                'ATTEMPT_CLOSED',
+                'ATTEMPT_LIMIT_REACHED',
+                'QUIZ_NEEDS_REPAIR',
+                'ANSWER_INVALID',
+                'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
@@ -675,7 +678,7 @@ export const CreateModelResponse = zod
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -962,7 +965,7 @@ export const UploadModelFileResponse = zod
               .string()
               .default(uploadModelFileResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -980,8 +983,11 @@ export const UploadModelFileResponse = zod
                 'VERSION_CONFLICT',
                 'MODEL_IN_USE',
                 'VALIDATION_FAILED',
-                'ATTEMPT_NOT_STARTED',
-                'ATTEMPT_EXPIRED',
+                'ATTEMPT_CLOSED',
+                'ATTEMPT_LIMIT_REACHED',
+                'QUIZ_NEEDS_REPAIR',
+                'ANSWER_INVALID',
+                'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
@@ -1000,7 +1006,7 @@ export const UploadModelFileResponse = zod
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -1930,7 +1936,7 @@ export const UpdateModelResponse = zod
               .string()
               .default(updateModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-not-started`, `/problems/attempt-expired`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -1948,8 +1954,11 @@ export const UpdateModelResponse = zod
                 'VERSION_CONFLICT',
                 'MODEL_IN_USE',
                 'VALIDATION_FAILED',
-                'ATTEMPT_NOT_STARTED',
-                'ATTEMPT_EXPIRED',
+                'ATTEMPT_CLOSED',
+                'ATTEMPT_LIMIT_REACHED',
+                'QUIZ_NEEDS_REPAIR',
+                'ANSWER_INVALID',
+                'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
                 'GRANT_INHERITED',
                 'IDEMPOTENCY_KEY_MISMATCH',
@@ -1968,7 +1977,7 @@ export const UpdateModelResponse = zod
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů.\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -3255,13 +3264,14 @@ export const ChangeModelOwnerResponse = zod
 /**
  * Kapitoly (a od M3 kvízy), které model používají: „Kde se model používá“ v detailu a dopady před
  * zrušením publikování nebo smazáním (#46, MOD-010). Data jsou z projekce použití v modulu `models`
- * plněné událostmi `ChapterModelsChanged` a `ChapterDeleted` (ADR 0005 R27); po uložení kapitoly se
+ * plněné událostmi `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged` a `QuizDeleted` (ADR 0005 R27,
+ * ADR 0006); po uložení kapitoly nebo kvízu se
  * projeví po doběhnutí konzumenta (obvykle do sekundy, AS-05). O smazání rozhoduje stejná projekce
  * až při zápisu, takže výpis tu je informace, ne záruka. Kapitolu bez názvu uvede jen id (MOD-011).
  *
- * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35). Kvízy (od M3) jen ty, které
- * volající smí číst podle `quiz.read-*` (do rozhodnutí Q10 učitel jen vlastní, správce všechny); ostatní
- * jsou jen počtem v `hiddenQuizzes`, aby výčet neprozradil názvy cizích kvízů.
+ * Kapitoly vyjmenuje všechny (učitel vidí každou kapitolu, ADR 0005 R35), kvízy také (učitel vidí každý kvíz,
+ * ADR 0006 R49, Q10 A); `hiddenQuizzes` je proto ve v1 vždy 0 a zůstává pro případ, že by se Q10 pro kvízy
+ * změnilo.
  * @summary Kde se model používá
  */
 export const getModelUsagePathModelIdMax = 64;
@@ -3328,11 +3338,11 @@ export const GetModelUsageResponse = zod
         }),
       )
       .describe(
-        'Kvízy s otázkou nad modelem, které volající smí číst (`quiz.read-*`, Q10); ve v1 do M3 vždy prázdné.\n',
+        'Kvízy s otázkou na texturu nad modelem z projekce použití (`QuizModelsChanged`, ADR 0006 R43); učitel a\nsprávce vidí všechny (Q10 A).\n',
       ),
   })
   .describe(
-    'Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3\n(`QuizModelsChanged`). Seznam je vidět jen učitelům a správci; učitel vidí všechny kapitoly\n(ADR 0005 R35), kvízy jen ty, které smí číst, ostatní jen počtem (`hiddenQuizzes`).\n',
+    'Kde se model používá (ADR 0005 R27): kapitoly z projekce použití v modulu `models`, kvízy od M3\n(`QuizModelsChanged`, `QuizDeleted`; ADR 0006 rozšíření R27). Seznam je vidět jen učitelům a správci; učitel\nvidí všechny kapitoly (ADR 0005 R35) i všechny kvízy (ADR 0006 R49, Q10 A), takže `hiddenQuizzes` je ve v1\nvždy 0 a pole zůstává kvůli tvaru.\n',
   );
 
 /**

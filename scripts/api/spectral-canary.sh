@@ -7,9 +7,15 @@
 #  2. A response a student can get never carries a quiz answer key (#73, AUTH-025): QuickChapter gains
 #     quizzes[].answers, which every student-callable chapter read and search returns.
 #  2b. The same rule finds the key by the schema's x-mish-answer-key marker, not by name: QuickChapter gains a field
-#     areaHint holding TextureClickAnswerData.
-#  3. x-mish-answer-key: false only where mishAnswerKeyMarkers.js allows it: a new exemption on a property `answers`.
-#  4. Every answer-key schema carries x-mish-answer-key: true: a new HotspotAnswerData without it.
+#     areaHint holding TextureClickAnswerKey.
+#  3. x-mish-answer-key: false only where answerKeyAllowList.js allows it: a new exemption on a property `answers`.
+#  4. Every answer-key schema carries x-mish-answer-key: true: a new HotspotAnswerKey without it.
+#  5. (ADR 0006, S2) the attempt a student gets never carries the ordering key: Attempt gains correctOrder.
+#  6. (R45) the outcome exemption is allowed only on the result item: AttemptSummary gains outcome with the marker false.
+#  7. (R47) the key may be revealed only where the allow-list says: Attempt gains a hint with x-mish-answer-key-reveal.
+#  8. (R47) the reveal marker is what lets correctAnswer through: without it getQuizResult carries the key.
+#  9. (ADR 0006) a question's `key` must hold a marked key schema: OrderingQuestionWithKey.key becomes a bare object.
+# 10. (R47, DEVCR-M3-1 NIT 1) the reveal lets through only CorrectAnswer: correctAnswer pointing at QuizWithAnswers.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -80,16 +86,16 @@ fi
 echo "spectral canary: the answer key in a student's response was reported (exit $status)"
 
 # --- 2b. the answer key is found by identity, not by name (DEVCR-M2-1 MAJOR 1) --------------------------------------
-# TextureClickAnswerData carries its key in hexColor/modelId/textureId, which no name pattern catches; the schema is
+# TextureClickAnswerKey is a key schema; the schema is
 # marked x-mish-answer-key and the marker must survive the $ref into a field with an innocent name.
 rm -rf "$dir"
 dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
 copy_tree "$dir"
 
 before="$(cat "$dir/docs/api/chapter.yaml")"
-perl -0pi -e 's/(\n    QuickChapter:\n.*?\n          properties:\n)/$1            areaHint:\n              \$ref: \x27.\/quiz.yaml#\/components\/schemas\/TextureClickAnswerData\x27\n/s' "$dir/docs/api/chapter.yaml"
+perl -0pi -e 's/(\n    QuickChapter:\n.*?\n          properties:\n)/$1            areaHint:\n              \$ref: \x27.\/quiz.yaml#\/components\/schemas\/TextureClickAnswerKey\x27\n/s' "$dir/docs/api/chapter.yaml"
 if [[ "$(cat "$dir/docs/api/chapter.yaml")" == "$before" ]]; then
-  echo "spectral canary: could not plant areaHint -> TextureClickAnswerData in QuickChapter" >&2
+  echo "spectral canary: could not plant areaHint -> TextureClickAnswerKey in QuickChapter" >&2
   exit 1
 fi
 
@@ -101,7 +107,7 @@ set -e
 others="$(grep -E ' error ' <<<"$output" | grep -v 'mish-student-no-answer-key' || true)"
 if [[ $status -eq 0 ]] || ! grep -Eq 'mish-student-no-answer-key.*schema marked x-mish-answer-key' <<<"$output" \
   || [[ -n "$others" ]]; then
-  echo "spectral canary: expected mish-student-no-answer-key for areaHint (TextureClickAnswerData), got exit $status:" >&2
+  echo "spectral canary: expected mish-student-no-answer-key for areaHint (TextureClickAnswerKey), got exit $status:" >&2
   echo "$output" >&2
   exit 1
 fi
@@ -113,7 +119,7 @@ dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
 copy_tree "$dir"
 
 before="$(cat "$dir/docs/api/quiz.yaml")"
-perl -0pi -e 's/(\n    TextureClickAnswerData:\n)/\n    QuizHint:\n      type: object\n      properties:\n        answers:\n          type: array\n          x-mish-answer-key: false\n          items:\n            type: string\n$1/' "$dir/docs/api/quiz.yaml"
+perl -0pi -e 's/(\n    TextureClickAnswerKey:\n)/\n    QuizHint:\n      type: object\n      properties:\n        answers:\n          type: array\n          x-mish-answer-key: false\n          items:\n            type: string\n$1/' "$dir/docs/api/quiz.yaml"
 if [[ "$(cat "$dir/docs/api/quiz.yaml")" == "$before" ]]; then
   echo "spectral canary: could not plant the exemption" >&2
   exit 1
@@ -137,9 +143,9 @@ dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
 copy_tree "$dir"
 
 before="$(cat "$dir/docs/api/quiz.yaml")"
-perl -0pi -e 's/(\n    TextureClickAnswerData:\n)/\n    HotspotAnswerData:\n      type: object\n      properties:\n        x:\n          type: number\n$1/' "$dir/docs/api/quiz.yaml"
+perl -0pi -e 's/(\n    TextureClickAnswerKey:\n)/\n    HotspotAnswerKey:\n      type: object\n      properties:\n        x:\n          type: number\n$1/' "$dir/docs/api/quiz.yaml"
 if [[ "$(cat "$dir/docs/api/quiz.yaml")" == "$before" ]]; then
-  echo "spectral canary: could not plant HotspotAnswerData" >&2
+  echo "spectral canary: could not plant HotspotAnswerKey" >&2
   exit 1
 fi
 
@@ -148,9 +154,61 @@ output="$(cd "$dir" && "${spectral[@]}" lint docs/api/*.yaml --fail-severity=war
 status=$?
 set -e
 others="$(grep -E ' error ' <<<"$output" | grep -v 'mish-answer-key-markers' | grep -v 'oas3-unused-component' || true)"
-if [[ $status -eq 0 ]] || ! grep -Eq 'mish-answer-key-markers.*HotspotAnswerData' <<<"$output" || [[ -n "$others" ]]; then
-  echo "spectral canary: expected mish-answer-key-markers for HotspotAnswerData, got exit $status:" >&2
+if [[ $status -eq 0 ]] || ! grep -Eq 'mish-answer-key-markers.*HotspotAnswerKey' <<<"$output" || [[ -n "$others" ]]; then
+  echo "spectral canary: expected mish-answer-key-markers for HotspotAnswerKey, got exit $status:" >&2
   echo "$output" >&2
   exit 1
 fi
 echo "spectral canary: an unmarked answer-key schema was reported (exit $status)"
+
+# --- 5–9: the M3 contract (ADR 0006) ------------------------------------------------------------------------------
+# mutant <name> <file> <perl expression> <rule> <regex the rule's report must match>
+# Plants one change in a fresh copy and fails unless Spectral reports <rule> matching <regex> and no other error.
+mutant() {
+  local name="$1" file="$2" expr="$3" rule="$4" expect="$5"
+  rm -rf "$dir"
+  dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
+  copy_tree "$dir"
+  local before
+  before="$(cat "$dir/docs/api/$file")"
+  perl -0pi -e "$expr" "$dir/docs/api/$file"
+  if [[ "$(cat "$dir/docs/api/$file")" == "$before" ]]; then
+    echo "spectral canary: could not plant $name" >&2
+    exit 1
+  fi
+  set +e
+  output="$(cd "$dir" && "${spectral[@]}" lint docs/api/*.yaml --fail-severity=warn 2>&1)"
+  status=$?
+  set -e
+  others="$(grep -E ' error ' <<<"$output" | grep -v "$rule" || true)"
+  if [[ $status -eq 0 ]] || ! grep -Eq "${rule}.*${expect}" <<<"$output" || [[ -n "$others" ]]; then
+    echo "spectral canary: expected $rule for $name, got exit $status:" >&2
+    echo "$output" >&2
+    exit 1
+  fi
+  echo "spectral canary: $name was reported (exit $status)"
+}
+
+mutant 'correctOrder in Attempt' assessment.yaml \
+  's/(\n    Attempt:\n.*?\n          properties:\n)/$1            correctOrder:\n              type: array\n              items:\n                type: string\n/s' \
+  mish-student-no-answer-key 'startQuizAttempt.*property "correctOrder"'
+
+mutant 'outcome exemption outside the allow-list' assessment.yaml \
+  's/(\n    AttemptSummary:\n.*?\n          properties:\n)/$1            outcome:\n              type: string\n              x-mish-answer-key: false\n/s' \
+  mish-answer-key-markers 'AttemptSummary\.allOf\.1\.properties\.outcome'
+
+mutant 'a reveal outside the allow-list' assessment.yaml \
+  's/(\n    Attempt:\n.*?\n          properties:\n)/$1            hint:\n              x-mish-answer-key-reveal: R47\n              allOf:\n                - \$ref: \x27#\/components\/schemas\/CorrectAnswer\x27\n/s' \
+  mish-answer-key-markers 'Attempt\.allOf\.1\.properties\.hint'
+
+mutant 'correctAnswer without its reveal marker' assessment.yaml \
+  's/\n          x-mish-answer-key-reveal: R47\n/\n/' \
+  mish-student-no-answer-key 'getQuizResult.*schema marked x-mish-answer-key'
+
+mutant 'an unmarked question key' quiz.yaml \
+  's/(\n    OrderingQuestionWithKey:\n.*?\n            key:\n)              \$ref: [^\n]+\n/$1              type: object\n/s' \
+  mish-answer-key-markers 'OrderingQuestionWithKey\.allOf\.1\.properties\.key'
+
+mutant 'a reveal holding the whole quiz key' assessment.yaml \
+  's/(x-mish-answer-key-reveal: R47\n(?:.*\n)*?          allOf:\n            - )\$ref: \x27#\/components\/schemas\/CorrectAnswer\x27/$1\$ref: \x27.\/quiz.yaml#\/components\/schemas\/QuizWithAnswers\x27/' \
+  mish-answer-key-markers 'QuizResultItem\.properties\.correctAnswer: a revealed key must be exactly'
