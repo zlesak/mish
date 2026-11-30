@@ -175,7 +175,7 @@ export const remoteExperiments = Object.freeze({
  * route checks come from this list; tools/guards checks it equals the apps/* with a Module Federation config.
  * @type {readonly string[]}
  */
-export const remoteNames = Object.freeze(['models', 'chapters']);
+export const remoteNames = Object.freeze(['models', 'chapters', 'quizzes']);
 
 /**
  * Path of a remote inside the one release (MF-04): shell at /, each remote at /remotes/<name>/.

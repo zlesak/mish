@@ -53,7 +53,7 @@ describe('MF-01 shared singletons', () => {
     expect(unlisted(remoteNames)).toEqual({ notListed: [], noApp: [] });
     // mutants of the list itself: a remote app nobody listed, a listed remote without an app
     expect(unlisted(remoteNames.filter((name) => name !== 'chapters')).notListed).toEqual(['chapters']);
-    expect(unlisted([...remoteNames, 'quizzes']).noApp).toEqual(['quizzes']);
+    expect(unlisted([...remoteNames, 'neexistuje']).noApp).toEqual(['neexistuje']);
   });
 
   it.each(frontendApps.map((p) => [p.name, p] as const))('%s pins every singleton exactly', (_name, pkg) => {

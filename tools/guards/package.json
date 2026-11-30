@@ -16,6 +16,7 @@
     "@mish/chapters": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@mish/models": "workspace:*",
+    "@mish/quizzes": "workspace:*",
     "@mish/shell": "workspace:*",
     "eslint": "10.15.0",
     "stylelint": "18.1.0",

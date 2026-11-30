@@ -18,8 +18,8 @@ function Header() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const current = (basePath: string) => pathname === basePath || pathname.startsWith(`${basePath}/`);
-  const label = { chapters: t('nav.chapters'), models: t('nav.models') };
-  const order = ['chapters', 'models'] as const satisfies readonly (typeof remoteList)[number][];
+  const label = { chapters: t('nav.chapters'), models: t('nav.models'), quizzes: t('nav.quizzes') };
+  const order = ['chapters', 'models', 'quizzes'] as const satisfies readonly (typeof remoteList)[number][];
   return (
     <AppHeader
       // #61/#116 (PLAN §1): after sign-in the word mark leads to the chapter listing (the overview is v1.1).

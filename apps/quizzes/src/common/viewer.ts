@@ -1,0 +1,23 @@
+import { useAuth, type AuthUser } from '@mish/auth';
+
+/** Who is looking at the page, as far as the UI needs it (hiding is not protection: the API checks every request). */
+export interface Viewer {
+  status: 'restoring' | 'anonymous' | 'signed-in';
+  user: AuthUser | undefined;
+  /** Teacher (MISH-ucitele): sees drafts, the Stav filter and Moje / Moje koncepty (#57, #91). */
+  isTeacher: boolean;
+  isAdmin: boolean;
+  /** Full-page sign-in that comes back to this URL. */
+  signIn: () => Promise<void>;
+}
+
+export function useViewer(): Viewer {
+  const { state, user, hasRole, signIn } = useAuth();
+  return {
+    status: state.status === 'restoring' ? 'restoring' : user ? 'signed-in' : 'anonymous',
+    user,
+    isTeacher: hasRole('teacher'),
+    isAdmin: hasRole('admin'),
+    signIn: () => signIn(),
+  };
+}

@@ -1,0 +1,11 @@
+{
+  "common": {
+    "loading": "Loading…"
+  },
+  "create": {
+    "title": "New quiz"
+  },
+  "edit": {
+    "title": "Edit quiz"
+  }
+}

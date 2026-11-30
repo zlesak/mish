@@ -1,0 +1,74 @@
+// Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
+// replaced by minimal stand-ins, one QueryClient and the real i18n catalogue. The current location is shown in a
+// `data-location` element, so tests can read the URL the remote navigated to.
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
+import QuizzesApp from '../App';
+
+// Every lazily loaded part a test can render, imported once when the test file is collected: React.lazy then resolves
+// from the module cache at once, so a test's findBy waits for the page, not for a cold module import that a loaded
+// runner (the gate's turbo run) can stretch past the default timeout. Modules a test file mocks (vi.mock is hoisted)
+// arrive here as its mock.
+await Promise.all([
+  import('../list/QuizList'),
+  import('../detail/QuizDetail'),
+  import('../editor/QuizEditorPage'),
+  import('../player/QuizPlayerPage'),
+  import('../result/QuizResultPage'),
+  import('../results/MyResultsPage'),
+  import('../overview/QuizOverviewPage'),
+]);
+export const Page = ({ title, actions, children }: RemotePageProps) => (
+  <main>
+    <h1>{title}</h1>
+    {actions}
+    {children}
+  </main>
+);
+const notFound = 'not found';
+export const NotFound = () => <h1>{notFound}</h1>;
+export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
+export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
+
+export const loadI18n = (): Promise<I18n> =>
+  createI18n({ namespaces: ['quizzes', 'quiz-editor', 'quiz-player', 'quiz-results'] });
+
+function Location() {
+  const location = useLocation();
+  return <output data-location={`${location.pathname}${location.search}${location.hash}`} />;
+}
+
+export const testQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+export function remote(i18n: I18n, path: string, queryClient = testQueryClient()): ReactNode {
+  return (
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route
+              path="/quizzes/*"
+              element={
+                <QuizzesApp
+                  basePath="/quizzes"
+                  Page={Page}
+                  NotFound={NotFound}
+                  RequireRole={RequireRole}
+                  events={events}
+                />
+              }
+            />
+          </Routes>
+          <Location />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>
+  );
+}
+
+/** The location the remote is at now. */
+export const currentLocation = (): string =>
+  document.querySelector('[data-location]')?.getAttribute('data-location') ?? '';

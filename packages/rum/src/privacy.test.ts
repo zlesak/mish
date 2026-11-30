@@ -114,9 +114,9 @@ describe('remote names are a closed set (round 3)', () => {
     expect([...RUM_REMOTES].sort()).toEqual(['shell', ...remoteNames].sort());
   });
 
-  it.each(['shell', 'models', 'chapters'])('keeps %s', (name) => expect(rumRemote(name)).toBe(name));
+  it.each(['shell', 'models', 'chapters', 'quizzes'])('keeps %s', (name) => expect(rumRemote(name)).toBe(name));
 
-  it.each(['jan-novak-1985', 'Models', 'quizzes', '', 'other'])('turns %s into Other', (name) =>
+  it.each(['jan-novak-1985', 'Models', 'assessment', '', 'other'])('turns %s into Other', (name) =>
     expect(rumRemote(name)).toBe('Other'),
   );
 });

@@ -6,6 +6,10 @@ import { remoteNames } from '@mish/mf-config';
 import shellCs from '../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
 import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: 'json' };
 import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
+import quizzesCs from '../../packages/i18n/locales/cs/quizzes.json' with { type: 'json' };
+import quizEditorCs from '../../packages/i18n/locales/cs/quiz-editor.json' with { type: 'json' };
+import quizPlayerCs from '../../packages/i18n/locales/cs/quiz-player.json' with { type: 'json' };
+import quizResultsCs from '../../packages/i18n/locales/cs/quiz-results.json' with { type: 'json' };
 import docsCs from '../../packages/i18n/locales/cs/docs.json' with { type: 'json' };
 import errorsCs from '../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: 'json' };
@@ -15,6 +19,11 @@ export const texts = {
   docs: docsCs,
   models: modelsCs,
   chapters: chaptersCs,
+  // Namespaces of the quizzes remote (M3-7 founded the files; M3-8, M3-9 and M3-10 fill their own).
+  quizzes: quizzesCs,
+  'quiz-editor': quizEditorCs,
+  'quiz-player': quizPlayerCs,
+  'quiz-results': quizResultsCs,
   errors: errorsCs,
   viewer: viewerCs,
 };
