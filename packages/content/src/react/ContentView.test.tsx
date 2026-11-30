@@ -103,6 +103,19 @@ describe('ContentView', () => {
     expect(container.innerHTML).not.toMatch(/<svg|onload/);
   });
 
+  it('loads an image file only when the caller passes its own check (the documentation), never by default', () => {
+    const file = doc({
+      id: 'i',
+      type: 'image',
+      data: { file: { url: '/docs/img/a.webp' }, alt: 'Seznam kapitol', caption: '' },
+    });
+    const { container } = render(<ContentView content={file} />);
+    expect(container.querySelector('img')).toBeNull();
+    cleanup();
+    render(<ContentView content={file} isImageAllowed={(url) => url.startsWith('/docs/img/')} />);
+    expect(screen.getByRole('img', { name: 'Seznam kapitol' }).getAttribute('src')).toBe('/docs/img/a.webp');
+  });
+
   it('skips a block type it does not know instead of rendering it', () => {
     const unknown = {
       id: 'z',

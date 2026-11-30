@@ -1,0 +1,38 @@
+{
+  "title": "Documentation",
+  "intro": "Guides for working with MISH. You see the ones meant for your role.",
+  "loading": "Loading guides…",
+  "failed": "The guides could not be loaded. Try reloading the page.",
+  "search": {
+    "label": "Search the guides",
+    "placeholder": "e.g. chapter"
+  },
+  "area": {
+    "label": "Area",
+    "all": "All",
+    "chapter": "Chapters",
+    "model": "Models",
+    "quiz": "Quizzes"
+  },
+  "audience": {
+    "all": "For everyone",
+    "teacher": "For teachers",
+    "admin": "For administrators"
+  },
+  "count": "{count, plural, =0 {No guides} one {# guide} other {# guides}}",
+  "empty": {
+    "title": "Guides are being prepared",
+    "text": "There is no guide for your role yet. Please check back later."
+  },
+  "noMatch": {
+    "title": "Nothing found",
+    "text": "Try another word or clear the area."
+  },
+  "breadcrumb": "Path to the guide",
+  "related": "Related guides",
+  "nav": {
+    "label": "More guides",
+    "previous": "← Previous guide",
+    "next": "Next guide →"
+  }
+}

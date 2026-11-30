@@ -29,6 +29,12 @@ export interface ContentViewProps {
    * Default 2.
    */
   topHeadingLevel?: 2 | 3;
+  /**
+   * Whether an image source may load. Default: the chapter rule (`isAllowedImageUrl`, a checked data URL). Trusted
+   * static content that ships with the release (the documentation, M2-13) passes its own check for same-origin files;
+   * chapter content never does.
+   */
+  isImageAllowed?: (url: string) => boolean;
   /** Prefix of the element ids of headers (outline links: `#${idPrefix}${blockId}`). Default `content-`. */
   idPrefix?: string;
   className?: string;
@@ -124,11 +130,13 @@ function Block({
   options,
   topHeadingLevel,
   idPrefix,
+  isImageAllowed,
 }: {
   block: ContentBlock;
   options: InlineOptions;
   topHeadingLevel: number;
   idPrefix: string;
+  isImageAllowed: (url: string) => boolean;
 }) {
   const inline = (html: string) => <InlineContent html={html} {...options} />;
   switch (block.type) {
@@ -211,7 +219,7 @@ function Block({
       );
     case 'image': {
       // The renderer checks the source again: a document that bypassed the schema cannot load anything else.
-      if (!isAllowedImageUrl(block.data.file.url)) return null;
+      if (!isImageAllowed(block.data.file.url)) return null;
       return (
         <figure className={styles['figure']}>
           <img
@@ -244,13 +252,21 @@ export function ContentView({
   onAreaSelect,
   topHeadingLevel = 2,
   idPrefix = 'content-',
+  isImageAllowed = isAllowedImageUrl,
   className,
 }: ContentViewProps) {
   const options: InlineOptions = { isAreaAvailable, onAreaSelect };
   return (
     <div className={[styles['content'], className].filter(Boolean).join(' ')}>
       {readableBlocks(content).map((block) => (
-        <Block key={block.id} block={block} options={options} topHeadingLevel={topHeadingLevel} idPrefix={idPrefix} />
+        <Block
+          key={block.id}
+          block={block}
+          options={options}
+          topHeadingLevel={topHeadingLevel}
+          idPrefix={idPrefix}
+          isImageAllowed={isImageAllowed}
+        />
       ))}
     </div>
   );

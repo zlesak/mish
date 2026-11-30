@@ -50,7 +50,7 @@
     "licences": "Licences and authorship",
     "licencesText": "3D models and study texts: © their authors and the Faculty of Medicine in Hradec Králové, Charles University, [LICENCE]. The application uses open-source libraries under their licences: [LIST].",
     "docs": "Documentation",
-    "docsText": "Guides for students and teachers: [DOCUMENTATION CONTENT].",
+    "docsText": "Guides for students and teachers are in Documentation (the question-mark icon in the header).",
     "contact": "Contact",
     "contactText": "Operator and contact for feedback: [OPERATOR CONTACT]."
   },

@@ -16,6 +16,7 @@ import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import links from '../common/links.module.css';
 import { hrefs, SUBCHAPTER_PARAM } from '../routes';
+import { ChangeOwner } from './ChangeOwner';
 import { Scene } from './Scene';
 import { searchQuery } from './search';
 import { readingSteps, stepIndexOf, type ReadingStep } from './steps';
@@ -85,10 +86,17 @@ function Loader(props: RemoteAppProps) {
     );
   }
   // Another chapter or a new version remounts the reader (its search ranges point into the rendered text).
-  return <Reading key={`${query.data.id}:${query.data.version}`} {...props} chapter={query.data} />;
+  return (
+    <Reading
+      key={`${query.data.id}:${query.data.version}`}
+      {...props}
+      chapter={query.data}
+      onChanged={() => void query.refetch()}
+    />
+  );
 }
 
-function Reading({ Page, basePath, chapter }: RemoteAppProps & { chapter: Chapter }) {
+function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
@@ -171,16 +179,20 @@ function Reading({ Page, basePath, chapter }: RemoteAppProps & { chapter: Chapte
   return (
     <Page
       title={name}
-      // The editor for whoever may change the chapter (owner teacher, admin; D1). The API decides anyway.
-      {...(viewer.canManage(chapter) && chapter.id
-        ? {
-            actions: (
+      // The editor for whoever may change the chapter (owner teacher, admin; D1) and, for an admin, the owner change
+      // (M2-13). The API decides anyway.
+      actions={
+        (viewer.canManage(chapter) && chapter.id) || viewer.isAdmin ? (
+          <>
+            {viewer.canManage(chapter) && chapter.id ? (
               <Link className={links.quietLink} to={hrefs.edit(basePath, chapter.id)}>
                 {t('reader.edit')}
               </Link>
-            ),
-          }
-        : {})}
+            ) : null}
+            {viewer.isAdmin ? <ChangeOwner chapter={chapter} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
+          </>
+        ) : undefined
+      }
     >
       <div className={styles.reader}>
         {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}

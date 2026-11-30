@@ -387,5 +387,30 @@
       "text": "The link has no valid model, texture or area colour. The text stayed; link it again with Model area: {texts}",
       "dismiss": "Got it"
     }
+  },
+  "owner": {
+    "button": "Change owner",
+    "title": "Hand over the chapter “{name}” to another teacher",
+    "search": "Search teachers by name",
+    "list": "Teachers",
+    "count": "{count, plural, =0 {No teachers} one {# teacher} other {# teachers}}",
+    "pick": "Select",
+    "hint": "Teachers who have signed in at least once are offered.",
+    "empty": {
+      "title": "No teacher found",
+      "text": "A teacher must sign in at least once to appear here."
+    },
+    "error": "Teachers could not be loaded",
+    "confirm": {
+      "title": "Change the owner?",
+      "text": "The chapter “{name}” will belong to {owner}. The previous owner can still see it but can no longer edit it.",
+      "button": "Change owner",
+      "back": "Back"
+    },
+    "changing": "Changing the owner…",
+    "done": "{owner} is now the owner of “{name}”",
+    "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
+    "cancel": "Cancel",
+    "close": "Close"
   }
 }
