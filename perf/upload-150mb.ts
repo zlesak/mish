@@ -1,4 +1,4 @@
-// Nightly upload at the size limit (M2-14, docs/nfr.md "Nahrání modelu" and "Velikost modelu"): one 150 MB OBJ
+// Upload at the size limit (run by hand) (M2-14, docs/nfr.md "Nahrání modelu" and "Velikost modelu"): one 150 MB OBJ
 // through nginx → the staging area → the file-check operation (size, type by content, antivirus in clamd). Measures
 // the upload and the check separately and fails when the check does not succeed, or when upload + check take longer
 // than the nfr.md target (60 s, "k potvrzení"; k6 with thresholds is M3 #130). The file is synthetic and generated in

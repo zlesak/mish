@@ -101,13 +101,12 @@ workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znov
   `takeRecords()` pozorovatelů) a `null` zapíše jen stránka, která ho nenahlásí ani za 15 s; jiná chyba než timeout
   test shodí. Sdílí ho `perf.spec.ts`, `models-listing.spec.ts` a `chapters-reader.spec.ts` (dřív tři kopie).
 
-## Noční test nahrání 150 MB
+## Test nahrání 150 MB (ruční)
 
 `perf/upload-150mb.ts` nahraje jeden syntetický OBJ o 150 MB (vygenerovaný v paměti, ~250 MB RSS) přes nginx do
 odkládací oblasti a počká na `file-check` (velikost, typ podle obsahu, clamd). Selže, když kontrola neuspěje nebo
-nahrání + kontrola trvá déle než 60 s (cíl nfr.md „Nahrání modelu“, `--limit-s`). Workflow
-`.github/workflows/nightly.yml` je **vypnutý** jako ostatní těžké workflow: nemá `schedule` a job běží jen s proměnnou
-repozitáře `NIGHTLY_UPLOAD=true` (ruční spuštění). Lokálně, s přiděleným slotem:
+nahrání + kontrola trvá déle než 60 s (cíl nfr.md „Nahrání modelu“, `--limit-s`). Zatím se spouští jen ručně;
+noční workflow přijde v další fázi (lokální brána zrcadlí jen existující workflow). Lokálně, s přiděleným slotem:
 
 ```bash
 infra/deploy/build-images.sh                      # nebo existující image

@@ -216,7 +216,7 @@ M2-5 (uložení obsahu), M2-11 (import, SVG), M2-12 (převod, CSP) v `runs-m2/` 
 - **M2-11 (#115):** T-B7-03, T-B7-06 (import z Moodlu, SVG, čtečka ZIP) — zbytek T-M2-R11.
 - **M2-12 (#140):** T-B4-10, T-B4-11 (převod ve vlákně, allowlist glTF, CSP `wasm-unsafe-eval`) — zbytky T-M2-R4 až
   T-M2-R6.
-- **M2-14:** seed dat (T-M2-R12), souhrn zbytkových rizik a [ASVS](asvs-l2.md) V5/V12 podle stavu po M2; noční test
+- **M2-14:** seed dat (T-M2-R12), souhrn zbytkových rizik a [ASVS](asvs-l2.md) V5/V12 podle stavu po M2; ruční test
   nahrání 150 MB (`perf/upload-150mb.ts`) ověřuje T-B4-03 a T-B4-04 na celé cestě nginx → clamd.
 
 ## Kdy analýzu aktualizovat

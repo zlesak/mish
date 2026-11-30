@@ -238,7 +238,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
 |---|---|---|---|---|
-| 12.1.1 | Žádné velké soubory, které zaplní úložiště nebo způsobí DoS | 150 MiB na soubor (app `413 FILE_TOO_LARGE` při čtení proudu, nginx 151m jen na nahrávání a importu, bez bufferování), tělo proudem do GridFS (test růstu RSS), noční test 150 MB `perf/upload-150mb.ts` (M2-14, ve výchozím stavu vypnutý) | #14, #44, M2-4 | splněno |
+| 12.1.1 | Žádné velké soubory, které zaplní úložiště nebo způsobí DoS | 150 MiB na soubor (app `413 FILE_TOO_LARGE` při čtení proudu, nginx 151m jen na nahrávání a importu, bez bufferování), tělo proudem do GridFS (test růstu RSS), test 150 MB `perf/upload-150mb.ts` (M2-14, spouští se ručně) | #14, #44, M2-4 | splněno |
 | 12.1.2 | Komprimované soubory kontrolované na bomby | Vlastní čtečka ZIP: počet položek, součet deklarovaných velikostí ≤ 512 MiB, poměr komprese ≤ 100, ≤ 64 MiB přečteno na import, skutečné bajty počítané při proudu; clamd `AlertExceedsMax` → `tooLarge` (T-B7-06; bomba 64 MiB i lživý manifest testem odmítnuty) | #115, M2-11 | splněno |
 | 12.1.3 | Kvóta velikosti a počtu souborů na uživatele | Limit počtu souborů a hloubky stromu modelu, zóna `upload` 30 r/m; **kvóta na uživatele po M2 chybí** (zbytkové riziko T-M2-R2) | #44 | mezera |
 | 12.2.1 | Typ souboru ověřený podle obsahu | Magic bytes (GLB, JPEG, PNG), OBJ a CSV jako text UTF-8 bez NUL, role ve stromu jen se svými typy (FILE-013, T-B4-05); obrázky v kapitole podle magických bajtů data URL | #44, M2-4, M2-2 | splněno |

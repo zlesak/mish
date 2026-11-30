@@ -53,7 +53,7 @@ Jako **bart** (student):
 cd e2e && pnpm exec bddgen
 BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> \
   pnpm exec playwright test --project=chromium --project=chromium-bdd --project=perf
-node ../perf/upload-150mb.ts --base-url https://localhost:9543      # noční test 150 MB (volitelně)
+node ../perf/upload-150mb.ts --base-url https://localhost:9543      # test 150 MB (ručně, volitelně)
 ```
 
 (`RELEASE_DIR`: vydání vybalené z image jako v [deploy.md](deploy.md#m1-exit-ověření).) Očekávané: 0 selhání,
