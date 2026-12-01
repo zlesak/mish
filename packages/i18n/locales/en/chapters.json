@@ -312,11 +312,14 @@
       "close": "Close"
     },
     "leave": {
-      "title": "Leave the page?",
-      "text": "The chapter has unsaved changes. If you leave, they are lost.",
+      "title": "Leave without saving?",
+      "text": "The chapter has unsaved changes. You can save it as a draft, or leave and lose the changes.",
       "stay": "Stay",
       "leave": "Leave without saving",
-      "close": "Close"
+      "close": "Close",
+      "textPublished": "The chapter has unsaved changes. You can save them, or leave and lose the changes.",
+      "saveDraft": "Save as draft",
+      "savePublished": "Save changes"
     },
     "deleteDialog": {
       "title": "Delete chapter",
@@ -402,6 +405,12 @@
       "title": "{count, plural, one {A pasted area link could not be used} other {# pasted area links could not be used}}",
       "text": "The link has no valid model, texture or area colour. The text stayed; link it again with Model area: {texts}",
       "dismiss": "Got it"
+    },
+    "localDraft": {
+      "title": "Restore the version you were writing from {when}?",
+      "outdated": "The chapter has changed in the meantime. Saving the restored version replaces it; changes are not merged.",
+      "restore": "Restore",
+      "discard": "Discard"
     }
   },
   "owner": {

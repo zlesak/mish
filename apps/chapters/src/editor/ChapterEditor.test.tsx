@@ -5,6 +5,7 @@ import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChapterContent } from '@mish/content';
 import type { I18n } from '@mish/i18n';
+import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote } from '../test/render';
 import type { ContentEditorProps } from './adapter';
@@ -30,6 +31,14 @@ vi.mock('./content', () => ({
 }));
 // The scene is not under test here (the reader's tests cover it).
 vi.mock('../reader/SceneView', () => ({ default: () => <p>scene</p> }));
+
+// The browser's IndexedDB does not exist in jsdom: the hook gets a memory store, the same interface (R57).
+const drafts = vi.hoisted(() => ({ store: null as null | (DraftStore & { data: Map<string, DraftRecord> }) }));
+vi.mock('@mish/ui/local-draft', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mish/ui/local-draft')>();
+  drafts.store = actual.createMemoryStore();
+  return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
+});
 
 const type = (content: ChapterContent) =>
   act(() => {
@@ -123,6 +132,7 @@ beforeEach(() => {
   editor.inserted = [];
   editor.focused = [];
   editor.props = undefined;
+  drafts.store!.data.clear();
 });
 afterEach(() => cleanup());
 
@@ -361,5 +371,102 @@ describe('editing a chapter', () => {
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.area')), '#ff0000');
     await u.click(within(dialog).getByRole('button', { name: t('editor.area.confirm') }));
     expect(editor.inserted).toEqual([{ modelId: 'femur', textureId: 'mask', color: '#ff0000' }]);
+  });
+});
+
+describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
+  const seed = (body: Record<string, unknown>, record: Partial<DraftRecord> = {}) =>
+    drafts.store!.put('alice-sub:chapter:c1', { baseVersion: 3, savedAt: Date.now() + 1000, body, ...record });
+  const draftBody = (name: string) => ({
+    name,
+    description: '',
+    mainModelId: 'femur',
+    subModels: {},
+    content: threeSubchapters(),
+  });
+  const nameField = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+
+  it('NAV-006: a draft chapter offers Zůstat, Odejít bez uložení and Uložit jako koncept; the last saves, then goes on', async () => {
+    await openStored();
+    await user().type(nameField(), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    expect(within(dialog).getByRole('button', { name: t('editor.leave.stay') })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: t('editor.leave.leave') })).toBeTruthy();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ name: 'Stehenní kost II', version: 3 });
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+  });
+
+  it('NAV-006: a published chapter says "Uložit změny" instead', async () => {
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    expect(within(dialog).getByRole('button', { name: t('editor.leave.savePublished') })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: t('editor.leave.saveDraft') })).toBeNull();
+  });
+
+  it('NAV-006: Uložit jako koncept that is refused by the check keeps the user in the editor', async () => {
+    await openStored();
+    await user().clear(nameField());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.saveDraft') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+    expect(currentLocation()).toBe('/chapters/c1/upravit');
+  });
+
+  it('NAV-007: a newer local version is offered and Obnovit puts it into the form', async () => {
+    await seed(draftBody('Rozepsaná kapitola'));
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect((nameField() as HTMLInputElement).value).toBe('Rozepsaná kapitola'));
+    expect(screen.queryByRole('button', { name: t('editor.localDraft.restore') })).toBeNull();
+  });
+
+  it('NAV-007: an older local version (server saved later, version moved on) is not offered', async () => {
+    await seed(draftBody('Staré'), { baseVersion: 1, savedAt: Date.now() - 60_000 });
+    await openStored({ updated: new Date().toISOString() });
+    await waitFor(() => expect(drafts.store!.data.size).toBe(1)); // purge ran, the record is young
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: t('editor.localDraft.restore') })).toBeNull();
+  });
+
+  it('NAV-007: a draft based on an older server version warns that the chapter changed in the meantime', async () => {
+    await seed(draftBody('Rozepsaná'), { baseVersion: 2 });
+    await openStored();
+    expect(await screen.findByText(t('editor.localDraft.outdated'))).toBeTruthy();
+  });
+
+  it('NAV-007: Zahodit deletes the record', async () => {
+    await seed(draftBody('Rozepsaná'));
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.discard') }));
+    await waitFor(() => expect(drafts.store!.data.size).toBe(0));
+  });
+
+  it('NAV-007: the record is deleted after the save', async () => {
+    await seed(draftBody('Rozepsaná'));
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect((nameField() as HTMLInputElement).value).toBe('Rozepsaná'));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await waitFor(() => expect(drafts.store!.data.size).toBe(0));
+  });
+
+  it('NAV-007: Odejít bez uložení deletes the local record (a deliberate discard)', async () => {
+    await seed(draftBody('Rozepsaná'));
+    await openStored();
+    await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    await user().type(nameField(), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(drafts.store!.data.size).toBe(0);
   });
 });
