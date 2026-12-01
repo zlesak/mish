@@ -1,4 +1,5 @@
 name: Backup and restore
+run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # The backup → restore test (W15, #93): on a compose stack of its own (mongo, keycloak-db, keycloak) it seeds data,
 # runs infra/backup/backup.sh (age-encrypted to a key pair generated in the test, never stored), removes the stack
@@ -19,6 +20,11 @@ on:
   schedule:
     - cron: '47 5 * * 1'
   workflow_dispatch:
+    inputs:
+      full_ci_id:
+        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
+        type: string
+        default: ''
 
 permissions:
   contents: read

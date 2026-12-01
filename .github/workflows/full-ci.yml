@@ -85,7 +85,7 @@ jobs:
     permissions:
       actions: write
     outputs:
-      since: ${{ steps.dispatch.outputs.since }}
+      id: ${{ steps.dispatch.outputs.id }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -96,8 +96,11 @@ jobs:
         id: dispatch
         run: |
           set -euo pipefail
-          # A minute of slack for clock skew between the runner and GitHub; `result` takes the newest run after it.
-          echo "since=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          # Correlation id: unique per attempt of this run, passed to every dispatched workflow as input `full_ci_id`
+          # (its run-name ends with `[full-ci <id>]`), so `result` finds exactly the runs started here, never those of
+          # another nightly, a manual run or a later push on the same branch and SHA.
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
           jq -c '.[]' <<<"$PLAN" | while read -r run; do
             workflow="$(jq -r .workflow <<<"$run")"
             # Only the heavy workflows of the plan; the plan job runs repository code, this job trusts no more than that.
@@ -106,7 +109,7 @@ jobs:
               *) echo "refusing to dispatch $workflow"; exit 1 ;;
             esac
             mapfile -t fields < <(jq -r '.inputs // {} | to_entries[] | "-f", "\(.key)=\(.value)"' <<<"$run")
-            gh workflow run "$workflow" --ref "$REF" "${fields[@]}"
+            gh workflow run "$workflow" --ref "$REF" "${fields[@]}" -f "full_ci_id=$id"
           done
 
   result:
@@ -124,8 +127,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       REF: ${{ github.head_ref || github.ref_name }}
       PLAN: ${{ needs.plan.outputs.plan }}
-      SINCE: ${{ needs.dispatch.outputs.since }}
-      # On a PR the runs must test its head; nightly and by hand, the branch may move on in the meantime.
+      FULL_CI_ID: ${{ needs.dispatch.outputs.id }}
+      # On a PR the runs must have tested its head (the check attests to it); nightly and by hand the branch may move on.
       SHA: ${{ github.event.pull_request.head.sha }}
       DISPATCH: ${{ needs.dispatch.result }}
     steps:
@@ -133,6 +136,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$DISPATCH" != success ]; then echo "::error::Dispatch full CI: $DISPATCH"; exit 1; fi
+          [ -n "$FULL_CI_ID" ] || { echo "::error::no correlation id from the dispatch job"; exit 1; }
           deadline=$(($(date +%s) + 70 * 60))
           mapfile -t workflows < <(jq -r '.[].workflow' <<<"$PLAN")
           # Fail closed: an unreadable plan must not report green.
@@ -145,9 +149,9 @@ jobs:
             for _ in $(seq 36); do
               # A failed API call (rate limit, 5xx) is retried like a run that is not there yet.
               id="$( (gh run list --workflow "$workflow" --branch "$REF" --event workflow_dispatch --limit 20 \
-                --json databaseId,headSha,createdAt || echo '[]') |
-                jq -r --arg since "$SINCE" --arg sha "$SHA" \
-                  '[.[] | select(.createdAt >= $since and ($sha == "" or .headSha == $sha))]
+                --json databaseId,displayTitle,createdAt,headSha || echo '[]') |
+                jq -r --arg id "$FULL_CI_ID" --arg sha "$SHA" \
+                  '[.[] | select((.displayTitle | endswith(" [full-ci " + $id + "]")) and ($sha == "" or .headSha == $sha))]
                    | sort_by(.createdAt) | last | .databaseId // empty')"
               [ -n "$id" ] && break
               sleep 5

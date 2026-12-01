@@ -8,6 +8,7 @@
 //   node tools/ci/full-ci-plan.mjs nightly < files   # files changed on main since the last nightly window
 //   node tools/ci/full-ci-plan.mjs scan    < files   # files of a PR: "true" when the release images need trivy
 //   node tools/ci/full-ci-plan.mjs advise  < files   # files of a PR: "true" when the PR should get `full-ci`
+//   node tools/ci/full-ci-plan.mjs require < files   # files of a PR: "true" when it changes the CI itself (RISKY)
 //
 // all/nightly print a JSON array of { workflow, inputs } for `gh workflow run`; files come one per line on stdin.
 
@@ -114,6 +115,27 @@ const ALL_BROWSERS = 'chromium firefox webkit';
 export const FULL_CI_ADVISED_PATHS = ['pnpm-lock.yaml', 'packages/i18n/**'];
 
 /**
+ * A PR that changes the CI itself: workflows, the guard and its helpers, the scripts the gates call, Renovate. Its own
+ * checks cannot vouch for it (it can rewrite them), so the guard must treat it as RISKY: label `full-ci` and a person.
+ */
+export const FULL_CI_REQUIRED_PATHS = [
+  '.github/workflows/**',
+  'tools/ci/**',
+  'tools/guards/**',
+  'renovate.json',
+  // Gate scripts, canaries and accept/rule lists the PR workflows run or read to decide pass or fail.
+  'scripts/security/**',
+  'scripts/api/**',
+  '.spectral.yaml',
+  '.trivyignore.yaml',
+  'commitlint.config.js',
+  'e2e/scripts/**',
+  'infra/security/trivy-gate.sh',
+  'infra/security/sbom.sh',
+  'infra/backup/test/backup-restore-test.sh',
+];
+
+/**
  * @param {string} mode `all` or `nightly`
  * @param {string[]} files changed files (nightly: on main in the last 25 h)
  * @returns {Run[]}
@@ -148,6 +170,9 @@ export const needsImageScan = (files) => any(IMAGE_SCAN_PATHS, files);
 export const fullCiAdvised = (files) => any(FULL_CI_ADVISED_PATHS, files);
 
 /** @param {string[]} files */
+export const fullCiRequired = (files) => any(FULL_CI_REQUIRED_PATHS, files);
+
+/** @param {string[]} files */
 export const onlyDocs = (files) => files.every((file) => DOCS.some((glob) => matches(glob, file)));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -164,6 +189,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(String(needsImageScan(files)));
   } else if (mode === 'advise') {
     console.log(String(fullCiAdvised(files)));
+  } else if (mode === 'require') {
+    console.log(String(fullCiRequired(files)));
   } else {
     console.log(JSON.stringify(plan(mode, files)));
   }
