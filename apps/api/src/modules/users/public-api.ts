@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { UsersService } from './users.service';
+import { UsersService, type UserProfile } from './users.service';
 
 /**
  * Public API of `users` for other modules (AR-03, ADR 0005 R32). Reads the known-user projection; no authorization
@@ -14,6 +14,11 @@ export abstract class UsersPublicApi {
   async displayName(sub: string): Promise<string | null> {
     return (await this.displayNames([sub])).get(sub) ?? null;
   }
+  /**
+   * id → display name, login and `student` (the searchStudents population) of known users among `ids` (members of
+   * a group, R61, CRS-015); a user who never signed in (or was erased) is left out.
+   */
+  abstract profiles(ids: readonly string[]): Promise<ReadonlyMap<string, UserProfile>>;
   /** Personal-data erasure (#110): removes the user's record. The erasure operation (W7 placeholder) calls this. */
   abstract erase(sub: string): Promise<void>;
 }
@@ -30,6 +35,10 @@ export class UsersPublicApiImpl extends UsersPublicApi {
 
   displayNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
     return this.users.displayNames(ids);
+  }
+
+  profiles(ids: readonly string[]): Promise<ReadonlyMap<string, UserProfile>> {
+    return this.users.profiles(ids);
   }
 
   erase(sub: string): Promise<void> {

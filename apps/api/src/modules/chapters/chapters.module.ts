@@ -10,7 +10,9 @@ import { MoodleImportController } from './import/import.controller';
 import { MoodleImportService } from './import/import.service';
 import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportOptions } from './import/options';
 import { UsersModule, UsersPublicApi } from '../users';
-import { OwnerDirectory } from './ports';
+import { CoursesModule, CoursesPublicApi } from '../courses';
+import { GroupDeletedConsumer } from './group-deleted.consumer';
+import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
@@ -21,7 +23,8 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
   // ModelsPublicApi (R25, #49): published models and areas for publishing and the chapter check.
   // UsersPublicApi (R32): known teachers for changeChapterOwner.
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
-  imports: [ModelsModule, UsersModule, OperationsModule],
+  // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted.
+  imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule],
   controllers: [ChaptersController, MoodleImportController],
   providers: [
     ChaptersService,
@@ -42,6 +45,16 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
       inject: [UsersPublicApi],
       useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
+    {
+      provide: GroupDirectory,
+      inject: [CoursesPublicApi],
+      useFactory: (courses: CoursesPublicApi): GroupDirectory => ({
+        groupIdsOf: (sub) => courses.groupIdsOf(sub),
+        grantableGroup: (principal, groupId) => courses.grantableGroup(principal, groupId),
+        groupNames: (principal, ids) => courses.groupNames(principal, ids),
+      }),
+    },
+    GroupDeletedConsumer,
   ],
   exports: [ChaptersPublicApi],
 })

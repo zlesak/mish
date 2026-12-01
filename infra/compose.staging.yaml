@@ -34,6 +34,9 @@ services:
       # infra/nginx are sized against them (tools/ci/src/release-config.test.ts checks both relations).
       # Feature flags (W12, R22): optional JSON, e.g. FEATURE_FLAGS={"rum":false} in staging.env; empty = defaults.
       FEATURE_FLAGS: ${FEATURE_FLAGS:-}
+      # HMAC key of group join codes (ADR 0007 R62, CRS-017): the database holds only the keyed hash, so a dump does not
+      # reveal the codes. Required, ≥ 32 characters (openssl rand -hex 32); rotating it voids the codes issued so far.
+      GROUP_CODE_KEY: ${GROUP_CODE_KEY:?set GROUP_CODE_KEY}
       QUEUE_SHUTDOWN_GRACE_MS: "7000"
       SSE_HEARTBEAT_S: "15"
     depends_on:

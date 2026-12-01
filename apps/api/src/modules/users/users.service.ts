@@ -9,7 +9,16 @@ import {
   type KnownUserDocument,
   type ListQuery,
   type SeenUser,
+  type StudentQuery,
 } from './user';
+
+/** A known user as other modules see them (UsersPublicApi.profiles). */
+export interface UserProfile {
+  readonly name: string;
+  readonly login: string | null;
+  /** In the searchStudents population: `student` without `teacher` and `admin` (R61, S7). */
+  readonly student: boolean;
+}
 
 /** The users module's clock (AR-05: time at the edge; tests move it). */
 export const USERS_CLOCK = Symbol('mish.users.clock');
@@ -46,7 +55,16 @@ export class UsersService {
     try {
       const res = await this.collection.updateOne(
         { _id: user.sub, lastSeen: { $lte: cutoff } },
-        { $set: { name: user.name, nameKey: nameKey(user.name), roles: user.roles, lastSeen: now } },
+        {
+          $set: {
+            name: user.name,
+            nameKey: nameKey(user.name),
+            login: user.login,
+            loginKey: user.login === null ? null : nameKey(user.login),
+            roles: user.roles,
+            lastSeen: now,
+          },
+        },
         { upsert: true },
       );
       wrote = res.modifiedCount + res.upsertedCount > 0;
@@ -75,6 +93,51 @@ export class UsersService {
       this.collection.countDocuments(where),
     ]);
     return { total, page: query.page, elements };
+  }
+
+  /**
+   * searchStudents (AUTH-026, R61, S7): known users whose last token had `student` and neither `teacher` nor `admin`
+   * (every signed-in user has `student`, the realm's default role), `q` as a literal substring of the normalized name
+   * or login, sorted by name, at most `size` (≤ 20) and no total, so the whole list cannot be paged out this way.
+   */
+  async searchStudents(query: StudentQuery): Promise<KnownUserDocument[]> {
+    const q = literalRegex(nameKey(query.q));
+    return this.collection
+      .find(
+        {
+          $and: [
+            { roles: 'student' },
+            { roles: { $nin: ['teacher', 'admin'] } },
+            { $or: [{ nameKey: { $regex: q } }, { loginKey: { $regex: q } }] },
+          ],
+        },
+        { projection: { name: 1, login: 1, nameKey: 1 } },
+      )
+      .sort({ nameKey: 1, _id: 1 })
+      .limit(query.size)
+      .toArray();
+  }
+
+  /**
+   * id → name, login and whether the user is a student (the searchStudents population: `student` without `teacher` and
+   * `admin`) of known users among `ids` (group members, CRS-015, R61); unknown ids are left out.
+   */
+  async profiles(ids: readonly string[]): Promise<ReadonlyMap<string, UserProfile>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const docs = await this.collection
+      .find({ _id: { $in: unique } }, { projection: { name: 1, login: 1, roles: 1 } })
+      .toArray();
+    return new Map(
+      docs.map((d) => [
+        d._id,
+        {
+          name: d.name,
+          login: d.login ?? null,
+          student: d.roles.includes('student') && !d.roles.includes('teacher') && !d.roles.includes('admin'),
+        },
+      ]),
+    );
   }
 
   async isTeacher(sub: string): Promise<boolean> {
