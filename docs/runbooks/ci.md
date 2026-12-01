@@ -88,6 +88,11 @@ vůči `main` (rebase nebo merge) a teprve potom čekej na zelené `full-ci`.
 
 ## Noční a týdenní běhy
 
+Spuštěné běhy dispečer páruje podle **korelačního id** (`full_ci_id` = `<run_id>-<attempt>` běhu Full CI): předá ho
+jako vstup každému workflow a ten ho má na konci `run-name` (`<workflow> [full-ci <id>]`). Job `result` hledá běh
+podle `displayTitle` (a head SHA PR, větve) místo času, takže dvě noci, ruční běh a běh po push na stejném SHA se
+nezaměnitelně rozliší. Nové workflow v plánu musí mít vstup `full_ci_id` a `run-name` (hlídá test).
+
 - **Noc 02:17 UTC** (`full-ci.yml`): `git diff` mezi `main` před 25 hodinami a teď (hodina překryvu kvůli zpoždění
   plánovače; na rozdíl od `git log --since` vidí i soubory merge commitů). Žádná změna nebo jen dokumentace = nic se
   nespustí. Po změně kódu e2e v **Chromiu, Firefoxu a WebKitu** nad sloučeným `main` (bez trivy, ten běžel na PR a
@@ -134,8 +139,8 @@ image (`release-images`) retenci 1 den a reporty e2e 14 dní.
   and approve pull requests“ zůstává zapnuté kvůli release-please.
 - **Secret scanning a push protection**: Settings → Code security → zapnout (u veřejných repozitářů zdarma); gitleaks
   v CI zůstává.
-- **Následný krok**: připnout akce na SHA commitu (`uses: actions/checkout@<sha> # v7`) místo tagu, nejlépe
-  s Renovate, který SHA aktualizuje.
+- **Následný krok**: připnout akce na SHA commitu (`uses: actions/checkout@<sha> # v7`) místo tagu; to přenechat
+  Renovate (preset `helpers:pinGitHubActionDigests` v `renovate.json`), který SHA zároveň aktualizuje; ručně se nepřipíná.
 
 ## Podmínka sloučení
 
@@ -150,8 +155,12 @@ Proto dvě vrstvy:
 
    ```bash
    git fetch origin main
-   expected="$(git diff --name-only origin/main...HEAD | node tools/ci/expected-checks.mjs ${RISKY:+--full-ci})"
-   # { "checks": [...], "fullCiAdvised": true|false }
+   expected="$(git diff --name-only --no-renames origin/main...HEAD | node tools/ci/expected-checks.mjs ${RISKY:+--full-ci})"
+   # Vždy `--no-renames`: soubor přesunutý mimo chráněnou cestu by jinak byl vidět jen pod novým jménem. Totéž platí
+   # pro `gh pr diff <N> --name-only` (vypíše jen nové jméno přejmenovaného souboru); bezpečná varianta pro guard:
+   #   gh api --paginate "repos/zlesak/mish/pulls/<N>/files" | node tools/ci/expected-checks.mjs --files-json ...
+   # (API vrací `previous_filename`, použije se staré i nové jméno).
+   # { "checks": [...], "fullCiAdvised": true|false, "fullCiRequired": true|false }
    ```
 
    - každý název z `checks` je na head commitu PR `pass` (`gh pr checks "$PR" --json name,bucket`); chybějící
@@ -162,6 +171,15 @@ Proto dvě vrstvy:
      kontrolu `Full CI result`, která zastupuje E2E Firefox/WebKit, trivy + SBOM, tři Storybooky, Security scan a
      Backup and restore – jejich vlastní joby se v PR neukážou), větev před tímto během aktualizovaná vůči `main`;
      dál platí schválení člověkem.
+   - **PR, který mění samotné CI** (`fullCiRequired: true`: `.github/workflows/**`, `tools/ci/**`, `tools/guards/**`,
+     `renovate.json`, `.spectral.yaml`, `.trivyignore.yaml` (výjimky trivy), `commitlint.config.js`, `scripts/security/**`,
+     `scripts/api/**`, `e2e/scripts/**` a skripty bran `infra/security/{trivy-gate,sbom}.sh` a
+     `infra/backup/test/backup-restore-test.sh`)
+     je vždy RISKY: štítek **`full-ci`** je povinný (bez něj nesloučit), guard se volá s `--full-ci` a sloučení
+     schvaluje člověk. Vlastní kontroly takového PR ho samy neosvědčí (může je přepsat), proto signál čte guard ze
+     skriptu na `origin/main`, ne z větve PR. Guard tedy stačí rozšířit o podmínku
+     `jq -e '.fullCiAdvised or .fullCiRequired'` pro `--full-ci` a k tomu u `fullCiRequired` vyžadovat štítek
+     `full-ci` a schválení uživatele.
 
 `expected-checks.mjs` čte `paths:`/`paths-ignore:` a názvy jobů přímo z `.github/workflows`; podmíněné joby
 (`if:`) musí být zařazené v `CONDITIONS` nebo `ALWAYS_ON_PR`, jinak test spadne. Nová kontrola na PR se tak do

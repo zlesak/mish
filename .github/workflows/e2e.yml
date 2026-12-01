@@ -1,4 +1,5 @@
 name: E2E
+run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # The one e2e suite (#15, W14; e2e/, docs/runbooks/e2e.md) against the compose stack: the release images of this commit,
 # deployed by infra/deploy/deploy.sh (the W11 procedure, incl. verify.sh) on infra/compose.yaml + compose.staging.yaml.
@@ -27,6 +28,10 @@ on:
     - cron: '17 5 * * 1'
   workflow_dispatch:
     inputs:
+      full_ci_id:
+        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
+        type: string
+        default: ''
       browsers:
         description: Engines separated by spaces (chromium firefox webkit); empty = images and scan only
         type: string

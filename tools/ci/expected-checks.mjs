@@ -5,16 +5,24 @@
 // from .github/workflows, the conditions of the few conditional jobs come from tools/ci/full-ci-plan.mjs. A workflow
 // that is disabled in GitHub or fails to start therefore shows up as a missing check instead of passing unnoticed.
 //
-//   git diff --name-only origin/main...HEAD | node tools/ci/expected-checks.mjs [--full-ci]
+//   git diff --name-only --no-renames origin/main...HEAD | node tools/ci/expected-checks.mjs [--full-ci]
+//   gh api --paginate repos/<owner>/<repo>/pulls/<N>/files | node tools/ci/expected-checks.mjs --files-json [--full-ci]
 //
-// Prints JSON { checks: string[], fullCiAdvised: boolean }. --full-ci adds `Full CI result`, the one PR check that
+// --no-renames is required: with rename detection (git's default) a file moved out of a protected path is listed
+// only under its new name, so fullCiRequired would miss it. `gh pr diff <N> --name-only` also lists only the new name
+// of a renamed file; use the API form instead, whose entries carry `previous_filename` (both names are used).
+// --files-json reads the JSON of pulls/<N>/files (array(s) of { filename, previous_filename? } or of plain strings).
+//
+// Prints JSON { checks: string[], fullCiAdvised: boolean, fullCiRequired: boolean }. --full-ci adds `Full CI result`, the one PR check that
 // full-ci.yml reports for the runs the label `full-ci` dispatches (those runs do not show up on the PR themselves). fullCiAdvised: the PR changes inputs whose Storybooks run only at night
 // (lockfile, i18n), so the guard should treat it as RISKY.
+// fullCiRequired: the PR changes the CI itself (.github/workflows, tools/ci, tools/guards, renovate.json, the gate
+// scripts): RISKY always, so the guard must require the label `full-ci` (and call this script with --full-ci) and a person's approval.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { any, fullCiAdvised, needsImageScan } from './full-ci-plan.mjs';
+import { any, fullCiAdvised, fullCiRequired, needsImageScan } from './full-ci-plan.mjs';
 
 const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
 
@@ -85,23 +93,54 @@ export function fullCiChecks() {
 }
 
 /**
+ * Paths from the JSON of the API `pulls/<N>/files` (`gh api --paginate` prints one array per page, concatenated):
+ * the new and the previous name of every entry, so a rename out of a protected path is seen.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function filesFromJson(text) {
+  const json = text.trim();
+  if (!json) throw new Error('--files-json: empty input');
+  // `[...][...]` of several pages → one array.
+  const pages = /** @type {unknown[]} */ (JSON.parse(`[${json.replace(/\]\s*\[/g, '],[')}]`));
+  /** @type {string[]} */
+  const files = [];
+  for (const entry of pages.flat()) {
+    if (typeof entry === 'string') files.push(entry);
+    else if (entry && typeof entry === 'object' && 'filename' in entry) {
+      const { filename, previous_filename: previous } =
+        /** @type {{ filename: string, previous_filename?: string }} */ (entry);
+      files.push(filename);
+      if (previous) files.push(previous);
+    } else throw new Error('--files-json: entries must be strings or { filename } objects');
+  }
+  return files;
+}
+
+/**
  * @param {string[]} files changed files of the PR (base...head)
  * @param {{ fullCi?: boolean }} [options]
  */
 export function expectedChecks(files, options = {}) {
   const checks = workflowFiles().flatMap((file) => prChecks(file, files));
   if (options.fullCi) checks.push(...fullCiChecks());
-  return { checks: [...new Set(checks)], fullCiAdvised: fullCiAdvised(files) };
+  return {
+    checks: [...new Set(checks)],
+    fullCiAdvised: fullCiAdvised(files),
+    fullCiRequired: fullCiRequired(files),
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   /** @type {Buffer[]} */
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  const files = Buffer.concat(chunks)
-    .toString('utf8')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const input = Buffer.concat(chunks).toString('utf8');
+  const files = process.argv.includes('--files-json')
+    ? filesFromJson(input)
+    : input
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
   console.log(JSON.stringify(expectedChecks(files, { fullCi: process.argv.includes('--full-ci') })));
 }

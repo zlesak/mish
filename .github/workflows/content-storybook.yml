@@ -1,4 +1,5 @@
 name: Content Storybook
+run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # @mish/content (M2-2, R34): the chapter reader. axe on every story in light and dark plus 320 px reflow (FE-04, #39),
 # and no script, event handler or unsafe URL in the rendered content (the XSS corpus story renders every sample).
@@ -14,6 +15,11 @@ on:
       - stylelint.config.js
       - .github/workflows/content-storybook.yml
   workflow_dispatch:
+    inputs:
+      full_ci_id:
+        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
+        type: string
+        default: ''
 
 permissions:
   contents: read

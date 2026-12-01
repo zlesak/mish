@@ -11,6 +11,7 @@ import {
   NIGHTLY_PATHS,
   PR_PATHS,
   fullCiAdvised,
+  fullCiRequired,
   matches,
   needsImageScan,
   plan,
@@ -162,12 +163,44 @@ describe('CLI', () => {
     expect(fullCiAdvised(['packages/i18n/locales/cs/quizzes.json'])).toBe(true);
     expect(fullCiAdvised(['packages/ui/src/button.tsx'])).toBe(false);
   });
+
+  it('requires full-ci for a change of the CI itself (workflows, tools/ci, guards, renovate, gate scripts)', () => {
+    for (const file of [
+      '.github/workflows/ci.yml',
+      'tools/ci/expected-checks.mjs',
+      'tools/ci/src/x.test.ts',
+      'tools/guards/gitleaks-canary.sh',
+      'renovate.json',
+      'scripts/security/check-matrix.sh',
+      'scripts/security/check-matrix-canary.sh',
+      'scripts/api/spectral-canary.sh',
+      'scripts/api/spectral-functions/x.js',
+      '.spectral.yaml',
+      '.trivyignore.yaml',
+      'commitlint.config.js',
+      'e2e/scripts/stack.sh',
+      'infra/security/trivy-gate.sh',
+      'infra/security/sbom.sh',
+      'infra/backup/test/backup-restore-test.sh',
+    ]) {
+      expect(fullCiRequired(['docs/x.md', file]), file).toBe(true);
+      expect(cli('require', [file]), file).toBe('true');
+    }
+    for (const file of [
+      'apps/api/src/x.ts',
+      'docs/runbooks/ci.md',
+      'pnpm-lock.yaml',
+      '.github/pull_request_template.md',
+    ])
+      expect(fullCiRequired([file]), file).toBe(false);
+    expect(cli('require', ['apps/api/src/x.ts'])).toBe('false');
+  });
 });
 
 describe('workflows (variant B)', () => {
   it('e2e.yml runs only chromium on a PR and takes the browsers and the scan from the dispatch inputs', () => {
     const e2e = workflow('e2e.yml');
-    expect(Object.keys(e2e.on.workflow_dispatch?.inputs ?? {})).toEqual(['browsers', 'scan']);
+    expect(Object.keys(e2e.on.workflow_dispatch?.inputs ?? {})).toEqual(['full_ci_id', 'browsers', 'scan']);
     const planStep = e2e.jobs.images!.steps.find((step) => /full-ci-plan\.mjs scan/.test(step.run ?? ''));
     expect(planStep?.run).toMatch(/browsers='\["chromium"\]'/);
   });
@@ -224,11 +257,10 @@ describe('workflows (variant B)', () => {
     // Runs only after the plan job, which carries the label and fork conditions; red (not skipped) when the dispatch failed.
     expect(result.needs).toEqual(['plan', 'dispatch']);
     expect(result.if).toMatch(/!cancelled\(\) && needs\.plan\.result == 'success'/);
-    expect(result.env.SHA).toBe('${{ github.event.pull_request.head.sha }}');
-    expect(result.env.SINCE).toBe('${{ needs.dispatch.outputs.since }}');
+    expect(result.env.FULL_CI_ID).toBe('${{ needs.dispatch.outputs.id }}');
     const run = result.steps.map((step) => step.run ?? '').join('\n');
     expect(run).toMatch(/gh run list --workflow "\$workflow" --branch "\$REF" --event workflow_dispatch/);
-    expect(run).toMatch(/\.createdAt >= \$since and \(\$sha == "" or \.headSha == \$sha\)/);
+    expect(run).toMatch(/endswith\(" \[full-ci " \+ \$id \+ "\]"\)/);
     expect(run).toMatch(/\[ "\$conclusion" = success \] \|\| failed\+=/);
     expect(run).toMatch(/\[ "\$\{#workflows\[@\]\}" -gt 0 \]/);
     expect(run).toMatch(/\[ "\$DISPATCH" != success \]/);
