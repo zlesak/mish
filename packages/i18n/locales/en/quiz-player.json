@@ -48,7 +48,8 @@
     "state": {
       "answered": "Answered",
       "unanswered": "Not answered",
-      "partial": "In progress {done} of {total}"
+      "partial": "In progress {done} of {total}",
+      "refused": "Not accepted – change the answer"
     },
     "save": {
       "saving": "Saving…",

@@ -75,6 +75,7 @@
     "meta": {
       "student": "Student:",
       "you": "you",
+      "unknownStudent": "unknown student",
       "submitted": "Submitted:",
       "score": "Score:",
       "scoreValue": "{score, number} / {max, number} points",

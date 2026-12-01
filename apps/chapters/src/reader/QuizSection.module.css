@@ -53,3 +53,9 @@
 .result {
   margin: 0;
 }
+
+/* The place of the result line while the results load (no layout shift when they arrive). */
+.pending {
+  min-block-size: 1lh;
+  min-inline-size: 12ch;
+}

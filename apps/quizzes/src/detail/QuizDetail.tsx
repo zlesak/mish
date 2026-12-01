@@ -324,7 +324,7 @@ function LastResult({ quizId, basePath }: { quizId: string; basePath: string }) 
             {t('detail.last.score', {
               score: last.totalScore,
               max: last.maxScore,
-              percent: format.percentage(last.percentage, { maximumFractionDigits: 0 }),
+              percent: format.percentage(last.percentage, { wholeDown: true }),
             })}
           </p>
           <p className={styles.muted}>

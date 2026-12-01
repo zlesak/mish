@@ -22,6 +22,12 @@ export function focusField(root: ParentNode, candidates: readonly string[]): boo
 }
 
 /** A holder a finding can find; wraps any field. */
+/**
+ * Characters a number field takes: enough that a value over the limit stays visible and gets its message from the
+ * check (a pasted "1000" points was cut to a valid "100" by maxLength 3, DEVCR-M3-8 N2), still a bound on the input.
+ */
+export const NUMBER_INPUT_MAX = 6;
+
 export function Field({ pointer, children }: { pointer: string; children: ReactNode }) {
   return <div {...{ [FIELD_ATTRIBUTE]: pointer }}>{children}</div>;
 }

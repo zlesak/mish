@@ -5,7 +5,7 @@ import { TextField } from '@mish/ui/text-field';
 import { QUIZ_LIMITS } from '@mish/quiz-core';
 import type { EditorFinding } from './check';
 import type { DraftQuestion } from './draft';
-import { Field } from './fields';
+import { Field, NUMBER_INPUT_MAX, TextArea } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ArrowDown, ArrowUp } from './icons';
 import { ChoiceBody, MatchingBody, OpenBody, OrderingBody } from './QuestionBodies';
@@ -133,21 +133,22 @@ export function QuestionCard(props: QuestionCardProps) {
       {expanded ? (
         <div id={`${cardId}-body`} className={styles.cardBody}>
           <div className={styles.gridText}>
-            <Field pointer={`${pointer}/questionText`}>
-              <TextField
-                label={t('card.text')}
-                value={q.text}
-                maxLength={QUIZ_LIMITS.questionTextMax}
-                onChange={(text) => props.onChange({ ...q, text })}
-                {...(textError ? { isInvalid: true, errorMessage: textError } : {})}
-              />
-            </Field>
+            {/* Up to 2000 characters (R42): a multi-line field, not one line (DEVCR-M3-8 N3). */}
+            <TextArea
+              pointer={`${pointer}/questionText`}
+              label={t('card.text')}
+              value={q.text}
+              rows={2}
+              maxLength={QUIZ_LIMITS.questionTextMax}
+              onChange={(text) => props.onChange({ ...q, text })}
+              {...(textError ? { errorMessage: textError } : {})}
+            />
             <Field pointer={`${pointer}/points`}>
               <TextField
                 label={t('card.points')}
                 value={q.points}
                 inputMode="numeric"
-                maxLength={3}
+                maxLength={NUMBER_INPUT_MAX}
                 onChange={(points) => props.onChange({ ...q, points })}
                 {...(pointsError ? { isInvalid: true, errorMessage: pointsError } : {})}
               />

@@ -13,7 +13,7 @@ import { EmptyState } from '@mish/ui/empty-state';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { hrefs } from '../routes';
-import { useProblemText } from '../results/problem';
+import { useProblemText } from '../common/problem';
 import links from '../results/links.module.css';
 import styles from './Overview.module.css';
 
@@ -37,7 +37,7 @@ export function QuizOverviewPage({
   basePath?: string;
 }) {
   const { t } = useTranslation('quiz-results');
-  const problemText = useProblemText();
+  const problemText = useProblemText('quiz-results');
   const { quizId = '' } = useParams();
   const query = useGetQuizResultsOverview(
     { quizId },

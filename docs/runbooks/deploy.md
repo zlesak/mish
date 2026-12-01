@@ -162,11 +162,14 @@ infra/deploy/compose.sh --profile tools down -v          # úplný úklid lokál
 Stará vydání ve svazku zatím nikdo nemaže (jedno vydání má jednotky MB); úklid starších než N vydání
 je úkol na M4 spolu s VM.
 
-## Seed data (D8, M2-14)
+## Seed data (D8, M2-14, M3-12)
 
 Nový systém startuje bez dat starého systému (D8), staging-like stack proto dostane **ukázková seed data**: 3 modely
 (koule, válec, anuloid; každý s hlavní texturou, texturou oblastí a CSV se třemi oblastmi) a 2 publikované kapitoly
-nad nimi (podkapitoly s modely, odkazy na oblasti, obrázek s popisem pro čtečky). Návody (dokumentace) jsou součástí
+nad nimi (podkapitoly s modely, odkazy na oblasti, obrázek s popisem pro čtečky) a od M3-12 **2 publikované kvízy**
+kapitoly „Základní tvary (ukázka)“: „Kvíz: základní tvary (ukázka)“ se všemi šesti typy otázek (otázka na texturu nad
+oblastí „Rovník“ koule, správné odpovědi se po odeslání ukazují) a „Krátký kvíz na čas (ukázka)“ s limitem 1 minuta
+(vypršení a uzavření pokusu serverem, exit-m3). Návody (dokumentace) jsou součástí
 vydání (`apps/shell/public/docs`), seed jen ověří, že `/docs/index.json` odpovídá. Všechny soubory jsou **syntetické**
 (generuje je `scripts/seed/synthetic.ts` v paměti: OBJ z parametrické plochy, PNG přes zlib); skutečné modely
 uživatelů do repa nepatří a seed je nikdy nepoužívá.
@@ -183,7 +186,11 @@ node scripts/seed/seed.ts --base-url https://localhost:9543   # samostatně, kdy
   publikuje, když ji někdo stáhl do konceptu. Druhý běh nic nového nevytvoří (unit test `scripts/seed/seed.test.ts`).
 - Nahrání jde stejnou cestou jako z UI: odkládací oblast, `file-check` s clamd, operace `model-processing`; seed čeká
   na konec každé operace a skončí chybou s kódem operace, když neuspěje.
-- Smazat seed data = smazat kapitoly a modely „(ukázka)“ v UI (nejdřív kapitoly: použitý model nejde smazat, MOD-010),
+- **Hledání podle názvu** čte stránky výpisu po 100, dokud nenajde přesný název (filtr `name` je podřetězec, takže na
+  stacku s mnoha podobnými názvy může být seed až za první stránkou); nad 20 stránek seed skončí chybou místo
+  vytvoření duplicity.
+- Smazat seed data = smazat kvízy, kapitoly a modely „(ukázka)“ v UI (nejdřív kvízy a kapitoly: použitý model nejde
+  smazat, MOD-010),
   nebo `infra/deploy/compose.sh --profile tools down -v` (celý stack).
 - e2e sada má vlastní seed ve warm-upu (`e2e/lib/seeding.ts`: model, kapitola se 4 podkapitolami, model v konceptu),
   protože její testy potřebují přesně tu strukturu; sdílí se syntetický obrázek (`scripts/seed/data.ts`).

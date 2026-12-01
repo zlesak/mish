@@ -11,7 +11,9 @@ import { fakeApi, json, page, result } from './fakeResultsApi';
 // filter. Who may see which result is the API's decision (it returns only what alice may read); the page shows it.
 const bart = result({ userName: 'Bart Student' });
 const own = result({ id: 'r9', userId: 'alice-sub', userName: null, name: 'Pánev', quizId: 'q2' });
-const { spy, requests } = fakeApi({ '/api/results': () => json(page([bart, own])) });
+// Another student whose name is gone (erased user, a gap in users): never "vy" (DEVCR-M3-10 NIT-1).
+const erased = result({ id: 'r8', userId: 'gone-sub', userName: null, name: 'Lebka', quizId: 'q3' });
+const { spy, requests } = fakeApi({ '/api/results': () => json(page([bart, own, erased])) });
 
 let i18n: I18n;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`quiz-results:${key}`, values);
@@ -41,6 +43,17 @@ describe('results listing for a teacher', () => {
         .getByRole('link', { name: t('results.overviewLink') })
         .getAttribute('href'),
     ).toBe('/quizzes/q1/vysledky');
+  });
+
+  it('M3-12: "vy" is decided by the user id, a nameless other student is "neznámý student"; no overview link on own results', async () => {
+    render(remote(i18n, '/quizzes/vysledky'));
+    const gone = (await screen.findByRole('link', { name: 'Lebka' })).closest('li')!;
+    expect(within(gone).getByText(t('results.meta.unknownStudent'))).toBeTruthy();
+    expect(within(gone).queryByText(t('results.meta.you'))).toBeNull();
+    expect(within(gone).getByRole('link', { name: t('results.overviewLink') })).toBeTruthy();
+    // alice's own result of a quiz she may not own: the overview would be a 403 page (DEVCR-M3-10 NIT-4).
+    const mine = screen.getByRole('link', { name: 'Pánev' }).closest('li')!;
+    expect(within(mine).queryByRole('link', { name: t('results.overviewLink') })).toBeNull();
   });
 
   it("#56: filter by student is a userId query with the student's name in the chip; sorting by student is offered", async () => {

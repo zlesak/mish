@@ -6,8 +6,11 @@ export interface ViewerArea {
   textureId: string;
   /** `#rrggbb` */
   color: string;
-  /** Name shown in the area list and announced when selected (from the area annotation CSV). */
-  label: string;
+  /**
+   * Name shown in the area list and announced when selected (from the area annotation CSV). Optional: a quiz host in
+   * letters mode has no name to give and must not invent one (DEVCR-M3-6 NIT 2), so it leaves it out.
+   */
+  label?: string;
   /**
    * Letter of the area in a quiz attempt (R50). In `areaLabels: 'letters'` mode this is the only text of the area the
    * viewer shows; `label` is never rendered then.
@@ -20,7 +23,7 @@ export type AreaLabels = 'names' | 'letters';
 
 /** The text of an area for the given mode; `''` for an area without a letter in letters mode (it is not shown). */
 export const areaText = (area: ViewerArea, mode: AreaLabels): string =>
-  mode === 'letters' ? (area.letter ?? '') : area.label;
+  mode === 'letters' ? (area.letter ?? '') : (area.label ?? '');
 
 /** Areas as the viewer shows them: in letters mode only those that have a letter. */
 export const visibleAreas = (areas: readonly ViewerArea[], mode: AreaLabels): readonly ViewerArea[] =>

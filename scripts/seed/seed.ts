@@ -1,5 +1,6 @@
-// Seed data of the staging-like stack (D8, M2-14): three synthetic models (scripts/seed/data.ts) and two chapters over
-// them, created through the public API as a teacher of the test realm and published. Idempotent: an item found by its
+// Seed data of the staging-like stack (D8, M2-14, M3-12): three synthetic models (scripts/seed/data.ts), two chapters
+// over them and two quizzes of the first chapter, created through the public API as a teacher of the test realm and
+// published. Idempotent: an item found by its
 // exact name is reused (published again if someone unpublished it), so a second run changes nothing.
 // Runbook: docs/runbooks/deploy.md ("Seed data").
 //
@@ -11,11 +12,19 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { SeedApi } from './api.ts';
-import { SEED_CHAPTERS, SEED_MODELS, type SeedModel, type SeededModelRef } from './data.ts';
+import {
+  SEED_CHAPTERS,
+  SEED_MODELS,
+  SEED_QUIZZES,
+  type SeedChapter,
+  type SeedModel,
+  type SeededModelRef,
+} from './data.ts';
 
 export interface SeedResult {
   models: Record<SeedModel['key'], SeededModelRef & { reused: boolean }>;
   chapters: Record<string, { id: string; reused: boolean }>;
+  quizzes: Record<string, { id: string; reused: boolean }>;
   guides: number;
 }
 
@@ -27,8 +36,12 @@ interface Versioned {
   version: number;
 }
 
-async function publishIfNeeded(api: SeedApi, kind: 'models' | 'chapters', id: string): Promise<void> {
-  const item = await api.call<Versioned>('GET', `/api/${kind}/${id}`);
+async function publishIfNeeded(api: SeedApi, kind: 'models' | 'chapters' | 'quizzes', id: string): Promise<void> {
+  // A quiz's own detail is the teacher view with questions; its summary carries the state and version (quiz.yaml).
+  const item = await api.call<Versioned>(
+    'GET',
+    kind === 'quizzes' ? `/api/quizzes/${id}/summary` : `/api/${kind}/${id}`,
+  );
   if (item.state !== 'published')
     await api.call('POST', `/api/${kind}/${id}/publish`, { version: item.version }, [200, 202, 204]);
 }
@@ -75,6 +88,18 @@ export async function seed(api: SeedApi, log: Log = console.info): Promise<SeedR
     chapters[chapter.key] = { id, reused };
     log(`chapter ${chapter.name} ${id} ${reused ? 'reused' : 'created'}`);
   }
+  // Quizzes need the chapter (chapterId) and the sphere's areas texture (texture question); publishing checks both
+  // (QZ-034), so they come last.
+  const quizzes: SeedResult['quizzes'] = {};
+  const chapterIds = chapters as Record<SeedChapter['key'], { id: string }>;
+  for (const quiz of SEED_QUIZZES) {
+    let id = await api.findByName('/api/quizzes', quiz.name);
+    const reused = id !== null;
+    if (!id) id = (await api.call<{ id: string }>('POST', '/api/quizzes', quiz.input(models, chapterIds))).id;
+    await publishIfNeeded(api, 'quizzes', id);
+    quizzes[quiz.key] = { id, reused };
+    log(`quiz ${quiz.name} ${id} ${reused ? 'reused' : 'created'}`);
+  }
   // Guides ship with the release (apps/shell/public/docs, M2-13): nothing to create, but a seeded stack without them
   // would be a broken release, so the seed says so.
   const index = await fetch(new URL('/docs/index.json', api.baseUrl));
@@ -83,7 +108,7 @@ export async function seed(api: SeedApi, log: Log = console.info): Promise<SeedR
   const guides = Array.isArray(listed) ? listed.length : 0;
   if (guides === 0) throw new Error('guides: /docs/index.json lists none');
   log(`guides: /docs/index.json lists ${guides}`);
-  return { models, chapters, guides };
+  return { models, chapters, quizzes, guides };
 }
 
 /** Password of a test-realm user (the staging-like stack imports the test realm, infra/staging.env.example). */
@@ -119,7 +144,8 @@ async function main(): Promise<number> {
   const result = await seed(api);
   console.info(
     `seeded ${baseUrl} in ${Math.round((Date.now() - started) / 1000)} s: ` +
-      `${Object.keys(result.models).length} models, ${Object.keys(result.chapters).length} chapters, ${result.guides} guides`,
+      `${Object.keys(result.models).length} models, ${Object.keys(result.chapters).length} chapters, ` +
+      `${Object.keys(result.quizzes).length} quizzes, ${result.guides} guides`,
   );
   return 0;
 }

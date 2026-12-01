@@ -5,6 +5,7 @@
 // styling (M2), the students' renderer would ignore it. The editor commands stay in TiptapEditor.tsx.
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -70,6 +71,8 @@ export interface ToolbarTool {
 export interface ToolbarMenuItem {
   id: string;
   label: string;
+  /** "Mod+Shift+A": shown in the menu after the label, "(Ctrl+Shift+A)" (DEVCR-M3-14 NIT 2). */
+  shortcut?: string;
   pressed?: boolean;
   disabled?: boolean;
   hidden?: boolean;
@@ -130,6 +133,8 @@ function itemsOf(bar: HTMLElement): Item[] {
 
 interface Tip {
   text: string;
+  /** The button the tooltip describes (it gets `aria-describedby`, the WAI-ARIA tooltip pattern). */
+  owner: HTMLElement;
   /** Where the tooltip sits under its button, so that it never reaches past the row's ends. */
   align: 'start' | 'center' | 'end';
   x: number;
@@ -142,6 +147,19 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   const barRef = useRef<HTMLDivElement>(null);
   const [activeKey, setActiveKey] = useState('blockType');
   const [tip, setTip] = useState<Tip | null>(null);
+  const tipId = useId();
+  // A late webfont changes the buttons' widths without changing the row's: measure again once the fonts are in
+  // (DEVCR-M3-14 NIT 3), otherwise the row could overflow (clipped) until the next resize.
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) setFontsReady((n) => n + 1);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   // Overflow: how many icon buttons stay in the row (everything, until the row measures too wide).
   const [width, setWidth] = useState(0);
   const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
@@ -159,7 +177,7 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   // A new width or a different set of items measures from the full row again; a row that is too wide loses its last
   // button into "Další". A layout effect: it runs before the paint, so nothing flickers. Layout is the external system
   // being measured, which is what an effect is for.
-  const layoutKey = `${width}|${tools.length}|${hasTableMenu}|${blockType.value}`;
+  const layoutKey = `${width}|${tools.length}|${hasTableMenu}|${blockType.value}|${fontsReady}`;
   const measuredRef = useRef('');
   useLayoutEffect(() => {
     const bar = barRef.current;
@@ -190,6 +208,15 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     }
   });
 
+  // The visible tooltip describes its button (DEVCR-M3-14 NIT 1): the name stays `aria-label`, the text with the shortcut
+  // is the description. React Aria's Button passes no aria-describedby through, so it is set on the element.
+  useEffect(() => {
+    const owner = tip?.owner;
+    if (!owner) return;
+    owner.setAttribute('aria-describedby', tipId);
+    return () => owner.removeAttribute('aria-describedby');
+  }, [tip, tipId]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') setTip(null);
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -216,7 +243,13 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     const around = frame.getBoundingClientRect();
     const centre = box.left + box.width / 2 - around.left;
     const align = centre < 100 ? 'start' : centre > around.width - 100 ? 'end' : 'center';
-    setTip({ text: el.dataset['tip'] ?? '', align, x: align === 'center' ? centre : 0, y: box.bottom - around.top });
+    setTip({
+      text: el.dataset['tip'] ?? '',
+      owner: el,
+      align,
+      x: align === 'center' ? centre : 0,
+      y: box.bottom - around.top,
+    });
   };
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -234,7 +267,13 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   const actions = (items: ToolbarMenuItem[]): MenuAction[] =>
     items
       .filter((item) => !item.hidden)
-      .map((item) => ({ id: item.id, label: label(item), isDisabled: !ready || item.disabled === true }));
+      .map((item) => ({
+        id: item.id,
+        // The shortcut is part of the visible label and so of the name (like the icons' tooltips): a separate hint
+        // next to the label would make the name differ from the visible text (axe label-content-name-mismatch).
+        label: item.shortcut ? `${label(item)} (${shortcutText(item.shortcut)})` : label(item),
+        isDisabled: !ready || item.disabled === true,
+      }));
   const menu = (items: ToolbarMenuItem[]) => (id: string | number) => items.find((item) => item.id === id)?.onPress();
 
   const leaving = new Set(
@@ -345,6 +384,7 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
       </div>
       {tip ? (
         <div
+          id={tipId}
           role="tooltip"
           className="mish-editor-tip"
           data-align={tip.align}

@@ -10,7 +10,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import type { EditorFinding } from './check';
-import { useProblemText } from './problem';
+import { useProblemText } from '../common/problem';
 import { QuizEditor } from './QuizEditor';
 
 type PageProps = { Page: ComponentType<RemotePageProps> };
@@ -30,7 +30,7 @@ export function QuizCreatePage({ Page }: PageProps) {
 export function QuizEditPage({ Page }: PageProps) {
   const { t } = useTranslation('quiz-editor');
   const viewer = useViewer();
-  const problemText = useProblemText();
+  const problemText = useProblemText('quiz-editor');
   const basePath = useBasePath();
   const quizId = useParams()['quizId'] ?? '';
   const state = useLocation().state as { publishFailed?: boolean; findings?: EditorFinding[] } | null;

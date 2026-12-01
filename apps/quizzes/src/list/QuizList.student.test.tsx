@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
@@ -17,6 +18,8 @@ const quiz = {
   maxScore: 15,
   showCorrectAnswers: false,
   hasTextureQuestion: false,
+  creatorId: 'alice-sub',
+  creatorName: 'Alice Nováková',
 };
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -31,7 +34,7 @@ const listCalls = () =>
 
 beforeAll(async () => {
   i18n = await loadI18n();
-  await import('./QuizList');
+  await Promise.all([import('./QuizList'), import('./FilterFields')]);
   await fakeAuth(tokensFor('bart-sub', ['student'], 'bart')).restore();
   vi.stubGlobal('fetch', fetchSpy);
 });
@@ -53,6 +56,22 @@ describe('quizzes listing for a student', () => {
     // Teacher-only parameters from a shared link are never sent (D7).
     const p = listCalls().at(-1)!.searchParams;
     expect([p.get('state'), p.get('ownerId')]).toEqual([null, null]);
+  });
+
+  it('M3-12: the row names the author, the same names the Autor filter offers (DEVCR-M3-7b NIT 2)', async () => {
+    render(remote(i18n, '/quizzes'));
+    const row = (await screen.findByRole('link', { name: 'Kosti stehna' })).closest('li')!;
+    expect(within(row).getByText('Alice Nováková')).toBeTruthy();
+  });
+
+  it('M3-12 (DEVCR-M3-7b NIT 7): the "Filtry" panel of a student has no Stav; Autor offers the authors of the rows', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('quizzes:list.filters.panel')) }));
+    const author = await screen.findByLabelText(i18n.t('quizzes:list.filters.author'), undefined, { timeout: 10_000 });
+    expect(within(author).getByRole('option', { name: 'Alice Nováková' })).toBeTruthy();
+    expect(screen.queryByLabelText(i18n.t('quizzes:list.filters.state.label'))).toBeNull();
   });
 
   it('an empty listing says the student text', async () => {

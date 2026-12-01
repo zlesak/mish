@@ -4,9 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { currentLocation, loadI18n, remote } from '../test/render';
 
 let i18n: I18n;
+const t = (key: string) => i18n.t(`quizzes:${key}`);
 const quiz = (over: Record<string, unknown>) => ({
   id: 'q1',
   name: 'Kosti stehna',
@@ -53,7 +54,7 @@ const rows = () => screen.getAllByRole('listitem').filter((li) => li.querySelect
 
 beforeAll(async () => {
   i18n = await loadI18n();
-  await import('./QuizList');
+  await Promise.all([import('./QuizList'), import('./FilterFields')]);
   await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
   vi.stubGlobal('fetch', fetchSpy);
 });
@@ -110,6 +111,18 @@ describe('quizzes listing for a teacher (#91)', () => {
     );
     expect(localStorage.getItem('mish.quizzes.scope')).toBe('mine');
     await vi.waitFor(() => expect(listCalls().at(-1)!.searchParams.get('ownerId')).toBe('alice-sub'));
+  });
+
+  it('M3-12 (DEVCR-M3-7b NIT 7): the "Filtry" panel has Stav for a teacher and offers the chapters; a choice goes to the URL', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes'));
+    await screen.findByRole('link', { name: 'Pánev' });
+    await user.click(screen.getByRole('button', { name: new RegExp(t('list.filters.panel')) }));
+    expect(await screen.findByLabelText(t('list.filters.state.label'), undefined, { timeout: 10_000 })).toBeTruthy();
+    const chapter = await screen.findByLabelText(t('list.filters.chapter'));
+    await screen.findByRole('option', { name: 'Dolní končetina' });
+    await user.selectOptions(chapter, 'c1');
+    expect(currentLocation()).toContain('kapitola=c1');
   });
 
   it('the teacher has Vytvořit kvíz', async () => {

@@ -112,13 +112,30 @@ async function createSeedQuiz(api: APIRequestContext): Promise<string> {
   return created.id;
 }
 
-/** The id of the item named exactly `name` in a listing, or null (as scripts/seed does for its idempotent re-run). */
-async function findByName(api: APIRequestContext, listing: Seeder['listing'], name: string): Promise<string | null> {
-  const page = await ok<{ elements: { id: string; name: string }[] }>(
-    await api.get(`${listing}?name=${encodeURIComponent(name)}&size=50`),
-    `find ${name}`,
-  );
-  return page.elements.find((item) => item.name === name)?.id ?? null;
+/** Page size of a lookup by name (the API's largest, common.yaml `Size`) and how many pages it may read. */
+export const FIND_PAGE_SIZE = 100;
+export const FIND_MAX_PAGES = 20;
+
+/**
+ * The id of the item named exactly `name` in a listing, or null (as scripts/seed does for its idempotent re-run). The
+ * `name` filter matches a substring, so on a polluted stack the exact name can sit past the first page: pages are read
+ * until it or the end (DEVCR-M3-3 NIT-5), at most FIND_MAX_PAGES, then it fails instead of creating a duplicate.
+ */
+export async function findByName(
+  api: APIRequestContext,
+  listing: Seeder['listing'],
+  name: string,
+): Promise<string | null> {
+  for (let page = 0; page < FIND_MAX_PAGES; page++) {
+    const found = await ok<{ total: number; elements: { id: string; name: string }[] }>(
+      await api.get(`${listing}?name=${encodeURIComponent(name)}&size=${FIND_PAGE_SIZE}&page=${page}`),
+      `find ${name}`,
+    );
+    const hit = found.elements.find((item) => item.name === name);
+    if (hit) return hit.id;
+    if ((page + 1) * FIND_PAGE_SIZE >= found.total || found.elements.length === 0) return null;
+  }
+  throw new Error(`find ${name}: more than ${FIND_MAX_PAGES * FIND_PAGE_SIZE} items match in ${listing}`);
 }
 
 /**

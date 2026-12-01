@@ -11,9 +11,9 @@ import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { useViewer } from '../common/viewer';
+import { useViewer, type Viewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import { gradeOf, gradeTone, type Grade } from './grade';
+import { gradeOf, gradeTone, type Grade } from '../common/grade';
 import {
   filterSchema,
   listParams,
@@ -24,7 +24,7 @@ import {
   type ResultFilters,
   type Sort,
 } from './filters';
-import { useProblemText } from './problem';
+import { useProblemText } from '../common/problem';
 import links from './links.module.css';
 import styles from './Results.module.css';
 
@@ -49,15 +49,15 @@ export function MyResultsPage({ Page, basePath = BASE_PATH }: Props) {
   const title = teacher ? t('results.titleTeacher') : t('results.title');
   return (
     <Page title={title}>
-      <Listing basePath={basePath} teacher={teacher} />
+      <Listing basePath={basePath} teacher={teacher} viewer={viewer} />
     </Page>
   );
 }
 
-function Listing({ basePath, teacher }: { basePath: string; teacher: boolean }) {
+function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boolean; viewer: Viewer }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
-  const problemText = useProblemText();
+  const problemText = useProblemText('quiz-results');
   const [params, setParams] = useSearchParams();
   const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
@@ -182,7 +182,7 @@ function Listing({ basePath, teacher }: { basePath: string; teacher: boolean }) 
       <>
         <ul className={styles.rows} aria-busy={query.isFetching}>
           {elements.map((result) => (
-            <ResultRow key={result.id} result={result} basePath={basePath} teacher={teacher} />
+            <ResultRow key={result.id} result={result} basePath={basePath} teacher={teacher} viewer={viewer} />
           ))}
         </ul>
         <div className={styles.pager}>
@@ -250,7 +250,17 @@ function Listing({ basePath, teacher }: { basePath: string; teacher: boolean }) 
   );
 }
 
-function ResultRow({ result, basePath, teacher }: { result: QuickQuizResult; basePath: string; teacher: boolean }) {
+function ResultRow({
+  result,
+  basePath,
+  teacher,
+  viewer,
+}: {
+  result: QuickQuizResult;
+  basePath: string;
+  teacher: boolean;
+  viewer: Viewer;
+}) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
   const grade = gradeOf(result.percentage);
@@ -260,7 +270,7 @@ function ResultRow({ result, basePath, teacher }: { result: QuickQuizResult; bas
   return (
     <li className={styles.row}>
       <div className={`${styles.score} ${styles[grade]}`} aria-hidden="true">
-        {format.percentage(result.percentage, { maximumFractionDigits: 0 })}
+        {format.percentage(result.percentage, { wholeDown: true })}
       </div>
       <div className={styles.main}>
         <h2 className={styles.title}>
@@ -271,7 +281,7 @@ function ResultRow({ result, basePath, teacher }: { result: QuickQuizResult; bas
           {teacher ? (
             <div>
               <dt>{t('results.meta.student')}</dt>
-              <dd>{result.userName ?? t('results.meta.you')}</dd>
+              <dd>{studentText(result, viewer, t)}</dd>
             </div>
           ) : null}
           {result.created ? (
@@ -300,7 +310,7 @@ function ResultRow({ result, basePath, teacher }: { result: QuickQuizResult; bas
         </dl>
       </div>
       <div className={styles.actions}>
-        {teacher && result.quizId ? (
+        {teacher && result.quizId && overviewReachable(result, viewer) ? (
           <Link className={links.quietLink} to={hrefs.overview(basePath, result.quizId)}>
             {t('results.overviewLink')}
           </Link>
@@ -324,4 +334,23 @@ function gradeLabel(grade: Grade, t: (key: string) => string): string {
     case 'failed':
       return t('results.grade.failed');
   }
+}
+
+/**
+ * The student of a row by who it is, not by whether a name came (DEVCR-M3-10 NIT-1): "vy" only for the viewer's own
+ * result; another user without a name (erased, missing in users) is "neznámý student", never "vy".
+ */
+function studentText(result: QuickQuizResult, viewer: Viewer, t: (key: string) => string): string {
+  if (viewer.user && result.userId === viewer.user.id) return t('results.meta.you');
+  return result.userName ?? t('results.meta.unknownStudent');
+}
+
+/**
+ * The quiz overview opens for the quiz's owner and the admin (R49). A teacher's listing holds the results of the quizzes
+ * they own (those link to the overview) and their own results of anyone's quiz – the owner of that quiz is not in the
+ * row, so the link is left out there rather than leading to a 403 page (DEVCR-M3-10 NIT-4). The admin sees every one.
+ */
+function overviewReachable(result: QuickQuizResult, viewer: Viewer): boolean {
+  if (viewer.isAdmin) return true;
+  return viewer.user !== undefined && result.userId !== viewer.user.id;
 }

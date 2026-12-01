@@ -94,7 +94,11 @@ export class ModelsController {
     const query = listQuerySchema.safeParse(raw);
     if (!query.success) throw invalid(query.error.issues);
     const page = await this.models.list(query.data, filter, principal);
-    return { total: page.total, page: page.page, elements: page.elements.map(toQuickModelView) };
+    return {
+      total: page.total,
+      page: page.page,
+      elements: page.elements.map((doc) => toQuickModelView(doc, principal)),
+    };
   }
 
   @Post()
@@ -129,16 +133,20 @@ export class ModelsController {
 
   @Get('batch')
   @Operation('listModelsByIds', { filter: true })
-  async batch(@Query('ids') raw: unknown, @ListFilter() filter: PendingFilter) {
+  async batch(
+    @Query('ids') raw: unknown,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ) {
     const ids = idsSchema.safeParse(typeof raw === 'string' ? [raw] : raw);
     if (!ids.success) throw invalid(ids.error.issues.map((i) => ({ ...i, path: ['ids'] })));
-    return (await this.models.byIds(ids.data, filter)).map(toModelView);
+    return (await this.models.byIds(ids.data, filter)).map((doc) => toModelView(doc, principal));
   }
 
   @Get(':modelId')
   @Operation('getModel', { load: ModelLoader })
-  get(@LoadedResource() resource: ResourceFacts) {
-    return toModelView(resource.entity as ModelDocument);
+  get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
+    return toModelView(resource.entity as ModelDocument, principal);
   }
 
   @Put(':modelId')
@@ -168,8 +176,8 @@ export class ModelsController {
 
   @Get(':modelId/summary')
   @Operation('getModelSummary', { load: ModelLoader })
-  summary(@LoadedResource() resource: ResourceFacts) {
-    return toQuickModelView(resource.entity as ModelDocument);
+  summary(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
+    return toQuickModelView(resource.entity as ModelDocument, principal);
   }
 
   @Post(':modelId/publish')
@@ -178,8 +186,10 @@ export class ModelsController {
   async publish(
     @LoadedResource() resource: ResourceFacts,
     @Body(new ZodBody(versionInputSchema)) body: { version: number },
+    @CurrentPrincipal() principal: Principal,
   ) {
-    return toModelView(unwrap(await this.models.setState(resource.entity as ModelDocument, 'published', body.version)));
+    const doc = unwrap(await this.models.setState(resource.entity as ModelDocument, 'published', body.version));
+    return toModelView(doc, principal);
   }
 
   @Post(':modelId/unpublish')
@@ -188,8 +198,10 @@ export class ModelsController {
   async unpublish(
     @LoadedResource() resource: ResourceFacts,
     @Body(new ZodBody(versionInputSchema)) body: { version: number },
+    @CurrentPrincipal() principal: Principal,
   ) {
-    return toModelView(unwrap(await this.models.setState(resource.entity as ModelDocument, 'draft', body.version)));
+    const doc = unwrap(await this.models.setState(resource.entity as ModelDocument, 'draft', body.version));
+    return toModelView(doc, principal);
   }
 
   @Put(':modelId/owner')
@@ -197,10 +209,10 @@ export class ModelsController {
   async owner(
     @LoadedResource() resource: ResourceFacts,
     @Body(new ZodBody(ownerChangeSchema)) body: { ownerId: string; version: number },
+    @CurrentPrincipal() principal: Principal,
   ) {
-    return toModelView(
-      unwrap(await this.models.changeOwner(resource.entity as ModelDocument, body.ownerId, body.version)),
-    );
+    const doc = unwrap(await this.models.changeOwner(resource.entity as ModelDocument, body.ownerId, body.version));
+    return toModelView(doc, principal);
   }
 
   @Get(':modelId/usage')

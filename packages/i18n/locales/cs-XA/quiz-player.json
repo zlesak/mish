@@ -48,7 +48,8 @@
     "state": {
       "answered": "⟦Žóóďpóvěěžěňóó⟧",
       "unanswered": "⟦Ňěěžóďpóóvěžěěňó⟧",
-      "partial": "⟦Řóóžpřáčóóváňóó {done} ž {total}⟧"
+      "partial": "⟦Řóóžpřáčóóváňóó {done} ž {total}⟧",
+      "refused": "⟦Ňěěpříjááťó – žměěňťě óóďpóvěěď⟧"
     },
     "save": {
       "saving": "⟦ŮŮkláďáám…⟧",

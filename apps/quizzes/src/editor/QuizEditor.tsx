@@ -38,7 +38,7 @@ import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { LazyDialog } from './LazyDialog';
 import { ModelDialog } from './ModelDialog';
-import { useProblemText } from './problem';
+import { useProblemText } from '../common/problem';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import { useLeaveGuard } from './useLeaveGuard';
 import { modelStatuses, useModels } from './useModels';
@@ -75,7 +75,7 @@ type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; 
  */
 export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFindings, reload }: QuizEditorProps) {
   const { t } = useTranslation('quiz-editor');
-  const problemText = useProblemText();
+  const problemText = useProblemText('quiz-editor');
   const queryClient = useQueryClient();
   const baseId = useId();
   const editing = quiz !== undefined;

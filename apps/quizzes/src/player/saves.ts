@@ -107,6 +107,14 @@ export class AnswerSaver {
     return this.entries.has(questionId);
   }
 
+  /**
+   * The server refused the current answer (422, not the save cap): it will not go with the submission, so the page
+   * counts the question as not answered until the student changes it (DEVCR-M3-9 R2-2).
+   */
+  isRefused(questionId: string): boolean {
+    return this.entries.get(questionId)?.refused === true;
+  }
+
   status(questionId: string): SaveStatus | null {
     const e = this.entries.get(questionId);
     if (!e) return null;

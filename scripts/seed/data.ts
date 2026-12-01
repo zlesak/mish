@@ -1,4 +1,6 @@
-// The seed content of the staging-like stack (D8, M2-14): three synthetic models and two chapters over them. Guides
+// The seed content of the staging-like stack (D8, M2-14): three synthetic models, two chapters over them and two
+// quizzes of the first chapter (M3-12: one with all six question types, the texture question over a seed model, and
+// one with a 1-minute limit for the expiry of exit-m3). Guides
 // are part of the release (apps/shell/public/docs, M2-13), so they need no seeding; seed.ts only checks they answer.
 // Names end in "(ukázka)" so seeded content is recognisable on a shared stack and found again by name (idempotent).
 import {
@@ -149,6 +151,114 @@ export const SEED_CHAPTERS: readonly SeedChapter[] = [
           },
         ],
       },
+    }),
+  },
+];
+
+const choice = (itemId: string, text: string) => ({ itemId, text });
+
+export interface SeedQuiz {
+  key: 'tvary' | 'na-cas';
+  name: string;
+  input: (
+    models: Record<SeedModel['key'], SeededModelRef>,
+    chapters: Record<SeedChapter['key'], { id: string }>,
+  ) => Record<string, unknown>;
+}
+
+/**
+ * Two quizzes of "Základní tvary (ukázka)" (PLAN-M3 §5.3). The item ids in the input are temporary: the server mints its
+ * own random ones and maps the key onto them (QZ-037), so the author's order never reaches a student (R41). The texture
+ * question points at the areas texture of the sphere and its band "Rovník" (#00ff00, data.ts BANDS[1]).
+ */
+export const SEED_QUIZZES: readonly SeedQuiz[] = [
+  {
+    key: 'tvary',
+    name: 'Kvíz: základní tvary (ukázka)',
+    input: (m, c) => ({
+      name: 'Kvíz: základní tvary (ukázka)',
+      description: 'Ukázkový kvíz seed dat: jedna otázka od každého ze šesti typů, včetně kliknutí do modelu koule.',
+      chapterId: c.tvary.id,
+      timeLimit: 20,
+      maxAttempts: null,
+      showCorrectAnswers: true,
+      questions: [
+        {
+          type: 'SINGLE_CHOICE',
+          questionText: 'Kolik pólů má koule z ukázky?',
+          points: 1,
+          options: [choice('a', 'Jeden'), choice('b', 'Dva'), choice('c', 'Žádný')],
+          key: { type: 'SINGLE_CHOICE', correctItemId: 'b' },
+        },
+        {
+          type: 'MULTIPLE_CHOICE',
+          questionText: 'Které části má válec z ukázky?',
+          points: 2,
+          options: [
+            choice('a', 'Horní konec'),
+            choice('b', 'Rovník'),
+            choice('c', 'Střed'),
+            choice('d', 'Dolní konec'),
+          ],
+          key: { type: 'MULTIPLE_CHOICE', correctItemIds: ['a', 'c', 'd'] },
+        },
+        {
+          type: 'OPEN_TEXT',
+          questionText: 'Jak se jmenuje čára, která dělí kouli na dvě poloviny?',
+          points: 1,
+          key: { type: 'OPEN_TEXT', acceptableAnswers: ['rovník'], exactMatch: false },
+        },
+        {
+          type: 'MATCHING',
+          questionText: 'Přiřaďte k tvaru jeho oblast.',
+          points: 2,
+          leftItems: [choice('l1', 'Koule'), choice('l2', 'Válec'), choice('l3', 'Anuloid')],
+          rightItems: [choice('r1', 'Rovník'), choice('r2', 'Střed'), choice('r3', 'Vnitřní okraj')],
+          key: { type: 'MATCHING', correctMatches: { l1: 'r1', l2: 'r2', l3: 'r3' } },
+        },
+        {
+          type: 'ORDERING',
+          questionText: 'Seřaďte oblasti koule shora dolů.',
+          points: 2,
+          items: [choice('o1', 'Horní pól'), choice('o2', 'Rovník'), choice('o3', 'Dolní pól')],
+          key: { type: 'ORDERING', correctOrder: ['o1', 'o2', 'o3'] },
+        },
+        {
+          type: 'TEXTURE_CLICK',
+          questionText: 'Označte na modelu koule rovník.',
+          points: 3,
+          modelId: m.koule.id,
+          textureId: m.koule.areasTextureId,
+          key: { type: 'TEXTURE_CLICK', areaColor: '#00ff00' },
+        },
+      ],
+    }),
+  },
+  {
+    key: 'na-cas',
+    name: 'Krátký kvíz na čas (ukázka)',
+    input: (_m, c) => ({
+      name: 'Krátký kvíz na čas (ukázka)',
+      description: 'Ukázkový kvíz s limitem 1 minuta: po vypršení server pokus uzavře z uložených odpovědí.',
+      chapterId: c.tvary.id,
+      timeLimit: 1,
+      maxAttempts: null,
+      showCorrectAnswers: false,
+      questions: [
+        {
+          type: 'SINGLE_CHOICE',
+          questionText: 'Má anuloid otvor uprostřed?',
+          points: 1,
+          options: [choice('a', 'Ano'), choice('b', 'Ne')],
+          key: { type: 'SINGLE_CHOICE', correctItemId: 'a' },
+        },
+        {
+          type: 'OPEN_TEXT',
+          questionText: 'Napište název tvaru, který připomíná pneumatiku.',
+          points: 1,
+          key: { type: 'OPEN_TEXT', acceptableAnswers: ['anuloid'], exactMatch: false },
+        },
+      ],
     }),
   },
 ];

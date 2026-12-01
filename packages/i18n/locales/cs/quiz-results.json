@@ -75,6 +75,7 @@
     "meta": {
       "student": "Student:",
       "you": "vy",
+      "unknownStudent": "neznámý student",
       "submitted": "Odesláno:",
       "score": "Skóre:",
       "scoreValue": "{score, number} / {max, number} bodů",

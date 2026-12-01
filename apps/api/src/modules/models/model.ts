@@ -44,8 +44,11 @@ export interface ModelDocument {
   processingOperationId: string | null;
   creatorId: string;
   creatorName: string | null;
-  /** `nameKey` of the author's name (lower case, no diacritics): the accent-insensitive author filter and the sort by author. */
-  creatorNameKey: string;
+  /**
+   * `nameKey` of the author's name (lower case, no diacritics): the accent-insensitive author filter and the sort by
+   * author. Optional because documents written before M3-3 lack it (Mongo sorts them first, the filter skips them).
+   */
+  creatorNameKey?: string;
   /** D6: permissions use ownerId; creatorId stays the historical author. */
   ownerId: string | null;
   created: Date;
@@ -227,7 +230,16 @@ const quickTexture = (t: StoredTexture): QuickTextureView => ({
 });
 const fullTexture = (t: StoredTexture) => ({ ...quickTexture(t), csvContent: t.csvContent });
 
-function baseView(doc: ModelDocument) {
+/**
+ * Who reads a view: the conversion warning (why the GLB could not be made, M2-12) is a note for the people who can fix
+ * the files, so only a teacher or an administrator gets it; a student (or a reader the guard did not resolve) gets
+ * `null`, as if there were none (M3-3 follow-up: the API, not only the UI, hides it).
+ */
+export type ViewReader = { readonly roles: ReadonlySet<string> } | null | undefined;
+const seesConversionWarning = (reader: ViewReader): boolean =>
+  reader?.roles.has('teacher') === true || reader?.roles.has('admin') === true;
+
+function baseView(doc: ModelDocument, reader: ViewReader) {
   return {
     id: doc._id.toHexString(),
     name: doc.name,
@@ -244,21 +256,21 @@ function baseView(doc: ModelDocument) {
     processingOperationId: doc.processingOperationId,
     ...(doc.files === null ? {} : { model: doc.files }),
     viewerFileId: doc.viewerFileId ?? null,
-    conversionWarning: doc.conversionWarning ?? null,
+    conversionWarning: seesConversionWarning(reader) ? (doc.conversionWarning ?? null) : null,
     hasTextures: doc.hasTextures,
   };
 }
 
 /** model.yaml `Model`: textures with their areas CSV (R38: detail only). */
-export const toModelView = (doc: ModelDocument) => ({
-  ...baseView(doc),
+export const toModelView = (doc: ModelDocument, reader: ViewReader) => ({
+  ...baseView(doc, reader),
   mainTexture: doc.mainTexture === null ? null : fullTexture(doc.mainTexture),
   otherTextures: doc.otherTextures.map(fullTexture),
 });
 
 /** model.yaml `QuickModel`: no csvContent (R38). */
-export const toQuickModelView = (doc: ModelDocument) => ({
-  ...baseView(doc),
+export const toQuickModelView = (doc: ModelDocument, reader: ViewReader) => ({
+  ...baseView(doc, reader),
   mainTexture: doc.mainTexture === null ? null : quickTexture(doc.mainTexture),
   otherTextures: doc.otherTextures.map(quickTexture),
 });
