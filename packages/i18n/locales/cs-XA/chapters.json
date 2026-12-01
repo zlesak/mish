@@ -90,7 +90,9 @@
         "to": "⟦ŮŮpřávěěňó ďóó {date}⟧"
       }
     },
-    "create": "⟦Výýťvóřííť kápííťólůů⟧"
+    "create": "⟦Výýťvóřííť kápííťólůů⟧",
+    "groups": "⟦Škůůpíňýý⟧",
+    "joinByCode": "⟦Žáápšáť šěě kóďěěm⟧"
   },
   "reader": {
     "title": "⟦Káápíťóólá⟧",

@@ -1,0 +1,178 @@
+import { lazy, Suspense, useState } from 'react';
+import { createGroupJoinCode, deleteGroupJoinCode, type Group, type JoinCodeIssued } from '@mish/api-client/courses';
+import { endOfLocalDay, startOfLocalDay, useFormat, useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
+import { showToast } from '@mish/ui/toast';
+import { useProblemText } from '../common/problem';
+import styles from './groups.module.css';
+
+// The day fields load with the section's first render of the form (`date-field` is only ever a lazy chunk, nfr.md).
+const DateField = lazy(() => import('@mish/ui/date-field').then((m) => ({ default: m.DateField })));
+
+const DAY_MS = 86_400_000;
+/** A local calendar day (YYYY-MM-DD) `days` from now. */
+const dayFromNow = (days: number): string => new Date(Date.now() + days * DAY_MS).toLocaleDateString('sv-SE');
+
+/** The code as it is read out and typed: two groups of four (the server ignores the hyphen). */
+export const spacedCode = (code: string): string => `${code.slice(0, 4)}-${code.slice(4)}`;
+
+/**
+ * "Kód pro zápis" (R62): the state of the group's code (never the code itself, the server keeps only a hash), making a
+ * new one with its validity (the only time the code is shown, with "Zkopírovat") and turning it off. The new code
+ * replaces the previous one; the code gives membership only, never access to a chapter.
+ */
+export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged: () => Promise<unknown> }) {
+  const { t } = useTranslation('groups');
+  const format = useFormat();
+  const problemText = useProblemText();
+  const groupId = group.id ?? '';
+  const state = group.joinCode ?? null;
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState(() => dayFromNow(30));
+  const [problems, setProblems] = useState<{ to?: string; from?: string }>({});
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [disabling, setDisabling] = useState(false);
+  // When the page was opened: the state text compares the code's start with it (no clock read while rendering).
+  const [openedAt] = useState(() => Date.now());
+  const [issued, setIssued] = useState<JoinCodeIssued | null>(null);
+  const [copyResult, setCopyResult] = useState('');
+
+  const generate = async () => {
+    const next: typeof problems = {};
+    let validFrom: string | null = null;
+    let validTo = '';
+    try {
+      if (from) validFrom = startOfLocalDay(from).toISOString();
+    } catch {
+      next.from = t('detail.code.invalid');
+    }
+    try {
+      if (!to) next.to = t('detail.code.toRequired');
+      else validTo = endOfLocalDay(to).toISOString();
+    } catch {
+      next.to = t('detail.code.invalid');
+    }
+    if (!next.from && !next.to && validFrom && validTo && validTo <= validFrom) next.to = t('detail.code.order');
+    setProblems(next);
+    setFailure('');
+    if (Object.keys(next).length > 0) return;
+    setBusy(true);
+    try {
+      const result = await createGroupJoinCode(groupId, { ...(validFrom ? { validFrom } : {}), validTo });
+      setIssued(result);
+      setCopyResult('');
+      await onChanged();
+    } catch (error) {
+      setFailure(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disable = async () => {
+    setDisabling(true);
+    setFailure('');
+    try {
+      await deleteGroupJoinCode(groupId);
+      setIssued(null);
+      showToast({ tone: 'success', title: t('detail.code.disableDone') });
+      await onChanged();
+    } catch (error) {
+      setFailure(problemText(error));
+    } finally {
+      setDisabling(false);
+    }
+  };
+
+  const copy = async () => {
+    if (!issued) return;
+    try {
+      await navigator.clipboard.writeText(issued.code);
+      setCopyResult(t('detail.code.copied'));
+    } catch {
+      // No clipboard permission (insecure context, denied): the code is on screen to be written down.
+      setCopyResult(t('detail.code.copyFailed'));
+    }
+  };
+
+  const stateText = () => {
+    if (!state) return t('detail.code.none');
+    const to = format.date(state.validTo);
+    const fromText = state.validFrom ? format.date(state.validFrom) : null;
+    if (state.active)
+      return fromText ? t('detail.code.activeFrom', { from: fromText, to }) : t('detail.code.active', { to });
+    if (state.validFrom && new Date(state.validFrom).getTime() > openedAt)
+      return t('detail.code.notYet', { from: fromText ?? '', to });
+    return t('detail.code.expired', { to });
+  };
+
+  return (
+    <section className={styles.card} aria-labelledby="group-code">
+      <h2 id="group-code" className={styles.cardTitle}>
+        {t('detail.code.title')}
+      </h2>
+      <p className={styles.muted}>{t('detail.code.intro')}</p>
+      <p>{stateText()}</p>
+
+      {issued ? (
+        <Notification tone="success" title={t('detail.code.issuedTitle')} live="polite">
+          <p>{t('detail.code.issuedText')}</p>
+          <div role="group" aria-label={t('detail.code.issuedLabel')}>
+            <p className={styles.code}>{spacedCode(issued.code)}</p>
+          </div>
+          <div className={styles.actions}>
+            <Button variant="secondary" onPress={() => void copy()}>
+              {t('detail.code.copy')}
+            </Button>
+            <span role="status">{copyResult}</span>
+          </div>
+        </Notification>
+      ) : null}
+
+      <form
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void generate();
+        }}
+      >
+        <Suspense fallback={<div role="status">…</div>}>
+          <DateField
+            label={t('detail.code.from')}
+            value={from}
+            onChange={setFrom}
+            {...(problems.from ? { errorMessage: problems.from } : {})}
+          />
+          <DateField
+            label={t('detail.code.to')}
+            value={to}
+            onChange={setTo}
+            isRequired
+            min={dayFromNow(0)}
+            max={dayFromNow(365)}
+            description={t('detail.code.toHelp')}
+            {...(problems.to ? { errorMessage: problems.to } : {})}
+          />
+        </Suspense>
+        {failure ? (
+          <p role="alert" className={styles.error}>
+            {failure}
+          </p>
+        ) : null}
+        <div className={styles.actions}>
+          <Button type="submit" isPending={busy} pendingLabel={t('detail.code.generatePending')}>
+            {t('detail.code.generate')}
+          </Button>
+          {state ? (
+            <Button variant="secondary" isPending={disabling} onPress={() => void disable()}>
+              {t('detail.code.disable')}
+            </Button>
+          ) : null}
+        </div>
+      </form>
+    </section>
+  );
+}

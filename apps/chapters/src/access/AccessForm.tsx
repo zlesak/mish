@@ -1,0 +1,254 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import { createChapterAccessGrant, type AccessGrantInput } from '@mish/api-client/chapters';
+import { useListGroups } from '@mish/api-client/courses';
+import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { DateField } from '@mish/ui/date-field';
+import { Notification } from '@mish/ui/notification';
+import { Select } from '@mish/ui/select';
+import { SelectDialog } from '@mish/ui/select-dialog';
+import { showToast } from '@mish/ui/toast';
+import { useProblemText } from '../common/problem';
+import { useStudentSearch } from '../common/student-search';
+import { intervalToUtc } from '../reader/access-grants';
+import { hrefs } from '../routes';
+import links from '../common/links.module.css';
+import styles from '../reader/AccessPanel.module.css';
+
+type Kind = 'all' | 'group' | 'user';
+const isKind = (key: unknown): key is Kind => key === 'all' || key === 'group' || key === 'user';
+
+const isGroupNotFound = (error: unknown) =>
+  isApiError(error) && error.status === 422 && !!error.errors?.some((e) => e.code === 'GROUP_NOT_FOUND');
+
+/**
+ * The form of "Přidat zpřístupnění": all signed-in users, a group of the teacher (the groups the API lists for them)
+ * or one student found by name or login, with optional days from and until. The server validates everything again.
+ * Loaded when the form is first opened (selects, picker and date fields stay out of the reader's first load).
+ */
+export default function AccessForm({
+  id,
+  chapterId,
+  basePath,
+  onAdded,
+}: {
+  id: string;
+  chapterId: string;
+  basePath: string;
+  /** The grant is made; for a student the chosen id and name, so the list can name them. */
+  onAdded: (userId?: string, name?: string) => void;
+}) {
+  const { t } = useTranslation('access');
+  const problemText = useProblemText();
+  const [kind, setKind] = useState<Kind | null>(null);
+  const [student, setStudent] = useState<{ id: string; name: string } | null>(null);
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
+  const [problems, setProblems] = useState<{
+    kind?: string;
+    group?: string;
+    student?: string;
+    to?: string;
+    from?: string;
+  }>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const groups = useListGroups({ size: 100 }, { query: { enabled: kind === 'group' } });
+  const found = useStudentSearch(query, picking);
+
+  const submit = async () => {
+    const next: typeof problems = {};
+    if (kind === null) next.kind = t('add.kindPlaceholder');
+    if (kind === 'group' && !groupId) next.group = t('add.group.required');
+    if (kind === 'user' && !student) next.student = t('add.student.required');
+    const interval = intervalToUtc(from, to);
+    if (!interval.ok) {
+      if (interval.reason === 'order') next.to = t('add.order');
+      else next.from = t('add.invalid');
+    }
+    setProblems(next);
+    setFailure(null);
+    if (Object.keys(next).length > 0 || kind === null || !interval.ok) return;
+
+    const target: AccessGrantInput['target'] =
+      kind === 'all'
+        ? { type: 'all-authenticated' }
+        : kind === 'group'
+          ? { type: 'group', groupId: groupId ?? '' }
+          : { type: 'user', userId: student?.id ?? '' };
+    setBusy(true);
+    try {
+      await createChapterAccessGrant(chapterId, {
+        target,
+        ...(interval.validFrom ? { validFrom: interval.validFrom } : {}),
+        ...(interval.validTo ? { validTo: interval.validTo } : {}),
+      });
+      showToast({ tone: 'success', title: t('add.done') });
+      if (kind === 'user' && student) onAdded(student.id, student.name);
+      else onAdded();
+    } catch (error) {
+      if (isGroupNotFound(error)) {
+        setProblems({ group: t('add.groupGone') });
+        setGroupId(null);
+        void groups.refetch();
+      } else setFailure(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const items = (found.data ?? []).map((s) => ({
+    id: s.id,
+    label: s.name ?? s.login ?? s.id,
+    ...(s.login && s.name ? { secondary: s.login } : {}),
+  }));
+  const groupOptions = (groups.data?.elements ?? []).flatMap((g) => (g.id ? [{ id: g.id, label: g.name ?? '' }] : []));
+
+  return (
+    <form
+      id={id}
+      className={styles.form}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <h3 className={styles.formTitle}>{t('add.title')}</h3>
+      <Select
+        label={t('add.kind')}
+        placeholder={t('add.kindPlaceholder')}
+        isRequired
+        options={[
+          { id: 'all', label: t('add.kinds.all') },
+          { id: 'group', label: t('add.kinds.group') },
+          { id: 'user', label: t('add.kinds.user') },
+        ]}
+        {...(kind ? { selectedKey: kind } : { selectedKey: null })}
+        onSelectionChange={(key) => {
+          if (isKind(key)) setKind(key);
+          setProblems({});
+        }}
+        {...(problems.kind ? { errorMessage: problems.kind, isInvalid: true } : {})}
+      />
+
+      {kind === 'group' ? (
+        groups.isPending ? (
+          <p role="status">{t('add.group.loading')}</p>
+        ) : groups.isError ? (
+          <Notification
+            tone="danger"
+            title={t('add.group.error')}
+            action={
+              <Button variant="secondary" onPress={() => void groups.refetch()}>
+                {t('retry')}
+              </Button>
+            }
+          >
+            {problemText(groups.error)}
+          </Notification>
+        ) : groupOptions.length === 0 ? (
+          <p>
+            {t('add.group.empty')}{' '}
+            <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+              {t('add.group.create')}
+            </Link>
+          </p>
+        ) : (
+          <Select
+            label={t('add.group.label')}
+            placeholder={t('add.group.placeholder')}
+            isRequired
+            options={groupOptions}
+            selectedKey={groupId}
+            onSelectionChange={(key) => setGroupId(key === null ? null : String(key))}
+            {...(problems.group ? { errorMessage: problems.group, isInvalid: true } : {})}
+          />
+        )
+      ) : null}
+
+      {kind === 'user' ? (
+        <div>
+          <div className={styles.student}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setQuery('');
+                setPicking(true);
+              }}
+            >
+              {student ? t('add.student.change') : t('add.student.button')}
+            </Button>
+            <p>{student ? t('add.student.chosen', { name: student.name }) : t('add.student.none')}</p>
+          </div>
+          {problems.student ? (
+            <p role="alert" className={styles.error}>
+              {problems.student}
+            </p>
+          ) : null}
+          {picking ? (
+            <SelectDialog
+              isOpen
+              onOpenChange={(open) => !open && setPicking(false)}
+              title={t('picker.title')}
+              closeLabel={t('picker.close')}
+              searchLabel={t('picker.search')}
+              items={found.searchable ? items : []}
+              onSelect={(studentId) => {
+                const chosen = found.data?.find((s) => s.id === studentId);
+                if (chosen) setStudent({ id: chosen.id, name: chosen.name ?? chosen.login ?? chosen.id });
+                setProblems({});
+                setPicking(false);
+              }}
+              onSearchChange={setQuery}
+              cancelLabel={t('picker.cancel')}
+              confirmLabel={t('picker.pick')}
+              listLabel={t('picker.list')}
+              resultCount={(count) => t('picker.count', { count })}
+              empty={
+                !found.searchable
+                  ? { title: t('picker.short.title'), description: t('picker.short.text') }
+                  : found.isError
+                    ? { title: t('picker.error'), description: problemText(found.error) }
+                    : { title: t('picker.empty.title'), description: t('picker.empty.text') }
+              }
+              hint={t('picker.hint')}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className={styles.dates}>
+        <DateField
+          label={t('add.from')}
+          value={from}
+          onChange={setFrom}
+          {...(problems.from ? { errorMessage: problems.from } : {})}
+        />
+        <DateField
+          label={t('add.to')}
+          value={to}
+          onChange={setTo}
+          description={t('add.intervalHelp')}
+          {...(problems.to ? { errorMessage: problems.to } : {})}
+        />
+      </div>
+      {failure ? (
+        <p role="alert" className={styles.error}>
+          {failure}
+        </p>
+      ) : null}
+      <div>
+        <Button type="submit" isPending={busy} pendingLabel={t('add.pending')}>
+          {t('add.submit')}
+        </Button>
+      </div>
+    </form>
+  );
+}

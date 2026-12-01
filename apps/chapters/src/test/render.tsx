@@ -17,6 +17,11 @@ await Promise.all([
   import('../list/FilterFields'),
   import('../reader/ChapterReader'),
   import('../reader/SceneView'),
+  import('../reader/AccessPanel'),
+  import('../access/AccessForm'),
+  import('../groups/GroupList'),
+  import('../groups/GroupDetail'),
+  import('../groups/JoinByCode'),
   import('../editor/ChapterEditorPage'),
   import('../editor/content/TiptapEditor'),
   import('../import/MoodleImportDialog'),
@@ -40,7 +45,7 @@ export const NotFound = () => <h1>{notFound}</h1>;
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
-export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['chapters', 'viewer'] });
+export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['chapters', 'viewer', 'access', 'groups'] });
 
 function Location() {
   const location = useLocation();

@@ -1,0 +1,203 @@
+import { useState } from 'react';
+import { isApiError } from '@mish/api-client';
+import { addGroupMembers, removeGroupMember, type Group } from '@mish/api-client/courses';
+import type { StudentSummary } from '@mish/api-client/users';
+import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
+import { TextField } from '@mish/ui/text-field';
+import { showToast } from '@mish/ui/toast';
+import { LazyDialog } from '../common/LazyDialog';
+import { useProblemText } from '../common/problem';
+import { useStudentSearch } from '../common/student-search';
+import styles from './groups.module.css';
+
+type Member = NonNullable<Group['members']>[number];
+
+/**
+ * Members of a group and "Přidat studenty": a teacher adds known students found by name or login (≥ 3 characters,
+ * R61), never browses everyone; whoever has not signed in yet joins by code. The server checks the group, the
+ * students and the 2000 limit (GROUP_FULL); this section shows its answers.
+ */
+export function MembersSection({
+  group,
+  manual,
+  onChanged,
+}: {
+  group: Group;
+  manual: boolean;
+  onChanged: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation('groups');
+  const problemText = useProblemText();
+  const groupId = group.id ?? '';
+  const members = group.members ?? [];
+  const memberIds = new Set(members.map((m) => m.id));
+  const [query, setQuery] = useState('');
+  const found = useStudentSearch(query, manual);
+  const [failure, setFailure] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const [removeError, setRemoveError] = useState('');
+  const [removeBusy, setRemoveBusy] = useState(false);
+
+  const nameOf = (m: { name?: string | null; login?: string | null }) => m.name ?? t('detail.members.unnamed');
+
+  const add = async (student: StudentSummary) => {
+    setBusyId(student.id);
+    setFailure('');
+    try {
+      await addGroupMembers(groupId, { userIds: [student.id] });
+      showToast({ tone: 'success', title: t('detail.add.done') });
+      await onChanged();
+    } catch (error) {
+      // A student who is not (any more) a known user is a field error of VALIDATION_FAILED (R61): say it plainly.
+      const unknown = isApiError(error) && !!error.errors?.some((e) => e.code === 'USER_UNKNOWN');
+      setFailure(unknown ? t('detail.add.unknown') : problemText(error));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmRemove = async () => {
+    if (!removing) return;
+    setRemoveBusy(true);
+    setRemoveError('');
+    try {
+      await removeGroupMember(groupId, removing.id);
+      showToast({ tone: 'success', title: t('detail.members.removed') });
+      setRemoving(null);
+      await onChanged();
+    } catch (error) {
+      setRemoveError(problemText(error));
+    } finally {
+      setRemoveBusy(false);
+    }
+  };
+
+  return (
+    <section className={styles.card} aria-labelledby="group-members">
+      <h2 id="group-members" className={styles.cardTitle}>
+        {t('detail.members.title')}
+      </h2>
+      <p className={styles.muted}>{t('detail.members.count', { count: group.memberCount ?? members.length })}</p>
+      {members.length === 0 ? (
+        <p>{t('detail.members.empty')}</p>
+      ) : (
+        <ul className={styles.rows} aria-label={t('detail.members.list')}>
+          {members.map((member) => (
+            <li key={member.id} className={styles.row}>
+              <div className={styles.main}>
+                <p className={styles.title}>{nameOf(member)}</p>
+                {member.login ? (
+                  <p className={styles.meta}>{t('detail.members.login', { login: member.login })}</p>
+                ) : null}
+              </div>
+              {manual ? (
+                <Button
+                  variant="secondary"
+                  aria-label={t('detail.members.removeLabel', { name: nameOf(member) })}
+                  onPress={() => {
+                    setRemoveError('');
+                    setRemoving(member);
+                  }}
+                >
+                  {t('detail.members.remove')}
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {manual ? (
+        <div className={styles.form}>
+          <h3 className={styles.title}>{t('detail.add.title')}</h3>
+          <TextField
+            type="search"
+            label={t('detail.add.label')}
+            description={t('detail.add.help')}
+            value={query}
+            onChange={setQuery}
+            maxLength={100}
+          />
+          <div role="status">
+            {!found.searchable
+              ? query.trim()
+                ? t('detail.add.short')
+                : ''
+              : found.isFetching
+                ? t('detail.add.searching')
+                : found.isError
+                  ? ''
+                  : t('detail.add.count', { count: found.data?.length ?? 0 })}
+          </div>
+          {found.searchable && found.isError ? (
+            <Notification tone="danger" title={t('detail.add.error')}>
+              {problemText(found.error)}
+            </Notification>
+          ) : null}
+          {found.searchable && !found.isError && !found.isFetching && found.data?.length === 0 ? (
+            <p className={styles.muted}>{t('detail.add.none')}</p>
+          ) : null}
+          {found.searchable && found.data && found.data.length > 0 ? (
+            <ul className={styles.rows} aria-label={t('detail.add.results')}>
+              {found.data.map((student) => (
+                <li key={student.id} className={styles.row}>
+                  <div className={styles.main}>
+                    <p className={styles.title}>{nameOf(student)}</p>
+                    {student.login ? (
+                      <p className={styles.meta}>{t('detail.members.login', { login: student.login })}</p>
+                    ) : null}
+                  </div>
+                  {memberIds.has(student.id) ? (
+                    <span className={styles.muted}>{t('detail.add.already')}</span>
+                  ) : (
+                    <Button
+                      isPending={busyId === student.id}
+                      pendingLabel={t('detail.add.pending')}
+                      aria-label={t('detail.add.addLabel', { name: nameOf(student) })}
+                      onPress={() => void add(student)}
+                    >
+                      {t('detail.add.add')}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {failure ? (
+            <p role="alert" className={styles.error}>
+              {failure}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <LazyDialog
+        isOpen={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        role="alertdialog"
+        title={t('detail.members.removeTitle')}
+        closeLabel={t('detail.members.removeClose')}
+        actions={() => (
+          <>
+            <Button variant="secondary" onPress={() => setRemoving(null)}>
+              {t('detail.members.removeCancel')}
+            </Button>
+            <Button
+              isPending={removeBusy}
+              pendingLabel={t('detail.members.removePending')}
+              onPress={() => void confirmRemove()}
+            >
+              {t('detail.members.removeConfirm')}
+            </Button>
+          </>
+        )}
+      >
+        <p>{t('detail.members.removeText', { name: removing ? nameOf(removing) : '' })}</p>
+        {removeError ? <p role="alert">{removeError}</p> : null}
+      </LazyDialog>
+    </section>
+  );
+}

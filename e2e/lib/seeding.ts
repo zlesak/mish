@@ -3,6 +3,7 @@
 // back to a stand-in id. `chapter` (M2-8) comes after `model`, which it uses; `quiz` (M3-7) after `chapter`.
 import type { APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi } from './api';
+import { groupSeeder, seedGroup, signInViaApi, studentId } from './groups';
 import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
 import { quizInput, SEED_QUIZ_NAME } from './seed-quiz';
 import type { TestUser } from './keycloak';
@@ -11,7 +12,7 @@ import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type SeedKind } from '
 export interface Seeder {
   user: TestUser;
   /** Listing the seed is found in by its exact name (when the recorded id is lost the stack still has it). */
-  listing: '/api/models' | '/api/chapters' | '/api/quizzes';
+  listing: '/api/models' | '/api/chapters' | '/api/quizzes' | '/api/groups';
   /** Name of the seed in that listing. */
   name: string;
   /** The recorded item still exists as the seed (right name and state, readable by its user). */
@@ -65,6 +66,14 @@ export const seeders: Record<SeedKind, Seeder> = {
     },
     create: createSeedQuiz,
   },
+  // V11-8 (#120): alice's group with bart as its member, the detail the route sweep opens (`seed:group`).
+  group: {
+    user: groupSeeder.user,
+    listing: groupSeeder.listing,
+    name: groupSeeder.name,
+    exists: groupSeeder.exists,
+    create: createSeedGroup,
+  },
 };
 
 async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
@@ -95,6 +104,17 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   const { version } = await ok<{ version: number }>(await api.get(`/api/models/${draft}`), 'draft model');
   await ok(await api.post(`/api/models/${draft}/unpublish`, { data: { version } }), 'unpublish the draft model');
   return created.id;
+}
+
+/** The seeded group: alice's, with bart (known to the API once he has made a request, R61). */
+async function createSeedGroup(api: APIRequestContext): Promise<string> {
+  const bart = await apiAs('bart');
+  try {
+    await signInViaApi(bart);
+  } finally {
+    await bart.dispose();
+  }
+  return (await seedGroup(api, groupSeeder.name, [await studentId(api, 'bart')])).id;
 }
 
 /** The seeded quiz: published, linked to the seeded chapter, one single-choice question (lib/seed-quiz.ts). */
