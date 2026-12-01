@@ -13,3 +13,6 @@ playwright-report/
 /release/
 # Default output of infra/backup/backup.sh when run from the root (encrypted, but never a repository file).
 /backups/
+
+# k6 run output (perf/k6/bulkhead.sh)
+perf/k6/.out/
