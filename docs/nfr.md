@@ -9,6 +9,9 @@ Zdroj: issue #112. Čísla mají jeden ze dvou stavů:
 - **potvrzeno** – cíl v1 potvrzený uživatelem (hodnoty z těla #112).
 - **k potvrzení** – pracovní hodnota navržená sem, aby k6 a monitoring měly prahy. Platí, dokud ji
   uživatel nepotvrdí nebo nezmění v #112; změna se zapíše sem.
+- **naměřeno <datum>** – přípona ke stavu: k6 nebo jiné měření hodnotu ověřilo (čísla a podmínky měření v textu a v
+  [runbooku e2e](runbooks/e2e.md), oddíl „Zátěž k6“); stav hodnoty (potvrzeno / k potvrzení) se tím nemění.
+  Rozhodnutí uživatele mimo #112 se zapisuje jako „potvrzeno“ s datem.
 
 Čísla se týkají **produkce a stagingu stejné velikosti** (ADR 0002). Lokální vývoj na nich nestojí.
 
@@ -19,10 +22,11 @@ Zdroj: issue #112. Čísla mají jeden ze dvou stavů:
 | Načtení stránky (LCP) | **< 2,5 s** (p75 opakovaných měření) | potvrzeno | Playwright na stagingu, `PerformanceObserver` pro `largest-contentful-paint`, studená cache, síť podle „Referenční síť“ níže; stránky: úvod, výpis modelů, detail kapitoly, start kvízu | perf testy v CI proti stagingu (#15, rozpočet po routách #13); v provozu p75 z RUM (#96) |
 | Odezva na interakci (INP) | **≤ 200 ms** (p75) | k potvrzení (hranice „dobré“ podle Core Web Vitals) | v provozu RUM (`web-vitals`, #96) po routě a remotu; v CI orientačně Playwright se skriptovanou interakcí (otevření filtru, přepnutí textury, výběr odpovědi) | RUM a alert (#96); rozpočet v CI (#13) |
 | Posun rozvržení (CLS) | **≤ 0,1** (p75) | k potvrzení (hranice „dobré“ podle Core Web Vitals) | Playwright na stagingu (stejné stránky jako LCP, včetně načtení remotu) a RUM | rozpočet v CI (#13); RUM (#96) |
-| Odezva API | **p95 < 300 ms** | potvrzeno | k6, metrika `http_req_duration` pro `/api/**` mimo nahrání a stažení souborů, při zátěži z „Kapacita“ | k6 práh `p(95)<300` (#95); alert v monitoringu (#96) při překročení 15 min v kuse |
+| Odezva API | **p95 < 300 ms** | potvrzeno; **naměřeno 30. 11. 2026 (M3-11)** při 300 VU: p95 24,9 ms (start 27, uložení 25, odevzdání 22 ms), na Colima 16 GiB jako dolní odhad | k6, metrika `http_req_duration` pro `/api/**` mimo nahrání a stažení souborů, při zátěži z „Kapacita“ | k6 práh `p(95)<300` (#95); alert v monitoringu (#96) při překročení 15 min v kuse |
 | První zobrazení modelu | **< 5 s** od otevření detailu po vykreslenou scénu s texturou | potvrzeno | Playwright, scénář jako `e2e/model-load.perf.spec.ts` a `e2e/threejs-canvas-perf.spec.ts` starého systému, referenční model a síť níže | perf testy v CI proti stagingu (#15); prototyp řezu (#5) |
-| Chybovost při zátěži | < 1 % požadavků | k potvrzení | k6, `http_req_failed` | k6 práh `rate<0.01` (#95), dnes stejný práh v `perf/smoke.js` starého systému |
-| Nahrání modelu | soubor 150 MB: operace zpracování modelu včetně antiviru (clamd) a výpočtu textur doběhne **< 60 s** od přijetí souboru | k potvrzení | integrační test / k6 s jedním souborem na hraně limitu | k6 (#95); ADR 0001 (clamd jako krok `VIRUS_SCAN` operace zpracování modelu, [D3](adr/README.md#rozhodnutí-m0)) |
+| Chybovost při zátěži | < 1 % požadavků | k potvrzení; naměřeno 0 % z 16 751 požadavků (M3-11, `perf/k6/exam.js`) | k6, `http_req_failed` | k6 práh `rate<0.01` (#95), dnes stejný práh v `perf/smoke.js` starého systému |
+| Nahrání modelu | soubor 150 MB: operace zpracování modelu včetně antiviru (clamd) a výpočtu textur doběhne **< 60 s** od přijetí souboru | k potvrzení; naměřeno 3,0–6,2 s nahrání + `file-check` (M3-11, Colima 16 GiB; dva souběžné, 14 běhů) | integrační test / k6 s jedním souborem na hraně limitu | k6 (#95); ADR 0001 (clamd jako krok `VIRUS_SCAN` operace zpracování modelu, [D3](adr/README.md#rozhodnutí-m0)) |
+| Odezva API při převodu modelu (bulkhead) | **p95 `/api` ≤ 100 ms** během dvou souběžných nahrání a kontrol 150 MB souboru (a samo nahrání + kontrola do 60 s, řádek výše) | potvrzeno 1. 12. 2026 (uživatel, M3-11); naměřeno 95,6 ms (klid 9,8 ms), 3,0–6,2 s na nahrání | k6 `perf/k6/bulkhead.sh`: 20 čtení/s studenta v klidu a při souběžných nahráních (`perf/upload-150mb.ts`) | původní návrh „≤ 2× klid a ≤ 100 ms“ se zrušil: při klidu ~10 ms je 2× = 20 ms nedosažitelné s jednou event loop Node (kontrola souboru běží v procesu API, ~120 % CPU), kdežto 100 ms platí. **Spouštěč R29 k novému rozhodnutí:** když p95 v produkci nebo na stagingu při převodu přesáhne 100 ms (naměřeno 95,6 ms je těsně pod), přesune se kontrola souboru do worker threadu nebo samostatného procesu |
 
 ### Rozpočty velikosti (mikrofrontendy)
 
@@ -155,10 +159,10 @@ Pro modely nad referenční velikost platí místo cíle 5 s požadavek na vidit
 | Učitelů | 30 | k potvrzení | předpoklad |
 | Souběžně aktivních, běžný den | 100 | k potvrzení | ~10 % studentů za rok |
 | Souběžně aktivních, zkouškové | 300 | k potvrzení | jeden celý ročník |
-| **Kvíz: souběžně píšících** | **300** (celý ročník na cvičení) | k potvrzení | návrhová zátěž pro k6 |
-| Kvíz: start | 300 pokusů během 2 min | k potvrzení | všichni začínají na pokyn |
-| Kvíz: odevzdání | 300 odevzdání během poslední 1 min (vč. automatického odeslání při vypršení času) | k potvrzení | nejhorší špička: automatické odeslání při vypršení (ASM-013) soustředí odevzdání do stejných sekund |
-| Kvíz: průběžné ukládání odpovědí | 300 studentů, každý jeden zápis odpovědi za ~10 s (≈ 30 zápisů/s) | k potvrzení | otevřená odpověď se serveru hlásí po každé pauze v psaní (ASM-014); interval je odhad |
+| **Kvíz: souběžně píšících** | **300** (celý ročník na cvičení) | k potvrzení; ověřeno k6 30. 11. 2026 (M3-11), prahy splněny | návrhová zátěž pro k6 |
+| Kvíz: start | 300 pokusů během 2 min | k potvrzení; naměřeno p95 27 ms, 0× `429` (M3-11) | všichni začínají na pokyn |
+| Kvíz: odevzdání | 300 odevzdání během poslední 1 min (vč. automatického odeslání při vypršení času) | k potvrzení; naměřeno p95 22 ms u 270 ručních odevzdání v poslední minutě (M3-11); 30 pokusů uzavřených úlohou skončilo 3–5 min po nich a **souběh 270 ručních + 30 automatických v téže minutě se neměřil** (omezení, follow-up) | nejhorší špička: automatické odeslání při vypršení (ASM-013) soustředí odevzdání do stejných sekund |
+| Kvíz: průběžné ukládání odpovědí | 300 studentů, každý jeden zápis odpovědi za ~10 s (≈ 30 zápisů/s) | k potvrzení; naměřeno p95 25 ms při ≈ 30 zápisech/s (M3-11) | otevřená odpověď se serveru hlásí po každé pauze v psaní (ASM-014); interval je odhad |
 | Rezerva | jednorázový běh k6 na 2× návrhovou zátěž (600) bez pádu, prahy výkonu se při něm nevyžadují | k potvrzení | ověřuje, že systém při překročení degraduje, ne padá |
 | Souběžná nahrání modelů | 2 | k potvrzení | nahrávají jen učitelé |
 

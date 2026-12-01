@@ -292,15 +292,24 @@ do záznamů Keycloaku o útocích i do logů a auditu aplikace.
 `limit_req` v nginx podle adresy spojení (ne podle `X-Forwarded-For`), odpověď `429` (T-B1-05,
 T-B5-03). Celá třída může sedět za jednou univerzitní NAT adresou (`nfr.md`: 300 studentů píše kvíz
 naráz), proto jsou limity nastavené proti záplavě z jedné adresy, ne proti běžné třídě. Všechny
-hodnoty jsou první odhad, **k potvrzení (k6, #130)**.
+hodnoty jsou první odhad; **kalibrace k6 (M3-11, 30. 11. 2026) je potvrdila**, viz níže.
 
-| Zóna | Na co | Rychlost / nárazově (k potvrzení, k6 #130) |
+| Zóna | Na co | Rychlost / nárazově (potvrzeno kalibrací k6, M3-11) |
 |---|---|---|
 | `api` | každý požadavek na `/api/` | 100/s, burst 500 |
 | `login` | `/auth/realms/*/login-actions/…` a token endpoint (heslo, výměna a obnova tokenu), bez ohledu na velikost písmen a koncové lomítko | 30/s, burst 300 (třída 300 studentů ≈ 600 požadavků; ne „10 za minutu“, [T-B5-03](../security/threat-model.md)) |
-| `upload` | `POST /api/models`, `PUT /api/models/{id}`, `POST /api/chapters/imports/moodle` | 10/min, burst 5 |
+| `upload` | `POST /api/models`, `POST /api/models/uploads`, `PUT /api/models/{id}`, `POST /api/chapters/imports/moodle` | 30/min na adresu, burst 40 (modely) a 5 (import z Moodle); šablona `default.conf.template` je zdroj pravdy, dřívější „10/min, burst 5“ v této tabulce byla zastaralá |
 | `submit` | `POST /api/attempts` (spuštění pokusu) a `POST /api/attempts/{id}/submit` (odevzdání) | 20/s, burst 300 |
 | `attempt-write` | `PUT /api/attempts/{id}/answers/{questionId}` (průběžné uložení odpovědi, R48) – klíčem je **podpis tokenu bez posledního znaku** (z hlavičky `Authorization`, „Bearer“ v libovolné velikosti písmen jako v app; poslední znak podpisu má volné bity a jde zapsat čtyřmi platnými způsoby), ne adresa, takže třída za jednou NAT adresou se nesčítá; token jen ve sdílené paměti zóny, do logu se nepíše; bez tokenu ve tvaru JWT se nepočítá (app vrátí 401) | 5/s, burst 20 na token; app navíc strop 2000 uložení na pokus (R52, `422 ANSWER_INVALID` / `ATTEMPT_WRITE_LIMIT`) |
+
+**Kalibrace zón (M3-11, `perf/k6/zones.js`, třída 300 studentů z jedné adresy, staging-like stack, Colima 16 GiB):** bez jediné
+`429` prošlo přihlášení (300 password grantů + 300 obnovení tokenu během 10 s, zóna `login`), start 300 pokusů za 10 s a
+odevzdání 300 za 10 s (`submit`), 300 uložení v jedné vteřině (každý student jiný token, `attempt-write`) i všechny běhy
+`exam.js` (16 751 požadavků, 0× `429`). Smyčka 80 uložení jednoho tokenu a smyčka paralelních startů dostaly `429`, druhý
+token ze stejné adresy hned potom prošel a po 30 s adresa fungovala. **Mez zóny `login`:** přihlašovací vlna musí mít
+zónu plnou. První běh kalibrace pustil 600 požadavků na token endpoint hned po předchozích 300 přihlášeních (setup) a
+136 z nich dostalo `429` (burst 300 + 30 r/s se nestihl doplnit); po 20 s pauze prošlo 600 za 10 s čistě. Hodnoty zón se
+nemění; třída, která se přihlásí dvakrát za sebou do deseti sekund, `429` dostane.
 
 Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, zápis kapitoly 16 MiB); jinde je limit 1 MB, u uložení odpovědi pokusu jen 16 KiB (R42). `smoke.sh` ověřuje `429`
 pro login (i když každý požadavek nese jinou `X-Forwarded-For`), upload, spuštění i odevzdání kvízu

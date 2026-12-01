@@ -20,6 +20,7 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 | `specs/chapter-crud.spec.ts`, `chapters-list.spec.ts`, `admin-redirect.spec.ts` | **M2-14 (F13, staré specy):** smazání kapitoly z editoru (zmizí z výpisu, API i z použití modelu; CH-009 bez kvízů), ořezání hledaného textu a řazení výpisu (SRC-013/016/018), student na každé stránce učitele (`/models/novy`, `/chapters/novy`, úprava modelu i kapitoly) dostane 403 s důvodem | Chromium |
 | `specs/release-stack.spec.ts` | M1 exit (W11): vydání = commit z `/api/health`, `/api/ping`, PKCE přihlášení alice/bart a token přijatý API | Chromium, jen `@stack` |
 | `perf/smoke.js` | k6 smoke (3 VU, 30 s): shell, `remoteEntry`, `/api/health`, discovery Keycloaku; prahy jen „vše prošlo“ | – |
+| `perf/k6/{exam,zones,bulkhead,search-cap}.js` | **M3-11 (#130), ručně a exkluzivně:** zkouškové (300 VU), kalibrace zón nginx, bulkhead proti 150 MB, měření nestránkovaného hledání; prahy z [nfr.md](../nfr.md) – viz „Zátěž k6“ níže | – |
 
 **Seed dat pro routy s id ze serveru (M2-7):** routa, jejíž parametr je id vytvořené serverem (`/models/:modelId`),
 má v `routes.ts` příklad `seed:<druh>` (dnes `seed:model`). Projekt `warm-up-<prohlížeč>` na stacku v **jednom**
@@ -121,6 +122,51 @@ e2e/scripts/stack.sh down
 ```
 
 Nahrávací zóna nginx pouští 30 požadavků/min; test pošle jeden, takže běh hned po e2e sadě nevadí.
+
+## Zátěž k6 (M3-11, #130; ruční, exkluzivně)
+
+Čtyři scénáře v `perf/k6/` proti staging-like stacku se seedem. Běží **samotné**: žádný druhý stack ani gate, protože
+číslo má říkat něco o aplikaci, ne o konkurenci o CPU Colimy (16 GiB, 10 CPU je dolní odhad produkce, ne produkce).
+Všechny scénáře jedou z **jedné adresy** jako třída za
+univerzitním NATem, takže zároveň ověřují zóny nginx: jakákoli `429` u třídy shodí běh.
+
+| Soubor | Co dělá | Prahy |
+|---|---|---|
+| `exam.js` | 300 VU: start během 2 min, uložení odpovědi každých ~10 s po dobu 10 min (≈ 30 zápisů/s), 270 ručních odevzdání v poslední minutě (540–600 s), 30 pokusů (každý desátý) nechá uzavřít úlohou po `deadline` + 15 s – limit kvízu je start + 13 min, takže se uzavřou 3–5 min **po** ručních, ne ve stejné minutě (souběh 270 + 30 se neměřil); k tomu ověří, že výsledek úlohou uzavřeného pokusu existuje (bez čtení pokusu, které by ho uzavřelo líně) | `/api/**` p(95) < 300 ms celkem i zvlášť start, uložení, odevzdání; `http_req_failed` < 1 %; 0× `429`; žádné pozdní odevzdání |
+| `zones.js` | kalibrace zón (R52): třída 300 projde přihlášením (600 požadavků na token endpoint během `LOGIN_SPREAD_S` = 10 s), startem (300 za 10 s), uložením ve stejné vteřině (jeden token = jeden koš) a odevzdáním (300 za 10 s) bez jediné `429`; pak zneuživatel: smyčka uložení jednoho tokenu a smyčka startů dostanou `429`, druhý token ze stejné adresy projde, po doplnění zóny adresa zase funguje | 0× `429` u třídy, 100 % u zneuživatele |
+| `bulkhead.sh` (+ `bulkhead.js`) | 20 čtení/s studenta nejdřív v klidu (60 s), potom 150 s při dvou souběžných nahráních 150 MB OBJ (`perf/upload-150mb.ts`, nfr.md: 2 souběžná nahrání, opakovaně po dobu fáze; skript počítá úspěšná nahrání a s méně než dvěma skončí chybou 2 „zatížení se nekonalo“) | p(95) `/api` v zátěži ≤ 100 ms (R29; podmínka „≤ 2× klid“ zrušena 1. 12. 2026, viz nfr.md); verdikt počítá `bulkhead-verdict.ts` |
+| `search-cap.js` | `GET /api/search/chapters` není stránkované: vytvoří 100, 250, 500, 1000 kapitol s hledaným slovem ve všech a pro každou velikost změří čas a velikost odpovědi vedle stránkovaného `listChapters` | informativní tabulka; p(95) < 300 ms jen jako ukazatel (rozhodnutí o stránkování patří orchestrátorovi) |
+
+Postup (po `SEED=1` nasazení staging-like stacku, např. `e2e/scripts/stack.sh up <verze>`, projekt `mishv1-e2e`):
+
+```bash
+# 1. 300 testovacích studentů do testovacího realmu TOHOTO stacku (k6-student-001 .. 300, heslo jako u alice; skript
+#    odmítne realm bez klienta mish-e2e, tedy produkční; idempotentní)
+KEYCLOAK_ADMIN_PASSWORD=$(sed -n 's/^KEYCLOAK_ADMIN_PASSWORD=//p' e2e/.stack/stack.env) \
+  perf/k6/create-users.sh mishv1-e2e-keycloak-1 300
+# 2. nejdřív krátká zkouška stejného toku (~1 min, 20 studentů, všechny časy ×0,05), pak ostrý běh
+K6="docker run --rm --network host -v $PWD/perf/k6:/k6:ro -e BASE_URL=https://localhost:9543 grafana/k6:1.0.0"
+$K6 run -e SCALE=0.05 -e USERS=20 /k6/exam.js
+$K6 run /k6/exam.js                                  # ~16 min: start 2 min, ukládání 10 min, uzavření úlohou
+$K6 run /k6/zones.js                                 # ~3 min
+perf/k6/bulkhead.sh https://localhost:9543           # ~4 min, potřebuje i Node 24 na hostiteli
+$K6 run /k6/search-cap.js                            # naposled: kapitoly po sobě nechává (stack se stejně zahodí)
+e2e/scripts/stack.sh down                            # uživatelé i data zmizí se svazky
+```
+
+Zóna `upload` pouští 30 požadavků/min na adresu; `bulkhead.sh` posílá dvě nahrání za cyklus, takže se do ní vejde.
+Tokeny jsou z testovacího realmu (access token 5 min, VU ho obnovuje přes refresh token před vypršením; obnovení se
+značkuje `scope:login` a do prahů `/api` se nepočítá). `RESERVE=1` pustí `exam.js` bez prahů výkonu (nfr.md „Rezerva“,
+`USERS=600` po vytvoření 600 studentů).
+
+Výsledky měření (M3-11) jsou v tabulce níže; zapisuje je ten, kdo běh provedl.
+
+| Datum | Scénář | Výsledek |
+|---|---|---|
+| 30. 11. 2026 | `exam.js` 300 VU, 15 min (stack `mish-app:k6-m3-11` = main 68f00ca, Colima 16 GiB / 10 CPU, jediný stack) | **zelený:** `/api/**` p(95) 24,9 ms (start 27,2, uložení 24,7, odevzdání 22,0; max 47,5 ms), `http_req_failed` 0 % z 16 751 požadavků, 0× `429`, 0 pozdních odevzdání, 30 z 30 pokusů uzavřených úlohou má výsledek, 16 057 kontrol 100 % |
+| 30. 11. 2026 | `zones.js` (třída 300 z jedné IP + zneuživatel) | **zelený** (3. běh): 0× `429` u třídy, smyčka jednoho tokenu a smyčka startů uříznuté, druhý token projde, adresa se po 30 s zotaví. Dřívější běhy: 1. špatné `__VU` ve skriptu a login vlna těsně po setupu → 136× `429` na `login` (viz local-stack.md, mez zóny); nic z toho není změna aplikace |
+| 30. 11. 2026 | `bulkhead.sh` (20 čtení/s, dvě souběžná nahrání 150 MB opakovaně po 150 s) | **splněno podle kritéria z 1. 12. 2026 (≤ 100 ms), těsně:** p(95) v klidu 9,8 ms, při zátěži 95,6 ms (9,8× klid; původní podmínka 2× byla zrušena jako nedosažitelná). Samo nahrání + `file-check` trvá 3,0–6,2 s (cíl nfr 60 s). Profil: během nahrání běží kontejner `app` na ~120 % CPU (jediný proces Node), ostatní kontejnery (nginx, mongo, clamd) jsou skoro v klidu. Rozhodnutí: kritérium absolutních 100 ms, spouštěč R29 v [nfr.md](../nfr.md) |
+| 30. 11. 2026 | `search-cap.js` (`GET /api/search/chapters`, všechny kapitoly zásah) | 100 kapitol: p(95) 4,5 ms, 47 kB; 250: 6,5 ms, 118 kB; 500 (nfr): 8,1 ms, 235 kB; 1000: 17,2 ms, 471 kB. Stránkovaný `listChapters` 2–5 ms. Čas není problém ani při 1000, roste lineárně i velikost odpovědi (≈ 0,47 kB na kapitolu); strop by měl smysl kvůli velikosti odpovědi, ne času |
 
 ## Poznámky k prostředí
 
