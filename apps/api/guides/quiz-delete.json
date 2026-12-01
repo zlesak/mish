@@ -1,0 +1,56 @@
+{
+  "id": "quiz-delete",
+  "title": "Smazat kvíz",
+  "area": "quiz",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz smaže jeho vlastník nebo správce. Smazaný kvíz už nejde spustit, ale výsledky studentů zůstanou čitelné."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete detail kvízu a zvolte <b>Smazat</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Dialog se zeptá, jestli kvíz opravdu chcete smazat. Potvrďte tlačítkem <b>Smazat</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-delete-dialog.webp"
+        },
+        "alt": "Dialog Smazat kvíz s textem, že kvíz už nepůjde spustit a výsledky studentů zůstanou čitelné",
+        "caption": "Smazání kvízu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p4",
+      "type": "paragraph",
+      "data": {
+        "text": "Smazání nejde vrátit. Kvíz, který jen nechcete studentům ukazovat, raději zvolte <b>Zrušit publikování</b>: kdo ho právě píše, ho dopíše a kvíz můžete později publikovat znovu. Smazáním kvíz zmizí i z kapitoly a modely, které používal, jdou zase smazat."
+      }
+    }
+  ]
+}

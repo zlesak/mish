@@ -1,0 +1,183 @@
+{
+  "id": "quiz-edit",
+  "title": "Upravit kvíz a druhy otázek",
+  "area": "quiz",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu; studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Otevřít editor",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit</b>. Editor ukáže údaje kvízu, karty otázek a panel <b>Kontrola</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-edit-detail.webp"
+        },
+        "alt": "Detail kvízu pro učitele s tlačítky Výsledky studentů, Upravit, Zrušit publikování a Smazat",
+        "caption": "Detail kvízu pro autora",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-edit-editor.webp"
+        },
+        "alt": "Editor kvízu s hlavičkou Upravujete kvíz, základními údaji a kartami otázek",
+        "caption": "Editor kvízu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s6",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit jako koncept</b>). Jestli někdo jiný kvíz mezitím uložil, editor to řekne dialogem a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h7",
+      "type": "header",
+      "data": {
+        "text": "Druhy otázek",
+        "level": 2
+      }
+    },
+    {
+      "id": "p8",
+      "type": "paragraph",
+      "data": {
+        "text": "Karta otázky se rozbalí tlačítkem <b>Rozbalit</b>. Všechny druhy mají <b>Text otázky</b> a <b>Body</b>. Otázky jsou plain text, žádné formátování se nevykresluje."
+      }
+    },
+    {
+      "id": "u9",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Jedna správná odpověď</b> a <b>Více správných odpovědí</b>: možnosti napište do řádků, správnou (správné) označte přepínačem (zaškrtnutím) u řádku. Řádky jde přidávat, posouvat a odstraňovat.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen; diakritika rozhoduje vždy.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Přiřazování</b>: vyplňte dvojice (levá položka a k ní patřící pravá). Studentům server pravý sloupec zamíchá.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Seřazování</b>: zadejte položky ve správném pořadí. Studentům je server zamíchá a pořadí, které jste napsali, jim neprozradí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Kliknutí na texturu</b>: vyberte publikovaný model, jeho texturu s oblastmi a správnou oblast ze seznamu nebo kliknutím do modelu. Studenti názvy oblastí neuvidí, jen písmena.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i10",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-edit-matching.webp"
+        },
+        "alt": "Karta otázky na přiřazování se třemi dvojicemi položek vlevo a vpravo",
+        "caption": "Přiřazování: dvojice",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "i11",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-edit-ordering.webp"
+        },
+        "alt": "Karta otázky na seřazování se třemi položkami a tlačítky Nahoru a Dolů",
+        "caption": "Seřazování: položky ve správném pořadí",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "i12",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-edit-texture.webp"
+        },
+        "alt": "Karta otázky na texturu s vybraným modelem Koule, texturou, správnou oblastí Rovník a 3D scénou",
+        "caption": "Otázka na texturu: model, textura a správná oblast",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h13",
+      "type": "header",
+      "data": {
+        "text": "Model v otázce",
+        "level": 2
+      }
+    },
+    {
+      "id": "p14",
+      "type": "paragraph",
+      "data": {
+        "text": "Otázka nabízí jen <b>publikované modely</b>; koncept modelu jde vybrat, kvíz s ním ale jde uložit jen jako koncept. Model použitý v kvízu nejde smazat, dokud otázku na model z kvízu neodeberete; v detailu modelu najdete seznam kvízů, které ho používají. Přestane-li být model dostupný, detail kvízu a Kontrola to ohlásí a studenti kvíz nespustí, dokud ho neopravíte."
+      }
+    }
+  ]
+}

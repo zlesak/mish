@@ -1,0 +1,291 @@
+{
+  "id": "quiz-view",
+  "title": "Vykonat kvíz",
+  "area": "quiz",
+  "roles": ["student", "teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz si můžete napsat kdykoli, dokud je publikovaný. Odpovědi se ukládají průběžně, takže při zavření okna o nic nepřijdete, a výsledek najdete po odeslání na vlastní adrese."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Najít kvíz",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry (kapitola, autor, datum). Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-list.webp"
+        },
+        "alt": "Výpis kvízů s hledáním, filtry a kartou kvízu Kvíz: základní tvary s tlačítkem Otevřít",
+        "caption": "Výpis kvízů",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-chapter.webp"
+        },
+        "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem, počtem otázek, časovým limitem a posledním výsledkem",
+        "caption": "Kvíz pod textem kapitoly",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s6",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Otevřít</b>. Detail kvízu ukáže počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i7",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-detail.webp"
+        },
+        "alt": "Detail kvízu s údaji o kvízu a odkazem Spustit kvíz",
+        "caption": "Detail kvízu před spuštěním",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h8",
+      "type": "header",
+      "data": {
+        "text": "Vyplnit kvíz",
+        "level": 2
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Spustit kvíz</b>. U kvízu s časovým limitem se v tu chvíli začne odpočítávat čas; než ho spustíte, nic neběží. Kvíz, který jste nedopsali, nabídne <b>Pokračovat v kvízu</b> se stejnými odpověďmi a se zbývajícím časem.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nad otázkou je i postup „Zodpovězeno X z Y“.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Odpověď se uloží sama a u otázky se objeví <b>Uloženo</b>. U otevřené otázky se ukládá po krátké pauze v psaní. Když se spojení přeruší, odpovědi zůstanou na stránce a uloží se, jakmile se obnoví; stránku do té doby nezavírejte.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i10",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-question.webp"
+        },
+        "alt": "Otázka 1 z 6 s volbou jedné správné odpovědi, stavem Uloženo, odpočtem zbývajícího času a čísly otázek",
+        "caption": "Jedna otázka kvízu s odpočtem a čísly otázek",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Každý druh otázky se vyplňuje jinak:"
+      }
+    },
+    {
+      "id": "u12",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Jedna správná odpověď</b>: vyberte jednu možnost. <b>Více správných odpovědí</b>: zaškrtněte všechny správné.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud autor nepožaduje přesnou shodu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>; zobrazené pořadí, které je podle vás správně, potvrdíte tlačítkem <b>Potvrdit toto pořadí</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. Písmena jsou jen značky a o správnosti nic neříkají.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i13",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-texture.webp"
+        },
+        "alt": "Otázka na označení oblasti na 3D modelu koule se zvýrazněnou oblastí a volbou oblasti podle písmene",
+        "caption": "Otázka na model: klik do scény nebo volba písmena",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h14",
+      "type": "header",
+      "data": {
+        "text": "Časový limit",
+        "level": 2
+      }
+    },
+    {
+      "id": "p15",
+      "type": "paragraph",
+      "data": {
+        "text": "Zbývající čas je stále vidět nad otázkami. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
+      }
+    },
+    {
+      "id": "h16",
+      "type": "header",
+      "data": {
+        "text": "Odeslat a výsledek",
+        "level": 2
+      }
+    },
+    {
+      "id": "s17",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 6
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Odeslat kvíz</b> nad otázkami, nebo značku ✓ (<i>Shrnutí před odesláním</i>) v pruhu otázek. Shrnutí vypíše otázky, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Opravdu odeslat</b>. Po odeslání už odpovědi změnit nejdou.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i18",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-summary.webp"
+        },
+        "alt": "Shrnutí před odesláním s hlášením, kolik otázek zbývá zodpovědět, a tlačítkem Opravdu odeslat",
+        "caption": "Shrnutí před odesláním",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s19",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 8
+        },
+        "items": [
+          {
+            "content": "Výsledek ukáže skóre, počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Výsledek si kdykoli znovu otevřete z <b>Účet → Moje výsledky</b> nebo z detailu kvízu (<b>Zobrazit výsledek</b>). Zůstane čitelný, i když autor kvíz později smaže. Další pokus začnete v detailu kvízu, pokud vám autor nějaké pokusy nechal (detail ukáže, kolik jste jich využili).",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i20",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-result.webp"
+        },
+        "alt": "Výsledek kvízu s celkovým skóre, počtem správných odpovědí a začátkem rozpisu po otázkách",
+        "caption": "Výsledek s rozpisem po otázkách",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p21",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz, který autor zrušil z publikování, nejde nově spustit; kdo ho právě píše, ho dopíše. Učitelé a správci kvízy vyplňují stejně, aby viděli, co vidí studenti."
+      }
+    }
+  ]
+}

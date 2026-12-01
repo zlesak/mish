@@ -43,6 +43,19 @@ const MODEL_FILES = [
   'e2e/fixtures/models/koule-oblasti.csv',
 ];
 
+/** The seeded quiz with all six question types (scripts/seed/data.ts), opened from the listing. */
+const QUIZ = 'Kvíz: základní tvary \\(ukázka\\)';
+const openQuiz = [
+  { goto: '/quizzes?hledat=Kvíz: základní tvary' },
+  { click: { role: 'link', name: QUIZ } },
+  { waitForText: 'O kvízu' },
+];
+const startQuiz = [{ click: { role: 'link', name: '^Spustit kvíz$' } }, { waitForText: '^Otázka 1 z 6$' }];
+const goToQuestion = (n) => ({ click: { role: 'button', name: `^Otázka ${n}, ` } });
+/** A question card of the editor, by its number (the card is a section named by its heading). */
+const card = (n) => `section[aria-labelledby$="-title"]:has(h3:text-matches("^Otázka ${n}[^0-9]"))`;
+const editQuiz = [...openQuiz, { click: { role: 'link', name: '^Upravit$' } }, { waitForText: '^Základní údaje$' }, { wait: 800 }];
+
 export const guides = {
   'chapter-find': {
     user: 'bart',
@@ -245,6 +258,141 @@ export const guides = {
         name: 'confirm',
         steps: [{ click: { role: 'button', name: '^Vybrat' } }, { waitForText: 'Původní vlastník' }],
         region: { selector: '[role="alertdialog"], [role="dialog"]' },
+      },
+    ],
+  },
+  'quiz-view': {
+    user: 'bart',
+    themes: ['light'],
+    shots: [
+      { name: 'list', steps: [{ goto: '/quizzes' }, { waitForText: 'Kvíz: základní tvary' }] },
+      {
+        name: 'chapter',
+        steps: [
+          ...openTvary,
+          { waitForText: 'Ověřte si znalosti' },
+          { scrollTo: 'section:has(:is(h2, h3):text-is("Ověřte si znalosti"))' },
+          { wait: 300 },
+        ],
+        region: { selector: 'section:has(:is(h2, h3):text-is("Ověřte si znalosti"))' },
+      },
+      { name: 'detail', steps: [...openQuiz] },
+      {
+        name: 'question',
+        steps: [...startQuiz, { click: { role: 'radio', name: '^Dva$' } }, { waitForText: '^Uloženo$' }],
+      },
+      {
+        name: 'texture',
+        steps: [
+          goToQuestion(6),
+          { waitForText: 'Nebo vyberte oblast podle písmene' },
+          { waitForSelector: '[data-viewer-state="idle"]' },
+          { click: { role: 'radio', name: '^Oblast B$' } },
+          { wait: 1500 },
+        ],
+        region: { selector: 'main' },
+      },
+      {
+        name: 'summary',
+        steps: [{ click: { role: 'button', name: '^Shrnutí před odesláním$' } }, { waitForText: 'Zbývá zodpovědět' }],
+      },
+      {
+        name: 'result',
+        steps: [
+          { click: { role: 'button', name: '^Opravdu odeslat$' } },
+          { waitForText: '^Výsledek: ' },
+          { wait: 500 },
+        ],
+      },
+    ],
+  },
+  'quiz-create': {
+    user: 'alice',
+    themes: ['light'],
+    shots: [
+      { name: 'list', steps: [{ goto: '/quizzes' }, { waitForText: 'Vytvořit kvíz' }] },
+      {
+        name: 'basics',
+        steps: [
+          { goto: '/quizzes/novy' },
+          { waitForText: '^Základní údaje$' },
+          { fill: { label: '^Název kvízu', text: 'Kosti dolní končetiny' } },
+          { fill: { label: '^Popis', text: 'Procvičení názvosloví kostí dolní končetiny.' } },
+          { fill: { label: '^Časový limit', text: '15' } },
+          { wait: 500 },
+        ],
+      },
+      {
+        name: 'question',
+        steps: [
+          { fill: { label: '^Text otázky', text: 'Která kost je nejdelší v lidském těle?' } },
+          { fill: { label: '^Možnost 1', text: 'Stehenní kost' } },
+          { fill: { label: '^Možnost 2', text: 'Holenní kost' } },
+          { click: { role: 'radio', name: '^Správná odpověď: možnost 1$' } },
+          { wait: 500 },
+        ],
+        region: { selector: card(1) },
+      },
+      {
+        name: 'check',
+        steps: [{ scrollTo: 'section:has(:is(h2, h3):text-is("Kontrola"))' }, { wait: 300 }],
+        region: { selector: 'section:has(:is(h2, h3):text-is("Kontrola"))' },
+      },
+    ],
+  },
+  'quiz-edit': {
+    user: 'alice',
+    themes: ['light'],
+    viewport: { width: 1280, height: 900 },
+    shots: [
+      { name: 'detail', steps: [...openQuiz] },
+      { name: 'editor', steps: [...editQuiz] },
+      {
+        name: 'matching',
+        steps: [{ click: { role: 'button', name: '^Rozbalit otázku 4$' } }, { wait: 300 }],
+        region: { selector: card(4) },
+      },
+      {
+        name: 'ordering',
+        steps: [{ click: { role: 'button', name: '^Rozbalit otázku 5$' } }, { wait: 300 }],
+        region: { selector: card(5) },
+      },
+      {
+        name: 'texture',
+        steps: [
+          { click: { role: 'button', name: '^Rozbalit otázku 6$' } },
+          { click: { role: 'button', name: '^Ukázat model$' } },
+          { waitForSelector: '[data-viewer-state="idle"]' },
+          { wait: 1500 },
+        ],
+        region: { selector: card(6) },
+      },
+    ],
+  },
+  'quiz-delete': {
+    user: 'alice',
+    themes: ['light'],
+    shots: [
+      {
+        name: 'dialog',
+        steps: [...openQuiz, { click: { role: 'button', name: '^Smazat$' } }, { waitForText: 'Opravdu chcete smazat kvíz' }],
+        region: { selector: '[role="alertdialog"], [role="dialog"]' },
+      },
+    ],
+  },
+  // After quiz-view: needs the attempt bart submitted there (the config order is the run order).
+  'quiz-results': {
+    user: 'alice',
+    themes: ['light'],
+    shots: [
+      { name: 'list', steps: [{ goto: '/quizzes/vysledky' }, { waitForText: '^Výsledky kvízů$' }, { waitForText: 'Kvíz: základní tvary' }] },
+      {
+        name: 'overview',
+        steps: [
+          { click: { role: 'link', name: '^Přehled kvízu$' } },
+          { waitForText: 'Úspěšnost po otázkách' },
+          { wait: 500 },
+        ],
       },
     ],
   },

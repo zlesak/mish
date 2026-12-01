@@ -68,32 +68,40 @@
     "title": "Vykonat kvíz",
     "area": "quiz",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Vyplnění kvízu a výsledek (kvízy přijdou v M3).",
-    "status": "planned"
+    "summary": "Najít a spustit kvíz, odpovídat po jedné otázce, časový limit, ukládání, pokračování a výsledek.",
+    "status": "ready"
   },
   {
     "id": "quiz-create",
     "title": "Vytvořit kvíz",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Tvorba kvízu (kvízy přijdou v M3).",
-    "status": "planned"
+    "summary": "Základní údaje, otázky, Kontrola, uložení konceptu a publikování kvízu.",
+    "status": "ready"
   },
   {
     "id": "quiz-edit",
-    "title": "Druhy kvízových otázek",
+    "title": "Upravit kvíz a druhy otázek",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Přehled druhů otázek (kvízy přijdou v M3).",
-    "status": "planned"
+    "summary": "Úprava kvízu a všech šest druhů otázek včetně otázky na texturu modelu.",
+    "status": "ready"
   },
   {
     "id": "quiz-delete",
     "title": "Smazat kvíz",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Smazání kvízu (kvízy přijdou v M3).",
-    "status": "planned"
+    "summary": "Smazání kvízu a co se stane s výsledky studentů.",
+    "status": "ready"
+  },
+  {
+    "id": "quiz-results",
+    "title": "Výsledky studentů",
+    "area": "quiz",
+    "roles": ["teacher", "admin"],
+    "summary": "Výpis výsledků studentů, filtry a přehled úspěšnosti kvízu po otázkách.",
+    "status": "ready"
   },
   {
     "id": "owner-change",

@@ -1,0 +1,107 @@
+{
+  "id": "quiz-results",
+  "title": "Výsledky studentů",
+  "area": "quiz",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Učitel vidí výsledky studentů u kvízů, které vlastní; správce vidí výsledky všech kvízů (čtení cizích výsledků se zaznamenává). Jiný učitel výsledky cizího kvízu nevidí."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Výpis výsledků",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy studentů vašich kvízů.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zúžit je jde filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b> a datem odeslání a řadit podle nejlepšího skóre, kvízu, studenta nebo data. U každého výsledku je skóre, procenta a poznámka, když byl odeslán po vypršení času. <b>Otevřít</b> ukáže rozpis po otázkách.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-results-list.webp"
+        },
+        "alt": "Výpis Výsledky kvízů se studenty, skóre, procenty a odkazy Přehled kvízu a Otevřít",
+        "caption": "Výsledky studentů vašich kvízů",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h5",
+      "type": "header",
+      "data": {
+        "text": "Přehled kvízu",
+        "level": 2
+      }
+    },
+    {
+      "id": "s6",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Z výsledku zvolte <b>Přehled kvízu</b>, nebo v detailu kvízu <b>Výsledky studentů</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i7",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-results-overview.webp"
+        },
+        "alt": "Přehled kvízu s počtem pokusů, průměrnou úspěšností, rozložením výsledků a tabulkou úspěšnosti po otázkách",
+        "caption": "Přehled úspěšnosti kvízu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p8",
+      "type": "paragraph",
+      "data": {
+        "text": "Výsledek smazaného kvízu zůstane ve výpisu čitelný. Studenti vidí jen své vlastní výsledky (návod <i>Vykonat kvíz</i>)."
+      }
+    }
+  ]
+}

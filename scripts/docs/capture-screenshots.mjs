@@ -66,6 +66,7 @@ export const STEP_KINDS = [
   'goto',
   'click',
   'fill',
+  'select',
   'press',
   'waitForText',
   'waitForSelector',
@@ -84,6 +85,7 @@ export function stepProblems(step) {
   const value = step[kind];
   if (kind === 'click' && !(value?.role && value?.name)) return ['click needs { role, name }'];
   if (kind === 'fill' && !(value?.label && typeof value?.text === 'string')) return ['fill needs { label, text }'];
+  if (kind === 'select' && !(value?.label && value?.option)) return ['select needs { label, option }'];
   if (kind === 'upload') {
     const files = value?.files ?? [];
     const inline = value?.inline ?? [];
@@ -117,6 +119,8 @@ async function runStep(page, step) {
   if ('goto' in step) await page.goto(step.goto);
   else if ('click' in step) await page.getByRole(step.click.role, { name: nameOf(step.click.name) }).first().click();
   else if ('fill' in step) await page.getByLabel(nameOf(step.fill.label)).first().fill(step.fill.text);
+  else if ('select' in step)
+    await page.getByLabel(nameOf(step.select.label)).first().selectOption({ label: step.select.option });
   else if ('press' in step) await page.keyboard.press(step.press);
   else if ('waitForText' in step) await page.getByText(nameOf(step.waitForText)).first().waitFor({ timeout: 60_000 });
   else if ('waitForSelector' in step) await page.locator(step.waitForSelector).first().waitFor({ timeout: 60_000 });
