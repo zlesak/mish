@@ -104,7 +104,9 @@
     "progress": {
       "label": "Podkapitoly: {current, number} z {total, number}",
       "step": "{number, number}. {title}",
-      "position": "{current, number} / {total, number}"
+      "stepRead": "{number, number}. {title} (přečteno)",
+      "position": "{current, number} / {total, number}",
+      "count": "Přečteno {read, number} z {total, number}"
     },
     "toc": {
       "open": "Obsah kapitoly ▾",

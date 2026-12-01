@@ -28,7 +28,8 @@ const shownText = (page: Page) => page.locator('section[data-step-content]:not([
 const progress = (page: Page) => page.getByRole('navigation', { name: /^Podkapitoly: / });
 
 async function read(page: Page, subchapter?: number) {
-  const query = subchapter ? `?podkapitola=${reading.subchapterIds[subchapter - 1]}` : '';
+  // Without an anchor the reader resumes on the user's last subchapter (CH-031), which other specs move: name the first.
+  const query = `?podkapitola=${reading.subchapterIds[(subchapter ?? 1) - 1]}`;
   await page.goto(`/chapters/${reading.published.id}${query}`);
   await settle(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
@@ -259,7 +260,8 @@ test(
           uploadThroughput: REFERENCE_NETWORK.downloadBitsPerSecond / 8,
         });
         await page.addInitScript(observeVitals);
-        await page.goto(`/chapters/${reading.published.id}`);
+        // First subchapter named in the address: without it the reader resumes on bart's last one, which other specs move.
+        await page.goto(`/chapters/${reading.published.id}?podkapitola=${reading.subchapterIds[0]}`);
         await settle(page);
         await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
           timeout: 60_000,

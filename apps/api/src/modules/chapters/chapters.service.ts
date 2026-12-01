@@ -48,6 +48,7 @@ import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { literalRegex } from '../../shared/query-text';
+import { deleteReadingOfChapter } from './reading/reading';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
@@ -338,6 +339,8 @@ export class ChaptersService {
       const deleted = await this.transaction(async (session) => {
         const doc = await this.collection.findOneAndDelete({ _id: current._id, version }, { session });
         if (doc === null) throw new Abort(await this.conflictOrMissing(current._id, session));
+        // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
+        await deleteReadingOfChapter(this.mongo.db(), doc._id, session);
         await this.events.publish(session, {
           type: 'ChapterDeleted',
           version: EVENT_VERSION,

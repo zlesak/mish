@@ -349,7 +349,7 @@ objects:
         note: >-
           Jen vlastní postup: záznam je klíčovaný sub přihlášeného, operace s cizím uživatelem neexistuje (učitel
           postup studentů nevidí, CH-032). Výpis rozečtených je filtr (kapitoly, které přihlášený teď smí číst).
-          Implementuje V11-4 (operace x-mish-status: planned, bez route do té doby).
+          Implementováno ve V11-4 (modul chapters, reading/**; operace už nejsou x-mish-status: planned).
         change: Nové ve v1.1 (#88).
       reading-progress-hidden:
         operations: [getChapterReadingProgress, updateChapterReadingProgress, listChapterReadingProgress]

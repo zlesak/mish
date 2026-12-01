@@ -44,7 +44,8 @@ test(
     await expect(page.getByText(catalogText('chapters:list.state.published'))).toHaveCount(0);
     await rows(page).getByRole('link', { name: reading.published.name, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
-    await expect(page).toHaveURL(new RegExp(`/chapters/${reading.published.id}$`));
+    // The reader may add `?podkapitola=` (it resumes on the last subchapter this user read, CH-031).
+    await expect(page).toHaveURL(new RegExp(`/chapters/${reading.published.id}(\\?podkapitola=[^/]*)?$`));
   },
 );
 

@@ -55,3 +55,15 @@ export function stepIndexOf(steps: readonly ReadingStep[], subchapterId: string 
 
 /** The heading text of a block, for labels (inline HTML reduced to text). */
 export const headingText = (html: string): string => plainText(html).trim();
+
+/**
+ * CH-031: the step to open a chapter on when the URL names none: the last subchapter of the stored progress, if the
+ * content still has it (a deleted one starts the chapter from its beginning), else `null`.
+ */
+export function resumeStepId(
+  steps: readonly ReadingStep[],
+  lastSubchapterId: string | null | undefined,
+): string | null {
+  if (!lastSubchapterId) return null;
+  return steps.some((s) => s.id === lastSubchapterId) ? lastSubchapterId : null;
+}

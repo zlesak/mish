@@ -194,7 +194,6 @@ paths:
         vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
         S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
         které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
-      x-mish-status: planned
       x-mish-roles: []
       x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
       parameters:
@@ -606,7 +605,6 @@ paths:
         `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
         (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
         (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
-      x-mish-status: planned
       x-mish-roles: []
       x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
       responses:
@@ -635,7 +633,6 @@ paths:
         10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
         VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
         přihlášený číst nesmí, je `404` (S12).
-      x-mish-status: planned
       x-mish-roles: []
       x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
       requestBody:

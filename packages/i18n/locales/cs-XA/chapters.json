@@ -104,7 +104,9 @@
     "progress": {
       "label": "⟦Póóďkápííťólýý: {current, number} ž {total, number}⟧",
       "step": "⟦{number, number}. {title}⟧",
-      "position": "⟦{current, number} / {total, number}⟧"
+      "stepRead": "⟦{number, number}. {title} (přěěčťěňóó)⟧",
+      "position": "⟦{current, number} / {total, number}⟧",
+      "count": "⟦Přěěčťěňóó {read, number} ž {total, number}⟧"
     },
     "toc": {
       "open": "⟦ÓÓbšáh káápíťóólý ▾⟧",

@@ -11,6 +11,7 @@ import {
   type QuickChapterView,
 } from './chapter';
 import { ChaptersService } from './chapters.service';
+import { ReadingService } from './reading/reading.service';
 import { GroupDirectory } from './ports';
 
 /** What the search index reads of a chapter (R26): the current primary data, never an event's copy. */
@@ -52,6 +53,8 @@ export abstract class ChaptersPublicApi {
     principal: Principal,
     ids: readonly string[],
   ): Promise<QuickChapterView[]>;
+  /** Erases the reading progress of `sub` (#110, R56). Idempotent. */
+  abstract erase(sub: string): Promise<void>;
 }
 
 /** Bound of getChapterNames (one `$in` query). */
@@ -71,9 +74,14 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
   constructor(
     private readonly chapters: ChaptersService,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+    private readonly reading: ReadingService,
     private readonly groups: GroupDirectory,
   ) {
     super();
+  }
+
+  erase(sub: string): Promise<void> {
+    return this.reading.erase(sub);
   }
 
   async *iterateChaptersForIndex(): AsyncIterable<ChapterForIndex> {

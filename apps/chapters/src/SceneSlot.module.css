@@ -10,7 +10,18 @@
   background: var(--mish-color-surface-tint);
 }
 
+/* A notice that takes the viewer's place (model not available, models failed to load): the same box as the slot, so the
+   slot -> notice swap after the models answer does not move what is below (CLS). Invisible frame, content on top. */
+.notice {
+  display: grid;
+  align-content: start;
+  min-block-size: 20rem;
+  aspect-ratio: 4 / 3;
+  border: var(--mish-border-width) solid transparent;
+}
+
 @media (width < 40rem) {
+  .notice,
   .slot {
     aspect-ratio: auto;
     min-block-size: 18rem;
