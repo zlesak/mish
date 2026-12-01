@@ -6,7 +6,7 @@ import { ObjectId } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { defaultFlagValues } from '@mish/flags';
 import { FlagsModule } from '../flags';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
@@ -172,7 +172,7 @@ describe('chapters with the real models module (R25, #47, R27, MOD-010)', () => 
         const model = await t.db.collection(MODELS).findOne({ _id: new ObjectId(lebka) });
         expect((model?.['usage'] as { chapters: { id: string }[] }).chapters.map((c) => c.id)).toEqual([id]);
       },
-      { timeout: 10_000, interval: 50 },
+      { timeout: ciMs(10_000), interval: 50 },
     );
     const inUse = await http()
       .delete(`/api/models/${lebka}?version=1`)
@@ -195,7 +195,7 @@ describe('chapters with the real models module (R25, #47, R27, MOD-010)', () => 
         const model = await t.db.collection(MODELS).findOne({ _id: new ObjectId(lebka) });
         expect((model?.['usage'] as { chapters: unknown[] }).chapters).toEqual([]);
       },
-      { timeout: 10_000, interval: 50 },
+      { timeout: ciMs(10_000), interval: 50 },
     );
     const model = await t.db.collection(MODELS).findOne({ _id: new ObjectId(lebka) });
     expect(

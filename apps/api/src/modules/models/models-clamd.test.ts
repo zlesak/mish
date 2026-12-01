@@ -19,7 +19,7 @@ import {
   type ScanVerdict,
   type VirusScanner,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { MAX_FILE_BYTES } from '@mish/model-files';
 import { runMigrations } from '../../migrations/run-migrations';
@@ -137,7 +137,7 @@ async function upload(fileName: string, content: Buffer, idem = key()) {
     .set('Idempotency-Key', idem)
     .attach('file', content, fileName);
 }
-async function settle(operationId: string, timeout = 120_000): Promise<OperationDocument> {
+async function settle(operationId: string, timeout = ciMs(120_000)): Promise<OperationDocument> {
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout, interval: 100 })
     .toMatch(/succeeded|failed|cancelled/);

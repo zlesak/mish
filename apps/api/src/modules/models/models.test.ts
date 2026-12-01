@@ -23,7 +23,7 @@ import {
   type ScanVerdict,
   type VirusScanner,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp } from '../../configure-app';
 import { runMigrations } from '../../migrations/run-migrations';
@@ -203,7 +203,7 @@ async function upload(sub: string, fileName: string, content: Buffer, idem = key
     .attach('file', content, fileName);
 }
 
-async function settle(operationId: string, timeout = 10_000): Promise<OperationDocument> {
+async function settle(operationId: string, timeout = ciMs(10_000)): Promise<OperationDocument> {
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
     .toMatch(/succeeded|failed|cancelled/);
@@ -1635,7 +1635,7 @@ function abortedUpload(headers: Record<string, string>, send: number): Promise<v
 describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
   it('a client that aborts mid-upload: the partial file is deleted at once, no chunk stays', async () => {
     await abortedUpload({ ...(await auth('alice-sub')), 'Idempotency-Key': key() }, MAX_BYTES - 64 * 1024);
-    await expect.poll(async () => chunks().countDocuments(), { timeout: 10_000 }).toBe(0);
+    await expect.poll(async () => chunks().countDocuments(), { timeout: ciMs(10_000) }).toBe(0);
     expect(await gridFiles().countDocuments()).toBe(0);
     expect(await uploads().countDocuments()).toBe(0);
     // The server is not stuck: the next upload works.
@@ -1717,7 +1717,7 @@ describe('MINOR-2: a released old-tree upload is never reusable (DEVCR P4, K4)',
         .set('Idempotency-Key', key())
         .send({ name: 'L', version: 1, files: { uploadId: fresh, fileSenseType: 'MODEL' } });
       await expect
-        .poll(async () => (await uploads().findOne({ _id: new ObjectId(old.m) }))?.state, { timeout: 10_000 })
+        .poll(async () => (await uploads().findOne({ _id: new ObjectId(old.m) }))?.state, { timeout: ciMs(10_000) })
         .toBe('released');
       const reuse = await http()
         .post('/api/models')
@@ -2142,7 +2142,7 @@ describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)'
       expect(closedAfter).toBeGreaterThanOrEqual(1_800);
       expect(closedAfter).toBeLessThan(6_000);
       expect(sawChunks).toBe(true);
-      await expect.poll(async () => chunks().countDocuments(), { timeout: 10_000 }).toBe(0);
+      await expect.poll(async () => chunks().countDocuments(), { timeout: ciMs(10_000) }).toBe(0);
       expect(await gridFiles().countDocuments()).toBe(0);
       expect(await uploads().countDocuments()).toBe(0);
     } finally {

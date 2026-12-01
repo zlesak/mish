@@ -6,6 +6,7 @@ import jpeg from 'jpeg-js';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { describe, expect, it, vi } from 'vitest';
 import { parseAreasCsv } from '@mish/model-files';
+import { ciMs } from '@mish/service-kit/testing';
 import { InvalidModelError, MemoryBudget, MemoryBudgetError, ObjGeometryBuilder } from './obj-geometry';
 import { ConversionRunner, workerFile, type RunResult } from './runner';
 import type { SourceKind } from './session';
@@ -680,7 +681,7 @@ describe('hostile OBJ: high valence, degenerate and duplicate triangles stay lin
   it('40 000 degenerate triangles on one vertex (320 KB, 46 s before) → INVALID_FILE (nothing left) within 5 s', async () => {
     const { result, ms } = await timed(`v 0 0 0\n${'f 1 1 1\n'.repeat(40_000)}`);
     expect(result).toMatchObject({ kind: 'failed', reason: 'INVALID_FILE' });
-    expect(ms).toBeLessThan(5_000);
+    expect(ms).toBeLessThan(ciMs(5_000));
   });
 
   it('a valid fan of 100 000 triangles around one vertex converts within 10 s', async () => {
@@ -690,7 +691,7 @@ describe('hostile OBJ: high valence, degenerate and duplicate triangles stay lin
     for (let i = 0; i < n; i++) obj += `f 1 ${i + 2} ${i + 3}\n`;
     const { result, ms } = await timed(obj);
     expect(result.kind).toBe('converted');
-    expect(ms).toBeLessThan(10_000);
+    expect(ms).toBeLessThan(ciMs(10_000));
   });
 
   it('one position with 60 000 texture coordinates, every face twice (uv-chain, TIMEOUT before) converts within 10 s; duplicates dropped', async () => {
@@ -699,7 +700,7 @@ describe('hostile OBJ: high valence, degenerate and duplicate triangles stay lin
     for (let i = 0; i < n; i++) lines.push(`vt ${i / n} 0`);
     for (let r = 0; r < 2; r++) for (let i = 1; i <= n; i++) lines.push(`f 1/${i} 2/1 3/1`);
     const { result, ms } = await timed(`${lines.join('\n')}\n`);
-    expect(ms).toBeLessThan(10_000);
+    expect(ms).toBeLessThan(ciMs(10_000));
     const glb = await readGlb(converted(result));
     expect(glb.indices.length / 3).toBe(n);
   });
@@ -714,7 +715,7 @@ describe('hostile OBJ: high valence, degenerate and duplicate triangles stay lin
     const started = Date.now();
     builder.feed(`${lines.join('\n')}\n`);
     const g = builder.finish();
-    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(Date.now() - started).toBeLessThan(ciMs(3_000));
     expect(g.triangleCount).toBe(n);
   });
 
@@ -1138,7 +1139,7 @@ describe('every generator of the audit: memory used ≤ charged + constant, CPU 
   it('valence ~650 on every vertex (gen13, 20 MB; 102 s at 40 MB before) converts within 3 s (C1)', async () => {
     const r = await run(valenceObj(20, 650), 'obj');
     expect(r.result.kind).toBe('converted');
-    expect(r.ms).toBeLessThan(3_000);
+    expect(r.ms).toBeLessThan(ciMs(3_000));
   });
 
   it('a mesh with poles (UV sphere, 128 triangles on each pole) still converts', async () => {

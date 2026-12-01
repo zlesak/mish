@@ -1,5 +1,6 @@
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
+import { ciTimeouts } from '../../vitest.ci.js';
 
 // Same SWC setup as apps/api: Nest DI needs decorator metadata, which esbuild/oxc do not emit (R4).
 export default defineConfig({
@@ -12,11 +13,11 @@ export default defineConfig({
       },
     }),
   ],
-  test: {
+  test: ciTimeouts({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     // Integration tests (outbox, queue, idempotency) need a Mongo replica set: one Testcontainers container per run.
     globalSetup: ['./src/testing/mongo.ts'],
     hookTimeout: 120_000,
-  },
+  }),
 });

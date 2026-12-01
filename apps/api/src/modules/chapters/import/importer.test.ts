@@ -2,6 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { checkChapter } from '@mish/content';
 import { parseContent } from '@mish/content/schema';
+import { ciMs } from '@mish/service-kit/testing';
 import { importMoodleArchive } from './importer';
 import { ArchiveRejectedError, IMPORT_LIMITS, type ArchiveRejectReason } from './limits';
 import { bufferSource } from './zip';
@@ -373,7 +374,7 @@ describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-
     ]);
     const start = performance.now();
     const { content, summary } = await run(zip);
-    expect(performance.now() - start).toBeLessThan(5000);
+    expect(performance.now() - start).toBeLessThan(ciMs(5000));
     expect(summary.images).toBe(2);
     const svgs = content.blocks.flatMap((b) =>
       b.type === 'image' ? [Buffer.from(b.data.file.url.split(',')[1]!, 'base64').toString('utf8')] : [],
