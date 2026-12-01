@@ -51,7 +51,7 @@ for attempt in $(seq "$ATTEMPTS"); do
 done
 if [[ $found -ne 1 ]]; then
   echo "gitleaks canary: none of $ATTEMPTS freshly generated keys was reported as generic-api-key (last exit $status)" >&2
-  cat "$dir/report.json" >&2 || true
+  if [[ -f "$dir/report.json" ]]; then cat "$dir/report.json" >&2; fi
   exit 1
 fi
 echo "gitleaks canary: planted secret detected (generic-api-key)"

@@ -1,11 +1,14 @@
 // tools/ci/expected-checks.mjs: the check names the merge guard requires for a PR, derived from its changed files.
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ALWAYS_ON_PR,
   CONDITIONS,
   expectedChecks,
+  filesFromJson,
   fullCiChecks,
   readWorkflow,
   workflowFiles,
@@ -78,11 +81,81 @@ describe('expected checks of a PR', () => {
       expect(result).not.toContain(dispatched);
   });
 
+  it('a change of the CI itself requires full-ci (fullCiRequired), other PRs do not', () => {
+    for (const file of ['.github/workflows/full-ci.yml', 'tools/ci/expected-checks.mjs', 'renovate.json']) {
+      const result = expectedChecks([file]);
+      expect(result.fullCiRequired, file).toBe(true);
+      expect(result.fullCiAdvised, file).toBe(false);
+    }
+    expect(expectedChecks(['pnpm-lock.yaml']).fullCiRequired).toBe(false);
+    expect(expectedChecks(['apps/api/src/main.ts']).fullCiRequired).toBe(false);
+  });
+
+  it('a rename out of a protected path is caught with `git diff --no-renames`, and missed without it', () => {
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
+    const repo = mkdtempSync(path.join(tmpdir(), 'rename-'));
+    try {
+      git(repo, 'init', '-q', '-b', 'main');
+      mkdirSync(path.join(repo, '.github/workflows'), { recursive: true });
+      mkdirSync(path.join(repo, 'docs'));
+      writeFileSync(path.join(repo, '.github/workflows/sec.yml'), 'name: Sec\n'.repeat(20));
+      git(repo, 'add', '.');
+      git(repo, 'commit', '-qm', 'base');
+      git(repo, 'checkout', '-qb', 'pr');
+      git(repo, 'mv', '.github/workflows/sec.yml', 'docs/sec.yml');
+      git(repo, 'commit', '-qm', 'move');
+      const cli = (input: string, ...args: string[]) =>
+        (
+          JSON.parse(execFileSync('node', [script, ...args], { input, encoding: 'utf8' })) as {
+            fullCiRequired: boolean;
+          }
+        ).fullCiRequired;
+      expect(cli(git(repo, 'diff', '--name-only', '--no-renames', 'main...pr'))).toBe(true);
+      expect(cli(git(repo, 'diff', '--name-only', '--find-renames', 'main...pr'))).toBe(false); // why the flag is needed
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('--files-json reads the API `pulls/<N>/files` and uses previous_filename of a rename (also several pages)', () => {
+    const page1 = JSON.stringify([{ filename: 'docs/sec.yml', previous_filename: '.github/workflows/sec.yml' }]);
+    const page2 = JSON.stringify([{ filename: 'apps/api/x.ts', status: 'modified' }, 'README.md']);
+    expect(filesFromJson(`${page1}${page2}`)).toEqual([
+      'docs/sec.yml',
+      '.github/workflows/sec.yml',
+      'apps/api/x.ts',
+      'README.md',
+    ]);
+    const out = (input: string) =>
+      JSON.parse(execFileSync('node', [script, '--files-json'], { input, encoding: 'utf8' })) as {
+        fullCiRequired: boolean;
+      };
+    expect(out(page1).fullCiRequired).toBe(true);
+    expect(out(page2).fullCiRequired).toBe(false);
+    expect(() => filesFromJson('')).toThrow(/empty/);
+    expect(() => filesFromJson('[{"name":"x"}]')).toThrow(/entries/);
+  });
+
+  it('the documented commands carry --no-renames', () => {
+    const header = readFileSync(script, 'utf8');
+    const runbook = readFileSync(path.resolve(import.meta.dirname, '../../../docs/runbooks/ci.md'), 'utf8');
+    for (const text of [header, runbook])
+      expect(text).toMatch(/git diff --name-only --no-renames origin\/main\.\.\.HEAD/);
+  });
+
   it('the CLI reads files from stdin and prints JSON', () => {
     const out = execFileSync('node', [script, '--full-ci'], { input: 'docs/x.md\n', encoding: 'utf8' });
-    const parsed = JSON.parse(out) as { checks: string[]; fullCiAdvised: boolean };
+    const parsed = JSON.parse(out) as {
+      checks: string[];
+      fullCiAdvised: boolean;
+      fullCiRequired: boolean;
+    };
     expect(parsed.checks).toEqual([...BASE, 'Full CI result']);
     expect(parsed.fullCiAdvised).toBe(false);
+    expect(parsed.fullCiRequired).toBe(false);
+    const ci = execFileSync('node', [script], { input: '.github/workflows/ci.yml\n', encoding: 'utf8' });
+    expect((JSON.parse(ci) as { fullCiRequired: boolean }).fullCiRequired).toBe(true);
   });
 });
 
