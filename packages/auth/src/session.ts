@@ -61,6 +61,8 @@ export interface AuthClientOptions {
   silentSignin: (url: string) => Promise<string>;
   /** This app's origin (returnTo must stay on it). */
   origin: string;
+  /** Deletes the user's data kept in the browser (local-data.ts); awaited by signOut, must not reject or hang. */
+  clearLocalData?: () => Promise<void>;
 }
 
 export interface AuthClient {
@@ -321,6 +323,12 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       clearTimeout(refreshTimer);
       tokens = undefined;
       releaseWaiting(undefined);
+      // S9 (R57, R65): drafts and queued answers of this user leave the browser with the session. Bounded inside
+      // clearLocalData; a failure must not keep the user signed in.
+      // A synchronous throw counts as a failure too (DEVCR-V11-3 MAJOR-1): never a half sign-out.
+      await Promise.resolve()
+        .then(() => options.clearLocalData?.())
+        .catch(() => undefined);
       // The page leaves for Keycloak's end-session endpoint; the state stays until then, because an "anonymous" here
       // would make a route guard start a sign-in that races the logout (and Keycloak's session would still be alive).
       options.navigate(url);

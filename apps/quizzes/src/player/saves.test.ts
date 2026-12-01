@@ -249,3 +249,121 @@ describe('saving answers (R48, ASM-054)', () => {
     expect(server.send).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('offline queue (R65, ASM-062)', () => {
+  /** A server that answers like the real one (ASM-054) and can drop off the network. */
+  function flakyServer(initial: Record<string, number> = {}) {
+    const saved = new Map<string, { seq: number; answer: StudentAnswer }>(
+      Object.entries(initial).map(([q, seq]) => [q, { seq, answer: single('server') }]),
+    );
+    const state = { online: true };
+    const send = vi.fn(async (questionId: string, body: AnswerSave): Promise<AnswerSaved> => {
+      if (!state.online) throw new TypeError('Failed to fetch');
+      const current = saved.get(questionId);
+      if (!current || body.clientSeq > current.seq) saved.set(questionId, { seq: body.clientSeq, answer: body.answer });
+      return { ...timing, questionId, savedSeq: saved.get(questionId)!.seq };
+    });
+    return { saved, send, state };
+  }
+
+  it('ASM-062: every change hands the unconfirmed answers with their clientSeq to the queue; confirmed ones leave it', async () => {
+    const server = flakyServer();
+    server.state.online = false;
+    const persist = vi.fn();
+    const { saver } = saverWith(server.send, { persist });
+    saver.set('q1', single('a'));
+    saver.draft('q2', single('typed'));
+    expect(persist).toHaveBeenLastCalledWith({
+      q1: { answer: single('a'), seq: 1 },
+      q2: { answer: single('typed'), seq: 1 }, // a draft is persisted as the number it will be sent with
+    });
+    await settle();
+    server.state.online = true;
+    saver.retryNow();
+    saver.flush('q2');
+    await settle();
+    expect(persist).toHaveBeenLastCalledWith({});
+  });
+
+  it('ASM-062: restore replays only answers newer than the server, each with its own clientSeq (never lower)', async () => {
+    const server = flakyServer({ q1: 2, q2: 4, q3: 5 });
+    const { saver } = saverWith(server.send, {}, [
+      { questionId: 'q1', savedSeq: 2, answer: single('server') },
+      { questionId: 'q2', savedSeq: 4, answer: single('server') },
+      { questionId: 'q3', savedSeq: 5, answer: single('server') },
+    ]);
+    saver.restore({
+      q1: { answer: single('offline'), seq: 3 },
+      q2: { answer: single('server'), seq: 4 }, // arrived before the reload, response lost
+      q3: { answer: single('older'), seq: 1 }, // another tab saved a newer one
+      q4: { answer: single('offline'), seq: 1 },
+    });
+    await settle();
+    expect(server.send.mock.calls.map(([q, b]) => [q, b.clientSeq])).toEqual([
+      ['q1', 3],
+      ['q4', 1],
+    ]);
+    expect(server.saved.get('q1')?.answer).toEqual(single('offline'));
+    expect(server.saved.get('q3')?.answer).toEqual(single('server'));
+    expect(saver.answer('q3')).toEqual(single('server'));
+    expect(saver.pending).toBe(false);
+  });
+
+  it('ASM-062: a replay is idempotent – sent twice (two tabs restored, a lost response) the server keeps it once', async () => {
+    const server = flakyServer({ q1: 1 });
+    const queued = { q1: { answer: single('offline'), seq: 2 } };
+    const first = saverWith(server.send, {}, [{ questionId: 'q1', savedSeq: 1, answer: single('server') }]).saver;
+    const second = saverWith(server.send, {}, [{ questionId: 'q1', savedSeq: 1, answer: single('server') }]).saver;
+    first.restore(queued);
+    second.restore(queued);
+    await settle();
+    expect(server.send.mock.calls.map(([, b]) => b.clientSeq)).toEqual([2, 2]);
+    expect(server.saved.get('q1')).toEqual({ seq: 2, answer: single('offline') });
+  });
+
+  it('ASM-062: back online the waiting saves go at once, not after the backoff; flapping never duplicates or lowers clientSeq', async () => {
+    const server = flakyServer();
+    server.state.online = false;
+    const { saver, scheduled } = saverWith(server.send);
+    saver.set('q1', single('a'));
+    await settle();
+    expect(scheduled).toHaveLength(1);
+    // online … and off again before the request leaves: it fails, a new backoff is scheduled, the old one is cancelled
+    saver.retryNow();
+    await settle();
+    expect(scheduled[0]!.cancelled).toBe(true);
+    expect(scheduled).toHaveLength(2);
+    expect(scheduled[1]!.ms).toBe(retryDelay(1));
+    saver.set('q1', single('b')); // a newer answer while offline
+    await settle();
+    server.state.online = true;
+    saver.retryNow();
+    saver.retryNow(); // a second `online` event
+    await settle();
+    const seqs = server.send.mock.calls.map(([, b]) => b.clientSeq);
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b)); // never a lower number after a higher one
+    expect(server.saved.get('q1')).toEqual({ seq: 2, answer: single('b') });
+    expect(saver.offline).toBe(false);
+    expect(saver.pending).toBe(false);
+  });
+
+  it('pendingCount counts the answers not on the server yet (the offline banner)', async () => {
+    const server = flakyServer();
+    server.state.online = false;
+    const { saver } = saverWith(server.send);
+    saver.set('q1', single('a'));
+    saver.set('q2', single('b'));
+    await settle();
+    expect(saver.pendingCount).toBe(2);
+  });
+
+  it('after stop nothing is persisted any more (the record was deleted with the submission)', async () => {
+    const persist = vi.fn();
+    const { saver } = saverWith(flakyServer().send, { persist });
+    saver.stop();
+    persist.mockClear();
+    saver.set('q1', single('a'));
+    saver.restore({ q2: { answer: single('b'), seq: 1 } });
+    expect(persist).not.toHaveBeenCalled();
+  });
+});

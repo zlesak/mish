@@ -33,6 +33,7 @@ interface Env {
   navigate: Fn<(url: string) => void>;
   popupSignin: Fn<(url: string) => Promise<string>>;
   silentSignin: Fn<(url: string) => Promise<string>>;
+  clearLocalData: Fn<() => Promise<void>>;
 }
 
 let client: AuthClient;
@@ -46,12 +47,14 @@ function setup(portOverrides: Partial<PortMock> = {}) {
     navigate: vi.fn<(url: string) => void>(),
     popupSignin: vi.fn(async (_url: string) => 'https://app/prihlaseni#code=c2&state=s2'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
+    clearLocalData: vi.fn(async () => undefined),
   };
   client = createAuthClient({
     loadPort: async () => port,
     navigate: env.navigate,
     popupSignin: env.popupSignin,
     silentSignin: env.silentSignin,
+    clearLocalData: env.clearLocalData,
     origin: 'https://app',
   });
 }
@@ -157,6 +160,51 @@ describe('sign-in and state', () => {
     expect(env.navigate).not.toHaveBeenCalled();
     expect(client.getState().status).toBe('signed-in');
     expect(await client.getAccessToken()).toBe(before);
+  });
+
+  it('S9 (R57, R65): signOut deletes the data kept in the browser before it leaves for Keycloak', async () => {
+    await signIn();
+    const order: string[] = [];
+    env.clearLocalData.mockImplementation(async () => void order.push('clear'));
+    env.navigate.mockImplementation(() => void order.push('navigate'));
+    await client.signOut();
+    expect(order).toEqual(['clear', 'navigate']);
+  });
+
+  it('S9: a failing deletion of the local data never keeps the user signed in', async () => {
+    await signIn();
+    env.clearLocalData.mockRejectedValueOnce(new Error('quota'));
+    await client.signOut();
+    expect(env.navigate).toHaveBeenCalledWith('https://kc/logout');
+  });
+
+  it('S9 (DEVCR MAJOR-3): signOut waits until the deletion has finished before it leaves', async () => {
+    await signIn();
+    let finish: () => void = () => undefined;
+    env.clearLocalData.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const out = client.signOut();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(env.clearLocalData).toHaveBeenCalledTimes(1);
+    expect(env.navigate).not.toHaveBeenCalled();
+    finish();
+    await out;
+    expect(env.navigate).toHaveBeenCalledWith('https://kc/logout');
+  });
+
+  it('S9 (DEVCR MAJOR-1): a deletion that throws synchronously never blocks the sign-out', async () => {
+    await signIn();
+    env.clearLocalData.mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    await client.signOut();
+    expect(env.navigate).toHaveBeenCalledWith('https://kc/logout');
+  });
+
+  it('S9: a sign-out that cannot start (Keycloak unreachable) keeps the local data with the session', async () => {
+    await signIn();
+    port.signoutUrl.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(client.signOut()).rejects.toThrow();
+    expect(env.clearLocalData).not.toHaveBeenCalled();
   });
 
   it('signOut leaves for Keycloak without announcing "anonymous" first (a guard would start a sign-in that races it)', async () => {

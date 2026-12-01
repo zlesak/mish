@@ -60,7 +60,9 @@
     },
     "offline": {
       "title": "Spojení se serverem se přerušilo",
-      "text": "Odpovědi zůstávají na této stránce a uložíme je, jakmile se spojení obnoví. Stránku nezavírejte."
+      "text": "Odpovědi zůstávají na této stránce a uložíme je, jakmile se spojení obnoví. Stránku nezavírejte.",
+      "kept": "Odpovědi zůstávají uložené i v tomto prohlížeči a odešleme je, jakmile se spojení obnoví.",
+      "pending": "{count, plural, =0 {Všechny odpovědi jsou na serveru.} one {Na odeslání čeká # odpověď.} few {Na odeslání čekají # odpovědi.} other {Na odeslání čeká # odpovědí.}}"
     },
     "stale": {
       "title": "Kvíz je otevřený i jinde",
@@ -125,6 +127,13 @@
     "closed": {
       "title": "Pokus už je uzavřený",
       "text": "Termín pokusu vypršel a server ho uzavřel z uložených odpovědí.",
+      "show": "Zobrazit výsledek"
+    },
+    "lost": {
+      "title": "Některé odpovědi se nezapočítaly",
+      "closed": "Pokus se uzavřel z odpovědí uložených na serveru. Odpovědi, které server nedostal do konce času a 15 sekund tolerance, se nezapočítávají.",
+      "submitted": "Pokus byl mezitím odevzdán jinde (třeba v jiné kartě). Odpovědi z tohoto prohlížeče, které server do té doby nedostal, v něm nejsou.",
+      "list": "{count, plural, one {Nezapočítala se odpověď na otázku {numbers}.} few {Nezapočítaly se odpovědi na otázky {numbers}.} other {Nezapočítaly se odpovědi na otázky {numbers}.}}",
       "show": "Zobrazit výsledek"
     }
   },
