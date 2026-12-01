@@ -22,3 +22,7 @@ allowBuilds:
 minimumReleaseAge: 1440
 # Refuse to install with a Node outside package.json "engines" (Node 24 LTS, .nvmrc).
 engineStrict: true
+# Security overrides for transitive dependencies that pin a vulnerable version; drop each once upstream moves on.
+overrides:
+  # GHSA-37g9-w4hg-h9qr (memory exhaustion via unbounded pong replies); @module-federation/dts-plugin pins 8.21.3.
+  'ws@<8.23.0': '>=8.23.0 <9'
