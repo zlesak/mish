@@ -166,3 +166,43 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export async function expectSaved(page: Page, card = page.locator('fieldset')): Promise<void> {
   await expect(card.getByText('Uloženo', { exact: true })).toBeVisible();
 }
+
+/** A record of the offline queue (R65) as the page keeps it in IndexedDB: its key and the questions it holds. */
+export interface LocalQueueRecord {
+  key: string;
+  questionIds: string[];
+}
+
+/**
+ * The offline queue of the page's origin (`mish-attempts`, apps/quizzes/src/player/localQueue.ts), read in the page.
+ * A missing database is an empty queue; the check never creates it.
+ */
+export async function localQueue(page: Page): Promise<LocalQueueRecord[]> {
+  return page.evaluate(async () => {
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    if (!names.includes('mish-attempts')) return [];
+    const db = await new Promise<IDBDatabase | null>((resolve) => {
+      const req = indexedDB.open('mish-attempts');
+      // Gone since databases() (a sign-out): never create an empty one the app could not upgrade (DEVCR NIT-7).
+      req.onupgradeneeded = () => req.transaction?.abort();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+    if (db === null) return [];
+    try {
+      if (!db.objectStoreNames.contains('queue')) return [];
+      const records = await new Promise<{ key: string; entries: Record<string, unknown> }[]>((resolve, reject) => {
+        const req = db.transaction('queue').objectStore('queue').getAll();
+        req.onsuccess = () => resolve(req.result as { key: string; entries: Record<string, unknown> }[]);
+        req.onerror = () => reject(req.error ?? new Error('read failed'));
+      });
+      return records.map((r) => ({ key: r.key, questionIds: Object.keys(r.entries) }));
+    } finally {
+      db.close();
+    }
+  });
+}
+
+/** Whether the offline queue's database exists at all (signOut deletes it, S9). */
+export const hasLocalQueueDatabase = (page: Page): Promise<boolean> =>
+  page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'mish-attempts'));

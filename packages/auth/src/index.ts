@@ -3,6 +3,7 @@ export { roles, type AuthUser, type Role } from './token';
 export { SessionUserChangedError, type AuthState, type OidcPort, type TokenSet } from './session';
 export { safeReturnTo } from './return-to';
 export { describeError } from './log';
+export { LOCAL_DATABASES } from './local-data';
 export {
   authFetch,
   CALLBACK_PATH,

@@ -25,7 +25,8 @@ import {
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
-import { pendingFilterFor, readFilter } from '../access';
+import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
+import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import {
   MAX_DATA_URL_IMAGES_PER_SAVE,
@@ -103,6 +104,7 @@ export class ImagesService {
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
     @Inject(KIT_LOGGER) private readonly logger: Logger,
     @Inject(IMAGE_VIRUS_SCANNER) private readonly scanner: VirusScanner,
+    private readonly groups: GroupDirectory,
   ) {}
 
   private get db(): Db {
@@ -126,11 +128,10 @@ export class ImagesService {
     if (image.chapterIds.length === 0) return image.uploaderId === principal.sub;
     if (alsoChapter !== undefined && image.chapterIds.includes(alsoChapter)) return true;
     if (principal.principal === undefined) return false;
-    const access = readFilter(
-      pendingFilterFor(this.matrix, 'listChapters', principal.principal),
-      principal.principal,
-      new Date(),
-    );
+    // Groups (V11-7, CRS-016): membership read for this request only when the filter depends on it (S6).
+    const pending = pendingFilterFor(this.matrix, 'listChapters', principal.principal);
+    const groupIds = filterNeedsGroups(pending) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const access = readFilter(pending, principal.principal, groupIds, new Date());
     if (access === null) return false;
     const found = await this.db
       .collection<ChapterDocument>(CHAPTERS_COLLECTION)

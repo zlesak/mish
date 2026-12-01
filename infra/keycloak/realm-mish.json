@@ -155,6 +155,19 @@
       ],
       "realmRoles": ["default-roles-mish"],
       "groups": ["/MISH-ucitele"]
+    },
+    {
+      "username": "erik",
+      "enabled": true,
+      "email": "erik@example.com",
+      "emailVerified": true,
+      "firstName": "Erik",
+      "lastName": "Student",
+      "credentials": [
+        { "type": "password", "value": "password", "temporary": false }
+      ],
+      "realmRoles": ["default-roles-mish"],
+      "groups": []
     }
   ],
   "clients": [

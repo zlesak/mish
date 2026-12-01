@@ -9,6 +9,12 @@ import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
 import { playerClock } from './countdown';
 import { attempt, fakeApi, json, problem, questions, result, timing, type FakeCall } from './fakeApi';
+import { memoryStore, queueBackend, queueKey, type QueueRecord } from './localQueue';
+import { useLayoutEffect } from 'react';
+import { I18nextProvider } from '@mish/i18n';
+import { Page } from '../test/render';
+import { AttemptView } from './AttemptView';
+import { AnswerSaver } from './saves';
 
 // The viewer as a stand-in that shows what it was given: letters only, the highlighted area, the correct area.
 const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -684,5 +690,439 @@ describe('the attempt never shows a key', () => {
     await question('Označte oblast.');
     await act(async () => undefined);
     expect(container.textContent).not.toMatch(/KANAREK|Správn/);
+  });
+});
+
+describe('offline queue (R65, #137)', () => {
+  // `delay: null`: user-event leaves no idle window between its steps in which a network retry of these tests (real
+  // timers) would update the page outside act (DEVCR NIT-8).
+  const KEY = queueKey('bart-sub', 'a1');
+  const femur = { type: 'SINGLE_CHOICE', itemId: 'a1' } as const;
+  const tibia = { type: 'SINGLE_CHOICE', itemId: 'a2' } as const;
+  const running = (remaining: number) => ({
+    quizId: 'quiz1',
+    attemptsUsed: 1,
+    maxAttempts: null,
+    running: {
+      ...timing(remaining),
+      attemptId: 'a1',
+      quizId: 'quiz1',
+      number: 1,
+      state: 'in-progress',
+      questionCount: 6,
+      answeredCount: 1,
+      resultId: null,
+    },
+  });
+  const notRunning = { quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running: null };
+  /** A record as the page writes it: the device clock anchored on the fixtures' server time. */
+  const stored = (entries: QueueRecord['entries']): QueueRecord => ({
+    key: KEY,
+    userId: 'bart-sub',
+    attemptId: 'a1',
+    quizId: 'quiz1',
+    deadline: timing(900).deadline,
+    skewMs: Date.parse(timing(900).serverNow) - Date.now(),
+    updatedAt: Date.now(),
+    entries,
+  });
+  const goOnline = () => act(() => void window.dispatchEvent(new Event('online')));
+  const continueAttempt = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+
+  it('ASM-062: an answer saved while offline waits in the queue under user + attempt and goes at once on `online`', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const save = saving();
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': (call) =>
+        online ? save(call) : Promise.reject(new TypeError('Failed to fetch')),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('player.offline.pending', { count: 1 })))).toBeTruthy();
+    await waitFor(() => expect(store.records.get(KEY)?.entries).toEqual({ q1: { answer: femur, seq: 1 } }));
+    // No token, no result, nothing but the answers and the attempt's timing.
+    expect(Object.keys(store.records.get(KEY)!).sort()).toEqual(
+      ['attemptId', 'deadline', 'entries', 'key', 'quizId', 'skewMs', 'updatedAt', 'userId'].sort(),
+    );
+    const before = fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length;
+    online = true;
+    await goOnline(); // not after the backoff (1 s+): right now
+    await waitFor(() => expect(within(q1).getByText(t('player.save.saved'))).toBeTruthy());
+    const puts = fake.callsTo('PUT', '/api/attempts/a1/answers/q1');
+    expect(puts.length).toBe(before + 1);
+    expect((puts.at(-1)!.body as AnswerSave).clientSeq).toBe(1); // the same change again (idempotent)
+    await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+    expect(screen.queryByText(t('player.offline.title'))).toBeNull();
+  });
+
+  it('ASM-062: reopened (reload, closed tab) the queued answer is back and sent again with its own clientSeq', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: tibia }] })),
+      'PUT /api/attempts/a1/answers/q1': saving(),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await continueAttempt(user);
+    const q1 = await question('Která kost je nejdelší?');
+    // The queue is restored in an effect right after the first render: wait for it, not for the first paint.
+    await waitFor(() =>
+      expect((within(q1).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true),
+    );
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
+    await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+  });
+
+  it('ASM-062: a queued answer the server already has (or a newer one from another tab) is not sent again', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 3 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 5, answer: tibia }] })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await continueAttempt(user);
+    const q1 = await question('Která kost je nejdelší?');
+    expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
+    await act(async () => undefined);
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(0);
+  });
+
+  it('ASM-063, ASM-064: reopened after the attempt closed, the page names the answers not counted, starts nothing and forgets them', async () => {
+    const store = memoryStore([
+      stored({ q1: { answer: femur, seq: 2 }, q2: { answer: { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] }, seq: 1 } }),
+    ]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(notRunning),
+      'GET /api/attempts/a1': () =>
+        json(
+          attempt({
+            ...timing(0),
+            state: 'closed',
+            resultId: 'r5',
+            // q2 arrived in time (same answer, the server's key order); q1 never did
+            savedAnswers: [{ questionId: 'q2', savedSeq: 1, answer: { itemIds: ['b1'], type: 'MULTIPLE_CHOICE' } }],
+          }),
+        ),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    expect(await screen.findByRole('heading', { level: 2, name: t('player.lost.title') })).toBeTruthy();
+    expect(screen.getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/vysledky/r5');
+    expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
+    await waitFor(() => expect(store.records.size).toBe(0));
+  });
+
+  it('ASM-063: the time ran out offline; back online the late submission says which answers were not counted', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+    const fake = api({
+      'GET /api/attempts': () => json(running(0)),
+      'GET /api/attempts/a1': () => json(attempt(timing(0))),
+      'PUT /api/attempts/a1/answers/q1': offline,
+      // past deadline + 15 s the server closes from the saved answers: q1 is not in the result
+      'POST /api/attempts/a1/submit': () =>
+        online
+          ? json(
+              result({
+                id: 'r6',
+                completion: 'expired',
+                items: result().items.map((i) =>
+                  i.questionId === 'q1' ? { ...i, outcome: 'unanswered', points: 0, answer: null } : i,
+                ),
+              }),
+            )
+          : offline(),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await continueAttempt(user);
+    await waitFor(() => expect(submitCalls(fake).length).toBeGreaterThan(0));
+    expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([{ questionId: 'q1', answer: femur }]);
+    expect(store.records.has(KEY)).toBe(true); // still waiting: closing the tab now would not lose it
+    online = true;
+    const tries = submitCalls(fake).length;
+    await goOnline();
+    // Sent on the `online` event itself, not by the backoff timer (≥ 1 s): only microtasks have run since.
+    await act(async () => {
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+    });
+    expect(submitCalls(fake).length).toBe(tries + 1);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
+    expect(within(dialog).queryByText(t('player.expired.text'))).toBeNull();
+    await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+  });
+
+  it('ASM-063: an automatic submission in time counts everything – no "not counted" notice', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(running(0)),
+      'GET /api/attempts/a1': () => json(attempt(timing(0))),
+      'PUT /api/attempts/a1/answers/q1': saving(0),
+      'POST /api/attempts/a1/submit': () => json(result({ id: 'r6', completion: 'submitted' })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await continueAttempt(user);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(t('player.expired.text'))).toBeTruthy();
+    expect(within(dialog).queryByTestId('uncounted')).toBeNull();
+  });
+
+  it('ASM-064: the submission deletes the local record', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const save = saving();
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': (call) =>
+        online ? save(call) : Promise.reject(new TypeError('Failed to fetch')),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await waitFor(() => expect(store.records.has(KEY)).toBe(true));
+    online = true;
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+  });
+
+  it('ASM-047, ASM-063: a save refused as closed names the answer that did not make it', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } }),
+      'GET /api/attempts/a1': () => json(attempt({ ...timing(0), state: 'closed', resultId: 'r7', savedAnswers: [] })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(await within(dialog).findByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
+    await waitFor(() => expect(store.records.size).toBe(0));
+  });
+
+  /** q1 and q2 answered without connection (saves waiting for their retry). */
+  const answerOffline = async (user: ReturnType<typeof userEvent.setup>) => {
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    fireEvent.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 2 }) }));
+    const q2 = await question('Které kosti jsou v noze?');
+    await user.click(within(q2).getByRole('checkbox', { name: 'Fibula' }));
+    await within(q2).findByText(t('player.save.retrying'));
+  };
+
+  it('DEVCR MAJOR-2: after a 409 the dialog lists only answers the closed attempt does not hold (time is the reason)', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let closed = false;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')),
+      'PUT /api/attempts/a1/answers/q2': () =>
+        closed
+          ? problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } })
+          : Promise.reject(new TypeError('Failed to fetch')),
+      // q1's first save did arrive (its response was lost): the closed attempt holds it, not q2
+      'GET /api/attempts/a1': () =>
+        json(
+          attempt({
+            ...timing(0),
+            state: 'closed',
+            resultId: 'r7',
+            savedAnswers: [{ questionId: 'q1', savedSeq: 1, answer: femur }],
+          }),
+        ),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await answerOffline(user);
+    closed = true;
+    await goOnline();
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    expect(await within(dialog).findByTestId('uncounted')).toHaveProperty(
+      'textContent',
+      t('player.lost.list', { count: 1, numbers: '2' }),
+    );
+    expect(within(dialog).getByText(t('player.lost.closed'))).toBeTruthy();
+    await waitFor(() => expect(store.records.size).toBe(0));
+  });
+
+  it('DEVCR MAJOR-2: after a 409 with everything held, the plain closing text and no list', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } }),
+      'GET /api/attempts/a1': () =>
+        json(
+          attempt({
+            ...timing(0),
+            state: 'closed',
+            resultId: 'r7',
+            savedAnswers: [{ questionId: 'q1', savedSeq: 1, answer: femur }],
+          }),
+        ),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    await waitFor(() => expect(store.records.size).toBe(0)); // the read has finished
+    expect(within(dialog).getByText(t('player.closed.text'))).toBeTruthy();
+    expect(within(dialog).queryByTestId('uncounted')).toBeNull();
+  });
+
+  it('DEVCR MAJOR-2, NIT-3: a resync that finds the attempt submitted elsewhere lists what it lacks, without blaming time', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let submittedElsewhere = false;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')),
+      'PUT /api/attempts/a1/answers/q2': () => Promise.reject(new TypeError('Failed to fetch')),
+      'GET /api/attempts/a1': () =>
+        submittedElsewhere
+          ? json(
+              attempt({
+                state: 'submitted',
+                resultId: 'r8',
+                savedAnswers: [{ questionId: 'q1', savedSeq: 0, answer: femur }],
+              }),
+            )
+          : json(attempt()),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await answerOffline(user);
+    submittedElsewhere = true;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    expect(within(dialog).getByTestId('uncounted').textContent).toBe(t('player.lost.list', { count: 1, numbers: '2' }));
+    expect(within(dialog).getByText(t('player.lost.submitted'))).toBeTruthy();
+    expect(within(dialog).queryByText(t('player.lost.closed'))).toBeNull();
+    await waitFor(() => expect(store.records.size).toBe(0));
+  });
+
+  it('DEVCR MAJOR-2: when the closed attempt cannot be read, nothing is claimed and the record stays for the next visit', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let reads = 0;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } }),
+      'GET /api/attempts/a1': () => {
+        reads += 1;
+        return problem(503, 'SERVICE_UNAVAILABLE');
+      },
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    await act(async () => undefined);
+    expect(within(dialog).queryByTestId('uncounted')).toBeNull();
+    expect(store.records.get(KEY)?.entries).toEqual({ q1: { answer: femur, seq: 1 } });
+  });
+
+  it('DEVCR NIT-2: without a local queue the offline banner keeps "do not close the page"; with one it says the browser keeps them', async () => {
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+    vi.spyOn(queueBackend, 'open').mockReturnValue(null);
+    vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q1': offline }).api);
+    const user = userEvent.setup({ delay: null });
+    const first = render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    expect(await screen.findByText(new RegExp(t('player.offline.text')))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(t('player.offline.kept')))).toBeNull();
+    first.unmount();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(memoryStore());
+    render(remote(i18n, PATH));
+    const again = await question('Která kost je nejdelší?');
+    await user.click(within(again).getByRole('radio', { name: 'Tibia' }));
+    expect(await screen.findByText(new RegExp(t('player.offline.kept')))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(t('player.offline.text')))).toBeNull();
+  });
+
+  it('DEVCR R2-MAJOR-1: leaving the player inside the app keeps retrying – the answer reaches the server once online', async () => {
+    // Fake timers that also advance on their own (Testing Library keeps working); the backoff is then driven exactly.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      vi.spyOn(queueBackend, 'open').mockReturnValue(null); // no IndexedDB: the retry in memory is all there is
+      let online = false;
+      const save = saving();
+      const fake = api({
+        'PUT /api/attempts/a1/answers/q1': (call) =>
+          online ? save(call) : Promise.reject(new TypeError('Failed to fetch')),
+      });
+      vi.stubGlobal('fetch', fake.api);
+      const user = userEvent.setup({ delay: null });
+      const view = render(remote(i18n, PATH));
+      const q1 = await question('Která kost je nejdelší?');
+      await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+      expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
+      view.unmount(); // e.g. a chapter link: no beforeunload inside the app
+      online = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000); // past the first backoff (1 s), whatever is scheduled
+      });
+      const puts = () => fake.callsTo('PUT', '/api/attempts/a1/answers/q1');
+      await waitFor(() => expect(puts().length).toBeGreaterThan(1));
+      expect((puts().at(-1)!.body as AnswerSave).clientSeq).toBe(1); // the same change again (idempotent)
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('DEVCR R3-MAJOR-1: the saver has the page handlers from the first commit, before any input or response can arrive', () => {
+    vi.stubGlobal('fetch', api().api);
+    const setEvents = vi.spyOn(AnswerSaver.prototype, 'setEvents');
+    let atFirstLayout = -1;
+    // A sibling after the player: its layout effect runs in the same commit, after the player's own layout effects and
+    // before any passive effect – the moment a click (or an immediate 409) could already reach the saver.
+    function Probe() {
+      useLayoutEffect(() => {
+        atFirstLayout = setEvents.mock.calls.length;
+      }, []);
+      return null;
+    }
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AttemptView Page={Page} attempt={attempt()} onResult={() => undefined} />
+        <Probe />
+      </I18nextProvider>,
+    );
+    expect(atFirstLayout).toBeGreaterThan(0);
   });
 });

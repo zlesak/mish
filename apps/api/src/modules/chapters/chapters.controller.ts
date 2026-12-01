@@ -140,8 +140,11 @@ export class ChaptersController {
 
   @Get(':chapterId/access-grants')
   @Operation('listChapterAccessGrants', { load: ChapterLoader })
-  listGrants(@LoadedResource() resource: ResourceFacts): AccessGrantView[] {
-    return this.chapters.listGrants(chapterOf(resource));
+  listGrants(
+    @LoadedResource() resource: ResourceFacts,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<AccessGrantView[]> {
+    return this.chapters.listGrants(chapterOf(resource), principal);
   }
 
   @Post(':chapterId/access-grants')

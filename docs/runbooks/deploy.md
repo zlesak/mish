@@ -285,7 +285,8 @@ z brány; s certifikátem od Let's Encrypt musí soubor obsahovat celý řetěze
 
 Stejné soubory a skripty. Rozdíly: `staging.env` s doménou VM a porty 80/443 (na hostiteli; nginx v kontejneru
 dál poslouchá na 8080/8443 bez roota), hesla generovaná
-(`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu), skutečný certifikát
+(`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu; stejně i `GROUP_CODE_KEY`, klíč
+HMAC kódů pro zápis do skupiny – jeho změna zneplatní vydané kódy, R62), skutečný certifikát
 ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
 `start` s produkčním realmem. Verze a changelog vydání dělá release-please (R21,
 `.github/workflows/release.yml`, jen PR a tag, nic nenasazuje); image staví (jednou za běh),

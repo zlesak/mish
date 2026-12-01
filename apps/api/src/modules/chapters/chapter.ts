@@ -8,6 +8,21 @@ import type { ChapterContent } from '@mish/content';
  * lists filter by them over its own data). Collection name = module prefix (AR-02).
  */
 export const CHAPTERS_COLLECTION = 'chapters';
+/**
+ * One document per group a chapter was granted to (CRS-020, docs/events.md): `deletedAtVersion` is the tombstone the
+ * `GroupDeleted` consumer leaves; createChapterAccessGrant writes the same document in its transaction, so the two
+ * cannot both commit on stale snapshots (write conflict, DEVCR-V11-1 N9). TTL on `expiresAt` (7 days, events.md).
+ */
+export const GROUP_GUARDS_COLLECTION = 'chapters_groups';
+export const GROUP_GUARD_TTL_MS = 7 * 24 * 60 * 60_000;
+
+export interface GroupGuardDocument {
+  /** The group's id. */
+  _id: string;
+  /** null = the group was not deleted as far as `chapters` knows. */
+  deletedAtVersion: number | null;
+  expiresAt: Date;
+}
 
 export type PublicationState = 'draft' | 'published';
 
@@ -101,6 +116,8 @@ export interface AccessGrantView {
   readonly validTo: string | null;
   readonly origin: AccessGrantDocument['origin'];
   readonly active: boolean;
+  /** Only for a `group` target (v1.1): the group's name from `courses`; null = the group no longer exists (CRS-020). */
+  readonly groupName?: string | null;
   readonly creatorId: string;
   readonly created: string;
 }

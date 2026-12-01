@@ -26,7 +26,7 @@ import { FlagsModule } from '../../flags';
 import { ModelsPublicApi, type PublishedModelRef } from '../../models';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import { ChaptersModule } from '../index';
-import { ChapterTextSearch, OwnerDirectory } from '../ports';
+import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from '../ports';
 import { imageCleanupTask } from './cleanup';
 import { CHAPTER_IMAGES_BUCKET, CHAPTER_IMAGES_COLLECTION, type ChapterImageDocument } from './image';
 import { prepareImage, readImage, storeImage } from './image-store';
@@ -71,6 +71,14 @@ const fakeScanner: VirusScanner = {
   },
 };
 
+/** Group membership as `courses` reports it (V11-7): sub → group ids, read on every request. */
+const members = new Map<string, string[]>();
+const fakeGroups: GroupDirectory = {
+  groupIdsOf: async (sub) => members.get(sub) ?? [],
+  grantableGroup: async () => null,
+  groupNames: async () => new Map(),
+};
+
 @Global()
 @Module({
   providers: [{ provide: ChapterTextSearch, useValue: { matchChapterIds: async () => [] } }],
@@ -107,6 +115,8 @@ beforeAll(async () => {
     .useValue({ isTeacher: async () => true })
     .overrideProvider(IMAGE_VIRUS_SCANNER)
     .useValue(fakeScanner)
+    .overrideProvider(GroupDirectory)
+    .useValue(fakeGroups)
     .compile();
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
   await app.init();
@@ -116,6 +126,7 @@ afterAll(async () => {
   await t.close();
 });
 beforeEach(async () => {
+  members.clear();
   scanner.mode = 'clean';
   scanner.scans = 0;
   for (const c of [
@@ -348,6 +359,37 @@ describe('getChapterImage (FILE-026, S1)', () => {
     expect((await download(new ObjectId().toHexString(), dana)).status).toBe(404);
     expect((await download('not-hex-but-an-id', dana)).status).toBe(404);
     expect((await download('a.b', dana)).status).toBe(400);
+  });
+
+  it('FILE-026 + CRS-016: an image of a chapter granted only to group G → member 200; after leaving G → 404', async () => {
+    const id = await uploaded();
+    const created = await createChapter([imageBlock('i1', { imageId: id })]);
+    const chapterId = created.body.id as string;
+    // Published with a single grant to group G (no "all signed-in" grant).
+    await chapters().updateOne(
+      { _id: chapterId },
+      {
+        $set: {
+          state: 'published',
+          accessGrants: [
+            {
+              id: 'g-group',
+              target: { type: 'group', groupId: 'G' },
+              validFrom: null,
+              validTo: null,
+              origin: { type: 'direct' },
+              creatorId: 'alice',
+              created: new Date(),
+            },
+          ],
+        },
+      },
+    );
+    members.set('bart', ['G']);
+    expect((await download(id, bart)).status).toBe(200);
+    expect((await download(id, () => auth('erik', ['student']))).status).toBe(404);
+    members.set('bart', []); // bart left the group: read again on the next request (S6)
+    expect((await download(id, bart)).status).toBe(404);
   });
 
   it('FILE-026: an image in a draft → teachers 200 (R35), student 404; published (all signed-in) → student 200; grant removed → 404', async () => {

@@ -2,10 +2,12 @@
 // `PUT /attempts/{id}/answers/{questionId}` with `clientSeq`; the server keeps only a higher `clientSeq` than it has, so
 // requests that arrive out of order never overwrite a newer answer. The client numbers from the `savedSeq` the server
 // gave it (start / read / save response): next = highest seen + 1, so after a reload it continues, not from 1.
-// Failed writes are retried in memory with a backoff (nothing goes to localStorage, R48; offline queue is v1.1, #137).
+// Failed writes are retried with a backoff; the answers not confirmed yet are also handed to `persist` (the IndexedDB
+// queue of R65, localQueue.ts) and come back with `restore` after a reload. Back online, `retryNow` sends at once.
 // Pure of React and of the network: `send` and the timers are injected, so the ordering is tested with a fake server.
 import { isApiError } from '@mish/api-client';
 import type { AnswerSave, AnswerSaved, SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
+import type { QueuedAnswers } from './localQueue';
 
 export type SaveStatus = 'saved' | 'saving' | 'retrying' | 'draft' | 'failed';
 
@@ -18,7 +20,10 @@ interface Entry {
   /** Changed locally and not sent yet (an open answer while the student types, ASM-014). */
   draft: boolean;
   inFlight: number;
+  /** Cancels the scheduled retry. */
   retry: (() => void) | null;
+  /** Sends the scheduled retry now (back online). */
+  retryNow: (() => void) | null;
   failed: boolean;
   /** The server refused this answer (422, not the save cap): it is not sent with the submission either (DEVCR NIT-2). */
   refused: boolean;
@@ -41,6 +46,8 @@ export interface SaverOptions extends Partial<SaverEvents> {
   send: (questionId: string, body: AnswerSave) => Promise<AnswerSaved>;
   /** Runs `fn` after `ms`; returns a cancel function (setTimeout in the app, controlled in tests). */
   schedule: (fn: () => void, ms: number) => () => void;
+  /** R65: the answers the server has not confirmed, with the clientSeq each carries, after every change. */
+  persist?: (pending: QueuedAnswers) => void;
 }
 
 const noEvents: SaverEvents = {
@@ -72,7 +79,7 @@ export class AnswerSaver {
 
   constructor(saved: readonly SavedAnswer[], options: SaverOptions) {
     this.options = { ...noEvents, ...options };
-    this.reset(saved);
+    this.addSaved(saved);
   }
 
   /** The page's handlers (set after render, so they always see its latest state). */
@@ -84,6 +91,11 @@ export class AnswerSaver {
   reset(saved: readonly SavedAnswer[]): void {
     for (const entry of this.entries.values()) entry.retry?.();
     this.entries.clear();
+    this.addSaved(saved);
+    this.persistNow();
+  }
+
+  private addSaved(saved: readonly SavedAnswer[]): void {
     for (const s of saved) {
       this.entries.set(s.questionId, {
         answer: s.answer,
@@ -92,10 +104,77 @@ export class AnswerSaver {
         draft: false,
         inFlight: 0,
         retry: null,
+        retryNow: null,
         failed: false,
         refused: false,
       });
     }
+  }
+
+  /**
+   * ASM-062: answers from the local queue that the server does not have (`seq` > `savedSeq`) are sent again with the
+   * same clientSeq – idempotent if an earlier request did arrive; older or equal ones are dropped (the server's wins).
+   */
+  restore(queued: QueuedAnswers): void {
+    if (this.stopped) return;
+    const replay: string[] = [];
+    for (const [questionId, q] of Object.entries(queued)) {
+      const e = this.entries.get(questionId);
+      const known = e ? Math.max(e.seq, e.confirmed) : 0;
+      if (!Number.isInteger(q.seq) || q.seq <= known) continue;
+      if (e) {
+        e.answer = q.answer;
+        e.seq = q.seq - 1;
+        e.draft = true;
+        e.refused = false;
+      } else {
+        this.entries.set(questionId, {
+          answer: q.answer,
+          seq: q.seq - 1,
+          confirmed: 0,
+          draft: true,
+          inFlight: 0,
+          retry: null,
+          retryNow: null,
+          failed: false,
+          refused: false,
+        });
+      }
+      replay.push(questionId);
+    }
+    for (const questionId of replay) this.flush(questionId);
+    this.changed();
+  }
+
+  /** Back online (`online` event): every save waiting for its backoff goes now (ASM-062). */
+  retryNow(): void {
+    if (this.stopped) return;
+    for (const e of [...this.entries.values()]) e.retryNow?.();
+  }
+
+  /** Answers not on the server yet (the offline banner's count). */
+  get pendingCount(): number {
+    return this.unsaved().length;
+  }
+
+  private pendingQueue(): QueuedAnswers {
+    const out: QueuedAnswers = {};
+    for (const [questionId, e] of this.entries) {
+      if (e.refused || !(e.draft || e.failed || e.confirmed < e.seq)) continue;
+      // A draft goes out as the next number; a sent one keeps its own (a replay must not outrun a newer change).
+      out[questionId] = { answer: e.answer, seq: e.draft ? e.seq + 1 : e.seq };
+    }
+    return out;
+  }
+
+  private persistNow(): void {
+    if (!this.stopped) this.options.persist?.(this.pendingQueue());
+  }
+
+  /** Every state change: the local queue and the page. */
+  private changed(): void {
+    this.persistNow();
+    this.options.onChange();
   }
 
   answer(questionId: string): StudentAnswer | undefined {
@@ -157,11 +236,12 @@ export class AnswerSaver {
         draft: true,
         inFlight: 0,
         retry: null,
+        retryNow: null,
         failed: false,
         refused: false,
       });
     }
-    this.options.onChange();
+    this.changed();
   }
 
   /** Sends the question's draft, if there is one. */
@@ -192,12 +272,13 @@ export class AnswerSaver {
     for (const e of this.entries.values()) {
       e.retry?.();
       e.retry = null;
+      e.retryNow = null;
     }
   }
 
   private sendEntry(questionId: string, e: Entry, seq: number, answer: StudentAnswer, attempt: number): void {
     e.inFlight += 1;
-    this.options.onChange();
+    this.changed();
     this.options.send(questionId, { clientSeq: seq, answer }).then(
       (saved) => {
         e.inFlight -= 1;
@@ -209,7 +290,7 @@ export class AnswerSaver {
           e.seq = saved.savedSeq;
           this.options.onStale();
         }
-        this.options.onChange();
+        this.changed();
       },
       (error: unknown) => {
         e.inFlight -= 1;
@@ -222,20 +303,27 @@ export class AnswerSaver {
         }
         if (seq < e.seq || e.confirmed >= seq) {
           // A newer change of this question is on its way (or already saved): this one does not matter any more.
-          this.options.onChange();
+          this.changed();
           return;
         }
         if (isTransient(error)) {
-          const cancel = this.options.schedule(() => {
+          const fire = () => {
             e.retry = null;
-            if (this.stopped || seq < e.seq || e.confirmed >= seq) return this.options.onChange();
+            e.retryNow = null;
+            if (this.stopped || seq < e.seq || e.confirmed >= seq) return this.changed();
             this.sendEntry(questionId, e, seq, answer, attempt + 1);
-          }, retryDelay(attempt));
+          };
+          const cancel = this.options.schedule(fire, retryDelay(attempt));
           e.retry = () => {
             cancel();
             e.retry = null;
+            e.retryNow = null;
           };
-          this.options.onChange();
+          e.retryNow = () => {
+            cancel();
+            fire();
+          };
+          this.changed();
           return;
         }
         e.failed = true;
@@ -245,7 +333,7 @@ export class AnswerSaver {
         if (writeLimit) this.paused = true;
         else e.refused = true;
         this.options.onRefused(error, writeLimit, questionId);
-        this.options.onChange();
+        this.changed();
       },
     );
   }
