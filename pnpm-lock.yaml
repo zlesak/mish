@@ -533,6 +533,12 @@ importers:
       '@mish/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@mish/model-files':
+        specifier: workspace:*
+        version: link:../../packages/model-files
+      '@mish/quiz-core':
+        specifier: workspace:*
+        version: link:../../packages/quiz-core
       '@mish/ui':
         specifier: workspace:*
         version: link:../../packages/ui

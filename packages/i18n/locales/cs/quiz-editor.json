@@ -1,11 +1,284 @@
 {
   "common": {
-    "loading": "Načítám…"
+    "retry": "Zkusit znovu",
+    "unnamed": "Model bez názvu"
   },
   "create": {
     "title": "Nový kvíz"
   },
   "edit": {
     "title": "Úprava kvízu"
+  },
+  "load": {
+    "error": "Kvíz se nepodařilo načíst",
+    "loading": "Načítám kvíz",
+    "notOwner": {
+      "title": "Tento kvíz nemůžete upravovat",
+      "text": "Kvíz upravuje jen jeho vlastník nebo správce.",
+      "back": "Zpět na kvíz"
+    },
+    "list": "Výpis kvízů"
+  },
+  "bar": {
+    "label": "Akce editoru kvízu",
+    "new": "Nový kvíz",
+    "editing": "Upravujete kvíz",
+    "dirty": "neuložené změny",
+    "summary": "{questions, plural, =0 {Žádná otázka} one {# otázka} few {# otázky} other {# otázek}} · {points, plural, one {# bod} few {# body} other {# bodů}}",
+    "state": {
+      "published": "Publikováno",
+      "draft": "Koncept"
+    },
+    "cancel": "Zrušit",
+    "saveDraft": "Uložit jako koncept",
+    "publish": "Uložit a publikovat",
+    "savePublished": "Uložit změny",
+    "saving": "Ukládám…"
+  },
+  "check": {
+    "title": "Kontrola",
+    "subtitle": "Průběžně podle pravidel kvízu",
+    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {bez omezení publikování} one {# věc brání publikování} few {# věci brání publikování} other {# věcí brání publikování}}",
+    "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
+    "goTo": "Ukázat",
+    "ok": "Kvíz je vyplněný správně.",
+    "checkingModels": "Kontroluji modely otázek na texturu…",
+    "publishOnly": "Nejde publikovat: {text}",
+    "severity": {
+      "error": "Chyba:",
+      "warning": "Upozornění:",
+      "ok": "V pořádku:"
+    },
+    "modelsUnknown": "Modely otázek na texturu se zatím nepodařilo ověřit, ověří je server při uložení."
+  },
+  "blocked": {
+    "titleSave": "Kvíz nejde uložit",
+    "titlePublish": "Kvíz nejde publikovat",
+    "text": "Opravte označené položky v kontrole a zkuste to znovu."
+  },
+  "saveFailed": "Kvíz se nepodařilo uložit",
+  "publishFailed": {
+    "title": "Kvíz je uložený, ale nepublikovaný",
+    "text": "Změny jsou uložené jako koncept. Opravte, co brání publikování, a zkuste to znovu."
+  },
+  "toast": {
+    "created": "Kvíz byl vytvořen",
+    "saved": "Kvíz byl uložen",
+    "published": "Kvíz byl publikován"
+  },
+  "basics": {
+    "title": "Základní údaje",
+    "name": "Název kvízu",
+    "description": "Popis",
+    "descriptionHint": "Student ho vidí v detailu kvízu. Prostý text.",
+    "timeLimit": "Časový limit (minuty)",
+    "timeLimitHint": "0 = bez limitu",
+    "maxAttempts": "Nejvyšší počet pokusů",
+    "maxAttemptsHint": "Prázdné = bez omezení, jinak 1 až 20",
+    "chapter": "Spjatá kapitola",
+    "chapterNone": "Bez kapitoly",
+    "chapterHint": "Kvíz se ukáže u kapitoly. Kvíz bez kapitoly vidí všichni přihlášení.",
+    "chapterFailed": "Kapitoly se nepodařilo načíst. Kvíz můžete uložit s kapitolou, kterou už má.",
+    "show": {
+      "legend": "Po odeslání kvízu",
+      "label": "Ukázat studentům správné odpovědi",
+      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Platí i pro názvy oblastí u otázek na texturu."
+    }
+  },
+  "questions": {
+    "title": "Otázky",
+    "add": {
+      "type": "Typ nové otázky",
+      "button": "Přidat otázku"
+    },
+    "types": {
+      "SINGLE_CHOICE": "Jedna správná odpověď",
+      "MULTIPLE_CHOICE": "Více správných odpovědí",
+      "OPEN_TEXT": "Otevřená odpověď",
+      "MATCHING": "Přiřazování",
+      "ORDERING": "Seřazování",
+      "TEXTURE_CLICK": "Kliknutí na texturu"
+    },
+    "empty": "Kvíz zatím nemá žádnou otázku. Přidejte první."
+  },
+  "card": {
+    "label": "Otázka {n, number}",
+    "ok": "V pořádku",
+    "bad": "Není správně vyplněna",
+    "expand": "Rozbalit",
+    "collapse": "Sbalit",
+    "remove": "Odstranit",
+    "duplicate": "Duplikovat",
+    "up": "Posunout otázku {n, number} nahoru",
+    "down": "Posunout otázku {n, number} dolů",
+    "expandOf": "Rozbalit otázku {n, number}",
+    "collapseOf": "Sbalit otázku {n, number}",
+    "removeOf": "Odstranit otázku {n, number}",
+    "duplicateOf": "Duplikovat otázku {n, number}",
+    "noText": "(bez znění)",
+    "text": "Text otázky",
+    "points": "Body"
+  },
+  "rows": {
+    "up": {
+      "option": "Posunout možnost {n, number} nahoru",
+      "item": "Posunout položku {n, number} nahoru",
+      "answer": "Posunout odpověď {n, number} nahoru",
+      "pair": "Posunout dvojici {n, number} nahoru"
+    },
+    "down": {
+      "option": "Posunout možnost {n, number} dolů",
+      "item": "Posunout položku {n, number} dolů",
+      "answer": "Posunout odpověď {n, number} dolů",
+      "pair": "Posunout dvojici {n, number} dolů"
+    },
+    "remove": {
+      "option": "Odstranit možnost {n, number}",
+      "item": "Odstranit položku {n, number}",
+      "answer": "Odstranit odpověď {n, number}",
+      "pair": "Odstranit dvojici {n, number}"
+    },
+    "add": {
+      "option": "+ Přidat možnost",
+      "item": "+ Přidat položku",
+      "answer": "+ Přidat přijatelnou odpověď",
+      "pair": "+ Přidat dvojici"
+    }
+  },
+  "choice": {
+    "single": "Možnosti (označte správnou)",
+    "multiple": "Možnosti (označte všechny správné)",
+    "option": "Možnost {n, number}",
+    "correctSingle": "Správná odpověď: možnost {n, number}",
+    "correctMultiple": "Správná možnost {n, number}"
+  },
+  "open": {
+    "placeholder": "Nápověda v poli (placeholder)",
+    "placeholderHint": "Nepovinné. Student ji vidí v prázdném poli.",
+    "answers": "Přijatelné odpovědi",
+    "answer": "Přijatelná odpověď {n, number}",
+    "exact": "Přesná shoda (rozlišovat velká a malá písmena)",
+    "exactHint": "Vypnuto: velikost písmen se nerozlišuje. Diakritika rozhoduje vždy."
+  },
+  "matching": {
+    "legend": "Dvojice (levá položka a k ní patřící pravá)",
+    "hint": "Studenti dostanou pravý sloupec zamíchaný, pořadí řádků jim server neprozradí.",
+    "left": "Vlevo, dvojice {n, number}",
+    "right": "Vpravo, dvojice {n, number}",
+    "extra": "{count, plural, one {Jedna položka vpravo navíc zůstane beze změny.} few {# položky vpravo navíc zůstanou beze změny.} other {# položek vpravo navíc zůstane beze změny.}}"
+  },
+  "ordering": {
+    "legend": "Položky ve správném pořadí",
+    "hint": "Zadejte položky tak, jak mají být seřazené. Studentům je server zamíchá. Pořadí měňte tlačítky Nahoru a Dolů.",
+    "item": "Položka {n, number}"
+  },
+  "texture": {
+    "model": "Model",
+    "noModel": "Zatím není vybraný žádný model.",
+    "choose": "Vybrat model",
+    "change": "Změnit model",
+    "texture": "Textura",
+    "texturePlaceholder": "Vyberte texturu",
+    "noAreas": "Model nemá texturu s oblastmi, vyberte jiný model.",
+    "area": "Správná oblast",
+    "areaPlaceholder": "Vyberte oblast",
+    "areaHint": "Vyberte ze seznamu nebo klikněte do modelu. Oblast se zvýrazní. Studenti názvy oblastí neuvidí, v kvízu jsou oblasti označené jen písmeny.",
+    "loading": "Načítám model",
+    "failed": "Model se nepodařilo načíst.",
+    "missing": "Model už neexistuje nebo ho nesmíte číst. Vyberte jiný.",
+    "draftModel": "Model je zatím koncept. Kvíz s ním jde uložit, ale ne publikovat.",
+    "showScene": "Ukázat model",
+    "hideScene": "Skrýt model",
+    "sceneLabel": "3D model pro výběr správné oblasti",
+    "sceneLoading": "Načítám 3D prohlížeč",
+    "sceneFailed": "3D prohlížeč se nepodařilo načíst. Oblast vyberte ze seznamu."
+  },
+  "picker": {
+    "title": "Vybrat model pro otázku",
+    "close": "Zavřít výběr modelu",
+    "search": "Hledat model",
+    "list": "Publikované modely",
+    "cancel": "Zrušit",
+    "confirm": "Použít model",
+    "count": "{count, plural, =0 {Žádný model} one {# model} few {# modely} other {# modelů}}",
+    "hint": "Nabízíme jen publikované modely: koncept modelu nejde použít v publikovaném kvízu.",
+    "empty": {
+      "title": "Žádný publikovaný model",
+      "text": "Nejdřív model nahrajte a publikujte.",
+      "upload": "Nahrát model"
+    }
+  },
+  "findings": {
+    "UNKNOWN": "Kvíz porušuje pravidlo, které editor nezná. Zkontrolujte označené místo.",
+    "QUIZ_INVALID": "Kvíz má neplatný tvar.",
+    "QUIZ_NAME_EMPTY": "Vyplňte název kvízu.",
+    "QUIZ_NAME_TOO_LONG": "Název kvízu může mít nejvýš {max, number} znaků.",
+    "QUIZ_DESCRIPTION_EMPTY": "Vyplňte popis kvízu.",
+    "QUIZ_DESCRIPTION_TOO_LONG": "Popis kvízu může mít nejvýš {max, number} znaků.",
+    "QUIZ_TIME_LIMIT_INVALID": "Časový limit musí být celé číslo minut od {min, number} do {max, number} (0 = bez limitu).",
+    "QUIZ_MAX_ATTEMPTS_INVALID": "Počet pokusů musí být celé číslo od {min, number} do {max, number}, nebo prázdný pro neomezený počet.",
+    "QUIZ_SETTING_INVALID": "Nastavení ukázání správných odpovědí není platné.",
+    "QUIZ_CHAPTER_INVALID": "Kapitola není platná. Vyberte kapitolu ze seznamu.",
+    "CHAPTER_NOT_FOUND": "Vybraná kapitola už neexistuje. Vyberte jinou, nebo kvíz uložte bez kapitoly.",
+    "QUIZ_NO_QUESTIONS": "Kvíz musí mít alespoň jednu otázku.",
+    "QUIZ_TOO_MANY_QUESTIONS": "Kvíz může mít nejvýš {max, number} otázek.",
+    "QUESTION_INVALID": "Otázka č. {question, number} má neplatný tvar.",
+    "QUESTION_TYPE_UNKNOWN": "Otázka č. {question, number} má neznámý typ. Odstraňte ji a přidejte znovu.",
+    "QUESTION_ID_INVALID": "Otázka č. {question, number} má neplatné nebo opakované označení. Odstraňte ji a přidejte znovu.",
+    "QUESTION_TEXT_EMPTY": "Otázka č. {question, number}: vyplňte text otázky.",
+    "QUESTION_TEXT_TOO_LONG": "Otázka č. {question, number}: text může mít nejvýš {max, number} znaků.",
+    "QUESTION_POINTS_INVALID": "Otázka č. {question, number}: body musí být celé číslo od {min, number} do {max, number}.",
+    "QUESTION_KEY_MISSING": "Otázka č. {question, number} nemá správnou odpověď.",
+    "QUESTION_TOO_FEW_OPTIONS": "Otázka č. {question, number}: potřebuje aspoň {min, number} položky.",
+    "QUESTION_TOO_MANY_OPTIONS": "Otázka č. {question, number}: smí mít nejvýš {max, number} položek.",
+    "ITEM_INVALID": "Otázka č. {question, number} má neplatnou položku.",
+    "ITEM_ID_INVALID": "Otázka č. {question, number} má položku s neplatným nebo opakovaným označením. Odstraňte ji a přidejte znovu.",
+    "OPTION_TEXT_EMPTY": "Otázka č. {question, number}: vyplňte text každé položky.",
+    "OPTION_TEXT_TOO_LONG": "Otázka č. {question, number}: text položky může mít nejvýš {max, number} znaků.",
+    "KEY_INVALID": "Otázka č. {question, number} má neplatnou správnou odpověď.",
+    "KEY_ITEM_UNKNOWN": "Otázka č. {question, number}: správná odpověď odkazuje na položku, která tu není.",
+    "KEY_ITEM_DUPLICATE": "Otázka č. {question, number}: táž položka je ve správné odpovědi dvakrát.",
+    "KEY_ITEM_MISSING": "Otázka č. {question, number}: označte správnou možnost.",
+    "KEY_ITEMS_EMPTY": "Otázka č. {question, number}: označte alespoň jednu správnou možnost.",
+    "ORDER_INCOMPLETE": "Otázka č. {question, number}: správné pořadí musí obsahovat všechny položky.",
+    "MATCHING_EMPTY": "Otázka č. {question, number}: zadejte dvojice.",
+    "MATCHING_RIGHT_TWICE": "Otázka č. {question, number}: každou položku vpravo lze použít jen jednou.",
+    "MATCHING_LEFT_NOT_ONCE": "Otázka č. {question, number}: každá položka vlevo musí mít právě jednu dvojici.",
+    "OPEN_ANSWERS_EMPTY": "Otázka č. {question, number}: zadejte aspoň jednu uznávanou odpověď.",
+    "OPEN_ANSWERS_TOO_MANY": "Otázka č. {question, number}: uznávaných odpovědí smí být nejvýš {max, number}.",
+    "OPEN_ANSWER_EMPTY": "Otázka č. {question, number}: uznávaná odpověď nesmí být prázdná.",
+    "OPEN_ANSWER_TOO_LONG": "Otázka č. {question, number}: uznávaná odpověď může mít nejvýš {max, number} znaků.",
+    "OPEN_EXACT_MATCH_MISSING": "Otázka č. {question, number}: určete, zda se rozlišují velká a malá písmena.",
+    "TEXTURE_REF_MISSING": "Otázka č. {question, number}: vyberte model a texturu.",
+    "TEXTURE_AREA_MISSING": "Otázka č. {question, number}: vyberte správnou oblast.",
+    "AREA_COLOR_INVALID": "Otázka č. {question, number}: barva oblasti není platná. Vyberte oblast znovu.",
+    "MODEL_NOT_FOUND": "Otázka č. {question, number}: model už neexistuje. Vyberte jiný.",
+    "TEXTURE_NOT_FOUND": "Otázka č. {question, number}: textura už v modelu není. Vyberte ji znovu.",
+    "MODEL_NOT_PUBLISHED": "Otázka č. {question, number}: model je koncept. Publikujte ho, nebo vyberte jiný.",
+    "AREA_NOT_FOUND": "Otázka č. {question, number}: vybraná oblast už v textuře není. Vyberte oblast znovu."
+  },
+  "conflict": {
+    "title": "Kvíz se mezitím změnil",
+    "close": "Zavřít upozornění",
+    "text": "Někdo jiný kvíz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
+    "reloadNote": "Načtením aktuální verze o své neuložené změny přijdete.",
+    "back": "Zůstat v editoru",
+    "reload": "Načíst aktuální verzi"
+  },
+  "leave": {
+    "title": "Odejít bez uložení?",
+    "close": "Zavřít dotaz",
+    "text": "Změny v kvízu nejsou uložené a ztratí se.",
+    "stay": "Zůstat a uložit",
+    "leave": "Odejít bez uložení"
+  },
+  "announce": {
+    "added": "Otázka {n, number} přidána.",
+    "removed": "Otázka {n, number} odstraněna.",
+    "moved": "Otázka přesunuta na pozici {n, number} z {total, number}.",
+    "duplicated": "Otázka zduplikována jako otázka {n, number}.",
+    "rowAdded": "Řádek přidán.",
+    "rowRemoved": "Řádek odstraněn.",
+    "rowMoved": "Řádek přesunut na pozici {n, number} z {total, number}."
   }
 }

@@ -1,11 +1,284 @@
 {
   "common": {
-    "loading": "Loading…"
+    "retry": "Try again",
+    "unnamed": "Unnamed model"
   },
   "create": {
     "title": "New quiz"
   },
   "edit": {
     "title": "Edit quiz"
+  },
+  "load": {
+    "error": "The quiz could not be loaded",
+    "loading": "Loading the quiz",
+    "notOwner": {
+      "title": "You cannot edit this quiz",
+      "text": "Only the owner of a quiz or an administrator can edit it.",
+      "back": "Back to the quiz"
+    },
+    "list": "Quiz list"
+  },
+  "bar": {
+    "label": "Quiz editor actions",
+    "new": "New quiz",
+    "editing": "Editing quiz",
+    "dirty": "unsaved changes",
+    "summary": "{questions, plural, =0 {No questions} one {# question} other {# questions}} · {points, plural, one {# point} other {# points}}",
+    "state": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "cancel": "Cancel",
+    "saveDraft": "Save as draft",
+    "publish": "Save and publish",
+    "savePublished": "Save changes",
+    "saving": "Saving…"
+  },
+  "check": {
+    "title": "Check",
+    "subtitle": "Updated as you type, by the quiz rules",
+    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, =0 {nothing prevents publishing} one {# thing prevents publishing} other {# things prevent publishing}}",
+    "hint": "While there are errors the quiz cannot be saved. What only prevents publishing does not prevent saving a draft.",
+    "goTo": "Show",
+    "ok": "The quiz is filled in correctly.",
+    "checkingModels": "Checking the models of texture questions…",
+    "publishOnly": "Cannot be published: {text}",
+    "severity": {
+      "error": "Error:",
+      "warning": "Warning:",
+      "ok": "OK:"
+    },
+    "modelsUnknown": "The models of texture questions could not be checked yet; the server checks them on save."
+  },
+  "blocked": {
+    "titleSave": "The quiz cannot be saved",
+    "titlePublish": "The quiz cannot be published",
+    "text": "Fix the items marked in the check and try again."
+  },
+  "saveFailed": "The quiz could not be saved",
+  "publishFailed": {
+    "title": "The quiz is saved but not published",
+    "text": "Your changes are saved as a draft. Fix what prevents publishing and try again."
+  },
+  "toast": {
+    "created": "The quiz was created",
+    "saved": "The quiz was saved",
+    "published": "The quiz was published"
+  },
+  "basics": {
+    "title": "Basic details",
+    "name": "Quiz name",
+    "description": "Description",
+    "descriptionHint": "Students see it on the quiz page. Plain text.",
+    "timeLimit": "Time limit (minutes)",
+    "timeLimitHint": "0 = no limit",
+    "maxAttempts": "Maximum number of attempts",
+    "maxAttemptsHint": "Empty = unlimited, otherwise 1 to 20",
+    "chapter": "Related chapter",
+    "chapterNone": "No chapter",
+    "chapterHint": "The quiz appears with the chapter. A quiz without a chapter is visible to everyone signed in.",
+    "chapterFailed": "The chapters could not be loaded. You can save the quiz with the chapter it already has.",
+    "show": {
+      "legend": "After the quiz is submitted",
+      "label": "Show students the correct answers",
+      "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. It also applies to area names in texture questions."
+    }
+  },
+  "questions": {
+    "title": "Questions",
+    "add": {
+      "type": "Type of the new question",
+      "button": "Add question"
+    },
+    "types": {
+      "SINGLE_CHOICE": "One correct answer",
+      "MULTIPLE_CHOICE": "Several correct answers",
+      "OPEN_TEXT": "Open answer",
+      "MATCHING": "Matching",
+      "ORDERING": "Ordering",
+      "TEXTURE_CLICK": "Click on a texture"
+    },
+    "empty": "The quiz has no questions yet. Add the first one."
+  },
+  "card": {
+    "label": "Question {n, number}",
+    "ok": "OK",
+    "bad": "Not filled in correctly",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "remove": "Remove",
+    "duplicate": "Duplicate",
+    "up": "Move question {n, number} up",
+    "down": "Move question {n, number} down",
+    "expandOf": "Expand question {n, number}",
+    "collapseOf": "Collapse question {n, number}",
+    "removeOf": "Remove question {n, number}",
+    "duplicateOf": "Duplicate question {n, number}",
+    "noText": "(no text)",
+    "text": "Question text",
+    "points": "Points"
+  },
+  "rows": {
+    "up": {
+      "option": "Move option {n, number} up",
+      "item": "Move item {n, number} up",
+      "answer": "Move answer {n, number} up",
+      "pair": "Move pair {n, number} up"
+    },
+    "down": {
+      "option": "Move option {n, number} down",
+      "item": "Move item {n, number} down",
+      "answer": "Move answer {n, number} down",
+      "pair": "Move pair {n, number} down"
+    },
+    "remove": {
+      "option": "Remove option {n, number}",
+      "item": "Remove item {n, number}",
+      "answer": "Remove answer {n, number}",
+      "pair": "Remove pair {n, number}"
+    },
+    "add": {
+      "option": "+ Add option",
+      "item": "+ Add item",
+      "answer": "+ Add accepted answer",
+      "pair": "+ Add pair"
+    }
+  },
+  "choice": {
+    "single": "Options (mark the correct one)",
+    "multiple": "Options (mark all correct ones)",
+    "option": "Option {n, number}",
+    "correctSingle": "Correct answer: option {n, number}",
+    "correctMultiple": "Correct option {n, number}"
+  },
+  "open": {
+    "placeholder": "Hint in the field (placeholder)",
+    "placeholderHint": "Optional. The student sees it in the empty field.",
+    "answers": "Accepted answers",
+    "answer": "Accepted answer {n, number}",
+    "exact": "Exact match (distinguish upper and lower case)",
+    "exactHint": "Off: letter case is ignored. Diacritics always count."
+  },
+  "matching": {
+    "legend": "Pairs (a left item and the right item that belongs to it)",
+    "hint": "Students get the right column shuffled; the server does not reveal the order of the rows.",
+    "left": "Left, pair {n, number}",
+    "right": "Right, pair {n, number}",
+    "extra": "{count, plural, one {One extra item on the right stays unchanged.} other {# extra items on the right stay unchanged.}}"
+  },
+  "ordering": {
+    "legend": "Items in the correct order",
+    "hint": "Enter the items in the order they should be arranged. The server shuffles them for students. Change the order with the Up and Down buttons.",
+    "item": "Item {n, number}"
+  },
+  "texture": {
+    "model": "Model",
+    "noModel": "No model is chosen yet.",
+    "choose": "Choose a model",
+    "change": "Change model",
+    "texture": "Texture",
+    "texturePlaceholder": "Choose a texture",
+    "noAreas": "The model has no texture with areas; choose another model.",
+    "area": "Correct area",
+    "areaPlaceholder": "Choose an area",
+    "areaHint": "Choose from the list or click the model. The area is highlighted. Students do not see area names; in the quiz the areas are marked by letters only.",
+    "loading": "Loading the model",
+    "failed": "The model could not be loaded.",
+    "missing": "The model no longer exists or you may not read it. Choose another.",
+    "draftModel": "The model is still a draft. The quiz can be saved with it but not published.",
+    "showScene": "Show the model",
+    "hideScene": "Hide the model",
+    "sceneLabel": "3D model for choosing the correct area",
+    "sceneLoading": "Loading the 3D viewer",
+    "sceneFailed": "The 3D viewer could not be loaded. Choose the area from the list."
+  },
+  "picker": {
+    "title": "Choose a model for the question",
+    "close": "Close the model picker",
+    "search": "Search models",
+    "list": "Published models",
+    "cancel": "Cancel",
+    "confirm": "Use model",
+    "count": "{count, plural, =0 {No models} one {# model} other {# models}}",
+    "hint": "Only published models are offered: a draft model cannot be used in a published quiz.",
+    "empty": {
+      "title": "No published model",
+      "text": "Upload and publish a model first.",
+      "upload": "Upload a model"
+    }
+  },
+  "findings": {
+    "UNKNOWN": "The quiz breaks a rule the editor does not know. Check the marked place.",
+    "QUIZ_INVALID": "The quiz has an invalid shape.",
+    "QUIZ_NAME_EMPTY": "Fill in the quiz name.",
+    "QUIZ_NAME_TOO_LONG": "The quiz name can have at most {max, number} characters.",
+    "QUIZ_DESCRIPTION_EMPTY": "Fill in the quiz description.",
+    "QUIZ_DESCRIPTION_TOO_LONG": "The quiz description can have at most {max, number} characters.",
+    "QUIZ_TIME_LIMIT_INVALID": "The time limit must be a whole number of minutes from {min, number} to {max, number} (0 = no limit).",
+    "QUIZ_MAX_ATTEMPTS_INVALID": "The number of attempts must be a whole number from {min, number} to {max, number}, or empty for unlimited.",
+    "QUIZ_SETTING_INVALID": "The setting for showing correct answers is not valid.",
+    "QUIZ_CHAPTER_INVALID": "The chapter is not valid. Choose a chapter from the list.",
+    "CHAPTER_NOT_FOUND": "The chosen chapter no longer exists. Choose another, or save the quiz without a chapter.",
+    "QUIZ_NO_QUESTIONS": "The quiz must have at least one question.",
+    "QUIZ_TOO_MANY_QUESTIONS": "The quiz can have at most {max, number} questions.",
+    "QUESTION_INVALID": "Question {question, number} has an invalid shape.",
+    "QUESTION_TYPE_UNKNOWN": "Question {question, number} has an unknown type. Remove it and add it again.",
+    "QUESTION_ID_INVALID": "Question {question, number} has an invalid or repeated identifier. Remove it and add it again.",
+    "QUESTION_TEXT_EMPTY": "Question {question, number}: fill in the question text.",
+    "QUESTION_TEXT_TOO_LONG": "Question {question, number}: the text can have at most {max, number} characters.",
+    "QUESTION_POINTS_INVALID": "Question {question, number}: points must be a whole number from {min, number} to {max, number}.",
+    "QUESTION_KEY_MISSING": "Question {question, number} has no correct answer.",
+    "QUESTION_TOO_FEW_OPTIONS": "Question {question, number}: needs at least {min, number} items.",
+    "QUESTION_TOO_MANY_OPTIONS": "Question {question, number}: may have at most {max, number} items.",
+    "ITEM_INVALID": "Question {question, number} has an invalid item.",
+    "ITEM_ID_INVALID": "Question {question, number} has an item with an invalid or repeated identifier. Remove it and add it again.",
+    "OPTION_TEXT_EMPTY": "Question {question, number}: fill in the text of every item.",
+    "OPTION_TEXT_TOO_LONG": "Question {question, number}: an item's text can have at most {max, number} characters.",
+    "KEY_INVALID": "Question {question, number} has an invalid correct answer.",
+    "KEY_ITEM_UNKNOWN": "Question {question, number}: the correct answer refers to an item that is not there.",
+    "KEY_ITEM_DUPLICATE": "Question {question, number}: the same item is in the correct answer twice.",
+    "KEY_ITEM_MISSING": "Question {question, number}: mark the correct option.",
+    "KEY_ITEMS_EMPTY": "Question {question, number}: mark at least one correct option.",
+    "ORDER_INCOMPLETE": "Question {question, number}: the correct order must contain all items.",
+    "MATCHING_EMPTY": "Question {question, number}: enter the pairs.",
+    "MATCHING_RIGHT_TWICE": "Question {question, number}: each item on the right can be used only once.",
+    "MATCHING_LEFT_NOT_ONCE": "Question {question, number}: each item on the left must have exactly one pair.",
+    "OPEN_ANSWERS_EMPTY": "Question {question, number}: enter at least one accepted answer.",
+    "OPEN_ANSWERS_TOO_MANY": "Question {question, number}: at most {max, number} accepted answers.",
+    "OPEN_ANSWER_EMPTY": "Question {question, number}: an accepted answer must not be empty.",
+    "OPEN_ANSWER_TOO_LONG": "Question {question, number}: an accepted answer can have at most {max, number} characters.",
+    "OPEN_EXACT_MATCH_MISSING": "Question {question, number}: say whether letter case matters.",
+    "TEXTURE_REF_MISSING": "Question {question, number}: choose a model and a texture.",
+    "TEXTURE_AREA_MISSING": "Question {question, number}: choose the correct area.",
+    "AREA_COLOR_INVALID": "Question {question, number}: the area colour is not valid. Choose the area again.",
+    "MODEL_NOT_FOUND": "Question {question, number}: the model no longer exists. Choose another.",
+    "TEXTURE_NOT_FOUND": "Question {question, number}: the texture is no longer in the model. Choose it again.",
+    "MODEL_NOT_PUBLISHED": "Question {question, number}: the model is a draft. Publish it, or choose another.",
+    "AREA_NOT_FOUND": "Question {question, number}: the chosen area is no longer in the texture. Choose the area again."
+  },
+  "conflict": {
+    "title": "The quiz changed in the meantime",
+    "close": "Close the notice",
+    "text": "Someone else saved the quiz before you. Your save was not applied, so their changes are not overwritten.",
+    "reloadNote": "Loading the current version discards your unsaved changes.",
+    "back": "Stay in the editor",
+    "reload": "Load the current version"
+  },
+  "leave": {
+    "title": "Leave without saving?",
+    "close": "Close the question",
+    "text": "The changes in the quiz are not saved and will be lost.",
+    "stay": "Stay and save",
+    "leave": "Leave without saving"
+  },
+  "announce": {
+    "added": "Question {n, number} added.",
+    "removed": "Question {n, number} removed.",
+    "moved": "Question moved to position {n, number} of {total, number}.",
+    "duplicated": "Question duplicated as question {n, number}.",
+    "rowAdded": "Row added.",
+    "rowRemoved": "Row removed.",
+    "rowMoved": "Row moved to position {n, number} of {total, number}."
   }
 }
