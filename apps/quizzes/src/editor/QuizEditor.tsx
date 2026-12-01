@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -12,11 +13,13 @@ import {
   updateQuiz,
   type QuizWithAnswers,
 } from '@mish/api-client/quizzes';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { QUESTION_TYPES, QUIZ_LIMITS, type QuestionType } from '@mish/quiz-core';
 import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
+import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
+import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
 import { Notification } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
@@ -39,8 +42,8 @@ import { findingText, typeLabel } from './findingText';
 import { LazyDialog } from './LazyDialog';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
+import { useViewer } from '../common/viewer';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
-import { useLeaveGuard } from './useLeaveGuard';
 import { modelStatuses, useModels } from './useModels';
 import styles from './Editor.module.css';
 
@@ -73,8 +76,38 @@ type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; 
  * server stays the authority and its findings land at the same fields (`serverFindings`). The key is the author's:
  * this page is reachable only by the owner or an admin and the key goes nowhere else.
  */
-export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFindings, reload }: QuizEditorProps) {
+export function QuizEditor(props: QuizEditorProps) {
+  // "Obnovit" starts the form again from the stored draft (R57).
+  const [restored, setRestored] = useState<{ body: Draft; n: number } | null>(null);
+  return (
+    <QuizEditorForm
+      key={restored?.n ?? 0}
+      {...props}
+      restored={restored?.body}
+      onRestore={(body) => setRestored({ body, n: (restored?.n ?? 0) + 1 })}
+    />
+  );
+}
+
+interface FormProps extends QuizEditorProps {
+  restored: Draft | undefined;
+  onRestore: (body: Draft) => void;
+}
+
+function QuizEditorForm({
+  Page,
+  quiz,
+  basePath,
+  publishFailed,
+  initialFindings,
+  reload,
+  restored,
+  onRestore,
+}: FormProps) {
   const { t } = useTranslation('quiz-editor');
+  const navigate = useNavigate();
+  const format = useFormat();
+  const viewer = useViewer();
   const problemText = useProblemText('quiz-editor');
   const queryClient = useQueryClient();
   const baseId = useId();
@@ -83,9 +116,9 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
 
   const [initial] = useState<Draft>(() => (quiz ? fromQuiz(quiz) : emptyDraft()));
   const initialJson = useMemo(() => JSON.stringify(initial), [initial]);
-  const [draft, setDraft] = useState<Draft>(initial);
+  const [draft, setDraft] = useState<Draft>(restored ?? initial);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
-    if (!quiz) return new Set(initial.questions.map((q) => q.uid));
+    if (!quiz || restored) return new Set((restored ?? initial).questions.map((q) => q.uid));
     const withFindings = (initialFindings ?? []).flatMap((f) => {
       const i = questionOf(f.pointer);
       return i === null || !initial.questions[i] ? [] : [initial.questions[i].uid];
@@ -163,7 +196,19 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
     f.blocks === 'publish' && !published ? t('check.publishOnly', { text: findingText(t, f) }) : findingText(t, f);
 
   const dirty = saving === null && JSON.stringify(draft) !== initialJson;
-  const guard = useLeaveGuard(dirty);
+  const guard = useLeaveGuard(dirty, navigate);
+  // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
+  const localDraft = useLocalDraft<Draft>({
+    sub: viewer.user?.id,
+    kind: 'quiz',
+    id: quiz?.id,
+    server: quiz ? { version: quiz.version ?? 1, updated: quiz.updated ? Date.parse(quiz.updated) : null } : undefined,
+    start: initial,
+    current: draft,
+    dirty,
+    offerEnabled: restored === undefined,
+    onRestore,
+  });
   const base = basePath;
 
   // ---- editing ----
@@ -262,12 +307,12 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
     requestAnimationFrame(() => blockedRef.current?.focus());
   }
 
-  function requestSave(intent: Intent) {
+  async function requestSave(intent: Intent) {
     setSaveError(null);
     setRefused([]);
     const blockers = blocking(check.findings, intent, published);
     if (blockers.length > 0) return refuse(intent, blockers);
-    void save(intent);
+    await save(intent);
   }
 
   async function save(intent: Intent) {
@@ -286,6 +331,7 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
         tone: 'success',
         title: intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created'),
       });
+      localDraft.clear();
       guard.release(hrefs.detail(base, id));
     } catch (error) {
       setSaving(null);
@@ -295,6 +341,7 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
         void invalidate(stored.id);
         queryClient.setQueryData(getGetQuizWithAnswersQueryKey(stored.id), stored);
         const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
+        localDraft.clear();
         guard.release(hrefs.edit(base, stored.id), { publishFailed: true, findings: failures }, true);
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
@@ -362,7 +409,7 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
                 isPending={saving === 'save'}
                 pendingLabel={t('bar.saving')}
                 isDisabled={saving !== null}
-                onPress={() => requestSave('save')}
+                onPress={() => void requestSave('save')}
               >
                 {t('bar.saveDraft')}
               </Button>
@@ -371,12 +418,23 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
               isPending={saving === 'publish'}
               pendingLabel={t('bar.saving')}
               isDisabled={saving !== null}
-              onPress={() => requestSave(published ? 'save' : 'publish')}
+              onPress={() => void requestSave(published ? 'save' : 'publish')}
             >
               {publishLabel}
             </Button>
           </div>
         </div>
+
+        {localDraft.offer ? (
+          <LocalDraftOffer
+            title={t('localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
+            warning={localDraft.offer.outdated ? t('localDraft.outdated') : undefined}
+            restoreLabel={t('localDraft.restore')}
+            discardLabel={t('localDraft.discard')}
+            onRestore={localDraft.restore}
+            onDiscard={localDraft.discard}
+          />
+        ) : null}
 
         {publishFailed ? (
           <Notification tone="warning" title={t('publishFailed.title')}>
@@ -538,23 +596,22 @@ export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFinding
         <p>{t('conflict.reloadNote')}</p>
       </LazyDialog>
 
-      <LazyDialog
+      <LeaveGuardDialog
         isOpen={guard.pending !== null}
-        onOpenChange={(isOpen) => !isOpen && guard.stay()}
-        role="alertdialog"
         title={t('leave.title')}
+        text={published ? t('leave.textPublished') : t('leave.text')}
         closeLabel={t('leave.close')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={guard.leave}>
-              {t('leave.leave')}
-            </Button>
-            <Button onPress={guard.stay}>{t('leave.stay')}</Button>
-          </>
-        )}
-      >
-        <p>{t('leave.text')}</p>
-      </LazyDialog>
+        stayLabel={t('leave.stay')}
+        leaveLabel={t('leave.leave')}
+        saveLabel={published ? t('leave.savePublished') : t('leave.saveDraft')}
+        onStay={guard.stay}
+        // An explicit "Odejít bez uložení" is a deliberate discard: the local record goes too (a closed tab keeps it).
+        onLeave={() => {
+          localDraft.clear();
+          guard.leave();
+        }}
+        onSave={() => void guard.saveThenLeave(() => requestSave('save'))}
+      />
     </Page>
   );
 }

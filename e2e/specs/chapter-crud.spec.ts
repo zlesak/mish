@@ -7,6 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { isEditorPackage } from '@mish/mf-config/checks';
 import { apiAs } from '../lib/api';
+import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
 import { apps, measure, recordJs } from '../lib/release';
 import { readSeed } from '../lib/seed';
@@ -206,6 +207,51 @@ test(
     } finally {
       await api.dispose();
       await deleteChapters([doomed.id]);
+    }
+  },
+);
+
+test(
+  'a changed chapter survives a reload: the local draft is offered and restored (R57, NAV-007)',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    acceptLeaveQuestion(page);
+    const name = () => page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) });
+    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await name().fill(`${own.name} rozepsáno`);
+    // Written after five seconds of changes, under the user id of the token (never without it).
+    await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toEqual([expect.stringMatching(/^[^:]+:chapter:/)]);
+    await page.reload();
+    await settle(page);
+    const offer = page.getByRole('button', { name: t.localDraft.restore });
+    await expect(offer).toBeVisible({ timeout: 30_000 });
+    await offer.click();
+    await expect(name()).toHaveValue(`${own.name} rozepsáno`);
+    // After a save nothing is left to offer.
+    await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    await expect.poll(() => draftKeys(page)).toEqual([]);
+  },
+);
+
+test(
+  'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/upravit`);
+    const changed = `${own.name} koncept`;
+    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).fill(changed);
+    await page.getByRole('button', { name: t.actions.cancel, exact: true }).click();
+    const dialog = page.getByRole('alertdialog', { name: t.leave.title });
+    await expect(dialog.getByRole('button', { name: t.leave.stay })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: t.leave.leave })).toBeVisible();
+    await dialog.getByRole('button', { name: t.leave.saveDraft }).click();
+    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    const api = await apiAs('alice');
+    try {
+      expect(((await (await api.get(`/api/chapters/${own.id}`)).json()) as { name: string }).name).toBe(changed);
+    } finally {
+      await api.dispose();
     }
   },
 );

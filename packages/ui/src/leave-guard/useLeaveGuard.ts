@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+
+export type LeaveNavigate = (to: string, options?: { state?: unknown; replace?: boolean }) => void | Promise<void>;
 
 /**
- * "Odejít bez uložení?" (board KvizStavy; the same guard as the chapter and models forms): while the form has unsaved changes or uploads run, leaving asks first. A
- * reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the app (header, footer,
- * breadcrumbs, any `<a>` of this origin) and the form's own Zrušit get the dialog. The shell uses a BrowserRouter,
- * which has no navigation blocker, so links are caught in the capture phase before the router sees them.
+ * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
+ * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
+ * app (header, footer, breadcrumbs, any `<a>` of this origin) and the form's own Zrušit get the dialog. The shell uses a
+ * BrowserRouter, which has no navigation blocker, so links are caught in the capture phase before the router sees them.
+ * One copy for the chapter, quiz and model forms; `@mish/ui` does not depend on the router, so the app passes `navigate`.
  */
-export function useLeaveGuard(dirty: boolean) {
-  const navigate = useNavigate();
+export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
   const [pending, setPending] = useState<string | null>(null);
   const dirtyRef = useRef(dirty);
+  const navigateRef = useRef(navigate);
   /** Left on purpose (after a save or "Odejít"): a render before the page unmounts must not arm the guard again. */
   const releasedRef = useRef(false);
+  /** Where "Uložit jako koncept" takes the user once the save has worked (instead of the entity's page). */
+  const afterSaveRef = useRef<string | null>(null);
   useEffect(() => {
+    navigateRef.current = navigate;
     dirtyRef.current = dirty && !releasedRef.current;
   });
 
@@ -45,6 +50,8 @@ export function useLeaveGuard(dirty: boolean) {
     };
   }, [dirty]);
 
+  const go = (to: string, options?: Parameters<LeaveNavigate>[1]) => void navigateRef.current(to, options);
+
   return {
     /** Where the user wanted to go; the dialog is open while set. */
     pending,
@@ -54,15 +61,30 @@ export function useLeaveGuard(dirty: boolean) {
       releasedRef.current = true;
       dirtyRef.current = false;
       setPending(null);
-      if (to !== null) void navigate(to);
+      if (to !== null) go(to);
+    },
+    /**
+     * "Uložit jako koncept": closes the dialog, runs the save (which ends in `release`), and takes the user where they
+     * wanted to go. When the save does not work the user stays and the destination is forgotten.
+     */
+    saveThenLeave: async (save: () => Promise<unknown>) => {
+      afterSaveRef.current = pending;
+      setPending(null);
+      try {
+        await save();
+      } finally {
+        afterSaveRef.current = null;
+      }
     },
     /** Navigation the page starts itself (Zrušit): asks when dirty. */
-    go: (to: string) => (dirtyRef.current ? setPending(to) : void navigate(to)),
-    /** Navigation after a successful save: never asks. */
+    go: (to: string) => (dirtyRef.current ? setPending(to) : go(to)),
+    /** Navigation after a successful save: never asks. `replace` swaps the history entry (a retry page). */
     release: (to: string, state?: unknown, replace = false) => {
       releasedRef.current = true;
       dirtyRef.current = false;
-      void navigate(to, { ...(state === undefined ? {} : { state }), replace });
+      // A plain successful save goes where the user was heading; a save with something left to do (state) goes to its page.
+      const target = state === undefined ? (afterSaveRef.current ?? to) : to;
+      go(target, { ...(state === undefined ? {} : { state }), ...(replace ? { replace } : {}) });
     },
   };
 }

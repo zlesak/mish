@@ -1,0 +1,92 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { LeaveGuardDialog } from './LeaveGuardDialog';
+import { useLeaveGuard } from './useLeaveGuard';
+
+const navigate = vi.fn();
+let guard: ReturnType<typeof useLeaveGuard>;
+function Page({ dirty }: { dirty: boolean }) {
+  const own = useLeaveGuard(dirty, navigate);
+  useEffect(() => {
+    guard = own;
+  });
+  const guardNow = own;
+  return (
+    <>
+      <a href="/chapters">Kapitoly</a>
+      <a href="https://example.org/x">Ven</a>
+      <LeaveGuardDialog
+        isOpen={guardNow.pending !== null}
+        title="Odejít bez uložení?"
+        text="Neuloženo."
+        closeLabel="Zavřít"
+        stayLabel="Zůstat"
+        leaveLabel="Odejít bez uložení"
+        saveLabel="Uložit jako koncept"
+        onStay={guardNow.stay}
+        onLeave={guardNow.leave}
+        onSave={() => void guardNow.saveThenLeave(async () => guardNow.release('/chapters/c1'))}
+      />
+    </>
+  );
+}
+
+describe('useLeaveGuard', () => {
+  it('NAV-006: a clean form lets a link through', () => {
+    navigate.mockReset();
+    render(<Page dirty={false} />);
+    expect(fireEvent.click(screen.getByText('Kapitoly'))).toBe(true);
+    expect(guard.pending).toBeNull();
+  });
+
+  it('NAV-006: a dirty form asks with three choices; Zůstat keeps the user', async () => {
+    navigate.mockReset();
+    render(<Page dirty />);
+    expect(fireEvent.click(screen.getByText('Kapitoly'))).toBe(false);
+    expect(await screen.findByRole('button', { name: 'Zůstat' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Odejít bez uložení' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Uložit jako koncept' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Zůstat' }));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('NAV-006: Odejít bez uložení navigates to where the user was heading', async () => {
+    navigate.mockReset();
+    render(<Page dirty />);
+    fireEvent.click(screen.getByText('Kapitoly'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Odejít bez uložení' }));
+    expect(navigate).toHaveBeenCalledWith('/chapters', undefined);
+  });
+
+  it('NAV-006: Uložit jako koncept saves, then goes where the user was heading, not to the entity', async () => {
+    navigate.mockReset();
+    render(<Page dirty />);
+    fireEvent.click(screen.getByText('Kapitoly'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Uložit jako koncept' }));
+    await act(async () => {});
+    expect(navigate).toHaveBeenCalledWith('/chapters', {});
+  });
+
+  it('release after a save with something left to do goes to its own page, with state', () => {
+    navigate.mockReset();
+    render(<Page dirty />);
+    act(() => guard.release('/e', { publishFailed: true }, true));
+    expect(navigate).toHaveBeenCalledWith('/e', { state: { publishFailed: true }, replace: true });
+  });
+
+  it('go asks when dirty and navigates when clean', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Page dirty={false} />);
+    act(() => guard.go('/x'));
+    expect(navigate).toHaveBeenCalledWith('/x', undefined);
+    rerender(<Page dirty />);
+    act(() => guard.go('/y'));
+    expect(guard.pending).toBe('/y');
+  });
+
+  it('a link to another origin is left alone', () => {
+    render(<Page dirty />);
+    expect(fireEvent.click(screen.getByText('Ven'))).toBe(true);
+  });
+});

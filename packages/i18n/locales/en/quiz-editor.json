@@ -268,9 +268,18 @@
   "leave": {
     "title": "Leave without saving?",
     "close": "Close the question",
-    "text": "The changes in the quiz are not saved and will be lost.",
-    "stay": "Stay and save",
-    "leave": "Leave without saving"
+    "text": "The quiz has unsaved changes. You can save it as a draft, or leave and lose the changes.",
+    "textPublished": "The quiz has unsaved changes. You can save them, or leave and lose the changes.",
+    "stay": "Stay",
+    "leave": "Leave without saving",
+    "saveDraft": "Save as draft",
+    "savePublished": "Save changes"
+  },
+  "localDraft": {
+    "title": "Restore the version you were writing from {when}?",
+    "outdated": "The quiz has changed in the meantime. Saving the restored version replaces it; changes are not merged.",
+    "restore": "Restore",
+    "discard": "Discard"
   },
   "announce": {
     "added": "Question {n, number} added.",
