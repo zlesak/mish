@@ -268,9 +268,18 @@
   "leave": {
     "title": "Odejít bez uložení?",
     "close": "Zavřít dotaz",
-    "text": "Změny v kvízu nejsou uložené a ztratí se.",
-    "stay": "Zůstat a uložit",
-    "leave": "Odejít bez uložení"
+    "text": "Kvíz má neuložené změny. Můžete ho uložit jako koncept, nebo odejít, a změny se ztratí.",
+    "textPublished": "Kvíz má neuložené změny. Můžete je uložit, nebo odejít, a změny se ztratí.",
+    "stay": "Zůstat",
+    "leave": "Odejít bez uložení",
+    "saveDraft": "Uložit jako koncept",
+    "savePublished": "Uložit změny"
+  },
+  "localDraft": {
+    "title": "Obnovit rozepsanou verzi z {when}?",
+    "outdated": "Kvíz se mezitím změnil. Rozepsaná verze ho při uložení přepíše, změny se neslučují.",
+    "restore": "Obnovit",
+    "discard": "Zahodit"
   },
   "announce": {
     "added": "Otázka {n, number} přidána.",

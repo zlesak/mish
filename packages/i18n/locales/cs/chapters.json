@@ -312,11 +312,14 @@
       "close": "Zavřít"
     },
     "leave": {
-      "title": "Odejít ze stránky?",
-      "text": "Kapitola má neuložené změny. Když odejdete, ztratí se.",
+      "title": "Odejít bez uložení?",
+      "text": "Kapitola má neuložené změny. Můžete ji uložit jako koncept, nebo odejít, a změny se ztratí.",
       "stay": "Zůstat",
       "leave": "Odejít bez uložení",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "textPublished": "Kapitola má neuložené změny. Můžete je uložit, nebo odejít, a změny se ztratí.",
+      "saveDraft": "Uložit jako koncept",
+      "savePublished": "Uložit změny"
     },
     "deleteDialog": {
       "title": "Smazat kapitolu",
@@ -402,6 +405,12 @@
       "title": "{count, plural, one {Vložený odkaz na oblast nešel použít} few {# vložené odkazy na oblasti nešly použít} other {# vložených odkazů na oblasti nešlo použít}}",
       "text": "Odkaz nemá platný model, texturu nebo barvu oblasti. Text zůstal, propojte ho znovu tlačítkem Oblast modelu: {texts}",
       "dismiss": "Rozumím"
+    },
+    "localDraft": {
+      "title": "Obnovit rozepsanou verzi z {when}?",
+      "outdated": "Kapitola se mezitím změnila. Rozepsaná verze ji při uložení přepíše, změny se neslučují.",
+      "restore": "Obnovit",
+      "discard": "Zahodit"
     }
   },
   "owner": {

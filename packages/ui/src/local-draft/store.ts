@@ -1,0 +1,152 @@
+// The local, unsaved version of an editor (R57, #67): an IndexedDB record per (user, kind, entity), so a reload, a crash
+// or a closed tab does not lose a chapter or a quiz that was being written. It is a safety net, not a second copy of the
+// truth: the server's version wins unless the local one is newer (see `shouldOffer`), and nothing is ever merged.
+// A write that fails (quota: a chapter with large images, private window) is only logged, never thrown at the editor.
+
+/** The name the sign-out in `@mish/auth` deletes (V11-3); change both or neither. */
+export const DRAFT_DB = 'mish-drafts';
+const STORE = 'drafts';
+
+/** Drafts older than this are dropped when an editor starts (R57). */
+export const MAX_DRAFT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type DraftKind = 'chapter' | 'quiz';
+
+export interface DraftRecord<T = unknown> {
+  /** The server version the draft started from; null for a new entity. */
+  baseVersion: number | null;
+  /** Epoch milliseconds of the write. */
+  savedAt: number;
+  body: T;
+}
+
+/** The storage behind the hook; IndexedDB in the browser, memory in tests. */
+export interface DraftStore {
+  get(key: string): Promise<DraftRecord | undefined>;
+  put(key: string, record: DraftRecord): Promise<void>;
+  delete(key: string): Promise<void>;
+  keys(): Promise<string[]>;
+  /** Reads the records of keys at once (for the purge). */
+  entries(): Promise<[string, DraftRecord][]>;
+}
+
+/**
+ * `${sub}:${kind}:${id|new}`. The user id is part of the key, so another user of the same browser never sees the offer;
+ * a key without it would be shared by everybody, so it is refused.
+ */
+export function draftKey(sub: string | undefined, kind: DraftKind, id?: string | null): string {
+  if (!sub) throw new Error('A local draft needs the signed-in user id.');
+  return `${sub}:${kind}:${id ? id : 'new'}`;
+}
+
+export function createMemoryStore(): DraftStore & { data: Map<string, DraftRecord> } {
+  const data = new Map<string, DraftRecord>();
+  return {
+    data,
+    get: async (key) => data.get(key),
+    put: async (key, record) => void data.set(key, record),
+    delete: async (key) => void data.delete(key),
+    keys: async () => [...data.keys()],
+    entries: async () => [...data.entries()],
+  };
+}
+
+function request<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+export function createIndexedDbStore(factory: IDBFactory = indexedDB): DraftStore {
+  let opened: Promise<IDBDatabase> | undefined;
+  const open = () =>
+    (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const req = factory.open(DRAFT_DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+      req.onsuccess = () => {
+        const db = req.result;
+        // A deleted database (sign-out in another tab) must not be held open, and the next call opens it again.
+        db.onversionchange = () => {
+          db.close();
+          opened = undefined;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        opened = undefined;
+        reject(req.error ?? new Error('IndexedDB open failed'));
+      };
+    }));
+  const store = async (mode: IDBTransactionMode) => (await open()).transaction(STORE, mode).objectStore(STORE);
+  return {
+    get: async (key) => (await request((await store('readonly')).get(key))) as DraftRecord | undefined,
+    put: async (key, record) => void (await request((await store('readwrite')).put(record, key))),
+    delete: async (key) => void (await request((await store('readwrite')).delete(key))),
+    keys: async () => (await request((await store('readonly')).getAllKeys())).map(String),
+    entries: async () => {
+      const s = await store('readonly');
+      const [keys, values] = await Promise.all([request(s.getAllKeys()), request(s.getAll())]);
+      return keys.map((k, i) => [String(k), values[i] as DraftRecord]);
+    },
+  };
+}
+
+/** The browser's store, or undefined where IndexedDB does not exist (the editor then simply has no local draft). */
+export function browserStore(): DraftStore | undefined {
+  try {
+    return typeof indexedDB === 'undefined' ? undefined : createIndexedDbStore();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Logs the kind of failure only: a draft holds the user's own text, which never goes to a log. */
+export function logDraftFailure(action: string, error: unknown): void {
+  console.warn(`Local draft: ${action} failed`, error instanceof Error ? error.name : 'error');
+}
+
+/**
+ * Drops what the editor must never offer: records older than seven days and records of other users (a previous user of
+ * this browser). Failures are logged and swallowed.
+ */
+export async function purgeDrafts(
+  store: DraftStore,
+  options: { sub: string; now: number; maxAgeMs?: number },
+): Promise<void> {
+  try {
+    const maxAge = options.maxAgeMs ?? MAX_DRAFT_AGE_MS;
+    for (const [key, record] of await store.entries()) {
+      const own = key.startsWith(`${options.sub}:`);
+      if (!own || options.now - record.savedAt > maxAge) await store.delete(key);
+    }
+  } catch (error) {
+    logDraftFailure('purge', error);
+  }
+}
+
+export interface OfferInput {
+  record: DraftRecord;
+  /** The server's version and `updated` instant (epoch ms); absent for a new entity. */
+  server?: { version: number; updated: number | null };
+  /** True when the record's body equals what the editor starts with (nothing to restore). */
+  sameAsStart: boolean;
+}
+
+/**
+ * NAV-007: the offer is made only for a local version newer than the server's (`savedAt` after `updated`), or one
+ * started from the version the server still has and different from what the editor shows. An older local version is
+ * never offered, whatever it contains.
+ */
+export function shouldOffer({ record, server, sameAsStart }: OfferInput): boolean {
+  if (sameAsStart) return false;
+  if (!server) return true;
+  // The server did not say when it last changed: nothing proves the local version old, and losing work is worse.
+  if (server.updated === null || record.savedAt > server.updated) return true;
+  return record.baseVersion === server.version;
+}
+
+/** The server moved on after the draft was started: restoring it replaces newer work (no merging, only a warning). */
+export function isOutdated(record: DraftRecord, server?: { version: number }): boolean {
+  return server !== undefined && record.baseVersion !== null && record.baseVersion < server.version;
+}

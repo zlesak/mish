@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { followOperation, isApiError } from '@mish/api-client';
 import {
   createModel,
@@ -14,6 +14,7 @@ import type { Operation } from '@mish/api-client/operations';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
+import { useLeaveGuard } from '@mish/ui/leave-guard';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { DropZone, FileGroup } from '@mish/ui/drop-zone';
 import { FileList, FileRow, type FileStatus } from '@mish/ui/file-list';
@@ -30,7 +31,6 @@ import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
 import { buildTree, formFindings, toApiTree, type FileEntry, type FormFinding } from './files';
 import { findingText } from './findingText';
-import { useLeaveGuard } from './useLeaveGuard';
 import { useUploads, type PendingConflict } from './useUploads';
 import styles from './ModelForm.module.css';
 
@@ -121,7 +121,8 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const dirtyForm =
     entries.length > 0 || name !== (model?.name ?? '') || description !== (model?.studentDescription ?? '');
   const dirty = saving === null && dirtyForm;
-  const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'));
+  const navigate = useNavigate();
+  const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate);
 
   const colorFindings = useAreaColorChecks(entries);
   const { errors, warnings, pending } = formFindings({

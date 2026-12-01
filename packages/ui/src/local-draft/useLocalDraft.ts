@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  browserStore,
+  draftKey,
+  isOutdated,
+  logDraftFailure,
+  purgeDrafts,
+  shouldOffer,
+  type DraftKind,
+  type DraftRecord,
+  type DraftStore,
+} from './store';
+
+export const WRITE_DEBOUNCE_MS = 5000;
+
+export interface UseLocalDraftOptions<T> {
+  /** The signed-in user id (token `sub`); without it nothing is stored or offered. */
+  sub: string | undefined;
+  kind: DraftKind;
+  /** The entity's id; absent for a new one. */
+  id?: string | undefined;
+  /** What the server has now (edit of an existing entity); `updated` is epoch ms. */
+  server?: { version: number; updated: number | null } | undefined;
+  /** The body the editor starts with (server data or empty): a record equal to it is not offered. */
+  start: T;
+  /** The body as the editor has it now. */
+  current: T;
+  /** Written (every five seconds) only while the editor has unsaved changes. */
+  dirty: boolean;
+  /** False when this editor already started from a restored draft: no second offer. */
+  offerEnabled?: boolean;
+  /** Called with the stored body when the user restores it. */
+  onRestore: (body: T) => void;
+  store?: DraftStore | undefined;
+  debounceMs?: number;
+  now?: () => number;
+}
+
+export interface LocalDraftOffer {
+  savedAt: number;
+  /** The server version changed after the draft started ("mezitím se změnila"). */
+  outdated: boolean;
+}
+
+export interface LocalDraft {
+  offer: LocalDraftOffer | null;
+  restore: () => void;
+  discard: () => void;
+  /** After a successful save: deletes the record and stops writing for the rest of this editor's life. */
+  clear: () => void;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The editors' local draft (R57, NAV-007): purges old records at start, offers a newer stored version, and writes the
+ * current body at most every five seconds while there are unsaved changes. Storage failures are logged, never thrown.
+ */
+export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
+  const { sub, kind, id, dirty, current, debounceMs = WRITE_DEBOUNCE_MS } = options;
+  const [store] = useState<DraftStore | undefined>(() => options.store ?? browserStore());
+  const [offered, setOffered] = useState<{ record: DraftRecord; outdated: boolean } | null>(null);
+  const key = sub ? draftKey(sub, kind, id) : undefined;
+  const latestRef = useRef(options);
+  useEffect(() => {
+    latestRef.current = options;
+  });
+  const closedRef = useRef(false);
+  const waitingRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const bodyRef = useRef(current);
+
+  // Start: purge, then look for something to offer.
+  const offerEnabled = options.offerEnabled ?? true;
+  useEffect(() => {
+    if (!store || !key || !sub) return;
+    let cancelled = false;
+    waitingRef.current = offerEnabled;
+    void (async () => {
+      const now = latestRef.current.now?.() ?? Date.now();
+      await purgeDrafts(store, { sub, now });
+      if (!offerEnabled) return;
+      let shown = false;
+      try {
+        const record = await store.get(key);
+        if (cancelled) return;
+        const { server, start } = latestRef.current;
+        if (record && shouldOffer({ record, ...(server ? { server } : {}), sameAsStart: same(record.body, start) })) {
+          setOffered({ record, outdated: isOutdated(record, server) });
+          shown = true;
+        }
+      } catch (error) {
+        logDraftFailure('read', error);
+      } finally {
+        // Writes stay paused while the offer is open: typing must not overwrite the record that is being offered.
+        if (!cancelled && !shown) waitingRef.current = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [store, key, sub, offerEnabled]);
+
+  const write = useCallback(async () => {
+    timerRef.current = undefined;
+    if (!store || !key || closedRef.current || waitingRef.current) return;
+    const { server } = latestRef.current;
+    try {
+      await store.put(key, {
+        baseVersion: server?.version ?? null,
+        savedAt: latestRef.current.now?.() ?? Date.now(),
+        body: bodyRef.current,
+      });
+    } catch (error) {
+      logDraftFailure('write', error);
+    }
+  }, [store, key]);
+
+  useEffect(() => {
+    bodyRef.current = current;
+    if (!dirty || !store || !key || closedRef.current) return;
+    // A write is already due: it will carry this body too (every five seconds, not after every key stroke).
+    timerRef.current ??= setTimeout(() => void write(), debounceMs);
+  }, [current, dirty, store, key, debounceMs, write]);
+
+  // Leaving the page (a reload, a closed tab) writes what is waiting, best effort.
+  useEffect(() => {
+    const flush = () => {
+      if (timerRef.current === undefined) return;
+      clearTimeout(timerRef.current);
+      void write();
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      // Unmounting (Back, a link) with a write still due: write it now, the edit must survive leaving. `clear()` has
+      // closed the draft after a save, so nothing is written then.
+      if (timerRef.current !== undefined) {
+        clearTimeout(timerRef.current);
+        void write();
+      }
+      timerRef.current = undefined;
+    };
+  }, [write]);
+
+  const remove = useCallback(async () => {
+    if (!store || !key) return;
+    try {
+      await store.delete(key);
+    } catch (error) {
+      logDraftFailure('delete', error);
+    }
+  }, [store, key]);
+
+  return {
+    offer: offered ? { savedAt: offered.record.savedAt, outdated: offered.outdated } : null,
+    restore: () => {
+      if (!offered) return;
+      waitingRef.current = false;
+      setOffered(null);
+      latestRef.current.onRestore(offered.record.body as T);
+    },
+    discard: () => {
+      waitingRef.current = false;
+      setOffered(null);
+      void remove();
+    },
+    clear: () => {
+      closedRef.current = true;
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+      void remove();
+    },
+  };
+}
