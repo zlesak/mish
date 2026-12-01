@@ -6,7 +6,6 @@ import {
   disposeOwnChapter,
   disposeReading,
   ownChapterFixture,
-  resetReadingProgress,
   readingFixture,
   type OwnChapter,
   type ReadingFixture,
@@ -54,9 +53,9 @@ async function openChapter(page: Page, path: string) {
 
 Given('student {string} otevře publikovanou testovací kapitolu', async ({ page, context, reading }, user: TestUser) => {
   await useSession(context, user);
-  // Without an anchor the reader resumes where this user last read (CH-031): start from the first subchapter.
-  await resetReadingProgress(reading, user);
-  await openChapter(page, `/chapters/${reading.published.id}`);
+  // The first subchapter named in the address: without an anchor the reader resumes on this user's last one (CH-031), which
+  // other scenarios and specs move. Only the resume scenario (own chapter) depends on stored progress.
+  await openChapter(page, `/chapters/${reading.published.id}?podkapitola=${reading.subchapterIds[0]}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
 });
 

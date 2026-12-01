@@ -436,23 +436,27 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
             ) : models.isError && !models.data ? (
               // The batch failed (outage, network): not "not available" (that says the model is gone), but an error
               // the reader can retry; the text stays readable (DEVCR-M2-8 MINOR 2).
-              <Notification
-                tone="danger"
-                title={t('reader.model.error')}
-                action={
-                  <Button variant="secondary" onPress={() => void models.refetch()}>
-                    {t('common.retry')}
-                  </Button>
-                }
-              >
-                {problemText(models.error)}
-              </Notification>
+              <div className={slot.notice}>
+                <Notification
+                  tone="danger"
+                  title={t('reader.model.error')}
+                  action={
+                    <Button variant="secondary" onPress={() => void models.refetch()}>
+                      {t('common.retry')}
+                    </Button>
+                  }
+                >
+                  {problemText(models.error)}
+                </Notification>
+              </div>
             ) : !models.data?.some((m) => m.id === step.modelId) ? (
               // Left out of the batch answer: a draft for a student or deleted (#50, board KStavy). Said here, in
               // every browser (also without WebGL), and the viewer's code is not downloaded for nothing.
-              <Notification tone="info" title={t('reader.model.unavailable.title')}>
-                {t('reader.model.unavailable.text')}
-              </Notification>
+              <div className={slot.notice}>
+                <Notification tone="info" title={t('reader.model.unavailable.title')}>
+                  {t('reader.model.unavailable.text')}
+                </Notification>
+              </div>
             ) : (
               <Scene models={models.data ?? []} activeModelId={step.modelId} viewerRef={viewerRef} onAreas={onAreas} />
             )}

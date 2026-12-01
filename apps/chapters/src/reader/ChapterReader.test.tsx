@@ -474,7 +474,9 @@ describe('area links and unavailable models', () => {
     models = [{ id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } }];
     render(remote(i18n, '/chapters/c1?podkapitola=s3'));
     // `open` resets models; here only femur is returned, tibia (subchapter 3) is a draft.
-    expect(await screen.findByText(t('reader.model.unavailable.title'))).toBeTruthy();
+    const unavailable = await screen.findByText(t('reader.model.unavailable.title'));
+    // In the box of the viewer's slot, so the swap from the loading box moves nothing (CLS).
+    expect(unavailable.closest('[class*="notice"]')).not.toBeNull();
     // The viewer is not mounted for a model the reader may not see.
     expect(screen.queryByTestId('scene')).toBeNull();
     expect(shownText().textContent).toContain('Malý CHOCHOLIK');

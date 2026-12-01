@@ -2,7 +2,6 @@
 // lib/seed-chapter.ts) and a draft chapter of the test's own, created through the API (a chapter write is not an
 // upload, so nginx's upload limit does not apply) and deleted afterwards.
 import { randomUUID } from 'node:crypto';
-import type { TestUser } from './keycloak';
 import { apiAs, createChapterViaApi, deleteChapterViaApi } from './api';
 import { readSeed, SEED_MODEL_NAME } from './seed';
 import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, SEED_SUBCHAPTER_IDS, SEED_SUBCHAPTERS } from './seed-chapter';
@@ -38,22 +37,6 @@ export async function readingFixture(): Promise<ReadingFixture> {
       modelNames: { main: SEED_MODEL_NAME, second: SEED_CHAPTER_MODELS.second, draft: SEED_CHAPTER_MODELS.draft },
       mainModelId: model,
     };
-  } finally {
-    await api.dispose();
-  }
-}
-
-/**
- * The reader opens a chapter without `?podkapitola=` on the last subchapter its user read (CH-031, #88), and every visit
- * moves that. A test that opens the seeded chapter and expects its first subchapter puts the user back there first.
- */
-export async function resetReadingProgress(reading: ReadingFixture, user: TestUser): Promise<void> {
-  const api = await apiAs(user);
-  try {
-    const response = await api.put(`/api/chapters/${reading.published.id}/reading-progress`, {
-      data: { subchapterId: reading.subchapterIds[0], read: false },
-    });
-    if (!response.ok()) throw new Error(`reset reading progress: ${response.status()} ${await response.text()}`);
   } finally {
     await api.dispose();
   }
