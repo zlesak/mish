@@ -11,7 +11,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { useGetQuizResult } from '@mish/api-client/assessment';
 import { useProblemText } from '../player/problem';
-import { gradeOf } from './grade';
+import { gradeOf } from '../common/grade';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
 
@@ -32,7 +32,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   if (query.isPending) {
     return (
       <Page title={t('result.title')}>
-        <Skeleton label={t('common.loading')} rows={4} />
+        {/* About as tall as the result's summary card and first question, so the page below does not jump when the
+            result arrives (M3-12 perf: CLS 0.091 with 4 rows on the reference network, limit 0.1). */}
+        <Skeleton label={t('common.loading')} rows={10} />
       </Page>
     );
   }
@@ -118,9 +120,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
             {t('result.score')}
           </h2>
           <div className={styles.score}>
-            <span className={styles.scoreBig}>
-              {format.percentage(result.percentage, { maximumFractionDigits: 0 })}
-            </span>
+            <span className={styles.scoreBig}>{format.percentage(result.percentage, { wholeDown: true })}</span>
             <span className={styles.prompt}>{gradeText}</span>
             <dl className={styles.params}>
               <div>

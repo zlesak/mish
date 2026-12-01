@@ -48,9 +48,11 @@ export interface ModelViewerProps {
   onUnavailable?: (modelId: string) => void;
   /**
    * The area list under the scene: always shown (default), or `collapsible` – folded behind "Oblasti modelu (N)" on a
-   * narrow screen (below 40rem), e.g. under a chapter's text on a phone (M2-8). Wide screens always show it.
+   * narrow screen (below 40rem), e.g. under a chapter's text on a phone (M2-8). Wide screens always show it. `hidden`:
+   * no list at all, for a host with its own control of the same selection (the quiz player's letter radios, M3-9) –
+   * the selection, its announcement and the correct-area note stay.
    */
-  areaList?: 'shown' | 'collapsible';
+  areaList?: 'shown' | 'collapsible' | 'hidden';
   /**
    * How areas are named (#41): `names` (default, `label` of each area) or `letters` – quiz questions on a texture. In
    * letters mode the viewer shows and announces only `area.letter` (the list is a group of toggle buttons named
@@ -190,16 +192,18 @@ function ViewerFallback({
         {t('fallback.body')}
       </Notification>
       {poster ? <img className={styles.poster} src={poster.src} alt={poster.alt} /> : null}
-      <AreaList
-        areas={areas}
-        collapsible={areaList === 'collapsible'}
-        areaLabels={areaLabels}
-        selected={current}
-        onSelect={(area) => {
-          setSelected(area);
-          onAreaSelect?.(area);
-        }}
-      />
+      {areaList === 'hidden' ? null : (
+        <AreaList
+          areas={areas}
+          collapsible={areaList === 'collapsible'}
+          areaLabels={areaLabels}
+          selected={current}
+          onSelect={(area) => {
+            setSelected(area);
+            onAreaSelect?.(area);
+          }}
+        />
+      )}
       <p className={styles.announcement} role="status">
         {selectedText(current, areaLabels, t)}
       </p>
@@ -555,13 +559,15 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         </Notification>
       ) : null}
 
-      <AreaList
-        areas={areas}
-        collapsible={props.areaList === 'collapsible'}
-        areaLabels={areaLabels}
-        selected={highlight ?? null}
-        onSelect={(area) => selectArea(sameArea(area, highlight) ? null : area)}
-      />
+      {props.areaList === 'hidden' ? null : (
+        <AreaList
+          areas={areas}
+          collapsible={props.areaList === 'collapsible'}
+          areaLabels={areaLabels}
+          selected={highlight ?? null}
+          onSelect={(area) => selectArea(sameArea(area, highlight) ? null : area)}
+        />
+      )}
       <p className={styles.announcement} role="status">
         {selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null)}
       </p>

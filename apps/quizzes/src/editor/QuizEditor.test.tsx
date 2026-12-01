@@ -258,6 +258,23 @@ describe('creating a quiz (#90)', () => {
     expect(sent('POST', '/api/quizzes')).toHaveLength(0);
   });
 
+  it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
+    await openNew();
+    const u = user();
+    const points = field(t('card.points')) as HTMLInputElement;
+    // maxLength 3 used to cut a pasted "1000" to a valid "100" without a word; the field now keeps all four digits.
+    expect(Number(points.getAttribute('maxlength'))).toBeGreaterThanOrEqual(4);
+    for (const label of [t('basics.timeLimit'), t('basics.maxAttempts')]) {
+      const input = screen.getByRole('textbox', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}`) });
+      expect(Number(input.getAttribute('maxlength'))).toBeGreaterThanOrEqual(4);
+    }
+    fireEvent.change(points, { target: { value: '1000' } });
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    expect(await screen.findByText(t('blocked.titleSave'))).toBeTruthy();
+    await waitFor(() => expect(field(t('card.points')).getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByRole('textbox', { name: t('card.text') }).tagName).toBe('TEXTAREA');
+  });
+
   it(
     'every type: single, multiple, open, matching, ordering and texture are authored and sent with their keys',
     async () => {

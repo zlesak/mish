@@ -37,6 +37,9 @@ const result = {
 
 let quizzes: unknown[] = [];
 let quizzesStatus = 200;
+/** When set, the results request waits for this promise (results still loading). */
+let resultsGate: Promise<void> | null = null;
+let resultPercentage = 60;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
@@ -47,7 +50,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     return quizzesStatus === 200
       ? json({ elements: quizzes, total: quizzes.length, page: 0, size: 20 })
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
-  if (url.pathname === '/api/results') return json({ elements: [result], total: 1, page: 0, size: 20 });
+  if (url.pathname === '/api/results') {
+    if (resultsGate) await resultsGate;
+    return json({ elements: [{ ...result, percentage: resultPercentage }], total: 1, page: 0, size: 20 });
+  }
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
 const requests = (path: string) =>
@@ -78,6 +84,8 @@ afterEach(() => {
   fetchSpy.mockClear();
   quizzes = [];
   quizzesStatus = 200;
+  resultsGate = null;
+  resultPercentage = 60;
 });
 
 describe('Ověřte si znalosti', () => {
@@ -103,6 +111,26 @@ describe('Ověřte si znalosti', () => {
     expect(results).toHaveLength(1);
     expect(results[0]!.searchParams.get('latestPerQuiz')).toBe('true');
     expect(results[0]!.searchParams.get('chapterId')).toBe('c1');
+  });
+
+  it('while the results load, each quiz keeps the place of its result line (no layout shift, DEVCR-M3-10 NIT-2)', async () => {
+    let open: () => void = () => undefined;
+    resultsGate = new Promise((resolve) => (open = resolve));
+    quizzes = [quiz('q1', 'Kosti stehna'), quiz('q2', 'Pánev')];
+    const { container } = render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('link', { name: 'Pánev' });
+    await vi.waitFor(() => expect(requests('/api/results')).toHaveLength(1));
+    expect(container.querySelectorAll('li [data-pending]')).toHaveLength(2);
+    open();
+    await screen.findByRole('link', { name: /60\s?%/ });
+    expect(container.querySelectorAll('[data-pending]')).toHaveLength(0);
+  });
+
+  it('DEVCR-M3-12 NIT-6: the latest result is a whole percent rounded down, as on the result page (89.6 % → 89 %)', async () => {
+    resultPercentage = 89.6;
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByRole('link', { name: /^89\s?%/ })).toBeTruthy();
   });
 
   it('a chapter without quizzes has no section, and nobody asks for results', async () => {

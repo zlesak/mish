@@ -212,13 +212,15 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
   useEffect(() => {
     let last = 0;
     const resync = () => {
-      if (doneRef.current || document.visibilityState !== 'visible') return;
+      // A submission in flight decides the end itself (its result, or 409 closed); a resync now could find the attempt
+      // already submitted and flash the "closed" dialog before the result page (DEVCR-M3-9 R2-3).
+      if (doneRef.current || finishedRef.current || document.visibilityState !== 'visible') return;
       const at = playerClock.now();
       if (at - last < RESYNC_MIN_MS) return;
       last = at;
       void getQuizAttempt(initial.attemptId).then(
         (fresh) => {
-          if (doneRef.current) return;
+          if (doneRef.current || finishedRef.current) return;
           if (fresh.state !== 'in-progress') {
             finishedRef.current = true;
             doneRef.current = true;
@@ -251,8 +253,11 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
 
   const questions = attempt.questions;
   const total = questions.length;
-  const answered = questions.filter((q) => saver.isAnswered(q.questionId)).length;
-  const missing = questions.filter((q) => !saver.isAnswered(q.questionId));
+  // An answer the server refused is not sent with the submission (saves.ts), so the result will say "Nezodpovězeno":
+  // the progress, the numbers and the summary say so already (DEVCR-M3-9 R2-2).
+  const counts = (questionId: string) => saver.isAnswered(questionId) && !saver.isRefused(questionId);
+  const answered = questions.filter((q) => counts(q.questionId)).length;
+  const missing = questions.filter((q) => !counts(q.questionId));
   const onSummary = step >= total;
   const current = onSummary ? null : questions[step]!;
   const left = countdown.left(now);
@@ -260,6 +265,7 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
 
   const stateTag = (q: AttemptQuestion) => {
     if (!saver.isAnswered(q.questionId)) return { text: t('player.state.unanswered'), tone: 'none' as const };
+    if (saver.isRefused(q.questionId)) return { text: t('player.state.refused'), tone: 'todo' as const };
     const p = partial(q, saver.answer(q.questionId));
     return p
       ? { text: t('player.state.partial', p), tone: 'todo' as const }
@@ -337,7 +343,8 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
         </Notification>
       ) : null}
       {saver.offline ? (
-        <Notification tone="warning" title={t('player.offline.title')}>
+        // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
+        <Notification tone="warning" live="polite" title={t('player.offline.title')}>
           {t('player.offline.text')}
         </Notification>
       ) : null}
@@ -371,7 +378,7 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
       <nav aria-label={t('player.nav.label')} className={styles.stepsNav}>
         <ol className={styles.steps}>
           {questions.map((q, index) => {
-            const done = saver.isAnswered(q.questionId);
+            const done = counts(q.questionId);
             return (
               <li key={q.questionId}>
                 <button

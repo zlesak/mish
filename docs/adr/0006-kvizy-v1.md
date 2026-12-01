@@ -247,6 +247,10 @@ K rozhodnutím patří tři zápisy tvaru, které plynou z D8 a R41 a nejsou sam
   konzumenta `QuizChanged` (obvykle do sekundy), do té doby předchozí; výsledek kvízu, jehož `QuizChanged` ještě
   nedoběhl, vidí jen student a správce. Po smazání kvízu zůstane náhrobek s posledním vlastníkem (`QuizDeleted` nese
   `ownerId`), takže výsledky neosiří.
+- **Q16 a pokus učitele o cizí kvíz (doplněno v M3-12):** učitel, který cizí publikovaný kvíz sám vyplní, je v tu
+  chvíli student jako každý jiný: pokus dostane bez klíče, a po odevzdání vidí správné odpovědi svého výsledku jen
+  podle R47 (nastavení kvízu), stejně jako student. Klíč tím „nezíská“ víc než kterýkoli student, který kvíz
+  odevzdal; Q16 („klíč jen vlastník a správce“) se týká čtení kvízu, ne vlastního výsledku (ověřeno v M3-5, dana).
 - **Proč:** kurzy jsou až ve v1.1, takže „studenti mého kurzu“ ve v1 nejde vyhodnotit; vlastník kvízu je jediná
   vazba učitel ↔ výsledek, kterou v1 má. Projekce místo dotazu do `quizzes`: po smazání kvízu by se vlastník neměl kde
   zjistit a čtení výsledků by záviselo na modulu kvízů (T-B3-02 izolace výsledků).

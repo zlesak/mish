@@ -1,13 +1,18 @@
 // LCP and CLS per route (docs/nfr.md, TS-06, VO-01): every route the app links to, plus the scene routes, loaded cold
 // SAMPLES times on the reference network (10 Mbit/s, 40 ms RTT, Chrome DevTools emulation) and judged at p75.
 // M2-14: the M2 routes (models, chapters) also signed in, over the seeded content, and the first display of the
-// seeded model (nfr.md "První zobrazení modelu" < 5 s on its own network, 50 Mbit/s and 20 ms).
+// seeded model (nfr.md "První zobrazení modelu" < 5 s on its own network, 50 Mbit/s and 20 ms). M3-12: the M3 routes
+// (quizzes) signed in too, the attempt and the result over a quiz and an attempt made for the run.
 // Runs in its own project after the functional suite, one load at a time, so the numbers are not other tests' noise.
 // Results: test-results/vitals/<route>.json (CI artifact) and one console line per route.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { remotes } from '../../apps/shell/src/remotes';
+import { hrefs as quizHrefs } from '../../apps/quizzes/src/routes';
+import { apiAs } from '../lib/api';
+import { createQuizViaApi } from '../lib/quiz-player-fixture';
 import type { TestUser } from '../lib/keycloak';
 import { notSwept, routeList } from '../lib/route-list';
 import { settle } from '../lib/routes';
@@ -123,6 +128,64 @@ test(
         m2Routes.filter((r) => !r.role).map((r) => r.path),
         'bart',
       )),
+    ];
+    expect(problems).toEqual([]);
+  },
+);
+
+/** Listed routes of the M3 remote (quizzes) with the seeded quiz; attempt and result get their own data below. */
+const m3Routes = routeList.filter((r) => r.template.startsWith(remotes.quizzes.basePath));
+
+/**
+ * A quiz without a limit (no expiry during the samples) and one finished attempt of bart: the attempt route then opens
+ * bart's own second attempt ("Pokračovat" after the first sample), the result route his result.
+ */
+async function attemptAndResult(): Promise<{ attempt: string; result: string }> {
+  const alice = await apiAs('alice');
+  const bart = await apiAs('bart');
+  try {
+    const quiz = await createQuizViaApi(alice, { texture: false, timeLimit: 0 });
+    const started = await bart.post('/api/attempts', { data: { quizId: quiz.id } });
+    // A failed start must say so here, not later as a submit to /attempts/undefined (DEVCR-M3-12 NIT-7).
+    if (!started.ok()) throw new Error(`start: ${started.status()} ${await started.text()}`);
+    const { attemptId } = (await started.json()) as { attemptId: string };
+    const submitted = await bart.post(`/api/attempts/${attemptId}/submit`, {
+      headers: { 'Idempotency-Key': randomUUID() },
+      data: { answers: [] },
+    });
+    if (!submitted.ok()) throw new Error(`submit: ${submitted.status()} ${await submitted.text()}`);
+    const { id } = (await submitted.json()) as { id: string };
+    const base = remotes.quizzes.basePath;
+    return { attempt: quizHrefs.attempt(base, quiz.id), result: quizHrefs.result(base, id) };
+  } finally {
+    await alice.dispose();
+    await bart.dispose();
+  }
+}
+
+test(
+  'M3 routes signed in, over the seeded quiz: LCP < 2.5 s and CLS <= 0.1 at p75 (teacher his routes, student his)',
+  { tag: ['@perf', '@stack', '@quizzes'] },
+  async ({ browser, baseURL }) => {
+    test.setTimeout(1_200_000);
+    expect(m3Routes.length, 'the quizzes remote lists its routes').toBeGreaterThanOrEqual(8);
+    const own = await attemptAndResult();
+    // The placeholder examples of the attempt and the result (never a real page) are replaced by the run's own data.
+    const listed = (filter: (r: (typeof m3Routes)[number]) => boolean) =>
+      m3Routes
+        .filter(filter)
+        .filter((r) => !r.template.endsWith('/pokus') && !r.template.endsWith('/:resultId'))
+        .map((r) => r.path);
+    const problems = [
+      // alice owns the seeded quiz: every route but the attempt (a teacher can take a quiz, it is bart's path here).
+      ...(await measureRoutes(
+        browser,
+        baseURL!,
+        listed(() => true),
+        'alice',
+      )),
+      // bart: the listing, the detail, "Moje výsledky", the start of an attempt and a result.
+      ...(await measureRoutes(browser, baseURL!, [...listed((r) => !r.role), own.attempt, own.result], 'bart')),
     ];
     expect(problems).toEqual([]);
   },

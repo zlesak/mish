@@ -1,7 +1,8 @@
 // Tiptap (the editor library) and the editor page load only on the editor routes (M2-10 Done: the library is not in
 // the downloads of /chapters and /chapters/:id; the e2e network test is the live check). Statically: nothing outside
 // editor/ imports the editor except App.tsx through a dynamic import(), and inside editor/ only content/ may name the
-// library (adapter.ts), and only content/index.ts imports content/ — lazily.
+// library (adapter.ts), and only content/index.ts imports content/ — lazily. The toolbar's menus (@mish/ui/menu, React
+// Aria's menu stack) load on the first press only (M3-14): no file of the remote imports them statically, only types.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -12,9 +13,11 @@ const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
 );
 const read = (f: string) => readFileSync(path.join(src, f), 'utf8');
 
-/** Static imports (`import … from '…'`, `export … from '…'`) of a source. */
-const staticImports = (text: string) =>
-  [...text.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]!);
+/** Static imports (`import … from '…'`, `export … from '…'`, a side-effect `import '…'`) of a source; not `import type`. */
+const staticImports = (text: string) => [
+  ...[...text.matchAll(/^\s*(?:import|export)\s(?!type\s)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]!),
+  ...[...text.matchAll(/^\s*import\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]!),
+];
 
 export function boundaryProblems(source: (f: string) => string = read): string[] {
   const problems: string[] = [];
@@ -23,6 +26,8 @@ export function boundaryProblems(source: (f: string) => string = read): string[]
     for (const target of staticImports(source(file))) {
       const resolved = target.startsWith('.') ? path.join(path.dirname(file), target) : target;
       if (!inEditor && resolved.startsWith('editor')) problems.push(`${file} imports ${target} statically`);
+      if (target === '@mish/ui/menu')
+        problems.push(`${file} imports @mish/ui/menu statically (the toolbar menus load on the first press, M3-14)`);
       if (target.startsWith('@tiptap/') && !file.startsWith(path.join('editor', 'content') + path.sep))
         problems.push(`${file} imports ${target} (Tiptap belongs to editor/content/ only)`);
       // `./content` itself (content/index.ts) is the lazy wrapper; any module inside content/ is the library side.
@@ -63,6 +68,16 @@ describe('the editor loads lazily', () => {
       f === page ? `import { TiptapEditor } from './content/TiptapEditor';\n${read(f)}` : read(f);
     expect(boundaryProblems(mutated)).toEqual([
       `${page} imports the editor library module ./content/TiptapEditor statically`,
+    ]);
+  });
+
+  it('mutant: an eager @mish/ui/menu import in the toolbar is reported (DEVCR-M3-14 NIT 4); a type import is not', () => {
+    const toolbar = path.join('editor', 'content', 'EditorToolbar.tsx');
+    expect(read(toolbar)).toMatch(/^import type \{[^}]*\} from '@mish\/ui\/menu';$/m);
+    const mutated = (f: string) =>
+      f === toolbar ? `import { MenuButton } from '@mish/ui/menu';\n${read(f)}` : read(f);
+    expect(boundaryProblems(mutated)).toEqual([
+      `${toolbar} imports @mish/ui/menu statically (the toolbar menus load on the first press, M3-14)`,
     ]);
   });
 });

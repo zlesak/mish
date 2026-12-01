@@ -5,7 +5,7 @@ import { Checkbox } from '@mish/ui/checkbox';
 import { Notification } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
 import type { Draft } from './draft';
-import { Field, NativeSelect, TextArea } from './fields';
+import { Field, NativeSelect, NUMBER_INPUT_MAX, TextArea } from './fields';
 import styles from './Editor.module.css';
 
 const NO_CHAPTER = '__none__';
@@ -61,7 +61,7 @@ export function BasicsPanel({ draft, onChange, messages, chapters, chaptersFaile
             description={t('basics.timeLimitHint')}
             value={draft.timeLimit}
             inputMode="numeric"
-            maxLength={3}
+            maxLength={NUMBER_INPUT_MAX}
             onChange={(timeLimit) => onChange({ timeLimit })}
             {...timeLimitError}
           />
@@ -72,7 +72,7 @@ export function BasicsPanel({ draft, onChange, messages, chapters, chaptersFaile
             description={t('basics.maxAttemptsHint')}
             value={draft.maxAttempts}
             inputMode="numeric"
-            maxLength={2}
+            maxLength={NUMBER_INPUT_MAX}
             onChange={(maxAttempts) => onChange({ maxAttempts })}
             {...attemptsError}
           />

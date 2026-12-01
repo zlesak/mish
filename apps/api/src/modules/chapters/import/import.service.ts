@@ -2,7 +2,7 @@ import type { Readable } from 'node:stream';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import busboy from 'busboy';
 import type { Request } from 'express';
-import { MongoNetworkError, ObjectId, type Collection, type MongoClient } from 'mongodb';
+import { MongoNetworkError, MongoServerSelectionError, ObjectId, type Collection, type MongoClient } from 'mongodb';
 import {
   AuditLog,
   err,
@@ -77,8 +77,11 @@ export function conversionFailure(
   return { code: 'INTERNAL_ERROR' };
 }
 
+// A server-selection timeout (a primary election, a replica briefly unreachable) is as transient as a dropped
+// connection (DEVCR-M3-3 NIT-4).
 const isTransientStorageError = (e: unknown): boolean =>
   e instanceof MongoNetworkError ||
+  e instanceof MongoServerSelectionError ||
   (e instanceof Error &&
     (e as { hasErrorLabel?: (label: string) => boolean }).hasErrorLabel?.('RetryableReadError') === true);
 

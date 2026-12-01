@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/classify.ts';
 import { parseAreasCsv } from '../../packages/model-files/src/csv.ts';
 import { inspectObj } from '../../packages/model-files/src/obj.ts';
-import type { SeedApi } from './api.ts';
-import { SEED_CHAPTERS, SEED_IMAGE, SEED_MODELS, type SeedFile } from './data.ts';
+import { checkQuizForPublish, parseQuiz, type QuizInput } from '../../packages/quiz-core/src/index.ts';
+import { FIND_MAX_PAGES, FIND_PAGE_SIZE, SeedApi } from './api.ts';
+import { SEED_CHAPTERS, SEED_IMAGE, SEED_MODELS, SEED_QUIZZES, type SeedFile } from './data.ts';
 import { seed } from './seed.ts';
 import { gradientTexture, hex, png } from './synthetic.ts';
 
@@ -77,11 +78,96 @@ describe('synthetic files', () => {
   });
 });
 
+describe('seed quizzes (M3-12, PLAN-M3 §5.3)', () => {
+  const refs = Object.fromEntries(SEED_MODELS.map((m) => [m.key, { id: `${m.key}-id`, areasTextureId: `${m.key}-t` }]));
+  const chapters = { tvary: { id: 'ch-tvary' }, anuloid: { id: 'ch-anuloid' } };
+  const inputs = SEED_QUIZZES.map((q) => q.input(refs as never, chapters) as unknown as QuizInput);
+  let n = 0;
+  const makeId = () => `id${n++}`;
+
+  it('both are valid and publishable over the seed models (quiz-core: the same checks the server runs)', () => {
+    const models = new Map(
+      SEED_MODELS.map((m) => {
+        const csv = parseAreasCsv(m.areas.csv.bytes.toString('utf8'));
+        const areas = { [`${m.key}-t`]: csv.areas.map((a) => a.color.toLowerCase()) };
+        return [`${m.key}-id`, { published: true, areas }] as const;
+      }),
+    );
+    for (const input of inputs) {
+      const parsed = parseQuiz(input, { makeId });
+      expect(parsed.ok ? [] : parsed.findings).toEqual([]);
+      if (parsed.ok) expect(checkQuizForPublish(parsed.quiz, { models, chapterExists: true })).toEqual([]);
+    }
+  });
+
+  it('one has all six question types (texture over the sphere), the other a 1-minute limit; both in the first chapter', () => {
+    const types = (i: number) => (inputs[i]!.questions as unknown as { type: string }[]).map((q) => q.type).sort();
+    expect(types(0)).toEqual(
+      ['MATCHING', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'ORDERING', 'SINGLE_CHOICE', 'TEXTURE_CLICK'].sort(),
+    );
+    expect(inputs[1]!.timeLimit).toBe(1);
+    expect(inputs.map((q) => q.chapterId)).toEqual(['ch-tvary', 'ch-tvary']);
+    expect(new Set(SEED_QUIZZES.map((q) => q.name)).size).toBe(2);
+  });
+});
+
+describe('SeedApi.findByName (DEVCR-M3-3 NIT-5: the exact name past the first 50 substring matches)', () => {
+  // A listing like the API: every item whose name contains the filter, paged.
+  function listing(names: string[]) {
+    const urls: string[] = [];
+    const fetchStub = async (input: string | URL) => {
+      const url = new URL(String(input));
+      urls.push(url.pathname + url.search);
+      const filter = url.searchParams.get('name') ?? '';
+      const size = Number(url.searchParams.get('size'));
+      const page = Number(url.searchParams.get('page'));
+      const matching = names.map((name, i) => ({ id: `id-${i}`, name })).filter((i) => i.name.includes(filter));
+      const body = { total: matching.length, elements: matching.slice(page * size, (page + 1) * size) };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    return { fetchStub: fetchStub as typeof fetch, urls };
+  }
+  const withFetch = async <T>(stub: typeof fetch, run: () => Promise<T>) => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = stub;
+    try {
+      return await run();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  };
+  const copies = (k: number) => Array.from({ length: k }, (_, i) => `Koule (ukázka) kopie ${i}`);
+  const api = new SeedApi('https://seed.test', 'test-token-1');
+
+  it('finds the exact name on a later page and stops there', async () => {
+    const { fetchStub, urls } = listing([...copies(FIND_PAGE_SIZE + 5), 'Koule (ukázka)']);
+    expect(await withFetch(fetchStub, () => api.findByName('/api/models', 'Koule (ukázka)'))).toBe(
+      `id-${FIND_PAGE_SIZE + 5}`,
+    );
+    expect(urls).toHaveLength(2);
+  });
+
+  it('null when the listing ends without the exact name; fails beyond the page bound', async () => {
+    const few = listing(copies(3));
+    expect(await withFetch(few.fetchStub, () => api.findByName('/api/models', 'Koule (ukázka)'))).toBeNull();
+    expect(few.urls).toHaveLength(1);
+    const many = listing(copies(FIND_MAX_PAGES * FIND_PAGE_SIZE + 1));
+    await expect(withFetch(many.fetchStub, () => api.findByName('/api/models', 'Koule (ukázka)'))).rejects.toThrow(
+      /more than/,
+    );
+    expect(many.urls).toHaveLength(FIND_MAX_PAGES);
+  });
+});
+
 /** An in-memory API with the calls the seed makes; counts what it created. */
 function fakeApi() {
-  const items = { models: new Map<string, { name: string; state: string; version: number }>(), chapters: new Map() };
+  const items = {
+    models: new Map<string, { name: string; state: string; version: number }>(),
+    chapters: new Map(),
+    quizzes: new Map(),
+  };
   let next = 0;
-  const created = { models: 0, chapters: 0, uploads: 0 };
+  const created = { models: 0, chapters: 0, quizzes: 0, uploads: 0 };
   const api = {
     baseUrl: 'https://seed.test',
     async upload() {
@@ -92,11 +178,18 @@ function fakeApi() {
       return operation;
     },
     async findByName(listing: string, name: string) {
-      const map = listing === '/api/models' ? items.models : items.chapters;
+      const map =
+        listing === '/api/models' ? items.models : listing === '/api/quizzes' ? items.quizzes : items.chapters;
       return [...map].find(([, item]) => item.name === name)?.[0] ?? null;
     },
     async call(method: string, path: string, body?: { name?: string; version?: number }) {
-      const [, , kind, id, action] = path.split('/') as [string, string, 'models' | 'chapters', string?, string?];
+      const [, , kind, id, action] = path.split('/') as [
+        string,
+        string,
+        'models' | 'chapters' | 'quizzes',
+        string?,
+        string?,
+      ];
       const map = items[kind];
       if (method === 'POST' && !id) {
         const newId = `${kind}-${next++}`;
@@ -120,25 +213,31 @@ function fakeApi() {
 }
 
 describe('seed', () => {
-  it('creates and publishes 3 models and 2 chapters; a second run creates nothing; an unpublished item is republished', async () => {
+  it('creates and publishes 3 models, 2 chapters and 2 quizzes; a second run creates nothing; an unpublished item is republished', async () => {
     const fake = fakeApi();
     const realFetch = globalThis.fetch;
     globalThis.fetch = fake.guides as typeof fetch;
     try {
       const first = await seed(fake.api, () => {});
-      expect(fake.created).toEqual({ models: 3, chapters: 2, uploads: 12 });
+      expect(fake.created).toEqual({ models: 3, chapters: 2, quizzes: 2, uploads: 12 });
       expect(
-        [...fake.items.models.values(), ...fake.items.chapters.values()].every((i) => i.state === 'published'),
+        [...fake.items.models.values(), ...fake.items.chapters.values(), ...fake.items.quizzes.values()].every(
+          (i) => i.state === 'published',
+        ),
       ).toBe(true);
       expect(first.guides).toBe(2);
 
       const anuloid = fake.items.models.get(first.models.anuloid.id)!;
       anuloid.state = 'draft';
+      const timed = fake.items.quizzes.get(first.quizzes['na-cas']!.id)!;
+      timed.state = 'draft';
       const second = await seed(fake.api, () => {});
-      expect(fake.created).toEqual({ models: 3, chapters: 2, uploads: 12 });
+      expect(fake.created).toEqual({ models: 3, chapters: 2, quizzes: 2, uploads: 12 });
       expect(Object.values(second.models).every((m) => m.reused)).toBe(true);
       expect(Object.values(second.chapters).every((c) => c.reused)).toBe(true);
+      expect(Object.values(second.quizzes).every((q) => q.reused)).toBe(true);
       expect(anuloid.state).toBe('published');
+      expect(timed.state).toBe('published');
     } finally {
       globalThis.fetch = realFetch;
     }

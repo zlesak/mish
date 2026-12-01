@@ -233,6 +233,62 @@ const mutants: Mutant[] = [
     expectRule: 'no-restricted-imports',
   },
   {
+    rule: 'S4',
+    name: 'remote loads quiz-core grading through a template literal (DEVCR-M3-2 NIT-1)',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: 'export const load = () => import(`@mish/quiz-core/grading`);\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'remote splices the server entry into a template literal',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "const entry = 'grading';\nexport const load = () => import(`@mish/quiz-core/${entry}`);\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'remote concatenates the quiz-core specifier',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "export const load = () => import('@mish/quiz-core/' + 'grading');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'a shared frontend package imports quiz-core grading (it would ship inside a remote)',
+    file: 'packages/ui/src/Mutant.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'the viewer package loads quiz-core attempt dynamically',
+    file: 'packages/3d-viewer/src/scene/mutant.ts',
+    code: "export const load = () => import('@mish/quiz-core/attempt');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'a plain JavaScript file in a remote imports quiz-core grading',
+    file: 'apps/quizzes/src/player/mutant.js',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a JSX file in a remote imports quiz-core grading',
+    file: 'apps/quizzes/src/player/Mutant.jsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const G = () => <p>{String(grade)}</p>;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'a shared package still may not import the service-kit test helpers next to the S4 rule',
+    file: 'packages/ui/src/Mutant.tsx',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
     rule: 'TS',
     name: 'remote code still may not import the service-kit test helpers next to the S4 rule',
     file: 'apps/quizzes/src/player/Mutant.tsx',
@@ -302,6 +358,24 @@ describe('ESLint guards accept the allowed form (controls)', () => {
       "import { validateQuiz } from '@mish/quiz-core';\nexport const v = validateQuiz;\n",
     );
     expect(result.messages).toEqual([]);
+  });
+
+  it('S4: quiz-core itself may import its grading entry (outside the frontend S4 scope)', async () => {
+    const result = await lint(
+      'packages/quiz-core/src/result/mutant.ts',
+      "import { grade } from '../grading/index.js';\nexport const g = grade;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: a template-literal import of something else stays allowed in a remote and a package', async () => {
+    for (const file of ['apps/quizzes/src/player/Mutant.tsx', 'packages/ui/src/Mutant.tsx']) {
+      const result = await lint(
+        file,
+        "const lang = 'cs';\nexport const load = () => import(`./locales/${lang}.json`);\n",
+      );
+      expect(result.messages).toEqual([]);
+    }
   });
 
   it('MF-01: a component from its @mish/ui entry point', async () => {

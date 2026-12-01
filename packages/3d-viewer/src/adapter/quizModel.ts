@@ -55,7 +55,6 @@ export function fromQuizModel(
   const areas: ViewerArea[] = question.letters.map(({ letter, color }) => ({
     textureId: question.textureId,
     color,
-    label: letter,
     letter,
   }));
 

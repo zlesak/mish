@@ -246,7 +246,8 @@ export type ModelBase = EntityBase & {
   readonly viewerFileId?: Id | null;
   /**
    * Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje
-   * z originálu (ADR 0005 R28/R29). `null` = bez upozornění.
+   * z originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo
+   * `admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).
    */
   readonly conversionWarning?: ModelConversionWarning | null;
   /**

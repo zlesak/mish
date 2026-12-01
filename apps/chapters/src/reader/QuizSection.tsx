@@ -80,7 +80,7 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   {t('reader.quizzes.latest')}{' '}
                   <a href={`${QUIZZES}/vysledky/${encodeURIComponent(result.id)}`}>
                     {t('reader.quizzes.score', {
-                      percentage: format.percentage(result.percentage, { maximumFractionDigits: 0 }),
+                      percentage: format.percentage(result.percentage, { wholeDown: true }),
                       score: result.totalScore,
                       max: result.maxScore,
                     })}
@@ -91,7 +91,11 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                 <p className={styles.result}>
                   <span className={styles.meta}>{t('reader.quizzes.noResult')}</span>
                 </p>
-              ) : null}
+              ) : results.isError ? null : (
+                // The result line keeps its place while the results load, so nothing below jumps when they arrive
+                // (DEVCR-M3-10 NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
+                <p className={`${styles.result} ${styles.pending}`} aria-hidden="true" data-pending="" />
+              )}
             </li>
           );
         })}

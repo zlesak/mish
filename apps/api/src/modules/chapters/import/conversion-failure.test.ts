@@ -1,4 +1,4 @@
-import { MongoNetworkError } from 'mongodb';
+import { MongoNetworkError, MongoServerSelectionError } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { conversionFailure } from './import.service';
 import { ArchiveRejectedError } from './limits';
@@ -28,6 +28,11 @@ describe('conversionFailure', () => {
   });
   it('a Mongo network error (transient storage) → null: rethrown, the queue retries (DEVCR-M2-11 r2)', () => {
     expect(conversionFailure(new MongoNetworkError('connection reset'), none)).toBeNull();
+  });
+  it('a server-selection timeout (primary election) is transient too → null (DEVCR-M3-3 NIT-4)', () => {
+    expect(
+      conversionFailure(new MongoServerSelectionError('no primary', { servers: new Map() } as never), none),
+    ).toBeNull();
   });
   it('the retryable-read label counts as network too', () => {
     const e = Object.assign(new Error('read failed'), { hasErrorLabel: (l: string) => l === 'RetryableReadError' });

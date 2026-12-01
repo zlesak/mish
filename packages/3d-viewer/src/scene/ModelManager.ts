@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { Model } from './Model';
 import { download } from './download';
+import { assertGlbWithinBudget } from './glbBudget';
 import {
   loadMeshoptDecoder,
   needsMeshoptDecoder,
@@ -213,6 +214,15 @@ export class ModelManager {
     onProgress?: ProgressCallback,
   ): Promise<THREE.Object3D> {
     onProgress?.(50, 'parsing-model');
+    // A GLB that declares more geometry than a tab can hold (an original served unconverted, DEVCR-M3-3 NIT-1) ends
+    // in the error state before GLTFLoader allocates anything for it.
+    try {
+      assertGlbWithinBudget(source.data);
+    } catch (error) {
+      console.error('Refusing to parse the GLB model:', error);
+      onProgress?.(0, 'error');
+      throw error;
+    }
     const loader = this.createGltfLoader(auth) as GltfParser;
     if (needsMeshoptDecoder(source.data)) {
       // A decoder that cannot load (offline chunk, CSP blocking wasm) fails this display like a broken file: the

@@ -48,7 +48,8 @@
     "state": {
       "answered": "Zodpovězeno",
       "unanswered": "Nezodpovězeno",
-      "partial": "Rozpracováno {done} z {total}"
+      "partial": "Rozpracováno {done} z {total}",
+      "refused": "Nepřijato – změňte odpověď"
     },
     "save": {
       "saving": "Ukládám…",

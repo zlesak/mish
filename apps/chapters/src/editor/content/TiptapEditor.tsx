@@ -260,6 +260,8 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
     {
       id: 'areaLink',
       label: t('editor.toolbar.areaLink'),
+      // extensions.ts binds Mod-Shift-a; the menu shows it (DEVCR-M3-14 NIT 2: it was on the old button only).
+      shortcut: 'Mod+Shift+A',
       pressed: areaActive,
       disabled: !hasSelection && !areaActive,
       onPress: () => onAreaLinkRequest(currentArea(editor?.getAttributes('areaLink') ?? {})),

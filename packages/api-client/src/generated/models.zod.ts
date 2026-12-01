@@ -281,7 +281,7 @@ export const ListModelsResponse = zod
                 ])
                 .optional()
                 .describe(
-                  'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+                  'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
                 ),
               hasTextures: zod
                 .boolean()
@@ -1270,7 +1270,7 @@ export const ListModelsByIdsResponseItem = zod
         ])
         .optional()
         .describe(
-          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
         ),
       hasTextures: zod
         .boolean()
@@ -1555,7 +1555,7 @@ export const GetModelResponse = zod
         ])
         .optional()
         .describe(
-          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
         ),
       hasTextures: zod
         .boolean()
@@ -2260,7 +2260,7 @@ export const GetModelSummaryResponse = zod
         ])
         .optional()
         .describe(
-          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
         ),
       hasTextures: zod
         .boolean()
@@ -2544,7 +2544,7 @@ export const PublishModelResponse = zod
         ])
         .optional()
         .describe(
-          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
         ),
       hasTextures: zod
         .boolean()
@@ -2845,7 +2845,7 @@ export const UnpublishModelResponse = zod
         ])
         .optional()
         .describe(
-          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
         ),
       hasTextures: zod
         .boolean()
@@ -3155,7 +3155,7 @@ export const ChangeModelOwnerResponse = zod
         ])
         .optional()
         .describe(
-          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění.\n',
+          'Upozornění posledního zpracování pro učitele: převod souboru modelu se nepovedl a model se zobrazuje\nz originálu (ADR 0005 R28/R29). `null` = bez upozornění. Dostane ho jen čtenář s rolí `teacher` nebo\n`admin`; student dostane vždy `null` (M3-12, ve všech čteních modelu).\n',
         ),
       hasTextures: zod
         .boolean()

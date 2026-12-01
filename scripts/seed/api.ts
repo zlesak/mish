@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto';
 import type { SeedFile } from './data.ts';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
+/** The largest page the listings allow (common.yaml `Size`), and how many pages a lookup by name may read. */
+export const FIND_PAGE_SIZE = 100;
+export const FIND_MAX_PAGES = 20;
 
 interface Operation {
   id: string;
@@ -77,12 +80,25 @@ export class SeedApi {
     return done.result.uploadId;
   }
 
-  /** The id of the item named exactly `name` in a listing (`/api/models` or `/api/chapters`), or null. */
-  async findByName(listing: '/api/models' | '/api/chapters', name: string): Promise<string | null> {
-    const page = await this.call<{ elements: { id: string; name: string }[] }>(
-      'GET',
-      `${listing}?name=${encodeURIComponent(name)}&size=50`,
-    );
-    return page.elements.find((item) => item.name === name)?.id ?? null;
+  /**
+   * The id of the item named exactly `name` in a listing, or null. The listing filter is a substring match, so on a
+   * polluted stack the exact name can sit past the first page: pages of 100 are read until the exact name or the end
+   * (DEVCR-M3-3 NIT-5), bounded by `maxPages` so a stack with thousands of look-alikes fails loudly instead of looping.
+   */
+  async findByName(
+    listing: '/api/models' | '/api/chapters' | '/api/quizzes',
+    name: string,
+    maxPages = FIND_MAX_PAGES,
+  ): Promise<string | null> {
+    for (let page = 0; page < maxPages; page++) {
+      const found = await this.call<{ total: number; elements: { id: string; name: string }[] }>(
+        'GET',
+        `${listing}?name=${encodeURIComponent(name)}&size=${FIND_PAGE_SIZE}&page=${page}`,
+      );
+      const hit = found.elements.find((item) => item.name === name);
+      if (hit) return hit.id;
+      if ((page + 1) * FIND_PAGE_SIZE >= found.total || found.elements.length === 0) return null;
+    }
+    throw new Error(`find ${name}: more than ${maxPages * FIND_PAGE_SIZE} items match in ${listing}`);
   }
 }

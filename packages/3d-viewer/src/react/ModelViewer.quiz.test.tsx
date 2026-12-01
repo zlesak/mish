@@ -114,6 +114,33 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
     expect(everythingOnPage(container)).not.toContain('KANAREK');
   });
 
+  it('areaList="hidden": no list of the viewer (the host has its own control), the selection is still announced', async () => {
+    const { container } = await renderWithI18n(quiz({ areaList: 'hidden', highlightedArea: areas[1]! }));
+    expect(screen.queryByRole('group', { name: 'Oblasti modelu' })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /^Oblast / })).toEqual([]);
+    expect(statusTexts()).toContain('Vybraná oblast: B');
+    expect(everythingOnPage(container)).not.toContain('KANAREK');
+  });
+
+  it('areaList="hidden" with a running scene: no list either', async () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    await renderWithI18n(quiz({ detectWebGL2: () => true, areaList: 'hidden' }));
+    await screen.findByRole('application');
+    expect(screen.queryByRole('group', { name: 'Oblasti modelu' })).toBeNull();
+  });
+
+  it('letter areas without any `label` (what the quiz adapter passes) work: offered, selected, announced', async () => {
+    const user = userEvent.setup();
+    const lettersOnly: ViewerArea[] = [
+      { textureId: 'mask', color: '#ff0000', letter: 'A' },
+      { textureId: 'mask', color: '#00ff00', letter: 'B' },
+    ];
+    await renderWithI18n(quiz({ areas: lettersOnly }));
+    await user.click(screen.getByRole('button', { name: 'Oblast B' }));
+    expect(statusTexts()).toContain('Vybraná oblast: B');
+  });
+
   it('names mode (default) is unchanged: names are shown', async () => {
     await renderWithI18n(<ModelViewer models={[]} activeModelId={null} areas={areas} detectWebGL2={() => false} />);
     expect(screen.getByRole('button', { name: 'KANAREK-1 Hlavice' })).toBeTruthy();

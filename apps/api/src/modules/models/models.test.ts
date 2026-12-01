@@ -817,6 +817,29 @@ describe('MOD-013 / MOD-014 / D7 reading', () => {
     ).toBe(2);
   });
 
+  it('M3-12: the conversion warning reaches a teacher and an admin only; a student gets null in every read', async () => {
+    const warning = {
+      code: 'MODEL_CONVERSION_FAILED',
+      params: { reason: 'RESOURCE_LIMIT', fileName: 'organ.obj' },
+    } as const;
+    const id = (
+      await seedModel({ name: 'Varování', state: 'published', conversionWarning: warning })
+    )._id.toHexString();
+    const reads = [`/api/models/${id}`, `/api/models/${id}/summary`];
+    for (const [roles, expected] of [
+      [['student'], null],
+      [['teacher'], warning],
+      [['admin'], warning],
+    ] as const) {
+      const who = await auth(`${roles[0]}-sub`, [...roles]);
+      for (const url of reads) expect((await http().get(url).set(who)).body.conversionWarning).toEqual(expected);
+      const list = await http().get('/api/models').set(who);
+      expect(list.body.elements[0].conversionWarning).toEqual(expected);
+      const batch = await http().get(`/api/models/batch?ids=${id}`).set(who);
+      expect(batch.body[0].conversionWarning).toEqual(expected);
+    }
+  });
+
   it('MOD-014: listModelsByIds keeps the requested order, drops duplicates, missing and invisible ones; at most 20', async () => {
     const a = (await seedModel({ name: 'A', state: 'published' }))._id.toHexString();
     const b = (await seedModel({ name: 'B', state: 'published' }))._id.toHexString();

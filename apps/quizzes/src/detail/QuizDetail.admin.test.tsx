@@ -34,11 +34,14 @@ const teachers = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let refuse = false;
+let conflict = false;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const { pathname } = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${pathname}`;
   if (key === 'GET /api/quizzes/q1') return json(quiz);
   if (key === 'GET /api/users') return json(teachers);
+  if (key === 'PUT /api/quizzes/q1/owner' && conflict)
+    return json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT', params: { currentVersion: 6 } }, 409);
   if (key === 'PUT /api/quizzes/q1/owner')
     return refuse
       ? json(
@@ -66,6 +69,7 @@ afterEach(() => {
   cleanup();
   fetchSpy.mockClear();
   refuse = false;
+  conflict = false;
 });
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, options);
 
@@ -97,6 +101,21 @@ describe('quiz detail for an admin without the teacher role (D2)', () => {
     await user.click(within(confirm).getByRole('button', { name: t('detail.owner.confirm.button') }));
     await vi.waitFor(() => expect(puts()).toHaveLength(1));
     expect(JSON.parse(String(puts()[0]![1]!.body))).toEqual({ ownerId: 'dana-sub', version: 5 });
+  });
+
+  it('a version conflict (409) shows the problem and reloads the quiz, as publish and delete do', async () => {
+    conflict = true;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    const reads = () =>
+      fetchSpy.mock.calls.filter(
+        ([u, init]) =>
+          (init?.method ?? 'GET') === 'GET' && new URL(String(u), 'https://app').pathname === '/api/quizzes/q1',
+      );
+    const before = reads().length;
+    await user.click(within(confirm).getByRole('button', { name: t('detail.owner.confirm.button') }));
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(before), { timeout: 10_000 });
+    expect(puts()).toHaveLength(1);
   });
 
   it('a non-teacher owner (422 OWNER_NOT_TEACHER) is refused with its own text', async () => {

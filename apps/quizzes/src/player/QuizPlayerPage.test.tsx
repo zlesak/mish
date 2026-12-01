@@ -272,6 +272,57 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(keys[1]).toBe(keys[0]);
   }, 20_000);
 
+  it('R2-1: a failed automatic submission that is not transient (422) is sent once; "Odeslat znovu" comes back', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    let ticks = 0;
+    const realSetInterval = window.setInterval.bind(window);
+    vi.spyOn(window, 'setInterval').mockImplementation(((fn: () => void, ms?: number) =>
+      realSetInterval(() => {
+        ticks += 1;
+        fn();
+      }, ms)) as typeof window.setInterval);
+    const fake = api({ 'POST /api/attempts/a1/submit': () => problem(422, 'ANSWER_INVALID') });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    now += 900_000;
+    expect(await screen.findByText(t('player.submit.failedTitle'), {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: t('player.submit.again') }).length).toBeGreaterThan(0);
+    // Longer than the first retry delay of a transient failure, counted in countdown ticks (no fixed sleep).
+    const after = ticks;
+    await waitFor(() => expect(ticks).toBeGreaterThanOrEqual(after + 3), { timeout: 6000 });
+    expect(submitCalls(fake)).toHaveLength(1);
+    expect(screen.queryByText(t('player.submit.retrying'))).toBeNull();
+  }, 20_000);
+
+  it('R2-3: focus coming back during a submission on its way asks nothing and shows no "closed" dialog', async () => {
+    // Past the resync's 5 s spacing whatever ran before (the page clock only).
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    let release: (r: Response) => void = () => undefined;
+    const fake = api({
+      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (release = resolve)),
+      // What a resync would find: the server has already taken the submission.
+      'GET /api/attempts/a1': () => json(attempt({ state: 'submitted', resultId: 'r1' })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await act(async () => undefined);
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    release(json(result(), 201));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('NIT-1: back in the tab the page asks the server how much is left and counts from the smaller value', async () => {
     const fake = api({ 'GET /api/attempts/a1': () => json(attempt(timing(120))) });
     vi.stubGlobal('fetch', fake.api);
@@ -323,6 +374,20 @@ describe('answering and saving (R48)', () => {
     await user.click(within(q2).getByRole('checkbox', { name: 'Fibula' })); // cleared again: still answered
     expect(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 2 }) })).toBeTruthy();
     expect(screen.getByText(t('player.progress', { answered: 1, total: 6 }))).toBeTruthy();
+  });
+
+  it('R2-2: an answer the server refused counts as not answered in the progress, the numbers and the summary', async () => {
+    const fake = api({ 'PUT /api/attempts/a1/answers/q1': () => problem(422, 'ANSWER_INVALID') });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    expect(await within(q1).findByText(t('player.state.refused'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 1 }) })).toBeTruthy();
+    expect(screen.getByText(t('player.progress', { answered: 0, total: 6 }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    expect(await screen.findByRole('button', { name: t('player.summary.goTo', { n: 1 }) })).toBeTruthy();
   });
 
   it('matching with selects and ordering with Up/Down buttons, all by keyboard', async () => {
@@ -435,6 +500,7 @@ describe('answering and saving (R48)', () => {
     expect(within(q6).getByText(t('player.texture.selected', { letter: 'B' }))).toBeTruthy();
     expect((await within(q6).findByTestId('viewer')).dataset['highlighted']).toBe('B');
     expect(viewerProps.last?.['areaLabels']).toBe('letters');
+    expect(viewerProps.last?.['areaList']).toBe('hidden'); // one letter control on the page: the radios (M3-9 follow-up)
     expect(viewerProps.last).not.toHaveProperty('correctArea'); // nothing of a key during the attempt
   });
 
@@ -462,6 +528,19 @@ describe('answering and saving (R48)', () => {
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
     expect(within(q1).getByText(t('player.save.retrying'))).toBeTruthy();
+    // A polite status, not an alert that interrupts at every retry (DEVCR-M3-9 NIT-5).
+    expect(screen.getByText(t('player.offline.title')).closest('[aria-live]')?.getAttribute('aria-live')).toBe(
+      'polite',
+    );
+  });
+
+  it("M12: the open answer takes at most 1000 characters (R42), the server's limit", async () => {
+    vi.stubGlobal('fetch', api().api);
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    fireEvent.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
+    const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
+    expect(field.getAttribute('maxlength')).toBe('1000');
   });
 
   it('ASM-047: a save after the attempt was closed shows the closing and leads to the result', async () => {

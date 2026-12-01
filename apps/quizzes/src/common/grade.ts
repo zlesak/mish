@@ -1,4 +1,7 @@
-/** Verbal grade of a result (ASM-045): ≥ 90 % excellent, ≥ 75 % good, ≥ 60 % passed, otherwise failed. */
+/**
+ * Verbal grade of a result (ASM-045): ≥ 90 % excellent, ≥ 75 % good, ≥ 60 % passed, otherwise failed. One copy for the
+ * student's result page and the results listing (DEVCR-M3-10 NIT-6).
+ */
 export type Grade = 'excellent' | 'good' | 'passed' | 'failed';
 
 export function gradeOf(percentage: number): Grade {

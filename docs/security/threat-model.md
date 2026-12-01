@@ -1,7 +1,9 @@
 # Analýza hrozeb v1 (STRIDE)
 
 - **Stav:** první verze, 2026-11-28 (#94, M1); aktualizace M2 2026-11-30 (M2-14: nahrávání, převod, obsah kapitoly
-  a import, souhrn zbytkových rizik v [Zbytková rizika M2](#zbytková-rizika-m2-nahrávání-převod-obsah-import)). Aktualizuje se s každou změnou hranic důvěry
+  a import, souhrn zbytkových rizik v [Zbytková rizika M2](#zbytková-rizika-m2-nahrávání-převod-obsah-import));
+  aktualizace M3 2026-12-01 (M3-12: nová hranice [B8 – pokus o kvíz](#b8--pokus-o-kvíz-student--assessment), rozšířená
+  T-X-06, [zbytková rizika M3](#zbytková-rizika-m3-kvízy)). Aktualizuje se s každou změnou hranic důvěry
   (nová komponenta, nový externí systém, nový druh vstupu) a před penetračním testem (M5).
 - **Rozsah:** podoba v1 podle [ADR 0001](../adr/0001-stack-v1.md) a [0002](../adr/0002-hosting.md):
   šest komponent v docker compose na jednom VM. Kafka, služby a k8s z původního textu #94 ve v1
@@ -64,6 +66,7 @@ flowchart LR
 | **B5** app / prohlížeč ↔ Keycloak | přihlášení (Authorization Code + PKCE), tokeny, JWKS, odhlášení | prohlížeč, útočník s ukradeným tokenem nebo heslem |
 | **B6** načítání remotů (MF) | `remoteEntry.js`, chunky remotů a sdílené singletony z adresáře vydání | kdokoli, kdo může změnit soubory vydání nebo jejich doručení |
 | **B7** obsah kapitoly (M2) | dokument Editor.js s inline HTML, odkazy, odkazy na oblasti a obrázky (data URL), který napíše nebo importuje učitel a čtou všichni studenti | autor obsahu: učitel (i kompromitovaný účet), soubor z Moodlu, klient, který obejde editor a volá API přímo |
+| **B8** pokus o kvíz (M3) | start pokusu, otázky ve studentském tvaru, zápisy odpovědí, odevzdání, výsledek; čas pokusu | student (i ten, kdo volá API přímo, posouvá hodiny, opakuje požadavky, sdílí odpovědi) |
 
 Mimo hranice v1 (pokryje se, až vzniknou): Moodle / LTI (#121, #52, po v1), univerzitní IdP (#100,
 M4), monitoring mimo VM (#96), úložiště záloh (#93, M4).
@@ -185,6 +188,39 @@ M2-5 (uložení obsahu), M2-11 (import, SVG), M2-12 (převod, CSP) v `runs-m2/` 
 | T-M2-R11 | B7 import (T-B7-06) | clamd rozbaluje archiv sám (parser clamd je cizí nativní kód); import čte až 64 MiB na archiv a běží jeden naráz na proces, takže řada importů zdrží ostatní. | clamd běží v samostatném kontejneru a app s ním mluví jen protokolem INSTREAM, fail-closed; import mají jen učitelé, limity čtečky ZIP a převodu (60 s) jsou testované s mutanty. | CVE v clamd (trivy, T-X-03); import pro studenty | přijaté |
 | T-M2-R12 | B5 seed (M2-14) | Seed dat staging-like stacku (`scripts/seed`) se přihlašuje heslem testovacího uživatele přes klienta `mish-e2e` (password grant). | Klient i uživatelé jsou jen v testovacím realmu; produkční realm je nemá (T-B5-05, R-23), takže seed proti produkci selže na přihlášení; `deploy.sh` ho spustí jen s `SEED=1`. Ověření certifikátu vypíná jen pro `localhost`. | produkční realm s e2e klientem (zakázáno) | přijaté |
 
+### B8 – pokus o kvíz (student ↔ assessment)
+
+Kvíz měří jen tehdy, když student nedostane klíč dřív, než pokus skončí, a když čas a hodnocení určuje server.
+Hranice proto leží mezi daty pokusu, které vidí student, a snímkem kvízu s klíčem, který zůstává na serveru
+([ADR 0006](../adr/0006-kvizy-v1.md) R41–R48, R50, R52; PLAN-M3 §4 S1–S13). Testy ke každé hrozbě jsou v
+[acceptance-m3.md](../acceptance-m3.md#ochrana-klíče-a-podvádění-plan-m3-4--testy).
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B8-01 | I | Klíč v odpovědi studentovi (S1): `correct*`, `acceptableAnswers`, `areaColor`, `correctAnswer` před povolením. | Studentské schéma bez klíče (Spectral `mish-student-no-answer-key`, výjimky jen značkou a allow-listem); `getQuiz` s otázkami jen učitel a správce, student dostane otázky jen v pokusu; výsledek nese `correctAnswer` jen podle R47 (serializer s whitelistem, klíč ze snímku). Kanárek `KANAREK-1` v API testu `assessment` a na nasazeném image (`e2e/specs/quiz-security.spec.ts`: kanárek i názvy polí klíče ve všech odpovědích studentovi). | M3-1, M3-5, M3-12 | hotovo |
+| T-B8-02 | I | Klíč odvoditelný z pořadí (S2): položky řazení v autorském pořadí, pravý sloupec v pořadí párů, id seřaditelná podle času. | Míchání na serveru pro každý pokus z tajného semínka (CSPRNG, uložené jen na serveru, nikdy z `attemptId`), uložené v pokusu; `itemId` náhodné UUID v4 (ne ObjectId/ULID/UUIDv7); `getQuiz` řadí podle `itemId`. e2e S2: 8 položek nikdy v autorském pořadí; mutant „bez míchání“ v nasazeném image test shodí (M3-12). | M3-2, M3-4, M3-5 | hotovo |
+| T-B8-03 | I | Názvy oblastí u otázky na texturu (S3). | Pokus nese jen písmeno → barva, model přes `getModelForQuiz` (bez CSV a názvů); přehrávač nevolá `getModel`; viewer v režimu písmen nikdy nečte `label` (M3-12: adaptér `label` vůbec nepředává). Zbytek T-M3-R1. | M3-5, M3-6, M3-9 | hotovo |
+| T-B8-04 | T | Hodnocení nebo skóre z klienta (S4). | Hodnotí jen `@mish/quiz-core/grading` na serveru; API skóre nepřijímá; ESLint S4 zakazuje import serverových vstupů ve shellu, remotech a sdílených FE balíčcích, staticky i dynamicky (M3-12: i template literal a spojování řetězců, které nesou text `quiz-core`, `.js/.jsx/.mjs`), s mutanty v `tools/guards`. Úmyslnou obfuskaci (`quiz-${'core'}`, cesta rozdělená přes víc řetězců, deklarovaný `require`) lint nechytí; tu chytá review, kontrola výstupu buildu remotu je v1.1. | M3-2, M3-12 | hotovo |
+| T-B8-05 | T | Manipulace s časem (S5): posun hodin klienta, opakovaný start, pozdní odevzdání. | `deadline` počítá a ukládá server (port `Clock`); start je idempotentní; zápisy a odevzdání do `deadline + 15 s` včetně, pak uzavření z uložených odpovědí (úloha + líně při přístupu); klient odpočítává od `remainingSeconds` a jen dolů (`min`). Zbytek T-M3-R3. | M3-5, M3-9 | hotovo |
+| T-B8-06 | I, E | Cizí pokus nebo výsledek (S6, S13). | Pokus patří `sub`, cizí `404`; výsledek čte student (svůj), aktuální vlastník kvízu (projekce s náhrobkem) a správce s auditem; jiný učitel ne. Buňky matice + e2e S6 (bart i dana cizí výsledek, M3-12). | M3-5, M3-12 | hotovo |
+| T-B8-07 | T, D | Odpovědi mimo zadání, souběh, zahlcení (S7–S9). | Validace proti snímku (`422 ANSWER_INVALID`, délky R42); přechod stavu jedním podmíněným zápisem, unikátní indexy, `Idempotency-Key`; nginx `attempt-write` podle tokenu (bez volných bitů podpisu, schéma bez ohledu na velikost písmen) a strop 2000 zápisů na pokus v app; k6 300 VU zelené (M3-11). Zbytek T-M3-R4. | M3-5, M3-11 | hotovo |
+| T-B8-08 | T, R | Úprava nebo smazání výsledku, ztráta pokusu (S10). | Operace úpravy a mazání neexistují (kontrakt), pokus se nemaže; jedinou změnou bude výmaz osobních dat (#110, port `erase`). | M3-5 | hotovo |
+| T-B8-09 | I | Odpovědi nebo klíč v logu, auditu, událostech, chybové hlášce (S11). | Odpovědi ani klíč se nelogují (AUD-003); události nesou id, názvy, stav; `422` nese kód a ukazatel, nikdy očekávanou hodnotu; audit čtení správcem bez obsahu. | M3-4, M3-5 | hotovo |
+| T-B8-10 | T, E | XSS přes texty kvízu (S12). | Texty kvízu jsou prostý text (R42), renderují se jako text, bez `dangerouslySetInnerHTML` (VO-04); korpus `@mish/content` v testech editoru, přehrávače a výsledku. | M3-8, M3-9 | hotovo |
+
+### Zbytková rizika M3 (kvízy)
+
+| ID | Kde | Riziko | Proč přijatelné / zmírnění | Spouštěč přehodnocení | Stav |
+|---|---|---|---|---|---|
+| T-M3-R1 | B8 (T-B8-03), R50 | Student si může publikovaný model z otázky na texturu otevřít v detailu modelu i s názvy oblastí a otázku „Klikněte na rovník“ tím odvodit. | Model je studijní materiál; kvíz v1 slouží k procvičení. Varianty b (písmena i ve scéně) a c (skrýt názvy v detailu modelu, dokud ho používá publikovaný kvíz) jsou popsané v ADR 0006 R50. | kvíz jako zkouška (známkování) | přijaté |
+| T-M3-R2 | B8, R47 | Student, který odevzdal kvíz se zapnutým „ukázat správné odpovědi“, je může předat spolužákům, kteří kvíz ještě píší. | Výchozí vypnuto; editor u přepínače upozorňuje. „Ukazovat až po uzávěrce kvízu“ je v1.1. | kvíz jako zkouška; podnět od vyučujících | přijaté |
+| T-M3-R3 | B8 (T-B8-05), R44 | Tolerance 15 s po termínu dovolí zapsat odpověď ještě 15 s po konci (např. po rychlé konzultaci). | Kompromis mezi pomalým mobilním připojením a „přidáním“ odpovědi; klient odesílá 1–2 s před termínem. | k6/RUM: odevzdání v toleranci u > 1 % pokusů | přijaté |
+| T-M3-R4 | B1/B8 (T-B8-07), R52 | Klíč zóny `attempt-write` drží v paměti nginx podpis tokenu (bez posledního znaku); kdo zná cizí token, zná i jeho bucket (může ho vyčerpat). | Token je tajemství sám o sobě (kdo ho má, může rovnou psát odpovědi); paměť zóny je jen v nginx, `log_format` token neloguje. | sdílení tokenů mezi službami | přijaté |
+| T-M3-R5 | B8, R44 | Pokus, jehož uzavírací úloha skončí v dead-letter, zůstane `in-progress`, dokud k němu student (nebo líné uzavření při čtení) nepřistoupí; výpis učitele a přehled ho do té doby nevidí. | Líné uzavření při každém přístupu ke stavu pokusu; dead-letter hlídá monitoring fronty (#96). | M4 monitoring; stížnost učitele na chybějící výsledek | přijaté |
+| T-M3-R6 | B3 (T-B3-09) | Úložiště idempotence drží 24 h odpověď `createQuiz` s klíčem pro jejího autora, i po změně vlastníka. | Přehrát jde jen se stejným `sub`, klíčem i tělem; tělo samo klíč nese. | idempotence s delší dobou | přijaté |
+| T-M3-R7 | B6/B4 (prohlížeč) | GLB, které server nepřevedl (deklarované obří accessory nebo výstup Meshopt nad jeho rozpočtem → `unchanged`), se servíruje jako originál; pár set bajtů by v kartě studenta vyžádalo 0,6–2 GB. | Viewer před GLTFLoaderem i dekodérem Meshopt sečte z JSON jen **skutečné alokace**: accessory bez `bufferView` (pole nul), řídké accessory (plné výstupní pole + indexy a hodnoty) a bufferView s `EXT_`/`KHR_meshopt_compression` (`count × byteStride` dvakrát – výstup a kopie ve wasm dekodéru); hustý accessor nad bufferView je pohled do souboru a omezuje ho limit nahrání 150 MB. Nad **256 MiB** (halda převodu na serveru, takže každý převedený model se vejde; pod ~1–2 GB, kdy mobil kartu zabije, s rezervou na kopii v GPU) model nenačte a ukáže chybový stav (M3-12 kolo 2, `glbBudget.ts`, sondy DEVCR 92 B / 600 MB nul a 500 B / 1,6 GB Meshopt v testech, mutanty). **Zbytek:** obrázky uvnitř GLB (dekompresní bomba PNG/JPEG) se nepočítají – dekóduje je prohlížeč mimo náš kód. | reálný model nad mezí; nový formát nebo rozšíření s alokací podle JSON; podnět k obrázkům | přijaté |
+| T-M3-R8 | B2 (výkon), R29 | p95 obsluhy během převodu modelu 95,6 ms (strop 100 ms, M3-11) – blízko spouštěče R29. | Rozhodnutí uživatele 1. 12. (kritérium absolutní p95 ≤ 100 ms); převod jde vypnout příznakem. | další převod nad 100 ms p95 → worker pro kontrolu souboru (R29 b) | přijaté |
+
 ### Napříč hranicemi
 
 | ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
@@ -194,7 +230,7 @@ M2-5 (uložení obsahu), M2-11 (import, SVG), M2-12 (převod, CSP) v `runs-m2/` 
 | T-X-03 | T, E | Zranitelná závislost nebo základní image (R-06). | `security-scan.yml` a job `scan` v `e2e.yml` (W15; kdy běží: [ci.md](../runbooks/ci.md) – PR, který mění závislosti, Dockerfile nebo infra, štítek `full-ci`, týdně): trivy selže na každé CRITICAL v `pnpm-lock.yaml` (včetně dev závislostí), ve vlastních image `mish-app` a `mish-web` i v image třetích stran z `infra/compose.yaml`; jediná výjimka je `.trivyignore.yaml`, kde každá položka má jedno CVE, místo, zdůvodnění a platnost nejvýš ~90 dní (test v `tools/ci`); týdenní běh zachytí nová CVE. SBOM (syft, SPDX) obou image je artefakt vydání (`release.yml`). Renovate; aktualizace v rámci vydání (#101). | #13, #94, W15 | rozhodnuto |
 | T-X-04 | R, I | Audit nejde dohledat nebo ho lze změnit; audit obsahuje osobní obsah. | Audit jako ECS proud `mish.audit` (R9) odesílaný mimo VM do úložiště logů (#96), kde ho app nemůže měnit; bez obsahu psaného uživatelem (AUD-003); úspěšná stažení se neaudituje (R8). | #17, #96 | rozhodnuto (úložiště logů mimo VM v M4) |
 | T-X-05 | E | Chybná buňka matice nebo chybějící kontrola u nové operace (IDOR, eskalace). | Matice jako jediný zdroj pravdy, `x-mish-roles` / `x-mish-permission` u každé operace (Spectral), generované testy povoleno / zakázáno pro každou buňku, `undecided` = `deny`. | #17 (W4), #111 | rozhodnuto |
-| T-X-06 | I | Klíč odpovědí kvízu se dostane ke studentovi (R-16). | Kvízy kapitoly bez otázek a odpovědí, `with-answers` jen vlastník a správce (AUTH-013). | #73, #26 | rozhodnuto |
+| T-X-06 | I | Klíč odpovědí kvízu se dostane ke studentovi (R-16): přímo, odvozením z pořadí nebo z názvů oblastí, výsledkem před povolením, logem nebo chybovou hláškou. | Kapitola kvízy nenese (CH-011, test na kapitole s kvízem); `with-answers` jen vlastník a správce (AUTH-013), `getQuiz` s otázkami jen učitel a správce bez klíče a bez autorského pořadí (T-B3-09); pokus jen ve studentském tvaru (T-B8-01 až T-B8-03); výsledek podle R47; hodnocení jen na serveru (T-B8-04). Kanárek na API (M3-5) i na nasazeném image včetně názvů polí klíče (M3-12). Zbytky T-M3-R1, T-M3-R2. | #73, #26, #27, M3-12 | hotovo |
 | T-X-07 | T, E, D | Známá CRITICAL zranitelnost v image třetí strany, pro kterou ještě neexistuje opravená verze (stav 2026-11-28, W15). | Keycloak 26.6.2 → **26.7.5** připnutý digestem (odstraněno 5 CRITICAL včetně `keycloak-services` CVE-2026-18963). Zbývají dvě v základu UBI9 každého vydaného image 26.7/26.8: OpenJDK CVE-2026-114938 (spuštění kódu přes poškození paměti, jen x86-64 s AVX-512 VBMI) je **zmírněné** volbou `-XX:UseAVX=2` v `JAVA_OPTS_APPEND` (JIT nepoužije instrukce AVX-512; na amd64 v emulaci ověřeno jen, že JVM volbu přijme – `jcmd VM.flags` ukazuje `UseAVX=2` z příkazové řádky –, účinek tam pozorovat nejde, protože emulovaný procesor AVX-512 nemá a výchozí hodnota je také 2; **na skutečném VM s AVX-512 v M4 ověřit**, že výchozí hodnota je 3 a volba ji sníží na 2; na arm64 volba neexistuje a CVE se netýká); ca-certificates CVE-2026-114406 (nedůvěra mezilehlým CA eMudhra) není dosažitelné, Keycloak nenavazuje odchozí TLS. Obě přijal vlastník projektu 2026-11-28 (W15) jako položky `.trivyignore.yaml` s platností 30 dní. Dále přijaté s platností 90 dní: Go `stdlib` v `gosu` image mongo a postgres (nedosažitelné) a `libxml2` v clamav (dosažitelné přes nahraný soubor, dopad pád clamd, krok skenu selže bezpečně podle D3). **M4 (před skutečným VM a produkcí):** znovu ověřit obě CVE základu Keycloaku a položky odstranit, jakmile vyjde opravený image (volbu `UseAVX` pak zrušit); platnost položek to vynutí sama. | #94, W15, M4 | přijaté s termínem (M4) |
 
 ## Co z analýzy plyne pro M1
@@ -220,6 +256,18 @@ M2-5 (uložení obsahu), M2-11 (import, SVG), M2-12 (převod, CSP) v `runs-m2/` 
   T-M2-R6.
 - **M2-14:** seed dat (T-M2-R12), souhrn zbytkových rizik a [ASVS](asvs-l2.md) V5/V12 podle stavu po M2; ruční test
   nahrání 150 MB (`perf/upload-150mb.ts`) ověřuje T-B4-03 a T-B4-04 na celé cestě nginx → clamd.
+
+## Co z analýzy plyne pro M3
+
+- **M3-1, M3-2 (#26, #27):** kontrakty bez klíče, Spectral, `@mish/quiz-core` (validace, hodnocení, míchání,
+  písmena) — T-B8-01, -02, -04.
+- **M3-4, M3-5:** moduly `quizzes` a `assessment` (klíč jen na serveru, čas, souběh, zóny nginx, výsledky a audit)
+  — T-B3-09, T-B8-01 až T-B8-09; zbytky T-M3-R3 až T-M3-R6.
+- **M3-6, M3-9:** viewer v režimu písmen, přehrávač — T-B8-03, -05, -10; zbytek T-M3-R1.
+- **M3-11:** k6 300 VU a bulkhead — T-B8-07, zbytek T-M3-R8.
+- **M3-12:** e2e ochrany klíče na nasazeném image (kanárek a názvy polí, míchání, cizí výsledek), rozšíření S4 na
+  sdílené balíčky a dynamické importy, strop GLB ve vieweru (T-M3-R7), `conversionWarning` jen učiteli a správci
+  i v API, [ASVS](asvs-l2.md) V4 a V11 podle stavu po M3.
 
 ## Kdy analýzu aktualizovat
 

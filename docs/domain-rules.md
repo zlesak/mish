@@ -101,6 +101,11 @@ a **co** je špatně (která otázka, který soubor). Přesné znění je závaz
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
 | **Celkem** | **272** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
+**Stav po M3 (1. 12. 2026):** sloupec „Stav“ dál popisuje vztah ke starému systému (ne stav testu). V novém systému
+má test každé pravidlo QZ (46) a ASM (61) kromě zrušeného ASM-016; dotčená pravidla AUTH-012…015, AUTH-025, SRC-009,
+MOD-010 a CRS-007 také, CRS-010 čeká na kurzy (v1.1). Tabulka pravidlo → test je v
+[acceptance-m3.md](acceptance-m3.md) (M1–M2 domény v [acceptance-m2.md](acceptance-m2.md)).
+
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes
 třídy výše. Kde se UI test týká doménového pravidla (co je „zodpovězeno“, kdy se odešle, kdy se

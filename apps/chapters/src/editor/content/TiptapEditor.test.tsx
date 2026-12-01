@@ -75,6 +75,8 @@ function mount(props: Partial<ContentEditorProps> = {}, strict = false) {
 }
 
 const ready = () => waitFor(() => expect(document.querySelector('[data-editor-ready="true"]')).not.toBeNull());
+/** A menu item's text without its shortcut "(Ctrl+…)" (M3-14 NIT 2: the area link shows it in its label). */
+const menuItemName = (el: Element) => (el.textContent ?? '').replace(/ \(Ctrl\+[^)]*\)$/, '');
 const tiptap = () => (document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
 /** Selects `text` inside the document (first occurrence). */
 function select(text: string) {
@@ -195,7 +197,7 @@ describe('Tiptap adapter', () => {
     expect(
       screen.getByRole('menuitem', {
         hidden: true,
-        name: `${t('editor.toolbar.areaLink')} (${t('editor.toolbar.on')})`,
+        name: `${t('editor.toolbar.areaLink')} (${t('editor.toolbar.on')}) (Ctrl+Shift+A)`,
       }),
     ).toBeTruthy();
     expect(screen.getByRole('menuitem', { hidden: true, name: t('editor.toolbar.areaUnlink') })).toBeTruthy();
@@ -412,6 +414,45 @@ describe('Tiptap adapter', () => {
     // A button without a shortcut has just its name.
     await u.hover(tool(t('editor.toolbar.link')));
     expect(screen.getByRole('tooltip').textContent).toBe(t('editor.toolbar.link'));
+    // The tooltip describes its button (M3-14 NIT 1), and only while it is shown.
+    expect(tool(t('editor.toolbar.link')).getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id);
+    await u.unhover(tool(t('editor.toolbar.link')));
+    expect(tool(t('editor.toolbar.link')).hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('M3-14 NIT 3: when the web fonts arrive the row is measured again (a wider font must not leave it overflowing)', async () => {
+    let fontsLoaded: () => void = () => undefined;
+    const fontsReady = new Promise<void>((resolve) => (fontsLoaded = resolve));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: fontsReady } });
+    let wide = false;
+    const isBar = (el: Element) => el.classList.contains('mish-editor-toolbar');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return isBar(this) ? 1000 : 0;
+      },
+    });
+    // The same row, measured with the late font: each button got wider, the row did not.
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return isBar(this) ? this.querySelectorAll('.mish-editor-tool').length * (wide ? 90 : 44) + 300 : 0;
+      },
+    });
+    try {
+      mount();
+      await ready();
+      const toolbar = screen.getByRole('toolbar');
+      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(10);
+      wide = true;
+      await act(async () => fontsLoaded());
+      await waitFor(() => expect(within(toolbar).getByRole('button', { name: t('editor.toolbar.more') })).toBeTruthy());
+      expect(toolbar.querySelectorAll('.mish-editor-tool').length).toBeLessThanOrEqual(7);
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+      delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+      delete (HTMLElement.prototype as { scrollWidth?: unknown }).scrollWidth;
+    }
   });
 
   it('"Vložit" holds the table, image, code block, quote and area link; a code block and a quote are commands too', async () => {
@@ -420,14 +461,18 @@ describe('Tiptap adapter', () => {
     const u = userEvent.setup();
     act(() => tiptap().commands.focus());
     await openMenu(u, t('editor.toolbar.insert'));
-    const items = screen.getAllByRole('menuitem', { hidden: true }).map((item) => item.textContent);
+    const items = screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName);
     expect(items).toEqual(
       ['table', 'image', 'codeBlock', 'quote', 'areaLink'].map((name) => t(`editor.toolbar.${name}`)),
     );
+    // The area link's shortcut (bound in extensions.ts) is part of its label and name (M3-14 NIT 2), so the visible
+    // text and the accessible name stay one text (axe label-content-name-mismatch).
+    const areaLink = screen.getByRole('menuitem', {
+      hidden: true,
+      name: `${t('editor.toolbar.areaLink')} (Ctrl+Shift+A)`,
+    });
     // The area link needs a selection.
-    expect(
-      screen.getByRole('menuitem', { hidden: true, name: t('editor.toolbar.areaLink') }).getAttribute('aria-disabled'),
-    ).toBe('true');
+    expect(areaLink.getAttribute('aria-disabled')).toBe('true');
     await closeMenu(u);
     await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.quote'));
     expect(tiptap().isActive('blockquote')).toBe(true);
@@ -486,7 +531,7 @@ describe('Tiptap adapter', () => {
       // What moved is in "Další", in the row's order, and works from there.
       const u = userEvent.setup();
       await openMenu(u, t('editor.toolbar.more'));
-      expect(screen.getAllByRole('menuitem', { hidden: true }).map((item) => item.textContent)).toEqual(
+      expect(screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName)).toEqual(
         ['undo', 'redo', 'link', 'bulletList', 'orderedList'].map((name) => t(`editor.toolbar.${name}`)),
       );
       await closeMenu(u);

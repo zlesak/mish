@@ -45,10 +45,23 @@ const quizServerMessage =
   'S4: @mish/quiz-core/grading and /attempt are server-only; the frontend never grades and never holds the key.';
 const quizServerRegex = 'quiz-core/(src/|dist/)?(grading|attempt|result)(/|\\.|$)';
 const quizServerPattern = { regex: quizServerRegex, message: quizServerMessage };
-const quizServerDynamic = {
-  selector: `ImportExpression[source.value=/${quizServerRegex.replaceAll('/', '\\/')}/]`,
-  message: quizServerMessage,
-};
+const quizServerSelector = quizServerRegex.replaceAll('/', '\\/');
+// Dynamic imports: a literal path, a template literal and a string concatenation (DEVCR-M3-2 NIT-1: `import(\`…\`)`
+// was not caught). A template or a concatenation whose literal text contains `quiz-core` counts, also when the entry
+// name is spliced in from a variable – the frontend has no reason to build a quiz-core specifier at run time.
+// Deliberate obfuscation (`quiz-${'core'}`, the path split across literals, a declared `require`) is out of reach of
+// this rule (DEVCR-M3-12 NIT-1: code review catches it; a check of the built remote's modules is v1.1).
+const quizServerDynamic = [
+  { selector: `ImportExpression[source.value=/${quizServerSelector}/]`, message: quizServerMessage },
+  {
+    selector: 'ImportExpression > TemplateLiteral > TemplateElement[value.raw=/quiz-core/]',
+    message: quizServerMessage,
+  },
+  { selector: 'ImportExpression > BinaryExpression Literal[value=/quiz-core/]', message: quizServerMessage },
+];
+const testingDynamic = { selector: 'ImportExpression[source.value=/service-kit\\/testing/]', message: testingMessage };
+// Where S4 applies: every source a bundler can take into the shell or a remote, not only TypeScript (DEVCR-M3-2 NIT-1).
+const s4Sources = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 const apiFiles = ['apps/api/**'];
 
 export default tseslint.config(
@@ -87,11 +100,7 @@ export default tseslint.config(
     ignores: testFiles,
     rules: {
       'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, testingImportPattern] }],
-      'no-restricted-syntax': [
-        'error',
-        silentCatch,
-        { selector: 'ImportExpression[source.value=/service-kit\\/testing/]', message: testingMessage },
-      ],
+      'no-restricted-syntax': ['error', silentCatch, testingDynamic],
     },
   },
   {
@@ -130,8 +139,9 @@ export default tseslint.config(
   },
   // S4 in the shell and the remotes (repeats the patterns above, as a later block replaces the options).
   {
-    files: ['apps/**/*.{ts,tsx}'],
+    files: [`apps/**/*.${s4Sources}`],
     ignores: [...testFiles, ...apiFiles],
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
     rules: {
       'no-restricted-imports': [
         'error',
@@ -140,12 +150,7 @@ export default tseslint.config(
           patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern, quizServerPattern],
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        silentCatch,
-        { selector: 'ImportExpression[source.value=/service-kit\\/testing/]', message: testingMessage },
-        quizServerDynamic,
-      ],
+      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic],
     },
   },
   {
@@ -156,7 +161,18 @@ export default tseslint.config(
         'error',
         { paths: uiEntryPaths, patterns: [bannedStoresPattern, uiInternalsPattern, quizServerPattern] },
       ],
-      'no-restricted-syntax': ['error', silentCatch, quizServerDynamic],
+      'no-restricted-syntax': ['error', silentCatch, ...quizServerDynamic],
+    },
+  },
+  // S4 in the shared frontend packages too (DEVCR-M3-2 NIT-1): what @mish/ui or @mish/3d-viewer imports ends up in the
+  // remote that renders it. quiz-core itself (its entries import each other) and the backend's packages are out.
+  {
+    files: [`packages/**/*.${s4Sources}`],
+    ignores: [...testFiles, 'packages/quiz-core/**', ...backendFiles],
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, testingImportPattern, quizServerPattern] }],
+      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic],
     },
   },
 

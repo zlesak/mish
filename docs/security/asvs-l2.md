@@ -1,10 +1,10 @@
 # OWASP ASVS L2 – checklist v1
 
 - **Stav:** první verze, 2026-11-28 (#94, M1); aktualizace M2 2026-11-30 (M2-14: V5 a V12 podle nahrávání, obsahu,
-  importu a převodu z M2-4, M2-5, M2-11, M2-12). Cílová úroveň **ASVS 4.0.3, Level 2**.
-- **Rozsah:** kapitoly V1–V5, V7–V9, V12–V14 (požadavky úrovně L1 a L2; L3 jen kde je zmíněno).
-  V6 (uložená kryptografie), V10 (škodlivý kód) a V11 (business logika) doplní #94 v dalším kroku
-  před penetračním testem (M5).
+  importu a převodu z M2-4, M2-5, M2-11, M2-12); aktualizace M3 2026-12-01 (M3-12: V4 pro kvízy a výsledky, nová
+  kapitola V11 business logika – limity, časování, souběh pokusu). Cílová úroveň **ASVS 4.0.3, Level 2**.
+- **Rozsah:** kapitoly V1–V5, V7–V9, V11–V14 (požadavky úrovně L1 a L2; L3 jen kde je zmíněno).
+  V6 (uložená kryptografie) a V10 (škodlivý kód) doplní #94 v dalším kroku před penetračním testem (M5).
 - **Navazuje na:** [analýza hrozeb](threat-model.md) (ID `T-…`), [ADR 0004](../adr/0004-nastroje-platformy-v1.md),
   [matice oprávnění](permissions.yaml), [katalog](../domain-rules.md), [vývojové zásady](../development-guidelines.md).
 
@@ -36,7 +36,7 @@ požadavek univerzity / auditora na 5.0.
 | 1.1.1 | Bezpečný vývojový cyklus pokrývá bezpečnost ve všech fázích | Vývojové zásady (review, CI kontroly, TDD), ADR, tento checklist a analýza hrozeb | #123, #94 | návrh |
 | 1.1.2 | Modelování hrozeb pro každou změnu návrhu | [Analýza hrozeb](threat-model.md) s pravidly aktualizace; šablona PR se ptá na změnu hranice důvěry | #94, #13 | návrh |
 | 1.1.3 | Uživatelské příběhy mají bezpečnostní omezení | Pravidla katalogu AUTH/CRS a buňky matice jsou akceptační kritéria řezů | #111, řezy | návrh |
-| 1.1.4 | Zdokumentované hranice důvěry a toky dat | [Analýza hrozeb](threat-model.md#systém-a-hranice-důvěry), B1–B6 | #94 | splněno |
+| 1.1.4 | Zdokumentované hranice důvěry a toky dat | [Analýza hrozeb](threat-model.md#systém-a-hranice-důvěry), B1–B8 | #94 | splněno |
 | 1.1.5 | Definovaná a bezpečnostně zhodnocená vysokoúrovňová architektura | [ADR 0001](../adr/0001-stack-v1.md), [0002](../adr/0002-hosting.md), [0004](../adr/0004-nastroje-platformy-v1.md) | #5 | splněno |
 | 1.1.6 | Centralizované, prověřené bezpečnostní kontroly | `@mish/service-kit`: ověření JWT, matice, `checkOrder`, validace, audit na jednom místě | #17 | návrh |
 | 1.1.7 | Checklist bezpečného kódování dostupný vývojářům | Vývojové zásady (KD-*, VO-04) + tento checklist; šablona PR | #123, #13 | návrh |
@@ -143,9 +143,12 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 |---|---|---|---|---|
 | 4.1.1 | Řízení přístupu na důvěryhodné vrstvě (server) | `checkOrder` v app (AUTH-021); UI jen skrývá | #17 | návrh |
 | 4.1.2 | Uživatel nemůže měnit atributy, podle kterých se rozhoduje | Role jen z podepsaného tokenu (AUTH-001); `ownerId`, `creatorId`, `version` nastavuje server, klient zapisuje jen `*Input` | #17, #8 | návrh |
+| 4.1.2 (M3) | … i u kvízů: student neurčí, co dostane | Otázky jen přes pokus ve studentském tvaru, `getQuiz` 403 pro studenta (QZ-038), klíč jen vlastník a správce (AUTH-013, Q16); pole klíče se ve výsledku objeví jen podle R47 – rozhoduje server, ne parametr klienta | M3-4, M3-5 | splněno (e2e `quiz-security.spec.ts` S1) |
 | 4.1.3 | Nejmenší oprávnění | Matice s výchozím `deny` (chybějící role, `undecided`) | #111, #17 | návrh |
+| 4.1.3 (M3) | Nejmenší oprávnění u výsledků | Učitel vidí výsledky jen kvízů, které právě vlastní (R49); správce jen čte; `conversionWarning` modelu dostane jen učitel a správce (M3-12, i v API) | M3-5, M3-12 | splněno |
 | 4.1.5 | Bezpečné selhání (i při výjimce) | Výjimka v kontrole = zamítnutí, ne povolení; test pro každou buňku včetně `deny` | #17 | návrh |
 | 4.2.1 | Ochrana proti IDOR | Každá operace s ID načte objekt a ověří podmínku matice; soubor proti stromu modelu (FILE-019); D7 404 | #17, #23 | návrh |
+| 4.2.1 (M3) | IDOR u pokusů a výsledků | Cizí pokus `404` (ASM-017); výsledek čte student, aktuální vlastník kvízu (projekce s náhrobkem) a správce s auditem, jiný učitel `403` (ASM-055); generované buňky matice | M3-5 | splněno (buňky matice, e2e S6 bart i dana) |
 | 4.2.2 | Ochrana proti CSRF | Autentizace jen hlavičkou `Authorization` (prohlížeč ji sám nepřidá), žádné cookies v app; CORS bez cizích originů | #17, #14 | návrh |
 | 4.3.1 | Administrační rozhraní s vícefaktorovým ověřením | Administrační centrum v app se ruší (#28); konzole Keycloaku blokovaná na bráně (W2, #14), účty `MISH-spravci` s OTP (T-B5-06) | #94, #14 | mezera (OTP); konzole v řešení |
 | 4.3.2 | Výpis adresářů vypnutý, metadata (`.git`, `.DS_Store`) nedostupná | nginx bez `autoindex`, adresář vydání obsahuje jen výstup buildu | #14, #101 | návrh |
@@ -234,6 +237,22 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 9.2.4 | Kontrola odvolání certifikátů (OCSP stapling) | `ssl_stapling on` u veřejného certifikátu | #100 | návrh (M4) |
 | 9.2.5 | Selhání TLS spojení k backendu se loguje | Chyby spojení k externím systémům do logu (AS-07) | #17 | návrh |
 
+## V11 Business logika
+
+Business logika ve v1 je hlavně pokus o kvíz: pořadí kroků, čas, souběh a limity (ADR 0006 R42, R44, R48, R52; PLAN-M3
+§4 S5, S7–S9). Hrozby jsou v [analýze](threat-model.md#b8--pokus-o-kvíz-student--assessment) (T-B8-*).
+
+| # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
+|---|---|---|---|---|
+| 11.1.1 | Toky jdou jen v pořadí kroků, bez přeskočení | Stavový automat pokusu `in-progress` → `submitted`/`closed` jedním podmíněným zápisem (ASM-021, ASM-046); odpověď ani odevzdání do uzavřeného pokusu (409 `ATTEMPT_CLOSED`, ASM-047); start konceptu nebo kvízu bez přístupu 404 (D7); nový pokus až po uzavření předchozího a do `maxAttempts` (ASM-049) | M3-5 | splněno |
+| 11.1.2 | Toky v realistickém lidském čase (žádné příliš rychlé odesílání) | Rychlost kroků ve v1 nic nerozhoduje: čas určuje server (`Clock`, `deadline`, tolerance 15 s, ASM-047), rychlé odeslání nic nezíská (hodnotí se jen odpovědi proti snímku), zápisy brzdí strop 2000 na pokus a zóna `attempt-write` | M3-5 | N/A (čas určuje server) |
+| 11.1.3 | Limity akcí na uživatele nebo celkem | Zóny nginx `attempt-write` (5 r/s, burst 20 na token) a `submit` (IP s burstem pro NAT třídy), 1 běžící pokus na (uživatel, kvíz), `maxAttempts`; k6 300 VU bez 429 u třídy, smyčka 429 (M3-11) | M3-5, M3-11 | splněno |
+| 11.1.4 | Ochrana proti hromadnému zneužití (anti-automatizace) | Jako 11.1.3; přihlášení přes Keycloak (T-B5-03); anonym na API `401` | M3-5, #14 | splněno |
+| 11.1.5 | Logika chráněná proti známým útokům na business logiku | Klíč nikdy ke studentovi (T-B8-01 až -03), hodnocení jen na serveru (S4 s lint mutanty), skóre z klienta se nepřijímá, výsledek neměnný (ASM-061), souběh (ASM-020 s 20 paralelními odevzdáními) | M3-2, M3-5, M3-12 | splněno |
+| 11.1.6 | Bez TOCTOU a souběhových chyb v citlivých operacích | Start idempotentní (unikátní index „jeden běžící“), odevzdání idempotentní podle pokusu + `Idempotency-Key`, uzavírací úloha s `ctx.fence` a podmíněným přechodem; zápis odpovědi bere jen vyšší `clientSeq` (ASM-054); oprávnění `quiz.take` nad fakty téhož čtení, ze kterého vznikne snímek (DEVCR-M3-4) | M3-4, M3-5 | splněno |
+| 11.1.7 | Monitoring neobvyklých událostí v business logice | Audit čtení cizího výsledku správcem (`result.read-others`); dead-letter uzavírací úlohy a 429 zón jen v logu – alerty mimo VM až s #96 ([T-M3-R5](threat-model.md#zbytková-rizika-m3-kvízy)) | #96 | mezera (alerty M4) |
+| 11.1.8 | Konfigurovatelné alerty při automatizovaném útoku | Jako 11.1.7 | #96 | mezera (M4) |
+
 ## V12 Soubory a zdroje
 
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
@@ -309,7 +328,7 @@ Mezery a odchylky, které musí vlastník vyřešit nebo zapsat do [registru riz
 | Realm pro produkci bez testovacího klienta, události přihlášení ([R-23](../risks.md#registr)) | 1.2.4, 7.2.1 | #100, #101 | M1 |
 | Kvóta úložiště (po M2 stále chybí, [T-M2-R2](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 12.1.3 | #44 | v1.1, nebo dřív podle spouštěče v T-M2-R2 |
 | Metadata obrázků (EXIF) v kapitolách a texturách ([T-M2-R10](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 8.3.x | #51 | v1.1 |
-| Logy a alerty mimo VM | 1.7.2, 7.3.3, 8.1.4 | #96 | M4 |
+| Logy a alerty mimo VM (po M3 i neobvyklé události pokusů: dead-letter uzavírání, 429 zón) | 1.7.2, 7.3.3, 8.1.4, 11.1.7, 11.1.8 | #96 | M4 |
 | Osobní údaje: klasifikace, export a výmaz, retence, souhlas | 1.8.x, 8.3.2–8.3.5, 8.3.7, 8.3.8 | #110, #39 | M4 |
 | Správa klíčů | 1.6.1 | #94, #93 | M4 |
 | Vnitřní síť bez TLS a autentizace (jeden VM) | 1.2.2, 1.9.x, 2.10.1, 9.2.2 | #14 | přijaté pro v1 ([R-24](../risks.md#přijatá-rizika), čeká na podpis); otevřít při rozdělení na více strojů |

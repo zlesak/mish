@@ -332,7 +332,7 @@ function QuizRow({
           {!staff && lastPercent !== undefined ? (
             <StatusBadge
               tone="success"
-              label={t('list.lastResult', { percent: format.percentage(lastPercent, { maximumFractionDigits: 0 }) })}
+              label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
             />
           ) : null}
         </h2>
@@ -355,7 +355,9 @@ function QuizRow({
             <dt>{t('list.meta.points')}</dt>
             <dd>{format.number(quiz.maxScore)}</dd>
           </div>
-          {staff && quiz.creatorName ? (
+          {/* The author for everyone, as in chapters: the Autor filter offers these names, so a student sees whom they
+              filter by (DEVCR-M3-7b NIT 2). */}
+          {quiz.creatorName ? (
             <div>
               <dt>{t('list.meta.author')}</dt>
               <dd>{quiz.creatorName}</dd>

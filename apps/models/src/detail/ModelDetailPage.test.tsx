@@ -49,6 +49,9 @@ const { api, calls } = fakeApi({
   'GET /api/models/m4': () => json(withQuiz),
   'GET /api/models/m4/usage': () => json(quizUsage),
   'POST /api/models/m4/unpublish': () => json({ ...withQuiz, state: 'draft', version: 4 }),
+  'GET /api/models/m5': () => json({ ...published, id: 'm5', name: 'Žebro' }),
+  'GET /api/models/m5/usage': () =>
+    json({ chapters: [], quizzes: [{ id: 'q1', name: 'Kosti stehna' }], hiddenQuizzes: 2 }),
   'GET /api/models/m2': () => json(published),
   'GET /api/models/m2/usage': () => json(usage),
   'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
@@ -127,6 +130,12 @@ describe('model detail for its owner', () => {
       '/quizzes/q2',
     );
     expect(screen.queryByText(t('detail.usage.none'))).toBeNull();
+  });
+
+  it('M3-12: quizzes the reader may not see are counted in a sentence, without names (hiddenQuizzes, model.yaml)', async () => {
+    render(remote(i18n, '/models/m5'));
+    expect(await screen.findByText(t('detail.usage.hidden', { count: 2 }))).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
   });
 
   it('M3-10: unpublishing names the quizzes whose model question stops working (#46), then unpublishes', async () => {

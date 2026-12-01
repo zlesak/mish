@@ -68,6 +68,9 @@ export function ChangeOwner({
       onChanged();
     } catch (failure) {
       setError(failure);
+      // Changed meanwhile (409): the problem text stays, and the detail loads the current quiz, so a second try sends
+      // the new version – as publish and delete do (DEVCR-M3-7b NIT 6).
+      if (isApiError(failure) && failure.status === 409) onChanged();
     } finally {
       setBusy(false);
     }

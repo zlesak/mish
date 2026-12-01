@@ -40,6 +40,14 @@ describe('dates in the user zone (I18N-006)', () => {
     expect(() => toInstant('not a dateZ')).toThrow(/ISO 8601/);
   });
 
+  it('wholeDown: a whole percent rounded down (a quiz score next to its grade), float noise kept whole', () => {
+    const f = formattersFor({ locale: 'en', timeZone: prague });
+    expect(f.percentage(89.6, { wholeDown: true })).toBe('89%');
+    expect(f.percentage(90, { wholeDown: true })).toBe('90%');
+    expect(f.percentage(0.29 * 100, { wholeDown: true })).toBe('29%');
+    expect(f.percentage(89.6, { maximumFractionDigits: 0 })).toBe('90%');
+  });
+
   it('formattersFor binds locale and zone', () => {
     const f = formattersFor({ locale: 'en', timeZone: prague });
     expect(f.percentage(100 / 3)).toBe('33.33%');

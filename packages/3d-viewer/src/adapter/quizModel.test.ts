@@ -33,12 +33,13 @@ describe('fromQuizModel', () => {
     });
   });
 
-  it('areas carry only the letter – `label` is the letter, there is no name – and keep the server order', () => {
+  it('areas carry only the letter – no `label` at all, there is no name – and keep the server order', () => {
     const input = fromQuizModel(attemptModel, question);
     expect(input?.areas).toEqual([
-      { textureId: 't-areas', color: '#ff0000', label: 'A', letter: 'A' },
-      { textureId: 't-areas', color: '#00ff00', label: 'B', letter: 'B' },
+      { textureId: 't-areas', color: '#ff0000', letter: 'A' },
+      { textureId: 't-areas', color: '#00ff00', letter: 'B' },
     ]);
+    expect(input?.areas.some((a) => 'label' in a)).toBe(false);
     expect(input?.name).toBeNull();
   });
 
