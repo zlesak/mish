@@ -1,0 +1,64 @@
+import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { ChapterContent } from '@mish/content';
+import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { CHAPTERS_COLLECTION } from './chapter';
+import { lostLinks, ModelChapterAreaLinksImpl } from './model-area-links';
+
+// The `models` port ModelChapterAreaLinks (MOD-019, V11-9): area links of chapters that a model file replacement
+// would leave without a target. Only links that work now and break count; links to other models never do.
+
+const area = (modelId: string, textureId: string, color: string, text: string) =>
+  `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${textureId}" data-color="${color}">${text}</mark>`;
+const doc = (...texts: string[]): ChapterContent => ({
+  blocks: texts.map((text, i) => ({ id: `p${i}`, type: 'paragraph', data: { text } })),
+});
+
+const before = { T: ['#aabbcc', '#112233'], U: ['#00ff00'] };
+const content = doc(
+  `Kost ${area('m-1', 'T', '#aabbcc', 'čelní')} a ${area('m-1', 'T', '#112233', 'temenní')}.`,
+  `${area('m-1', 'U', '#00ff00', 'krk')} ${area('m-1', 'T', '#aabbcc', 'znovu')}`,
+  // Broken already, and a link to another model: neither is this replacement's doing.
+  `${area('m-1', 'T', '#999999', 'rozbitý')} ${area('m-2', 'T', '#aabbcc', 'cizí')}`,
+);
+
+describe('lostLinks (MOD-019)', () => {
+  it('MOD-019: a removed area loses its links (both uses), the others stay', () => {
+    expect(lostLinks(content, 'm-1', before, { T: ['#112233'], U: ['#00ff00'] })).toBe(2);
+  });
+
+  it('MOD-019: a removed texture loses every link to it', () => {
+    expect(lostLinks(content, 'm-1', before, { U: ['#00ff00'] })).toBe(3);
+  });
+
+  it('MOD-019: no change, or a new area added → 0; an already broken link that a new area fixes is not negative', () => {
+    expect(lostLinks(content, 'm-1', before, before)).toBe(0);
+    expect(lostLinks(content, 'm-1', before, { ...before, T: [...before.T, '#999999'] })).toBe(0);
+  });
+});
+
+describe('ModelChapterAreaLinksImpl over the chapters collection', () => {
+  let t: TestDatabase;
+  beforeAll(async () => {
+    t = await testDatabase(inject('mongoUrl'));
+    await t.db.collection(CHAPTERS_COLLECTION).insertMany([
+      { _id: 'ch-1', name: 'Mozek', nameKey: 'mozek', content, modelIds: ['m-1', 'm-2'] },
+      { _id: 'ch-2', name: '', nameKey: '', content, modelIds: ['m-1'] },
+      { _id: 'ch-3', name: 'Beze ztrát', nameKey: 'beze', content: doc('text'), modelIds: ['m-1'] },
+      { _id: 'ch-4', name: 'Jiný model', nameKey: 'jiny', content, modelIds: ['m-2'] },
+    ] as never[]);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('MOD-019: chapters over the model with lost links; an unnamed chapter is null (MOD-011); other models ignored', async () => {
+    const impl = new ModelChapterAreaLinksImpl({ db: () => t.db } as unknown as MongoClient);
+    expect(await impl.areaLinksLost('m-1', before, { U: ['#00ff00'] })).toEqual([
+      { chapterId: 'ch-2', name: null, links: 3 },
+      { chapterId: 'ch-1', name: 'Mozek', links: 3 },
+    ]);
+    expect(await impl.areaLinksLost('m-1', before, before)).toEqual([]);
+  });
+});

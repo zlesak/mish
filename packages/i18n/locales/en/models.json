@@ -235,6 +235,21 @@
       "back": "Back to editing",
       "publish": "Publish anyway"
     },
+    "impact": {
+      "title": "Save the model changes?",
+      "checking": "Checking the impact…",
+      "questions": "The new files would break {count, plural, one {# question} other {# questions}} {quizzes, plural, one {in # quiz} other {in # quizzes}}.",
+      "links": "{count, plural, one {# area link} other {# area links}} {chapters, plural, one {in # chapter} other {in # chapters}} would lose the target.",
+      "quiz": "Quiz",
+      "chapter": "Chapter",
+      "questionNumbers": "{count, plural, one {question} other {questions}} {numbers}",
+      "linkCount": "{count, plural, one {# link} other {# links}}",
+      "newWindow": "(opens in a new window)",
+      "textureIds": "Replacing the files gives the textures new identifiers, so texture questions must be linked to the texture and area again in the quiz editor after saving, even if the texture and areas did not change.",
+      "after": "The questions cannot be answered until you fix them; the quiz check lists them. Running attempts finish with the old version, existing results do not change.",
+      "back": "Back to editing",
+      "save": "Save anyway"
+    },
     "leave": {
       "title": "Leave the page?",
       "text": "The changes of the model are not saved. They will be lost.",

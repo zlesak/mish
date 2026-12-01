@@ -75,7 +75,28 @@ export interface ModelDocument {
    * consumer. `quizzes` is absent on documents written before M3; every reader treats absent as empty.
    */
   usage: { chapters: UsageChapter[]; quizzes?: UsageQuiz[] };
+  /**
+   * Older trees kept because a quiz used the model when its files were replaced (MOD-020, ADR 0007 R64): their uploads
+   * stay `retained` for this model, FILE-028 lets an attempt's snapshot download them, deleteModel deletes them
+   * (MOD-021). Absent on documents written before v1.1 = none. Never part of a response.
+   */
+  previousTrees?: PreviousTree[];
 }
+
+/** One older tree (MOD-020). */
+export interface PreviousTree {
+  /** The model's version when the replacement retired this tree. */
+  readonly version: number;
+  /** Every stored file id of the tree, the converted GLB included (what FILE-028 lets a snapshot download). */
+  readonly fileIds: readonly string[];
+  /** The tree itself, for the download's file name. */
+  readonly files: ModelFileNode | null;
+  readonly retainedAt: Date;
+}
+
+/** File ids of every older tree of a model (MOD-020). */
+export const previousFileIds = (doc: Pick<ModelDocument, 'previousTrees'>): string[] =>
+  (doc.previousTrees ?? []).flatMap((t) => t.fileIds);
 
 /** common.yaml `ModelConversionWarning`: the model is shown from its original file. */
 export interface ConversionWarning {
@@ -91,8 +112,10 @@ export interface ConversionWarning {
  * reservable by a request; otherwise treated like the model's other files.
  * `released`: the file of an old tree after a replacement switched the model (MOD-008). Terminal: never reservable
  * again, only deleted (DEVCR MINOR-2: "an upload is used once").
+ * `retained`: the file of an old tree kept for attempts and results (MOD-020); still reserved for its model
+ * (`modelId`), so the orphan cleanup never takes it while the model exists; deleted with the model (MOD-021).
  */
-export type UploadState = 'checking' | 'clean' | 'failed' | 'released' | 'derived';
+export type UploadState = 'checking' | 'clean' | 'failed' | 'released' | 'derived' | 'retained';
 
 /** A file in the staging area (uploadModelFile). `_id` = its GridFS file id = `uploadId`. */
 export interface UploadDocument {
@@ -189,6 +212,10 @@ export const modelUpdateSchema = z.strictObject({
 });
 export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
 
+/** model.yaml `ModelImpactInput` (MOD-019): the proposed tree, the same shape as `ModelUpdate.files`. */
+export const impactInputSchema = z.strictObject({ files: inputFileDesc(0) });
+export type ImpactInput = z.infer<typeof impactInputSchema>;
+
 export const versionInputSchema = z.strictObject({ version });
 export const ownerChangeSchema = z.strictObject({ ownerId: z.string().min(1).max(64), version });
 
@@ -276,6 +303,11 @@ export const toQuickModelView = (doc: ModelDocument, reader: ViewReader) => ({
 });
 
 /** Projection for the listing: the CSV text never leaves Mongo for a list page. */
-export const LIST_PROJECTION = { 'mainTexture.csvContent': 0, 'otherTextures.csvContent': 0, pending: 0 } as const;
+export const LIST_PROJECTION = {
+  'mainTexture.csvContent': 0,
+  'otherTextures.csvContent': 0,
+  pending: 0,
+  previousTrees: 0,
+} as const;
 
 export const modelLocation = (id: string): string => `/api/models/${id}`;

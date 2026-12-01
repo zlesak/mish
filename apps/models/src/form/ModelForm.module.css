@@ -121,3 +121,21 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* MOD-019 impact dialog: the list of broken questions and links (like the detail's "Kde se model používá"). */
+.impact {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding-inline-start: var(--mish-space-6);
+}
+
+.impact a {
+  color: var(--mish-color-navy);
+}
+
+.kind {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  font-weight: 600;
+}

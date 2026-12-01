@@ -485,13 +485,10 @@ objects:
           admin:   { effect: allow, note: 'správce nahrazuje soubory cizího modelu (model.edit-others, D1)' }
         note: >-
           Náhled dopadů před náhradou souborů smí jen ten, kdo náhradu smí uložit (vlastník a správce). Vrací názvy
-          kvízů a čísla otázek, ne jejich znění ani klíč. Implementuje V11-9.
+          kvízů a čísla otázek, ne jejich znění ani klíč (V11-9).
         change: Nové ve v1.1.
       read-previous-tree:
-        operations: []
-        contractGap: >-
-          V11-9 připojí downloadModelFile (soubory ze starších stromů modelu, previousTrees, R64); dnes operace
-          obsluhuje jen aktuální strom a nová buňka by nad starým kódem nic nepovolila ani nevynutila.
+        operations: [downloadModelFile]
         basis: ['#42', FILE-028, MOD-020, 'ADR 0007 R64', S8]
         cells:
           student: { effect: allow, when: [attempt-snapshot] }
@@ -499,7 +496,9 @@ objects:
           admin:   { effect: allow, when: [attempt-snapshot] }
         note: >-
           Starší strom souborů stáhne student (i učitel jako student), jehož pokus nebo výsledek má ve snímku právě
-          tento soubor; jinak 404 a audit denied jako dnes (FILE-019).
+          tento soubor; jinak 404 a audit denied jako dnes (FILE-019). Podmínku attempt-snapshot počítá loader
+          modelu jen pro soubor staršího stromu (ne aktuálního); student, kterého pustí model.read-published, dostane
+          soubor staršího stromu bez snímku 404 od modulu (FILE-028, V11-9).
         change: Nové ve v1.1 – dřív náhrada souborů běžícímu pokusu i výsledku scénu vzala.
 
   quiz:

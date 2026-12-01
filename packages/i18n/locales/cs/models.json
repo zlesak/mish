@@ -235,6 +235,21 @@
       "back": "Zpět k úpravám",
       "publish": "Přesto publikovat"
     },
+    "impact": {
+      "title": "Uložit změny modelu?",
+      "checking": "Zjišťuji dopady úprav…",
+      "questions": "Nové soubory by rozbily {count, plural, one {# otázku} few {# otázky} other {# otázek}} {quizzes, plural, one {v # kvízu} few {ve # kvízech} other {v # kvízech}}.",
+      "links": "{chapters, plural, one {V # kapitole} few {V # kapitolách} other {V # kapitolách}} by {count, plural, one {# odkaz na oblast ztratil cíl} few {# odkazy na oblast ztratily cíl} other {# odkazů na oblast ztratilo cíl}}.",
+      "quiz": "Kvíz",
+      "chapter": "Kapitola",
+      "questionNumbers": "{count, plural, one {otázka} few {otázky} other {otázky}} {numbers}",
+      "linkCount": "{count, plural, one {# odkaz} few {# odkazy} other {# odkazů}}",
+      "newWindow": "(otevře se v novém okně)",
+      "textureIds": "Náhrada souborů dá texturám nová označení, proto se otázky na texturu po uložení musí v editoru kvízu znovu propojit s texturou a oblastí, i když se textura ani oblasti nezměnily.",
+      "after": "Otázky po uložení nepůjde zodpovědět, dokud je neopravíte; ukáže je Kontrola kvízu. Probíhající pokusy doběhnou se starou verzí, staré výsledky se nezmění.",
+      "back": "Zpět k úpravám",
+      "save": "Uložit i tak"
+    },
     "leave": {
       "title": "Odejít ze stránky?",
       "text": "Změny modelu nejsou uložené. Po odchodu se ztratí.",
