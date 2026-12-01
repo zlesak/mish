@@ -1,6 +1,7 @@
 // The page's one auth client. The shell configures it at start-up (configureAuth + startAuth); remotes use it through
 // useAuth, authFetch and getAccessToken. @mish/auth is a host-provided singleton, so this module exists once.
 import { frameSignin, popupSignin } from './browser';
+import { clearLocalData } from './local-data';
 import { createOidcPort } from './oidc';
 import { safeReturnTo } from './return-to';
 import { createAuthClient, type AuthClient, type OidcPort } from './session';
@@ -22,6 +23,7 @@ export interface AuthEnvironment {
   navigate: (url: string) => void;
   popupSignin: (url: string) => Promise<string>;
   silentSignin: (url: string) => Promise<string>;
+  clearLocalData: () => Promise<void>;
 }
 
 let client: AuthClient | undefined;
@@ -37,6 +39,7 @@ export function configureAuth(settings: AuthSettings, environment: Partial<AuthE
     navigate: environment.navigate ?? ((url) => window.location.assign(url)),
     popupSignin: environment.popupSignin ?? popupSignin,
     silentSignin: environment.silentSignin ?? ((url) => frameSignin(url)),
+    clearLocalData: environment.clearLocalData ?? (() => clearLocalData()),
     origin,
   });
   return client;
