@@ -124,6 +124,15 @@ Then('stránka nemá závažné chyby přístupnosti', async ({ page }) => {
   await axeClean(page);
 });
 
+// Playwright's Firefox build crashes its content process (SIGSEGV, null read from JIT code) when axe-core runs on
+// the summary and the quiz is submitted right after: 3/20 runs crashed, 0/20 without this axe run (FIX-firefox-crash,
+// 1. 12. 2026). It is a browser bug, not ours (no WebGL involved; production never runs axe). The summary stays
+// checked in Chromium and WebKit; Firefox still checks the question and the result pages.
+Then('shrnutí nemá závažné chyby přístupnosti', async ({ page, browserName }) => {
+  if (browserName === 'firefox') return;
+  await axeClean(page);
+});
+
 When('zodpoví otázky 1, 2, 4 a 5', async ({ page }) => {
   for (const n of [1, 2, 4, 5]) await answer(page, n);
 });
