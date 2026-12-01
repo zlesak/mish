@@ -1,7 +1,7 @@
 # 0006 – Kvízy v1
 
 - **Stav:** přijato
-- **Datum:** 2026-11-30
+- **Datum:** 2026-11-30, dodatek 2026-12-01 z [ADR 0007](0007-rozsireni-v11.md)
 - **Issue:** #26, #27 (milník M3 „Kvízy“), rozhodnutí uživatele 30. 11. 2026 v plánu M3 (R40–R53, všechna doporučení,
   varianta a); dotčená issues #22, #24, #40, #41, #42, #46, #48, #56, #58, #69, #70, #71, #72, #73, #75, #78, #79,
   #84, #87, #89, #90, #91, #113, #130, #137
@@ -359,3 +359,14 @@ moduly v jednom procesu a outbox v Mongu.
   #89, #90, #91, #110, #113, #119, #120, #130, #137; mishappfrontend#99.
 - [Kontrakty](../api/README.md), [matice](../security/README.md), [katalog pravidel](../domain-rules.md),
   [katalog událostí](../events.md), [vývojové zásady](../development-guidelines.md) AS-01 až AS-07.
+
+## Dodatek v1.1 ([ADR 0007](0007-rozsireni-v11.md))
+
+Text výše se nemění; v1.1 ho upřesňuje takto:
+
+- **R48 – offline fronta (R65):** neuložené odpovědi se drží i v IndexedDB (klíč `sub` + `attemptId`) a odešlou se po
+  návratu sítě nebo při znovuotevření pokusu; pravidla serveru (`clientSeq`, tolerance 15 s) se nemění, odpověď po
+  toleranci se nezapočítá a přehrávač to řekne. Úklid po odevzdání, uzavření, odhlášení, nejpozději 24 h.
+- **R43 – starší stromy modelu (R64):** strom souborů modelu, který při náhradě používá kvíz, se neuvolní
+  (`previousTrees`); soubor z něj stáhne ten, jehož pokus nebo výsledek ho má ve snímku. Snímek pokusu tak scénu
+  neztratí ani po náhradě modelu. Před náhradou ukáže formulář modelu dialog dopadů (R63).

@@ -12,9 +12,59 @@
  * to vysvětlí („učitel se musí aspoň jednou přihlásit“); odebraná role se projeví při jeho dalším
  * přihlášení. Výmaz osobních dat (#110) maže i záznam tady.
  *
+ * **v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md) R61, implementuje V11-7):** modul si navíc zapíše login
+ * (claim `preferred_username`) a učitel smí hledat **studenty** pro přidání do své skupiny (`searchStudents`).
+ * Je to samostatná operace, ne další hodnota `role` u `listUsers`: má jinou bránu rolí (učitel), jiné meze
+ * (`q` povinné a aspoň 3 znaky, nejvýš 20 výsledků) a užší tvar (bez rolí a `lastSeen`), takže celé pravidlo
+ * zůstává v matici a `listUsers` (jména a role učitelů) dál vidí jen správce.
+ *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R61, AUTH-026). Známí uživatelé,
+ * kteří měli při posledním přihlášení roli `student` a **nemají** `teacher` ani `admin`, hledaní podle části
+ * jména nebo loginu (`q` aspoň 3 znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně).
+ * Nejvýš 20 výsledků seřazených podle jména, bez stránkování a bez `total` (výpis všech studentů touto
+ * cestou nejde, S7). Odpověď nenese e-mail, role ani `lastSeen`. `q` kratší než 3 znaky je `400
+ * REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce (`user.read-students`); student `403`.
+ * @summary Hledání studentů pro přidání do skupiny
+ */
+export const searchStudentsQueryQMin = 3;
+export const searchStudentsQueryQMax = 100;
+
+export const searchStudentsQuerySizeDefault = 20;
+export const searchStudentsQuerySizeMax = 20;
+
+export const SearchStudentsQueryParams = zod.object({
+  q: zod
+    .string()
+    .min(searchStudentsQueryQMin)
+    .max(searchStudentsQueryQMax)
+    .describe('Část jména nebo loginu, 3–100 znaků.'),
+  size: zod
+    .int()
+    .min(1)
+    .max(searchStudentsQuerySizeMax)
+    .default(searchStudentsQuerySizeDefault)
+    .describe('Kolik výsledků nejvýš, 1–20, výchozí 20.'),
+});
+
+export const SearchStudentsResponseItem = zod
+  .object({
+    id: zod.string().describe('Claim `sub`.'),
+    name: zod
+      .string()
+      .nullable()
+      .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+    login: zod
+      .string()
+      .nullable()
+      .describe('Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.'),
+  })
+  .describe('Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n');
+export const SearchStudentsResponse = zod.array(SearchStudentsResponseItem).max(20);
 
 /**
  * Stránkovaný výpis uživatelů, kteří se aspoň jednou přihlásili, s rolí `role` (ve v1 jen
@@ -63,6 +113,12 @@ export const ListUsersResponse = zod
           .object({
             id: zod.string().describe('Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu).'),
             name: zod.string().describe('Zobrazované jméno (claim `name`, jinak `preferred_username`).'),
+            login: zod
+              .string()
+              .nullish()
+              .describe(
+                'Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před\nv1.1, doplní se při dalším přihlášení.\n',
+              ),
             roles: zod
               .array(zod.enum(['student', 'teacher', 'admin']))
               .describe('Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).'),

@@ -10,6 +10,12 @@
  * studenta nebo skupinu ke kurzu. Model a důvody: `docs/adr/0003-kurzy-a-pristup.md`.
  * Obrazovky jsou ve v1.1 (#120); kontrakt je v M0, aby se schéma kapitol později neměnilo.
  *
+ * **Rozsah v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md) R60–R62):** modul `courses` implementuje jen
+ * **skupiny** (`/groups/**`, ruční skupiny, členové ze známých uživatelů, kód pro zápis) – položka V11-7.
+ * Operace kurzů a zápisů (`/courses/**`, `/enrollments`) nesou `x-mish-status: planned`: tvar zůstává, aby se
+ * schéma kapitol nemuselo měnit, ale implementují se až s kurzy po v1.1 (nová issue, PLAN-V11 §3); do té doby
+ * na ně aplikace nemá route (`404`).
+ *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
@@ -17,7 +23,7 @@ import * as zod from 'zod';
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů
+ * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
  */
 export const listCoursesQueryPageDefault = 0;
 export const listCoursesQueryPageMin = 0;
@@ -145,7 +151,7 @@ export const ListCoursesResponse = zod
 
 /**
  * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
- * @summary Vytvoření kurzu
+ * @summary Vytvoření kurzu (po v1.1, ADR 0007 R60)
  */
 export const createCourseHeaderIdempotencyKeyMin = 8;
 export const createCourseHeaderIdempotencyKeyMax = 128;
@@ -269,7 +275,7 @@ export const CreateCourseResponse = zod
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu
+ * @summary Detail kurzu (po v1.1, ADR 0007 R60)
  */
 export const getCoursePathCourseIdMax = 64;
 
@@ -357,7 +363,7 @@ export const GetCourseResponse = zod
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
  * `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
  * je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
- * @summary Úprava kurzu
+ * @summary Úprava kurzu (po v1.1, ADR 0007 R60)
  */
 export const updateCoursePathCourseIdMax = 64;
 
@@ -489,7 +495,7 @@ export const UpdateCourseResponse = zod
 /**
  * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
  * zpřístupnění zůstanou.
- * @summary Smazání kurzu
+ * @summary Smazání kurzu (po v1.1, ADR 0007 R60)
  */
 export const deleteCoursePathCourseIdMax = 64;
 
@@ -508,7 +514,7 @@ export const DeleteCourseResponse = zod.void();
 
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu
+ * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export const listCourseAccessGrantsPathCourseIdMax = 64;
 
@@ -550,7 +556,7 @@ export const ListCourseAccessGrantsResponseItem = zod
           ),
       })
       .describe(
-        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
+        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.\n',
       ),
     validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy platí (včetně); `null` = hned.'),
     validTo: zod.iso
@@ -588,7 +594,7 @@ export const ListCourseAccessGrantsResponse = zod.array(ListCourseAccessGrantsRe
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
  * course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
- * @summary Zpřístupnit kurz
+ * @summary Zpřístupnit kurz (po v1.1, ADR 0007 R60)
  */
 export const createCourseAccessGrantPathCourseIdMax = 64;
 
@@ -641,7 +647,7 @@ export const CreateCourseAccessGrantBody = zod
           ),
       })
       .describe(
-        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
+        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.\n',
       ),
     validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy platí (včetně); `null` = hned.'),
     validTo: zod.iso
@@ -678,7 +684,7 @@ export const CreateCourseAccessGrantResponse = zod
           ),
       })
       .describe(
-        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
+        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.\n',
       ),
     validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy platí (včetně); `null` = hned.'),
     validTo: zod.iso
@@ -713,7 +719,7 @@ export const CreateCourseAccessGrantResponse = zod
 
 /**
  * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
- * @summary Zrušit zpřístupnění kurzu
+ * @summary Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export const deleteCourseAccessGrantPathCourseIdMax = 64;
 
@@ -741,7 +747,7 @@ export const DeleteCourseAccessGrantResponse = zod.void();
 
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu
+ * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
  */
 export const listEnrollmentsPathCourseIdMax = 64;
 
@@ -807,7 +813,7 @@ export const ListEnrollmentsResponse = zod.array(ListEnrollmentsResponseItem);
 
 /**
  * Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
- * @summary Zapsat studenta nebo skupinu do kurzu
+ * @summary Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
  */
 export const createEnrollmentPathCourseIdMax = 64;
 
@@ -911,7 +917,7 @@ export const CreateEnrollmentResponse = zod
 
 /**
  * Zruší zápis. Výsledky studenta zůstanou (retence
- * @summary Odepsat z kurzu
+ * @summary Odepsat z kurzu (po v1.1, ADR 0007 R60)
  */
 export const deleteEnrollmentPathCourseIdMax = 64;
 
@@ -939,7 +945,7 @@ export const DeleteEnrollmentResponse = zod.void();
 
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy
+ * @summary Moje zápisy (po v1.1, ADR 0007 R60)
  */
 export const listMyEnrollmentsResponseIdMax = 64;
 
@@ -991,7 +997,9 @@ export const ListMyEnrollmentsResponseItem = zod
 export const ListMyEnrollmentsResponse = zod.array(ListMyEnrollmentsResponseItem);
 
 /**
- * Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+ * **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+ * R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+ * Řádek výpisu nese `memberCount`, ne členy.
  * @summary Stránkovaný výpis skupin
  */
 export const listGroupsQueryPageDefault = 0;
@@ -1023,6 +1031,12 @@ export const listGroupsResponseOnePageMin = 0;
 export const listGroupsResponseTwoElementsItemOneIdMax = 64;
 
 export const listGroupsResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listGroupsResponseTwoElementsItemTwoMemberIdsMax = 2000;
+
+export const listGroupsResponseTwoElementsItemTwoMemberCountMin = 0;
+
+export const listGroupsResponseTwoElementsItemTwoMembersMax = 2000;
 
 export const ListGroupsResponse = zod
   .object({
@@ -1077,7 +1091,7 @@ export const ListGroupsResponse = zod
               source: zod
                 .enum(['manual', 'moodle'])
                 .describe(
-                  '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.',
+                  '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.',
                 ),
               external: zod
                 .object({
@@ -1088,7 +1102,61 @@ export const ListGroupsResponse = zod
                 })
                 .nullish()
                 .describe('Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.'),
-              memberIds: zod.array(zod.string()).optional().describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+              ownerId: zod
+                .string()
+                .optional()
+                .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+              memberIds: zod
+                .array(zod.string())
+                .max(listGroupsResponseTwoElementsItemTwoMemberIdsMax)
+                .optional()
+                .describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+              memberCount: zod
+                .int()
+                .min(listGroupsResponseTwoElementsItemTwoMemberCountMin)
+                .optional()
+                .describe('Počet členů (v1.1); nese ho výpis i detail.'),
+              members: zod
+                .array(
+                  zod
+                    .object({
+                      id: zod.string().describe('Claim `sub`.'),
+                      name: zod
+                        .string()
+                        .nullable()
+                        .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+                      login: zod
+                        .string()
+                        .nullable()
+                        .describe(
+                          'Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.',
+                        ),
+                    })
+                    .describe(
+                      'Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n',
+                    ),
+                )
+                .max(listGroupsResponseTwoElementsItemTwoMembersMax)
+                .optional()
+                .describe(
+                  'Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle\njména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.\n',
+                ),
+              joinCode: zod
+                .union([
+                  zod
+                    .object({
+                      validFrom: zod.iso.datetime({ offset: true }).nullable(),
+                      validTo: zod.iso.datetime({ offset: true }),
+                      active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+                      created: zod.iso.datetime({ offset: true }),
+                    })
+                    .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).'),
+                  zod.null(),
+                ])
+                .optional()
+                .describe(
+                  'Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.',
+                ),
             }),
           )
           .describe('Skupina studentů.'),
@@ -1098,7 +1166,8 @@ export const ListGroupsResponse = zod
   .describe('Stránka skupin.');
 
 /**
- * Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+ * **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+ * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
  * @summary Založení ruční skupiny
  */
 export const createGroupHeaderIdempotencyKeyMin = 8;
@@ -1118,16 +1187,26 @@ export const CreateGroupHeader = zod.object({
     ),
 });
 
+export const createGroupBodyNameMax = 200;
+
+export const createGroupBodyDescriptionMax = 2000;
+
 export const CreateGroupBody = zod
   .object({
-    name: zod.string().min(1),
-    description: zod.string().nullish(),
+    name: zod.string().min(1).max(createGroupBodyNameMax),
+    description: zod.string().max(createGroupBodyDescriptionMax).nullish(),
   })
-  .describe('Data ruční skupiny.');
+  .describe('Data ruční skupiny. Název se ořízne a nesmí být prázdný (`422`).');
 
 export const createGroupResponseOneIdMax = 64;
 
 export const createGroupResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const createGroupResponseTwoMemberIdsMax = 2000;
+
+export const createGroupResponseTwoMemberCountMin = 0;
+
+export const createGroupResponseTwoMembersMax = 2000;
 
 export const CreateGroupResponse = zod
   .object({
@@ -1168,7 +1247,7 @@ export const CreateGroupResponse = zod
       source: zod
         .enum(['manual', 'moodle'])
         .describe(
-          '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.',
+          '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.',
         ),
       external: zod
         .object({
@@ -1179,13 +1258,69 @@ export const CreateGroupResponse = zod
         })
         .nullish()
         .describe('Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.'),
-      memberIds: zod.array(zod.string()).optional().describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      ownerId: zod
+        .string()
+        .optional()
+        .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      memberIds: zod
+        .array(zod.string())
+        .max(createGroupResponseTwoMemberIdsMax)
+        .optional()
+        .describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      memberCount: zod
+        .int()
+        .min(createGroupResponseTwoMemberCountMin)
+        .optional()
+        .describe('Počet členů (v1.1); nese ho výpis i detail.'),
+      members: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub`.'),
+              name: zod
+                .string()
+                .nullable()
+                .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+              login: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.',
+                ),
+            })
+            .describe(
+              'Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n',
+            ),
+        )
+        .max(createGroupResponseTwoMembersMax)
+        .optional()
+        .describe(
+          'Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle\njména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.\n',
+        ),
+      joinCode: zod
+        .union([
+          zod
+            .object({
+              validFrom: zod.iso.datetime({ offset: true }).nullable(),
+              validTo: zod.iso.datetime({ offset: true }),
+              active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.',
+        ),
     }),
   )
   .describe('Skupina studentů.');
 
 /**
- * Přístup jako u `listGroups`.
+ * **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+ * neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+ * (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
  * @summary Detail skupiny se členy
  */
 export const getGroupPathGroupIdMax = 64;
@@ -1199,6 +1334,12 @@ export const GetGroupParams = zod.object({
 export const getGroupResponseOneIdMax = 64;
 
 export const getGroupResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const getGroupResponseTwoMemberIdsMax = 2000;
+
+export const getGroupResponseTwoMemberCountMin = 0;
+
+export const getGroupResponseTwoMembersMax = 2000;
 
 export const GetGroupResponse = zod
   .object({
@@ -1239,7 +1380,7 @@ export const GetGroupResponse = zod
       source: zod
         .enum(['manual', 'moodle'])
         .describe(
-          '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.',
+          '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.',
         ),
       external: zod
         .object({
@@ -1250,14 +1391,68 @@ export const GetGroupResponse = zod
         })
         .nullish()
         .describe('Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.'),
-      memberIds: zod.array(zod.string()).optional().describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      ownerId: zod
+        .string()
+        .optional()
+        .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      memberIds: zod
+        .array(zod.string())
+        .max(getGroupResponseTwoMemberIdsMax)
+        .optional()
+        .describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      memberCount: zod
+        .int()
+        .min(getGroupResponseTwoMemberCountMin)
+        .optional()
+        .describe('Počet členů (v1.1); nese ho výpis i detail.'),
+      members: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub`.'),
+              name: zod
+                .string()
+                .nullable()
+                .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+              login: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.',
+                ),
+            })
+            .describe(
+              'Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n',
+            ),
+        )
+        .max(getGroupResponseTwoMembersMax)
+        .optional()
+        .describe(
+          'Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle\njména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.\n',
+        ),
+      joinCode: zod
+        .union([
+          zod
+            .object({
+              validFrom: zod.iso.datetime({ offset: true }).nullable(),
+              validTo: zod.iso.datetime({ offset: true }),
+              active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.',
+        ),
     }),
   )
   .describe('Skupina studentů.');
 
 /**
- * Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
- * `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+ * **v1.1, implementuje V11-7.** Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
+ * `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`. Cizí skupina je pro učitele `404`.
  * @summary Úprava ruční skupiny
  */
 export const updateGroupPathGroupIdMax = 64;
@@ -1273,12 +1468,16 @@ export const UpdateGroupParams = zod.object({
     .describe('ID skupiny.'),
 });
 
+export const updateGroupBodyOneNameMax = 200;
+
+export const updateGroupBodyOneDescriptionMax = 2000;
+
 export const UpdateGroupBody = zod
   .object({
-    name: zod.string().min(1),
-    description: zod.string().nullish(),
+    name: zod.string().min(1).max(updateGroupBodyOneNameMax),
+    description: zod.string().max(updateGroupBodyOneDescriptionMax).nullish(),
   })
-  .describe('Data ruční skupiny.')
+  .describe('Data ruční skupiny. Název se ořízne a nesmí být prázdný (`422`).')
   .and(
     zod.object({
       version: zod
@@ -1294,6 +1493,12 @@ export const UpdateGroupBody = zod
 export const updateGroupResponseOneIdMax = 64;
 
 export const updateGroupResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const updateGroupResponseTwoMemberIdsMax = 2000;
+
+export const updateGroupResponseTwoMemberCountMin = 0;
+
+export const updateGroupResponseTwoMembersMax = 2000;
 
 export const UpdateGroupResponse = zod
   .object({
@@ -1334,7 +1539,7 @@ export const UpdateGroupResponse = zod
       source: zod
         .enum(['manual', 'moodle'])
         .describe(
-          '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.',
+          '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.',
         ),
       external: zod
         .object({
@@ -1345,14 +1550,70 @@ export const UpdateGroupResponse = zod
         })
         .nullish()
         .describe('Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.'),
-      memberIds: zod.array(zod.string()).optional().describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      ownerId: zod
+        .string()
+        .optional()
+        .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      memberIds: zod
+        .array(zod.string())
+        .max(updateGroupResponseTwoMemberIdsMax)
+        .optional()
+        .describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      memberCount: zod
+        .int()
+        .min(updateGroupResponseTwoMemberCountMin)
+        .optional()
+        .describe('Počet členů (v1.1); nese ho výpis i detail.'),
+      members: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub`.'),
+              name: zod
+                .string()
+                .nullable()
+                .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+              login: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.',
+                ),
+            })
+            .describe(
+              'Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n',
+            ),
+        )
+        .max(updateGroupResponseTwoMembersMax)
+        .optional()
+        .describe(
+          'Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle\njména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.\n',
+        ),
+      joinCode: zod
+        .union([
+          zod
+            .object({
+              validFrom: zod.iso.datetime({ offset: true }).nullable(),
+              validTo: zod.iso.datetime({ offset: true }),
+              active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.',
+        ),
     }),
   )
   .describe('Skupina studentů.');
 
 /**
- * Smaže skupinu, její zápisy a zpřístupnění pro ni. Skupina `moodle` jde odebrat jen
- * synchronizací (`409 GROUP_SYNCED`).
+ * **v1.1, implementuje V11-7.** Smaže skupinu a její kód. Zpřístupnění kapitol pro ni odebere modul
+ * `chapters` po události `GroupDeleted` (CRS-020, `docs/events.md`); přístup ale končí hned, protože členství
+ * smazané skupiny je prázdné. Zápisy do kurzů ve v1.1 nejsou. Skupina `moodle` jde odebrat jen
+ * synchronizací (`409 GROUP_SYNCED`). Cizí skupina je pro učitele `404`.
  * @summary Smazání ruční skupiny
  */
 export const deleteGroupPathGroupIdMax = 64;
@@ -1371,8 +1632,12 @@ export const DeleteGroupParams = zod.object({
 export const DeleteGroupResponse = zod.void();
 
 /**
- * Přidá uživatele podle `sub`; už přítomní se přeskočí. Vyhledání uživatele podle loginu
- * nebo e-mailu přijde s obrazovkami (#120). Skupina `moodle` → `409 GROUP_SYNCED`.
+ * **v1.1, implementuje V11-7.** Přidá uživatele podle `sub`; už přítomní se přeskočí. Přidat jde jen
+ * **známého uživatele** (aspoň jednou přihlášeného, CRS-015, R61): neznámé `sub` je `422 VALIDATION_FAILED`
+ * s `errors[].code` `USER_UNKNOWN` a `pointer` `/userIds/<i>`, nic se nepřidá. Učitel uživatele najde přes
+ * `searchStudents` (`users.yaml`); kdo se ještě nepřihlásil, zapíše se sám kódem (`joinGroup`). Skupina má
+ * nejvýš 2000 členů: přidání, po kterém by jich bylo víc, se odmítne celé (`422 GROUP_FULL`, `params.maxMembers`).
+ * Skupina `moodle` → `409 GROUP_SYNCED`.
  * @summary Přidat členy ruční skupiny
  */
 export const addGroupMembersPathGroupIdMax = 64;
@@ -1402,6 +1667,12 @@ export const AddGroupMembersBody = zod.object({
 export const addGroupMembersResponseOneIdMax = 64;
 
 export const addGroupMembersResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const addGroupMembersResponseTwoMemberIdsMax = 2000;
+
+export const addGroupMembersResponseTwoMemberCountMin = 0;
+
+export const addGroupMembersResponseTwoMembersMax = 2000;
 
 export const AddGroupMembersResponse = zod
   .object({
@@ -1442,7 +1713,7 @@ export const AddGroupMembersResponse = zod
       source: zod
         .enum(['manual', 'moodle'])
         .describe(
-          '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.',
+          '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.',
         ),
       external: zod
         .object({
@@ -1453,14 +1724,68 @@ export const AddGroupMembersResponse = zod
         })
         .nullish()
         .describe('Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.'),
-      memberIds: zod.array(zod.string()).optional().describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      ownerId: zod
+        .string()
+        .optional()
+        .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      memberIds: zod
+        .array(zod.string())
+        .max(addGroupMembersResponseTwoMemberIdsMax)
+        .optional()
+        .describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      memberCount: zod
+        .int()
+        .min(addGroupMembersResponseTwoMemberCountMin)
+        .optional()
+        .describe('Počet členů (v1.1); nese ho výpis i detail.'),
+      members: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub`.'),
+              name: zod
+                .string()
+                .nullable()
+                .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+              login: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.',
+                ),
+            })
+            .describe(
+              'Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n',
+            ),
+        )
+        .max(addGroupMembersResponseTwoMembersMax)
+        .optional()
+        .describe(
+          'Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle\njména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.\n',
+        ),
+      joinCode: zod
+        .union([
+          zod
+            .object({
+              validFrom: zod.iso.datetime({ offset: true }).nullable(),
+              validTo: zod.iso.datetime({ offset: true }),
+              active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.',
+        ),
     }),
   )
   .describe('Skupina studentů.');
 
 /**
- * Odebraný člen ztratí přístup, který měl přes skupinu; jeho výsledky zůstanou.
- * Skupina `moodle` → `409 GROUP_SYNCED`.
+ * **v1.1, implementuje V11-7.** Odebraný člen ztratí přístup, který měl přes skupinu, hned při dalším
+ * požadavku (CRS-016); jeho výsledky zůstanou. Skupina `moodle` → `409 GROUP_SYNCED`.
  * @summary Odebrat člena ruční skupiny
  */
 export const removeGroupMemberPathGroupIdMax = 64;
@@ -1479,3 +1804,121 @@ export const RemoveGroupMemberParams = zod.object({
 });
 
 export const RemoveGroupMemberResponse = zod.void();
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017). Vygeneruje nový kód
+ * pro samozápis do ruční skupiny: 8 znaků z abecedy bez zaměnitelných znaků (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`,
+ * ≈ 40 bitů), platnost `validFrom`–`validTo` (uzavřený interval, `validTo` povinné, nejvýš 1 rok od teď).
+ * Server ukládá jen **klíčovaný hash** kódu (HMAC-SHA-256 s tajemstvím aplikace z konfigurace, ne prostý hash:
+ * 40 bitů by z výpisu databáze šlo uhodnout hrubou silou) s unikátním indexem, takže hledání skupiny podle kódu
+ * je jeden dotaz; kód je v odpovědi **jen tentokrát** a nikdy se nezapisuje do logu ani auditu.
+ * Nový kód zneplatní předchozí. Kdo smí: jako úprava skupiny (`group.edit`); skupina `moodle` → `409
+ * GROUP_SYNCED`, cizí skupina pro učitele `404`.
+ * @summary Vygenerovat kód pro zápis do skupiny
+ */
+export const createGroupJoinCodePathGroupIdMax = 64;
+
+export const createGroupJoinCodePathGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const CreateGroupJoinCodeParams = zod.object({
+  groupId: zod
+    .string()
+    .min(1)
+    .max(createGroupJoinCodePathGroupIdMax)
+    .regex(createGroupJoinCodePathGroupIdRegExp)
+    .describe('ID skupiny.'),
+});
+
+export const CreateGroupJoinCodeBody = zod
+  .object({
+    validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy kód platí (včetně); `null` = hned.'),
+    validTo: zod.iso.datetime({ offset: true }).describe('Do kdy kód platí (včetně).'),
+  })
+  .describe(
+    'Platnost nového kódu pro zápis (R62). `validTo` musí být po `validFrom` a nejvýš rok od teď (jinak `422`).',
+  );
+
+export const createGroupJoinCodeResponseTwoCodeRegExp = new RegExp('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$');
+
+export const CreateGroupJoinCodeResponse = zod
+  .object({
+    validFrom: zod.iso.datetime({ offset: true }).nullable(),
+    validTo: zod.iso.datetime({ offset: true }),
+    active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+    created: zod.iso.datetime({ offset: true }),
+  })
+  .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).')
+  .and(
+    zod.object({
+      code: zod
+        .string()
+        .regex(createGroupJoinCodeResponseTwoCodeRegExp)
+        .describe('Kód pro zápis do skupiny, 8 znaků bez zaměnitelných (`0`, `O`, `1`, `I`), R62.'),
+    }),
+  )
+  .describe('Nově vygenerovaný kód; vrací se jen v odpovědi na `createGroupJoinCode`.');
+
+/**
+ * **v1.1, implementuje V11-7** (R62, CRS-017). Kód skupiny přestane platit hned; členové zůstanou.
+ * Opakované vypnutí je `204`. Kdo smí: jako úprava skupiny.
+ * @summary Vypnout kód pro zápis
+ */
+export const deleteGroupJoinCodePathGroupIdMax = 64;
+
+export const deleteGroupJoinCodePathGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DeleteGroupJoinCodeParams = zod.object({
+  groupId: zod
+    .string()
+    .min(1)
+    .max(deleteGroupJoinCodePathGroupIdMax)
+    .regex(deleteGroupJoinCodePathGroupIdRegExp)
+    .describe('ID skupiny.'),
+});
+
+export const DeleteGroupJoinCodeResponse = zod.void();
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017, CRS-018). Přihlášený
+ * (student, ale i učitel a správce) se kódem zapíše do skupiny jako člen; už zapsaný dostane znovu `200`
+ * (idempotentní). Neexistující, vypnutý, prošlý nebo ještě neplatný kód je vždy stejné `422
+ * JOIN_CODE_INVALID` bez dalších podrobností (neprozradí, která skupina kód měla). Neúspěšné pokusy se
+ * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
+ * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
+ * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
+ * skupiny.
+ *
+ * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
+ * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
+ * @summary Zapsat se do skupiny kódem
+ */
+export const joinGroupBodyCodeMax = 32;
+
+export const JoinGroupBody = zod.object({
+  code: zod
+    .string()
+    .min(1)
+    .max(joinGroupBodyCodeMax)
+    .describe(
+      'Kód, jak ho student opsal; server ho před porovnáním převede na velká písmena a vypustí mezery a pomlčky.\nNeplatný tvar je stejné `422 JOIN_CODE_INVALID` jako neexistující kód (a počítá se do limitu).\n',
+    ),
+});
+
+export const joinGroupResponseGroupIdMax = 64;
+
+export const joinGroupResponseGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const JoinGroupResponse = zod
+  .object({
+    groupId: zod
+      .string()
+      .min(1)
+      .max(joinGroupResponseGroupIdMax)
+      .regex(joinGroupResponseGroupIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string(),
+  })
+  .describe('Skupina, do které se přihlášený zapsal.');

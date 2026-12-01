@@ -138,7 +138,7 @@ export const AccessTargetType = {
 /**
  * Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
  * z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
- * bez id).
+ * bez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.
  */
 export interface AccessTarget {
   type: AccessTargetType;
@@ -363,7 +363,8 @@ export interface ModelProcessingResult {
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
  * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
  * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44).
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -382,7 +383,10 @@ export const ProblemCode = {
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
@@ -393,6 +397,8 @@ export const ProblemCode = {
   CSV_INVALID: 'CSV_INVALID',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -445,7 +451,8 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/grant-inherited`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -579,7 +586,15 @@ export interface ContentBlock {
  * Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
  * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
  * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
- * jsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.
+ * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
+ *
+ * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
+ * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
+ * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
+ * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
+ * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
+ * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB
+ * (dříve 16 MiB).
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -665,10 +680,110 @@ export type ChapterAccessGrant = AccessGrantInput & {
   origin: ChapterAccessGrantOrigin;
   /** Platí právě teď (uvnitř intervalu od–do). */
   readonly active?: boolean;
+  /**
+   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
+   * (CRS-020).
+   * @nullable
+   */
+  readonly groupName?: string | null;
   /** Kdo zpřístupnění vytvořil (`sub`). */
   readonly creatorId?: string;
   readonly created?: string;
 };
+
+/**
+ * Postup přihlášeného v jedné kapitole (v1.1, R56). Podkapitola = id bloku nadpisu 1. úrovně (CH-018);
+ * zaniklé podkapitoly se nevracejí (CH-032).
+ */
+export interface ReadingProgress {
+  chapterId: Id;
+  /**
+   * Poslední otevřená podkapitola; `null` bez postupu. Čtečka na ni otevře kapitolu bez kotvy (CH-031).
+   * @nullable
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  lastSubchapterId: string | null;
+  /**
+   * Přečtené podkapitoly (doscrollované na konec, CH-030) v pořadí obsahu.
+   * @maxItems 500
+   * @items.pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  readSubchapterIds: string[];
+  /**
+   * Poslední zápis postupu; `null` bez postupu.
+   * @nullable
+   */
+  lastVisited: string | null;
+}
+
+/**
+ * Zápis postupu (sjednocení, R56).
+ */
+export interface ReadingProgressUpdate {
+  /**
+   * Id bloku nadpisu 1. úrovně v aktuálním obsahu kapitoly.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId: string;
+  /** `true` = podkapitola je dočtená (přidá se k přečteným); `false` = jen poslední podkapitola. */
+  read: boolean;
+}
+
+/**
+ * Rozečtená kapitola s postupem (přehled „Pokračovat ve čtení“, V11-10).
+ */
+export interface ReadingChapter {
+  chapter: QuickChapter;
+  progress: ReadingProgress;
+  /**
+   * Počet podkapitol aktuálního obsahu („Přečteno 14 z 32“).
+   * @minimum 0
+   */
+  subchapterCount: number;
+}
+
+/**
+ * Stránka rozečtených kapitol, řazená podle `progress.lastVisited` sestupně.
+ */
+export type ReadingChapterPage = PageInfo & {
+  elements: ReadingChapter[];
+};
+
+/**
+ * Typ zjištěný z obsahu (FILE-023).
+ */
+export type ChapterImageContentType = (typeof ChapterImageContentType)[keyof typeof ChapterImageContentType];
+
+export const ChapterImageContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+} as const;
+
+/**
+ * Uložený obrázek kapitoly (v1.1, R58). Metadata souboru jsou odstraněná (FILE-025).
+ */
+export interface ChapterImage {
+  imageId: Id;
+  /** Typ zjištěný z obsahu (FILE-023). */
+  contentType: ChapterImageContentType;
+  /**
+   * @minimum 1
+   * @maximum 8192
+   */
+  width: number;
+  /**
+   * @minimum 1
+   * @maximum 8192
+   */
+  height: number;
+  /**
+   * Velikost uloženého souboru po odstranění metadat.
+   * @minimum 1
+   * @maximum 5242880
+   */
+  bytes: number;
+}
 
 /**
  * Stránka kapitol (`PageResult<QuickChapterEntity>`).

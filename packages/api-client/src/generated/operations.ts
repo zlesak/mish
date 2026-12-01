@@ -223,7 +223,8 @@ export interface ModelProcessingResult {
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
  * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
  * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44).
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -242,7 +243,10 @@ export const ProblemCode = {
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
@@ -253,6 +257,8 @@ export const ProblemCode = {
   CSV_INVALID: 'CSV_INVALID',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -305,7 +311,8 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/grant-inherited`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -516,7 +523,7 @@ export const AccessTargetType = {
 /**
  * Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
  * z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
- * bez id).
+ * bez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.
  */
 export interface AccessTarget {
   type: AccessTargetType;

@@ -16,7 +16,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`operations.yaml`](operations.yaml) | `operations` (společný zdroj pro všechny moduly) | `/operations/**`, zástupně `/personal-data/**` |
 | [`rum.yaml`](rum.yaml) | `rum` (veřejné, R23) | `/rum` |
 | [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
-| [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users` |
+| [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users`, `/users/students` (v1.1) |
 | [`docs.yaml`](docs.yaml) | `docs` (návody dokumentace pro role, M2-14a) | `/docs/**` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
@@ -67,6 +67,14 @@ pro dvojici uživatel + kvíz, `createEnrollment`, `addGroupMembers`) jsou idemp
 co už je rozhodnuté (zde asynchronnost), a obsah doplní uvedené issue: výmaz osobních dat (#110).
 Import kapitoly z Moodlu už zástupný není (do nové kapitoly ve v1, [ADR 0005](../adr/0005-obsah-v1.md) R33;
 do existující #52 po v1). Generovaný klient je smí vystavit, implementace ne dřív než issue.
+
+**Kontrakty dopředu (`x-mish-status: planned`, v1.1).** Operace, parametr nebo vlastnost, kterou kontrakt popisuje
+dřív, než ji aplikace implementuje, nese `x-mish-status: planned` a popis jmenuje položku, která ji implementuje
+(např. „**v1.1, implementuje V11-4**“), nebo „po v1.1“ (kurzy). Aplikace pro plánovanou operaci nemá route (`404`),
+generovaný klient ji vystavit smí. Nová akce matice u operace, kterou aplikace už obsluhuje, má do implementace
+`operations: []` a `contractGap` (matice by jinak platila nad starým kódem). Implementující položka značku odstraní.
+Jediná povolená hodnota hlídá Spectral (`mish-status-known`); důvod v [ADR 0007](../adr/0007-rozsireni-v11.md)
+„Kontrakty dopředu“.
 
 **ID.** Řetězec `^[A-Za-z0-9_-]+$` (pravidlo z `ModelFileUrl.of`), max. 64 znaků. Ve starém
 systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
@@ -135,6 +143,9 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | model používaný kapitolami nebo kvízy nejde smazat (dnes `Validation`) | 409 | `/problems/model-in-use` | `MODEL_IN_USE` | `chapters`, `quizzes` (`{ id, name }`) |
 | (nové) ruční změna skupiny se zdrojem `moodle` | 409 | `/problems/group-synced` | `GROUP_SYNCED` | – |
 | (nové) zrušení zděděného zpřístupnění u kapitoly | 409 | `/problems/grant-inherited` | `GRANT_INHERITED` | `courseId` |
+| (nové, v1.1 R62) zápis do skupiny neplatným, prošlým, vypnutým nebo neexistujícím kódem | 422 | `/problems/join-code-invalid` | `JOIN_CODE_INVALID` | – |
+| (nové, v1.1 R61, R62) skupina by měla víc než 2000 členů (`addGroupMembers`, `joinGroup`) | 422 | `/problems/group-full` | `GROUP_FULL` | `maxMembers` |
+| (nové, v1.1 R62) víc než 10 neúspěšných pokusů o zápis kódem za hodinu (hlavička `Retry-After`) | 429 | `/problems/too-many-attempts` | `TOO_MANY_ATTEMPTS` | `retryAfterSeconds` |
 | (nové) zrušení operace v koncovém stavu | 409 | `/problems/operation-finished` | `OPERATION_FINISHED` | – |
 | (nové) stejný `Idempotency-Key` s jiným tělem | 422 | `/problems/idempotency-key-mismatch` | `IDEMPOTENCY_KEY_MISMATCH` | – |
 | (nové, R31) nahraný soubor obsahuje malware; soubor je smazaný (chyba operace `file-check` nebo importu) | 422 | `/problems/malware-detected` | `MALWARE_DETECTED` | `fileName` |
@@ -145,6 +156,8 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, FILE-010 na serveru) chybné řádky CSV oblastí (chyba operace `model-processing`) | 422 | `/problems/csv-invalid` | `CSV_INVALID` | `fileName`, `lines` (čísla řádků od 1) |
 | (nové, #46) publikování kapitoly nebo kvízu s modelem v konceptu | 422 | `/problems/model-not-published` | `MODEL_NOT_PUBLISHED` | `models` (`{ id, name }`) |
 | (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
+| (nové, v1.1 R58) obrázek kapitoly není podle obsahu PNG, JPEG ani WebP, nebo má poškozenou hlavičku | 422 | `/problems/image-invalid` | `IMAGE_INVALID` | – |
+| (nové, v1.1 R58) obrázek kapitoly má podle hlavičky rozměry nad 8192 × 8192 (velikost nad 5 MB je `FILE_TOO_LARGE`) | 422 | `/problems/image-too-large` | `IMAGE_TOO_LARGE` | `maxWidth`, `maxHeight` |
 | (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |
 | (nové, R28/R29, M2-12) převod souboru modelu se nepovedl; **upozornění**, ne chyba: v `ModelProcessingResult.warnings` a `Model.conversionWarning`, operace `succeeded`, model se zobrazí z originálu | 422 | `/problems/model-conversion-failed` | `MODEL_CONVERSION_FAILED` | `reason` (`TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`), `fileName` |
 | `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
@@ -343,6 +356,15 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
     `getQuiz` vrací položky řazení a pravý sloupec přiřazení seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
 30. **Čas pokusu určuje server** (R44): odpovědi pokusu nesou `deadline`, `serverNow` a `remainingSeconds`; klient
     odpočítává od `remainingSeconds`, ne od svých hodin, a zápisy se přijímají ještě 15 s po termínu.
+31. **Hledání studentů je samostatná operace** (`searchStudents`, v1.1 R61), ne `listUsers?role=student`: jiná brána
+    rolí (učitel), jiné meze (`q` ≥ 3 znaky, ≤ 20 výsledků bez `total`) a užší tvar (`StudentSummary`), takže pravidlo
+    zůstává celé v matici a `listUsers` (učitelé s rolemi) dál jen pro správce ([ADR 0007](../adr/0007-rozsireni-v11.md)).
+32. **Vlastní běžící pokusy mají vlastní operaci** (`listMyAttempts`, `GET /attempts/mine`, v1.1 R55), ne rozšíření
+    `getQuizAttemptState`: stav jednoho kvízu a výpis napříč kvízy mají jiný tvar.
+33. **Kód pro zápis se vrací jen jednou** (`createGroupJoinCode`, v1.1 R62): server drží hash, detail skupiny nese jen
+    stav kódu (`JoinCodeState`), aby kód nebyl v dalších odpovědích, logu ani cache.
+34. **Obrázky kapitol jako soubory pod kapitolami** (`/chapters/images`, v1.1 R58): stažení s tokenem jako soubory
+    modelu (rozhodnutí 23), přístup přes kapitolu, která obrázek používá; blok `image` nese `file.imageId`.
 
 ## Otevřené otázky
 
@@ -380,6 +402,7 @@ neobsahuje klíč odpovědí (schéma označené `x-mish-answer-key: true` – `
 `QuizWithAnswers` – nebo vlastnost pojmenovaná jako klíč; výjimky `x-mish-answer-key: false` a odhalení
 `x-mish-answer-key-reveal` jen ze seznamu `scripts/api/spectral-functions/answerKeyAllowList.js`; vlastní funkce
 [`scripts/api/spectral-functions/mishNoAnswerKey.js`](../../scripts/api/spectral-functions/mishNoAnswerKey.js), #73,
-AUTH-025). Že pravidla umí selhat, ukazuje `scripts/api/spectral-canary.sh` (mutanty).
+AUTH-025) a `x-mish-status` má jen hodnotu `planned` (`mish-status-known`, ADR 0007). Že pravidla umí selhat,
+ukazuje `scripts/api/spectral-canary.sh` (mutanty).
 `common.yaml` má vypnuté `oas3-unused-component`, protože komponenty používají jen ostatní soubory.
 V CI běží [`api-lint.yml`](../../.github/workflows/api-lint.yml) u PR, které mění `docs/api`.

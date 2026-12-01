@@ -19,7 +19,10 @@ export const PROBLEM_CODES = [
   'ANSWER_INVALID',
   'AREA_NOT_FOUND',
   'GROUP_SYNCED',
+  'GROUP_FULL',
   'GRANT_INHERITED',
+  'JOIN_CODE_INVALID',
+  'TOO_MANY_ATTEMPTS',
   'IDEMPOTENCY_KEY_MISMATCH',
   'OPERATION_FINISHED',
   'MALWARE_DETECTED',
@@ -30,6 +33,8 @@ export const PROBLEM_CODES = [
   'CSV_INVALID',
   'MODEL_NOT_PUBLISHED',
   'CONTENT_INVALID',
+  'IMAGE_INVALID',
+  'IMAGE_TOO_LARGE',
   'ARCHIVE_REJECTED',
   'MODEL_CONVERSION_FAILED',
   'INTERNAL_ERROR',
@@ -92,7 +97,12 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   ANSWER_INVALID: { status: 422, type: '/problems/answer-invalid', title: 'Answer invalid' },
   AREA_NOT_FOUND: { status: 422, type: '/problems/area-not-found', title: 'Area not found' },
   GROUP_SYNCED: { status: 409, type: '/problems/group-synced', title: 'Group synced' },
+  // v1.1 (ADR 0007 R61, R62): a group has at most 2000 members (CRS-015), for adding and for joining by code.
+  GROUP_FULL: { status: 422, type: '/problems/group-full', title: 'Group full' },
   GRANT_INHERITED: { status: 409, type: '/problems/grant-inherited', title: 'Grant inherited' },
+  // v1.1 (ADR 0007 R62): joining a group by code; the limit of failed attempts per user (CRS-018).
+  JOIN_CODE_INVALID: { status: 422, type: '/problems/join-code-invalid', title: 'Join code invalid' },
+  TOO_MANY_ATTEMPTS: { status: 429, type: '/problems/too-many-attempts', title: 'Too many attempts' },
   IDEMPOTENCY_KEY_MISMATCH: {
     status: 422,
     type: '/problems/idempotency-key-mismatch',
@@ -108,6 +118,9 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   CSV_INVALID: { status: 422, type: '/problems/csv-invalid', title: 'CSV invalid' },
   MODEL_NOT_PUBLISHED: { status: 422, type: '/problems/model-not-published', title: 'Model not published' },
   CONTENT_INVALID: { status: 422, type: '/problems/content-invalid', title: 'Content invalid' },
+  // v1.1 (ADR 0007 R58): chapter images (FILE-023, FILE-024).
+  IMAGE_INVALID: { status: 422, type: '/problems/image-invalid', title: 'Image invalid' },
+  IMAGE_TOO_LARGE: { status: 422, type: '/problems/image-too-large', title: 'Image too large' },
   ARCHIVE_REJECTED: { status: 422, type: '/problems/archive-rejected', title: 'Archive rejected' },
   // Only ever a warning of a succeeded model-processing (M2-12), never an HTTP response; the row keeps the table total.
   MODEL_CONVERSION_FAILED: {

@@ -1,7 +1,8 @@
 # 0003 – Kurzy a přístup ke kapitolám
 
 - **Stav:** přijato (body označené „k potvrzení“ jsou otevřené otázky matice oprávnění)
-- **Datum:** 2026-11-27, doplněno 2026-11-28 o rozhodnutí M0 D1, D5–D8 ([přehled](README.md#rozhodnutí-m0))
+- **Datum:** 2026-11-27, doplněno 2026-11-28 o rozhodnutí M0 D1, D5–D8 ([přehled](README.md#rozhodnutí-m0)); dodatek
+  2026-12-01 z [ADR 0007](0007-rozsireni-v11.md)
 - **Issue:** #119 (rozhodnutí v těle a komentáři), matice #111, vlastník #113
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, hranice modulů), #65 (role),
   #56 (výsledky pro učitele), #97 (zrušené přijaté riziko F16), #53 (pořadí kapitol),
@@ -157,3 +158,16 @@ API. Automatické zpřístupnění „všem přihlášeným“ při publikován�
   [D6 v #113](https://github.com/zlesak/mish/issues/113#issuecomment-7230037028), [D7 v #119](https://github.com/zlesak/mish/issues/119#issuecomment-7230037321), [D8 v #11](https://github.com/zlesak/mish/issues/11#issuecomment-7230037576)
 - Validace roadmapy: F16
 - `docs/api/course.yaml`, `docs/api/chapter.yaml` (`/chapters/{chapterId}/access-grants`, `state`)
+
+## Dodatek v1.1 ([ADR 0007](0007-rozsireni-v11.md))
+
+Text výše se nemění; v1.1 ho upřesňuje takto:
+
+- **Skupiny bez kurzů (R60):** v1.1 implementuje jen ruční skupiny, zpřístupnění kapitoly skupině a zápis kódem;
+  kurzy, zápisy do kurzů a hromadné zpřístupnění kurzem jsou po v1.1 (operace v `course.yaml` s
+  `x-mish-status: planned`). Pravidla přístupu (oprávnění na kapitole) platí beze změny.
+- **Q14 rozhodnuta, varianta B (R61):** učitel vidí jen své skupiny, cizí skupina je pro něj `404`; správce všechny.
+  Přidat do skupiny jde jen známého uživatele; vyhledání podle jména nebo loginu (`searchStudents`) splňuje bod
+  „Vyhledání uživatele podle loginu“ v části Zbývá, e-mail MISH nemá.
+- **Kód pro zápis patří skupině (R62),** ne kurzu: zápis do kurzu přístup nedává (pravidlo 8), takže kód má smysl jen
+  u skupiny. Smazání skupiny odebere její zpřístupnění přes událost `GroupDeleted`.

@@ -16,6 +16,7 @@
 #  8. (R47) the reveal marker is what lets correctAnswer through: without it getQuizResult carries the key.
 #  9. (ADR 0006) a question's `key` must hold a marked key schema: OrderingQuestionWithKey.key becomes a bare object.
 # 10. (R47, DEVCR-M3-1 NIT 1) the reveal lets through only CorrectAnswer: correctAnswer pointing at QuizWithAnswers.
+# 11. (ADR 0007) x-mish-status marks a contract described ahead and has only the value planned: a typo `plannned`.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -212,3 +213,8 @@ mutant 'an unmarked question key' quiz.yaml \
 mutant 'a reveal holding the whole quiz key' assessment.yaml \
   's/(x-mish-answer-key-reveal: R47\n(?:.*\n)*?          allOf:\n            - )\$ref: \x27#\/components\/schemas\/CorrectAnswer\x27/$1\$ref: \x27.\/quiz.yaml#\/components\/schemas\/QuizWithAnswers\x27/' \
   mish-answer-key-markers 'QuizResultItem\.properties\.correctAnswer: a revealed key must be exactly'
+
+# --- 11: the v1.1 contract (ADR 0007) -----------------------------------------------------------------------------
+mutant 'an unknown x-mish-status' chapter.yaml \
+  's/(operationId: getChapterReadingProgress\n(?:.*\n)*?      x-mish-status: )planned/$1plannned/' \
+  mish-status-known 'getChapterReadingProgress|x-mish-status'

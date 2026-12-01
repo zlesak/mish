@@ -106,6 +106,55 @@ paths:
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
 
+  /attempts/mine:
+    get:
+      tags: [attempts]
+      operationId: listMyAttempts
+      summary: Moje běžící pokusy
+      description: |
+        **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+        k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+        podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+        nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+        rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+        uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+        je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+        aplikace musí být registrovaná před `/attempts/:attemptId`).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [attempt.list-own]
+      parameters:
+        - name: state
+          in: query
+          required: true
+          description: Stav pokusů; ve v1.1 jen `in-progress`.
+          schema:
+            type: string
+            enum: [in-progress]
+        - name: size
+          in: query
+          required: false
+          description: Kolik pokusů nejvýš, 1–20, výchozí 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        '200':
+          description: Vlastní pokusy.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: '#/components/schemas/MyAttempt'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
   /attempts/{attemptId}:
     parameters:
       - $ref: '#/components/parameters/AttemptId'
@@ -498,6 +547,17 @@ components:
                 - $ref: './common.yaml#/components/schemas/Id'
                 - type: 'null'
               description: Výsledek uzavřeného pokusu; `null`, dokud pokus běží.
+
+    MyAttempt:
+      description: Vlastní pokus pro přehled (v1.1, ASM-065) – souhrn s názvem kvízu ze snímku pokusu.
+      allOf:
+        - $ref: '#/components/schemas/AttemptSummary'
+        - type: object
+          required: [quizName]
+          properties:
+            quizName:
+              type: string
+              description: Název kvízu ze snímku pokusu (i u smazaného kvízu).
 
     QuizAttemptState:
       type: object

@@ -11,6 +11,12 @@ info:
     `manual` (ručně) nebo `moodle` (synchronizace přes LTI NRPS, po v1, #121). Zápis váže
     studenta nebo skupinu ke kurzu. Model a důvody: `docs/adr/0003-kurzy-a-pristup.md`.
     Obrazovky jsou ve v1.1 (#120); kontrakt je v M0, aby se schéma kapitol později neměnilo.
+
+    **Rozsah v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md) R60–R62):** modul `courses` implementuje jen
+    **skupiny** (`/groups/**`, ruční skupiny, členové ze známých uživatelů, kód pro zápis) – položka V11-7.
+    Operace kurzů a zápisů (`/courses/**`, `/enrollments`) nesou `x-mish-status: planned`: tvar zůstává, aby se
+    schéma kapitol nemuselo měnit, ale implementují se až s kurzy po v1.1 (nová issue, PLAN-V11 §3); do té doby
+    na ně aplikace nemá route (`404`).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -34,7 +40,8 @@ paths:
     get:
       tags: [courses]
       operationId: listCourses
-      summary: Stránkovaný výpis kurzů
+      x-mish-status: planned
+      summary: Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
       description: |
         Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
         číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
@@ -60,7 +67,8 @@ paths:
     post:
       tags: [courses]
       operationId: createCourse
-      summary: Vytvoření kurzu
+      x-mish-status: planned
+      summary: Vytvoření kurzu (po v1.1, ADR 0007 R60)
       description: Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
       x-mish-roles: [teacher]
       x-mish-permission: [course.create]
@@ -97,7 +105,8 @@ paths:
     get:
       tags: [courses]
       operationId: getCourse
-      summary: Detail kurzu
+      x-mish-status: planned
+      summary: Detail kurzu (po v1.1, ADR 0007 R60)
       description: |
         Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
         kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
@@ -119,7 +128,8 @@ paths:
     put:
       tags: [courses]
       operationId: updateCourse
-      summary: Úprava kurzu
+      x-mish-status: planned
+      summary: Úprava kurzu (po v1.1, ADR 0007 R60)
       description: |
         Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
         Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
@@ -155,7 +165,8 @@ paths:
     delete:
       tags: [courses]
       operationId: deleteCourse
-      summary: Smazání kurzu
+      x-mish-status: planned
+      summary: Smazání kurzu (po v1.1, ADR 0007 R60)
       description: |
         Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
         zpřístupnění zůstanou.
@@ -179,7 +190,8 @@ paths:
     get:
       tags: [courses]
       operationId: listCourseAccessGrants
-      summary: Zpřístupnění kurzu
+      x-mish-status: planned
+      summary: Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
       description: Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.grant-access]
@@ -203,7 +215,8 @@ paths:
     post:
       tags: [courses]
       operationId: createCourseAccessGrant
-      summary: Zpřístupnit kurz
+      x-mish-status: planned
+      summary: Zpřístupnit kurz (po v1.1, ADR 0007 R60)
       description: |
         Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
         od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
@@ -246,7 +259,8 @@ paths:
     delete:
       tags: [courses]
       operationId: deleteCourseAccessGrant
-      summary: Zrušit zpřístupnění kurzu
+      x-mish-status: planned
+      summary: Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
       description: Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.grant-access]
@@ -268,7 +282,8 @@ paths:
     get:
       tags: [enrollments]
       operationId: listEnrollments
-      summary: Zápisy kurzu
+      x-mish-status: planned
+      summary: Zápisy kurzu (po v1.1, ADR 0007 R60)
       description: Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [enrollment.manage]
@@ -292,7 +307,8 @@ paths:
     post:
       tags: [enrollments]
       operationId: createEnrollment
-      summary: Zapsat studenta nebo skupinu do kurzu
+      x-mish-status: planned
+      summary: Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
       description: Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [enrollment.manage]
@@ -337,7 +353,8 @@ paths:
     delete:
       tags: [enrollments]
       operationId: deleteEnrollment
-      summary: Odepsat z kurzu
+      x-mish-status: planned
+      summary: Odepsat z kurzu (po v1.1, ADR 0007 R60)
       description: Zruší zápis. Výsledky studenta zůstanou (retence #110).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [enrollment.manage]
@@ -357,7 +374,8 @@ paths:
     get:
       tags: [enrollments]
       operationId: listMyEnrollments
-      summary: Moje zápisy
+      x-mish-status: planned
+      summary: Moje zápisy (po v1.1, ADR 0007 R60)
       description: Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“, #120).
       x-mish-roles: []
       x-mish-permission: [enrollment.read-own]
@@ -378,7 +396,11 @@ paths:
       tags: [groups]
       operationId: listGroups
       summary: Stránkovaný výpis skupin
-      description: Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+      description: |
+        **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+        R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+        Řádek výpisu nese `memberCount`, ne členy.
+      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.read-own, group.read-others]
       parameters:
@@ -408,7 +430,10 @@ paths:
       tags: [groups]
       operationId: createGroup
       summary: Založení ruční skupiny
-      description: Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+      description: |
+        **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+        Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
+      x-mish-status: planned
       x-mish-roles: [teacher]
       x-mish-permission: [group.create]
       parameters:
@@ -445,7 +470,11 @@ paths:
       tags: [groups]
       operationId: getGroup
       summary: Detail skupiny se členy
-      description: Přístup jako u `listGroups`.
+      description: |
+        **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+        neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+        (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
+      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.read-own, group.read-others]
       responses:
@@ -468,8 +497,9 @@ paths:
       operationId: updateGroup
       summary: Úprava ruční skupiny
       description: |
-        Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
-        `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+        **v1.1, implementuje V11-7.** Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
+        `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`. Cizí skupina je pro učitele `404`.
+      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       requestBody:
@@ -502,8 +532,11 @@ paths:
       operationId: deleteGroup
       summary: Smazání ruční skupiny
       description: |
-        Smaže skupinu, její zápisy a zpřístupnění pro ni. Skupina `moodle` jde odebrat jen
-        synchronizací (`409 GROUP_SYNCED`).
+        **v1.1, implementuje V11-7.** Smaže skupinu a její kód. Zpřístupnění kapitol pro ni odebere modul
+        `chapters` po události `GroupDeleted` (CRS-020, `docs/events.md`); přístup ale končí hned, protože členství
+        smazané skupiny je prázdné. Zápisy do kurzů ve v1.1 nejsou. Skupina `moodle` jde odebrat jen
+        synchronizací (`409 GROUP_SYNCED`). Cizí skupina je pro učitele `404`.
+      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.delete]
       responses:
@@ -528,8 +561,13 @@ paths:
       operationId: addGroupMembers
       summary: Přidat členy ruční skupiny
       description: |
-        Přidá uživatele podle `sub`; už přítomní se přeskočí. Vyhledání uživatele podle loginu
-        nebo e-mailu přijde s obrazovkami (#120). Skupina `moodle` → `409 GROUP_SYNCED`.
+        **v1.1, implementuje V11-7.** Přidá uživatele podle `sub`; už přítomní se přeskočí. Přidat jde jen
+        **známého uživatele** (aspoň jednou přihlášeného, CRS-015, R61): neznámé `sub` je `422 VALIDATION_FAILED`
+        s `errors[].code` `USER_UNKNOWN` a `pointer` `/userIds/<i>`, nic se nepřidá. Učitel uživatele najde přes
+        `searchStudents` (`users.yaml`); kdo se ještě nepřihlásil, zapíše se sám kódem (`joinGroup`). Skupina má
+        nejvýš 2000 členů: přidání, po kterém by jich bylo víc, se odmítne celé (`422 GROUP_FULL`, `params.maxMembers`).
+        Skupina `moodle` → `409 GROUP_SYNCED`.
+      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       requestBody:
@@ -574,8 +612,9 @@ paths:
       operationId: removeGroupMember
       summary: Odebrat člena ruční skupiny
       description: |
-        Odebraný člen ztratí přístup, který měl přes skupinu; jeho výsledky zůstanou.
-        Skupina `moodle` → `409 GROUP_SYNCED`.
+        **v1.1, implementuje V11-7.** Odebraný člen ztratí přístup, který měl přes skupinu, hned při dalším
+        požadavku (CRS-016); jeho výsledky zůstanou. Skupina `moodle` → `409 GROUP_SYNCED`.
+      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       responses:
@@ -591,6 +630,123 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/GroupConflict'
+
+  /groups/{groupId}/join-code:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    post:
+      tags: [groups]
+      operationId: createGroupJoinCode
+      summary: Vygenerovat kód pro zápis do skupiny
+      description: |
+        **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017). Vygeneruje nový kód
+        pro samozápis do ruční skupiny: 8 znaků z abecedy bez zaměnitelných znaků (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`,
+        ≈ 40 bitů), platnost `validFrom`–`validTo` (uzavřený interval, `validTo` povinné, nejvýš 1 rok od teď).
+        Server ukládá jen **klíčovaný hash** kódu (HMAC-SHA-256 s tajemstvím aplikace z konfigurace, ne prostý hash:
+        40 bitů by z výpisu databáze šlo uhodnout hrubou silou) s unikátním indexem, takže hledání skupiny podle kódu
+        je jeden dotaz; kód je v odpovědi **jen tentokrát** a nikdy se nezapisuje do logu ani auditu.
+        Nový kód zneplatní předchozí. Kdo smí: jako úprava skupiny (`group.edit`); skupina `moodle` → `409
+        GROUP_SYNCED`, cizí skupina pro učitele `404`.
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.edit]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinCodeInput'
+      responses:
+        '201':
+          description: Nový kód skupiny (jediné místo, kde se kód vrací).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinCodeIssued'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [groups]
+      operationId: deleteGroupJoinCode
+      summary: Vypnout kód pro zápis
+      description: |
+        **v1.1, implementuje V11-7** (R62, CRS-017). Kód skupiny přestane platit hned; členové zůstanou.
+        Opakované vypnutí je `204`. Kdo smí: jako úprava skupiny.
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [group.edit]
+      responses:
+        '204':
+          description: Kód vypnut (nebo žádný nebyl).
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+
+  /groups/join:
+    post:
+      tags: [groups]
+      operationId: joinGroup
+      summary: Zapsat se do skupiny kódem
+      description: |
+        **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017, CRS-018). Přihlášený
+        (student, ale i učitel a správce) se kódem zapíše do skupiny jako člen; už zapsaný dostane znovu `200`
+        (idempotentní). Neexistující, vypnutý, prošlý nebo ještě neplatný kód je vždy stejné `422
+        JOIN_CODE_INVALID` bez dalších podrobností (neprozradí, která skupina kód měla). Neúspěšné pokusy se
+        počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
+        s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
+        neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
+        ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
+        skupiny.
+
+        **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
+        nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [group.join-by-code]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupJoinInput'
+      responses:
+        '200':
+          description: Přihlášený je členem skupiny.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupJoinResult'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '422':
+          description: |
+            Kód neplatí (`/problems/join-code-invalid`, kód `JOIN_CODE_INVALID`, bez `params`), nebo je skupina plná
+            (`/problems/group-full`, kód `GROUP_FULL`, `params.maxMembers`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
 
 components:
   securitySchemes:
@@ -621,6 +777,20 @@ components:
         $ref: './common.yaml#/components/schemas/Id'
 
   responses:
+    TooManyAttempts:
+      description: |
+        Příliš mnoho neúspěšných pokusů o zápis kódem (`/problems/too-many-attempts`, kód `TOO_MANY_ATTEMPTS`,
+        `params.retryAfterSeconds`); hlavička `Retry-After` v sekundách (CRS-018).
+      headers:
+        Retry-After:
+          description: Za kolik sekund jde zkusit znovu.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: './common.yaml#/components/schemas/Problem'
     GroupConflict:
       description: |
         Skupina se zdrojem `moodle` nejde ručně měnit (`/problems/group-synced`, kód
@@ -723,7 +893,7 @@ components:
     GroupSource:
       type: string
       enum: [manual, moodle]
-      description: '`manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.'
+      description: '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.'
 
     Group:
       description: Skupina studentů.
@@ -750,22 +920,49 @@ components:
                 lastSyncedAt:
                   type: [string, 'null']
                   format: date-time
+            ownerId:
+              type: string
+              readOnly: true
+              description: Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).
             memberIds:
               type: array
+              maxItems: 2000
               description: Členové (`sub`). Ve výpisu skupin se nevrací.
               items:
                 type: string
+            memberCount:
+              type: integer
+              minimum: 0
+              readOnly: true
+              description: Počet členů (v1.1); nese ho výpis i detail.
+            members:
+              type: array
+              readOnly: true
+              maxItems: 2000
+              description: |
+                Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle
+                jména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.
+              items:
+                $ref: './users.yaml#/components/schemas/StudentSummary'
+            joinCode:
+              oneOf:
+                - $ref: '#/components/schemas/JoinCodeState'
+                - type: 'null'
+              readOnly: true
+              description: Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.
 
     GroupInput:
       type: object
-      description: Data ruční skupiny.
+      description: Data ruční skupiny. Název se ořízne a nesmí být prázdný (`422`).
       required: [name]
       properties:
         name:
           type: string
           minLength: 1
+          maxLength: 200
         description:
           type: [string, 'null']
+          maxLength: 2000
 
     GroupUpdate:
       description: Úprava ruční skupiny s očekávanou verzí.
@@ -790,6 +987,77 @@ components:
             type: string
             minLength: 1
             maxLength: 64
+
+    JoinCodeInput:
+      type: object
+      description: Platnost nového kódu pro zápis (R62). `validTo` musí být po `validFrom` a nejvýš rok od teď (jinak `422`).
+      required: [validTo]
+      properties:
+        validFrom:
+          type: [string, 'null']
+          format: date-time
+          description: Od kdy kód platí (včetně); `null` = hned.
+        validTo:
+          type: string
+          format: date-time
+          description: Do kdy kód platí (včetně).
+      additionalProperties: false
+
+    JoinCodeState:
+      type: object
+      description: Stav kódu pro zápis bez kódu samotného (server drží jen hash).
+      required: [validFrom, validTo, active, created]
+      properties:
+        validFrom:
+          type: [string, 'null']
+          format: date-time
+        validTo:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: Kód teď platí (uvnitř intervalu).
+        created:
+          type: string
+          format: date-time
+
+    JoinCodeIssued:
+      description: Nově vygenerovaný kód; vrací se jen v odpovědi na `createGroupJoinCode`.
+      allOf:
+        - $ref: '#/components/schemas/JoinCodeState'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              $ref: '#/components/schemas/JoinCode'
+
+    JoinCode:
+      type: string
+      description: Kód pro zápis do skupiny, 8 znaků bez zaměnitelných (`0`, `O`, `1`, `I`), R62.
+      pattern: '^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$'
+
+    GroupJoinInput:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: |
+            Kód, jak ho student opsal; server ho před porovnáním převede na velká písmena a vypustí mezery a pomlčky.
+            Neplatný tvar je stejné `422 JOIN_CODE_INVALID` jako neexistující kód (a počítá se do limitu).
+      additionalProperties: false
+
+    GroupJoinResult:
+      type: object
+      description: Skupina, do které se přihlášený zapsal.
+      required: [groupId, name]
+      properties:
+        groupId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
 
     GroupPage:
       description: Stránka skupin.

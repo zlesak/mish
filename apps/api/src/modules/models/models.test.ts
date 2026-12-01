@@ -1575,10 +1575,12 @@ describe('models: every matrix cell over HTTP (generated; student / teacher / da
 
   it('the generated cases cover every model operation of the contract', () => {
     const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/model.yaml'), 'utf8')) as {
-      paths: Record<string, Record<string, { operationId?: string }>>;
+      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
     };
+    // x-mish-status: planned = described ahead for a later item (ADR 0007), no route yet; that item adds it here.
     const ids = Object.values(contract.paths).flatMap((p) =>
       Object.values(p)
+        .filter((o) => o['x-mish-status'] !== 'planned')
         .map((o) => o.operationId)
         .filter(Boolean),
     );
