@@ -215,6 +215,6 @@ mutant 'a reveal holding the whole quiz key' assessment.yaml \
   mish-answer-key-markers 'QuizResultItem\.properties\.correctAnswer: a revealed key must be exactly'
 
 # --- 11: the v1.1 contract (ADR 0007) -----------------------------------------------------------------------------
-mutant 'an unknown x-mish-status' chapter.yaml \
-  's/(operationId: getChapterReadingProgress\n(?:.*\n)*?      x-mish-status: )planned/$1plannned/' \
-  mish-status-known 'getChapterReadingProgress|x-mish-status'
+mutant 'an unknown x-mish-status' course.yaml \
+  's/(operationId: listCourses\n(?:.*\n)*?      x-mish-status: )planned/$1plannned/' \
+  mish-status-known 'listCourses|x-mish-status'

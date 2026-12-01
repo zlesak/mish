@@ -25,3 +25,16 @@ Požadavek: Čtení kapitoly
     Pokud student "bart" otevře publikovanou testovací kapitolu na podkapitole 4
     Pak vidí hlášku "chapters:reader.model.unavailable.title"
     A text podkapitoly 4 jde číst
+
+  # Postup čtení (V11-4, #88, R56; CH-030, CH-031): vlastní publikovaná kapitola testu, aby postup nikdo jiný neměnil.
+  # Podkapitoly jsou krátké, takže jejich konec je vidět hned po otevření; zápisy jdou nejvýš jednou za 10 s.
+  Scénář: Student přečte dvě podkapitoly, odejde a kapitola se mu otevře na poslední i s postupem
+    Pokud student "bart" otevře svou testovací kapitolu bez podkapitoly
+    Pak vidí v ní podkapitolu 1
+    Když v ní klikne v pruhu postupu na podkapitolu 2
+    Pak server si pamatuje jako poslední podkapitolu 2 a přečtených 2
+    Když odejde na výpis kapitol
+    A znovu otevře svou testovací kapitolu bez podkapitoly
+    Pak adresa nese svou podkapitolu 2
+    A pruh postupu hlásí přečteno 2 z 3
+    A podkapitoly 1 a 2 v pruhu postupu jsou označené jako přečtené

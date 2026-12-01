@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterContent } from '@mish/content';
-import { readingSteps, stepIndexOf } from './steps';
+import { readingSteps, resumeStepId, stepIndexOf } from './steps';
 
 const h = (id: string, level: 1 | 2 | 3 | 4, text: string) => ({ id, type: 'header' as const, data: { text, level } });
 const p = (id: string, text: string) => ({ id, type: 'paragraph' as const, data: { text } });
@@ -68,5 +68,18 @@ describe('?podkapitola= in the URL', () => {
     expect(stepIndexOf(steps, 'gone')).toBe(0);
     expect(stepIndexOf(steps, 's2a')).toBe(0);
     expect(stepIndexOf(steps, null)).toBe(0);
+  });
+});
+
+describe('CH-031: where a chapter opens without ?podkapitola=', () => {
+  const steps = readingSteps(input);
+  it('CH-031: on the last subchapter of the progress when the content still has it', () => {
+    expect(resumeStepId(steps, 's3')).toBe('s3');
+  });
+  it('CH-031: a deleted one, a level-2 heading, nothing stored: no target (the start of the chapter)', () => {
+    expect(resumeStepId(steps, 'gone')).toBeNull();
+    expect(resumeStepId(steps, 's2a')).toBeNull();
+    expect(resumeStepId(steps, null)).toBeNull();
+    expect(resumeStepId(steps, undefined)).toBeNull();
   });
 });

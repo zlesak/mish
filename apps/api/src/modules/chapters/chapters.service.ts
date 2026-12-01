@@ -49,6 +49,7 @@ import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
+import { deleteReadingOfChapter } from './reading/reading';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
@@ -361,6 +362,8 @@ export class ChaptersService {
         if (doc === null) throw new Abort(await this.conflictOrMissing(current._id, session));
         // FILE-027: its images are no longer used by it (the cleanup deletes them after 24 h if no other chapter does).
         await this.images.unlinkAll(session, doc._id);
+        // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
+        await deleteReadingOfChapter(this.mongo.db(), doc._id, session);
         await this.events.publish(session, {
           type: 'ChapterDeleted',
           version: EVENT_VERSION,

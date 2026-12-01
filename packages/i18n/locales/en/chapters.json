@@ -104,7 +104,9 @@
     "progress": {
       "label": "Subchapters: {current, number} of {total, number}",
       "step": "{number, number}. {title}",
-      "position": "{current, number} / {total, number}"
+      "stepRead": "{number, number}. {title} (read)",
+      "position": "{current, number} / {total, number}",
+      "count": "Read {read, number} of {total, number}"
     },
     "toc": {
       "open": "Contents ▾",

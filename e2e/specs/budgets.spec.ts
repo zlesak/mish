@@ -30,6 +30,8 @@ interface BudgetRoute {
   h1: string;
   listing?: true;
   scene?: true;
+  /** Added to the address the page opens (not to the route measured): e.g. the subchapter whose scene is measured. */
+  query?: string;
   /** Measured signed in as this user (on the stack): what a teacher's listing or a real model's scene downloads. */
   user?: TestUser;
   /** File name of the result (a route measured twice, e.g. anonymous and signed in). */
@@ -78,7 +80,16 @@ const routes: BudgetRoute[] = [
   // The chapters listing as a teacher sees it (M2-8): filter bar with the scope switch, state badges, rows.
   { path: '/chapters', h1: texts.chapters.page.title, listing: true, user: 'alice', as: 'chapters_alice' },
   // The reader of the seeded chapter as a student (M2-8): content renderer and the scene of its first subchapter.
-  { path: seededChapter, h1: SEED_CHAPTER_NAME, scene: true, user: 'bart', as: 'chapters_seed' },
+  // Opened on its first subchapter explicitly: without an anchor the reader resumes on the user's last one, which other
+  // specs move (CH-031).
+  {
+    path: seededChapter,
+    query: '?podkapitola=s1',
+    h1: SEED_CHAPTER_NAME,
+    scene: true,
+    user: 'bart',
+    as: 'chapters_seed',
+  },
   // The chapter editor as a teacher (M2-10): the editor page and the rich-text editor library in its own chunk (nfr.md
   // `editor` row ≤ 160 kB, the route ≤ 600 kB like a route with a scene); no scene until a model preview is asked for.
   { path: '/chapters/novy', h1: texts.chapters.editor.title.create, user: 'alice', as: 'chapters_novy' },
@@ -106,7 +117,7 @@ for (const route of routes) {
     if (route.user) await useSession(context, route.user);
     const requested = recordJs(page);
     const routePath = typeof route.path === 'string' ? route.path : route.path();
-    await page.goto(routePath);
+    await page.goto(`${routePath}${route.query ?? ''}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(route.h1);
     if (route.user) await expect(page.getByRole('button', { name: new RegExp(route.user, 'i') })).toBeVisible();
     if (route.scene)

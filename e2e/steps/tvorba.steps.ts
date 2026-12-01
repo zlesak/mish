@@ -165,7 +165,8 @@ When('ji v editoru publikuje přes dialog s upozorněními', async ({ page, edit
   // Subchapters 1 and 3 have no own model: a warning, not an error.
   await expect(dialog).toContainText('Distální konec');
   await dialog.getByRole('button', { name: t.publishDialog.confirm }).click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/${editing.created.at(-1)}$`));
+  // The reader may add `?podkapitola=` (it resumes on the last subchapter this user read, CH-031).
+  await expect(page).toHaveURL(new RegExp(`/chapters/${editing.created.at(-1)}(\\?podkapitola=[^/]*)?$`));
 });
 
 Then(

@@ -15,6 +15,9 @@ import { CoursesModule, CoursesPublicApi } from '../courses';
 import { GroupDeletedConsumer } from './group-deleted.consumer';
 import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
+import { ReadingController } from './reading/reading.controller';
+import { ReadingLoader } from './reading/reading.loader';
+import { ReadingService } from './reading/reading.service';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
 // Other modules use it only through index.ts (AR-03): ChaptersPublicApi.
@@ -26,8 +29,9 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
   // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted.
   imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule],
-  // ImagesController first: its static path /chapters/images must win over /chapters/{chapterId} (R58, V11-5).
-  controllers: [ImagesController, ChaptersController, MoodleImportController],
+  // ImagesController and ReadingController first: their static paths (/chapters/images, R58, V11-5;
+  // /chapters/reading-progress, R56, V11-4) must not be taken for /chapters/:chapterId.
+  controllers: [ImagesController, ReadingController, ChaptersController, MoodleImportController],
   providers: [
     ChaptersService,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
@@ -42,6 +46,8 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
     ImportCleanup,
     ChapterLoader,
     ...IMAGE_PROVIDERS,
+    ReadingService,
+    ReadingLoader,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
     {
       provide: OwnerDirectory,

@@ -42,26 +42,43 @@
 }
 
 .segment {
+  position: relative;
   flex: 1;
   min-block-size: var(--mish-size-target-min);
   padding: 0;
   border: 0;
-  background-color: transparent;
-  background-image: linear-gradient(var(--mish-color-steel), var(--mish-color-steel));
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 100% 0.5rem;
+  background: transparent;
   border-radius: var(--mish-radius-sm);
   cursor: pointer;
 }
 
-.segment[aria-current='step'] {
-  background-image: linear-gradient(var(--mish-color-red), var(--mish-color-red));
-  background-size: 100% 1rem;
+/* The visible bar. Unread = hollow with a steel outline, read = filled steel: the state is the fill, and the outline
+   itself is steel on the surface (>= 3:1, WCAG 1.4.11), not a pale tint. */
+.segment::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  box-sizing: border-box;
+  block-size: 0.5rem;
+  translate: 0 -50%;
+  border: 0.125rem solid var(--mish-color-steel);
+  border-radius: var(--mish-radius-sm);
+  background: transparent;
 }
 
-.segment:hover {
-  background-size: 100% 0.75rem;
+.segment[data-read]::before {
+  background: var(--mish-color-steel);
+}
+
+.segment:hover::before {
+  block-size: 0.75rem;
+}
+
+.segment[aria-current='step']::before {
+  block-size: 1rem;
+  border-color: var(--mish-color-red);
+  background: var(--mish-color-red);
 }
 
 .position {
