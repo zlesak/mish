@@ -117,3 +117,9 @@
   margin: 0;
   color: var(--mish-color-danger);
 }
+
+.kind {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  font-weight: 600;
+}

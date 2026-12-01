@@ -18,10 +18,10 @@ interface UsedBy {
   name?: string | null;
 }
 
-/** Chapters a 409 MODEL_IN_USE names (`params.chapters`, MOD-010/011). */
-function chaptersOf(error: unknown): UsedBy[] {
+/** Chapters or quizzes a 409 MODEL_IN_USE names (`params.chapters`, `params.quizzes`, MOD-010/011, R43). */
+function usedByOf(error: unknown, kind: 'chapters' | 'quizzes'): UsedBy[] {
   if (!isApiError(error) || error.code !== 'MODEL_IN_USE') return [];
-  const list = error.params?.['chapters'];
+  const list = error.params?.[kind];
   return Array.isArray(list)
     ? list.filter((c): c is UsedBy => typeof c === 'object' && c !== null && typeof c.id === 'string')
     : [];
@@ -99,11 +99,15 @@ export function DetailActions({
     });
 
   const chapters = usage?.chapters ?? [];
-  const refused = chaptersOf(error);
-  const usageList = (items: readonly UsedBy[]) => (
+  const quizzes = usage?.quizzes ?? [];
+  const refused = usedByOf(error, 'chapters');
+  const refusedQuizzes = usedByOf(error, 'quizzes');
+  const chapterName = (item: UsedBy) => item.name ?? t('detail.usage.unnamedChapter', { id: item.id });
+  const quizName = (item: UsedBy) => item.name ?? t('detail.usage.unnamedQuiz', { id: item.id });
+  const usageList = (items: readonly UsedBy[], nameOf: (item: UsedBy) => string) => (
     <ul className={styles.usage}>
-      {items.map((chapter) => (
-        <li key={chapter.id}>{chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.id })}</li>
+      {items.map((item) => (
+        <li key={item.id}>{nameOf(item)}</li>
       ))}
     </ul>
   );
@@ -158,13 +162,20 @@ export function DetailActions({
         {chapters.length > 0 ? (
           <>
             <p>{t('detail.deleteDialog.used', { count: chapters.length })}</p>
-            {usageList(chapters)}
+            {usageList(chapters, chapterName)}
+          </>
+        ) : null}
+        {quizzes.length > 0 ? (
+          <>
+            <p>{t('detail.deleteDialog.usedQuizzes', { count: quizzes.length })}</p>
+            {usageList(quizzes, quizName)}
           </>
         ) : null}
         {error ? (
           <div role="alert">
             <p>{problemText(error)}</p>
-            {refused.length > 0 ? usageList(refused) : null}
+            {refused.length > 0 ? usageList(refused, chapterName) : null}
+            {refusedQuizzes.length > 0 ? usageList(refusedQuizzes, quizName) : null}
           </div>
         ) : null}
       </LazyDialog>
@@ -190,11 +201,16 @@ export function DetailActions({
         {chapters.length > 0 ? (
           <>
             <p>{t('detail.unpublishDialog.used', { count: chapters.length })}</p>
-            {usageList(chapters)}
+            {usageList(chapters, chapterName)}
           </>
-        ) : (
-          <p>{t('detail.unpublishDialog.unused')}</p>
-        )}
+        ) : null}
+        {quizzes.length > 0 ? (
+          <>
+            <p>{t('detail.unpublishDialog.usedQuizzes', { count: quizzes.length })}</p>
+            {usageList(quizzes, quizName)}
+          </>
+        ) : null}
+        {chapters.length === 0 && quizzes.length === 0 ? <p>{t('detail.unpublishDialog.unused')}</p> : null}
         {error ? <p role="alert">{problemText(error)}</p> : null}
       </LazyDialog>
 

@@ -1,14 +1,202 @@
-import type { ComponentType } from 'react';
+// One finished attempt `vysledky/:resultId` (#70, R45–R47, screen "Kvízy" 4): the score first, then question after
+// question with the outcome (Správně / Špatně / Nezodpovězeno) and the student's answer. Correct answers appear only
+// when the API sends `correctAnswer` (R47: the server decides, the field is simply missing otherwise); without them the
+// page says the teacher has not published them. The result stays readable after the quiz is deleted (ASM-043).
+import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { Link, useParams } from 'react-router';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
+import { useGetQuizResult } from '@mish/api-client/assessment';
+import { useProblemText } from '../player/problem';
+import { gradeOf } from './grade';
+import { ResultItem } from './ResultItem';
+import styles from '../player/Player.module.css';
 
-/** Stage 1 placeholder of one finished attempt; the owner of this directory (M3-9) replaces it, App.tsx keeps importing `QuizResultPage`. */
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
+  const { resultId = '' } = useParams();
   const { t } = useTranslation('quiz-player');
+  const format = useFormat();
+  const problemText = useProblemText();
+  const query = useGetQuizResult(resultId, { query: { retry: false } });
+  const [step, setStep] = useState(0);
+  const focusStepRef = useRef(false);
+  useEffect(() => {
+    if (!focusStepRef.current) return;
+    focusStepRef.current = false;
+    document.getElementById('quiz-step')?.focus();
+  }, [step]);
+
+  if (query.isPending) {
+    return (
+      <Page title={t('result.title')}>
+        <Skeleton label={t('common.loading')} rows={4} />
+      </Page>
+    );
+  }
+  if (query.isError) {
+    return (
+      <Page title={t('result.title')}>
+        <Notification tone="danger" title={t('result.loadFailed')}>
+          {problemText(query.error)}
+        </Notification>
+        <div className={styles.actionsRow}>
+          <Link className={styles.linkButtonSecondary} to=".." relative="path">
+            {t('common.toList')}
+          </Link>
+        </div>
+      </Page>
+    );
+  }
+
+  const result = query.data;
+  const items = result.items;
+  const total = items.length;
+  const correctCount = items.filter((i) => i.outcome === 'correct').length;
+  const toPractice = items.map((item, index) => ({ item, index })).filter(({ item }) => item.outcome !== 'correct');
+  const grade = gradeOf(result.percentage);
+  const gradeText =
+    grade === 'excellent'
+      ? t('result.grade.excellent')
+      : grade === 'good'
+        ? t('result.grade.good')
+        : grade === 'passed'
+          ? t('result.grade.passed')
+          : t('result.grade.failed');
+  const goTo = (index: number) => {
+    focusStepRef.current = true;
+    setStep(index);
+  };
+  const stepLabel = (outcome: string, n: number) =>
+    outcome === 'correct'
+      ? t('result.stepCorrect', { n })
+      : outcome === 'incorrect'
+        ? t('result.stepIncorrect', { n })
+        : t('result.stepUnanswered', { n });
+  const mark = (outcome: string) => (outcome === 'correct' ? '✓' : outcome === 'incorrect' ? '✗' : '–');
+  // From vysledky/:resultId back to the quiz (`/:quizId`) and its attempt page.
+  const quizPath = `../../${encodeURIComponent(result.quizId)}`;
+
   return (
-    <Page title={t('result.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+    <Page title={t('result.heading', { name: result.name ?? '' })}>
+      <nav aria-label={t('result.parts')} className={styles.stepsNav}>
+        <ol className={styles.steps}>
+          <li>
+            <button
+              type="button"
+              className={styles.step}
+              aria-current={step === 0 ? 'step' : undefined}
+              aria-label={t('result.summaryStep')}
+              onClick={() => goTo(0)}
+            >
+              Σ
+            </button>
+          </li>
+          {items.map((item, index) => (
+            <li key={item.questionId}>
+              <button
+                type="button"
+                className={styles.step}
+                data-outcome={item.outcome}
+                aria-current={step === index + 1 ? 'step' : undefined}
+                aria-label={stepLabel(item.outcome, index + 1)}
+                onClick={() => goTo(index + 1)}
+              >
+                {mark(item.outcome)}
+                {index + 1}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      {step === 0 ? (
+        <section className={styles.card} aria-labelledby="quiz-step">
+          <h2 id="quiz-step" tabIndex={-1} className={styles.h2}>
+            {t('result.score')}
+          </h2>
+          <div className={styles.score}>
+            <span className={styles.scoreBig}>
+              {format.percentage(result.percentage, { maximumFractionDigits: 0 })}
+            </span>
+            <span className={styles.prompt}>{gradeText}</span>
+            <dl className={styles.params}>
+              <div>
+                <dt>{t('result.totalScore')}</dt>
+                <dd>{t('result.totalScoreValue', { score: result.totalScore, max: result.maxScore })}</dd>
+              </div>
+              <div>
+                <dt>{t('result.correctCount')}</dt>
+                <dd>{t('result.correctCountValue', { correct: correctCount, total })}</dd>
+              </div>
+              {result.created ? (
+                <div>
+                  <dt>{t('result.submittedAt')}</dt>
+                  <dd>{format.dateTime(result.created)}</dd>
+                </div>
+              ) : null}
+              {result.chapterName ? (
+                <div>
+                  <dt>{t('result.chapter')}</dt>
+                  <dd>{result.chapterName}</dd>
+                </div>
+              ) : null}
+              <div>
+                <dt>{t('result.attempt')}</dt>
+                <dd>{result.attemptNumber}</dd>
+              </div>
+            </dl>
+          </div>
+          {result.completion === 'expired' ? <p className={styles.text}>{t('result.expiredNote')}</p> : null}
+          {!result.showsCorrectAnswers ? (
+            <Notification tone="info" live="off" title={t('result.hiddenTitle')}>
+              {t('result.hiddenText')}
+            </Notification>
+          ) : null}
+          {toPractice.length > 0 ? (
+            <>
+              <h3 className={styles.h2}>{t('result.practice')}</h3>
+              <ul className={styles.missing}>
+                {toPractice.map(({ item, index }) => (
+                  <li key={item.questionId} className={styles.missingRow}>
+                    <Button variant="secondary" onPress={() => goTo(index + 1)}>
+                      {t('player.summary.goTo', { n: index + 1 })}
+                    </Button>
+                    <span className={styles.missingText}>{item.question.questionText}</span>
+                    <span className={styles.tag} data-tone={item.outcome}>
+                      {item.outcome === 'incorrect' ? t('result.outcome.incorrect') : t('result.outcome.unanswered')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <div className={styles.actionsRow}>
+            <Link className={styles.linkButton} to={`${quizPath}/pokus`} relative="path">
+              {t('result.tryAgain')}
+            </Link>
+            <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
+              {t('common.backToQuiz')}
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <ResultItem item={items[step - 1]!} number={step} total={total} />
+      )}
+
+      <div className={styles.stepButtons}>
+        <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
+          {t('result.previous')}
+        </Button>
+        <span className={styles.muted}>
+          {step === 0 ? t('result.summaryShort') : t('result.position', { n: step, total })}
+        </span>
+        <Button isDisabled={step === total} onPress={() => goTo(step + 1)}>
+          {t('result.next')}
+        </Button>
+      </div>
     </Page>
   );
 }

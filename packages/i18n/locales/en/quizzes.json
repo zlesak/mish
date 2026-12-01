@@ -3,15 +3,221 @@
     "title": "Quizzes"
   },
   "common": {
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "retry": "Try again",
+    "unnamed": "Untitled quiz"
   },
   "signIn": {
     "title": "Quizzes are visible to signed-in users only",
     "text": "Sign in and you come straight back here.",
     "button": "Sign in"
   },
+  "list": {
+    "create": "Create quiz",
+    "count": "{count, plural, =0 {No quizzes} one {# quiz} other {# quizzes}}",
+    "counting": "Counting quizzes…",
+    "range": "Showing {from, number}–{to, number} of {total, number}",
+    "loading": "Loading quizzes",
+    "error": "The quizzes could not be loaded",
+    "empty": {
+      "title": "There are no quizzes yet",
+      "teacher": "Create a quiz from any chapter; its questions can then use the chapter's models.",
+      "student": "Once a teacher publishes a quiz, you will find it here."
+    },
+    "noMatch": {
+      "title": "No quiz matches the filters",
+      "text": "Try another search or remove some filters."
+    },
+    "pastEnd": {
+      "title": "This page of the listing does not exist",
+      "text": "The listing has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
+    },
+    "state": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "timed": "{minutes, number} min",
+    "lastResult": "Last time {percent}",
+    "open": "Open",
+    "edit": "Edit",
+    "meta": {
+      "chapter": "Chapter:",
+      "noChapter": "Not linked to a chapter",
+      "questions": "Questions:",
+      "points": "Points:",
+      "author": "Author:",
+      "updated": "Updated:"
+    },
+    "pagination": {
+      "label": "Quiz pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {page, number}"
+    },
+    "filters": {
+      "label": "Quiz filters",
+      "search": "Search quizzes",
+      "searchPlaceholder": "Quiz name",
+      "scope": {
+        "label": "Show",
+        "all": "All",
+        "mine": "Mine",
+        "mineDrafts": "My drafts"
+      },
+      "panel": "Filters",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+      "apply": "Show {count, plural, one {# quiz} other {# quizzes}}",
+      "clearPanel": "Clear filters in the panel",
+      "clearAll": "Clear all filters",
+      "remove": "Remove filter {label}",
+      "state": {
+        "label": "State",
+        "any": "All states"
+      },
+      "author": "Author",
+      "anyAuthor": "All authors",
+      "chapter": "Chapter",
+      "anyChapter": "Any chapter",
+      "updatedFrom": "Updated from",
+      "updatedTo": "Updated to",
+      "sort": {
+        "label": "Sort",
+        "name": "By name",
+        "updated": "Recently updated",
+        "created": "Newest"
+      },
+      "chip": {
+        "search": "Searching for “{text}”",
+        "draft": "Drafts only",
+        "published": "Published only",
+        "author": "Author: {name}",
+        "chapter": "Chapter: {name}",
+        "from": "Updated from {date}",
+        "to": "Updated to {date}"
+      }
+    }
+  },
   "detail": {
-    "title": "Quiz"
+    "title": "Quiz",
+    "loading": "Loading the quiz",
+    "error": {
+      "title": "The quiz could not be loaded",
+      "missing": "The quiz may have been deleted, or the link is incomplete. Go back to the list of quizzes."
+    },
+    "backToList": "List of quizzes",
+    "about": "About the quiz",
+    "params": {
+      "state": "State",
+      "timeLimit": "Time limit",
+      "timeLimitValue": "{minutes, plural, one {# minute} other {# minutes}}",
+      "noLimit": "No limit",
+      "questions": "Questions",
+      "points": "Total points",
+      "chapter": "Chapter",
+      "noChapter": "Not linked to a chapter",
+      "attempts": "Attempts",
+      "attemptsMax": "{max, plural, one {at most # attempt} other {at most # attempts}}",
+      "attemptsUnlimited": "Unlimited",
+      "attemptsUsed": "Used {used, number} of {max, number}",
+      "attemptsUsedOnly": "Used {used, number}",
+      "showCorrect": "Correct answers after submitting",
+      "yes": "yes",
+      "no": "no",
+      "author": "Author",
+      "created": "Created",
+      "updated": "Updated"
+    },
+    "start": {
+      "button": "Start the quiz",
+      "resume": "Continue the quiz",
+      "resumeInfo": "In progress: {answered, number} of {total, number} questions answered.",
+      "hint": "The countdown of {minutes, plural, one {# minute} other {# minutes}} starts when you begin.",
+      "limitReached": "You have used all attempts of this quiz."
+    },
+    "attemptsState": {
+      "error": "Your attempts could not be loaded"
+    },
+    "last": {
+      "title": "Last result",
+      "score": "{score, number} / {max, number} points · {percent}",
+      "expired": "submitted after time ran out",
+      "link": "Show the result",
+      "all": "All results",
+      "none": "You have not taken this quiz yet.",
+      "error": "The last result could not be loaded"
+    },
+    "teacher": {
+      "state": {
+        "published": "Published",
+        "draft": "Draft"
+      },
+      "edit": "Edit",
+      "results": "Student results",
+      "publish": "Publish",
+      "publishing": "Publishing…",
+      "published": "The quiz “{name}” is published. Students will see it in the list.",
+      "unpublish": "Unpublish",
+      "unpublishing": "Unpublishing…",
+      "unpublished": "The quiz “{name}” is no longer published",
+      "delete": "Delete",
+      "deleting": "Deleting…",
+      "deleted": "The quiz “{name}” was deleted. Student results were kept.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "actionFailed": "The action failed",
+      "reloaded": "We reloaded the quiz; check it and repeat the action.",
+      "unpublishDialog": {
+        "title": "Unpublish the quiz?",
+        "text": "The quiz “{name}” disappears from the student listing and cannot be started. Students who are writing it right now can finish it; results stay.",
+        "keep": "Keep published"
+      },
+      "deleteDialog": {
+        "title": "Delete quiz",
+        "text": "Do you really want to delete the quiz “{name}”? It can no longer be started. Student results stay readable."
+      },
+      "modelNotPublished": {
+        "title": "The quiz cannot be published",
+        "text": "Some models used by its questions are not published. Publish them first.",
+        "models": "Unpublished models: {names}"
+      },
+      "repair": {
+        "titlePublished": "The quiz cannot be started now",
+        "titleDraft": "The quiz has findings that prevent publishing",
+        "textPublished": "A question refers to a model or area that is no longer available. Students cannot start the quiz until you repair it in the editor.",
+        "textDraft": "A question refers to a model or area that is no longer available. Repair the quiz in the editor before publishing.",
+        "item": "Question {number, number}: {problem}",
+        "itemUnknown": "{problem}",
+        "modelNotPublished": "the model is not published",
+        "areaNotFound": "the area is no longer in the texture",
+        "other": "the quiz needs to be checked"
+      }
+    },
+    "owner": {
+      "button": "Change owner",
+      "title": "Hand over the quiz “{name}” to another teacher",
+      "search": "Search teachers by name",
+      "list": "Teachers",
+      "count": "{count, plural, =0 {No teacher} one {# teacher} other {# teachers}}",
+      "pick": "Choose",
+      "hint": "Teachers who have signed in at least once are offered.",
+      "empty": {
+        "title": "No teacher found",
+        "text": "A teacher has to sign in at least once to appear here."
+      },
+      "error": "The teachers could not be loaded",
+      "confirm": {
+        "title": "Change the owner?",
+        "text": "The quiz “{name}” will belong to the teacher {owner}. The previous owner can still see it but can no longer edit it or see its answer key.",
+        "button": "Change owner",
+        "back": "Back"
+      },
+      "changing": "Changing the owner…",
+      "done": "The new owner of “{name}” is {owner}",
+      "notTeacher": "The chosen user is not a teacher who has signed in. Choose another one.",
+      "cancel": "Cancel",
+      "close": "Close"
+    }
   },
   "attempt": {
     "title": "Taking the quiz"

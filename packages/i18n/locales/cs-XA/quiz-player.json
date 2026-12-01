@@ -1,8 +1,184 @@
 {
   "common": {
-    "loading": "⟦Ňááčíťáám…⟧"
+    "loading": "⟦Ňááčíťáám…⟧",
+    "backToQuiz": "⟦Žpěěť ňá kvííž⟧",
+    "toList": "⟦Výýpíš kvíížů⟧",
+    "close": "⟦Žáávříť⟧"
+  },
+  "type": {
+    "SINGLE_CHOICE": "⟦Jěěďňá špřáávňá óóďpóvěěď⟧",
+    "MULTIPLE_CHOICE": "⟦Vííčě špřáávňýčh óóďpóvěěďí⟧",
+    "OPEN_TEXT": "⟦ÓÓťěvřěěňá óóďpóvěěď⟧",
+    "MATCHING": "⟦Příířážóóváňíí⟧",
+    "ORDERING": "⟦Šěěřážóóváňíí⟧",
+    "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
+  },
+  "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧",
+  "player": {
+    "loading": "⟦Ňááčíťáám kvíž…⟧",
+    "loadFailed": "⟦Kvííž šě ňěěpóďáářílóó ňáčííšť⟧",
+    "resume": {
+      "title": "⟦Póókřáčóóváť v kvíížů?⟧",
+      "text": "⟦Mááťě řóóžpřáčóóváňýý pókůůš: žóďpóóvěžěěňó {answered} ž {total} óóťážěěk.⟧",
+      "time": "⟦Čááš běžíí ďál: žbýývá {minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}.⟧",
+      "timeUnderMinute": "⟦Čááš běžíí ďál: žbýývá mééňě ňěěž míňůůťá.⟧",
+      "continue": "⟦Póókřáčóóváť v kvíížů⟧"
+    },
+    "progress": "⟦Žóóďpóvěěžěňóó {answered} ž {total}⟧",
+    "progressLabel": "⟦Póóšťůp kvíížěm⟧",
+    "timer": {
+      "label": "⟦Žbýývájííčí čááš⟧",
+      "minutes": "⟦Žbýývá {minutes} mííň⟧",
+      "underMinute": "⟦Žbýývá mééňě ňěěž míňůůťá⟧",
+      "warningTitle": "⟦Žbýývá póóšlěďňíí míňůůťá⟧",
+      "warningText": "⟦Póó výpřšěěňí líímíťůů šě kvííž óďěěšlě ááůťóómáťííčký, včěěťňě řóóžěpšááňýčh óóďpóvěěďí.⟧"
+    },
+    "nav": {
+      "label": "⟦ÓÓťážkýý kvížůů⟧",
+      "questionAnswered": "⟦ÓÓťážkáá {n}, žóóďpóvěěžěňóó⟧",
+      "questionUnanswered": "⟦ÓÓťážkáá {n}, ňěěžóďpóóvěžěěňó⟧",
+      "summary": "⟦Šhřňůůťí přěěď óďěěšláňíím⟧",
+      "summaryShort": "⟦Šhřňůůťí⟧",
+      "previous": "⟦Přěěďčhóžíí⟧",
+      "next": "⟦Ďáálší óóťážkáá⟧",
+      "toSummary": "⟦Ňáá šhřňůťíí⟧",
+      "position": "⟦{n} / {total}⟧"
+    },
+    "heading": "⟦ÓÓťážkáá {n} ž {total}⟧",
+    "state": {
+      "answered": "⟦Žóóďpóvěěžěňóó⟧",
+      "unanswered": "⟦Ňěěžóďpóóvěžěěňó⟧",
+      "partial": "⟦Řóóžpřáčóóváňóó {done} ž {total}⟧"
+    },
+    "save": {
+      "saving": "⟦ŮŮkláďáám…⟧",
+      "saved": "⟦ŮŮlóžěěňó⟧",
+      "draft": "⟦ŮŮlóžíí šě póó páůůžě v pšááňí⟧",
+      "retrying": "⟦Ňěěůlóóžěňóó, žkóůůším žňóóvů⟧",
+      "failed": "⟦ÓÓďpóvěěď šě ňěěůlóóžíláá⟧"
+    },
+    "offline": {
+      "title": "⟦Špóójěňíí šě šěěřvěřěěm šě přěěřůšííló⟧",
+      "text": "⟦ÓÓďpóvěěďí žůůšťáváájí ňáá ťéťóó šťřáňčěě á ůůlóžíímě jěě, jákmíílě šěě špójěěňí óóbňóvíí. Šťřáňkůů ňěžáávířěějťě.⟧"
+    },
+    "stale": {
+      "title": "⟦Kvííž jě óóťěvřěěňý íí jíňďěě⟧",
+      "text": "⟦Ňááčěťlíí jšmě óóďpóvěěďí ůůlóžěěňé ž jííňéhóó ókňáá ňěbóó žáříížěňíí.⟧"
+    },
+    "writeLimit": "⟦Ďáálší žměěňý óóďpóvěěďí ůůž šě přůůběžňěě ňěůůkláďáájí. ÓÓďěšlóóů šěě špólůů š kvížěěm.⟧",
+    "refused": "⟦ÓÓďpóvěěď ňá óóťážkůů {n} šěěřvěř ňěěpříjáál, á přóóťó šěě š kvížěěm ňěóóďěšlěě. Žměňťěě jí, ňóóvá óóďpóvěěď šě ůůlóžíí.⟧",
+    "single": {
+      "hint": "⟦Výýběřťěě jěďňůů móžňóóšť.⟧"
+    },
+    "multiple": {
+      "hint": "⟦Žááškřťňěťěě všěčhňýý špřávňéé móžňóóšťí.⟧"
+    },
+    "open": {
+      "label": "⟦Váášě óóďpóvěěď⟧",
+      "hint": "⟦ÓÓďpóvěěď šě ůůkláďáá šámáá pó křááťké pááůžěě v pšáňíí.⟧"
+    },
+    "matching": {
+      "hint": "⟦Kěě kážďéé pólóóžčě vlěěvó výýběřťěě jěďňůů móžňóóšť vpřávóó.⟧",
+      "select": "⟦Příířážěěňí k: {item}⟧",
+      "none": "⟦Výýběřťěě…⟧"
+    },
+    "ordering": {
+      "hint": "⟦Šěěřáďťěě pólóóžký ťlááčíťkýý Ňáhóóřů áá Ďólůů, ňěbóó žóbřáážěňéé póřááďí póóťvřďťě. Póóřáďíí šě ůůlóžíí pó káážďém póóšůňůů.⟧",
+      "up": "⟦Póóšůňóóůť ňááhóřůů: {item}⟧",
+      "down": "⟦Póóšůňóóůť ďóólů: {item}⟧",
+      "moved": "⟦{item} jěě ťěď ňáá póžííčí {position} ž {total}.⟧",
+      "confirm": "⟦Póóťvřďíť ťóóťó póóřáďíí⟧",
+      "confirmed": "⟦Póóřáďíí jě ůůlóžěěňé jáákó váášě óóďpóvěěď.⟧"
+    },
+    "texture": {
+      "hint": "⟦Klííkňěťěě ďó móóďělůů ňá óóblášť, kťěěřóůů óťáážká mýýšlí. Běěž mýšíí výběěřťě pííšměňóó: óbláášť š ťím pííšměňěěm šě v móóďělůů žvýřáážňí. Ňáážvý óóblášťíí šě běěhěm kvíížů ňěěžóbřáážůjíí.⟧",
+      "letters": "⟦Ňěěbó výýběřťěě óbláášť póďlěě píšměěňě⟧",
+      "letter": "⟦ÓÓblášť {letter}⟧",
+      "lettersHint": "⟦Pííšměňáá jšóůů jěň žňááčký, óó špřávňóóšťí ňííč ňěřííkájíí.⟧",
+      "selected": "⟦Výýbřáňáá óbláášť {letter}.⟧",
+      "nothing": "⟦Žááťím ňííč ňěvýýbřáňóó.⟧",
+      "scene": "⟦3Ď móóďěl k óóťážčěě⟧",
+      "loadingScene": "⟦Ňááčíťáám móďěěl…⟧"
+    },
+    "summary": {
+      "missingTitle": "⟦{count,plural,one{Žbýývá žóóďpóvěěďěť # óóťážkáá} few{Žbýývá žóóďpóvěěďěť # óóťážkýý} other{Žbýývá žóóďpóvěěďěť # óóťážěěk}}⟧",
+      "missingText": "⟦Kvííž jďě óóďěšlááť í š přáážďňýmíí óťáážkámíí, ťý šěě póčííťájíí žá 0 bóóďů. Póó óďěěšláňíí ůž óóďpóvěěďí žměěňíť ňěějďóůů.⟧",
+      "doneTitle": "⟦{count,plural,one{ÓÓťážkáá jě žóóďpóvěěžěňáá} few{Všěěčhňý # óóťážkýý jšóůů žóďpóóvěžěěňé} other{Všěěčh # óóťážěěk jě žóóďpóvěěžěňóó}}⟧",
+      "doneText": "⟦ÓÓďpóvěěďí šíí jěšťěě můžěěťě přóójíť přěěš číšláá óťáážěk. Póó óďěěšláňíí ůž žměěňíť ňěějďóůů.⟧",
+      "goTo": "⟦ÓÓťážkáá {n}⟧"
+    },
+    "submit": {
+      "button": "⟦ÓÓďěšlááť kvíž⟧",
+      "confirm": "⟦ÓÓpřávďůů óďěěšláť⟧",
+      "sending": "⟦ÓÓďěšíílám…⟧",
+      "failedTitle": "⟦Čhýýbá příí óďěěšílááňí kvíížů⟧",
+      "failedText": "⟦ÓÓďpóvěěďí žůůšťálýý výplňěěňé. Žkóóňťřólůůjťě příípójěěňí áá óďěěšlěťěě žňóvůů.⟧",
+      "again": "⟦ÓÓďěšlááť žňóvůů⟧",
+      "retrying": "⟦ÓÓďpóvěěďí žůůšťálýý výplňěěňé áá kvíž šěě óďěěšlě šáám, jákmíílě šěě špójěěňí óóbňóvíí. Šťřáňkůů ňěžáávířěějťě.⟧"
+    },
+    "expired": {
+      "title": "⟦Čááš výpřšěěl⟧",
+      "text": "⟦Kvííž býl óóďěšlááň pó výýpřšěňíí čášóóvéhóó límííťů. Žáápóčííťálýý šě íí óďpóóvěďíí, kťěřéé jšťě měělí řóóžěpšááňé.⟧",
+      "show": "⟦Žóóbřážííť výšlěěďěk⟧"
+    },
+    "closed": {
+      "title": "⟦Póókůš ůůž jě ůůžávřěěňý⟧",
+      "text": "⟦Ťěěřmíň póókůšůů výpřšěěl á šěěřvěř hóó ůžáávřěl ž ůůlóžěěňýčh óóďpóvěěďí.⟧",
+      "show": "⟦Žóóbřážííť výšlěěďěk⟧"
+    }
   },
   "result": {
-    "title": "⟦Výýšlěďěěk kvížůů⟧"
+    "title": "⟦Výýšlěďěěk kvížůů⟧",
+    "heading": "⟦Výýšlěďěěk: {name}⟧",
+    "loadFailed": "⟦Výýšlěďěěk šě ňěěpóďáářílóó ňáčííšť⟧",
+    "parts": "⟦Čáášťí výýšlěďkůů⟧",
+    "summaryStep": "⟦Šóóůhřň výýšlěďkůů⟧",
+    "summaryShort": "⟦Šóóůhřň⟧",
+    "stepCorrect": "⟦ÓÓťážkáá {n}, špřáávňě⟧",
+    "stepIncorrect": "⟦ÓÓťážkáá {n}, špááťňě⟧",
+    "stepUnanswered": "⟦ÓÓťážkáá {n}, ňěěžóďpóóvěžěěňó⟧",
+    "previous": "⟦Přěěďčhóžíí⟧",
+    "next": "⟦Ďáálší⟧",
+    "position": "⟦{n} / {total}⟧",
+    "questionHeading": "⟦ÓÓťážkáá {n} ž {total}⟧",
+    "score": "⟦Škóóřě⟧",
+    "grade": {
+      "excellent": "⟦Výýbóřňěě!⟧",
+      "good": "⟦Ďóóbřá přááčě!⟧",
+      "passed": "⟦Přóóšěl/áá jšťě!⟧",
+      "failed": "⟦Bóóhůžěěl, žkůšťěě ťó žňóóvů.⟧"
+    },
+    "totalScore": "⟦Čěělkóvéé škóřěě⟧",
+    "totalScoreValue": "⟦{score} / {max} bóóďů⟧",
+    "correctCount": "⟦Špřáávňě⟧",
+    "correctCountValue": "⟦{correct} ž {total} óóťážěěk⟧",
+    "submittedAt": "⟦ÓÓďěšlááňó⟧",
+    "expiredNote": "⟦ÓÓďěšlááňó póó výpřšěěňí čáášů⟧",
+    "chapter": "⟦Káápíťóólá⟧",
+    "attempt": "⟦Póókůš⟧",
+    "hiddenTitle": "⟦Špřáávňé óóďpóvěěďí výýůčůůjíčíí ňěžvěěřějňííl⟧",
+    "hiddenText": "⟦ŮŮ óťáážěk vííďíťěě švóůů óďpóóvěď áá jěšťlíí býláá špřávňěě.⟧",
+    "practice": "⟦K přóóčvíčěěňí⟧",
+    "tryAgain": "⟦Žkůůšíť žňóóvů⟧",
+    "outcome": {
+      "correct": "⟦Špřáávňě⟧",
+      "incorrect": "⟦Špááťňě⟧",
+      "unanswered": "⟦Ňěěžóďpóóvěžěěňó⟧"
+    },
+    "points": "⟦{points} / {max} b.⟧",
+    "yourAnswer": "⟦Váášě óóďpóvěěď⟧",
+    "correctAnswer": "⟦Špřáávňá óóďpóvěěď⟧",
+    "noAnswer": "⟦Běěž óďpóóvěďíí⟧",
+    "emptyAnswer": "⟦Přáážďňá óóďpóvěěď⟧",
+    "nothingSelected": "⟦Ňííč ňěvýýbřáňóó⟧",
+    "notMatched": "⟦Ňěěpřířáážěňóó⟧",
+    "item": "⟦Póólóžkáá⟧",
+    "yourMatch": "⟦Váášě příířážěěňí⟧",
+    "correctMatch": "⟦Špřáávňě⟧",
+    "acceptable": "⟦ŮŮžňávááňé óóďpóvěěďí: {answers}⟧",
+    "exactMatch": "⟦Můůší šěěďěť íí vělííkóšť pííšměň.⟧",
+    "area": "⟦ÓÓblášť {letter}⟧",
+    "scene": "⟦3Ď móóďěl š vááší óóďpóvěěďí⟧",
+    "sceneHint": "⟦V móóďělůů jě váášě óóžňáčěěňí. Špřáávňóůů óbláášť móďěěl óbťááhňě, jěěň kďýž výýůčůůjíčíí žóbřáážěňíí špřávňýýčh óďpóóvěďíí póvóólíl.⟧"
   }
 }

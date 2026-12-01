@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import { cleanup, configure, getConfig, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+// "Ověřte si znalosti" under the text of a chapter (M3-10, #48, #84, R46) over a fake API. The viewer is a stand-in.
+vi.mock('./SceneView', () => ({ default: () => null }));
+
+const chapter = {
+  id: 'c1',
+  name: 'Stehenní kost',
+  version: 3,
+  state: 'published',
+  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] },
+};
+const quiz = (id: string, name: string, timeLimit = 0) => ({
+  id,
+  name,
+  state: 'published',
+  chapterId: 'c1',
+  timeLimit,
+  questionCount: 8,
+  maxScore: 15,
+});
+const result = {
+  id: 'r1',
+  quizId: 'q1',
+  attemptId: 'a1',
+  percentage: 60,
+  totalScore: 9,
+  maxScore: 15,
+  created: '2026-11-26T21:01:00Z',
+};
+
+let quizzes: unknown[] = [];
+let quizzesStatus = 200;
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+  const url = new URL(String(input), 'https://app');
+  if (url.pathname === '/api/chapters/c1') return json(chapter);
+  if (url.pathname === '/api/models/batch') return json([]);
+  if (url.pathname === '/api/quizzes')
+    return quizzesStatus === 200
+      ? json({ elements: quizzes, total: quizzes.length, page: 0, size: 20 })
+      : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
+  if (url.pathname === '/api/results') return json({ elements: [result], total: 1, page: 0, size: 20 });
+  return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
+});
+const requests = (path: string) =>
+  fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app')).filter((u) => u.pathname === path);
+
+let i18n: I18n;
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
+
+beforeAll(async () => {
+  await fakeAuth(tokensFor('bart-sub', ['student'], 'bart')).restore();
+  i18n = await loadI18n();
+  // Lazy chunks of the reader, loaded once: the tests' waits measure the page, not a cold module import (gate load).
+  await Promise.all([import('./ChapterReader'), import('./QuizSection')]);
+  vi.stubGlobal('fetch', fetchSpy);
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('heading', { level: 2, name: t('reader.quizzes.title') });
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+    cleanup();
+  }
+}, 60_000);
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+  quizzes = [];
+  quizzesStatus = 200;
+});
+
+describe('Ověřte si znalosti', () => {
+  it('lists the published quizzes of the chapter with the latest result, from two requests (no N+1)', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna', 20), quiz('q2', 'Pánev')];
+    render(remote(i18n, '/chapters/c1'));
+    const section = (await screen.findByRole('heading', { level: 2, name: t('reader.quizzes.title') })).closest(
+      'section',
+    )!;
+    const first = await within(section).findByRole('link', { name: 'Kosti stehna' });
+    expect(first.getAttribute('href')).toBe('/quizzes/q1');
+    expect(within(section).getByRole('link', { name: 'Pánev' }).getAttribute('href')).toBe('/quizzes/q2');
+    const latest = await within(section).findByRole('link', { name: /60\s?%/ });
+    expect(latest.getAttribute('href')).toBe('/quizzes/vysledky/r1');
+    expect(within(section).getByText(t('reader.quizzes.noResult'))).toBeTruthy();
+    expect(within(section).getByText(/20 min/)).toBeTruthy();
+
+    const list = requests('/api/quizzes');
+    expect(list).toHaveLength(1);
+    expect(list[0]!.searchParams.get('chapterId')).toBe('c1');
+    expect(list[0]!.searchParams.get('state')).toBe('published');
+    const results = requests('/api/results');
+    expect(results).toHaveLength(1);
+    expect(results[0]!.searchParams.get('latestPerQuiz')).toBe('true');
+    expect(results[0]!.searchParams.get('chapterId')).toBe('c1');
+  });
+
+  it('a chapter without quizzes has no section, and nobody asks for results', async () => {
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+    await vi.waitFor(() => expect(requests('/api/quizzes')).toHaveLength(1));
+    // The empty answer has been handled when the section stays out for good.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('heading', { name: t('reader.quizzes.title') })).toBeNull();
+    expect(requests('/api/results')).toHaveLength(0);
+  });
+
+  it('an outage of the quiz list says so with Zkusit znovu; the chapter text stays', async () => {
+    quizzesStatus = 503;
+    render(remote(i18n, '/chapters/c1'));
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    expect(screen.getByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    quizzesStatus = 200;
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    await userEvent.click(retry);
+    expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+});

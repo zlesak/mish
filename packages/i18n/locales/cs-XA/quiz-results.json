@@ -1,11 +1,136 @@
 {
   "common": {
-    "loading": "⟦Ňááčíťáám…⟧"
+    "retry": "⟦Žkůůšíť žňóóvů⟧"
   },
   "results": {
-    "title": "⟦Móójě výýšlěďkýý⟧"
+    "title": "⟦Móójě výýšlěďkýý⟧",
+    "titleTeacher": "⟦Výýšlěďkýý kvížůů⟧",
+    "loading": "⟦Ňááčíťáám výšlěěďký⟧",
+    "error": "⟦Výýšlěďkýý šě ňěěpóďáářílóó ňáčííšť⟧",
+    "unnamed": "⟦Kvííž běž ňáážvů⟧",
+    "count": "⟦{count,plural,one{# výýšlěďěěk} few{# výýšlěďkýý} other{# výýšlěďkůů} =0{Žááďňý výýšlěďěěk}}⟧",
+    "counting": "⟦Póóčíťáám výšlěěďký…⟧",
+    "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
+    "pastEnd": {
+      "title": "⟦Ťááťó šťřááňká výýpíšůů ňěěěxíšťůůjě⟧",
+      "text": "⟦Výýpíš máá méňěě šťřáňěěk, ňěž řííká óóďkáž.⟧",
+      "link": "⟦Přěějíť ňáá šťřáňkůů {page, number}⟧"
+    },
+    "noMatch": {
+      "title": "⟦Žááďňý výýšlěďěěk ňěóóďpóvííďá fíílťřům⟧",
+      "text": "⟦Žkůůšťě jííňé hlěěďáňíí ňěbóó žřůšťěě ňěkťěěřé fíílťřý.⟧"
+    },
+    "empty": {
+      "title": "⟦Žááťím ťůů ňějšóóů žááďňé výýšlěďkýý⟧",
+      "student": "⟦ÁÁž výplňííťě přvňíí kvíž, ňáájďěťěě ťů jěěhó výýšlěďěěk.⟧",
+      "teacher": "⟦ÁÁž ňěkďóó výplňíí ňěkťěěřý ž váášíčh kvíížů, ňáájďěťěě ťů jěěhó výýšlěďěěk.⟧",
+      "link": "⟦Přěějíť ňáá kvížýý⟧"
+    },
+    "pagination": {
+      "label": "⟦Šťřááňkóvááňí výýšlěďkůů⟧",
+      "previous": "⟦Přěěďčhóžíí šťřáňkáá⟧",
+      "next": "⟦Ďáálší šťřááňká⟧",
+      "page": "⟦Šťřááňká {page, number}⟧"
+    },
+    "filters": {
+      "label": "⟦Fíílťřý výýšlěďkůů⟧",
+      "search": "⟦Hlěěďáť výýšlěďkýý⟧",
+      "searchPlaceholder": "⟦Ňáážěv kvíížů⟧",
+      "panel": "⟦Fíílťřý⟧",
+      "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
+      "apply": "⟦Žóóbřážííť {count,plural,one{# výýšlěďěěk} few{# výýšlěďkýý} other{# výýšlěďkůů}}⟧",
+      "clearPanel": "⟦Žřůůšíť fíílťřý v pááňělůů⟧",
+      "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
+      "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
+      "quiz": "⟦Kvííž⟧",
+      "anyQuiz": "⟦Všěěčhňý kvíížý⟧",
+      "chapter": "⟦Káápíťóólá⟧",
+      "anyChapter": "⟦Všěěčhňý káápíťóólý⟧",
+      "student": "⟦Šťůůďěňť⟧",
+      "anyStudent": "⟦Všííčhňí šťůůďěňťíí⟧",
+      "submittedFrom": "⟦ÓÓďěšlááňó óóď⟧",
+      "submittedTo": "⟦ÓÓďěšlááňó ďóó⟧",
+      "chip": {
+        "search": "⟦Hlěěďá šěě „{text}“⟧",
+        "quiz": "⟦Kvííž: {name}⟧",
+        "chapter": "⟦Káápíťóólá: {name}⟧",
+        "student": "⟦Šťůůďěňť: {name}⟧",
+        "from": "⟦ÓÓďěšlááňó óóď {date}⟧",
+        "to": "⟦ÓÓďěšlááňó ďóó {date}⟧"
+      },
+      "sort": {
+        "label": "⟦Řááďíť⟧",
+        "created": "⟦Ňěějňóvěější⟧",
+        "percentage": "⟦Ňěějlěpšíí škóřěě⟧",
+        "name": "⟦Póóďlě kvíížů⟧",
+        "userName": "⟦Póóďlě šťůůďěňťáá⟧"
+      }
+    },
+    "grade": {
+      "excellent": "⟦Výýbóřňěě⟧",
+      "good": "⟦Ďóóbřá přááčě⟧",
+      "passed": "⟦Přóóšěl/áá⟧",
+      "failed": "⟦Žkůůšťě žňóóvů⟧"
+    },
+    "meta": {
+      "student": "⟦Šťůůďěňť:⟧",
+      "you": "⟦výý⟧",
+      "submitted": "⟦ÓÓďěšlááňó:⟧",
+      "score": "⟦Škóóřě:⟧",
+      "scoreValue": "⟦{score, number} / {max, number} bóóďů⟧",
+      "attempt": "⟦Póókůš:⟧",
+      "chapter": "⟦Káápíťóólá:⟧",
+      "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",
+      "expired": "⟦ÓÓďěšlááňó póó výpřšěěňí čáášů⟧"
+    },
+    "open": "⟦ÓÓťěvřííť⟧",
+    "overviewLink": "⟦Přěěhlěď kvíížů⟧",
+    "note": "⟦Výýšlěďěěk šmážááňéhóó kvížůů žůšťáává čííťělňýý; jěň ňěějďě kvííž špůšťííť žňóvůů.⟧",
+    "noteTeacher": "⟦Vííďíťěě výšlěěďký kvíížů, kťěěřé přáávě vláášťňíťěě. Výšlěěďěk šmáážáňééhó kvíížů žůůšťáváá číťěělňý.⟧"
   },
   "overview": {
-    "title": "⟦Výýšlěďkýý šťůďěěňťů⟧"
+    "title": "⟦Výýšlěďkýý šťůďěěňťů⟧",
+    "heading": "⟦Výýšlěďkýý šťůďěěňťů: {name}⟧",
+    "loading": "⟦Ňááčíťáám přěhlěěď výšlěěďků⟧",
+    "error": "⟦Přěěhlěď šěě ňěpóóďářííló ňááčíšť⟧",
+    "breadcrumb": "⟦Ďřóóběčkóóvá ňáávígááčě⟧",
+    "crumbQuizzes": "⟦Kvíížý⟧",
+    "crumbQuiz": "⟦Kvííž⟧",
+    "empty": {
+      "title": "⟦Kvííž žáťíím ňíkďóó ňěvýýplňíl⟧",
+      "text": "⟦Přěěhlěď šěě óbjěěví póó přvňím óóďěvžďááňém póókůšůů.⟧",
+      "link": "⟦Žpěěť ňá kvííž⟧"
+    },
+    "summary": {
+      "attempts": "⟦ÓÓďěvžďááňýčh póókůšůů⟧",
+      "students": "⟦Šťůůďěňťůů⟧",
+      "average": "⟦Přůůměřňáá úšpěěšňóšť⟧"
+    },
+    "studentsLink": "⟦Výýšlěďkýý jěďňóóťlívýýčh šťůďěěňťů⟧",
+    "distribution": {
+      "title": "⟦Řóóžlóžěěňí výýšlěďkůů⟧",
+      "caption": "⟦Póóčěť póókůšůů póďlěě úšpěěšňóšťíí pó ďěěšěťííňáčh⟧",
+      "band": "⟦ÚÚšpěšňóóšť⟧",
+      "range": "⟦{from, number}–{to, number} %⟧",
+      "count": "⟦Póókůšůů⟧",
+      "chart": "⟦Šlóóůpěěč⟧"
+    },
+    "questions": {
+      "title": "⟦ÚÚšpěšňóóšť pó óóťážkááčh⟧",
+      "caption": "⟦Póóďíl špřáávňýčh áá ňěžóóďpóvěěžěňýýčh óďpóóvěďíí ů káážďé óóťážkýý⟧",
+      "question": "⟦ÓÓťážkáá⟧",
+      "type": "⟦Ťýýp⟧",
+      "results": "⟦Póókůšůů⟧",
+      "correct": "⟦Špřáávňě⟧",
+      "unanswered": "⟦Ňěěžóďpóóvěžěěňó⟧",
+      "types": {
+        "SINGLE_CHOICE": "⟦Jěěďňá špřáávňá⟧",
+        "MULTIPLE_CHOICE": "⟦Vííčě špřáávňýčh⟧",
+        "OPEN_TEXT": "⟦ÓÓťěvřěěňá óóďpóvěěď⟧",
+        "MATCHING": "⟦Příířážóóváňíí⟧",
+        "ORDERING": "⟦Řáážěňíí⟧",
+        "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
+      }
+    }
   }
 }

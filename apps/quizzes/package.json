@@ -17,6 +17,8 @@
     "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
+    "@mish/model-files": "workspace:*",
+    "@mish/quiz-core": "workspace:*",
     "@mish/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "react": "19.3.1",

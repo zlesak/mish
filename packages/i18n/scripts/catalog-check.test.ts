@@ -43,7 +43,7 @@ describe('check:i18n on the repository', { timeout: 60_000 }, () => {
   });
 });
 
-describe('pseudo-locale catalogs (locales/cs-XA)', () => {
+describe('pseudo-locale catalogs (locales/cs-XA)', { timeout: 60_000 }, () => {
   it('have exactly the namespaces and keys of cs, every text bracketed', () => {
     const keysOf = (language: string) =>
       Object.fromEntries(
@@ -78,7 +78,9 @@ describe('pseudo-locale catalogs (locales/cs-XA)', () => {
   });
 });
 
-describe('check:i18n mutants', () => {
+// Each mutant runs the whole check:i18n CLI over a catalogue copy: seconds on a slow CI runner, so the same
+// generous timeout as the repository run above.
+describe('check:i18n mutants', { timeout: 60_000 }, () => {
   it('a ProblemCode without cs text', () => {
     expect(mutant((i) => delete catalog(i, 'cs', 'errors').MODEL_IN_USE)).toContain(
       'cs: ProblemCode MODEL_IN_USE has no text in locales/cs/errors.json',

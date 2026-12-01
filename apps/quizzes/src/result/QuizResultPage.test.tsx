@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+// One finished attempt as its student `bart` reads it (#70, R45–R47): the page shows the server's result and derives
+// nothing of the key; correct answers only when the API sends `correctAnswer`.
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import type { QuizResult } from '@mish/api-client/assessment';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote, warmUp } from '../test/render';
+import { fakeApi, json, problem, result } from '../player/fakeApi';
+
+const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
+vi.mock('@mish/3d-viewer', () => ({
+  fromQuizModel: (
+    model: { modelId: string },
+    q: { textureId: string; letters: { letter: string; color: string }[] },
+  ) => ({
+    model: { id: model.modelId, url: 'x', textures: [{ id: q.textureId, url: 'y' }] },
+    areas: q.letters.map((l) => ({ textureId: q.textureId, color: l.color, label: l.letter, letter: l.letter })),
+    name: null,
+  }),
+  ModelViewer: (props: Record<string, unknown>) => {
+    viewerProps.last = props;
+    return <div data-testid="viewer" />;
+  },
+}));
+await import('../player/TextureScene');
+
+let i18n: I18n;
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-player:${key}`, options);
+const PATH = '/quizzes/vysledky/r1';
+const serve = (body: QuizResult | (() => Response)) =>
+  vi.stubGlobal('fetch', fakeApi({ 'GET /api/results/r1': typeof body === 'function' ? body : () => json(body) }).api);
+const goToQuestion = async (n: number, outcome: 'Correct' | 'Incorrect' | 'Unanswered') => {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: t(`result.step${outcome}`, { n }) }));
+  return screen.findByRole('article');
+};
+
+beforeAll(async () => {
+  i18n = await loadI18n();
+  await fakeAuth(tokensFor('bart-sub', ['student'], 'Bart')).restore();
+  serve(result());
+  await warmUp(i18n, PATH);
+});
+beforeEach(() => {
+  viewerProps.last = null;
+});
+afterEach(() => cleanup());
+
+describe('result summary', () => {
+  it('ASM-045: score, verbal grade, points and correct questions; the outcome of each in the numbers', async () => {
+    serve(result({ percentage: 80, totalScore: 8, maxScore: 10 }));
+    render(remote(i18n, PATH));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+    ).toBeTruthy();
+    expect(screen.getByText('80 %')).toBeTruthy();
+    expect(screen.getByText(t('result.grade.good'))).toBeTruthy();
+    expect(screen.getByText(t('result.totalScoreValue', { score: 8, max: 10 }))).toBeTruthy();
+    expect(screen.getByText(t('result.correctCountValue', { correct: 2, total: 6 }))).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: t('result.parts') });
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      t('result.summaryStep'),
+      t('result.stepCorrect', { n: 1 }),
+      t('result.stepIncorrect', { n: 2 }),
+      t('result.stepCorrect', { n: 3 }),
+      t('result.stepUnanswered', { n: 4 }),
+      t('result.stepIncorrect', { n: 5 }),
+      t('result.stepIncorrect', { n: 6 }),
+    ]);
+  });
+
+  it('R47: without correctAnswer the page says the teacher has not published them', async () => {
+    serve(result());
+    render(remote(i18n, PATH));
+    expect(await screen.findByText(t('result.hiddenTitle'))).toBeTruthy();
+  });
+
+  it('ASM-048: a result of an attempt closed by the server says it was submitted when the time ran out', async () => {
+    serve(result({ completion: 'expired' }));
+    render(remote(i18n, PATH));
+    expect(await screen.findByText(t('result.expiredNote'))).toBeTruthy();
+  });
+
+  it('a result that cannot be read (403, someone else’s) says so under the route title', async () => {
+    serve(() => problem(403, 'NOT_PERMITTED'));
+    render(remote(i18n, PATH));
+    expect(await screen.findByRole('heading', { level: 1, name: t('result.title') })).toBeTruthy();
+    expect(await screen.findByText(t('result.loadFailed'))).toBeTruthy();
+  });
+});
+
+describe('result items (R45, R47)', () => {
+  it('R45: an unanswered question is "Nezodpovězeno" with no answer', async () => {
+    serve(result());
+    render(remote(i18n, PATH));
+    const item = await goToQuestion(4, 'Unanswered');
+    expect(within(item).getByText(new RegExp(t('result.outcome.unanswered')))).toBeTruthy();
+    expect(within(item).getAllByText(t('result.notMatched'))).toHaveLength(2);
+  });
+
+  it('R47: without correctAnswer only the student’s answer is shown, the model outlines nothing', async () => {
+    serve(result());
+    render(remote(i18n, PATH));
+    const multi = await goToQuestion(2, 'Incorrect');
+    expect(within(multi).getByText('Ulna')).toBeTruthy();
+    expect(within(multi).queryByText(t('result.correctAnswer'))).toBeNull();
+    const texture = await goToQuestion(6, 'Incorrect');
+    expect(within(texture).getByText(t('result.area', { letter: 'B' }))).toBeTruthy();
+    await within(texture).findByTestId('viewer');
+    expect(viewerProps.last?.['highlightedArea']).toMatchObject({ letter: 'B' });
+    expect(viewerProps.last).not.toHaveProperty('correctArea');
+  });
+
+  it('R47: with correctAnswer the correct answer is shown and the texture’s correct area outlined (#40)', async () => {
+    const base = result();
+    serve(
+      result({
+        showsCorrectAnswers: true,
+        items: base.items.map((item) => {
+          switch (item.questionId) {
+            case 'q2':
+              return { ...item, correctAnswer: { type: 'MULTIPLE_CHOICE', itemIds: ['b1', 'b3'] } };
+            case 'q3':
+              return {
+                ...item,
+                correctAnswer: { type: 'OPEN_TEXT', acceptableAnswers: ['femur', 'KANAREK-1'], exactMatch: true },
+              };
+            case 'q4':
+              return { ...item, correctAnswer: { type: 'MATCHING', matches: { l1: 'r1', l2: 'r2' } } };
+            case 'q6':
+              return { ...item, correctAnswer: { type: 'TEXTURE_CLICK', letter: 'C' } };
+            default:
+              return item;
+          }
+        }),
+      }),
+    );
+    render(remote(i18n, PATH));
+    expect(await screen.findByText(t('result.score'))).toBeTruthy();
+    expect(screen.queryByText(t('result.hiddenTitle'))).toBeNull();
+    const multi = await goToQuestion(2, 'Incorrect');
+    expect(within(multi).getByText('Femur, Fibula')).toBeTruthy();
+    const open = await goToQuestion(3, 'Correct');
+    expect(within(open).getByText(new RegExp('KANAREK-1'))).toBeTruthy();
+    expect(within(open).getByText(new RegExp(t('result.exactMatch')))).toBeTruthy();
+    const matching = await goToQuestion(4, 'Unanswered');
+    expect(within(matching).getByRole('columnheader', { name: t('result.correctMatch') })).toBeTruthy();
+    expect(within(matching).getByRole('cell', { name: 'm. gluteus medius' })).toBeTruthy();
+    const texture = await goToQuestion(6, 'Incorrect');
+    await within(texture).findByTestId('viewer');
+    // The outline comes only from correctAnswer's letter → that letter's colour in the attempt.
+    expect(viewerProps.last?.['correctArea']).toEqual({ textureId: 't-oblasti', color: '#ff0000' });
+    expect(within(texture).getAllByText(t('result.area', { letter: 'C' }))).toHaveLength(1);
+  });
+
+  it('S12: texts of the snapshot and of the answer are plain text', async () => {
+    const base = result();
+    const hostile = '<img src=x onerror="window.__x=1">';
+    serve(
+      result({
+        items: base.items.map((item) =>
+          item.questionId === 'q3'
+            ? {
+                ...item,
+                question: { ...item.question, questionText: hostile },
+                answer: { type: 'OPEN_TEXT', text: hostile },
+              }
+            : item,
+        ),
+      }),
+    );
+    const { container } = render(remote(i18n, PATH));
+    const open = await goToQuestion(3, 'Correct');
+    expect(within(open).getAllByText(hostile)).toHaveLength(2);
+    expect(container.querySelector('img')).toBeNull();
+  });
+});

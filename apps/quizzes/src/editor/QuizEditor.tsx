@@ -1,0 +1,560 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { isApiError } from '@mish/api-client';
+import { useListChapters } from '@mish/api-client/chapters';
+import {
+  createQuiz,
+  getGetQuizQueryKey,
+  getGetQuizSummaryQueryKey,
+  getGetQuizWithAnswersQueryKey,
+  getListQuizzesQueryKey,
+  publishQuiz,
+  updateQuiz,
+  type QuizWithAnswers,
+} from '@mish/api-client/quizzes';
+import { useTranslation } from '@mish/i18n';
+import type { RemotePageProps } from '@mish/mf-config/contract';
+import { QUESTION_TYPES, QUIZ_LIMITS, type QuestionType } from '@mish/quiz-core';
+import { Button } from '@mish/ui/button';
+import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
+import { Notification } from '@mish/ui/notification';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { showToast } from '@mish/ui/toast';
+import { hrefs } from '../routes';
+import { BasicsPanel } from './BasicsPanel';
+import { blocking, checkDraft, focusCandidates, questionOf, serverFindings, type EditorFinding } from './check';
+import {
+  createQuestion,
+  duplicate,
+  emptyDraft,
+  fromQuiz,
+  move,
+  totalPoints,
+  without,
+  type Draft,
+  type DraftQuestion,
+} from './draft';
+import { Field, focusField, NativeSelect } from './fields';
+import { findingText, typeLabel } from './findingText';
+import { LazyDialog } from './LazyDialog';
+import { ModelDialog } from './ModelDialog';
+import { useProblemText } from './problem';
+import { FIELD_POINTER, QuestionCard } from './QuestionCard';
+import { useLeaveGuard } from './useLeaveGuard';
+import { modelStatuses, useModels } from './useModels';
+import styles from './Editor.module.css';
+
+type Intent = 'save' | 'publish';
+type Open = null | 'conflict';
+
+/** Most 3D scenes alive at once: each is a WebGL context, and a browser gives a page only a handful. */
+const MAX_SCENES = 2;
+const ADD_ANCHOR = 'add-question';
+
+export interface QuizEditorProps {
+  Page: ComponentType<RemotePageProps>;
+  /** The quiz to edit (with its key, as `getQuizWithAnswers` returns it); absent on /quizzes/novy. */
+  quiz?: QuizWithAnswers;
+  /** Where the quiz list and the quiz pages are mounted. */
+  basePath: string;
+  /** Arrived after a save whose publish step failed: the quiz is stored, publishing is what is left. */
+  publishFailed?: boolean;
+  /** Findings of that failed publish (the server's), shown at the questions. */
+  initialFindings?: readonly EditorFinding[];
+  /** Reads the quiz again (after "Kvíz se mezitím změnil"); the page then starts from the new version. */
+  reload?: () => void;
+}
+
+type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; to: number; direction: 'up' | 'down' };
+
+/**
+ * The quiz editor (#90, board KvizEditor): basics, the six question types, Kontrola from quiz-core, saving as a draft or
+ * publishing, version conflicts (QZ-033) and leaving with unsaved changes. The rules are quiz-core's (`check.ts`); the
+ * server stays the authority and its findings land at the same fields (`serverFindings`). The key is the author's:
+ * this page is reachable only by the owner or an admin and the key goes nowhere else.
+ */
+export function QuizEditor({ Page, quiz, basePath, publishFailed, initialFindings, reload }: QuizEditorProps) {
+  const { t } = useTranslation('quiz-editor');
+  const problemText = useProblemText();
+  const queryClient = useQueryClient();
+  const baseId = useId();
+  const editing = quiz !== undefined;
+  const published = quiz?.state === 'published';
+
+  const [initial] = useState<Draft>(() => (quiz ? fromQuiz(quiz) : emptyDraft()));
+  const initialJson = useMemo(() => JSON.stringify(initial), [initial]);
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
+    if (!quiz) return new Set(initial.questions.map((q) => q.uid));
+    const withFindings = (initialFindings ?? []).flatMap((f) => {
+      const i = questionOf(f.pointer);
+      return i === null || !initial.questions[i] ? [] : [initial.questions[i].uid];
+    });
+    return new Set(withFindings);
+  });
+  const [scenes, setScenes] = useState<readonly string[]>([]);
+  const [pickedNames, setPickedNames] = useState<Readonly<Record<string, string>>>({});
+  const [picking, setPicking] = useState<string | null>(null);
+  const [newType, setNewType] = useState<QuestionType>('SINGLE_CHOICE');
+  const [open, setOpen] = useState<Open>(null);
+  const [saving, setSaving] = useState<Intent | null>(null);
+  const [blocked, setBlocked] = useState<Intent | null>(initialFindings?.length ? 'publish' : null);
+  const [refused, setRefused] = useState<readonly EditorFinding[]>(initialFindings ?? []);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [focus, setFocus] = useState<Focus | null>(null);
+  // One key per logical save: sending the same body again (a retry after a lost answer) reuses it, so the server cannot
+  // create the quiz twice; a changed body is a new save and gets a new key.
+  const keyRef = useRef<{ body: string; key: string } | null>(null);
+  const idempotencyKey = (body: unknown) => {
+    const json = JSON.stringify(body);
+    if (keyRef.current?.body !== json) keyRef.current = { body: json, key: crypto.randomUUID() };
+    return keyRef.current.key;
+  };
+  const rootRef = useRef<HTMLDivElement>(null);
+  const blockedRef = useRef<HTMLDivElement>(null);
+
+  // ---- the data the check needs: the models of the texture questions and the chapters ----
+  const modelIds = useMemo(
+    () => [...new Set(draft.questions.flatMap((q) => (q.type === 'TEXTURE_CLICK' && q.modelId ? [q.modelId] : [])))],
+    [draft.questions],
+  );
+  const models = useModels(modelIds);
+  const chapterList = useListChapters({ size: 100, sortBy: 'name', sortDir: 'asc' });
+  const chapters = useMemo(() => {
+    const listed = (chapterList.data?.elements ?? []).flatMap((c) =>
+      c.id ? [{ id: c.id, name: c.name ?? c.id }] : [],
+    );
+    // The quiz's own chapter stays choosable when the list does not show it (past the first page, not readable).
+    const own = quiz?.chapterId;
+    return own && !listed.some((c) => c.id === own) ? [...listed, { id: own, name: quiz?.chapterName ?? own }] : listed;
+  }, [chapterList.data, quiz?.chapterId, quiz?.chapterName]);
+  const chapterExists =
+    draft.chapterId === null ||
+    chapters.some((c) => c.id === draft.chapterId) ||
+    // Not judged while the list is loading, failed, or may not show everything.
+    !chapterList.isSuccess ||
+    chapterList.data.total > chapterList.data.elements.length;
+
+  const statusKey = [...models]
+    .map(([id, m]) => `${id}:${m.status}:${m.model?.version ?? ''}:${m.model?.state ?? ''}`)
+    .join('|');
+  const check = useMemo(
+    () => checkDraft({ draft, models: modelStatuses(models), chapterExists }),
+    // `models` is rebuilt on every render; `statusKey` says when what the check reads of it has changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps, @eslint-react/exhaustive-deps
+    [draft, statusKey, chapterExists],
+  );
+
+  // ---- what the form shows ----
+  const findings = useMemo<EditorFinding[]>(() => [...refused, ...check.findings], [refused, check.findings]);
+  const errorsNow = findings.filter((f) => f.blocks === 'save' || published);
+  const warningsNow = findings.filter((f) => !(f.blocks === 'save' || published));
+  const badQuestions = useMemo(() => new Set(findings.flatMap((f) => questionOf(f.pointer) ?? [])), [findings]);
+  const shown = useMemo(() => (blocked ? findings : []), [blocked, findings]);
+  const messages = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of shown) if (!map.has(f.pointer)) map.set(f.pointer, findingText(t, f));
+    return map;
+  }, [shown, t]);
+  const cardFindings = (index: number) =>
+    shown.filter((f) => questionOf(f.pointer) === index && !FIELD_POINTER.test(f.pointer));
+  const sentence = (f: EditorFinding) =>
+    f.blocks === 'publish' && !published ? t('check.publishOnly', { text: findingText(t, f) }) : findingText(t, f);
+
+  const dirty = saving === null && JSON.stringify(draft) !== initialJson;
+  const guard = useLeaveGuard(dirty);
+  const base = basePath;
+
+  // ---- editing ----
+  const update = useCallback((fn: (d: Draft) => Draft) => {
+    setDraft(fn);
+    setRefused([]);
+  }, []);
+  const patch = (changes: Partial<Draft>) => update((d) => ({ ...d, ...changes }));
+  const setQuestion = (uid: string, question: DraftQuestion) =>
+    update((d) => ({ ...d, questions: d.questions.map((q) => (q.uid === uid ? question : q)) }));
+  const toggle = (uid: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (!next.delete(uid)) next.add(uid);
+      return next;
+    });
+
+  function addQuestion(type: QuestionType) {
+    const question = createQuestion(type);
+    const n = draft.questions.length + 1;
+    update((d) => ({ ...d, questions: [...d.questions, question] }));
+    setExpanded((current) => new Set(current).add(question.uid));
+    setAnnouncement(t('announce.added', { n }));
+    setFocus({ kind: 'field', candidates: [`/questions/${n - 1}`] });
+  }
+  function removeQuestion(index: number) {
+    const left = draft.questions.length - 1;
+    update((d) => ({ ...d, questions: without(d.questions, index) }));
+    setAnnouncement(t('announce.removed', { n: index + 1 }));
+    setFocus({
+      kind: 'field',
+      candidates: left > 0 ? [`/questions/${Math.min(index, left - 1)}`, ADD_ANCHOR] : [ADD_ANCHOR],
+    });
+  }
+  function duplicateQuestion(index: number) {
+    const copy = duplicate(draft.questions[index]!);
+    update((d) => ({ ...d, questions: [...d.questions.slice(0, index + 1), copy, ...d.questions.slice(index + 1)] }));
+    setExpanded((current) => new Set(current).add(copy.uid));
+    setAnnouncement(t('announce.duplicated', { n: index + 2 }));
+    setFocus({ kind: 'field', candidates: [`/questions/${index + 1}`] });
+  }
+  function moveQuestion(from: number, to: number) {
+    update((d) => ({ ...d, questions: move(d.questions, from, to) }));
+    setAnnouncement(t('announce.moved', { n: to + 1, total: draft.questions.length }));
+    setFocus({ kind: 'move', to, direction: to < from ? 'up' : 'down' });
+  }
+  const toggleScene = (uid: string) =>
+    setScenes((current) =>
+      current.includes(uid) ? current.filter((id) => id !== uid) : [...current, uid].slice(-MAX_SCENES),
+    );
+
+  /** Takes the keyboard to the field of a finding, opening its question first. */
+  function showFinding(pointer: string) {
+    const index = questionOf(pointer);
+    const uid = index === null ? undefined : draft.questions[index]?.uid;
+    if (uid) setExpanded((current) => new Set(current).add(uid));
+    setFocus({ kind: 'field', candidates: [...focusCandidates(pointer), ADD_ANCHOR] });
+  }
+
+  // Focus after the render that made the target exist (an opened card, a new row, a moved button).
+  useEffect(() => {
+    if (!focus || !rootRef.current) return;
+    setFocus(null);
+    if (focus.kind === 'field') {
+      focusField(rootRef.current, focus.candidates);
+      return;
+    }
+    const section = rootRef.current.querySelector(`[data-field="/questions/${focus.to}"]`)?.closest('section');
+    const wanted = section?.querySelector<HTMLButtonElement>(`[data-card-move="${focus.direction}"]`);
+    const other = section?.querySelector<HTMLButtonElement>(
+      `[data-card-move="${focus.direction === 'up' ? 'down' : 'up'}"]`,
+    );
+    (wanted && !wanted.disabled ? wanted : other)?.focus();
+  }, [focus]);
+
+  // ---- saving ----
+  // The author's copy (with the key) is dropped, not refetched: the next editor reads it afresh.
+  const invalidate = (id: string) => {
+    queryClient.removeQueries({ queryKey: getGetQuizWithAnswersQueryKey(id) });
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: getGetQuizQueryKey(id) }),
+      queryClient.invalidateQueries({ queryKey: getGetQuizSummaryQueryKey(id) }),
+      queryClient.invalidateQueries({ queryKey: getListQuizzesQueryKey() }),
+    ]);
+  };
+
+  function refuse(intent: Intent, found: readonly EditorFinding[]) {
+    setBlocked(intent);
+    // The cards at fault open, so the fields that show their own message are on screen.
+    const uids = found.flatMap((f) => {
+      const index = questionOf(f.pointer);
+      return index === null || !draft.questions[index] ? [] : [draft.questions[index].uid];
+    });
+    if (uids.length > 0) setExpanded((current) => new Set([...current, ...uids]));
+    // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix.
+    requestAnimationFrame(() => blockedRef.current?.focus());
+  }
+
+  function requestSave(intent: Intent) {
+    setSaveError(null);
+    setRefused([]);
+    const blockers = blocking(check.findings, intent, published);
+    if (blockers.length > 0) return refuse(intent, blockers);
+    void save(intent);
+  }
+
+  async function save(intent: Intent) {
+    setSaving(intent);
+    const body = check.body;
+    let stored: QuizWithAnswers | undefined;
+    try {
+      // The answer carries the ids the server assigned (R41, QZ-037): the editor starts from it, never from its own ids.
+      stored = editing
+        ? await updateQuiz(quiz.id!, { ...body, version: quiz.version ?? 1 })
+        : await createQuiz(body, { headers: { 'Idempotency-Key': idempotencyKey(body) } });
+      const id = stored.id ?? '';
+      if (intent === 'publish' && !published) await publishQuiz(id, { version: stored.version ?? 1 });
+      void invalidate(id);
+      showToast({
+        tone: 'success',
+        title: intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created'),
+      });
+      guard.release(hrefs.detail(base, id));
+    } catch (error) {
+      setSaving(null);
+      if (stored?.id) {
+        // Stored, only publishing failed (or was refused): the edit page starts from the stored version with the server's
+        // findings at the questions; a second save here would meet VERSION_CONFLICT or a duplicate quiz.
+        void invalidate(stored.id);
+        queryClient.setQueryData(getGetQuizWithAnswersQueryKey(stored.id), stored);
+        const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
+        guard.release(hrefs.edit(base, stored.id), { publishFailed: true, findings: failures }, true);
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
+      else if (isApiError(error) && error.status === 422 && error.errors?.length) {
+        const refusedBy = serverFindings(error.errors, error.code);
+        setRefused(refusedBy);
+        setSaveError(error);
+        refuse(intent, refusedBy);
+      } else setSaveError(error);
+    }
+  }
+
+  const picked = draft.questions.find((q) => q.uid === picking);
+  const pickedModelId = picked?.type === 'TEXTURE_CLICK' && picked.modelId ? picked.modelId : null;
+  const blockedFindings = blocked ? blocking(findings, blocked, published) : [];
+  const total = draft.questions.length;
+  const points = totalPoints(draft);
+
+  const items: CheckItem[] = findings.map((f, index) => ({
+    id: `${f.blocks}-${f.code}-${f.pointer}-${index}`,
+    severity: f.blocks === 'save' || published ? 'error' : 'warning',
+    text: sentence(f),
+    link: { label: t('check.goTo'), onPress: () => showFinding(f.pointer) },
+  }));
+  if (!check.modelsReady)
+    items.push({
+      id: 'models-checking',
+      severity: 'ok',
+      text: check.modelsUnknown ? t('check.modelsUnknown') : t('check.checkingModels'),
+    });
+  else if (findings.length === 0) items.push({ id: 'all-ok', severity: 'ok', text: t('check.ok') });
+
+  const questionsError = messages.get('/questions');
+  const title = editing ? t('edit.title') : t('create.title');
+  const publishLabel = published ? t('bar.savePublished') : t('bar.publish');
+
+  return (
+    <Page title={title}>
+      <div className={styles.editor} ref={rootRef}>
+        <div className={styles.actionBar} role="group" aria-label={t('bar.label')}>
+          <div className={styles.actionStatus}>
+            <p className={styles.statusLine}>
+              {editing ? (
+                <StatusBadge
+                  tone={published ? 'success' : 'neutral'}
+                  label={published ? t('bar.state.published') : t('bar.state.draft')}
+                />
+              ) : null}
+              <span>{editing ? t('bar.editing') : t('bar.new')}</span>
+              {dirty ? <span className={styles.muted}>{`· ${t('bar.dirty')}`}</span> : null}
+            </p>
+            <p className={styles.muted}>{t('bar.summary', { questions: total, points })}</p>
+            {errorsNow.length > 0 ? (
+              <p className={styles.danger}>
+                {t('check.summary', { errors: errorsNow.length, warnings: warningsNow.length })}
+              </p>
+            ) : null}
+          </div>
+          <div className={styles.actionButtons}>
+            <Button variant="quiet" onPress={() => guard.go(quiz?.id ? hrefs.detail(base, quiz.id) : hrefs.list(base))}>
+              {t('bar.cancel')}
+            </Button>
+            {published ? null : (
+              <Button
+                variant="secondary"
+                isPending={saving === 'save'}
+                pendingLabel={t('bar.saving')}
+                isDisabled={saving !== null}
+                onPress={() => requestSave('save')}
+              >
+                {t('bar.saveDraft')}
+              </Button>
+            )}
+            <Button
+              isPending={saving === 'publish'}
+              pendingLabel={t('bar.saving')}
+              isDisabled={saving !== null}
+              onPress={() => requestSave(published ? 'save' : 'publish')}
+            >
+              {publishLabel}
+            </Button>
+          </div>
+        </div>
+
+        {publishFailed ? (
+          <Notification tone="warning" title={t('publishFailed.title')}>
+            {t('publishFailed.text')}
+          </Notification>
+        ) : null}
+
+        {blocked && (blockedFindings.length > 0 || saveError) ? (
+          <div ref={blockedRef} tabIndex={-1} className={styles.blocked}>
+            <Notification
+              tone="danger"
+              title={blocked === 'publish' ? t('blocked.titlePublish') : t('blocked.titleSave')}
+            >
+              {blockedFindings.length > 0 ? (
+                <>
+                  <ul className={styles.dialogList}>
+                    {blockedFindings.slice(0, 5).map((f) => (
+                      <li key={`${f.pointer}-${f.code}-${findingText(t, f)}`}>{findingText(t, f)}</li>
+                    ))}
+                  </ul>
+                  {t('blocked.text')}
+                </>
+              ) : (
+                problemText(saveError)
+              )}
+            </Notification>
+          </div>
+        ) : null}
+        {saveError && !blocked ? (
+          <Notification tone="danger" title={t('saveFailed')}>
+            {problemText(saveError)}
+          </Notification>
+        ) : null}
+
+        <CheckPanel
+          title={t('check.title')}
+          subtitle={t('check.subtitle')}
+          items={items}
+          summary={(counts) => t('check.summary', counts)}
+          severityLabels={{
+            error: t('check.severity.error'),
+            warning: t('check.severity.warning'),
+            ok: t('check.severity.ok'),
+          }}
+          hint={t('check.hint')}
+        />
+
+        <div className={styles.sections}>
+          <BasicsPanel
+            draft={draft}
+            onChange={patch}
+            messages={messages}
+            chapters={chapters}
+            chaptersFailed={chapterList.isError}
+          />
+
+          <section className={styles.questions} aria-labelledby={`${baseId}-questions`}>
+            <div className={styles.panelHead}>
+              <h2 id={`${baseId}-questions`} className={styles.panelTitle}>
+                {t('questions.title')}
+              </h2>
+              <span className={styles.muted}>{t('bar.summary', { questions: total, points })}</span>
+            </div>
+            {questionsError ? <p className={styles.error}>{questionsError}</p> : null}
+            {total === 0 ? <p className={styles.muted}>{t('questions.empty')}</p> : null}
+            {draft.questions.map((question, index) => (
+              <QuestionCard
+                key={question.uid}
+                question={question}
+                index={index}
+                total={total}
+                expanded={expanded.has(question.uid)}
+                bad={badQuestions.has(index)}
+                messages={messages}
+                cardFindings={cardFindings(index)}
+                model={question.type === 'TEXTURE_CLICK' ? models.get(question.modelId) : undefined}
+                pickedName={question.type === 'TEXTURE_CLICK' ? pickedNames[question.modelId] : undefined}
+                sceneOpen={scenes.includes(question.uid)}
+                announce={setAnnouncement}
+                onChange={(next) => setQuestion(question.uid, next)}
+                onToggle={() => toggle(question.uid)}
+                onRemove={() => removeQuestion(index)}
+                onDuplicate={() => duplicateQuestion(index)}
+                onMove={(to) => moveQuestion(index, to)}
+                onChooseModel={() => setPicking(question.uid)}
+                onToggleScene={() => toggleScene(question.uid)}
+              />
+            ))}
+            <Field pointer={ADD_ANCHOR}>
+              <div className={styles.addPanel}>
+                <div className={styles.addType}>
+                  <NativeSelect
+                    pointer="add-question-type"
+                    label={t('questions.add.type')}
+                    options={QUESTION_TYPES.map((type) => ({ id: type, label: typeLabel(t, type) }))}
+                    value={newType}
+                    onChange={(id) => setNewType(id as QuestionType)}
+                  />
+                </div>
+                <Button isDisabled={total >= QUIZ_LIMITS.questionsMax} onPress={() => addQuestion(newType)}>
+                  {t('questions.add.button')}
+                </Button>
+              </div>
+            </Field>
+          </section>
+        </div>
+      </div>
+
+      <div className={styles.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+
+      <ModelDialog
+        isOpen={picking !== null}
+        {...(pickedModelId ? { selectedId: pickedModelId } : {})}
+        onClose={() => setPicking(null)}
+        onSelect={(model) => {
+          const uid = picking;
+          setPicking(null);
+          if (!uid) return;
+          setPickedNames((names) => ({ ...names, [model.id]: model.name }));
+          update((d) => ({
+            ...d,
+            questions: d.questions.map((q) =>
+              q.uid === uid && q.type === 'TEXTURE_CLICK'
+                ? { ...q, modelId: model.id, textureId: '', areaColor: '' }
+                : q,
+            ),
+          }));
+          setScenes((current) => (current.includes(uid) ? current : [...current, uid].slice(-MAX_SCENES)));
+        }}
+      />
+
+      <LazyDialog
+        isOpen={open === 'conflict'}
+        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        role="alertdialog"
+        title={t('conflict.title')}
+        closeLabel={t('conflict.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('conflict.back')}
+            </Button>
+            {reload ? (
+              <Button
+                onPress={() => {
+                  setOpen(null);
+                  reload();
+                }}
+              >
+                {t('conflict.reload')}
+              </Button>
+            ) : null}
+          </>
+        )}
+      >
+        <p>{t('conflict.text')}</p>
+        <p>{t('conflict.reloadNote')}</p>
+      </LazyDialog>
+
+      <LazyDialog
+        isOpen={guard.pending !== null}
+        onOpenChange={(isOpen) => !isOpen && guard.stay()}
+        role="alertdialog"
+        title={t('leave.title')}
+        closeLabel={t('leave.close')}
+        actions={() => (
+          <>
+            <Button variant="secondary" onPress={guard.leave}>
+              {t('leave.leave')}
+            </Button>
+            <Button onPress={guard.stay}>{t('leave.stay')}</Button>
+          </>
+        )}
+      >
+        <p>{t('leave.text')}</p>
+      </LazyDialog>
+    </Page>
+  );
+}

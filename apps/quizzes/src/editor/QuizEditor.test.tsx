@@ -1,0 +1,694 @@
+// @vitest-environment jsdom
+import { focusManager, QueryClient } from '@tanstack/react-query';
+import { cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { currentLocation, loadI18n, remote } from '../test/render';
+
+// The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
+// test here (the viewer package tests it); the stand-in lets a test click an area as a click on the model would.
+vi.mock('./TextureScene', () => ({
+  default: (props: { onSelect: (area: { textureId: string; color: string } | null) => void }) => (
+    <button type="button" onClick={() => props.onSelect({ textureId: 't1', color: '#00ff00' })}>
+      scene-click-green
+    </button>
+  ),
+}));
+
+interface Call {
+  method: string;
+  url: URL;
+  body: unknown;
+  headers: Headers;
+}
+let calls: Call[];
+let stored: Record<string, unknown> | null;
+let replies: {
+  update: () => Response;
+  publish: () => Response;
+  create?: () => Response;
+  reload?: () => Record<string, unknown>;
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+const problem = (status: number, code: string, errors?: unknown[]) =>
+  json({ type: 'about:blank', title: code, status, code, ...(errors ? { errors } : {}) }, status);
+
+const sphere = {
+  id: 'm1',
+  name: 'Ukázková koule',
+  state: 'published',
+  version: 2,
+  model: { id: 'f1' },
+  otherTextures: [
+    { id: 't1', name: 'Oblasti', textureFileId: 'tf1', csvContent: '#ff0000;Severní pól\n#00ff00;Rovník\n' },
+  ],
+};
+const draftSphere = { ...sphere, id: 'm2', name: 'Koncept koule', state: 'draft' };
+
+const createdQuiz = (id: string, body: Record<string, unknown>, state = 'draft') => ({
+  id,
+  version: 1,
+  state,
+  ownerId: 'alice-sub',
+  ...body,
+});
+
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+  calls.push({ method, url, body, headers: new Headers(init?.headers) });
+  const path = url.pathname;
+  if (path === '/api/models' && method === 'GET')
+    return json({
+      elements: [sphere, draftSphere].filter(
+        (m) => !url.searchParams.get('state') || m.state === url.searchParams.get('state'),
+      ),
+      page: 0,
+      size: 50,
+      total: 1,
+    });
+  if (path === '/api/models/m1') return json(sphere);
+  if (path === '/api/models/m2') return json(draftSphere);
+  if (path === '/api/chapters')
+    return json({ elements: [{ id: 'c1', name: 'Dolní končetina' }], page: 0, size: 100, total: 1 });
+  if (path === '/api/quizzes' && method === 'POST' && replies.create) return replies.create();
+  if (path === '/api/quizzes' && method === 'POST')
+    return json(createdQuiz('new1', body as Record<string, unknown>), 201);
+  if (path === '/api/quizzes/new1/publish') return replies.publish();
+  if (path === '/api/quizzes/new1/with-answers') return json(createdQuiz('new1', {}));
+  if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
+  if (path === '/api/quizzes/q1/publish') return replies.publish();
+  if (path === '/api/quizzes/q1/with-answers')
+    return stored
+      ? json(calls.filter((c) => c.url.pathname === path).length > 1 && replies.reload ? replies.reload() : stored)
+      : problem(404, 'NOT_FOUND');
+  return problem(404, 'NOT_FOUND');
+});
+
+let i18n: I18n;
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-editor:${key}`, options);
+const user = () => userEvent.setup();
+const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.url.pathname === path);
+
+const item = (id: string, text: string) => ({ itemId: id, text });
+const storedQuiz = (questions: unknown[], over: Record<string, unknown> = {}) => ({
+  id: 'q1',
+  name: 'Kosti stehna',
+  description: 'Popis kvízu',
+  chapterId: 'c1',
+  chapterName: 'Dolní končetina',
+  timeLimit: 20,
+  maxAttempts: null,
+  showCorrectAnswers: false,
+  state: 'draft',
+  version: 3,
+  ownerId: 'alice-sub',
+  questionCount: questions.length,
+  maxScore: 2,
+  hasTextureQuestion: false,
+  issues: [],
+  questions,
+  ...over,
+});
+const single = {
+  questionId: 'k1',
+  type: 'SINGLE_CHOICE',
+  questionText: 'Která část se kloubí s jamkou?',
+  points: 2,
+  options: [item('o1', 'Hlavice'), item('o2', 'Chocholík')],
+  key: { type: 'SINGLE_CHOICE', correctItemId: 'o2' },
+};
+
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice')).restore();
+  i18n = await loadI18n();
+  await import('./QuizEditorPage');
+  // Lazy chunks (dialogs, the picker, the scene) are loaded once here, so the tests' waits measure the page.
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog'), import('./TextureScene')]);
+  vi.stubGlobal('fetch', fetchSpy);
+});
+beforeEach(() => {
+  calls = [];
+  stored = null;
+  replies = {
+    update: () => json({ ...(stored as object), version: 4 }),
+    publish: () => json({ id: 'new1', state: 'published', version: 2 }),
+  };
+});
+// Nothing a test leaves behind (a mounted page, a focus state, a pending request of a test that timed out) reaches the next.
+afterEach(() => {
+  cleanup();
+  focusManager.setFocused(undefined);
+});
+
+// The first render of the page and the first open dialog (React Aria, jsdom) cost seconds on a loaded runner: done once
+// here with the hook's own timeout, never inside the first test (the lesson of M2-10 and #195).
+beforeAll(async () => {
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    calls = [];
+    render(remote(i18n, '/quizzes/novy'));
+    await screen.findByRole('heading', { level: 1, name: t('create.title') });
+    await user().click(screen.getByRole('button', { name: t('rows.add.option') }));
+    cleanup();
+    // The edit page too (another route of the lazy page, the loader, the expanded card).
+    stored = storedQuiz([single]);
+    render(remote(i18n, '/quizzes/q1/upravit'));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    await user().click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
+    cleanup();
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
+
+async function openNew() {
+  render(remote(i18n, '/quizzes/novy'));
+  await screen.findByRole('heading', { level: 1, name: t('create.title') });
+}
+
+async function openStored(quiz: Record<string, unknown> = storedQuiz([single])) {
+  stored = quiz;
+  render(remote(i18n, '/quizzes/q1/upravit'));
+  await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+  await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+}
+
+/**
+ * Puts text at the end of a field in one change event. The suite is about what the form does with the text, not about
+ * keystrokes (a user.type of a long sentence is dozens of awaited events: seconds on a 2-core CI runner, where it timed
+ * out at 5 s); real typing stays in the one test about a refetch while the author is typing.
+ */
+const enter = (element: HTMLElement, text: string) =>
+  fireEvent.change(element, { target: { value: `${(element as HTMLInputElement).value}${text}` } });
+
+/** Tests that author a whole quiz (many clicks and fields) get their own limit, not the default 5 s. */
+const LONG = 60_000;
+
+const field = (label: string) => screen.getByRole('textbox', { name: new RegExp(`^${label}`) });
+const lastQuestion = (n: number) => within(screen.getByRole('region', { name: new RegExp(t('card.label', { n })) }));
+
+/** Choose an option of a select by its label. */
+async function choose(label: string | RegExp, option: string) {
+  await user().selectOptions(screen.getByRole('combobox', { name: label }), option);
+}
+
+async function addQuestion(type: string) {
+  await choose(new RegExp(t('questions.add.type')), type);
+  await user().click(screen.getByRole('button', { name: t('questions.add.button') }));
+}
+
+describe('creating a quiz (#90)', () => {
+  it(
+    'QZ-001, QZ-003, R40: name, description, one question with its key; saved as a draft with one Idempotency-Key',
+    async () => {
+      await openNew();
+      const u = user();
+      enter(field(t('basics.name')), 'Kosti stehna');
+      enter(field(t('basics.description')), 'Ověří orientaci.');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Která část se kloubí s jamkou?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'Hlavice');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'Chocholík');
+      await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+
+      await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+      const post = sent('POST', '/api/quizzes')[0]!;
+      expect(post.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+      const body = post.body as { questions: { options: { itemId: string }[]; key: { correctItemId: string } }[] };
+      expect(post.body).toMatchObject({
+        name: 'Kosti stehna',
+        description: 'Ověří orientaci.',
+        chapterId: null,
+        timeLimit: 0,
+        maxAttempts: null,
+        showCorrectAnswers: false,
+      });
+      expect(body.questions[0]!.key.correctItemId).toBe(body.questions[0]!.options[0]!.itemId);
+      expect(sent('POST', '/api/quizzes/new1/publish')).toHaveLength(0);
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    },
+    LONG,
+  );
+
+  it('#58: a quiz with errors cannot be saved or published: nothing is sent, the alert lists what to fix', async () => {
+    await openNew();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    expect(await screen.findByText(t('blocked.titlePublish'))).toBeTruthy();
+    expect(sent('POST', '/api/quizzes')).toHaveLength(0);
+    // The alert takes the focus first (keyboard and screen-reader users land on what to fix).
+    await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
+    // Kontrola lists the same findings; the first one is the name and "Ukázat" takes the keyboard to its field.
+    const links = screen.getAllByRole('button', { name: t('check.goTo') });
+    await u.click(links[0]!);
+    expect(document.activeElement).toBe(field(t('basics.name')));
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    expect(await screen.findByText(t('blocked.titleSave'))).toBeTruthy();
+    expect(sent('POST', '/api/quizzes')).toHaveLength(0);
+  });
+
+  it(
+    'every type: single, multiple, open, matching, ordering and texture are authored and sent with their keys',
+    async () => {
+      await openNew();
+      const u = user();
+      enter(field(t('basics.name')), 'Všechny typy');
+      enter(field(t('basics.description')), 'Popis');
+
+      // 1: single choice
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Jedna?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+      await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 2 }) }));
+
+      // 2: multiple choice
+      await addQuestion(t('questions.types.MULTIPLE_CHOICE'));
+      let q = lastQuestion(2);
+      enter(q.getByRole('textbox', { name: t('card.text') }), 'Více?');
+      enter(q.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'X');
+      enter(q.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'Y');
+      await u.click(q.getByRole('checkbox', { name: t('choice.correctMultiple', { n: 1 }) }));
+      await u.click(q.getByRole('checkbox', { name: t('choice.correctMultiple', { n: 2 }) }));
+
+      // 3: open text (R40: exact match starts off)
+      await addQuestion(t('questions.types.OPEN_TEXT'));
+      q = lastQuestion(3);
+      expect(
+        (q.getByRole('checkbox', { name: new RegExp(t('open.exact').slice(0, 12)) }) as HTMLInputElement).checked,
+      ).toBe(false);
+      enter(q.getByRole('textbox', { name: t('card.text') }), 'Jak latinsky?');
+      enter(q.getByRole('textbox', { name: t('open.answer', { n: 1 }) }), 'linea aspera');
+      await u.click(q.getByRole('button', { name: t('rows.add.answer') }));
+      enter(q.getByRole('textbox', { name: t('open.answer', { n: 2 }) }), 'drsná čára');
+      await u.click(q.getByRole('checkbox', { name: new RegExp(t('open.exact').slice(0, 12)) }));
+
+      // 4: matching, rows of pairs
+      await addQuestion(t('questions.types.MATCHING'));
+      q = lastQuestion(4);
+      enter(q.getByRole('textbox', { name: t('card.text') }), 'Přiřaďte.');
+      enter(q.getByRole('textbox', { name: t('matching.left', { n: 1 }) }), 'L1');
+      enter(q.getByRole('textbox', { name: t('matching.right', { n: 1 }) }), 'R1');
+      enter(q.getByRole('textbox', { name: t('matching.left', { n: 2 }) }), 'L2');
+      enter(q.getByRole('textbox', { name: t('matching.right', { n: 2 }) }), 'R2');
+
+      // 5: ordering, the third item moved up with the keyboard-reachable button
+      await addQuestion(t('questions.types.ORDERING'));
+      q = lastQuestion(5);
+      enter(q.getByRole('textbox', { name: t('card.text') }), 'Seřaďte.');
+      enter(q.getByRole('textbox', { name: t('ordering.item', { n: 1 }) }), 'první');
+      enter(q.getByRole('textbox', { name: t('ordering.item', { n: 2 }) }), 'druhé');
+      await u.click(q.getByRole('button', { name: t('rows.add.item') }));
+      enter(q.getByRole('textbox', { name: t('ordering.item', { n: 3 }) }), 'třetí');
+      await u.click(q.getByRole('button', { name: t('rows.up.item', { n: 3 }) }));
+
+      // 6: texture: model from the published ones, the area chosen from the list
+      await addQuestion(t('questions.types.TEXTURE_CLICK'));
+      q = lastQuestion(6);
+      enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');
+      await u.click(q.getByRole('button', { name: t('texture.choose') }));
+      const dialog = await screen.findByRole('dialog');
+      await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }));
+      await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // The picker offered only published models.
+      expect(sent('GET', '/api/models').every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
+      await waitFor(() =>
+        expect(lastQuestion(6).getByRole('combobox', { name: new RegExp(t('texture.area')) })).toHaveProperty(
+          'disabled',
+          false,
+        ),
+      );
+      await choose(new RegExp(t('texture.area')), 'Rovník');
+
+      expect(screen.getByText(t('check.ok'))).toBeTruthy();
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+      const { questions } = sent('POST', '/api/quizzes')[0]!.body as {
+        questions: Record<string, unknown>[];
+      };
+      const ids = (list: unknown) => (list as { itemId: string }[]).map((i) => i.itemId);
+      expect(questions.map((x) => x['type'])).toEqual([
+        'SINGLE_CHOICE',
+        'MULTIPLE_CHOICE',
+        'OPEN_TEXT',
+        'MATCHING',
+        'ORDERING',
+        'TEXTURE_CLICK',
+      ]);
+      expect(questions[0]!['key']).toMatchObject({ correctItemId: ids(questions[0]!['options'])[1] });
+      expect(questions[1]!['key']).toMatchObject({ correctItemIds: ids(questions[1]!['options']) });
+      expect(questions[2]!['key']).toEqual({
+        type: 'OPEN_TEXT',
+        acceptableAnswers: ['linea aspera', 'drsná čára'],
+        exactMatch: true,
+      });
+      const left = ids(questions[3]!['leftItems']);
+      const right = ids(questions[3]!['rightItems']);
+      expect(questions[3]!['key']).toEqual({
+        type: 'MATCHING',
+        correctMatches: { [left[0]!]: right[0], [left[1]!]: right[1] },
+      });
+      const order = questions[4]!['items'] as { itemId: string; text: string }[];
+      expect(order.map((i) => i.text)).toEqual(['první', 'třetí', 'druhé']);
+      expect(questions[4]!['key']).toEqual({ type: 'ORDERING', correctOrder: order.map((i) => i.itemId) });
+      expect(questions[5]).toMatchObject({
+        modelId: 'm1',
+        textureId: 't1',
+        key: { type: 'TEXTURE_CLICK', areaColor: '#00ff00' },
+      });
+    },
+    LONG,
+  );
+
+  it('keyboard-only: moving an ordering item keeps the focus on the button that moved it, and the move is announced', async () => {
+    await openNew();
+    const u = user();
+    await addQuestion(t('questions.types.ORDERING'));
+    const q = lastQuestion(2);
+    await u.click(q.getByRole('button', { name: t('rows.add.item') }));
+    const down = q.getByRole('button', { name: t('rows.down.item', { n: 1 }) });
+    down.focus();
+    await u.keyboard('{Enter}');
+    expect(document.activeElement).toBe(q.getByRole('button', { name: t('rows.down.item', { n: 2 }) }));
+    await u.keyboard('{Enter}');
+    // The second row is now last: its "down" is disabled, so the focus goes to its "up" button, not to the page.
+    expect(document.activeElement).toBe(q.getByRole('button', { name: t('rows.up.item', { n: 3 }) }));
+    expect(screen.getByText(t('announce.rowMoved', { n: 3, total: 3 }))).toBeTruthy();
+  });
+
+  it('adding a question focuses it, removing one focuses its neighbour', async () => {
+    await openNew();
+    const u = user();
+    await addQuestion(t('questions.types.OPEN_TEXT'));
+    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
+    await u.click(screen.getByRole('button', { name: t('card.removeOf', { n: 2 }) }));
+    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 1 }));
+    expect(screen.getByText(t('announce.removed', { n: 2 }))).toBeTruthy();
+  });
+
+  it('a question moves up and down with buttons and the focus stays on the moving button', async () => {
+    await openNew();
+    const u = user();
+    await addQuestion(t('questions.types.OPEN_TEXT'));
+    await u.click(screen.getByRole('button', { name: t('card.up', { n: 2 }) }));
+    // The question that moved is now first: its "up" is disabled, the focus is on its "down".
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('card.down', { n: 1 }) }));
+    expect(
+      within(screen.getByRole('region', { name: new RegExp(t('card.label', { n: 1 })) })).getByText(
+        t('questions.types.OPEN_TEXT'),
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe('models and publishing (R43, #46)', () => {
+  async function textureQuiz() {
+    await openNew();
+    const u = user();
+    enter(field(t('basics.name')), 'Textura');
+    enter(field(t('basics.description')), 'Popis');
+    await u.click(screen.getByRole('button', { name: t('card.removeOf', { n: 1 }) }));
+    await addQuestion(t('questions.types.TEXTURE_CLICK'));
+    const q = lastQuestion(1);
+    enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');
+    await u.click(q.getByRole('button', { name: t('texture.choose') }));
+    const dialog = await screen.findByRole('dialog');
+    return { u, dialog };
+  }
+
+  it(
+    'R43: a quiz with a model in draft cannot be published, but its draft can be saved; the finding sits at the question',
+    async () => {
+      // The picker lists published models only, so a model that became a draft later is simulated by a stored quiz.
+      stored = storedQuiz([
+        {
+          questionId: 'k9',
+          type: 'TEXTURE_CLICK',
+          questionText: 'Kde?',
+          points: 1,
+          modelId: 'm2',
+          textureId: 't1',
+          key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' },
+        },
+      ]);
+      render(remote(i18n, '/quizzes/q1/upravit'));
+      await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+      const u = user();
+      await waitFor(() =>
+        expect(
+          screen.getAllByText(new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30))).length,
+        ).toBeGreaterThan(0),
+      );
+      await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+      expect(await screen.findByText(t('blocked.titlePublish'))).toBeTruthy();
+      expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(0);
+      expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(0);
+      // The card of the question opened and the model's line shows the sentence.
+      expect(
+        within(screen.getByRole('region', { name: new RegExp(t('card.label', { n: 1 })) })).getByText(
+          t('texture.draftModel'),
+        ),
+      ).toBeTruthy();
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    },
+    LONG,
+  );
+
+  it(
+    'the picker offers published models and a chosen area from the model (a click on it) is the key',
+    async () => {
+      const { u, dialog } = await textureQuiz();
+      await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }));
+      await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // One texture with areas: taken at once. The scene (stand-in) is shown on request and a click on it picks the area.
+      // The scene opened by itself with the model (the button now offers to hide it).
+      expect(screen.getByRole('button', { name: t('texture.hideScene') })).toBeTruthy();
+      await u.click(await screen.findByRole('button', { name: 'scene-click-green' }));
+      expect(
+        (screen.getByRole('combobox', { name: new RegExp(t('texture.area')) }) as HTMLSelectElement).selectedOptions[0]!
+          .textContent,
+      ).toBe('Rovník');
+    },
+    LONG,
+  );
+});
+
+describe('editing a stored quiz', () => {
+  it('QZ-033: the quiz comes with its key, saving sends the version and the stored ids, and goes to the quiz', async () => {
+    await openStored();
+    const u = user();
+    expect(screen.getByText(t('bar.state.draft'))).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
+    expect((screen.getByRole('radio', { name: t('choice.correctSingle', { n: 2 }) }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    enter(field(t('basics.name')), ' 2');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(sent('PUT', '/api/quizzes/q1')[0]!.body).toMatchObject({
+      name: 'Kosti stehna 2',
+      version: 3,
+      chapterId: 'c1',
+      questions: [
+        { questionId: 'k1', options: [item('o1', 'Hlavice'), item('o2', 'Chocholík')], key: { correctItemId: 'o2' } },
+      ],
+    });
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+  });
+
+  it('a published quiz is saved as published ("Uložit změny"): no publish call, no draft button', async () => {
+    await openStored(storedQuiz([single], { state: 'published' }));
+    const u = user();
+    expect(screen.queryByRole('button', { name: t('bar.saveDraft') })).toBeNull();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.savePublished') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(0);
+  });
+
+  it('QZ-033: a version conflict (409) asks, and "Načíst aktuální verzi" starts again from the server\'s quiz', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný'));
+    expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(2);
+  });
+
+  it('QZ-011: a 422 of the server lands at the field it points to: the question opens and takes the focus', async () => {
+    replies.update = () =>
+      problem(422, 'VALIDATION_FAILED', [
+        { pointer: '/questions/0/options/1/text', code: 'OPTION_TEXT_TOO_LONG', params: { max: 500 } },
+      ]);
+    await openStored();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const alert = await screen.findByText(t('blocked.titleSave'));
+    expect(alert).toBeTruthy();
+    const sentence = t('findings.OPTION_TEXT_TOO_LONG', { question: 1, max: 500 });
+    expect((await screen.findAllByText(sentence)).length).toBeGreaterThan(0);
+    await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
+    // The card opened by itself, and Kontrola's "Ukázat" focuses the option's own field.
+    await u.click(screen.getAllByRole('button', { name: t('check.goTo') })[0]!);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }));
+  });
+
+  it(
+    'publish after create: a refused publish leaves the stored draft, opens its edit page and shows the finding at the question',
+    async () => {
+      replies.publish = () =>
+        problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]);
+      await openNew();
+      const u = user();
+      enter(field(t('basics.name')), 'N');
+      enter(field(t('basics.description')), 'P');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+      await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/upravit'));
+      expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+      expect(sent('POST', '/api/quizzes')).toHaveLength(1);
+    },
+    LONG,
+  );
+
+  it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('leave.stay') }));
+    expect(currentLocation()).toBe('/quizzes/q1/upravit');
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    await u.click(
+      within(await screen.findByRole('alertdialog', { name: t('leave.title') })).getByRole('button', {
+        name: t('leave.leave'),
+      }),
+    );
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+  });
+
+  it('a quiz of another teacher is not edited here (D1): the page says so, no form', async () => {
+    stored = storedQuiz([single], { ownerId: 'dana-sub' });
+    render(remote(i18n, '/quizzes/q1/upravit'));
+    expect(await screen.findByText(t('load.notOwner.title'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('bar.saveDraft') })).toBeNull();
+  });
+
+  it('a quiz that does not exist: "Kvíz se nepodařilo načíst" with the way back', async () => {
+    render(remote(i18n, '/quizzes/q1/upravit'));
+    expect(await screen.findByText(t('load.error'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('load.list') })).toBeTruthy();
+  });
+});
+
+describe('the form belongs to the author (DEVCR M3-8)', () => {
+  it('a refetch on window focus does not replace unsaved edits; a later save meets the 409 dialog', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    replies.reload = () => storedQuiz([single], { name: 'Jiné okno', version: 4 });
+    await openStored();
+    const u = user();
+    await u.type(field(t('basics.name')), ' moje');
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(1);
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
+  });
+
+  it('the answer key does not stay in the query cache once the editor is left', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    stored = storedQuiz([single]);
+    render(remote(i18n, '/quizzes/q1/upravit', queryClient));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    expect(queryClient.getQueryData(['/api/quizzes/q1/with-answers'])).toBeTruthy();
+    cleanup();
+    await waitFor(() => expect(queryClient.getQueryData(['/api/quizzes/q1/with-answers'])).toBeUndefined());
+  });
+
+  it(
+    'one Idempotency-Key per logical save: a retry of the same save reuses it, a save after an edit gets a new one',
+    async () => {
+      let attempts = 0;
+      replies.create = () =>
+        ++attempts < 3 ? problem(503, 'SERVICE_UNAVAILABLE') : json(createdQuiz('new1', {}), 201);
+      await openNew();
+      const u = user();
+      enter(field(t('basics.name')), 'N');
+      enter(field(t('basics.description')), 'P');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+      await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      const save = () => u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      await save();
+      await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+      await save();
+      await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(2));
+      enter(field(t('basics.name')), '2');
+      await save();
+      await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(3));
+      const keys = sent('POST', '/api/quizzes').map((c) => c.headers.get('Idempotency-Key'));
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    },
+    LONG,
+  );
+});
+
+describe('plain text (QZ-036, R42, S12)', () => {
+  it(
+    'texts that look like HTML stay text: the corpus of @mish/content renders no element and no handler',
+    async () => {
+      const questions = XSS_CORPUS.slice(0, 60).map((sample, i) => ({
+        questionId: `x${i}`,
+        type: 'SINGLE_CHOICE',
+        questionText: sample.html,
+        points: 1,
+        options: [item(`a${i}`, sample.html), item(`b${i}`, sample.html)],
+        key: { type: 'SINGLE_CHOICE', correctItemId: `a${i}` },
+      }));
+      await openStored(storedQuiz(questions, { name: XSS_CORPUS[0]!.html, description: XSS_CORPUS[5]!.html }));
+      const u = user();
+      await u.click(screen.getByRole('button', { name: t('card.expandOf', { n: 6 }) }));
+      const main = document.querySelector('main')!;
+      expect(
+        main.querySelectorAll(
+          'script, img, iframe, object, embed, video, form, base, meta, link, style, svg[onload], [onerror], [onload], [onfocus], [onclick], [onmouseover]',
+        ),
+      ).toHaveLength(
+        // The only svg of the page are the editor's own arrow icons: none carries a handler.
+        0,
+      );
+      // The collapsed card shows the sample as text, and the field holds it as a value.
+      expect(screen.getByText(XSS_CORPUS[1]!.html)).toBeTruthy();
+      expect((screen.getAllByRole('textbox', { name: t('card.text') })[0] as HTMLInputElement).value).toBe(
+        XSS_CORPUS[5]!.html,
+      );
+      expect((field(t('basics.name')) as HTMLInputElement).value).toBe(XSS_CORPUS[0]!.html);
+    },
+    LONG,
+  );
+});

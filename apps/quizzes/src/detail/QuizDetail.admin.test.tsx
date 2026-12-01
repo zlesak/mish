@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+let i18n: I18n;
+const quiz = {
+  id: 'q1',
+  name: 'Kosti stehna',
+  state: 'published',
+  ownerId: 'alice-sub',
+  timeLimit: 0,
+  questionCount: 2,
+  maxScore: 4,
+  showCorrectAnswers: false,
+  hasTextureQuestion: false,
+  version: 5,
+  questions: [],
+  issues: [],
+};
+const teachers = {
+  elements: [
+    { id: 'alice-sub', name: 'Alice Nováková', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+    { id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+  ],
+  page: 0,
+  size: 50,
+  totalElements: 2,
+  totalPages: 1,
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+let refuse = false;
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const { pathname } = new URL(String(input), 'https://app');
+  const key = `${init?.method ?? 'GET'} ${pathname}`;
+  if (key === 'GET /api/quizzes/q1') return json(quiz);
+  if (key === 'GET /api/users') return json(teachers);
+  if (key === 'PUT /api/quizzes/q1/owner')
+    return refuse
+      ? json(
+          {
+            type: 'x',
+            title: 'x',
+            status: 422,
+            code: 'VALIDATION_FAILED',
+            errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }],
+          },
+          422,
+        )
+      : json({ ...quiz, ownerId: 'dana-sub', version: 6 });
+  return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
+});
+const puts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
+
+beforeAll(async () => {
+  await fakeAuth(tokensFor('carol-sub', ['student', 'admin'], 'carol')).restore();
+  i18n = await loadI18n();
+  await Promise.all([import('./QuizDetail'), import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+  refuse = false;
+});
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, options);
+
+async function pickDana(user: ReturnType<typeof userEvent.setup>) {
+  render(remote(i18n, '/quizzes/q1'));
+  await user.click(await screen.findByRole('button', { name: t('detail.owner.button') }));
+  const picker = await screen.findByRole('dialog', { name: t('detail.owner.title', { name: 'Kosti stehna' }) });
+  await user.click(await within(picker).findByRole('button', { name: /Dana Svobodová/ }));
+  await user.click(within(picker).getByRole('button', { name: t('detail.owner.pick') }));
+  return screen.findByRole('alertdialog', { name: t('detail.owner.confirm.title') });
+}
+
+describe('quiz detail for an admin without the teacher role (D2)', () => {
+  it("manages someone else's quiz: unpublish, delete, change owner; no results link (teacher route)", async () => {
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('detail.teacher.delete') })).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('detail.teacher.edit') })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.teacher.results') })).toBeNull();
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+  });
+
+  it('Změnit vlastníka: pick, confirm, request carries ownerId and version', async () => {
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    expect(
+      within(confirm).getByText(t('detail.owner.confirm.text', { name: 'Kosti stehna', owner: 'Dana Svobodová' })),
+    ).toBeTruthy();
+    await user.click(within(confirm).getByRole('button', { name: t('detail.owner.confirm.button') }));
+    await vi.waitFor(() => expect(puts()).toHaveLength(1));
+    expect(JSON.parse(String(puts()[0]![1]!.body))).toEqual({ ownerId: 'dana-sub', version: 5 });
+  });
+
+  it('a non-teacher owner (422 OWNER_NOT_TEACHER) is refused with its own text', async () => {
+    refuse = true;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    await user.click(within(confirm).getByRole('button', { name: t('detail.owner.confirm.button') }));
+    expect(await within(confirm).findByText(t('detail.owner.notTeacher'))).toBeTruthy();
+  });
+});

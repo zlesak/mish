@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
+import { createResultsFixture } from '../lib/quiz-results';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { measure, recordJs } from '../lib/release';
@@ -153,6 +154,44 @@ test(
     // The seeded model first, then the models of subchapters 3 and 4 in document order (CH-017).
     expect(body['modelIds']).toHaveLength(3);
     expect((body['modelIds'] as string[])[0]).toBe(reading.mainModelId);
+  },
+);
+
+test(
+  'M3-10: "Ověřte si znalosti" lists the published quiz of the chapter with the latest result; the chapter answer still has no quizzes (CH-011, #48, #84)',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    test.setTimeout(240_000);
+    const quizzes = await createResultsFixture();
+    try {
+      const answer = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/chapters/${quizzes.chapter.id}`);
+      await page.goto(`/chapters/${quizzes.chapter.id}`);
+      await settle(page);
+      const body = (await (await answer).json()) as Record<string, unknown>;
+      expect(Object.keys(body)).not.toContain('quizzes');
+      const heading = page.getByRole('heading', { level: 2, name: text('chapters:reader.quizzes.title') });
+      await expect(heading).toBeVisible();
+      const section = page.locator('section', { has: heading });
+      await expect(section.getByRole('link', { name: quizzes.quiz.name })).toHaveAttribute(
+        'href',
+        `/quizzes/${quizzes.quiz.id}`,
+      );
+      await expect(section.getByRole('link', { name: /50\s?%/ })).toHaveAttribute(
+        'href',
+        `/quizzes/vysledky/${quizzes.resultId}`,
+      );
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+      // A chapter without quizzes has no section at all.
+      await page.goto(`/chapters/${quizzes.bareChapter.id}`);
+      await settle(page);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(quizzes.bareChapter.name);
+      await expect(heading).toHaveCount(0);
+    } finally {
+      await quizzes.cleanup();
+    }
   },
 );
 
