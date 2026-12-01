@@ -106,3 +106,13 @@ export function captureLogger(level = 'info'): CapturedLogger {
         .map((l) => JSON.parse(l) as Record<string, unknown>),
   };
 }
+
+/**
+ * CI slowdown factor for absolute wall-clock bounds in tests (TS-08): GitHub runners ran hostile-input tests 1.2-3x
+ * slower than a developer machine (3346 ms against a 3000 ms bound). A bound still has to be far below the
+ * quadratic / hang behaviour it guards (those take tens of seconds to minutes), the factor only absorbs the machine.
+ */
+export const CI_FACTOR = process.env['CI'] ? 3 : 1;
+
+/** An absolute bound or timeout in ms, scaled by CI_FACTOR. */
+export const ciMs = (ms: number): number => ms * CI_FACTOR;

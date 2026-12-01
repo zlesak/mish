@@ -1,3 +1,4 @@
 import { defineConfig } from 'vitest/config';
+import { withCiTimeouts } from '../../vitest.ci.js';
 
-export default defineConfig({ test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'] } });
+export default defineConfig({ test: withCiTimeouts({ environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'] }) });

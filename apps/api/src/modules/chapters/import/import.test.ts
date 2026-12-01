@@ -16,7 +16,7 @@ import {
   type ScanVerdict,
   type VirusScanner,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp, createExpress } from '../../../configure-app';
 import { runMigrations } from '../../../migrations/run-migrations';
@@ -155,7 +155,7 @@ async function importZip(zip: Buffer, options: { sub?: string; idem?: string; mo
     .attach('file', zip, 'kniha.zip');
 }
 
-async function settle(operationId: string, timeout = 15_000): Promise<OperationDocument> {
+async function settle(operationId: string, timeout = ciMs(15_000)): Promise<OperationDocument> {
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
     .toMatch(/succeeded|failed|cancelled/);

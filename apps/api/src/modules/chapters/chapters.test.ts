@@ -21,7 +21,7 @@ import {
   type OutboxDocument,
   type Principal,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { defaultFlagValues } from '@mish/flags';
 import { FlagsModule } from '../flags';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
@@ -1478,43 +1478,53 @@ describe('DEVCR MINOR-2: a document over the BSON limit is 422, never 500 (T-B7-
   });
   const tooLarge = { pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } };
 
-  it('480 empty 200×20 tables (~6 MB JSON) → 422 document-too-large on create and update, nothing stored', async () => {
-    const blocks = [para('p1', 'Lebka'), ...Array.from({ length: 480 }, (_, i) => table(i))];
-    // NIT-C: the BSON precheck answers before any insert is attempted (the isTooLarge fallback is the second layer).
-    const insert = vi.spyOn(Collection.prototype, 'insertOne');
-    let res: request.Response;
-    try {
-      res = await create({ content: { blocks } });
-      const intoChapters = insert.mock.contexts.filter((c) => (c as Collection).collectionName === CHAPTERS_COLLECTION);
-      expect(intoChapters).toHaveLength(0);
-    } finally {
-      insert.mockRestore();
-    }
-    expect([res.status, res.body.code, res.body.errors]).toEqual([422, 'CONTENT_INVALID', [tooLarge]]);
-    expect(await chapters().countDocuments()).toBe(0);
-    const id = await createId();
-    const upd = await http()
-      .put(`/api/chapters/${id}`)
-      .set(await alice())
-      .send({ ...input({ content: { blocks } }), version: 1 });
-    expect([upd.status, upd.body.errors]).toEqual([422, [tooLarge]]);
-    expect((await chapters().findOne({ _id: id }))!.version).toBe(1);
-  }, 60_000);
+  it(
+    '480 empty 200×20 tables (~6 MB JSON) → 422 document-too-large on create and update, nothing stored',
+    async () => {
+      const blocks = [para('p1', 'Lebka'), ...Array.from({ length: 480 }, (_, i) => table(i))];
+      // NIT-C: the BSON precheck answers before any insert is attempted (the isTooLarge fallback is the second layer).
+      const insert = vi.spyOn(Collection.prototype, 'insertOne');
+      let res: request.Response;
+      try {
+        res = await create({ content: { blocks } });
+        const intoChapters = insert.mock.contexts.filter(
+          (c) => (c as Collection).collectionName === CHAPTERS_COLLECTION,
+        );
+        expect(intoChapters).toHaveLength(0);
+      } finally {
+        insert.mockRestore();
+      }
+      expect([res.status, res.body.code, res.body.errors]).toEqual([422, 'CONTENT_INVALID', [tooLarge]]);
+      expect(await chapters().countDocuments()).toBe(0);
+      const id = await createId();
+      const upd = await http()
+        .put(`/api/chapters/${id}`)
+        .set(await alice())
+        .send({ ...input({ content: { blocks } }), version: 1 });
+      expect([upd.status, upd.body.errors]).toEqual([422, [tooLarge]]);
+      expect((await chapters().findOne({ _id: id }))!.version).toBe(1);
+    },
+    ciMs(60_000),
+  );
 
-  it('a grant that would push a chapter over the limit → 422, not 500 (createGrant and the D5 grant)', async () => {
-    const id = await createId();
-    // A chapter whose stored document is right at the limit (written behind the API's back).
-    const filler = 'x'.repeat(16 * 1024 * 1024 - 2_000);
-    await chapters().updateOne({ _id: id }, { $set: { description: filler.slice(0, 16 * 1024 * 1024 - 4_000) } });
-    const g = await http()
-      .post(`/api/chapters/${id}/access-grants`)
-      .set(await alice())
-      .send({ target: { type: 'user', userId: 'bart' } });
-    expect(g.status).toBe(422);
-    const p = await publish(id, 1);
-    expect(p.status).toBe(422);
-    expect((await chapters().findOne({ _id: id }))!.accessGrants).toEqual([]);
-  }, 60_000);
+  it(
+    'a grant that would push a chapter over the limit → 422, not 500 (createGrant and the D5 grant)',
+    async () => {
+      const id = await createId();
+      // A chapter whose stored document is right at the limit (written behind the API's back).
+      const filler = 'x'.repeat(16 * 1024 * 1024 - 2_000);
+      await chapters().updateOne({ _id: id }, { $set: { description: filler.slice(0, 16 * 1024 * 1024 - 4_000) } });
+      const g = await http()
+        .post(`/api/chapters/${id}/access-grants`)
+        .set(await alice())
+        .send({ target: { type: 'user', userId: 'bart' } });
+      expect(g.status).toBe(422);
+      const p = await publish(id, 1);
+      expect(p.status).toBe(422);
+      expect((await chapters().findOne({ _id: id }))!.accessGrants).toEqual([]);
+    },
+    ciMs(60_000),
+  );
 });
 
 describe('DEVCR MINOR-3: inclusive grant bounds in detail and list, and the full ChapterModelsChanged set', () => {

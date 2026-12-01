@@ -22,7 +22,7 @@ import {
   type ScanVerdict,
   type VirusScanner,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp } from '../../../../configure-app';
 import { HealthController } from '../../../../health/health.controller';
@@ -187,7 +187,7 @@ const texture = (r: number) => {
   return Buffer.from(jpeg.encode({ width: 16, height: 16, data }, 90).data);
 };
 
-async function settle(operationId: string, timeout = 30_000): Promise<OperationDocument> {
+async function settle(operationId: string, timeout = ciMs(30_000)): Promise<OperationDocument> {
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
     .toMatch(/succeeded|failed|cancelled/);
@@ -410,7 +410,7 @@ function* bigObjLines(side: number): Generator<string> {
 }
 
 describe('a 150 MB OBJ converts off the event loop (R29)', () => {
-  it('GET /api/health/live answers within 200 ms throughout the conversion', { timeout: 300_000 }, async () => {
+  it('GET /api/health/live answers within 200 ms throughout the conversion', { timeout: ciMs(300_000) }, async () => {
     // The OBJ goes straight into GridFS as a checked upload (the upload path itself is tested with 150 MiB in M2-4).
     const stored = await storeStream(
       t.db,
@@ -513,7 +513,7 @@ describe('a 150 MB OBJ converts off the event loop (R29)', () => {
     // The probe really ran while the worker converted (not only before or after it).
     expect(during.length).toBeGreaterThanOrEqual(10);
     expect(delaySamples).toBeGreaterThanOrEqual(50);
-    expect(worstDelay).toBeLessThan(200);
-    expect(worst).toBeLessThan(200);
+    expect(worstDelay).toBeLessThan(ciMs(200));
+    expect(worst).toBeLessThan(ciMs(200));
   });
 });

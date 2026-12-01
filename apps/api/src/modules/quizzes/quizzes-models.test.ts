@@ -6,7 +6,7 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { DomainEventPublisher, KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { defaultFlagValues } from '@mish/flags';
 import { configureApp, createExpress } from '../../configure-app';
@@ -165,7 +165,7 @@ const usageOf = async (modelId: string) =>
     chapters: { id: string }[];
     quizzes?: { id: string; name: string | null; state: string }[];
   };
-const settled = (check: () => Promise<void>) => vi.waitFor(check, { timeout: 10_000, interval: 50 });
+const settled = (check: () => Promise<void>) => vi.waitFor(check, { timeout: ciMs(10_000), interval: 50 });
 /** The relay has delivered everything (no pending events). */
 const drained = () =>
   settled(async () => {

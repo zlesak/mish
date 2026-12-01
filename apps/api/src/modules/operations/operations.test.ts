@@ -36,7 +36,7 @@ import {
   type CellCase,
   type Principal,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import {
   OperationFailedError,
@@ -527,7 +527,7 @@ describe('model-processing concurrency and terminal states', () => {
       // Never leave held jobs behind for the next test, also when an assertion above failed.
       allStarted.open();
     }
-    for (const id of ids) await expect.poll(() => stateOf(id), { timeout: 10_000 }).toBe('succeeded');
+    for (const id of ids) await expect.poll(() => stateOf(id), { timeout: ciMs(10_000) }).toBe('succeeded');
     expect(peak).toBe(2);
   });
 
