@@ -7,7 +7,8 @@
     "jsx": "react-jsx",
     "types": ["node"],
     "outDir": "dist",
-    "rootDir": ".",
+    // vitest.config.ts imports the shared CI preset from the repository root (vitest.ci.ts); the build narrows this to src.
+    "rootDir": "../..",
     "declaration": true,
     "sourceMap": true
   },
