@@ -340,6 +340,23 @@ describe('reading progress (#88, R56)', () => {
     expect(shownText().textContent).toContain('Distální konec');
   });
 
+  it('CH-031: resuming never takes the page away: an h1 is on screen at every DOM change from the first render to the text (no layout shift)', async () => {
+    stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
+    const gaps: string[] = [];
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('h1') === null) gaps.push(currentLocation());
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      open('/chapters/c1');
+      expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
+      expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
+    } finally {
+      observer.disconnect();
+    }
+    expect(gaps).toEqual([]);
+  });
+
   it('CH-031: an explicit ?podkapitola wins over the saved last subchapter (no redirect)', async () => {
     stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
     open('/chapters/c1?podkapitola=s1');

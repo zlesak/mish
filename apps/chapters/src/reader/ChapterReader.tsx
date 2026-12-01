@@ -148,7 +148,15 @@ function Resume(props: RemoteAppProps & { chapter: Chapter; onChanged: () => voi
         <Skeleton label={t('reader.loading')} rows={6} variant="text" />
       </Page>
     );
-  if (resume) return <Navigate replace to={{ search: `?${SUBCHAPTER_PARAM}=${encodeURIComponent(target)}` }} />;
+  // The page and its skeleton stay mounted while the redirect happens: a bare <Navigate> would render nothing for a frame,
+  // the page's header and heading would vanish and come back (layout shift, CLS).
+  if (resume)
+    return (
+      <Page title={t('reader.title')}>
+        <Skeleton label={t('reader.loading')} rows={6} variant="text" />
+        <Navigate replace to={{ search: `?${SUBCHAPTER_PARAM}=${encodeURIComponent(target)}` }} />
+      </Page>
+    );
   return <Reading {...props} />;
 }
 
