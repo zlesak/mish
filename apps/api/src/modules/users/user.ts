@@ -23,11 +23,19 @@ export interface KnownUserDocument {
   nameKey: string;
   roles: Role[];
   lastSeen: Date;
+  /**
+   * Login (claim `preferred_username`) of the last token, v1.1 (R61, V11-7); absent on records written before v1.1
+   * until the user's next recorded request.
+   */
+  login?: string | null;
+  /** `login` normalized like `nameKey`, for searchStudents. */
+  loginKey?: string | null;
 }
 
 export interface KnownUserView {
   readonly id: string;
   readonly name: string;
+  readonly login: string | null;
   readonly roles: readonly Role[];
   readonly lastSeen: string;
 }
@@ -35,9 +43,37 @@ export interface KnownUserView {
 export const toView = (doc: KnownUserDocument): KnownUserView => ({
   id: doc._id,
   name: doc.name,
+  login: doc.login ?? null,
   roles: doc.roles,
   lastSeen: doc.lastSeen.toISOString(),
 });
+
+/** users.yaml `StudentSummary` (R61, S7): id, name and login, nothing else. */
+export interface StudentSummaryView {
+  readonly id: string;
+  readonly name: string | null;
+  readonly login: string | null;
+}
+
+export const toStudentSummary = (doc: Pick<KnownUserDocument, '_id' | 'name' | 'login'>): StudentSummaryView => ({
+  id: doc._id,
+  name: doc.name,
+  login: doc.login ?? null,
+});
+
+/** searchStudents (AUTH-026, S7): `q` at least STUDENT_QUERY_MIN characters after trimming, at most 20 results. */
+export const STUDENT_QUERY_MIN = 3;
+export const STUDENT_RESULTS_MAX = 20;
+
+export const studentQuerySchema = z.object({
+  q: queryText(100)
+    .transform((q) => q.trim())
+    // Measured on what is searched (DEVCR-V11-7 MAJOR-1): normalization drops combining marks, so "◌́◌́◌́" would become
+    // "" and match every student.
+    .refine((q) => [...nameKey(q)].length >= STUDENT_QUERY_MIN, { message: 'too short' }),
+  size: z.coerce.number().int().min(1).max(STUDENT_RESULTS_MAX).default(STUDENT_RESULTS_MAX),
+});
+export type StudentQuery = z.output<typeof studentQuerySchema>;
 
 export const listQuerySchema = z.object({
   role: z.enum(['teacher']),
@@ -69,6 +105,8 @@ export function cleanName(value: unknown): string | null {
 export interface SeenUser {
   readonly sub: string;
   readonly name: string;
+  /** Claim `preferred_username` as untrusted text (cleanName); null when the token has none. */
+  readonly login: string | null;
   readonly roles: Role[];
 }
 
@@ -93,8 +131,9 @@ export function seenUserFrom(principalSub: string | undefined, authorization: st
     return null;
   }
   if (claims['sub'] !== principalSub) return null;
-  const name = cleanName(claims['name']) ?? cleanName(claims['preferred_username']) ?? principalSub;
-  return { sub: principalSub, name, roles: [...rolesFromClaims(claims)].sort() };
+  const login = cleanName(claims['preferred_username']);
+  const name = cleanName(claims['name']) ?? login ?? principalSub;
+  return { sub: principalSub, name, login, roles: [...rolesFromClaims(claims)].sort() };
 }
 
 export const nameKey = (name: string): string => normalizeSearchText(name);

@@ -16,8 +16,10 @@ import { defaultFlagValues } from '@mish/flags';
 import { FlagsModule } from '../../flags';
 import { configureApp, createExpress } from '../../../configure-app';
 import { runMigrations } from '../../../migrations/run-migrations';
+import { CoursesModule } from '../../courses';
 import { ModelsPublicApi } from '../../models';
-import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
+import { UsersModule } from '../../users';
+import { CHAPTERS_COLLECTION, GROUP_GUARDS_COLLECTION, type ChapterDocument } from '../chapter';
 import { ChaptersModule, ChaptersPublicApi } from '../index';
 import { ChapterTextSearch, OwnerDirectory } from '../ports';
 import { MAX_READ_SUBCHAPTERS, READING_COLLECTION, readingId, type ReadingDocument } from './reading';
@@ -64,6 +66,8 @@ beforeAll(async () => {
       }),
       FakeTextSearchModule,
       FlagsModule.forRoot(defaultFlagValues()),
+      UsersModule,
+      CoursesModule,
       ChaptersModule,
     ],
   })
@@ -80,7 +84,15 @@ afterAll(async () => {
   await t.close();
 });
 beforeEach(async () => {
-  for (const c of [CHAPTERS_COLLECTION, READING_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency'])
+  for (const c of [
+    CHAPTERS_COLLECTION,
+    READING_COLLECTION,
+    OUTBOX_COLLECTION,
+    'kit_idempotency',
+    'courses_groups',
+    'courses_join_attempts',
+    GROUP_GUARDS_COLLECTION,
+  ])
     await t.db.collection(c).deleteMany({});
 });
 
@@ -415,6 +427,69 @@ describe('CH-032: the progress is the caller’s own, and only of what the calle
     ]) {
       expect((await r).status).toBe(401);
     }
+  });
+});
+
+// ----------------------------------------------------------------------------------------------------- access by group
+
+describe('CH-032 with CRS-016: access that comes only from a group counts, and stops counting when the membership ends', () => {
+  const call = async (
+    method: 'get' | 'post' | 'put' | 'delete',
+    url: string,
+    who: () => Promise<Record<string, string>>,
+    body?: unknown,
+  ) => {
+    const server = http();
+    const route = { get: server.get, post: server.post, put: server.put, delete: server.delete }[method].bind(server);
+    const req = route(url).set(await who());
+    return body === undefined ? req : req.send(body as object);
+  };
+
+  it('CH-032: bart reaches a chapter granted only to his group (GET, PUT, list); after he leaves the group: 404 and gone from the list', async () => {
+    // alice's groups know users that signed in once
+    await call('get', '/api/chapters', bart);
+    const group = await call('post', '/api/groups', alice, { name: '1. ročník' });
+    expect(group.status, JSON.stringify(group.body)).toBe(201);
+    const groupId = group.body.id as string;
+    const added = await call('post', `/api/groups/${groupId}/members`, alice, { userIds: ['bart'] });
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    await seedChapter('ch-g', { grant: false });
+    await chapters().updateOne(
+      { _id: 'ch-g' },
+      {
+        $set: {
+          accessGrants: [
+            {
+              id: 'g-group',
+              target: { type: 'group', groupId },
+              validFrom: null,
+              validTo: null,
+              origin: { type: 'direct' },
+              creatorId: 'alice',
+              created: new Date(),
+            },
+          ],
+        },
+      },
+    );
+    // erik is in no group: nothing of this chapter is his
+    expect((await get(erik, 'ch-g')).status).toBe(404);
+    expect((await put(erik, 'ch-g', { subchapterId: 'h1', read: true })).status).toBe(404);
+
+    expect((await put(bart, 'ch-g', { subchapterId: 'h2', read: true })).status).toBe(200);
+    expect((await get(bart, 'ch-g')).body).toMatchObject({ lastSubchapterId: 'h2', readSubchapterIds: ['h2'] });
+    const listed = await list(bart);
+    expect(listed.body.total).toBe(1);
+    expect((listed.body.elements as { chapter: { id: string } }[]).map((e) => e.chapter.id)).toEqual(['ch-g']);
+
+    const left = await call('delete', `/api/groups/${groupId}/members/bart`, alice);
+    expect(left.status, JSON.stringify(left.body)).toBeLessThan(300);
+    expect((await get(bart, 'ch-g')).status).toBe(404);
+    expect((await put(bart, 'ch-g', { subchapterId: 'h1', read: true })).status).toBe(404);
+    expect((await list(bart)).body).toMatchObject({ total: 0, elements: [] });
+    // the progress is still stored (he may be let back in), and shows again with the membership
+    await call('post', `/api/groups/${groupId}/members`, alice, { userIds: ['bart'] });
+    expect((await get(bart, 'ch-g')).body.readSubchapterIds).toEqual(['h2']);
   });
 });
 

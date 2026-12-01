@@ -9,9 +9,10 @@ import {
   type ResourceFacts,
   type ResourceLoader,
 } from '@mish/service-kit';
-import { chapterFacts } from '../access';
+import { chapterFacts, hasGroupGrant } from '../access';
 import { idSchema } from '../chapter';
 import { ChaptersService } from '../chapters.service';
+import { GroupDirectory } from '../ports';
 
 /**
  * checkOrder step "load" for /chapters/{chapterId}/reading-progress: the chapter and its facts, plus the two conditions of
@@ -22,6 +23,7 @@ import { ChaptersService } from '../chapters.service';
 export class ReadingLoader implements ResourceLoader {
   constructor(
     private readonly chapters: ChaptersService,
+    private readonly groups: GroupDirectory,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
 
@@ -32,7 +34,9 @@ export class ReadingLoader implements ResourceLoader {
     }
     const doc = await this.chapters.get(id.data);
     if (doc === null) return undefined;
-    const facts = chapterFacts(doc, principal, new Date());
+    // Group grants (CRS-016): the caller's groups are read now, and only when the chapter has a group grant.
+    const groupIds = hasGroupGrant(doc) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const facts = chapterFacts(doc, principal, groupIds, new Date());
     const actions = this.matrix.operations.get('getChapter');
     if (actions === undefined) throw new Error('operation getChapter is not in the permission matrix');
     const readable = decide(this.matrix, actions, principal, facts).ok;

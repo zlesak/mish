@@ -126,7 +126,9 @@ describe('api app', () => {
             .map((o) => o.operationId as string),
         );
       });
-    expect(planned.length).toBeGreaterThanOrEqual(20);
+    // Not vacuous either: the courses and enrollments of course.yaml stay planned after v1.1 (R60, 12 operations);
+    // each v1.1 item that implements its operations drops their markers, so the count only shrinks to that floor.
+    expect(planned.length).toBeGreaterThanOrEqual(12);
     expect(planned.filter((op) => served.has(op))).toEqual([]);
   });
 

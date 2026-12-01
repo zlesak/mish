@@ -23,9 +23,12 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
-import { grantActive, readFilter } from './access';
+import { filterNeedsGroups, grantActive, readFilter } from './access';
 import {
   CHAPTERS_COLLECTION,
+  GROUP_GUARD_TTL_MS,
+  GROUP_GUARDS_COLLECTION,
+  type GroupGuardDocument,
   CONTENT_WRITE_BSON_BUDGET,
   LIST_PROJECTION,
   OTHER_WRITE_BSON_BUDGET,
@@ -43,7 +46,7 @@ import {
 } from './chapter';
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
-import { ChapterTextSearch, OwnerDirectory } from './ports';
+import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { literalRegex } from '../../shared/query-text';
 import { deleteReadingOfChapter } from './reading/reading';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
@@ -85,10 +88,15 @@ export class ChaptersService {
     private readonly owners: OwnerDirectory,
     private readonly search: ChapterTextSearch,
     private readonly users: UsersPublicApi,
+    private readonly groups: GroupDirectory,
   ) {}
 
   get collection(): Collection<ChapterDocument> {
     return this.mongo.db().collection<ChapterDocument>(CHAPTERS_COLLECTION);
+  }
+
+  get guards(): Collection<GroupGuardDocument> {
+    return this.mongo.db().collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION);
   }
 
   get(id: string): Promise<ChapterDocument | null> {
@@ -107,7 +115,9 @@ export class ChaptersService {
     principal: Principal,
   ): Promise<{ total: number; page: number; elements: QuickChapterView[] }> {
     const empty = { total: 0, page: query.page, elements: [] };
-    const access = readFilter(filter, principal, new Date());
+    // CRS-016: the caller's groups on this request (S6), only when the access filter can depend on them.
+    const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return empty;
     const and: Filter<ChapterDocument>[] = [access];
     // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
@@ -367,12 +377,27 @@ export class ChaptersService {
 
   // -------------------------------------------------------------------------------------------------- access grants
 
-  listGrants(doc: ChapterDocument): AccessGrantView[] {
+  /**
+   * listChapterAccessGrants: a group grant names its group (`groupName`) only for a group the caller may see (own; an
+   * admin all); null once the group is gone (CRS-020) or when it is another teacher's (CRS-019, DEVCR-V11-1 N6).
+   */
+  async listGrants(doc: ChapterDocument, principal: Principal): Promise<AccessGrantView[]> {
     const now = new Date();
-    return doc.accessGrants.map((g) => grantView(doc._id, g, now));
+    const groupIds = doc.accessGrants.flatMap((g) =>
+      g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [],
+    );
+    const names = groupIds.length === 0 ? new Map<string, string>() : await this.groups.groupNames(principal, groupIds);
+    return doc.accessGrants.map((g) => grantView(doc._id, g, now, names));
   }
 
-  /** createChapterAccessGrant (#119, CRS-002/003). Groups do not exist in v1 M2: GROUP_NOT_FOUND (fail closed). */
+  /**
+   * createChapterAccessGrant (#119, CRS-002/003). A `group` target (v1.1, CRS-019) must be a group the caller owns (an
+   * admin: any group), else 422 GROUP_NOT_FOUND, the same for a missing and a foreign group. The grant is then written
+   * in one transaction with the group's guard document (`chapters_groups`): a tombstone left there by the `GroupDeleted`
+   * consumer refuses the grant (GROUP_NOT_FOUND), and because both transactions write that document, a deletion that
+   * races this write either commits first (then the tombstone is seen here) or conflicts and retries after this grant
+   * committed (then the consumer removes it). No interleaving leaves a grant to a deleted group (CRS-020, N9).
+   */
   async createGrant(
     doc: ChapterDocument,
     input: AccessGrantInput,
@@ -383,7 +408,11 @@ export class ChaptersService {
     if (target.type === 'user' && target.userId === undefined) {
       errors.push({ pointer: '/target/userId', code: 'ACCESS_TARGET_USER_REQUIRED' });
     }
-    if (target.type === 'group') errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
+    let group: { id: string; name: string } | null = null;
+    if (target.type === 'group') {
+      group = target.groupId === undefined ? null : await this.groups.grantableGroup(principal, target.groupId);
+      if (group === null) errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
+    }
     const validFrom = input.validFrom ? new Date(input.validFrom) : null;
     const validTo = input.validTo ? new Date(input.validTo) : null;
     if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
@@ -392,7 +421,12 @@ export class ChaptersService {
     if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
     const grant: AccessGrantDocument = {
       id: new ObjectId().toHexString(),
-      target: target.type === 'user' ? { type: 'user', userId: target.userId! } : { type: 'all-authenticated' },
+      target:
+        target.type === 'user'
+          ? { type: 'user', userId: target.userId! }
+          : group !== null
+            ? { type: 'group', groupId: group.id }
+            : { type: 'all-authenticated' },
       validFrom,
       validTo,
       origin: { type: 'direct' },
@@ -402,15 +436,38 @@ export class ChaptersService {
     const grown = { ...doc, accessGrants: [...doc.accessGrants, grant] };
     if (BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) return err(CHAPTER_DOCUMENT_TOO_LARGE);
     // Grants do not change the chapter's version (they are not its content; an open editor must not conflict).
+    const push = (session?: ClientSession) =>
+      this.collection.updateOne(
+        { _id: doc._id, [`accessGrants.${MAX_ACCESS_GRANTS - 1}`]: { $exists: false } },
+        { $push: { accessGrants: grant } },
+        session === undefined ? {} : { session },
+      );
     let matched: number;
     try {
-      matched = (
-        await this.collection.updateOne(
-          { _id: doc._id, [`accessGrants.${MAX_ACCESS_GRANTS - 1}`]: { $exists: false } },
-          { $push: { accessGrants: grant } },
-        )
-      ).matchedCount;
+      if (group === null) {
+        matched = (await push()).matchedCount;
+      } else {
+        const groupId = group.id;
+        matched = await this.transaction(async (session) => {
+          const guard = await this.guards.findOneAndUpdate(
+            { _id: groupId },
+            {
+              $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) },
+              $setOnInsert: { deletedAtVersion: null },
+            },
+            { upsert: true, returnDocument: 'after', session },
+          );
+          if (guard !== null && guard.deletedAtVersion !== null) {
+            throw new Abort({
+              code: 'VALIDATION_FAILED',
+              errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
+            });
+          }
+          return (await push(session)).matchedCount;
+        });
+      }
     } catch (e) {
+      if (e instanceof Abort) return err(e.appError);
       if (isTooLarge(e)) return err(CHAPTER_DOCUMENT_TOO_LARGE);
       throw e;
     }
@@ -419,7 +476,26 @@ export class ChaptersService {
       return err(grantLimit());
     }
     this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
-    return ok(grantView(doc._id, grant, new Date()));
+    const names = group === null ? undefined : new Map([[group.id, group.name]]);
+    return ok(grantView(doc._id, grant, new Date(), names));
+  }
+
+  /**
+   * The `GroupDeleted` consumer (CRS-020, docs/events.md), in the relay's transaction: leaves the group's tombstone and
+   * removes every grant of the group from every chapter. Idempotent (a repeated or older delivery changes nothing new).
+   * Grants are not the chapter's content, so the chapter's version does not change (as in createGrant).
+   */
+  async removeGroupGrants(groupId: string, version: number, session: ClientSession): Promise<void> {
+    await this.guards.updateOne(
+      { _id: groupId },
+      { $max: { deletedAtVersion: version }, $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) } },
+      { upsert: true, session },
+    );
+    await this.collection.updateMany(
+      { 'accessGrants.target.groupId': groupId },
+      { $pull: { accessGrants: { 'target.type': 'group', 'target.groupId': groupId } as never } },
+      { session },
+    );
   }
 
   /** deleteChapterAccessGrant: a grant inherited from a course is removed in the course (409 GRANT_INHERITED, CRS-005). */
@@ -620,7 +696,12 @@ function allAuthenticatedGrant(creatorId: string): AccessGrantDocument {
   };
 }
 
-function grantView(chapterId: string, g: AccessGrantDocument, now: Date): AccessGrantView {
+function grantView(
+  chapterId: string,
+  g: AccessGrantDocument,
+  now: Date,
+  groupNames?: ReadonlyMap<string, string>,
+): AccessGrantView {
   return {
     id: g.id,
     chapterId,
@@ -629,6 +710,7 @@ function grantView(chapterId: string, g: AccessGrantDocument, now: Date): Access
     validTo: g.validTo?.toISOString() ?? null,
     origin: g.origin,
     active: grantActive(g, now),
+    ...(g.target.type === 'group' ? { groupName: groupNames?.get(g.target.groupId ?? '') ?? null } : {}),
     creatorId: g.creatorId,
     created: g.created.toISOString(),
   };

@@ -2442,7 +2442,7 @@ export const ListChapterAccessGrantsResponseItem = zod
         .string()
         .nullish()
         .describe(
-          'Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje\n(CRS-020).\n',
+          'Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje\n(CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální\npopisek ukáže UI.\n',
         ),
       creatorId: zod.string().optional().describe('Kdo zpřístupnění vytvořil (`sub`).'),
       created: zod.iso.datetime({ offset: true }).optional(),
@@ -2611,7 +2611,7 @@ export const CreateChapterAccessGrantResponse = zod
         .string()
         .nullish()
         .describe(
-          'Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje\n(CRS-020).\n',
+          'Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje\n(CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální\npopisek ukáže UI.\n',
         ),
       creatorId: zod.string().optional().describe('Kdo zpřístupnění vytvořil (`sub`).'),
       created: zod.iso.datetime({ offset: true }).optional(),

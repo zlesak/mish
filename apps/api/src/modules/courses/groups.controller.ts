@@ -1,0 +1,147 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import type { z } from 'zod';
+import {
+  CurrentPrincipal,
+  ListFilter,
+  LoadedResource,
+  Operation,
+  ProblemException,
+  unwrap,
+  ZodBody,
+  type PendingFilter,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
+import {
+  groupInputSchema,
+  groupJoinSchema,
+  groupLocation,
+  groupMembersSchema,
+  groupUpdateSchema,
+  joinCodeInputSchema,
+  listQuerySchema,
+  memberIdSchema,
+  type GroupDocument,
+  type GroupInput,
+  type GroupMembersInput,
+  type GroupUpdate,
+  type GroupView,
+  type JoinCodeInput,
+  type JoinCodeState,
+} from './group';
+import { GroupLoader } from './group.loader';
+import { GroupsService } from './groups.service';
+
+/** Query parameters: 400 REQUEST_INVALID naming the parameter (shape after authorization, like the body). */
+function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  throw new ProblemException({
+    code: 'REQUEST_INVALID',
+    errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? ''), code: i.code.toUpperCase() })),
+  });
+}
+
+const groupOf = (resource: ResourceFacts) => resource.entity as GroupDocument;
+
+/**
+ * docs/api/course.yaml, groups only (ADR 0007 R60: courses and enrollments stay `x-mish-status: planned`, no route).
+ * Every route is a matrix operation; the loader feeds group-owner and hides foreign groups from teachers (CRS-019).
+ */
+@Controller('groups')
+export class GroupsController {
+  constructor(private readonly groups: GroupsService) {}
+
+  @Get()
+  @Operation('listGroups', { filter: true })
+  list(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<{ total: number; page: number; elements: GroupView[] }> {
+    return this.groups.list(parseQuery(listQuerySchema, raw), filter, principal);
+  }
+
+  @Post()
+  @Operation('createGroup', { idempotency: 'optional', audit: { action: 'create', entity: 'group' } })
+  async create(
+    @Body(new ZodBody(groupInputSchema)) body: GroupInput,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<GroupView> {
+    const group = unwrap(await this.groups.create(body, principal));
+    res.setHeader('Location', groupLocation(group.id));
+    return group;
+  }
+
+  /** Static path before `:groupId` (Express matches in order; `join` is not an id the loader would accept anyway). */
+  @Post('join')
+  @HttpCode(200)
+  @Operation('joinGroup', { audit: { action: 'join', entity: 'group' } })
+  async join(
+    @Body(new ZodBody(groupJoinSchema)) body: { code: string },
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<{ groupId: string; name: string }> {
+    return unwrap(await this.groups.join(principal, body.code));
+  }
+
+  @Get(':groupId')
+  @Operation('getGroup', { load: GroupLoader })
+  get(@LoadedResource() resource: ResourceFacts): Promise<GroupView> {
+    return this.groups.detail(groupOf(resource));
+  }
+
+  @Put(':groupId')
+  @Operation('updateGroup', { load: GroupLoader, audit: { action: 'update', entity: 'group' } })
+  async update(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(groupUpdateSchema)) body: GroupUpdate,
+  ): Promise<GroupView> {
+    return unwrap(await this.groups.update(groupOf(resource), body));
+  }
+
+  @Delete(':groupId')
+  @HttpCode(204)
+  @Operation('deleteGroup', { load: GroupLoader, audit: { action: 'delete', entity: 'group' } })
+  async delete(@LoadedResource() resource: ResourceFacts): Promise<void> {
+    unwrap(await this.groups.delete(groupOf(resource)));
+  }
+
+  @Post(':groupId/members')
+  @HttpCode(200)
+  @Operation('addGroupMembers', { load: GroupLoader, audit: { action: 'members-added', entity: 'group' } })
+  async addMembers(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(groupMembersSchema)) body: GroupMembersInput,
+  ): Promise<GroupView> {
+    return unwrap(await this.groups.addMembers(groupOf(resource), body.userIds));
+  }
+
+  @Delete(':groupId/members/:userId')
+  @HttpCode(204)
+  @Operation('removeGroupMember', { load: GroupLoader, audit: { action: 'member-removed', entity: 'group' } })
+  async removeMember(@LoadedResource() resource: ResourceFacts, @Param('userId') userId: string): Promise<void> {
+    const id = memberIdSchema.safeParse(userId);
+    if (!id.success) {
+      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'userId', code: 'PATTERN' }] });
+    }
+    unwrap(await this.groups.removeMember(groupOf(resource), id.data));
+  }
+
+  @Post(':groupId/join-code')
+  @Operation('createGroupJoinCode', { load: GroupLoader, audit: { action: 'join-code-created', entity: 'group' } })
+  async createCode(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(joinCodeInputSchema)) body: JoinCodeInput,
+  ): Promise<JoinCodeState & { code: string }> {
+    return unwrap(await this.groups.createCode(groupOf(resource), body));
+  }
+
+  @Delete(':groupId/join-code')
+  @HttpCode(204)
+  @Operation('deleteGroupJoinCode', { load: GroupLoader, audit: { action: 'join-code-deleted', entity: 'group' } })
+  async deleteCode(@LoadedResource() resource: ResourceFacts): Promise<void> {
+    unwrap(await this.groups.deleteCode(groupOf(resource)));
+  }
+}

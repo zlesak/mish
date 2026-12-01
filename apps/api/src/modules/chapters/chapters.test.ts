@@ -1876,7 +1876,8 @@ describe('DEVCR MINOR-4 and NITs', () => {
 });
 
 describe('NIT1: the two forms of the access-grant condition agree (access.ts grantApplies ↔ accessGrantFilter)', () => {
-  it('on every target × validFrom × validTo around now, to the millisecond', async () => {
+  // CRS-016 (V11-7): group grants are part of both forms; the caller's groups come in as `groupIds` (S6).
+  it('CRS-016: on every target (groups included) × validFrom × validTo around now, to the millisecond', async () => {
     const now = new Date('2030-06-01T10:00:00.000Z');
     const at = (ms: number | null) => (ms === null ? null : new Date(now.getTime() + ms));
     const bounds = [null, -1, 0, 1];
@@ -1885,6 +1886,8 @@ describe('NIT1: the two forms of the access-grant condition agree (access.ts gra
       { type: 'user', userId: 'bart' },
       { type: 'user', userId: 'dana' },
       { type: 'group', groupId: 'G' },
+      { type: 'group', groupId: 'G2' },
+      { type: 'group' },
     ];
     const grants: AccessGrantDocument[] = [];
     for (const target of targets)
@@ -1902,22 +1905,29 @@ describe('NIT1: the two forms of the access-grant condition agree (access.ts gra
     const probe = t.db.collection<ChapterDocument>('chapters_probe');
     await probe.deleteMany({});
     await probe.insertMany(grants.map((g) => ({ _id: g.id, accessGrants: [g] }) as unknown as ChapterDocument));
-    for (const principal of [
-      { sub: 'bart', roles: new Set(['student'] as const) },
-      { sub: 'dana', roles: new Set(['student', 'teacher'] as const) },
-    ] as Principal[]) {
+    const callers: [Principal, string[]][] = [
+      [{ sub: 'bart', roles: new Set(['student'] as const) }, ['G']],
+      [{ sub: 'dana', roles: new Set(['student', 'teacher'] as const) }, []],
+      [{ sub: 'erik', roles: new Set(['student'] as const) }, ['G', 'G2', 'G3']],
+    ];
+    for (const [principal, groupIds] of callers) {
       const byJs = grants
-        .filter((g) => grantApplies(g, principal, now))
+        .filter((g) => grantApplies(g, principal, groupIds, now))
         .map((g) => g.id)
         .sort();
-      const byMongo = (await probe.find(accessGrantFilter(principal, now)).toArray()).map((d) => d._id).sort();
+      const byMongo = (await probe.find(accessGrantFilter(principal, groupIds, now)).toArray())
+        .map((d) => d._id)
+        .sort();
       expect(byMongo, principal.sub).toEqual(byJs);
       // inclusive bounds: from = now and to = now apply; from = now+1 or to = now-1 do not
       expect(byJs.length, principal.sub).toBeGreaterThan(0);
     }
-    expect(grants.filter((g) => grantApplies(g, { sub: 'bart', roles: new Set(['student']) }, now)).length).toBe(
-      2 * 3 * 3, // two applicable targets × (null, -1, 0) for validFrom × (null, 0, 1) for validTo
-    );
+    const count = (sub: string, groupIds: string[]) =>
+      grants.filter((g) => grantApplies(g, { sub, roles: new Set(['student']) }, groupIds, now)).length;
+    // applicable targets × (null, -1, 0) for validFrom × (null, 0, 1) for validTo
+    expect(count('bart', ['G'])).toBe(3 * 3 * 3); // all, user bart, group G
+    expect(count('bart', [])).toBe(2 * 3 * 3); // without groups read: no group grant (fail closed)
+    expect(count('erik', ['G', 'G2', 'G3'])).toBe(3 * 3 * 3); // all, G, G2 (a group grant without groupId never)
     await probe.drop();
   });
 });

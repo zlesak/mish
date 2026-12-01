@@ -1,5 +1,6 @@
 // Ports of the `chapters` module: DI tokens (abstract classes) that other modules implement, so `chapters` depends on
 // an interface it owns and never imports those modules' internals (AR-03, AR-06).
+import type { Principal } from '@mish/service-kit';
 
 // ---------------------------------------------------------------------------------------------------- users (R32)
 
@@ -24,4 +25,20 @@ export abstract class ChapterTextSearch {
    * blank `q` matches nothing (SRC-003). The caller filters them by its own access rules.
    */
   abstract matchChapterIds(q: string): Promise<readonly string[]>;
+}
+
+// ---------------------------------------------------------------------------------------------- courses (R60, R61)
+
+/**
+ * Groups for chapter access (ADR 0007 R60, CRS-016, CRS-019). ChaptersModule provides it from the `courses` module
+ * (CoursesPublicApi), so `chapters` owns the interface it reads and the dependency goes one way (chapters → courses);
+ * `courses` tells `chapters` about deleted groups by the event `GroupDeleted` (group-deleted.consumer.ts).
+ */
+export abstract class GroupDirectory {
+  /** The groups `sub` is a member of now; read on every request, never cached across requests (S6). */
+  abstract groupIdsOf(sub: string): Promise<readonly string[]>;
+  /** The group exists and the caller owns it, or is an admin (createChapterAccessGrant); null = GROUP_NOT_FOUND. */
+  abstract grantableGroup(principal: Principal, groupId: string): Promise<{ id: string; name: string } | null>;
+  /** id → name of the groups among `ids` the caller may see (`groupName` of a grant); deleted and foreign ones left out. */
+  abstract groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

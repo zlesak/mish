@@ -1,10 +1,11 @@
 // Sign-in on the Keycloak form of the compose stack (realm `mish`, infra/keycloak/realm-mish.json). Test users only:
-// alice and dana (teachers), bart (student) and carol (administrator) of the local test realm; passwords are read from the realm export, never typed in.
+// alice and dana (teachers), bart and erik (students; erik in no group, V11-7) and carol (administrator) of the local
+// test realm; passwords are read from the realm export, never typed in.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
-export type TestUser = 'alice' | 'bart' | 'carol' | 'dana';
+export type TestUser = 'alice' | 'bart' | 'carol' | 'dana' | 'erik';
 
 const realm = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '../../infra/keycloak/realm-mish.json'), 'utf8'),

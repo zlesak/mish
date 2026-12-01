@@ -190,7 +190,7 @@ describe('DEVCR throttle under concurrency', () => {
     const at = () => new Date(T0.getTime() + LAST_SEEN_INTERVAL_MS);
     const writes = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>
-        new UsersService(mongo, at).record({ sub: 'dana', name: `D${i}`, roles: ['teacher'] }),
+        new UsersService(mongo, at).record({ sub: 'dana', name: `D${i}`, login: null, roles: ['teacher'] }),
       ),
     );
     expect(writes.filter(Boolean)).toHaveLength(1);

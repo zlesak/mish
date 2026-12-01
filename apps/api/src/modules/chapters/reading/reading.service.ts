@@ -12,9 +12,10 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
-import { pendingFilterFor, readFilter } from '../access';
+import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
 import { toQuickView, type ChapterDocument, type QuickChapterView } from '../chapter';
 import { ChaptersService } from '../chapters.service';
+import { GroupDirectory } from '../ports';
 import {
   MAX_READ_SUBCHAPTERS,
   READING_COLLECTION,
@@ -38,6 +39,7 @@ export class ReadingService {
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
     private readonly chapters: ChaptersService,
+    private readonly groups: GroupDirectory,
   ) {}
 
   private get collection(): Collection<ReadingDocument> {
@@ -115,7 +117,10 @@ export class ReadingService {
     principal: Principal,
   ): Promise<{ total: number; page: number; elements: ReadingChapterView[] }> {
     const empty = { total: 0, page: query.page, elements: [] };
-    const access = readFilter(pendingFilterFor(this.matrix, 'listChapters', principal), principal, new Date());
+    const filter = pendingFilterFor(this.matrix, 'listChapters', principal);
+    // The caller's groups now (CRS-016), as listChapters reads them.
+    const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return empty;
     const [result] = await this.collection
       .aggregate<{ total: { n: number }[]; page: Pick<ReadingDocument, '_id' | 'chapterId'>[] }>([

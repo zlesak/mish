@@ -10,7 +10,9 @@ import { MoodleImportController } from './import/import.controller';
 import { MoodleImportService } from './import/import.service';
 import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportOptions } from './import/options';
 import { UsersModule, UsersPublicApi } from '../users';
-import { OwnerDirectory } from './ports';
+import { CoursesModule, CoursesPublicApi } from '../courses';
+import { GroupDeletedConsumer } from './group-deleted.consumer';
+import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
 import { ReadingController } from './reading/reading.controller';
 import { ReadingLoader } from './reading/reading.loader';
@@ -24,7 +26,8 @@ import { ReadingService } from './reading/reading.service';
   // ModelsPublicApi (R25, #49): published models and areas for publishing and the chapter check.
   // UsersPublicApi (R32): known teachers for changeChapterOwner.
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
-  imports: [ModelsModule, UsersModule, OperationsModule],
+  // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted.
+  imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule],
   // ReadingController first: `GET /chapters/reading-progress` must not be taken for `GET /chapters/:chapterId` (V11-4, R56).
   controllers: [ReadingController, ChaptersController, MoodleImportController],
   providers: [
@@ -48,6 +51,16 @@ import { ReadingService } from './reading/reading.service';
       inject: [UsersPublicApi],
       useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
+    {
+      provide: GroupDirectory,
+      inject: [CoursesPublicApi],
+      useFactory: (courses: CoursesPublicApi): GroupDirectory => ({
+        groupIdsOf: (sub) => courses.groupIdsOf(sub),
+        grantableGroup: (principal, groupId) => courses.grantableGroup(principal, groupId),
+        groupNames: (principal, ids) => courses.groupNames(principal, ids),
+      }),
+    },
+    GroupDeletedConsumer,
   ],
   exports: [ChaptersPublicApi],
 })
