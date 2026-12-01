@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import {
@@ -12,10 +13,12 @@ import {
 } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
+import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
+import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -23,6 +26,7 @@ import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
+import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import type { ContentEditorHandle } from './adapter';
 import { AreaLinkDialog } from './AreaLinkDialog';
@@ -40,7 +44,6 @@ import {
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel } from './ModelsPanel';
 import { StudentPreview } from './StudentPreview';
-import { useLeaveGuard } from './useLeaveGuard';
 import styles from './Editor.module.css';
 
 const EMPTY: ChapterContent = { blocks: [] };
@@ -48,6 +51,15 @@ const MODELS_ANCHOR = 'modely-podkapitol';
 
 type Intent = 'draft' | 'publish';
 type Open = null | 'publish' | 'conflict' | 'delete';
+
+/** What the local draft keeps of the editor (R57): the fields the teacher edits, in the form the editor holds them. */
+export interface ChapterDraftBody {
+  name: string;
+  description: string;
+  mainModelId: string | null;
+  subModels: Record<string, string>;
+  content: ChapterContent;
+}
 
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/novy. */
@@ -67,8 +79,29 @@ const sameModels = (a: Readonly<Record<string, string>>, b: Readonly<Record<stri
  * and saving as a draft or publishing with the warnings asked about first. Conflicts (CH-023), leaving with unsaved
  * changes and deleting each have their dialog.
  */
-export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, reload }: ChapterEditorProps) {
+export function ChapterEditor(props: ChapterEditorProps) {
+  // "Obnovit" starts the form again from the stored draft (the rich-text editor reads its document only at start).
+  const [restored, setRestored] = useState<{ body: ChapterDraftBody; n: number } | null>(null);
+  return (
+    <ChapterEditorForm
+      key={restored?.n ?? 0}
+      {...props}
+      restored={restored?.body}
+      onRestore={(body) => setRestored({ body, n: (restored?.n ?? 0) + 1 })}
+    />
+  );
+}
+
+interface FormProps extends ChapterEditorProps {
+  restored: ChapterDraftBody | undefined;
+  onRestore: (body: ChapterDraftBody) => void;
+}
+
+function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, reload, restored, onRestore }: FormProps) {
   const { t } = useTranslation('chapters');
+  const navigate = useNavigate();
+  const format = useFormat();
+  const viewer = useViewer();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const baseId = useId();
@@ -79,13 +112,17 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
     () => Object.fromEntries((chapter?.subchapterModels ?? []).map((s) => [s.headingBlockId, s.modelId])),
     [chapter],
   );
-  const initialContent = useMemo(() => (chapter?.content as ChapterContent | undefined) ?? EMPTY, [chapter]);
-  const [name, setName] = useState(chapter?.name ?? '');
-  const [description, setDescription] = useState(chapter?.description ?? '');
-  const [mainModelId, setMainModelId] = useState<string | null>(chapter?.mainModelId ?? null);
-  const [subModels, setSubModels] = useState<Record<string, string>>(initialModels);
+  const storedContent = useMemo(() => (chapter?.content as ChapterContent | undefined) ?? EMPTY, [chapter]);
+  // A restored draft is unsaved work: the form starts from it and counts as changed.
+  const initialContent = restored?.content ?? storedContent;
+  const [name, setName] = useState(restored?.name ?? chapter?.name ?? '');
+  const [description, setDescription] = useState(restored?.description ?? chapter?.description ?? '');
+  const [mainModelId, setMainModelId] = useState<string | null>(
+    restored ? restored.mainModelId : (chapter?.mainModelId ?? null),
+  );
+  const [subModels, setSubModels] = useState<Record<string, string>>(restored?.subModels ?? initialModels);
   const [raw, setRaw] = useState<ChapterContent>(initialContent);
-  const [contentChanged, setContentChanged] = useState(false);
+  const [contentChanged, setContentChanged] = useState(restored !== undefined);
   const [knownTitles, setKnownTitles] = useState<Record<string, string>>(() => subchapterTitles(initialContent));
   const [pickedNames, setPickedNames] = useState<Record<string, string>>({});
 
@@ -150,7 +187,36 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
       description !== (chapter?.description ?? '') ||
       mainModelId !== (chapter?.mainModelId ?? null) ||
       !sameModels(subModels, initialModels));
-  const guard = useLeaveGuard(dirty);
+  const guard = useLeaveGuard(dirty, navigate);
+
+  // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
+  const startBody = useMemo<ChapterDraftBody>(
+    () => ({
+      name: chapter?.name ?? '',
+      description: chapter?.description ?? '',
+      mainModelId: chapter?.mainModelId ?? null,
+      subModels: initialModels,
+      content: storedContent,
+    }),
+    [chapter, initialModels, storedContent],
+  );
+  const draftBody = useMemo<ChapterDraftBody>(
+    () => ({ name, description, mainModelId, subModels, content: raw }),
+    [name, description, mainModelId, subModels, raw],
+  );
+  const localDraft = useLocalDraft<ChapterDraftBody>({
+    sub: viewer.user?.id,
+    kind: 'chapter',
+    id: chapter?.id,
+    server: chapter
+      ? { version: chapter.version ?? 1, updated: chapter.updated ? Date.parse(chapter.updated) : null }
+      : undefined,
+    start: startBody,
+    current: draftBody,
+    dirty,
+    offerEnabled: restored === undefined,
+    onRestore,
+  });
 
   const onContentChange = useCallback(
     (content: ChapterContent) => {
@@ -256,6 +322,7 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
         // The chapter is stored (a new version or a new draft), only publishing failed: its edit page starts from
         // the stored version and says what is left (a second save here would hit VERSION_CONFLICT or a duplicate).
         void invalidate(id);
+        localDraft.clear();
         guard.release(hrefs.edit(basePath, id), { publishFailed: true });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
@@ -282,6 +349,7 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
       published: t('editor.toast.published'),
     }[what];
     showToast({ tone: 'success', title: toast });
+    localDraft.clear();
     guard.release(hrefs.detail(basePath, id));
   }
 
@@ -293,6 +361,7 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: chapter.id });
       showToast({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
+      localDraft.clear();
       guard.release(hrefs.list(basePath));
     } catch (error) {
       setSaving(null);
@@ -374,6 +443,17 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
             </Button>
           </div>
         </div>
+
+        {localDraft.offer ? (
+          <LocalDraftOffer
+            title={t('editor.localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
+            warning={localDraft.offer.outdated ? t('editor.localDraft.outdated') : undefined}
+            restoreLabel={t('editor.localDraft.restore')}
+            discardLabel={t('editor.localDraft.discard')}
+            onRestore={localDraft.restore}
+            onDiscard={localDraft.discard}
+          />
+        ) : null}
 
         {publishFailed ? (
           <Notification tone="warning" title={t('editor.publishFailed.title')}>
@@ -593,23 +673,22 @@ export function ChapterEditor({ Page, basePath, events, chapter, publishFailed, 
         <p>{t('editor.deleteDialog.models')}</p>
       </LazyDialog>
 
-      <LazyDialog
+      <LeaveGuardDialog
         isOpen={guard.pending !== null}
-        onOpenChange={(isOpen) => !isOpen && guard.stay()}
-        role="alertdialog"
         title={t('editor.leave.title')}
+        text={published ? t('editor.leave.textPublished') : t('editor.leave.text')}
         closeLabel={t('editor.leave.close')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={guard.stay}>
-              {t('editor.leave.stay')}
-            </Button>
-            <Button onPress={guard.leave}>{t('editor.leave.leave')}</Button>
-          </>
-        )}
-      >
-        <p>{t('editor.leave.text')}</p>
-      </LazyDialog>
+        stayLabel={t('editor.leave.stay')}
+        leaveLabel={t('editor.leave.leave')}
+        saveLabel={published ? t('editor.leave.savePublished') : t('editor.leave.saveDraft')}
+        onStay={guard.stay}
+        // An explicit "Odejít bez uložení" is a deliberate discard: the local record goes too (a closed tab keeps it).
+        onLeave={() => {
+          localDraft.clear();
+          guard.leave();
+        }}
+        onSave={() => void guard.saveThenLeave(() => requestSave('draft'))}
+      />
     </Page>
   );
 }

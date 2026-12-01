@@ -1,15 +1,25 @@
 // @vitest-environment jsdom
 import { focusManager, QueryClient } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote } from '../test/render';
+import { fromQuiz } from './draft';
 
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
 // test here (the viewer package tests it); the stand-in lets a test click an area as a click on the model would.
+// The browser's IndexedDB does not exist in jsdom: the hook gets a memory store, the same interface (R57).
+const drafts = vi.hoisted(() => ({ store: null as null | (DraftStore & { data: Map<string, DraftRecord> }) }));
+vi.mock('@mish/ui/local-draft', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mish/ui/local-draft')>();
+  drafts.store = actual.createMemoryStore();
+  return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
+});
+
 vi.mock('./TextureScene', () => ({
   default: (props: { onSelect: (area: { textureId: string; color: string } | null) => void }) => (
     <button type="button" onClick={() => props.onSelect({ textureId: 't1', color: '#00ff00' })}>
@@ -139,6 +149,7 @@ beforeAll(async () => {
 beforeEach(() => {
   calls = [];
   stored = null;
+  drafts.store!.data.clear();
   replies = {
     update: () => json({ ...(stored as object), version: 4 }),
     publish: () => json({ id: 'new1', state: 'published', version: 2 }),
@@ -712,4 +723,82 @@ describe('plain text (QZ-036, R42, S12)', () => {
     },
     LONG,
   );
+});
+
+describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
+  const seed = (record: Partial<DraftRecord> = {}, name = 'Rozepsaný kvíz') =>
+    drafts.store!.put('alice-sub:quiz:q1', {
+      baseVersion: 3,
+      savedAt: Date.now() + 1000,
+      body: { ...fromQuiz(storedQuiz([single]) as never), name },
+      ...record,
+    });
+
+  it('NAV-006: Zůstat, Odejít bez uložení and Uložit jako koncept; the last saves, then goes on', async () => {
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+    expect(within(dialog).getByRole('button', { name: t('leave.stay') })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: t('leave.leave') })).toBeTruthy();
+    await u.click(within(dialog).getByRole('button', { name: t('leave.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+  });
+
+  it('NAV-006: a published quiz says "Uložit změny" instead', async () => {
+    await openStored(storedQuiz([single], { state: 'published' }));
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+    expect(within(dialog).getByRole('button', { name: t('leave.savePublished') })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: t('leave.saveDraft') })).toBeNull();
+  });
+
+  it('NAV-007: a newer local version is offered and Obnovit puts it into the form', async () => {
+    await seed();
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
+  });
+
+  it('NAV-007: an older local version is not offered', async () => {
+    await seed({ baseVersion: 1, savedAt: Date.now() - 60_000 });
+    await openStored(storedQuiz([single], { updated: new Date().toISOString() }));
+    await waitFor(() => expect(drafts.store!.data.size).toBe(1));
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: t('localDraft.restore') })).toBeNull();
+  });
+
+  it('NAV-007: a draft based on an older server version warns that the quiz changed in the meantime', async () => {
+    await seed({ baseVersion: 2 });
+    await openStored();
+    expect(await screen.findByText(t('localDraft.outdated'))).toBeTruthy();
+  });
+
+  it('NAV-007: the record is deleted after the save', async () => {
+    await seed();
+    await openStored();
+    const u = user();
+    await u.click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    await waitFor(() => expect(drafts.store!.data.size).toBe(0));
+  });
+
+  it('NAV-007: Odejít bez uložení deletes the local record (a deliberate discard)', async () => {
+    await seed();
+    await openStored();
+    const u = user();
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(drafts.store!.data.size).toBe(0);
+  });
 });

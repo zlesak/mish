@@ -9,10 +9,11 @@ import { expect, test } from '@playwright/test';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { apiAs } from '../lib/api';
 import { seededModels } from '../lib/editor';
+import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { measure, recordJs } from '../lib/release';
 import { settle } from '../lib/routes';
-import { fill, openQuizEditor, startsWith, t } from '../lib/quiz-editor';
-import { createOwnQuiz, deleteQuizzes, quizName, type OwnQuiz } from '../lib/quiz-editor-fixture';
+import { fill, nameField, openQuizEditor, startsWith, t } from '../lib/quiz-editor';
+import { createOwnQuiz, deleteQuizzes, quizName, readStoredQuiz, type OwnQuiz } from '../lib/quiz-editor-fixture';
 import { useSession } from '../lib/session';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -109,3 +110,45 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
   });
 }
+
+test(
+  'a changed quiz survives a reload: the local draft is offered and restored (R57, NAV-007)',
+  { tag: '@stack' },
+  async ({ page }) => {
+    acceptLeaveQuestion(page);
+    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    const changed = `${await nameField(page).inputValue()} rozepsáno`;
+    await nameField(page).fill(changed);
+    await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toEqual([expect.stringMatching(/^[^:]+:quiz:/)]);
+    await page.reload();
+    await settle(page);
+    const offer = page.getByRole('button', { name: t.localDraft.restore });
+    await expect(offer).toBeVisible({ timeout: 30_000 });
+    await offer.click();
+    await expect(nameField(page)).toHaveValue(changed);
+    await page.getByRole('button', { name: t.bar.saveDraft, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+    await expect.poll(() => draftKeys(page)).toEqual([]);
+  },
+);
+
+test(
+  'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
+  { tag: '@stack' },
+  async ({ page }) => {
+    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    const changed = `${await nameField(page).inputValue()} koncept`;
+    await nameField(page).fill(changed);
+    await page.getByRole('button', { name: t.bar.cancel, exact: true }).click();
+    const dialog = page.getByRole('alertdialog', { name: t.leave.title });
+    await expect(dialog.getByRole('button', { name: t.leave.stay })).toBeVisible();
+    await dialog.getByRole('button', { name: t.leave.saveDraft }).click();
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+    const api = await apiAs('alice');
+    try {
+      expect((await readStoredQuiz(api, own.id)).name).toBe(changed);
+    } finally {
+      await api.dispose();
+    }
+  },
+);

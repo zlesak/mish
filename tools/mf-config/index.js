@@ -59,6 +59,9 @@ export const singletons = Object.freeze({
   '@mish/ui/progress': '@mish/ui',
   '@mish/ui/check-panel': '@mish/ui',
   '@mish/ui/select-dialog': '@mish/ui',
+  // Editors only (V11-2, #67): the leave dialog and the local draft; not on any listing or detail route.
+  '@mish/ui/leave-guard': '@mish/ui',
+  '@mish/ui/local-draft': '@mish/ui',
 });
 
 /**
