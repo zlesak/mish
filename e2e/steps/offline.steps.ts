@@ -12,7 +12,7 @@ import {
   questionCard,
   type QuizFixture,
 } from '../lib/quiz-player-fixture';
-import { signInFromShell } from '../lib/session';
+import { expectSignedIn, signInFromShell } from '../lib/session';
 import { texts } from '../lib/texts';
 import type { TestUser } from '../lib/keycloak';
 import { test } from './vyplneni.steps';
@@ -155,6 +155,13 @@ When('bez spojení zavře okno', async ({ page }) => {
   // The page asks before leaving with answers not on the server (beforeunload): the student leaves anyway.
   page.once('dialog', (dialog) => void dialog.accept());
   await page.goto('about:blank');
+});
+
+When('otevře seznam kvízů a počká na obnovení přihlášení', async ({ page, quiz }) => {
+  // The shell restores the session in a hidden frame after load and then re-renders the account button; a menu opened
+  // before that is replaced under the click (Firefox: no menu, WebKit: an item never stable – Full CI of PR #216).
+  await page.goto('/quizzes');
+  await expectSignedIn(page, quiz.user);
 });
 
 When('kvíz otevře znovu', async ({ page, quiz }) => {

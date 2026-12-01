@@ -44,7 +44,7 @@ Požadavek: Výpadek spojení během kvízu
     A bez spojení zodpoví otázky 2 a 4
     A bez spojení zavře okno
     A spojení se obnoví
-    A otevře stránku "/quizzes"
+    A otevře seznam kvízů a počká na obnovení přihlášení
     Pak v prohlížeči čekají 2 odpovědi pod jeho účtem a tímto pokusem
     Když se odhlásí z menu účtu
     Pak v prohlížeči nezůstala databáze odpovědí
