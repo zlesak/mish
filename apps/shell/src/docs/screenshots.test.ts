@@ -98,6 +98,8 @@ describe('docs screenshots', () => {
     expect(stepProblems({ wait: 60_000 })).toEqual([expect.stringContaining('wait')]);
     expect(stepProblems({ click: { role: 'button' } })).toEqual([expect.stringContaining('click')]);
     expect(stepProblems({ waitForCount: { text: 'bez virů' } })).toEqual([expect.stringContaining('waitForCount')]);
+    expect(stepProblems({ select: { label: 'Typ' } })).toEqual([expect.stringContaining('select')]);
+    expect(stepProblems({ select: { label: 'Typ', option: 'Přiřazování' } })).toEqual([]);
     expect(stepProblems({ goto: '/chapters' })).toEqual([]);
   });
 

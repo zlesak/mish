@@ -1,0 +1,190 @@
+{
+  "id": "quiz-create",
+  "title": "Vytvořit kvíz",
+  "area": "quiz",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz se skládá ze základních údajů a z otázek šesti druhů. Editor průběžně kontroluje, jestli je kvíz vyplněný správně, a ukazuje, která otázka je špatně a proč. Hotový kvíz nejdřív uložíte jako koncept, který vidíte jen vy, a teprve publikováním ho ukážete studentům."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Založit kvíz",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V <b>Kvízy</b> zvolte <b>Vytvořit kvíz</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-create-list.webp"
+        },
+        "alt": "Výpis kvízů učitele s tlačítkem Vytvořit kvíz a přepínačem Vše, Moje a Moje koncepty",
+        "caption": "Výpis kvízů učitele",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "V části <b>Základní údaje</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Časový limit</b> je v minutách, 0 znamená bez limitu. <b>Nejvyšší počet pokusů</b> nechte prázdný pro neomezený počet, jinak 1 až 20.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zapněte <b>Ukázat studentům správné odpovědi</b> jen u kvízu na procvičování. Ve výchozím stavu je vypnuto: student uvidí svou odpověď a jestli byla správně. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům, proto u zkoušení nechte volbu vypnutou.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i6",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-create-basics.webp"
+        },
+        "alt": "Formulář Nový kvíz se začátkem části Základní údaje: název, popis a časový limit 15 minut",
+        "caption": "Základní údaje kvízu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h7",
+      "type": "header",
+      "data": {
+        "text": "Napsat otázky",
+        "level": 2
+      }
+    },
+    {
+      "id": "s8",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 6
+        },
+        "items": [
+          {
+            "content": "U první otázky vyplňte <b>Text otázky</b> a možnosti a označte správnou odpověď. Další otázku přidáte výběrem druhu v poli <b>Typ nové otázky</b> a tlačítkem <b>Přidat otázku</b>. Každá otázka má <b>Body</b>; jednotlivé druhy otázek popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Otázky lze posouvat, duplikovat, sbalit a odstranit tlačítky v jejich záhlaví. Všechno jde i klávesnicí; po přidání nebo odstranění otázky zůstane kurzor na ní, nebo na sousední otázce.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i9",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-create-question.webp"
+        },
+        "alt": "Karta Otázka 1 s textem otázky, dvěma možnostmi a označenou správnou odpovědí",
+        "caption": "Otázka s jednou správnou odpovědí",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h10",
+      "type": "header",
+      "data": {
+        "text": "Kontrola a publikování",
+        "level": 2
+      }
+    },
+    {
+      "id": "s11",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 8
+        },
+        "items": [
+          {
+            "content": "Panel <b>Kontrola</b> průběžně vypisuje chyby a upozornění; tlačítko <b>Ukázat</b> přenese kurzor do pole, které je špatně. Dokud jsou v panelu chyby, kvíz nejde uložit. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Uložit jako koncept</b>, nebo rovnou <b>Uložit a publikovat</b>. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i12",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-create-check.webp"
+        },
+        "alt": "Panel Kontrola s výpisem chyb prázdného kvízu a tlačítky Ukázat u každé z nich",
+        "caption": "Kontrola ukazuje, co je ještě špatně",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p13",
+      "type": "paragraph",
+      "data": {
+        "text": "Rozpracovaný formulář se neukládá sám: při odchodu bez uložení se editor zeptá, jestli změny zahodit."
+      }
+    }
+  ]
+}

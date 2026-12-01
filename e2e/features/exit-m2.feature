@@ -5,7 +5,7 @@
 # (syntetický ZIP sestavený v testu) do konceptu, který student nevidí; správkyně předá kapitolu jiné učitelce;
 # dokumentace ukáže návod pro učitele učitelce a studentovi ne. Běží jen v projektu `exit` (Chromium), ne v běžné sadě:
 # potřebuje seed data a nahrává soubory nad rámec rozpočtu nahrávání jednoho běhu sady (docs/runbooks/e2e.md).
-@exit @stack
+@exit @exit-m2 @stack
 Požadavek: Exit M2
 
   Scénář: Model, kapitola, čtení, import z Moodle, změna vlastníka a dokumentace na staging-like stacku

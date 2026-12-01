@@ -67,7 +67,7 @@ cd e2e && pnpm exec bddgen
 BASE_URL=https://localhost:9443 RELEASE_DIR=release/<verze> \
   pnpm exec playwright test --project=chromium --project=chromium-bdd --project=perf   # běžná sada
 node ../scripts/seed/seed.ts --base-url https://localhost:9443   # seed staging-like (idempotentní)
-BASE_URL=https://localhost:9443 RELEASE_DIR=release/<verze> pnpm exec playwright test --project=exit
+BASE_URL=https://localhost:9443 RELEASE_DIR=release/<verze> pnpm exec playwright test --project=exit --grep @exit-m2
 node ../perf/upload-150mb.ts --base-url https://localhost:9443      # test 150 MB (ručně, volitelně)
 ```
 

@@ -139,22 +139,34 @@ describe('the shipped documentation', () => {
   const manifest = readJson<DocsEntry[]>('docs/index.json');
   const store = readStore<DocsEntry[]>('index.json');
 
-  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation', () => {
+  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation and the quiz results', () => {
     expect(manifestProblems(manifest)).toEqual([]);
     expect(manifestProblems(store)).toEqual([]);
     expect(manifestProblems([...manifest, ...store])).toEqual([]); // no id in both
     // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store, next to
-    // the admin guide `owner-change` (M2-14c).
-    expect(store.filter((e) => e.id !== 'owner-change')).toHaveLength(12);
+    // the admin guide `owner-change` (M2-14c) and the teacher guide `quiz-results` (M3-13, new in M3).
+    expect(store.filter((e) => !['owner-change', 'quiz-results'].includes(e.id))).toHaveLength(12);
     expect(manifest.filter((e) => e.status === 'ready').length).toBeGreaterThan(0);
   });
 
-  it('M2-14c: every topic the M2 system has is a written guide; quizzes (M3) stay planned', () => {
+  it('M2-14c, M3-13: every topic of the system (chapters, models, quizzes, account) is a written guide', () => {
     const status = Object.fromEntries([...manifest, ...store].map((e) => [e.id, e.status]));
     const written = ['chapter-find', 'chapter-view', 'chapter-create', 'chapter-edit', 'chapter-delete'];
     written.push('model-view', 'model-create', 'model-edit', 'model-delete', 'profile-roles', 'owner-change');
+    written.push('quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results');
     for (const id of written) expect(status[id], id).toBe('ready');
-    for (const id of ['quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete']) expect(status[id], id).toBe('planned');
+    expect([...manifest, ...store].filter((e) => e.status !== 'ready').map((e) => e.id)).toEqual([]);
+  });
+
+  it('M3-13: the quiz guides are for the roles that can do what they describe', () => {
+    const role = (id: string) => store.find((e) => e.id === id)?.roles;
+    expect(role('quiz-view')).toEqual(['student', 'teacher', 'admin']);
+    for (const id of ['quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results']) {
+      expect(role(id), id).toEqual(['teacher', 'admin']);
+      expect(visibleEntries(store, ['student']).map((e) => e.id), id).not.toContain(id);
+    }
+    expect(visibleEntries(store, ['student']).map((e) => e.id)).toContain('quiz-view');
+    expect(visibleEntries(store, ['teacher']).map((e) => e.id)).toContain('quiz-results');
   });
 
   it('M2-14c: account guides: the profile is public, the owner change only for administrators', () => {

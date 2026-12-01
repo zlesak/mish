@@ -68,8 +68,8 @@ test(
     await page.goto(`/dokumentace/${teacherGuide.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     await expect(page.getByText(teacherGuide.text)).toHaveCount(0);
-    // Another teacher guide, a topic that is only planned (no file yet) and an unknown one look the same.
-    for (const id of ['chapter-create', 'quiz-view', 'nope']) {
+    // Other teacher guides (a chapter and a quiz one) and an unknown topic look the same: not found.
+    for (const id of ['chapter-create', 'quiz-create', 'quiz-results', 'nope']) {
       await page.goto(`/dokumentace/${id}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     }
@@ -194,8 +194,11 @@ test(
       }
       await context.close();
     }
-    // Eleven written guides: chapters (4 + chapter-find), models (4), the profile and the owner change.
-    expect([...opened].sort()).toHaveLength(11);
+    // Sixteen written guides: chapters (4 + chapter-find), models (4), the profile and the owner change, and the five
+    // quiz guides of M3-13 (quiz-view, quiz-create, quiz-edit, quiz-delete, quiz-results).
+    expect([...opened].sort()).toHaveLength(16);
+    for (const id of ['quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results'])
+      expect(opened).toContain(id);
   },
 );
 
