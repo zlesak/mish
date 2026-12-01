@@ -106,6 +106,8 @@ export interface QuickQuizView {
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
+  /** Only in the `hasIssues=true` list (QZ-047): the number of findings of the quiz. */
+  readonly issueCount?: number;
 }
 
 /** QuickQuiz: list, summary, state changes. No questions, nothing of the key. */
@@ -320,5 +322,10 @@ export const listQuerySchema = z.object({
   state: z.enum(['draft', 'published']).optional(),
   ownerId: z.string().max(64).optional(),
   chapterId: idSchema.optional(),
+  /** QZ-047: only `true` filters; `false` is the plain list. Anything else is a 400 naming the parameter. */
+  hasIssues: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;

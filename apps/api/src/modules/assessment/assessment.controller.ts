@@ -20,6 +20,7 @@ import {
   answerSaveSchema,
   attemptLocation,
   attemptStartSchema,
+  myAttemptsQuerySchema,
   attemptSubmitSchema,
   overviewQuerySchema,
   resultLocation,
@@ -81,6 +82,17 @@ export class AttemptsController {
     @CurrentPrincipal() principal: Principal,
   ) {
     return this.attempts.state(parseQuery(stateQuerySchema, raw).quizId, filter, principal);
+  }
+
+  /** Before `:attemptId` (ASM-065): `mine` is a fixed path, never an attempt id. */
+  @Get('mine')
+  @Operation('listMyAttempts', { filter: true })
+  mine(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    return this.attempts.listMine(filter, principal, parseQuery(myAttemptsQuerySchema, raw).size);
   }
 
   @Get(':attemptId')

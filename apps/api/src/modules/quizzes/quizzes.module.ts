@@ -3,6 +3,7 @@ import { ChaptersModule } from '../chapters';
 import { ModelsModule } from '../models';
 import { UsersModule, UsersPublicApi } from '../users';
 import { ChapterDeletedConsumer } from './chapter-deleted.consumer';
+import { IssuesListing } from './issues-listing';
 import { QuizOwnerDirectory } from './ports';
 import { QuizzesPublicApi, QuizzesPublicApiImpl } from './public-api';
 import { QuizLoader } from './quiz.loader';
@@ -19,6 +20,7 @@ import { QuizzesService } from './quizzes.service';
   controllers: [QuizzesController],
   providers: [
     QuizzesService,
+    IssuesListing,
     QuizLoader,
     ChapterDeletedConsumer,
     { provide: QuizzesPublicApi, useClass: QuizzesPublicApiImpl },

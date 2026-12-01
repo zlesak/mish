@@ -133,6 +133,21 @@ test(
   },
 );
 
+// V11-10 (R54, R55): the overview after sign-in is a role route, so the visitor test above skips it. Student (five calls)
+// and teacher (seven) on the seeded stack; the blocks keep their height while they load, so CLS stays under 0.1.
+test(
+  'the overview /prehled signed in: LCP < 2.5 s and CLS <= 0.1 at p75 (student and teacher)',
+  { tag: ['@perf', '@stack'] },
+  async ({ browser, baseURL }) => {
+    test.setTimeout(600_000);
+    const problems = [
+      ...(await measureRoutes(browser, baseURL!, ['/prehled'], 'bart')),
+      ...(await measureRoutes(browser, baseURL!, ['/prehled'], 'alice')),
+    ];
+    expect(problems).toEqual([]);
+  },
+);
+
 /** Listed routes of the M3 remote (quizzes) with the seeded quiz; attempt and result get their own data below. */
 const m3Routes = routeList.filter((r) => r.template.startsWith(remotes.quizzes.basePath));
 

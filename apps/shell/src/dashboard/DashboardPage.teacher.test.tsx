@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import type { ComponentType } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { freshAuth, tokensFor } from '../test/auth';
+import { chapter, fakeApi, json, overview, page, problem, quiz, result, type Handler } from './fake-api';
+
+// NAV-005, QZ-047, R55: the teacher's overview (#63). Persona alice (teacher), `sub` alice-sub.
+let i18n: I18n;
+let Dashboard: ComponentType;
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`dashboard:${key}`, values);
+
+let chapters: Handler;
+let quizzes: Handler;
+let results: Handler;
+let overviews: Handler;
+const empty = () => json(page([]));
+const isDraft = (u: URL) => u.searchParams.get('state') === 'draft';
+const isIssues = (u: URL) => u.searchParams.get('hasIssues') === 'true';
+const api = fakeApi({
+  '/api/chapters': (u) => chapters(u),
+  '/api/quizzes': (u) => quizzes(u),
+  '/api/results': (u) => results(u),
+  '/api/results/overview': (u) => overviews(u),
+});
+
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell', 'dashboard'] });
+  const setup = await freshAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice'));
+  vi.stubGlobal('fetch', api.spy);
+  ({ default: Dashboard } = await import('./DashboardPage'));
+  await act(() => setup.client.restore());
+});
+beforeEach(() => {
+  chapters = empty;
+  quizzes = empty;
+  results = empty;
+  overviews = (u) => json(overview(u.searchParams.get('quizId')!));
+});
+afterEach(() => {
+  cleanup();
+  api.spy.mockClear();
+});
+
+function renderDashboard() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/prehled']}>
+          <Dashboard />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+const block = (title: string) => screen.getByRole('region', { name: t(title) });
+const settled = async () => {
+  await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
+};
+
+describe('teacher overview: blocks (NAV-005)', () => {
+  it('greets the teacher and shows the four blocks of the design, not the student’s', async () => {
+    renderDashboard();
+    expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Alice' }) })).toBeTruthy();
+    expect(screen.getByText(t('lead.teacher'))).toBeTruthy();
+    for (const key of ['actions', 'drafts', 'submitted', 'attention']) expect(block(`${key}.title`)).toBeTruthy();
+    for (const key of ['reading', 'todo', 'results', 'news'])
+      expect(screen.queryByRole('region', { name: t(`${key}.title`) })).toBeNull();
+  });
+
+  it('"Rychlé akce": new chapter, upload a model, new quiz – shown at once, no request needed', async () => {
+    renderDashboard();
+    const actions = block('actions.title');
+    expect(
+      within(actions)
+        .getByRole('link', { name: t('actions.chapter') })
+        .getAttribute('href'),
+    ).toBe('/chapters/novy');
+    expect(
+      within(actions)
+        .getByRole('link', { name: t('actions.model') })
+        .getAttribute('href'),
+    ).toBe('/models/novy');
+    expect(
+      within(actions)
+        .getByRole('link', { name: t('actions.quiz') })
+        .getAttribute('href'),
+    ).toBe('/quizzes/novy');
+  });
+
+  it('"Moje koncepty": own drafts of chapters and quizzes, asked with the caller’s own id (never someone else’s drafts)', async () => {
+    chapters = (u) => (isDraft(u) ? json(page([chapter('c1', 'Svaly stehna', { state: 'draft' })])) : json(page([])));
+    quizzes = (u) =>
+      isDraft(u)
+        ? json(page([quiz('q1', 'Kloub kolenní', { state: 'draft', updated: '2026-11-30T10:00:00Z' })]))
+        : json(page([]));
+    renderDashboard();
+    const drafts = block('drafts.title');
+    const chapterLink = await within(drafts).findByRole('link', { name: /Svaly stehna/ });
+    expect(chapterLink.getAttribute('href')).toBe('/chapters/c1/upravit');
+    expect(
+      within(drafts)
+        .getByRole('link', { name: /Kloub kolenní/ })
+        .getAttribute('href'),
+    ).toBe('/quizzes/q1/upravit');
+    expect(within(drafts).getAllByText(t('drafts.badge'))).toHaveLength(2);
+    // Mutant "no ownerId": a teacher sees every quiz (Q10 A), so the filter must be explicit in both requests.
+    for (const path of ['/api/chapters', '/api/quizzes']) {
+      const draft = api.requests(path).filter(isDraft);
+      expect(draft).toHaveLength(1);
+      expect(draft[0]!.searchParams.get('ownerId')).toBe('alice-sub');
+      expect(draft[0]!.searchParams.get('sortBy')).toBe('updated');
+      expect(draft[0]!.searchParams.get('sortDir')).toBe('desc');
+    }
+  });
+
+  it('"Nově odevzdané kvízy": results of other users per quiz with the average and the worst question; the teacher’s own attempts are left out', async () => {
+    results = () =>
+      json(
+        page([
+          result('r1', 'q1', 'Kosti stehna', { userId: 'bart-sub', userName: 'bart' }),
+          result('r2', 'q9', 'Můj vlastní pokus', { userId: 'alice-sub' }),
+          result('r3', 'q1', 'Kosti stehna', { userId: 'erik-sub', userName: 'erik' }),
+          result('r4', 'q2', 'Kosti pánve', { userId: 'bart-sub', userName: 'bart' }),
+        ]),
+      );
+    overviews = (u) =>
+      u.searchParams.get('quizId') === 'q2'
+        ? json(overview('q2', { quizName: 'Kosti pánve', attemptCount: 3, averagePercentage: 81, questions: [] }))
+        : json(overview('q1'));
+    renderDashboard();
+    const submitted = block('submitted.title');
+    await within(submitted).findByText(/Průměr 72\s?%/);
+    const items = within(submitted).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.textContent).toContain(t('submitted.count', { name: 'Kosti stehna', count: 14 }));
+    expect(items[0]!.textContent).toMatch(/72\s?%/);
+    expect(items[0]!.textContent).toMatch(/nejhorší otázka 2 \(38\s?%\)/);
+    expect(
+      within(items[0]!)
+        .getByRole('link', { name: t('linkLabel', { action: t('submitted.results'), name: 'Kosti stehna' }) })
+        .getAttribute('href'),
+    ).toBe('/quizzes/q1/vysledky');
+    expect(items[1]!.textContent).toContain(t('submitted.count', { name: 'Kosti pánve', count: 3 }));
+    expect(items[1]!.textContent).not.toContain('nejhorší');
+    expect(within(submitted).queryByText(/Můj vlastní pokus/)).toBeNull();
+  });
+
+  it('"Vyžaduje pozornost": quizzes with findings (hasIssues=true), with their count and a link to fix them', async () => {
+    quizzes = (u) => (isIssues(u) ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 2 })])) : json(page([])));
+    renderDashboard();
+    const attention = block('attention.title');
+    const link = await within(attention).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(link.getAttribute('href')).toBe('/quizzes/q7/upravit');
+    expect(within(attention).getByText(t('attention.item', { name: 'Kosti pánve', count: 2 }))).toBeTruthy();
+    const issues = api.requests('/api/quizzes').filter(isIssues);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.searchParams.get('size')).toBe('5');
+  });
+});
+
+describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
+  it('every block has its own empty state; the quick actions are always there', async () => {
+    renderDashboard();
+    await settled();
+    for (const key of ['drafts', 'submitted', 'attention'])
+      expect(within(block(`${key}.title`)).getByText(t(`${key}.empty`))).toBeTruthy();
+    expect(within(block('actions.title')).getAllByRole('link')).toHaveLength(3);
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+  });
+
+  it('a failing block shows its own error; an overview that fails costs only its row’s numbers', async () => {
+    quizzes = (u) => (isIssues(u) ? problem(500) : json(page([])));
+    results = () => json(page([result('r1', 'q1', 'Kosti stehna', { userId: 'bart-sub' })]));
+    overviews = () => problem(500);
+    chapters = (u) => (isDraft(u) ? json(page([chapter('c1', 'Svaly stehna', { state: 'draft' })])) : json(page([])));
+    renderDashboard();
+    const attention = block('attention.title');
+    expect((await within(attention).findByRole('alert')).textContent).toContain(
+      t('error.title', { title: t('attention.title') }),
+    );
+    expect(await within(block('drafts.title')).findByRole('link', { name: /Svaly stehna/ })).toBeTruthy();
+    const submitted = block('submitted.title');
+    expect(await within(submitted).findByRole('link', { name: new RegExp(`^${t('submitted.results')}`) })).toBeTruthy();
+    expect(within(submitted).getByText(/Kosti stehna/)).toBeTruthy();
+    expect(within(submitted).queryByText(/Průměr/)).toBeNull();
+    // Retry of the failed block.
+    quizzes = (u) => (isIssues(u) ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 1 })])) : json(page([])));
+    fireEvent.click(within(attention).getByRole('button', { name: t('error.retry') }));
+    expect(await within(attention).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) })).toBeTruthy();
+  });
+
+  it('R55: at most 3 overviews and 8 calls in all, whatever the results contain; no student-only calls', async () => {
+    results = () =>
+      json(
+        page(
+          [1, 2, 3, 4, 5, 6].map((i) =>
+            result(`r${i}`, `q${i}`, `Kvíz ${i}`, { userId: 'bart-sub', userName: 'bart' }),
+          ),
+        ),
+      );
+    quizzes = (u) =>
+      isIssues(u)
+        ? json(page([quiz('q7', 'Rozbitý', { issueCount: 1 })]))
+        : json(page([quiz('q8', 'Koncept', { state: 'draft' })]));
+    chapters = () => json(page([chapter('c1', 'Koncept kapitoly', { state: 'draft' })]));
+    renderDashboard();
+    await within(block('submitted.title')).findAllByText(/Průměr/);
+    await settled();
+    expect(api.requests('/api/results/overview')).toHaveLength(3);
+    expect(api.all().length).toBe(7);
+    expect(api.all().length).toBeLessThanOrEqual(8);
+    const rows = within(block('submitted.title')).getAllByRole('listitem');
+    expect(rows).toHaveLength(5);
+    for (const p of ['/api/chapters/reading-progress', '/api/attempts/mine']) expect(api.requests(p)).toHaveLength(0);
+  });
+});

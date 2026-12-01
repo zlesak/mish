@@ -68,10 +68,8 @@ describe('v1.1 matrix (ADR 0007)', () => {
   });
 
   it('fail closed: a new action on an operation the app already serves has no operations until its item links it', () => {
-    for (const [action, item, operation] of [
-      ['quiz.list-issues', 'V11-10', 'listQuizzes'],
-      ['model.read-previous-tree', 'V11-9', 'downloadModelFile'],
-    ] as const) {
+    // quiz.list-issues was linked to listQuizzes by V11-10 (QZ-047), see the next test; the others wait for their item.
+    for (const [action, item, operation] of [['model.read-previous-tree', 'V11-9', 'downloadModelFile']] as const) {
       const [object, name] = action.split('.') as [string, string];
       const def = raw.objects[object]?.actions[name];
       expect(def?.operations, action).toEqual([]);
@@ -79,6 +77,14 @@ describe('v1.1 matrix (ADR 0007)', () => {
       expect(def?.contractGap, action).toContain(operation);
       expect(matrix.operations.get(operation), operation).not.toContain(action);
     }
+  });
+
+  it('V11-10 (QZ-047, ASM-065): quiz.list-issues is linked to listQuizzes, attempt.list-own to listMyAttempts, no gap left', () => {
+    const issues = raw.objects['quiz']?.actions['list-issues'];
+    expect(issues?.operations).toEqual(['listQuizzes']);
+    expect(issues?.contractGap).toBeUndefined();
+    expect(matrix.operations.get('listQuizzes')).toContain('quiz.list-issues');
+    expect(matrix.operations.get('listMyAttempts')).toEqual(['attempt.list-own']);
   });
 
   it('every operation described ahead (x-mish-status: planned) names who implements it', () => {

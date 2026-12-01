@@ -10,12 +10,15 @@ import quizzesCs from '../../packages/i18n/locales/cs/quizzes.json' with { type:
 import quizEditorCs from '../../packages/i18n/locales/cs/quiz-editor.json' with { type: 'json' };
 import quizPlayerCs from '../../packages/i18n/locales/cs/quiz-player.json' with { type: 'json' };
 import quizResultsCs from '../../packages/i18n/locales/cs/quiz-results.json' with { type: 'json' };
+import dashboardCs from '../../packages/i18n/locales/cs/dashboard.json' with { type: 'json' };
 import docsCs from '../../packages/i18n/locales/cs/docs.json' with { type: 'json' };
 import errorsCs from '../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: 'json' };
 
 export const texts = {
   shell: shellCs,
+  // The overview after sign-in (V11-10, a lazy page of the shell with its own namespace).
+  dashboard: dashboardCs,
   docs: docsCs,
   models: modelsCs,
   chapters: chaptersCs,

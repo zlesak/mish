@@ -304,6 +304,111 @@ describe('attempt state (R48, ASM-058)', () => {
   });
 });
 
+// ------------------------------------------------------------------------------------------------------ own attempts
+
+describe('own running attempts (ASM-065, R55, #63)', () => {
+  const mine = async (query = 'state=in-progress', who = bart) =>
+    h
+      .http()
+      .get(`/api/attempts/mine?${query}`)
+      .set(await who());
+  const erik = () => h.auth('erik', ['student']);
+
+  it('ASM-065: running attempts of several quizzes, earlier deadline first, without a limit last; MyAttempt shape', async () => {
+    h.quizzes.put('quiz-2', { quiz: fullQuiz({ name: 'Druhý kvíz', timeLimit: 5 }) });
+    h.quizzes.put('quiz-3', { quiz: fullQuiz({ name: 'Bez limitu', timeLimit: 0 }) });
+    const noLimit = await startId('quiz-3');
+    const long = await startId('quiz-1');
+    h.clock.set('2026-01-15T10:01:00.000Z');
+    const short = await startId('quiz-2');
+    const res = await mine();
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.map((a: { attemptId: string }) => a.attemptId)).toEqual([short, long, noLimit]);
+    expect(res.body[0]).toMatchObject({ quizId: 'quiz-2', quizName: 'Druhý kvíz', state: 'in-progress' });
+    expect(res.body[2]).toMatchObject({ deadline: null, remainingSeconds: null });
+    for (const a of res.body) expectShape('MyAttempt', a);
+    // A summary only: no assignment, no answers, nothing the key derives from (S1).
+    expect(JSON.stringify(res.body)).not.toContain(K);
+    expect(Object.keys(res.body[0]).sort()).toEqual(
+      [
+        'answeredCount',
+        'attemptId',
+        'deadline',
+        'number',
+        'questionCount',
+        'quizId',
+        'quizName',
+        'remainingSeconds',
+        'resultId',
+        'serverNow',
+        'startedAt',
+        'state',
+      ].sort(),
+    );
+  });
+
+  it("ASM-065: another student's running attempt is never returned, to nobody – not to the admin either", async () => {
+    await startId('quiz-1', erik);
+    expect((await mine()).body).toEqual([]);
+    expect((await mine('state=in-progress', () => h.auth('carol', ['admin']))).body).toEqual([]);
+    expect((await mine('state=in-progress', () => h.auth('alice', ['teacher']))).body).toEqual([]);
+    expect((await mine('state=in-progress', erik)).body).toHaveLength(1);
+  });
+
+  it('ASM-065: an attempt past the tolerance is closed on reading and is not listed; a closed attempt is not listed', async () => {
+    h.quizzes.put('quiz-2', { quiz: fullQuiz({ timeLimit: 60 }) });
+    const expired = await startId('quiz-1');
+    const alive = await startId('quiz-2');
+    const submitted = await startId('quiz-1', erik);
+    expect((await submit(submitted, [], erik)).status).toBe(201);
+    h.clock.set('2026-01-15T10:15:15.001Z');
+    const res = await mine();
+    expect(res.body.map((a: { attemptId: string }) => a.attemptId)).toEqual([alive]);
+    expect(await attempts().findOne({ _id: expired })).toMatchObject({ state: 'closed' });
+    expect((await mine('state=in-progress', erik)).body).toEqual([]);
+  });
+
+  it('ASM-065/ASM-058: the attempt of a quiz the caller can no longer see (unpublished, deleted) is still listed', async () => {
+    h.quizzes.put('quiz-2');
+    const a = await startId('quiz-1');
+    const b = await startId('quiz-2');
+    h.quizzes.put('quiz-1', { state: 'draft' });
+    h.quizzes.quizzes.get('quiz-2')!.deleted = true;
+    const res = await mine();
+    expect(res.body.map((x: { attemptId: string }) => x.attemptId).sort()).toEqual([a, b].sort());
+  });
+
+  it('ASM-065: size 1–20 (default 10) cuts the list; state is required and only in-progress (400 REQUEST_INVALID)', async () => {
+    for (let i = 1; i <= 3; i++) {
+      h.quizzes.put(`q-${i}`);
+      await startId(`q-${i}`);
+    }
+    expect((await mine('state=in-progress&size=2')).body).toHaveLength(2);
+    expect((await mine()).body).toHaveLength(3);
+    for (const q of [
+      '',
+      'state=closed',
+      'state=in-progress&size=0',
+      'state=in-progress&size=21',
+      'state=in-progress&size=x',
+    ]) {
+      const res = await mine(q);
+      expect(res.status, q).toBe(400);
+      expect(res.body.code).toBe('REQUEST_INVALID');
+      expectProblem(res.body);
+    }
+  });
+
+  it('ASM-065: /attempts/mine is not an attempt id; anonymous gets 401', async () => {
+    await startId();
+    // Served by listMyAttempts (its required `state` is missing → 400), not by getQuizAttempt (which would be 404).
+    const byId = await getAttempt('mine');
+    expect(byId.status).toBe(400);
+    expect(byId.body.errors).toMatchObject([{ parameter: 'state' }]);
+    expect((await h.http().get('/api/attempts/mine?state=in-progress')).status).toBe(401);
+  });
+});
+
 // ------------------------------------------------------------------------------------------------------------ save
 
 describe('saving answers (R48, ASM-047, ASM-054, ASM-057, R52)', () => {

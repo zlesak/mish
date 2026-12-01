@@ -1,0 +1,135 @@
+/* Přehled po přihlášení (#63, design "Přehled"): two columns of panels, one column under 900 px. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mish-space-6);
+  align-items: start;
+}
+
+@media (width <= 56rem) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  display: grid;
+  gap: var(--mish-space-3);
+
+  /* A block keeps its height while it loads, so the page does not jump when the data arrive (CLS). */
+  min-block-size: 11rem;
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  align-content: start;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* The block the student comes for first (design: navy frame). */
+.primary {
+  border: var(--mish-border-width-strong) solid var(--mish-color-navy);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--mish-text-display-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: 600;
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  align-items: center;
+  padding-block: var(--mish-space-3);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.item:first-child {
+  border-block-start: 0;
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  grid-column: 1;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.act {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+@media (width <= 37.5rem) {
+  .item {
+    grid-template-columns: 1fr;
+  }
+
+  .act {
+    grid-row: auto;
+    grid-column: 1;
+    justify-self: start;
+  }
+}
+
+.bar {
+  grid-column: 1 / -1;
+  block-size: var(--mish-space-2);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface-tint);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  block-size: 100%;
+  background: var(--mish-color-navy);
+}
+
+.more {
+  justify-self: start;
+}
+
+.empty {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.badge {
+  display: inline-block;
+  padding-inline: var(--mish-space-2);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+  color: var(--mish-color-ink);
+  font-size: var(--mish-text-small-size);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+.lead {
+  margin: 0 0 var(--mish-space-6);
+  color: var(--mish-color-ink-muted);
+}

@@ -1066,6 +1066,92 @@ describe('1 MiB body of quiz writes (R42, QZ-035, gated bodyLimits)', () => {
   });
 });
 
+// ---------------------------------------------------------------------------------------- hasIssues filter (QZ-047)
+
+describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
+  const issues = async (who: Who, query = '') => {
+    const res = await get(`/api/quizzes?hasIssues=true${query}`, who);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as { total: number; page: number; elements: { id: string; issueCount?: number }[] };
+  };
+  /** alice: A (broken: texture area gone) and B (healthy, no models); dana: C (broken). */
+  async function seed() {
+    const a = await createQuiz({ name: 'Rozbitý A', questions: [single(), texture()] });
+    const b = await createQuiz({ name: 'Zdravý B', questions: [single()] });
+    const c = await createQuiz({ name: 'Rozbitý C', questions: [texture()] }, dana);
+    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    return { a: a.id, b: b.id, c: c.id };
+  }
+
+  it('QZ-047: the teacher gets only own quizzes with a finding, with issueCount; a foreign broken quiz is not there', async () => {
+    const { a, c } = await seed();
+    const res = await issues(alice);
+    expect(res.elements.map((e) => e.id)).toEqual([a]);
+    expect(res.total).toBe(1);
+    expect(res.elements[0]!.issueCount).toBe(1);
+    expectShape(S('QuickQuiz'), res.elements[0]);
+    // …while the plain list still shows her the foreign quiz (Q10 A) and carries no issueCount.
+    const plain = await get('/api/quizzes', alice);
+    expect(plain.body.elements.map((e: { id: string }) => e.id)).toContain(c);
+    for (const e of plain.body.elements) expect(e).not.toHaveProperty('issueCount');
+  });
+
+  it('QZ-047: the admin gets every quiz with a finding, the student an empty page (200, not 403)', async () => {
+    const { a, c } = await seed();
+    expect((await issues(carol)).elements.map((e) => e.id).sort()).toEqual([a, c].sort());
+    expect(await issues(bart)).toEqual({ total: 0, page: 0, elements: [] });
+  });
+
+  it('QZ-047: it is the same computation as the detail (QZ-043): a quiz whose finding is gone drops out', async () => {
+    const { a } = await seed();
+    expect((await get(`/api/quizzes/${a}`, alice)).body.issues).toHaveLength(1);
+    models.get('m-pub')!.areas = { t1: [AREA] };
+    expect((await issues(alice)).elements).toEqual([]);
+    models.get('m-pub')!.published = false;
+    const res = await issues(alice);
+    expect(res.elements.map((e) => e.id)).toEqual([a]);
+    expect(res.elements[0]!.issueCount).toBe((await get(`/api/quizzes/${a}`, alice)).body.issues.length);
+  });
+
+  it('QZ-047: other filters still apply (state, name), paging cuts the filtered rows, size is at most 20, total counts matches', async () => {
+    for (let i = 1; i <= 25; i++)
+      await createQuiz({ name: `Rozbitý ${String(i).padStart(2, '0')}`, questions: [texture()] });
+    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    const all = await issues(alice, '&size=100');
+    expect(all.elements).toHaveLength(20);
+    expect(all.total).toBe(25);
+    const next = await issues(alice, '&size=20&page=1');
+    expect(next.elements).toHaveLength(5);
+    expect(next.page).toBe(1);
+    expect(new Set([...all.elements, ...next.elements].map((e) => e.id)).size).toBe(25);
+    expect((await issues(alice, '&state=published')).total).toBe(0);
+    expect((await issues(alice, '&state=draft&name=rozbity 07')).elements).toHaveLength(1);
+  });
+
+  it('QZ-047: hasIssues=false is the plain list; any other value is 400 REQUEST_INVALID', async () => {
+    const { b } = await seed();
+    const plain = await get('/api/quizzes?hasIssues=false', alice);
+    expect(plain.status).toBe(200);
+    expect(plain.body.elements.map((e: { id: string }) => e.id)).toContain(b);
+    for (const e of plain.body.elements) expect(e).not.toHaveProperty('issueCount');
+    const bad = await get('/api/quizzes?hasIssues=maybe', alice);
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ parameter: 'hasIssues' }] });
+  });
+
+  it('QZ-047: a quiz without models is never checked (no call to models), and the answer key is not in the rows', async () => {
+    await createQuiz({ name: 'Bez modelu', questions: [single()] });
+    const before = (await quizzes().find().toArray()).length;
+    const spy = vi.spyOn(fakeModels, 'getAreas');
+    const res = await issues(alice);
+    expect(res.elements).toEqual([]);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(before).toBe(1);
+    expect(JSON.stringify(await issues(carol))).not.toContain('correctItemId');
+  });
+});
+
 // --------------------------------------------------------------------------------------------- generated matrix cells
 
 const QUIZ_OPS = [
@@ -1087,7 +1173,10 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
   const facts = c.resource(sub);
   const conditions = facts.conditions ?? {};
   const owned = facts.ownerId === sub;
-  const parsed = parseQuiz(input({ questions: [single()] }) as never, { makeId: makeItemId });
+  // quiz.list-issues (QZ-047): q-1 has a texture question whose area is gone from the model, so it has one finding.
+  const broken = c.action === 'quiz.list-issues';
+  if (broken) models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+  const parsed = parseQuiz(input({ questions: [broken ? texture() : single()] }) as never, { makeId: makeItemId });
   if (!parsed.ok) throw new Error('fixture invalid');
   const now = new Date();
   const chapterId = conditions['chapter-access'] === false ? 'ch-hidden' : null;
@@ -1102,10 +1191,10 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     maxAttempts: null,
     showCorrectAnswers: false,
     questions: [...parsed.quiz.questions],
-    modelIds: [],
+    modelIds: broken ? ['m-pub'] : [],
     questionCount: 1,
     maxScore: 1,
-    hasTextureQuestion: false,
+    hasTextureQuestion: broken,
     state: conditions['published'] === true ? 'published' : 'draft',
     ownerId: owned ? sub : 'someone-else',
     creatorId: owned ? sub : 'someone-else',
@@ -1126,7 +1215,10 @@ async function callCase(c: CellCase) {
   const res = await (() => {
     switch (c.operationId) {
       case 'listQuizzes':
-        return http().get('/api/quizzes').set(headers);
+        // The cells of quiz.list-issues are the cells of the hasIssues=true filter (QZ-047); the others of the plain list.
+        return http()
+          .get(c.action === 'quiz.list-issues' ? '/api/quizzes?hasIssues=true' : '/api/quizzes')
+          .set(headers);
       case 'createQuiz':
         return http()
           .post('/api/quizzes')
@@ -1159,7 +1251,9 @@ async function callCase(c: CellCase) {
 }
 
 describe('quizzes: every matrix cell over HTTP (generated)', () => {
-  it.each(cases.filter((c) => c.shadowedBy === undefined).map((c) => [c.name, c] as const))('%s', async (_, c) => {
+  it.each(
+    cases.filter((c) => c.shadowedBy === undefined && c.action !== 'quiz.list-issues').map((c) => [c.name, c] as const),
+  )('%s', async (_, c) => {
     const { before, res } = await callCase(c);
     if (c.operationId === 'listQuizzes') {
       expect(res.status).toBe(200);
@@ -1186,8 +1280,22 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
     expect(JSON.stringify(res.body)).not.toContain('correctItemId');
   });
 
+  // quiz.list-issues (QZ-047): the filter lists a broken quiz only where the cell of THIS action allows it. Another action
+  // of the operation (a teacher reads every quiz, Q10 A) does not widen it, so shadowed cases are checked too: the
+  // quiz is in the plain list (read-others) but not in `hasIssues=true`.
+  it.each(cases.filter((c) => c.action === 'quiz.list-issues').map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const { res } = await callCase(c);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rows = res.body.elements as { id: string; issueCount?: number }[];
+    expect(rows.some((e) => e.id === 'q-1')).toBe(c.expected.allowed);
+    expect(res.body.total).toBe(c.expected.allowed ? 1 : 0);
+    if (c.expected.allowed) expect(rows[0]!.issueCount).toBe(1);
+  });
+
   it.each(
-    cases.filter((c) => c.shadowedBy !== undefined).map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
+    cases
+      .filter((c) => c.shadowedBy !== undefined && c.action !== 'quiz.list-issues')
+      .map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
   )('%s', async (_, c) => {
     const { res } = await callCase(c);
     if (c.operationId === 'listQuizzes') {

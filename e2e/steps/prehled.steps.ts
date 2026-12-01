@@ -1,0 +1,228 @@
+// Steps of features/prehled.feature (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065). The data of each role is made once
+// per worker through the API (lib/dashboard.ts) and deleted afterwards; the page is read in the real UI. Texts by
+// "<namespace>:<key>" of the cs catalogs (lib/texts.ts), waits on what the page reports, never on fixed sleeps.
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { createBdd } from 'playwright-bdd';
+import { apiAs } from '../lib/api';
+import {
+  STUDENT,
+  studentOverviewFixture,
+  teacherOverviewFixture,
+  type StudentOverview,
+  type TeacherOverview,
+} from '../lib/dashboard';
+import type { TestUser } from '../lib/keycloak';
+import { settle } from '../lib/routes';
+import { useSession } from '../lib/session';
+import { catalogText, texts } from '../lib/texts';
+import { test as base } from './prihlaseni.steps';
+
+const test = base.extend<object, { student: StudentOverview; teacher: TeacherOverview }>({
+  student: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
+    async ({}, use) => {
+      const student = await studentOverviewFixture();
+      try {
+        await use(student);
+      } finally {
+        await student.cleanup();
+      }
+    },
+    { scope: 'worker', timeout: 240_000 },
+  ],
+  teacher: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
+    async ({}, use) => {
+      const teacher = await teacherOverviewFixture();
+      try {
+        await use(teacher);
+      } finally {
+        await teacher.cleanup();
+      }
+    },
+    { scope: 'worker', timeout: 300_000 },
+  ],
+});
+export { test };
+
+const { Given, When, Then } = createBdd(test);
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+const t = (key: string) => catalogText(`dashboard:${key}`);
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), template);
+const block = (page: Page, key: string): Locator => page.getByRole('region', { name: t(`${key}.title`) });
+const GREETING = texts.dashboard.greeting.split('{name}')[0]!;
+
+async function openOverview(page: Page) {
+  await page.goto('/prehled');
+  await settle(page);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
+  // Every block has left its skeleton: it shows its data, its empty state or its error.
+  await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
+}
+
+When('uživatel {string} otevře přehled', async ({ page, context }, user: TestUser) => {
+  await useSession(context, user);
+  await openOverview(page);
+});
+
+Then('je na přehledu a vidí pozdrav', async ({ page }) => {
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/prehled');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
+});
+
+Then('v hlavní navigaci je odkaz na přehled označený jako aktuální stránka', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: texts.shell.nav.label });
+  await expect(nav.getByRole('link', { name: texts.shell.nav.dashboard })).toHaveAttribute('aria-current', 'page');
+});
+
+Then('přehled nehlásí žádnou chybu bloku', async ({ page }) => {
+  // Only once every block has left its skeleton does "no alert" mean something.
+  await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+Then('stránka přehledu nemá závažné porušení přístupnosti', async ({ page }) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+});
+
+// ------------------------------------------------------------------------------------------------------- student
+
+Given(
+  'student {string} má rozečtenou kapitolu učitelky {string} a rozepsaný pokus jejího kvízu',
+  async ({ student }, _student: string, _teacher: string) => {
+    expect(student.attemptId).toBeTruthy();
+  },
+);
+
+Then('vidí čtyři bloky přehledu studenta a žádný blok učitele', async ({ page }) => {
+  for (const key of ['reading', 'todo', 'results', 'news']) await expect(block(page, key)).toBeVisible();
+  for (const key of ['actions', 'drafts', 'submitted', 'attention'])
+    await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
+});
+
+Then(
+  'v bloku „Pokračovat ve čtení“ je jeho kapitola s postupem {int} z {int}',
+  async ({ page, student }, read: number, total: number) => {
+    const row = block(page, 'reading').getByRole('listitem').filter({ hasText: student.chapter.name });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(fill(t('reading.progress'), { read, count: total }));
+    await expect(row.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuenow',
+      String(Math.round((read / total) * 100)),
+    );
+  },
+);
+
+Then('v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz', async ({ page, student }) => {
+  const row = block(page, 'todo').getByRole('listitem').filter({ hasText: student.quiz.name });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(t('todo.noLimit'));
+  await expect(row.getByRole('link', { name: new RegExp(`^${t('todo.finish')}`) })).toBeVisible();
+});
+
+When('klikne u své kapitoly na Pokračovat', async ({ page, student }) => {
+  await block(page, 'reading')
+    .getByRole('listitem')
+    .filter({ hasText: student.chapter.name })
+    .getByRole('link', { name: new RegExp(`^${t('reading.continue')}`) })
+    .click();
+});
+
+Then('otevře se jeho kapitola na poslední přečtené podkapitole', async ({ page, student }) => {
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/chapters/${student.chapter.id}`);
+  await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe(student.lastSubchapterId);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(student.chapter.name);
+});
+
+When('klikne u svého rozepsaného kvízu na Dokončit', async ({ page, student }) => {
+  await block(page, 'todo')
+    .getByRole('listitem')
+    .filter({ hasText: student.quiz.name })
+    .getByRole('link', { name: new RegExp(`^${t('todo.finish')}`) })
+    .click();
+});
+
+Then('otevře se jeho běžící pokus bez zahájení nového', async ({ page, student }) => {
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/quizzes/${student.quiz.id}/pokus`);
+  await expect(page.getByText(student.quiz.name).first()).toBeVisible();
+  // The player continued the attempt of the overview (ASM-004), it did not start a second one.
+  const me = await apiAs(STUDENT);
+  try {
+    const state = (await (await me.get(`/api/attempts?quizId=${student.quiz.id}`)).json()) as {
+      attemptsUsed: number;
+      running: { attemptId: string } | null;
+    };
+    expect(state.attemptsUsed).toBe(1);
+    expect(state.running?.attemptId).toBe(student.attemptId);
+  } finally {
+    await me.dispose();
+  }
+});
+
+Then('bloky „Pokračovat ve čtení“ a „Poslední výsledky“ ukazují prázdný stav', async ({ page }) => {
+  await expect(block(page, 'reading')).toContainText(t('reading.empty'));
+  await expect(block(page, 'results')).toContainText(t('results.empty'));
+});
+
+// ------------------------------------------------------------------------------------------------------- teacher
+
+Given(
+  'učitelka {string} má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka {string} má vlastní koncept',
+  async ({ teacher }, _alice: string, _dana: string) => {
+    expect(teacher.ownDraft.id).toBeTruthy();
+  },
+);
+
+Then('vidí čtyři bloky přehledu učitele a žádný blok studenta', async ({ page }) => {
+  for (const key of ['actions', 'drafts', 'submitted', 'attention']) await expect(block(page, key)).toBeVisible();
+  for (const key of ['reading', 'todo', 'results', 'news'])
+    await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
+});
+
+Then('rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu', async ({ page }) => {
+  const actions = block(page, 'actions');
+  await expect(actions.getByRole('link', { name: t('actions.chapter') })).toHaveAttribute('href', '/chapters/novy');
+  await expect(actions.getByRole('link', { name: t('actions.model') })).toHaveAttribute('href', '/models/novy');
+  await expect(actions.getByRole('link', { name: t('actions.quiz') })).toHaveAttribute('href', '/quizzes/novy');
+});
+
+Then('„Moje koncepty“ ukazují její koncept kvízu a ne koncept {string}', async ({ page, teacher }, _other: string) => {
+  const drafts = block(page, 'drafts');
+  const row = drafts.getByRole('listitem').filter({ hasText: teacher.ownDraft.name });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(t('drafts.badge'));
+  await expect(row.getByRole('link', { name: new RegExp(`^${t('drafts.edit')}`) })).toHaveAttribute(
+    'href',
+    `/quizzes/${teacher.ownDraft.id}/upravit`,
+  );
+  // The other teacher's draft is a quiz she may read (Q10 A), but it is not hers: nowhere on the page.
+  await expect(page.getByText(teacher.foreignDraft.name)).toHaveCount(0);
+});
+
+Then('„Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho opravu', async ({ page, teacher }) => {
+  const row = block(page, 'attention').getByRole('listitem').filter({ hasText: teacher.broken.name });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(fill(t('attention.item'), { name: teacher.broken.name, count: 1 }).split('{')[0]!);
+  await expect(row.getByRole('link', { name: new RegExp(`^${t('attention.fix')}`) })).toHaveAttribute(
+    'href',
+    `/quizzes/${teacher.broken.id}/upravit`,
+  );
+});
+
+Then(
+  '„Nově odevzdané kvízy“ ukazují kvíz, který odevzdal student, s průměrem a nejhorší otázkou',
+  async ({ page, teacher }) => {
+    const row = block(page, 'submitted').getByRole('listitem').filter({ hasText: teacher.submitted.quiz.name });
+    await expect(row).toBeVisible();
+    // 1 of 2 answers right: average 50 %, the worst question is the second (0 %).
+    await expect(row).toContainText(/Průměr 50\s?%/);
+    await expect(row).toContainText(/nejhorší otázka 2 \(0\s?%\)/);
+    await expect(row.getByRole('link', { name: new RegExp(`^${t('submitted.results')}`) })).toHaveAttribute(
+      'href',
+      `/quizzes/${teacher.submitted.quiz.id}/vysledky`,
+    );
+  },
+);

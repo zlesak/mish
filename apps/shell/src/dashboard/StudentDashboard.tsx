@@ -1,0 +1,252 @@
+import { useFormat, useTranslation } from '@mish/i18n';
+import type { MyAttempt } from '@mish/api-client/assessment';
+import type { ReadingChapter } from '@mish/api-client/chapters';
+import type { QuickQuiz } from '@mish/api-client/quizzes';
+import { Block, blockState, ButtonLink, Item } from './Block';
+import { limits, useStudentData } from './data';
+import styles from './Dashboard.module.css';
+import { links } from './links';
+
+const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+
+/** "Pokračovat ve čtení" (from the reading progress, V11-4): the chapter, how far, and a link to the last subchapter. */
+function ReadingItem({ entry }: { entry: ReadingChapter }) {
+  const { t } = useTranslation('dashboard');
+  const format = useFormat();
+  const name = entry.chapter.name ?? '';
+  const read = entry.progress.readSubchapterIds.length;
+  const percent = entry.subchapterCount === 0 ? 0 : Math.min(100, Math.round((read / entry.subchapterCount) * 100));
+  const when = entry.progress.lastVisited;
+  return (
+    <Item
+      name={name}
+      meta={[
+        t('reading.progress', { read, count: entry.subchapterCount }),
+        when ? t('reading.last', { when: format.dateTime(when) }) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      action={
+        <ButtonLink
+          href={links.chapter(entry.chapter.id ?? '', entry.progress.lastSubchapterId)}
+          label={t('linkLabel', { action: t('reading.continue'), name })}
+          tone="primary"
+        >
+          {t('reading.continue')}
+        </ButtonLink>
+      }
+    >
+      <div
+        className={styles.bar}
+        role="progressbar"
+        aria-label={t('reading.barLabel', { name })}
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <span className={styles.fill} style={{ inlineSize: `${percent}%` }} />
+      </div>
+    </Item>
+  );
+}
+
+function AttemptItem({ attempt }: { attempt: MyAttempt }) {
+  const { t } = useTranslation('dashboard');
+  const left =
+    attempt.remainingSeconds === null || attempt.remainingSeconds === undefined
+      ? t('todo.noLimit')
+      : t('todo.remaining', { minutes: Math.max(1, Math.ceil(attempt.remainingSeconds / 60)) });
+  return (
+    <Item
+      name={attempt.quizName}
+      meta={`${t('todo.running', { answered: attempt.answeredCount, total: attempt.questionCount })} · ${left}`}
+      action={
+        <ButtonLink
+          href={links.attempt(attempt.quizId)}
+          label={t('linkLabel', { action: t('todo.finish'), name: attempt.quizName })}
+        >
+          {t('todo.finish')}
+        </ButtonLink>
+      }
+    />
+  );
+}
+
+function QuizItem({ quiz }: { quiz: QuickQuiz }) {
+  const { t } = useTranslation('dashboard');
+  const name = quiz.name ?? '';
+  const meta = [
+    quiz.chapterName ? t('todo.chapter', { name: quiz.chapterName }) : null,
+    t('todo.meta', { questions: quiz.questionCount }),
+    quiz.timeLimit > 0 ? t('todo.metaTime', { minutes: quiz.timeLimit }) : t('todo.noLimit'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Item
+      name={name}
+      meta={meta}
+      action={
+        <ButtonLink href={links.quiz(quiz.id ?? '')} label={t('linkLabel', { action: t('todo.open'), name })}>
+          {t('todo.open')}
+        </ButtonLink>
+      }
+    />
+  );
+}
+
+/** The student's overview (NAV-005, R55): five calls, four blocks, each with its own state. */
+export function StudentDashboard() {
+  const { t } = useTranslation('dashboard');
+  const format = useFormat();
+  const q = useStudentData();
+
+  const reading = blockState([q.reading], () => q.reading.data?.elements ?? []);
+
+  const todo = blockState([q.attempts, q.quizzes, q.results], () => {
+    const running = q.attempts.data ?? [];
+    const taken = new Set([...(q.results.data?.elements ?? []).map((r) => r.quizId), ...running.map((a) => a.quizId)]);
+    const open = (q.quizzes.data?.elements ?? []).filter((quiz) => quiz.id !== undefined && !taken.has(quiz.id));
+    return { running, open: open.slice(0, Math.max(0, limits.shown - running.length)) };
+  });
+
+  const latest = blockState([q.results], () => (q.results.data?.elements ?? []).slice(0, limits.shown));
+
+  const news = blockState([q.chapters, q.quizzes], () =>
+    [
+      ...(q.chapters.data?.elements ?? []).map((c) => ({
+        kind: 'chapter' as const,
+        id: c.id ?? '',
+        name: c.name ?? '',
+        updated: c.updated,
+      })),
+      ...(q.quizzes.data?.elements ?? []).map((z) => ({
+        kind: 'quiz' as const,
+        id: z.id ?? '',
+        name: z.name ?? '',
+        updated: z.updated,
+      })),
+    ]
+      .sort((a, b) => time(b.updated) - time(a.updated))
+      .slice(0, limits.shown),
+  );
+
+  return (
+    <div className={styles.grid}>
+      <Block
+        title={t('reading.title')}
+        className={`${styles.wide} ${styles.primary}`}
+        state={reading}
+        isEmpty={(items) => items.length === 0}
+        empty={
+          <>
+            <p>{t('reading.empty')}</p>
+            <ButtonLink href={links.chapters}>{t('reading.emptyAction')}</ButtonLink>
+          </>
+        }
+      >
+        {(items) => (
+          <ul className={styles.list}>
+            {items.map((entry) => (
+              <ReadingItem key={entry.chapter.id} entry={entry} />
+            ))}
+          </ul>
+        )}
+      </Block>
+
+      <Block
+        title={t('todo.title')}
+        state={todo}
+        isEmpty={(d) => d.running.length + d.open.length === 0}
+        empty={<p>{t('todo.empty')}</p>}
+      >
+        {(d) => (
+          <>
+            <ul className={styles.list}>
+              {d.running.map((a) => (
+                <AttemptItem key={a.attemptId} attempt={a} />
+              ))}
+              {d.open.map((quiz) => (
+                <QuizItem key={quiz.id} quiz={quiz} />
+              ))}
+            </ul>
+            <a className={styles.more} href={links.quizzes}>
+              {t('todo.all')}
+            </a>
+          </>
+        )}
+      </Block>
+
+      <Block
+        title={t('results.title')}
+        state={latest}
+        isEmpty={(items) => items.length === 0}
+        empty={<p>{t('results.empty')}</p>}
+      >
+        {(items) => (
+          <>
+            <ul className={styles.list}>
+              {items.map((r) => {
+                const name = t('results.label', {
+                  name: r.name ?? '',
+                  percentage: format.percentage(r.percentage, { wholeDown: true }),
+                });
+                return (
+                  <Item
+                    key={r.id}
+                    name={name}
+                    meta={r.created ? format.date(r.created) : undefined}
+                    action={
+                      <ButtonLink
+                        href={links.result(r.id ?? '')}
+                        label={t('linkLabel', { action: t('results.detail'), name })}
+                      >
+                        {t('results.detail')}
+                      </ButtonLink>
+                    }
+                  />
+                );
+              })}
+            </ul>
+            <a className={styles.more} href={links.myResults}>
+              {t('results.all')}
+            </a>
+          </>
+        )}
+      </Block>
+
+      <Block
+        title={t('news.title')}
+        className={styles.wide}
+        state={news}
+        isEmpty={(items) => items.length === 0}
+        empty={<p>{t('news.empty')}</p>}
+      >
+        {(items) => (
+          <ul className={styles.list}>
+            {items.map((item) => {
+              const name =
+                item.kind === 'chapter' ? t('news.chapter', { name: item.name }) : t('news.quiz', { name: item.name });
+              const action = item.kind === 'chapter' ? t('news.readChapter') : t('news.openQuiz');
+              return (
+                <Item
+                  key={`${item.kind}-${item.id}`}
+                  name={name}
+                  meta={item.updated ? t('news.updated', { when: format.date(item.updated) }) : undefined}
+                  action={
+                    <ButtonLink
+                      href={item.kind === 'chapter' ? links.chapter(item.id) : links.quiz(item.id)}
+                      label={t('linkLabel', { action, name })}
+                    >
+                      {action}
+                    </ButtonLink>
+                  }
+                />
+              );
+            })}
+          </ul>
+        )}
+      </Block>
+    </div>
+  );
+}

@@ -616,10 +616,7 @@ objects:
           tedy mohou vyzkoušet. Další kroky pokusu řídí akce attempt.*.
         change: Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly.
       list-issues:
-        operations: []
-        contractGap: >-
-          V11-10 připojí listQuizzes (parametr hasIssues=true, R55); dnes výpis parametr ignoruje a připojení
-          nové akce k obsluhované operaci by změnilo filtr výpisu nad starým kódem.
+        operations: [listQuizzes]
         basis: ['#63', QZ-047, 'ADR 0007 R55']
         cells:
           teacher: { effect: allow, when: [owner] }
