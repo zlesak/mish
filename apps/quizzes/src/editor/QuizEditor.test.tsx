@@ -194,6 +194,8 @@ const enter = (element: HTMLElement, text: string) =>
 
 /** Tests that author a whole quiz (many clicks and fields) get their own limit, not the default 5 s. */
 const LONG = 60_000;
+/** The model picker opens a lazy dialog and lists the models from a request: up to 15 s on a loaded runner. */
+const PICKER_WAIT = 15_000;
 
 const field = (label: string) => screen.getByRole('textbox', { name: new RegExp(`^${label}`) });
 const lastQuestion = (n: number) => within(screen.getByRole('region', { name: new RegExp(t('card.label', { n })) }));
@@ -334,8 +336,9 @@ describe('creating a quiz (#90)', () => {
       q = lastQuestion(6);
       enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');
       await u.click(q.getByRole('button', { name: t('texture.choose') }));
-      const dialog = await screen.findByRole('dialog');
-      await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }));
+      // The picker is a lazy dialog over a fetched list: its own wait, not the default 1 s (GitHub runner, #209).
+      const dialog = await screen.findByRole('dialog', {}, { timeout: PICKER_WAIT });
+      await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }, { timeout: PICKER_WAIT }));
       await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       // The picker offered only published models.
@@ -440,7 +443,8 @@ describe('models and publishing (R43, #46)', () => {
     const q = lastQuestion(1);
     enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');
     await u.click(q.getByRole('button', { name: t('texture.choose') }));
-    const dialog = await screen.findByRole('dialog');
+    // The picker is a lazy dialog over a fetched list: its own wait, not the default 1 s (GitHub runner, #209).
+    const dialog = await screen.findByRole('dialog', {}, { timeout: PICKER_WAIT });
     return { u, dialog };
   }
 
@@ -487,7 +491,7 @@ describe('models and publishing (R43, #46)', () => {
     'the picker offers published models and a chosen area from the model (a click on it) is the key',
     async () => {
       const { u, dialog } = await textureQuiz();
-      await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }));
+      await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }, { timeout: PICKER_WAIT }));
       await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       // One texture with areas: taken at once. The scene (stand-in) is shown on request and a click on it picks the area.
