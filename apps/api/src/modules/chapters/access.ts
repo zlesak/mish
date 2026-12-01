@@ -14,8 +14,11 @@ import type { AccessGrantDocument, ChapterDocument } from './chapter';
  * `accessGrantFilter` as a Mongo query for lists (README "výpisy nevracejí 403"). `chapters.test.ts` ("NIT1: the two forms …")
  * checks them against each other on the same grants, to the millisecond at both bounds.
  *
- * Groups: there is no groups module in v1 M2 (courses and groups come with #120), so the caller's group membership is
- * unknown and a `group` grant never applies (fail closed); creating one is refused (GROUP_NOT_FOUND).
+ * Groups (v1.1, ADR 0007 R60, CRS-016): a `group` grant applies to the group's *current* members. Both forms take the
+ * caller's group ids (`groupIds`), read from `courses` once per request (`GroupDirectory.groupIdsOf`, never cached across
+ * requests, S6), so leaving a group ends access at the next request, in the detail and in every list alike. A caller
+ * whose groups were not read (`[]`) gets no group grant (fail closed). Callers read them only when the answer can
+ * depend on them (`filterNeedsGroups`: a list filtered by `access-grant`; `hasGroupGrant`: a chapter with a group grant).
  */
 
 /** CRS-003: inside [validFrom, validTo], bounds included, a missing bound = unbounded. */
@@ -26,25 +29,50 @@ export function grantActive(grant: Pick<AccessGrantDocument, 'validFrom' | 'vali
   );
 }
 
-/** CRS-002: the grant is for the caller personally or for every signed-in user, and active now. */
-export function grantApplies(grant: AccessGrantDocument, principal: Principal, now: Date): boolean {
-  const target =
-    grant.target.type === 'all-authenticated' ||
-    (grant.target.type === 'user' && grant.target.userId !== undefined && grant.target.userId === principal.sub);
-  return target && grantActive(grant, now);
+/**
+ * CRS-002, CRS-016: the grant is for the caller personally, for a group the caller is a member of now (`groupIds`), or
+ * for every signed-in user, and active now.
+ */
+export function grantApplies(
+  grant: AccessGrantDocument,
+  principal: Principal,
+  groupIds: readonly string[],
+  now: Date,
+): boolean {
+  const { target } = grant;
+  const applies =
+    target.type === 'all-authenticated' ||
+    (target.type === 'user' && target.userId !== undefined && target.userId === principal.sub) ||
+    (target.type === 'group' && target.groupId !== undefined && groupIds.includes(target.groupId));
+  return applies && grantActive(grant, now);
 }
 
-export function hasAccessGrant(doc: Pick<ChapterDocument, 'accessGrants'>, principal: Principal, now: Date): boolean {
-  return doc.accessGrants.some((g) => grantApplies(g, principal, now));
+export function hasAccessGrant(
+  doc: Pick<ChapterDocument, 'accessGrants'>,
+  principal: Principal,
+  groupIds: readonly string[],
+  now: Date,
+): boolean {
+  return doc.accessGrants.some((g) => grantApplies(g, principal, groupIds, now));
 }
 
 /** The same condition as a query on the chapters collection. */
-export function accessGrantFilter(principal: Principal, now: Date): Filter<ChapterDocument> {
+export function accessGrantFilter(
+  principal: Principal,
+  groupIds: readonly string[],
+  now: Date,
+): Filter<ChapterDocument> {
   return {
     accessGrants: {
       $elemMatch: {
         $and: [
-          { $or: [{ 'target.type': 'all-authenticated' }, { 'target.type': 'user', 'target.userId': principal.sub }] },
+          {
+            $or: [
+              { 'target.type': 'all-authenticated' },
+              { 'target.type': 'user', 'target.userId': principal.sub },
+              { 'target.type': 'group', 'target.groupId': { $in: [...groupIds] } },
+            ],
+          },
           { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
           { $or: [{ validTo: null }, { validTo: { $gte: now } }] },
         ],
@@ -53,15 +81,30 @@ export function accessGrantFilter(principal: Principal, now: Date): Filter<Chapt
   } as Filter<ChapterDocument>;
 }
 
+/** Whether a grant of the chapter can depend on group membership (else the loader need not read the groups). */
+export function hasGroupGrant(doc: Pick<ChapterDocument, 'accessGrants'>): boolean {
+  return doc.accessGrants.some((g) => g.target.type === 'group');
+}
+
+/** Whether a list's pending filter uses `access-grant` (else its query does not depend on group membership). */
+export function filterNeedsGroups(filter: PendingFilter): boolean {
+  return !filter.unrestricted && filter.anyOf.some(({ when }) => when.includes('access-grant'));
+}
+
 /** The matrix facts of a loaded chapter (checkOrder step "load"). */
-export function chapterFacts(doc: ChapterDocument, principal: Principal, now: Date): ResourceFacts {
+export function chapterFacts(
+  doc: ChapterDocument,
+  principal: Principal,
+  groupIds: readonly string[],
+  now: Date,
+): ResourceFacts {
   return {
     entity: doc,
     ownerId: doc.ownerId,
     conditions: {
       published: doc.state === 'published',
       draft: doc.state === 'draft',
-      'access-grant': hasAccessGrant(doc, principal, now),
+      'access-grant': hasAccessGrant(doc, principal, groupIds, now),
       'chapter-owner': doc.ownerId !== null && doc.ownerId === principal.sub,
     },
     audit: { type: 'chapter', id: doc._id, name: doc.name },
@@ -72,7 +115,12 @@ export function chapterFacts(doc: ChapterDocument, principal: Principal, now: Da
  * Turns the guard's pending conditions of a list into a query (fail closed: a condition this module cannot express
  * throws instead of being dropped). `null` = the caller may see nothing.
  */
-export function readFilter(filter: PendingFilter, principal: Principal, now: Date): Filter<ChapterDocument> | null {
+export function readFilter(
+  filter: PendingFilter,
+  principal: Principal,
+  groupIds: readonly string[],
+  now: Date,
+): Filter<ChapterDocument> | null {
   if (filter.unrestricted) return {};
   const alternatives = filter.anyOf.map(({ when }) => {
     const clauses: Filter<ChapterDocument>[] = when.map((condition) => {
@@ -87,7 +135,7 @@ export function readFilter(filter: PendingFilter, principal: Principal, now: Dat
           // D6/AUTH-009: content without an owner counts as foreign.
           return { ownerId: { $ne: principal.sub } };
         case 'access-grant':
-          return accessGrantFilter(principal, now);
+          return accessGrantFilter(principal, groupIds, now);
         default:
           throw new Error(`chapter lists cannot filter by condition ${condition}`);
       }

@@ -4,6 +4,7 @@ import { ServiceKitModule, type ServiceKitOptions } from '@mish/service-kit';
 import { HealthController } from './health/health.controller';
 import { AssessmentModule } from './modules/assessment';
 import { ChaptersModule } from './modules/chapters';
+import { CoursesModule } from './modules/courses';
 import { DocsModule } from './modules/docs';
 import { FlagsModule } from './modules/flags';
 import { ModelsModule } from './modules/models';
@@ -35,6 +36,7 @@ export class AppModule {
         ChaptersModule,
         QuizzesModule,
         UsersModule,
+        CoursesModule,
         SearchModule,
         DocsModule,
         AssessmentModule,

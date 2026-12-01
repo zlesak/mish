@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Filter, FindOptions } from 'mongodb';
 import type { ChapterContent } from '@mish/content';
 import { KIT_MATRIX, type PendingFilter, type PermissionMatrix, type Principal } from '@mish/service-kit';
-import { pendingFilterFor, readFilter } from './access';
+import { filterNeedsGroups, pendingFilterFor, readFilter } from './access';
 import {
   LIST_PROJECTION,
   toQuickView,
@@ -11,6 +11,7 @@ import {
   type QuickChapterView,
 } from './chapter';
 import { ChaptersService } from './chapters.service';
+import { GroupDirectory } from './ports';
 
 /** What the search index reads of a chapter (R26): the current primary data, never an event's copy. */
 export interface ChapterForIndex {
@@ -70,6 +71,7 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
   constructor(
     private readonly chapters: ChaptersService,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+    private readonly groups: GroupDirectory,
   ) {
     super();
   }
@@ -124,7 +126,9 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
     options: FindOptions,
   ): Promise<ChapterDocument[]> {
     if (ids.length === 0) return [];
-    const access = readFilter(filter, principal, new Date());
+    // CRS-016: the caller's groups on this request, only when the filter can depend on them (S6).
+    const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return [];
     const where: Filter<ChapterDocument> = { $and: [access, { _id: { $in: [...ids] } }] };
     return this.chapters.collection.find(where, options).toArray();

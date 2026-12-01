@@ -161,8 +161,9 @@ describe('listUsers (R32, #113, user.read-teachers)', () => {
     expectShape('users.yaml#/components/schemas/KnownUserPage', res.body);
     expect(res.body.total).toBe(2);
     expect(res.body.elements).toEqual([
-      { id: 'alice', name: 'Alice Nováková', roles: ['teacher'], lastSeen: T0.toISOString() },
-      { id: 'dana', name: 'dana', roles: ['teacher'], lastSeen: T0.toISOString() },
+      // v1.1 (V11-7, R61): the login (preferred_username) is recorded and listed too.
+      { id: 'alice', name: 'Alice Nováková', login: 'alice', roles: ['teacher'], lastSeen: T0.toISOString() },
+      { id: 'dana', name: 'dana', login: 'dana', roles: ['teacher'], lastSeen: T0.toISOString() },
     ]);
   });
 
@@ -205,7 +206,7 @@ describe('known users are recorded at most once per 15 minutes (clock)', () => {
 
   it('the limit holds in the database too: another instance (empty memo) does not write inside the interval', async () => {
     const service = app.get(UsersService);
-    const user = { sub: 'alice', name: 'Alice', roles: ['teacher' as const] };
+    const user = { sub: 'alice', name: 'Alice', login: null, roles: ['teacher' as const] };
     expect(await service.record(user)).toBe(true);
     const other = new UsersService(app.get(UsersService)['mongo' as never], () => new Date(T0.getTime() + 60_000));
     expect(await other.record({ ...user, name: 'Changed' })).toBe(false);
@@ -263,7 +264,7 @@ describe('names come only from the token the guard verified (hardening)', () => 
 
   it('seenUserFrom: the id is the verified principal; a payload for someone else writes nothing', async () => {
     const header = (await bearer('user-a', ['teacher'], { name: 'User A' })).Authorization;
-    expect(seenUserFrom('user-a', header)).toEqual({ sub: 'user-a', name: 'User A', roles: ['teacher'] });
+    expect(seenUserFrom('user-a', header)).toEqual({ sub: 'user-a', name: 'User A', login: null, roles: ['teacher'] });
     expect(seenUserFrom('user-b', header)).toBeNull();
     expect(seenUserFrom(undefined, header)).toBeNull();
     expect(seenUserFrom('user-a', undefined)).toBeNull();
@@ -433,6 +434,126 @@ describe('UsersPublicApi', () => {
     expect(await users().findOne({ _id: 'alice' })).toBeNull();
     await signIn(alice);
     expect(await api.isTeacher('alice')).toBe(true);
+  });
+});
+
+// ------------------------------------------------------------------------------- searchStudents (v1.1, V11-7)
+
+describe('AUTH-026: searchStudents – students to add to a group (R61, S7)', () => {
+  /** Signs in a student with a display name and a login (preferred_username). */
+  const student = (sub: string, name: string, login: string) => () =>
+    bearer(sub, ['student'], { name, preferred_username: login });
+  const teacherWithStudent = () =>
+    bearer('dana', ['student', 'teacher'], { name: 'Dana Barová', preferred_username: 'dana' });
+  const search = async (q: string, who = alice, extra = '') =>
+    http()
+      .get(`/api/users/students?q=${encodeURIComponent(q)}${extra}`)
+      .set(await who());
+
+  beforeEach(async () => {
+    await signIn(student('bart', 'Bart Student', 'bart'));
+    await signIn(student('erik', 'Erik Šťastný', 'erik.s'));
+    await signIn(teacherWithStudent);
+    await signIn(alice);
+    await signIn(carol);
+  });
+
+  it('AUTH-026: alice q=bar → [{id: bart, name, login: bart}] only (id, name, login; no roles, lastSeen, email)', async () => {
+    const res = await search('bar');
+    expect(res.status).toBe(200);
+    // Dana Barová matches the name but has `teacher`: never in a student search.
+    expect(res.body).toEqual([{ id: 'bart', name: 'Bart Student', login: 'bart' }]);
+    expectShape('users.yaml#/paths/~1users~1students/get/responses/200/content/application~1json/schema', res.body);
+  });
+
+  it('AUTH-026: name or login, without case or diacritics, literally (not a regex); the admin may search too', async () => {
+    expect((await search('STASTN')).body).toEqual([{ id: 'erik', name: 'Erik Šťastný', login: 'erik.s' }]);
+    expect((await search('ik.s')).body.map((u: { id: string }) => u.id)).toEqual(['erik']);
+    expect((await search('i.s')).body).toEqual([]); // `.` is a literal dot, not "any character"
+    expect((await search('.*.')).body).toEqual([]);
+    expect((await search('stud', carol)).body.map((u: { id: string }) => u.id)).toEqual(['bart']);
+  });
+
+  it('AUTH-026: q shorter than 3 characters after trimming → 400 REQUEST_INVALID naming q; no q → 400', async () => {
+    // DEVCR-V11-7 MAJOR-1: measured after normalization – combining marks alone would become "" and match everyone.
+    for (const q of ['ba', '  ba  ', '', '   ', '\u0301\u0301\u0301', 'b\u0301\u0301', ' \u0301a\u0301b\u0301 ']) {
+      const res = await search(q);
+      expect(res.status, JSON.stringify(q)).toBe(400);
+      expect(res.body.code).toBe('REQUEST_INVALID');
+      expect(res.body.errors[0].parameter).toBe('q');
+    }
+    const none = await http()
+      .get('/api/users/students')
+      .set(await alice());
+    expect([none.status, none.body.errors[0].parameter]).toEqual([400, 'q']);
+    expect((await search('a'.repeat(101))).status).toBe(400);
+    expect((await search('ba\u0000r')).status).toBe(400);
+  });
+
+  it('AUTH-026: at most 20 results (size ≤ 20, default 20), sorted by name, no total', async () => {
+    for (let i = 0; i < 25; i++) {
+      const n = String(i).padStart(2, '0');
+      await signIn(student(`s-${n}`, `Student ${n}`, `stud${n}`));
+    }
+    const res = await search('student');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    expect(res.body).toHaveLength(20);
+    expect(res.body[0]).toEqual({ id: 'bart', name: 'Bart Student', login: 'bart' });
+    expect((await search('student', alice, '&size=5')).body).toHaveLength(5);
+    expect((await search('student', alice, '&size=21')).status).toBe(400);
+    expect((await search('student', alice, '&size=0')).status).toBe(400);
+  });
+
+  it('AUTH-026: a student may not search (403 ROLE_REQUIRED); listUsers stays admin-only (alice 403)', async () => {
+    const res = await search('bar', student('bart', 'Bart Student', 'bart'));
+    expect([res.status, res.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+    const list = await listUsers('?role=teacher', alice);
+    expect([list.status, list.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+  });
+
+  it('a record from before v1.1 (no login) is found by name and answers login null', async () => {
+    await users().updateOne({ _id: 'bart' }, { $unset: { login: '', loginKey: '' } });
+    expect((await search('bart')).body).toEqual([{ id: 'bart', name: 'Bart Student', login: null }]);
+  });
+
+  it('UsersPublicApi.profiles: name, login and student (the searchStudents population); unknown left out (CRS-015)', async () => {
+    const profiles = await app
+      .get(UsersPublicApi)
+      .profiles(['bart', 'erik', 'dana', 'alice', 'carol', 'nobody', 'bart']);
+    expect([...profiles].sort()).toEqual([
+      ['alice', { name: 'Alice Nováková', login: 'alice', student: false }],
+      ['bart', { name: 'Bart Student', login: 'bart', student: true }],
+      ['carol', { name: 'Carol Správcová', login: null, student: false }],
+      ['dana', { name: 'Dana Barová', login: 'dana', student: false }],
+      ['erik', { name: 'Erik Šťastný', login: 'erik.s', student: true }],
+    ]);
+    expect(await app.get(UsersPublicApi).profiles([])).toEqual(new Map());
+  });
+});
+
+describe('users: searchStudents, every matrix cell over HTTP (generated)', () => {
+  const cases = cellCases(matrix, 'searchStudents');
+
+  it('covers every role of user.read-students', () => {
+    expect(new Set(cases.map((c) => c.role))).toEqual(new Set(['student', 'teacher', 'admin']));
+  });
+
+  it.each(cases.map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const res = await http()
+      .get('/api/users/students?q=abc')
+      .set(await bearer(`${c.role}-sub`, [c.role]));
+    if (c.expected.allowed) {
+      expect(res.status).toBe(200);
+      return;
+    }
+    expect(res.status).toBe(c.expected.status);
+    const gate = requiredRoles(matrix, 'searchStudents');
+    expect(res.body.code).toBe(gate.includes(c.role) ? 'NOT_PERMITTED' : 'ROLE_REQUIRED');
+  });
+
+  it('anonymous → 401', async () => {
+    expect((await http().get('/api/users/students?q=abc')).status).toBe(401);
   });
 });
 

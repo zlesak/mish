@@ -65,13 +65,14 @@ describe('realm: account console (#62 "Spravovat účet")', () => {
 
 // Test users (docs/runbooks/local-stack.md): one per role combination the matrix distinguishes. dana (M2-1) is the
 // second teacher, so D1 ("foreign content only for the owner and the admin") is testable teacher against teacher; she
-// gets teacher through the group, like alice, and no admin (D2).
+// gets teacher through the group, like alice, and no admin (D2). erik (V11-7, ADR 0007 R68) is the second student,
+// in no group of the realm and in no MISH group, so "a group sees the chapter, another student does not" is testable.
 describe('realm: test users', () => {
   const users = (realm as unknown as { users: { username: string; enabled: boolean; groups: string[] }[] }).users;
   const groupsOf = (name: string) => users.find((u) => u.username === name)?.groups;
 
-  it('has exactly alice, bart, carol and dana', () => {
-    expect(users.map((u) => u.username).sort()).toEqual(['alice', 'bart', 'carol', 'dana']);
+  it('has exactly alice, bart, carol, dana and erik', () => {
+    expect(users.map((u) => u.username).sort()).toEqual(['alice', 'bart', 'carol', 'dana', 'erik']);
     expect(users.every((u) => u.enabled)).toBe(true);
   });
 
@@ -83,5 +84,13 @@ describe('realm: test users', () => {
   it('bart is only a student and carol only an admin (D2)', () => {
     expect(groupsOf('bart')).toEqual([]);
     expect(groupsOf('carol')).toEqual(['/MISH-spravci']);
+  });
+
+  it('erik is only a student, like bart: no realm group, only the default roles (R68)', () => {
+    expect(groupsOf('erik')).toEqual([]);
+    const erik = (realm as unknown as { users: { username: string; realmRoles: string[] }[] }).users.find(
+      (u) => u.username === 'erik',
+    );
+    expect(erik?.realmRoles).toEqual(['default-roles-mish']);
   });
 });

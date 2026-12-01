@@ -400,7 +400,6 @@ paths:
         **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
         R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
         Řádek výpisu nese `memberCount`, ne členy.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.read-own, group.read-others]
       parameters:
@@ -433,7 +432,6 @@ paths:
       description: |
         **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
         Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
-      x-mish-status: planned
       x-mish-roles: [teacher]
       x-mish-permission: [group.create]
       parameters:
@@ -474,7 +472,6 @@ paths:
         **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
         neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
         (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.read-own, group.read-others]
       responses:
@@ -499,7 +496,6 @@ paths:
       description: |
         **v1.1, implementuje V11-7.** Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
         `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`. Cizí skupina je pro učitele `404`.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       requestBody:
@@ -536,7 +532,6 @@ paths:
         `chapters` po události `GroupDeleted` (CRS-020, `docs/events.md`); přístup ale končí hned, protože členství
         smazané skupiny je prázdné. Zápisy do kurzů ve v1.1 nejsou. Skupina `moodle` jde odebrat jen
         synchronizací (`409 GROUP_SYNCED`). Cizí skupina je pro učitele `404`.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.delete]
       responses:
@@ -567,7 +562,6 @@ paths:
         `searchStudents` (`users.yaml`); kdo se ještě nepřihlásil, zapíše se sám kódem (`joinGroup`). Skupina má
         nejvýš 2000 členů: přidání, po kterém by jich bylo víc, se odmítne celé (`422 GROUP_FULL`, `params.maxMembers`).
         Skupina `moodle` → `409 GROUP_SYNCED`.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       requestBody:
@@ -614,7 +608,6 @@ paths:
       description: |
         **v1.1, implementuje V11-7.** Odebraný člen ztratí přístup, který měl přes skupinu, hned při dalším
         požadavku (CRS-016); jeho výsledky zůstanou. Skupina `moodle` → `409 GROUP_SYNCED`.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       responses:
@@ -647,7 +640,6 @@ paths:
         je jeden dotaz; kód je v odpovědi **jen tentokrát** a nikdy se nezapisuje do logu ani auditu.
         Nový kód zneplatní předchozí. Kdo smí: jako úprava skupiny (`group.edit`); skupina `moodle` → `409
         GROUP_SYNCED`, cizí skupina pro učitele `404`.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       requestBody:
@@ -682,7 +674,6 @@ paths:
       description: |
         **v1.1, implementuje V11-7** (R62, CRS-017). Kód skupiny přestane platit hned; členové zůstanou.
         Opakované vypnutí je `204`. Kdo smí: jako úprava skupiny.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [group.edit]
       responses:
@@ -717,7 +708,6 @@ paths:
 
         **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
         nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
-      x-mish-status: planned
       x-mish-roles: []
       x-mish-permission: [group.join-by-code]
       requestBody:

@@ -46,7 +46,6 @@ paths:
         Nejvýš 20 výsledků seřazených podle jména, bez stránkování a bez `total` (výpis všech studentů touto
         cestou nejde, S7). Odpověď nenese e-mail, role ani `lastSeen`. `q` kratší než 3 znaky je `400
         REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce (`user.read-students`); student `403`.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [user.read-students]
       parameters:

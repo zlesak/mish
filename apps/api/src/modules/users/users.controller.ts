@@ -1,6 +1,13 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { Operation, ProblemException } from '@mish/service-kit';
-import { listQuerySchema, toView, type KnownUserView } from './user';
+import {
+  listQuerySchema,
+  studentQuerySchema,
+  toStudentSummary,
+  toView,
+  type KnownUserView,
+  type StudentSummaryView,
+} from './user';
 import { UsersService } from './users.service';
 
 /** docs/api/users.yaml. */
@@ -23,5 +30,22 @@ export class UsersController {
     }
     const page = await this.users.list(parsed.data);
     return { total: page.total, page: page.page, elements: page.elements.map(toView) };
+  }
+
+  /**
+   * searchStudents (user.read-students, teacher and admin; AUTH-026, R61, S7): students to add to a group, `q` ≥ 3
+   * characters after trimming (else 400 naming `q`), ≤ 20 results of id, name and login only.
+   */
+  @Get('students')
+  @Operation('searchStudents')
+  async searchStudents(@Query() raw: Record<string, unknown>): Promise<StudentSummaryView[]> {
+    const parsed = studentQuerySchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new ProblemException({
+        code: 'REQUEST_INVALID',
+        errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? 'q'), code: i.code.toUpperCase() })),
+      });
+    }
+    return (await this.users.searchStudents(parsed.data)).map(toStudentSummary);
   }
 }
