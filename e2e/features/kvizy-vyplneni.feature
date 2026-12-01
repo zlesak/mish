@@ -16,7 +16,7 @@ Požadavek: Vyplnění kvízu
     Pak čísla otázek ukazují nezodpovězenou jen otázku 3
     Když přejde na shrnutí
     Pak shrnutí vypisuje k doplnění jen otázku 3
-    A stránka nemá závažné chyby přístupnosti
+    A shrnutí nemá závažné chyby přístupnosti
     Když kvíz opravdu odešle
     Pak vidí výsledek kvízu a hlášku "quiz-player:result.hiddenTitle"
     A stránka nemá závažné chyby přístupnosti
