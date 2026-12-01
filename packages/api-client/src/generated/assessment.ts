@@ -102,6 +102,14 @@ export type AttemptSummary = AttemptTiming & {
 };
 
 /**
+ * Vlastní pokus pro přehled (v1.1, ASM-065) – souhrn s názvem kvízu ze snímku pokusu.
+ */
+export type MyAttempt = AttemptSummary & {
+  /** Název kvízu ze snímku pokusu (i u smazaného kvízu). */
+  quizName: string;
+};
+
+/**
  * Moje pokusy o jeden kvíz.
  */
 export interface QuizAttemptState {
@@ -767,7 +775,7 @@ export const AccessTargetType = {
 /**
  * Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
  * z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
- * bez id).
+ * bez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.
  */
 export interface AccessTarget {
   type: AccessTargetType;
@@ -992,7 +1000,8 @@ export interface ModelProcessingResult {
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
  * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
  * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44).
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -1011,7 +1020,10 @@ export const ProblemCode = {
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
@@ -1022,6 +1034,8 @@ export const ProblemCode = {
   CSV_INVALID: 'CSV_INVALID',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -1074,7 +1088,8 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/grant-inherited`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -1150,6 +1165,11 @@ export interface Operation {
  * Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).
  */
 export type QuickQuiz = EntityBase & {
+  /**
+   * Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
+   * @minimum 1
+   */
+  readonly issueCount?: number;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (D6, #113). Nový kvíz má
    * `ownerId = creatorId`; `changeQuizOwner` mění jen `ownerId`. `null` = bez vlastníka, mění jen
@@ -1535,6 +1555,23 @@ export type GetQuizAttemptStateParams = {
   quizId: Id;
 };
 
+export type ListMyAttemptsParams = {
+  /** Stav pokusů; ve v1.1 jen `in-progress`. */
+  state: ListMyAttemptsState;
+  /**
+   * Kolik pokusů nejvýš, 1–20, výchozí 10.
+   * @minimum 1
+   * @maximum 20
+   */
+  size?: number;
+};
+
+export type ListMyAttemptsState = (typeof ListMyAttemptsState)[keyof typeof ListMyAttemptsState];
+
+export const ListMyAttemptsState = {
+  'in-progress': 'in-progress',
+} as const;
+
 export type ListQuizResultsParams = {
   /**
    * Číslo stránky od nuly (`PageRequest.pageNumber`).
@@ -1880,6 +1917,170 @@ export function useGetQuizAttemptState<TData = Awaited<ReturnType<typeof getQuiz
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetQuizAttemptStateQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListMyAttemptsUrl = (params: ListMyAttemptsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/attempts/mine?${stringifiedParams}` : `/api/attempts/mine`;
+};
+
+/**
+ * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+ * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+ * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+ * rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+ * uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+ * je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+ * aplikace musí být registrovaná před `/attempts/:attemptId`).
+ * @summary Moje běžící pokusy
+ */
+export const listMyAttempts = async (
+  params: ListMyAttemptsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<MyAttempt[]> => {
+  return apiFetch<MyAttempt[]>(getListMyAttemptsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListMyAttemptsQueryKey = (params?: ListMyAttemptsParams) => {
+  return [`/api/attempts/mine`, ...(params ? [params] : [])] as const;
+};
+
+export const getListMyAttemptsQueryOptions = <TData = Awaited<ReturnType<typeof listMyAttempts>>, TError = Problem>(
+  params: ListMyAttemptsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAttempts>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyAttemptsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyAttempts>>> = ({ signal }) =>
+    listMyAttempts(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyAttempts>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListMyAttemptsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyAttempts>>>;
+export type ListMyAttemptsQueryError = Problem;
+
+/**
+ * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+ * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+ * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+ * rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+ * uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+ * je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+ * aplikace musí být registrovaná před `/attempts/:attemptId`).
+ * @summary Moje běžící pokusy
+ */
+export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttempts>>, TError = Problem>(
+  params: ListMyAttemptsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAttempts>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyAttempts>>,
+          TError,
+          Awaited<ReturnType<typeof listMyAttempts>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+ * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+ * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+ * rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+ * uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+ * je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+ * aplikace musí být registrovaná před `/attempts/:attemptId`).
+ * @summary Moje běžící pokusy
+ */
+export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttempts>>, TError = Problem>(
+  params: ListMyAttemptsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAttempts>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyAttempts>>,
+          TError,
+          Awaited<ReturnType<typeof listMyAttempts>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+ * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+ * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+ * rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+ * uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+ * je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+ * aplikace musí být registrovaná před `/attempts/:attemptId`).
+ * @summary Moje běžící pokusy
+ */
+export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttempts>>, TError = Problem>(
+  params: ListMyAttemptsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAttempts>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+ * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+ * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+ * rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+ * uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+ * je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+ * aplikace musí být registrovaná před `/attempts/:attemptId`).
+ * @summary Moje běžící pokusy
+ */
+export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttempts>>, TError = Problem>(
+  params: ListMyAttemptsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyAttempts>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListMyAttemptsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

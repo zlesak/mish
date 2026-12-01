@@ -528,6 +528,53 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /models/{modelId}/impact:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    post:
+      tags: [models]
+      operationId: previewModelImpact
+      summary: Náhled dopadů náhrady souborů modelu
+      description: |
+        **v1.1, implementuje V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
+        náhrady souborů (`updateModel` s `files`) formulář modelu zjistí, co by náhrada rozbila: porovná textury
+        a oblasti (barvy z CSV) **současné** verze s navrženým stromem `files` (stejný tvar jako v `updateModel`,
+        soubory z odkládací oblasti po `file-check`) a vyjmenuje otázky kvízů na texturu, jejichž textura nebo
+        barva oblasti v nové verzi chybí (`QuizzesPublicApi`), a kapitoly s odkazy na oblasti tohoto modelu, které by
+        ztratily cíl (`ChaptersPublicApi`). Nic neukládá a nic nemění (bez `Idempotency-Key`); znění otázek ani klíč
+        odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
+        nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
+        vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
+        FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`).
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.preview-impact]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelImpactInput'
+      responses:
+        '200':
+          description: Dopady náhrady.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelImpact'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ScanPending'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
   /models/{modelId}/files/{fileId}:
     parameters:
       - $ref: '#/components/parameters/ModelId'
@@ -556,8 +603,15 @@ paths:
         nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
         tokenu doběhne.
 
+        **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+        strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+        z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+        ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+        připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+        platí jen aktuální strom.
+
         **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
-        modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+        modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
         obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
         soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
       responses:
@@ -880,6 +934,72 @@ components:
           $ref: '#/components/schemas/InputFileDesc'
         version:
           $ref: './common.yaml#/components/schemas/ExpectedVersion'
+
+    ModelImpactInput:
+      type: object
+      description: Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`.
+      required: [files]
+      properties:
+        files:
+          $ref: '#/components/schemas/InputFileDesc'
+      additionalProperties: false
+
+    ModelImpactReason:
+      type: string
+      description: |
+        Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;
+        `AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí.
+      enum: [TEXTURE_REMOVED, AREA_REMOVED]
+
+    ModelImpact:
+      type: object
+      description: |
+        Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění
+        otázek a bez barev oblastí (klíč odpovědí kvízu).
+      required: [quizzes, chapters]
+      properties:
+        quizzes:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [quizId, name, questions]
+            properties:
+              quizId:
+                $ref: './common.yaml#/components/schemas/Id'
+              name:
+                type: string
+              questions:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  required: [questionId, number, reason]
+                  properties:
+                    questionId:
+                      $ref: './common.yaml#/components/schemas/Id'
+                    number:
+                      type: integer
+                      minimum: 1
+                      description: Pořadí otázky v kvízu (od 1), pro text „otázka 3“ a odkaz do editoru.
+                    reason:
+                      $ref: '#/components/schemas/ModelImpactReason'
+        chapters:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [chapterId, name, links]
+            properties:
+              chapterId:
+                $ref: './common.yaml#/components/schemas/Id'
+              name:
+                type: [string, 'null']
+                description: Název kapitoly; `null` = kapitola bez názvu (MOD-011).
+              links:
+                type: integer
+                minimum: 1
+                description: Počet odkazů na oblast (`texture-link`) v obsahu kapitoly, které by ztratily cíl.
 
     ModelUsage:
       type: object

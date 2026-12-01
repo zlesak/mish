@@ -45,6 +45,18 @@ rules:
       functionOptions:
         match: "^(chapter|model|quiz|attempt|result|course|group|enrollment|access-grant|operation|search|user|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
 
+  # Operace, parametr nebo vlastnost, kterou kontrakt popisuje dopředu (implementuje uvedená položka, ADR 0007
+  # „Kontrakty dopředu“), nese x-mish-status: planned; jiná hodnota je překlep, který by značku tiše zneplatnil
+  # (filtr „kontrakt == implementované operace“ v testech modulů ji čte). Mutant: spectral-canary.sh 11.
+  mish-status-known:
+    description: x-mish-status smí mít jen hodnotu planned.
+    severity: error
+    given: "$..x-mish-status"
+    then:
+      function: enumeration
+      functionOptions:
+        values: [planned]
+
   # Chyby jsou vždy RFC 9457.
   mish-error-problem-json:
     description: Chybové odpovědi (4xx/5xx) vrací application/problem+json.

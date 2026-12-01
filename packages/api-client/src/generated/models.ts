@@ -386,6 +386,66 @@ export interface ModelUpdate {
   version: ExpectedVersion;
 }
 
+/**
+ * Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`.
+ */
+export interface ModelImpactInput {
+  files: InputFileDesc;
+}
+
+/**
+ * Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;
+ * `AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí.
+ */
+export type ModelImpactReason = (typeof ModelImpactReason)[keyof typeof ModelImpactReason];
+
+export const ModelImpactReason = {
+  TEXTURE_REMOVED: 'TEXTURE_REMOVED',
+  AREA_REMOVED: 'AREA_REMOVED',
+} as const;
+
+export type ModelImpactQuizzesItemQuestionsItem = {
+  questionId: Id;
+  /**
+   * Pořadí otázky v kvízu (od 1), pro text „otázka 3“ a odkaz do editoru.
+   * @minimum 1
+   */
+  number: number;
+  reason: ModelImpactReason;
+};
+
+export type ModelImpactQuizzesItem = {
+  quizId: Id;
+  name: string;
+  /** @minItems 1 */
+  questions: ModelImpactQuizzesItemQuestionsItem[];
+};
+
+export type ModelImpactChaptersItem = {
+  chapterId: Id;
+  /**
+   * Název kapitoly; `null` = kapitola bez názvu (MOD-011).
+   * @nullable
+   */
+  name: string | null;
+  /**
+   * Počet odkazů na oblast (`texture-link`) v obsahu kapitoly, které by ztratily cíl.
+   * @minimum 1
+   */
+  links: number;
+};
+
+/**
+ * Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění
+ * otázek a bez barev oblastí (klíč odpovědí kvízu).
+ */
+export interface ModelImpact {
+  /** @maxItems 200 */
+  quizzes: ModelImpactQuizzesItem[];
+  /** @maxItems 200 */
+  chapters: ModelImpactChaptersItem[];
+}
+
 export type ModelUsageChaptersItem = {
   id: Id;
   /**
@@ -455,7 +515,7 @@ export const AccessTargetType = {
 /**
  * Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
  * z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
- * bez id).
+ * bez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.
  */
 export interface AccessTarget {
   type: AccessTargetType;
@@ -639,7 +699,8 @@ export interface ModelProcessingResult {
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
  * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
  * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44).
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -658,7 +719,10 @@ export const ProblemCode = {
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
@@ -669,6 +733,8 @@ export const ProblemCode = {
   CSV_INVALID: 'CSV_INVALID',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -721,7 +787,8 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/grant-inherited`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -2280,6 +2347,112 @@ export function useGetModelUsage<TData = Awaited<ReturnType<typeof getModelUsage
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getPreviewModelImpactUrl = (modelId: string) => {
+  return `/api/models/${modelId}/impact`;
+};
+
+/**
+ * **v1.1, implementuje V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
+ * náhrady souborů (`updateModel` s `files`) formulář modelu zjistí, co by náhrada rozbila: porovná textury
+ * a oblasti (barvy z CSV) **současné** verze s navrženým stromem `files` (stejný tvar jako v `updateModel`,
+ * soubory z odkládací oblasti po `file-check`) a vyjmenuje otázky kvízů na texturu, jejichž textura nebo
+ * barva oblasti v nové verzi chybí (`QuizzesPublicApi`), a kapitoly s odkazy na oblasti tohoto modelu, které by
+ * ztratily cíl (`ChaptersPublicApi`). Nic neukládá a nic nemění (bez `Idempotency-Key`); znění otázek ani klíč
+ * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
+ * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
+ * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`).
+ * @summary Náhled dopadů náhrady souborů modelu
+ */
+export const previewModelImpact = async (
+  modelId: string,
+  modelImpactInput: ModelImpactInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ModelImpact> => {
+  return apiFetch<ModelImpact>(getPreviewModelImpactUrl(modelId), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(modelImpactInput),
+  });
+};
+
+export const getPreviewModelImpactMutationKey = () => ['previewModelImpact'] as const;
+
+export const getPreviewModelImpactMutationOptions = <
+  TError = Problem | ScanPendingResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof previewModelImpact>>,
+    TError,
+    PreviewModelImpactMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof previewModelImpact>>,
+  TError,
+  PreviewModelImpactMutationVariables,
+  TContext
+> => {
+  const mutationKey = getPreviewModelImpactMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof previewModelImpact>>,
+    PreviewModelImpactMutationVariables
+  > = (props) => {
+    const { modelId, data } = props ?? {};
+
+    return previewModelImpact(modelId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PreviewModelImpactMutationResult = NonNullable<Awaited<ReturnType<typeof previewModelImpact>>>;
+export type PreviewModelImpactMutationBody = ModelImpactInput;
+export type PreviewModelImpactMutationError = Problem | ScanPendingResponse;
+export type PreviewModelImpactMutationVariables = { modelId: string; data: ModelImpactInput };
+
+/**
+ * **v1.1, implementuje V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
+ * náhrady souborů (`updateModel` s `files`) formulář modelu zjistí, co by náhrada rozbila: porovná textury
+ * a oblasti (barvy z CSV) **současné** verze s navrženým stromem `files` (stejný tvar jako v `updateModel`,
+ * soubory z odkládací oblasti po `file-check`) a vyjmenuje otázky kvízů na texturu, jejichž textura nebo
+ * barva oblasti v nové verzi chybí (`QuizzesPublicApi`), a kapitoly s odkazy na oblasti tohoto modelu, které by
+ * ztratily cíl (`ChaptersPublicApi`). Nic neukládá a nic nemění (bez `Idempotency-Key`); znění otázek ani klíč
+ * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
+ * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
+ * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`).
+ * @summary Náhled dopadů náhrady souborů modelu
+ */
+export const usePreviewModelImpact = <TError = Problem | ScanPendingResponse, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof previewModelImpact>>,
+      TError,
+      PreviewModelImpactMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof previewModelImpact>>,
+  TError,
+  PreviewModelImpactMutationVariables,
+  TContext
+> => {
+  return useMutation(getPreviewModelImpactMutationOptions(options), queryClient);
+};
+
 export const getDownloadModelFileUrl = (modelId: string, fileId: Id) => {
   return `/api/models/${modelId}/files/${fileId}`;
 };
@@ -2297,8 +2470,15 @@ export const getDownloadModelFileUrl = (modelId: string, fileId: Id) => {
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
+ * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+ * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+ * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+ * platí jen aktuální strom.
+ *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
- * modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+ * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
  * obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
  * soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
  * @summary Stažení souboru modelu
@@ -2362,8 +2542,15 @@ export type DownloadModelFileQueryError = Problem;
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
+ * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+ * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+ * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+ * platí jen aktuální strom.
+ *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
- * modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+ * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
  * obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
  * soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
  * @summary Stažení souboru modelu
@@ -2398,8 +2585,15 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
+ * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+ * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+ * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+ * platí jen aktuální strom.
+ *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
- * modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+ * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
  * obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
  * soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
  * @summary Stažení souboru modelu
@@ -2434,8 +2628,15 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
+ * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+ * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+ * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+ * platí jen aktuální strom.
+ *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
- * modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+ * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
  * obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
  * soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
  * @summary Stažení souboru modelu
@@ -2462,8 +2663,15 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
+ * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+ * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+ * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+ * platí jen aktuální strom.
+ *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
- * modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+ * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
  * obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
  * soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
  * @summary Stažení souboru modelu

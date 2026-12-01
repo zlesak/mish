@@ -1,8 +1,12 @@
 import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
+import { DiscoveryService, MetadataScanner } from '@nestjs/core';
+import { parse } from 'yaml';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConfigError, keycloakCheck, mongoCheck, type HealthCheck } from '@mish/service-kit';
+import { ConfigError, keycloakCheck, mongoCheck, type HealthCheck, type OperationMetadata } from '@mish/service-kit';
 import { captureLogger, createTestIssuer } from '@mish/service-kit/testing';
 import { MongoClient } from 'mongodb';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -87,6 +91,43 @@ describe('api app', () => {
     ).toBe(413);
     expect((await http.post('/api/rum/').send({})).status).toBe(404);
     expect((await http.post('/api/RUM').send({})).status).toBe(404);
+  });
+
+  // ADR 0007 „Kontrakty dopředu“ (DEVCR-V11-1 M1): x-mish-status: planned means "no route yet". The module pins skip
+  // planned operations, so a route that serves one would lose its generated matrix cases silently. The implementing
+  // item must drop the marker together with adding the route.
+  it('no route of the app serves an operation the contract marks x-mish-status: planned', () => {
+    const scanner = app.get(MetadataScanner);
+    const served = new Set<string>();
+    for (const wrapper of app.get(DiscoveryService).getControllers()) {
+      const instance = wrapper.instance as object | undefined;
+      if (instance === undefined || instance === null) continue;
+      const prototype = Object.getPrototypeOf(instance) as object;
+      for (const name of scanner.getAllMethodNames(prototype)) {
+        const handler = (prototype as Record<string, object>)[name] as object;
+        const op = (Reflect.getMetadata('mish:operation', handler) ??
+          Reflect.getMetadata('mish:operation', wrapper.metatype as object)) as OperationMetadata | undefined;
+        if (op !== undefined) served.add(op.operationId);
+      }
+    }
+    // Not vacuous: the scan finds the routes of the modules (a renamed metadata key would find none).
+    expect([...served]).toEqual(expect.arrayContaining(['getChapter', 'listQuizzes', 'listUsers', 'getQuizAttempt']));
+    const apiDir = path.resolve(__dirname, '../../../docs/api');
+    const planned = fs
+      .readdirSync(apiDir)
+      .filter((f) => f.endsWith('.yaml'))
+      .flatMap((f) => {
+        const doc = parse(fs.readFileSync(path.join(apiDir, f), 'utf8')) as {
+          paths?: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
+        };
+        return Object.values(doc.paths ?? {}).flatMap((item) =>
+          Object.values(item)
+            .filter((o) => o['x-mish-status'] === 'planned' && typeof o.operationId === 'string')
+            .map((o) => o.operationId as string),
+        );
+      });
+    expect(planned.length).toBeGreaterThanOrEqual(30);
+    expect(planned.filter((op) => served.has(op))).toEqual([]);
   });
 
   it('GET /api/health/live returns 200 {status:"UP"} without any dependency', async () => {

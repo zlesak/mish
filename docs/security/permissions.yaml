@@ -39,6 +39,17 @@
 #     (result.read-correct-answers); R49 Q4 správce čte výsledky s auditem, Q10 A učitel vidí všechny kvízy
 #     i koncepty bez klíče, Q11 A publikovaný kvíz bez kapitoly vidí každý přihlášený, Q16 ne, podmínka
 #     quiz-owner místo course-teacher u výsledků.
+#   - ADR 0007 „Rozšíření v1.1“ (docs/adr/0007-rozsireni-v11.md, rozhodnutí uživatele 1. 12. 2026):
+#     R56 postup čtení jen vlastní (chapter.reading-progress); R58 obrázky kapitol jako soubory, přístup přes
+#     kapitolu (chapter.upload-image, chapter.read-image); R61 Q14 B učitel jen své skupiny, hledání studentů
+#     samostatnou operací (user.read-students); R62 zápis do skupiny kódem (group.join-by-code); R55 vlastní
+#     běžící pokusy (attempt.list-own) a kvízy k opravě (quiz.list-issues); R63/R64 náhled dopadů
+#     (model.preview-impact) a starší stromy souborů (model.read-previous-tree).
+#
+# Operace, které ještě nemají implementaci (v kontraktu x-mish-status: planned), nemají v aplikaci route, takže na
+# ně nic nedosáhne (404). Nová akce, která patří k operaci, kterou aplikace UŽ obsluhuje, má do implementace
+# operations: [] a contractGap s položkou, která ji připojí: jinak by brána rolí a rozhodnutí z matice začaly
+# platit hned nad starým kódem (fail closed, ADR 0007 „Kontrakty dopředu“).
 #
 # Buňka, kterou issues nerozhodují, má effect: undecided a odkaz na otázku v sekci questions.
 # Do rozhodnutí ji modul vynucuje jako deny (výchozí zamítnutí) a test buňky se nepíše.
@@ -120,8 +131,22 @@ conditions:
       souběžně, takže ho rozhodne až atomický podmíněný zápis zrušení. Loader operace proto pro autorizaci uvádí
       cancellable = true a o přístupu rozhodují jen role a initiator; neplatná podmínka znamená 409 OPERATION_FINISHED
       od toho, kdo operaci smí rušit, ne 403 (rozhodnutí W7, docs/security/README.md).
-  join-code-valid:
-    description: Kód kurzu pro samozápis existuje a je v době platnosti (#120).
+  chapter-readable:
+    description: >-
+      Přihlášený smí kapitolu číst podle chapter.read-granted, chapter.read-own nebo chapter.read-others (stejná
+      definice jako getChapter, včetně skupin od v1.1); používá ji postup čtení (ADR 0007 R56).
+  not-chapter-readable:
+    description: Opak chapter-readable (kapitola, kterou přihlášený číst nesmí, je pro něj jako neexistující, D7).
+  image-chapter-access:
+    description: >-
+      Obrázek kapitoly používá aspoň jedna kapitola, kterou přihlášený smí číst (chapter-readable), nebo ho
+      přihlášený nahrál a žádná kapitola ho zatím nepoužívá (editor před uložením kapitoly; ADR 0007 R58, FILE-026).
+  not-image-chapter-access:
+    description: Opak image-chapter-access (obrázek je pro přihlášeného jako neexistující, D7, S1).
+  attempt-snapshot:
+    description: >-
+      Soubor patří do staršího stromu modelu (previousTrees) a přihlášený má pokus nebo výsledek, jehož snímek
+      modelu nese právě tento soubor (ADR 0007 R64, FILE-028; port AssessmentPublicApi.hasSnapshotFile).
   show-correct-answers:
     description: >-
       Kvíz má zapnuté „Po odeslání ukázat studentům správné odpovědi“ (#40, ASM-053, ADR 0006 R47); rozhoduje
@@ -167,6 +192,7 @@ questions:
   # Q9 rozhodnuta (D6): samostatné ownerId.
   Q10:
     issue: '#47, #119'
+    note: Kurzy jsou po v1.1 (ADR 0007 R60); pro kurzy zůstává otevřená.
     question: >-
       Vidí učitel cizí kapitolu (a kurz), ke které nemá zpřístupnění? #47 říká „koncept vidí jen
       učitelé“, #119 „kapitola bez zpřístupnění je vidět jen učitelům (vlastníkům) a správci“.
@@ -183,19 +209,19 @@ questions:
     question: Vidí učitel všechny výsledky studentů svého kurzu, nebo jen výsledky kvízů z kapitol toho kurzu?
     proposal: jen kvízy z kapitol kurzu (jinak by viděl výsledky z cizích předmětů)
     note: >-
-      Odloženo do v1.1 s kurzy (#119, #120; ADR 0006 R49). Ve v1 vidí učitel výsledky kvízů, které vlastní
-      (podmínka quiz-owner); žádná buňka na Q12 neodkazuje.
+      Odloženo s kurzy za v1.1 (#119, #120; ADR 0006 R49, ADR 0007 R60). Ve v1 a v1.1 vidí učitel výsledky kvízů,
+      které vlastní (podmínka quiz-owner); žádná buňka na Q12 neodkazuje.
   Q13:
     issue: '#119'
     question: >-
       Rozepíše se zpřístupnění kurzu i na kapitoly kurzu, které vlastní jiný učitel? Pokud ano,
       vlastník kurzu zpřístupňuje cizí obsah.
-  Q14:
-    issue: '#119, #120'
-    question: Vidí učitel cizí skupiny (aby je mohl zapsat do kurzu nebo jim zpřístupnit kapitolu), nebo jen své?
+    note: Kurzy jsou po v1.1 (ADR 0007 R60); otevřená do jejich issue.
+  # Q14 rozhodnuta (ADR 0007 R61, varianta B): učitel vidí jen své skupiny, cizí skupina je pro něj 404; správce všechny.
   Q15:
     issue: '#119'
     question: Smí vlastník kurzu přidat a odebrat další vlastníky (spoluvlastníky), nebo jen správce?
+    note: Kurzy jsou po v1.1 (ADR 0007 R60); otevřená do jejich issue.
   # Q16 rozhodnuta (ADR 0006 R49): ne – klíč odpovědí čte jen vlastník kvízu a správce.
 
 # Veřejné operace: přijímají požadavek bez tokenu. Nejsou to buňky (anonymous dál nesmí nic, co matice
@@ -313,6 +339,55 @@ objects:
           teacher: { effect: allow }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
         note: Import do nové kapitoly (F14, ADR 0005 R33); vzniká koncept, oprávnění jako create. Import do existující kapitoly #52 po v1.
+      reading-progress:
+        operations: [getChapterReadingProgress, updateChapterReadingProgress, listChapterReadingProgress]
+        basis: ['#88', CH-030, CH-031, CH-032, 'ADR 0007 R56']
+        cells:
+          student: { effect: allow, when: [chapter-readable] }
+          teacher: { effect: allow, when: [chapter-readable] }
+          admin:   { effect: allow, when: [chapter-readable] }
+        note: >-
+          Jen vlastní postup: záznam je klíčovaný sub přihlášeného, operace s cizím uživatelem neexistuje (učitel
+          postup studentů nevidí, CH-032). Výpis rozečtených je filtr (kapitoly, které přihlášený teď smí číst).
+          Implementuje V11-4 (operace x-mish-status: planned, bez route do té doby).
+        change: Nové ve v1.1 (#88).
+      reading-progress-hidden:
+        operations: [getChapterReadingProgress, updateChapterReadingProgress, listChapterReadingProgress]
+        basis: [D7, CH-032, 'ADR 0007 R56', S12]
+        cells:
+          student: { effect: deny, when: [not-chapter-readable], denyAs: 404 }
+          teacher: { effect: deny, when: [not-chapter-readable], denyAs: 404 }
+          admin:   { effect: deny, when: [not-chapter-readable], denyAs: 404 }
+        note: Postup kapitoly, kterou přihlášený číst nesmí, neprozradí, že kapitola existuje (404 jako getChapter).
+      upload-image:
+        operations: [uploadChapterImage]
+        basis: ['#51', FILE-023, FILE-024, FILE-025, 'ADR 0007 R58']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: allow, note: 'správce upravuje cizí kapitoly (chapter.edit-others, D1), jako model.upload-file' }
+        note: >-
+          Obrázek patří tomu, kdo ho nahrál; do kapitoly ho vloží úprava kapitoly (oprávnění edit-*), proto tu
+          podmínka nad objektem není. Implementuje V11-5.
+        change: Nové ve v1.1 – dřív data URL v obsahu kapitoly.
+      read-image:
+        operations: [getChapterImage]
+        basis: ['#51', FILE-026, 'ADR 0007 R58', S1]
+        cells:
+          student: { effect: allow, when: [image-chapter-access] }
+          teacher: { effect: allow, when: [image-chapter-access] }
+          admin:   { effect: allow, when: [image-chapter-access] }
+        note: >-
+          Přístup k obrázku = přístup ke kapitole, která ho používá (stejný accessGrantFilter, po V11-7 se skupinami);
+          učitel tak vidí obrázky všech kapitol (ADR 0005 R35). Implementuje V11-5.
+        change: Nové ve v1.1.
+      read-image-hidden:
+        operations: [getChapterImage]
+        basis: [D7, FILE-026, S1]
+        cells:
+          student: { effect: deny, when: [not-image-chapter-access], denyAs: 404 }
+          teacher: { effect: deny, when: [not-image-chapter-access], denyAs: 404 }
+          admin:   { effect: deny, when: [not-image-chapter-access], denyAs: 404 }
+        note: Obrázek bez přístupu je jako neexistující, aby id obrázku v URL nic neprozradilo.
       # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
 
   model:
@@ -402,6 +477,30 @@ objects:
           admin:   { effect: allow }
         note: „Kde se model používá“ a dopady zrušení publikování; student použití nevidí (uvidí jen „Model teď není dostupný“).
         change: Nové – starý systém výčet ukazuje jen v hlášce odmítnutého smazání.
+      preview-impact:
+        operations: [previewModelImpact]
+        basis: ['#42', MOD-019, 'ADR 0007 R63']
+        cells:
+          teacher: { effect: allow, when: [owner] }
+          admin:   { effect: allow, note: 'správce nahrazuje soubory cizího modelu (model.edit-others, D1)' }
+        note: >-
+          Náhled dopadů před náhradou souborů smí jen ten, kdo náhradu smí uložit (vlastník a správce). Vrací názvy
+          kvízů a čísla otázek, ne jejich znění ani klíč. Implementuje V11-9.
+        change: Nové ve v1.1.
+      read-previous-tree:
+        operations: []
+        contractGap: >-
+          V11-9 připojí downloadModelFile (soubory ze starších stromů modelu, previousTrees, R64); dnes operace
+          obsluhuje jen aktuální strom a nová buňka by nad starým kódem nic nepovolila ani nevynutila.
+        basis: ['#42', FILE-028, MOD-020, 'ADR 0007 R64', S8]
+        cells:
+          student: { effect: allow, when: [attempt-snapshot] }
+          teacher: { effect: allow, when: [attempt-snapshot], note: 'učitel s přístupem k modelu stahuje starší strom přes model.read-*; tady jen jako student s pokusem' }
+          admin:   { effect: allow, when: [attempt-snapshot] }
+        note: >-
+          Starší strom souborů stáhne student (i učitel jako student), jehož pokus nebo výsledek má ve snímku právě
+          tento soubor; jinak 404 a audit denied jako dnes (FILE-019).
+        change: Nové ve v1.1 – dřív náhrada souborů běžícímu pokusu i výsledku scénu vzala.
 
   quiz:
     contract: docs/api/quiz.yaml
@@ -516,6 +615,19 @@ objects:
           (#119); kvíz bez kapitoly každý přihlášený (Q11 A). Učitel a správce mají výchozí roli student, kvíz si
           tedy mohou vyzkoušet. Další kroky pokusu řídí akce attempt.*.
         change: Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly.
+      list-issues:
+        operations: []
+        contractGap: >-
+          V11-10 připojí listQuizzes (parametr hasIssues=true, R55); dnes výpis parametr ignoruje a připojení
+          nové akce k obsluhované operaci by změnilo filtr výpisu nad starým kódem.
+        basis: ['#63', QZ-047, 'ADR 0007 R55']
+        cells:
+          teacher: { effect: allow, when: [owner] }
+          admin:   { effect: allow }
+        note: >-
+          „Vyžaduje pozornost“ v přehledu učitele: jen vlastní kvízy s nálezem v issues (správce všechny). Cizí kvízy
+          učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru (explicitní vlastník, ne zúžení viditelnosti).
+        change: Nové ve v1.1.
 
   attempt:
     contract: docs/api/assessment.yaml
@@ -540,6 +652,17 @@ objects:
           teacher: { effect: deny, denyAs: 404, note: 'rozepsané odpovědi nevidí učitel (R48); výsledek ano, přes result.*' }
           admin:   { effect: deny, denyAs: 404, note: 'ani správce: pokus je rozpracovaná práce studenta, výsledek čte přes result.read-others' }
         note: Cizí pokus je pro každého jako neexistující (404), aby odpověď neprozradila, že pokus je (S6).
+      list-own:
+        operations: [listMyAttempts]
+        basis: [ASM-065, 'ADR 0007 R55', ASM-058]
+        cells:
+          student: { effect: allow, when: [self] }
+          teacher: { effect: allow, when: [self] }
+          admin:   { effect: allow, when: [self] }
+        note: >-
+          Výpis vlastních běžících pokusů napříč kvízy (přehled, V11-10): filtr self, cizí pokus se nevrátí nikomu,
+          ani správci (jako attempt.access-others). Implementuje V11-10.
+        change: Nové ve v1.1.
 
   result:
     contract: docs/api/assessment.yaml
@@ -655,17 +778,19 @@ objects:
     actions:
       read-own:
         operations: [listGroups, getGroup]
-        basis: ['#119']
+        basis: ['#119', CRS-014]
         cells:
           teacher: { effect: allow, when: [group-owner] }
           admin:   { effect: allow }
       read-others:
         operations: [listGroups, getGroup]
-        basis: ['#119', '#120']
+        basis: ['#119', '#120', CRS-019, 'ADR 0007 R61', S4]
         cells:
-          teacher: { effect: undecided, question: Q14 }
+          teacher: { effect: deny, denyAs: 404, note: 'Q14 rozhodnuto (R61, varianta B): učitel vidí jen své skupiny (group.read-own); cizí skupina neprozradí, že existuje' }
           admin:   { effect: allow }
-        note: Student skupiny nevidí; své kurzy zjistí ze zápisů (enrollment.read-own).
+        note: >-
+          Student skupiny nevidí (ROLE_REQUIRED); do skupiny se zapíše kódem (join-by-code). Výpis cizí skupiny
+          vynechá (filtr). Implementuje V11-7.
       create:
         operations: [createGroup]
         basis: ['#119', '#120']
@@ -673,12 +798,14 @@ objects:
           teacher: { effect: allow, note: 'jen zdroj manual; skupiny moodle zakládá synchronizace (#121)' }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
       edit:
-        operations: [updateGroup, addGroupMembers, removeGroupMember]
-        basis: ['#119', '#121']
+        operations: [updateGroup, addGroupMembers, removeGroupMember, createGroupJoinCode, deleteGroupJoinCode]
+        basis: ['#119', '#121', CRS-015, CRS-017, 'ADR 0007 R61', 'ADR 0007 R62']
         cells:
           teacher: { effect: allow, when: [group-owner, group-manual] }
           admin:   { effect: allow, when: [group-manual] }
-        note: Skupinu se zdrojem moodle nemění nikdo ručně (409 GROUP_SYNCED), jen synchronizace.
+        note: >-
+          Skupinu se zdrojem moodle nemění nikdo ručně (409 GROUP_SYNCED), jen synchronizace. Kód pro zápis
+          (vygenerovat, vypnout) je úprava skupiny. Cizí skupina je pro učitele 404 už v read-others.
       delete:
         operations: [deleteGroup]
         basis: ['#119', '#121']
@@ -686,13 +813,16 @@ objects:
           teacher: { effect: allow, when: [group-owner, group-manual] }
           admin:   { effect: allow, when: [group-manual] }
       join-by-code:
-        operations: []
-        contractGap: Samozápis kódem kurzu je ve v1.1 (#120).
-        basis: ['#120']
+        operations: [joinGroup]
+        basis: ['#120', CRS-017, CRS-018, 'ADR 0007 R62', S5]
         cells:
-          student: { effect: allow, when: [join-code-valid] }
-          teacher: { effect: allow, when: [join-code-valid] }
-          admin:   { effect: allow, when: [join-code-valid] }
+          student: { effect: allow }
+          teacher: { effect: allow }
+          admin:   { effect: allow }
+        note: >-
+          Kód patří skupině (R62, ne kurzu). Zapsat se smí každý přihlášený; platnost kódu a limit 10 neúspěšných
+          pokusů za hodinu na uživatele rozhoduje modul až po oprávnění (422 JOIN_CODE_INVALID, 429
+          TOO_MANY_ATTEMPTS), protože kód je v těle a skupinu teprve hledá. Implementuje V11-7.
       sync:
         operations: []
         contractGap: Synchronizace z Moodlu (LTI NRPS) je po v1 (#121).
@@ -792,6 +922,17 @@ objects:
           Známí uživatelé (kdo se aspoň jednou přihlásil) pro výběr nového vlastníka. Jen správce: seznam
           nese jména a role, učitel ani student ho ke své práci nepotřebují.
         change: Nové ve v1.
+      read-students:
+        operations: [searchStudents]
+        basis: ['#120', AUTH-026, 'ADR 0007 R61', S7]
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: allow }
+        note: >-
+          Hledání studentů pro přidání do vlastní skupiny: q aspoň 3 znaky, nejvýš 20 výsledků, jen id, jméno a login
+          (bez e-mailu a rolí). Samostatná operace, ne listUsers: listUsers (učitelé s rolemi) zůstává jen pro správce
+          (ADR 0007 R61). Implementuje V11-7.
+        change: Nové ve v1.1.
 
   documentation:
     contract: docs/api/docs.yaml

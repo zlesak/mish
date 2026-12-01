@@ -24,6 +24,10 @@ tags:
     description: Kapitoly.
   - name: access
     description: Zpřístupnění kapitol studentům, skupinám a všem přihlášeným (zlesak/mish#119).
+  - name: reading
+    description: Postup čtení kapitol (v1.1, ADR 0007 R56).
+  - name: images
+    description: Obrázky v obsahu kapitol jako soubory (v1.1, ADR 0007 R58).
 paths:
   /chapters:
     get:
@@ -177,6 +181,176 @@ paths:
           $ref: './common.yaml#/components/responses/PayloadTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /chapters/reading-progress:
+    get:
+      tags: [reading]
+      operationId: listChapterReadingProgress
+      summary: Rozečtené kapitoly přihlášeného
+      description: |
+        **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+        přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+        operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+        vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+        S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+        které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - name: size
+          in: query
+          required: false
+          description: Velikost stránky, 1–20, výchozí 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        '200':
+          description: Stránka rozečtených kapitol.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadingChapterPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /chapters/images:
+    post:
+      tags: [images]
+      operationId: uploadChapterImage
+      summary: Nahrání obrázku do obsahu kapitoly
+      description: |
+        **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Jeden obrázek PNG, JPEG nebo
+        WebP do 5 MB, který editor předtím zmenšil na nejvýš 2560 px a překódoval (zahodí EXIF); server se na
+        prohlížeč nespoléhá. **Synchronně** v tomto pořadí: typ podle magických bajtů, ne podle přípony ani
+        `Content-Type` (FILE-023, jinak `422 IMAGE_INVALID`); rozměry z hlavičky souboru před jakýmkoli dekódováním,
+        nejvýš 8192 × 8192 (FILE-024, jinak `422 IMAGE_TOO_LARGE`); tělo nad 5 MB server přeruší (`413
+        FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
+        vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
+        čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
+        jako blok `image` s `file.imageId` (CH-033). SVG tudy nejde (jen přes import z Moodlu, CH-027).
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.upload-image]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+                  description: Obsah obrázku (PNG, JPEG, WebP), nejvýš 5 MB; název souboru se neukládá.
+      responses:
+        '201':
+          description: Obrázek uložen.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterImage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          description: |
+            Obsah není PNG, JPEG ani WebP nebo má poškozenou hlavičku (`IMAGE_INVALID`), rozměry nad limit
+            (`IMAGE_TOO_LARGE`, `params.maxWidth`, `params.maxHeight`), nebo antivir našel malware
+            (`MALWARE_DETECTED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '503':
+          description: Antivir je nedostupný (`SERVICE_UNAVAILABLE`, hlavička `Retry-After`); nic se neuložilo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+  /chapters/images/{imageId}:
+    parameters:
+      - name: imageId
+        in: path
+        required: true
+        description: ID obrázku kapitoly.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [images]
+      operationId: getChapterImage
+      summary: Obrázek z obsahu kapitoly
+      description: |
+        **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+        číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+        kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+        (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+        `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+        nikdy odvozený z požadavku.
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [chapter.read-image, chapter.read-image-hidden]
+      responses:
+        '200':
+          description: Obsah obrázku.
+          headers:
+            ETag:
+              description: Silný validátor s hashem obsahu (SHA-256) v uvozovkách.
+              schema:
+                type: string
+                pattern: '^"[0-9a-f]{64}"$'
+            Cache-Control:
+              description: Vždy `private, max-age=31536000, immutable` (obrázek se pod svým id nemění).
+              schema:
+                type: string
+                const: private, max-age=31536000, immutable
+            X-Content-Type-Options:
+              description: Vždy `nosniff`.
+              schema:
+                type: string
+                const: nosniff
+            Content-Disposition:
+              description: Vždy `inline` bez názvu souboru.
+              schema:
+                type: string
+                const: inline
+          content:
+            image/png:
+              schema:
+                type: string
+                contentMediaType: image/png
+            image/jpeg:
+              schema:
+                type: string
+                contentMediaType: image/jpeg
+            image/webp:
+              schema:
+                type: string
+                contentMediaType: image/webp
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
 
   /chapters/{chapterId}:
     parameters:
@@ -419,6 +593,73 @@ paths:
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
+  /chapters/{chapterId}/reading-progress:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    get:
+      tags: [reading]
+      operationId: getChapterReadingProgress
+      summary: Můj postup čtení kapitoly
+      description: |
+        **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+        kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+        `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+        (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+        (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
+      responses:
+        '200':
+          description: Postup čtení.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadingProgress'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [reading]
+      operationId: updateChapterReadingProgress
+      summary: Zapsat postup čtení
+      description: |
+        **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Sjednocení, ne náhrada:
+        `subchapterId` se stane poslední podkapitolou (`lastSubchapterId`, `lastVisited` = teď) a s `read: true` se
+        přidá k přečteným (`$addToSet`, nejvýš 500 id; nad limit se nic nepřidá a odpověď je dál `200`). `read:
+        false` přečtené nikdy neubírá. Opakovaný zápis je idempotentní (jeden podmíněný zápis, nic dalšího se
+        nevolá). Čtečka posílá `read: true` až po doscrollování na konec podkapitoly (CH-030), nejvýš 1 zápis za
+        10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
+        VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
+        přihlášený číst nesmí, je `404` (S12).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadingProgressUpdate'
+      responses:
+        '200':
+          description: Postup po zápisu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadingProgress'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
   /chapters/{chapterId}/access-grants:
     parameters:
       - $ref: '#/components/parameters/ChapterId'
@@ -428,7 +669,9 @@ paths:
       summary: Zpřístupnění kapitoly
       description: |
         Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
-        (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+        (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+        `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+        `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [access-grant.manage]
       responses:
@@ -454,8 +697,13 @@ paths:
       summary: Zpřístupnit kapitolu
       description: |
         Přímé zpřístupnění kapitoly studentovi, skupině nebo všem přihlášeným, volitelně od–do.
-        Kapitola nemusí být v žádném kurzu. Neexistující skupina nebo `validTo` před
-        `validFrom` je `422`.
+        Kapitola nemusí být v žádném kurzu. `validTo` před `validFrom` je `422`.
+
+        **Skupina (v1.1, implementuje V11-7, [ADR 0007](../adr/0007-rozsireni-v11.md) R60, R61):** cíl `group`
+        jde zadat jen se skupinou, kterou volající vlastní (správce libovolnou); neexistující nebo cizí skupina je
+        `422 VALIDATION_FAILED` s `errors[].code` `GROUP_NOT_FOUND` (`pointer` `/target/groupId`), aby odpověď
+        neprozradila cizí skupinu (CRS-019). Do V11-7 je odmítnutý každý cíl `group` (fail closed). Zpřístupnění
+        skupině platí pro její **aktuální** členy; členství se čte při každém požadavku (CRS-016, S6).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [access-grant.manage]
       parameters:
@@ -587,7 +835,15 @@ components:
         Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
         zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
         R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
-        jsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.
+        jsou ve v1 data URL s limitem a povinným popisem (`alt`).
+
+        **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
+        data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
+        `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
+        kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
+        už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
+        (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB
+        (dříve 16 MiB).
       required: [blocks]
       properties:
         time:
@@ -695,6 +951,12 @@ components:
               type: boolean
               readOnly: true
               description: Platí právě teď (uvnitř intervalu od–do).
+            groupName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
+                (CRS-020).
             creatorId:
               type: string
               readOnly: true
@@ -703,6 +965,97 @@ components:
               type: string
               format: date-time
               readOnly: true
+
+    ReadingProgress:
+      type: object
+      description: |
+        Postup přihlášeného v jedné kapitole (v1.1, R56). Podkapitola = id bloku nadpisu 1. úrovně (CH-018);
+        zaniklé podkapitoly se nevracejí (CH-032).
+      required: [chapterId, lastSubchapterId, readSubchapterIds, lastVisited]
+      properties:
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        lastSubchapterId:
+          type: [string, 'null']
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: Poslední otevřená podkapitola; `null` bez postupu. Čtečka na ni otevře kapitolu bez kotvy (CH-031).
+        readSubchapterIds:
+          type: array
+          maxItems: 500
+          uniqueItems: true
+          description: Přečtené podkapitoly (doscrollované na konec, CH-030) v pořadí obsahu.
+          items:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{1,64}$'
+        lastVisited:
+          type: [string, 'null']
+          format: date-time
+          description: Poslední zápis postupu; `null` bez postupu.
+
+    ReadingProgressUpdate:
+      type: object
+      description: Zápis postupu (sjednocení, R56).
+      required: [subchapterId, read]
+      properties:
+        subchapterId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: Id bloku nadpisu 1. úrovně v aktuálním obsahu kapitoly.
+        read:
+          type: boolean
+          description: '`true` = podkapitola je dočtená (přidá se k přečteným); `false` = jen poslední podkapitola.'
+      additionalProperties: false
+
+    ReadingChapter:
+      type: object
+      description: Rozečtená kapitola s postupem (přehled „Pokračovat ve čtení“, V11-10).
+      required: [chapter, progress, subchapterCount]
+      properties:
+        chapter:
+          $ref: '#/components/schemas/QuickChapter'
+        progress:
+          $ref: '#/components/schemas/ReadingProgress'
+        subchapterCount:
+          type: integer
+          minimum: 0
+          description: Počet podkapitol aktuálního obsahu („Přečteno 14 z 32“).
+
+    ReadingChapterPage:
+      description: Stránka rozečtených kapitol, řazená podle `progress.lastVisited` sestupně.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReadingChapter'
+
+    ChapterImage:
+      type: object
+      description: Uložený obrázek kapitoly (v1.1, R58). Metadata souboru jsou odstraněná (FILE-025).
+      required: [imageId, contentType, width, height, bytes]
+      properties:
+        imageId:
+          $ref: './common.yaml#/components/schemas/Id'
+        contentType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp]
+          description: Typ zjištěný z obsahu (FILE-023).
+        width:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        height:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        bytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+          description: Velikost uloženého souboru po odstranění metadat.
 
     QuickChapterPage:
       description: Stránka kapitol (`PageResult<QuickChapterEntity>`).

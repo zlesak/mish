@@ -637,7 +637,7 @@ export const CreateModelResponse = zod
               .string()
               .default(createModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -661,7 +661,10 @@ export const CreateModelResponse = zod
                 'ANSWER_INVALID',
                 'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
+                'GROUP_FULL',
                 'GRANT_INHERITED',
+                'JOIN_CODE_INVALID',
+                'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
@@ -672,13 +675,15 @@ export const CreateModelResponse = zod
                 'CSV_INVALID',
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
+                'IMAGE_INVALID',
+                'IMAGE_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -965,7 +970,7 @@ export const UploadModelFileResponse = zod
               .string()
               .default(uploadModelFileResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -989,7 +994,10 @@ export const UploadModelFileResponse = zod
                 'ANSWER_INVALID',
                 'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
+                'GROUP_FULL',
                 'GRANT_INHERITED',
+                'JOIN_CODE_INVALID',
+                'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
@@ -1000,13 +1008,15 @@ export const UploadModelFileResponse = zod
                 'CSV_INVALID',
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
+                'IMAGE_INVALID',
+                'IMAGE_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -1936,7 +1946,7 @@ export const UpdateModelResponse = zod
               .string()
               .default(updateModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -1960,7 +1970,10 @@ export const UpdateModelResponse = zod
                 'ANSWER_INVALID',
                 'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
+                'GROUP_FULL',
                 'GRANT_INHERITED',
+                'JOIN_CODE_INVALID',
+                'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
@@ -1971,13 +1984,15 @@ export const UpdateModelResponse = zod
                 'CSV_INVALID',
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
+                'IMAGE_INVALID',
+                'IMAGE_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -3346,6 +3361,139 @@ export const GetModelUsageResponse = zod
   );
 
 /**
+ * **v1.1, implementuje V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
+ * náhrady souborů (`updateModel` s `files`) formulář modelu zjistí, co by náhrada rozbila: porovná textury
+ * a oblasti (barvy z CSV) **současné** verze s navrženým stromem `files` (stejný tvar jako v `updateModel`,
+ * soubory z odkládací oblasti po `file-check`) a vyjmenuje otázky kvízů na texturu, jejichž textura nebo
+ * barva oblasti v nové verzi chybí (`QuizzesPublicApi`), a kapitoly s odkazy na oblasti tohoto modelu, které by
+ * ztratily cíl (`ChaptersPublicApi`). Nic neukládá a nic nemění (bez `Idempotency-Key`); znění otázek ani klíč
+ * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
+ * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
+ * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`).
+ * @summary Náhled dopadů náhrady souborů modelu
+ */
+export const previewModelImpactPathModelIdMax = 64;
+
+export const previewModelImpactPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const PreviewModelImpactParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(previewModelImpactPathModelIdMax)
+    .regex(previewModelImpactPathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const previewModelImpactBodyFilesUploadIdMax = 64;
+
+export const previewModelImpactBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const PreviewModelImpactBody = zod
+  .object({
+    files: zod
+      .object({
+        uploadId: zod
+          .string()
+          .min(1)
+          .max(previewModelImpactBodyFilesUploadIdMax)
+          .regex(previewModelImpactBodyFilesUploadIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string().nullish().describe('Zobrazovaný název souboru; bez něj se použije název nahraného souboru.'),
+        fileSenseType: zod
+          .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
+          .describe('Role souboru ve stromu modelu.'),
+        relatedFiles: zod.array(zod.unknown()).optional(),
+      })
+      .describe(
+        'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
+      ),
+  })
+  .describe('Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`.');
+
+export const previewModelImpactResponseQuizzesItemQuizIdMax = 64;
+
+export const previewModelImpactResponseQuizzesItemQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const previewModelImpactResponseQuizzesItemQuestionsItemQuestionIdMax = 64;
+
+export const previewModelImpactResponseQuizzesItemQuestionsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const previewModelImpactResponseQuizzesMax = 200;
+
+export const previewModelImpactResponseChaptersItemChapterIdMax = 64;
+
+export const previewModelImpactResponseChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const previewModelImpactResponseChaptersMax = 200;
+
+export const PreviewModelImpactResponse = zod
+  .object({
+    quizzes: zod
+      .array(
+        zod.object({
+          quizId: zod
+            .string()
+            .min(1)
+            .max(previewModelImpactResponseQuizzesItemQuizIdMax)
+            .regex(previewModelImpactResponseQuizzesItemQuizIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string(),
+          questions: zod
+            .array(
+              zod.object({
+                questionId: zod
+                  .string()
+                  .min(1)
+                  .max(previewModelImpactResponseQuizzesItemQuestionsItemQuestionIdMax)
+                  .regex(previewModelImpactResponseQuizzesItemQuestionsItemQuestionIdRegExp)
+                  .describe(
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  ),
+                number: zod
+                  .int()
+                  .min(1)
+                  .describe('Pořadí otázky v kvízu (od 1), pro text „otázka 3“ a odkaz do editoru.'),
+                reason: zod
+                  .enum(['TEXTURE_REMOVED', 'AREA_REMOVED'])
+                  .describe(
+                    'Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;\n`AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí.\n',
+                  ),
+              }),
+            )
+            .min(1),
+        }),
+      )
+      .max(previewModelImpactResponseQuizzesMax),
+    chapters: zod
+      .array(
+        zod.object({
+          chapterId: zod
+            .string()
+            .min(1)
+            .max(previewModelImpactResponseChaptersItemChapterIdMax)
+            .regex(previewModelImpactResponseChaptersItemChapterIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string().nullable().describe('Název kapitoly; `null` = kapitola bez názvu (MOD-011).'),
+          links: zod
+            .int()
+            .min(1)
+            .describe('Počet odkazů na oblast (`texture-link`) v obsahu kapitoly, které by ztratily cíl.'),
+        }),
+      )
+      .max(previewModelImpactResponseChaptersMax),
+  })
+  .describe(
+    'Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění\notázek a bez barev oblastí (klíč odpovědí kvízu).\n',
+  );
+
+/**
  * `IModelApiClient.downloadFile(fileId)` a starý endpoint `GET /api/model/download/{fileId}`.
  * Načítá ho i Three.js prohlížeč. Server ověří, že soubor patří do stromu daného modelu
  * (zlesak/mishappfrontend#74); soubor mimo strom je `404` a zapíše se do auditu jako
@@ -3358,8 +3506,15 @@ export const GetModelUsageResponse = zod
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
+ * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
+ * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
+ * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
+ * platí jen aktuální strom.
+ *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
- * modelu vytvoří nové `fileId` a stará adresa vrátí `404`. Odpověď `200` nese `ETag` s hashem
+ * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
  * obsahu (SHA-256) a `Cache-Control: private, max-age=31536000, immutable`, takže prohlížeč
  * soubor znovu nestahuje a sdílená cache (nginx, proxy) ho neukládá.
  * @summary Stažení souboru modelu

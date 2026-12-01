@@ -10,6 +10,12 @@
  * studenta nebo skupinu ke kurzu. Model a důvody: `docs/adr/0003-kurzy-a-pristup.md`.
  * Obrazovky jsou ve v1.1 (#120); kontrakt je v M0, aby se schéma kapitol později neměnilo.
  *
+ * **Rozsah v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md) R60–R62):** modul `courses` implementuje jen
+ * **skupiny** (`/groups/**`, ruční skupiny, členové ze známých uživatelů, kód pro zápis) – položka V11-7.
+ * Operace kurzů a zápisů (`/courses/**`, `/enrollments`) nesou `x-mish-status: planned`: tvar zůstává, aby se
+ * schéma kapitol nemuselo měnit, ale implementují se až s kurzy po v1.1 (nová issue, PLAN-V11 §3); do té doby
+ * na ně aplikace nemá route (`404`).
+ *
  * OpenAPI spec version: 0.1.0
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -178,7 +184,7 @@ export const AccessTargetType = {
 /**
  * Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
  * z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
- * bez id).
+ * bez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.
  */
 export interface AccessTarget {
   type: AccessTargetType;
@@ -215,7 +221,7 @@ export type CourseAccessGrant = AccessGrantInput & {
 };
 
 /**
- * `manual` = ručně (seznam, kód kurzu); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121), ručně neměnitelná.
+ * `manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.
  */
 export type GroupSource = (typeof GroupSource)[keyof typeof GroupSource];
 
@@ -240,6 +246,36 @@ export type GroupExternal = {
 } | null;
 
 /**
+ * Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).
+ */
+export interface StudentSummary {
+  /** Claim `sub`. */
+  id: string;
+  /**
+   * Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.
+   * @nullable
+   */
+  login: string | null;
+}
+
+/**
+ * Stav kódu pro zápis bez kódu samotného (server drží jen hash).
+ */
+export interface JoinCodeState {
+  /** @nullable */
+  validFrom: string | null;
+  validTo: string;
+  /** Kód teď platí (uvnitř intervalu). */
+  active: boolean;
+  created: string;
+}
+
+/**
  * Skupina studentů.
  */
 export type Group = EntityBase & {
@@ -249,17 +285,41 @@ export type Group = EntityBase & {
    * @nullable
    */
   external?: GroupExternal;
-  /** Členové (`sub`). Ve výpisu skupin se nevrací. */
+  /** Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6). */
+  readonly ownerId?: string;
+  /**
+   * Členové (`sub`). Ve výpisu skupin se nevrací.
+   * @maxItems 2000
+   */
   memberIds?: string[];
+  /**
+   * Počet členů (v1.1); nese ho výpis i detail.
+   * @minimum 0
+   */
+  readonly memberCount?: number;
+  /**
+   * Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle
+   * jména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.
+   * @maxItems 2000
+   */
+  readonly members?: readonly StudentSummary[];
+  /** Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá. */
+  readonly joinCode?: JoinCodeState | null;
 };
 
 /**
- * Data ruční skupiny.
+ * Data ruční skupiny. Název se ořízne a nesmí být prázdný (`422`).
  */
 export interface GroupInput {
-  /** @minLength 1 */
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
   name: string;
-  /** @nullable */
+  /**
+   * @maxLength 2000
+   * @nullable
+   */
   description?: string | null;
 }
 
@@ -278,6 +338,50 @@ export interface GroupMembersInput {
    * @items.maxLength 64
    */
   userIds: string[];
+}
+
+/**
+ * Platnost nového kódu pro zápis (R62). `validTo` musí být po `validFrom` a nejvýš rok od teď (jinak `422`).
+ */
+export interface JoinCodeInput {
+  /**
+   * Od kdy kód platí (včetně); `null` = hned.
+   * @nullable
+   */
+  validFrom?: string | null;
+  /** Do kdy kód platí (včetně). */
+  validTo: string;
+}
+
+/**
+ * Kód pro zápis do skupiny, 8 znaků bez zaměnitelných (`0`, `O`, `1`, `I`), R62.
+ * @pattern ^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$
+ */
+export type JoinCode = string;
+
+/**
+ * Nově vygenerovaný kód; vrací se jen v odpovědi na `createGroupJoinCode`.
+ */
+export type JoinCodeIssued = JoinCodeState & {
+  code: JoinCode;
+};
+
+export interface GroupJoinInput {
+  /**
+   * Kód, jak ho student opsal; server ho před porovnáním převede na velká písmena a vypustí mezery a pomlčky.
+   * Neplatný tvar je stejné `422 JOIN_CODE_INVALID` jako neexistující kód (a počítá se do limitu).
+   * @minLength 1
+   * @maxLength 32
+   */
+  code: string;
+}
+
+/**
+ * Skupina, do které se přihlášený zapsal.
+ */
+export interface GroupJoinResult {
+  groupId: Id;
+  name: string;
 }
 
 /**
@@ -539,7 +643,8 @@ export interface ModelProcessingResult {
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
  * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
  * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44).
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -558,7 +663,10 @@ export const ProblemCode = {
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
@@ -569,6 +677,8 @@ export const ProblemCode = {
   CSV_INVALID: 'CSV_INVALID',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -621,7 +731,8 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/grant-inherited`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -692,6 +803,47 @@ export interface Operation {
   /** @nullable */
   finished?: string | null;
 }
+
+export type KnownUserRolesItem = (typeof KnownUserRolesItem)[keyof typeof KnownUserRolesItem];
+
+export const KnownUserRolesItem = {
+  student: 'student',
+  teacher: 'teacher',
+  admin: 'admin',
+} as const;
+
+/**
+ * Uživatel, který se aspoň jednou přihlásil (údaje z jeho posledního tokenu).
+ */
+export interface KnownUser {
+  /** Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu). */
+  id: string;
+  /** Zobrazované jméno (claim `name`, jinak `preferred_username`). */
+  name: string;
+  /**
+   * Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před
+   * v1.1, doplní se při dalším přihlášení.
+   * @nullable
+   */
+  login?: string | null;
+  /** Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`). */
+  roles: KnownUserRolesItem[];
+  /** Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut). */
+  lastSeen: string;
+}
+
+/**
+ * Stránka známých uživatelů.
+ */
+export type KnownUserPage = PageInfo & {
+  elements: KnownUser[];
+};
+
+/**
+ * Příliš mnoho neúspěšných pokusů o zápis kódem (`/problems/too-many-attempts`, kód `TOO_MANY_ATTEMPTS`,
+ * `params.retryAfterSeconds`); hlavička `Retry-After` v sekundách (CRS-018).
+ */
+export type TooManyAttemptsResponse = Problem;
 
 /**
  * Skupina se zdrojem `moodle` nejde ručně měnit (`/problems/group-synced`, kód
@@ -810,7 +962,7 @@ export const getListCoursesUrl = (params?: ListCoursesParams) => {
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů
+ * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
  */
 export const listCourses = async (
   params?: ListCoursesParams,
@@ -853,7 +1005,7 @@ export type ListCoursesQueryError = Problem;
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů
+ * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params: undefined | ListCoursesParams,
@@ -874,7 +1026,7 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů
+ * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params?: ListCoursesParams,
@@ -895,7 +1047,7 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů
+ * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params?: ListCoursesParams,
@@ -908,7 +1060,7 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů
+ * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params?: ListCoursesParams,
@@ -933,7 +1085,7 @@ export const getCreateCourseUrl = () => {
 
 /**
  * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
- * @summary Vytvoření kurzu
+ * @summary Vytvoření kurzu (po v1.1, ADR 0007 R60)
  */
 export const createCourse = async (
   courseInput: CourseInput,
@@ -983,7 +1135,7 @@ export type CreateCourseMutationVariables = { data: CourseInput };
 
 /**
  * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
- * @summary Vytvoření kurzu
+ * @summary Vytvoření kurzu (po v1.1, ADR 0007 R60)
  */
 export const useCreateCourse = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1007,7 +1159,7 @@ export const getGetCourseUrl = (courseId: string) => {
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu
+ * @summary Detail kurzu (po v1.1, ADR 0007 R60)
  */
 export const getCourse = async (courseId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Course> => {
   return apiFetch<Course>(getGetCourseUrl(courseId), {
@@ -1050,7 +1202,7 @@ export type GetCourseQueryError = Problem;
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu
+ * @summary Detail kurzu (po v1.1, ADR 0007 R60)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1067,7 +1219,7 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu
+ * @summary Detail kurzu (po v1.1, ADR 0007 R60)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1088,7 +1240,7 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu
+ * @summary Detail kurzu (po v1.1, ADR 0007 R60)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1101,7 +1253,7 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu
+ * @summary Detail kurzu (po v1.1, ADR 0007 R60)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1129,7 +1281,7 @@ export const getUpdateCourseUrl = (courseId: string) => {
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
  * `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
  * je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
- * @summary Úprava kurzu
+ * @summary Úprava kurzu (po v1.1, ADR 0007 R60)
  */
 export const updateCourse = async (
   courseId: string,
@@ -1183,7 +1335,7 @@ export type UpdateCourseMutationVariables = { courseId: string; data: CourseUpda
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
  * `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
  * je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
- * @summary Úprava kurzu
+ * @summary Úprava kurzu (po v1.1, ADR 0007 R60)
  */
 export const useUpdateCourse = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1207,7 +1359,7 @@ export const getDeleteCourseUrl = (courseId: string) => {
 /**
  * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
  * zpřístupnění zůstanou.
- * @summary Smazání kurzu
+ * @summary Smazání kurzu (po v1.1, ADR 0007 R60)
  */
 export const deleteCourse = async (courseId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
   return apiFetch<void>(getDeleteCourseUrl(courseId), {
@@ -1253,7 +1405,7 @@ export type DeleteCourseMutationVariables = { courseId: string };
 /**
  * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
  * zpřístupnění zůstanou.
- * @summary Smazání kurzu
+ * @summary Smazání kurzu (po v1.1, ADR 0007 R60)
  */
 export const useDeleteCourse = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1276,7 +1428,7 @@ export const getListCourseAccessGrantsUrl = (courseId: string) => {
 
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu
+ * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export const listCourseAccessGrants = async (
   courseId: string,
@@ -1324,7 +1476,7 @@ export type ListCourseAccessGrantsQueryError = Problem;
 
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu
+ * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1344,7 +1496,7 @@ export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof list
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu
+ * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1364,7 +1516,7 @@ export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof list
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu
+ * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1376,7 +1528,7 @@ export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof list
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu
+ * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1403,7 +1555,7 @@ export const getCreateCourseAccessGrantUrl = (courseId: string) => {
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
  * course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
- * @summary Zpřístupnit kurz
+ * @summary Zpřístupnit kurz (po v1.1, ADR 0007 R60)
  */
 export const createCourseAccessGrant = async (
   courseId: string,
@@ -1462,7 +1614,7 @@ export type CreateCourseAccessGrantMutationVariables = { courseId: string; data:
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
  * course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
- * @summary Zpřístupnit kurz
+ * @summary Zpřístupnit kurz (po v1.1, ADR 0007 R60)
  */
 export const useCreateCourseAccessGrant = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1490,7 +1642,7 @@ export const getDeleteCourseAccessGrantUrl = (courseId: string, grantId: string)
 
 /**
  * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
- * @summary Zrušit zpřístupnění kurzu
+ * @summary Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export const deleteCourseAccessGrant = async (
   courseId: string,
@@ -1545,7 +1697,7 @@ export type DeleteCourseAccessGrantMutationVariables = { courseId: string; grant
 
 /**
  * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
- * @summary Zrušit zpřístupnění kurzu
+ * @summary Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
  */
 export const useDeleteCourseAccessGrant = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1573,7 +1725,7 @@ export const getListEnrollmentsUrl = (courseId: string) => {
 
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu
+ * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
  */
 export const listEnrollments = async (
   courseId: string,
@@ -1618,7 +1770,7 @@ export type ListEnrollmentsQueryError = Problem;
 
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu
+ * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1638,7 +1790,7 @@ export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollm
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu
+ * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1658,7 +1810,7 @@ export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollm
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu
+ * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1670,7 +1822,7 @@ export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollm
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu
+ * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1695,7 +1847,7 @@ export const getCreateEnrollmentUrl = (courseId: string) => {
 
 /**
  * Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
- * @summary Zapsat studenta nebo skupinu do kurzu
+ * @summary Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
  */
 export const createEnrollment = async (
   courseId: string,
@@ -1752,7 +1904,7 @@ export type CreateEnrollmentMutationVariables = { courseId: string; data: Enroll
 
 /**
  * Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
- * @summary Zapsat studenta nebo skupinu do kurzu
+ * @summary Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
  */
 export const useCreateEnrollment = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1780,7 +1932,7 @@ export const getDeleteEnrollmentUrl = (courseId: string, enrollmentId: Id) => {
 
 /**
  * Zruší zápis. Výsledky studenta zůstanou (retence
- * @summary Odepsat z kurzu
+ * @summary Odepsat z kurzu (po v1.1, ADR 0007 R60)
  */
 export const deleteEnrollment = async (
   courseId: string,
@@ -1835,7 +1987,7 @@ export type DeleteEnrollmentMutationVariables = { courseId: string; enrollmentId
 
 /**
  * Zruší zápis. Výsledky studenta zůstanou (retence
- * @summary Odepsat z kurzu
+ * @summary Odepsat z kurzu (po v1.1, ADR 0007 R60)
  */
 export const useDeleteEnrollment = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1863,7 +2015,7 @@ export const getListMyEnrollmentsUrl = () => {
 
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy
+ * @summary Moje zápisy (po v1.1, ADR 0007 R60)
  */
 export const listMyEnrollments = async (options?: Parameters<typeof apiFetch>[1]): Promise<Enrollment[]> => {
   return apiFetch<Enrollment[]>(getListMyEnrollmentsUrl(), {
@@ -1902,7 +2054,7 @@ export type ListMyEnrollmentsQueryError = Problem;
 
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy
+ * @summary Moje zápisy (po v1.1, ADR 0007 R60)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options: {
@@ -1921,7 +2073,7 @@ export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnr
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy
+ * @summary Moje zápisy (po v1.1, ADR 0007 R60)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options?: {
@@ -1940,7 +2092,7 @@ export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnr
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy
+ * @summary Moje zápisy (po v1.1, ADR 0007 R60)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options?: {
@@ -1951,7 +2103,7 @@ export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnr
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy
+ * @summary Moje zápisy (po v1.1, ADR 0007 R60)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options?: {
@@ -1984,7 +2136,9 @@ export const getListGroupsUrl = (params?: ListGroupsParams) => {
 };
 
 /**
- * Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+ * **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+ * R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+ * Řádek výpisu nese `memberCount`, ne členy.
  * @summary Stránkovaný výpis skupin
  */
 export const listGroups = async (
@@ -2026,7 +2180,9 @@ export type ListGroupsQueryResult = NonNullable<Awaited<ReturnType<typeof listGr
 export type ListGroupsQueryError = Problem;
 
 /**
- * Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+ * **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+ * R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+ * Řádek výpisu nese `memberCount`, ne členy.
  * @summary Stránkovaný výpis skupin
  */
 export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TError = Problem>(
@@ -2046,7 +2202,9 @@ export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TE
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+ * **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+ * R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+ * Řádek výpisu nese `memberCount`, ne členy.
  * @summary Stránkovaný výpis skupin
  */
 export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TError = Problem>(
@@ -2066,7 +2224,9 @@ export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TE
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+ * **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+ * R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+ * Řádek výpisu nese `memberCount`, ne členy.
  * @summary Stránkovaný výpis skupin
  */
 export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TError = Problem>(
@@ -2078,7 +2238,9 @@ export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TE
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Učitel vidí své skupiny (cizí podle Q14), správce všechny. Student skupiny nevidí.
+ * **v1.1, implementuje V11-7.** Učitel vidí jen své skupiny, správce všechny (Q14 B, [ADR 0007](../adr/0007-rozsireni-v11.md)
+ * R61); cizí skupiny se vynechají i z `total` (filtr, ne `403`). Student skupiny nevidí (`403 ROLE_REQUIRED`).
+ * Řádek výpisu nese `memberCount`, ne členy.
  * @summary Stránkovaný výpis skupin
  */
 export function useListGroups<TData = Awaited<ReturnType<typeof listGroups>>, TError = Problem>(
@@ -2103,7 +2265,8 @@ export const getCreateGroupUrl = () => {
 };
 
 /**
- * Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+ * **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+ * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
  * @summary Založení ruční skupiny
  */
 export const createGroup = async (groupInput: GroupInput, options?: Parameters<typeof apiFetch>[1]): Promise<Group> => {
@@ -2150,7 +2313,8 @@ export type CreateGroupMutationError = Problem;
 export type CreateGroupMutationVariables = { data: GroupInput };
 
 /**
- * Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+ * **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
+ * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
  * @summary Založení ruční skupiny
  */
 export const useCreateGroup = <TError = Problem, TContext = unknown>(
@@ -2173,7 +2337,9 @@ export const getGetGroupUrl = (groupId: string) => {
 };
 
 /**
- * Přístup jako u `listGroups`.
+ * **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+ * neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+ * (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
  * @summary Detail skupiny se členy
  */
 export const getGroup = async (groupId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Group> => {
@@ -2212,7 +2378,9 @@ export type GetGroupQueryResult = NonNullable<Awaited<ReturnType<typeof getGroup
 export type GetGroupQueryError = Problem;
 
 /**
- * Přístup jako u `listGroups`.
+ * **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+ * neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+ * (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
  * @summary Detail skupiny se členy
  */
 export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError = Problem>(
@@ -2228,7 +2396,9 @@ export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Přístup jako u `listGroups`.
+ * **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+ * neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+ * (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
  * @summary Detail skupiny se členy
  */
 export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError = Problem>(
@@ -2244,7 +2414,9 @@ export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Přístup jako u `listGroups`.
+ * **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+ * neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+ * (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
  * @summary Detail skupiny se členy
  */
 export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError = Problem>(
@@ -2256,7 +2428,9 @@ export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Přístup jako u `listGroups`.
+ * **v1.1, implementuje V11-7.** Přístup jako u `listGroups`; cizí skupina je pro učitele `404` (CRS-019,
+ * neprozradí, že existuje). Detail nese členy se jménem a loginem (`members`) a stav kódu pro zápis
+ * (`joinCode` bez samotného kódu, ten se ukáže jen jednou po vygenerování).
  * @summary Detail skupiny se členy
  */
 export function useGetGroup<TData = Awaited<ReturnType<typeof getGroup>>, TError = Problem>(
@@ -2281,8 +2455,8 @@ export const getUpdateGroupUrl = (groupId: string) => {
 };
 
 /**
- * Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
- * `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+ * **v1.1, implementuje V11-7.** Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
+ * `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`. Cizí skupina je pro učitele `404`.
  * @summary Úprava ruční skupiny
  */
 export const updateGroup = async (
@@ -2333,8 +2507,8 @@ export type UpdateGroupMutationError = Problem | GroupConflictResponse;
 export type UpdateGroupMutationVariables = { groupId: string; data: GroupUpdate };
 
 /**
- * Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
- * `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+ * **v1.1, implementuje V11-7.** Název a popis. Skupina `moodle` nejde ručně měnit: `409`, `code: GROUP_SYNCED`.
+ * `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`. Cizí skupina je pro učitele `404`.
  * @summary Úprava ruční skupiny
  */
 export const useUpdateGroup = <TError = Problem | GroupConflictResponse, TContext = unknown>(
@@ -2357,8 +2531,10 @@ export const getDeleteGroupUrl = (groupId: string) => {
 };
 
 /**
- * Smaže skupinu, její zápisy a zpřístupnění pro ni. Skupina `moodle` jde odebrat jen
- * synchronizací (`409 GROUP_SYNCED`).
+ * **v1.1, implementuje V11-7.** Smaže skupinu a její kód. Zpřístupnění kapitol pro ni odebere modul
+ * `chapters` po události `GroupDeleted` (CRS-020, `docs/events.md`); přístup ale končí hned, protože členství
+ * smazané skupiny je prázdné. Zápisy do kurzů ve v1.1 nejsou. Skupina `moodle` jde odebrat jen
+ * synchronizací (`409 GROUP_SYNCED`). Cizí skupina je pro učitele `404`.
  * @summary Smazání ruční skupiny
  */
 export const deleteGroup = async (groupId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -2403,8 +2579,10 @@ export type DeleteGroupMutationError = Problem | GroupConflictResponse;
 export type DeleteGroupMutationVariables = { groupId: string };
 
 /**
- * Smaže skupinu, její zápisy a zpřístupnění pro ni. Skupina `moodle` jde odebrat jen
- * synchronizací (`409 GROUP_SYNCED`).
+ * **v1.1, implementuje V11-7.** Smaže skupinu a její kód. Zpřístupnění kapitol pro ni odebere modul
+ * `chapters` po události `GroupDeleted` (CRS-020, `docs/events.md`); přístup ale končí hned, protože členství
+ * smazané skupiny je prázdné. Zápisy do kurzů ve v1.1 nejsou. Skupina `moodle` jde odebrat jen
+ * synchronizací (`409 GROUP_SYNCED`). Cizí skupina je pro učitele `404`.
  * @summary Smazání ruční skupiny
  */
 export const useDeleteGroup = <TError = Problem | GroupConflictResponse, TContext = unknown>(
@@ -2427,8 +2605,12 @@ export const getAddGroupMembersUrl = (groupId: string) => {
 };
 
 /**
- * Přidá uživatele podle `sub`; už přítomní se přeskočí. Vyhledání uživatele podle loginu
- * nebo e-mailu přijde s obrazovkami (#120). Skupina `moodle` → `409 GROUP_SYNCED`.
+ * **v1.1, implementuje V11-7.** Přidá uživatele podle `sub`; už přítomní se přeskočí. Přidat jde jen
+ * **známého uživatele** (aspoň jednou přihlášeného, CRS-015, R61): neznámé `sub` je `422 VALIDATION_FAILED`
+ * s `errors[].code` `USER_UNKNOWN` a `pointer` `/userIds/<i>`, nic se nepřidá. Učitel uživatele najde přes
+ * `searchStudents` (`users.yaml`); kdo se ještě nepřihlásil, zapíše se sám kódem (`joinGroup`). Skupina má
+ * nejvýš 2000 členů: přidání, po kterém by jich bylo víc, se odmítne celé (`422 GROUP_FULL`, `params.maxMembers`).
+ * Skupina `moodle` → `409 GROUP_SYNCED`.
  * @summary Přidat členy ruční skupiny
  */
 export const addGroupMembers = async (
@@ -2487,8 +2669,12 @@ export type AddGroupMembersMutationError = Problem | GroupConflictResponse;
 export type AddGroupMembersMutationVariables = { groupId: string; data: GroupMembersInput };
 
 /**
- * Přidá uživatele podle `sub`; už přítomní se přeskočí. Vyhledání uživatele podle loginu
- * nebo e-mailu přijde s obrazovkami (#120). Skupina `moodle` → `409 GROUP_SYNCED`.
+ * **v1.1, implementuje V11-7.** Přidá uživatele podle `sub`; už přítomní se přeskočí. Přidat jde jen
+ * **známého uživatele** (aspoň jednou přihlášeného, CRS-015, R61): neznámé `sub` je `422 VALIDATION_FAILED`
+ * s `errors[].code` `USER_UNKNOWN` a `pointer` `/userIds/<i>`, nic se nepřidá. Učitel uživatele najde přes
+ * `searchStudents` (`users.yaml`); kdo se ještě nepřihlásil, zapíše se sám kódem (`joinGroup`). Skupina má
+ * nejvýš 2000 členů: přidání, po kterém by jich bylo víc, se odmítne celé (`422 GROUP_FULL`, `params.maxMembers`).
+ * Skupina `moodle` → `409 GROUP_SYNCED`.
  * @summary Přidat členy ruční skupiny
  */
 export const useAddGroupMembers = <TError = Problem | GroupConflictResponse, TContext = unknown>(
@@ -2516,8 +2702,8 @@ export const getRemoveGroupMemberUrl = (groupId: string, userId: string) => {
 };
 
 /**
- * Odebraný člen ztratí přístup, který měl přes skupinu; jeho výsledky zůstanou.
- * Skupina `moodle` → `409 GROUP_SYNCED`.
+ * **v1.1, implementuje V11-7.** Odebraný člen ztratí přístup, který měl přes skupinu, hned při dalším
+ * požadavku (CRS-016); jeho výsledky zůstanou. Skupina `moodle` → `409 GROUP_SYNCED`.
  * @summary Odebrat člena ruční skupiny
  */
 export const removeGroupMember = async (
@@ -2575,8 +2761,8 @@ export type RemoveGroupMemberMutationError = Problem | GroupConflictResponse;
 export type RemoveGroupMemberMutationVariables = { groupId: string; userId: string };
 
 /**
- * Odebraný člen ztratí přístup, který měl přes skupinu; jeho výsledky zůstanou.
- * Skupina `moodle` → `409 GROUP_SYNCED`.
+ * **v1.1, implementuje V11-7.** Odebraný člen ztratí přístup, který měl přes skupinu, hned při dalším
+ * požadavku (CRS-016); jeho výsledky zůstanou. Skupina `moodle` → `409 GROUP_SYNCED`.
  * @summary Odebrat člena ruční skupiny
  */
 export const useRemoveGroupMember = <TError = Problem | GroupConflictResponse, TContext = unknown>(
@@ -2597,4 +2783,273 @@ export const useRemoveGroupMember = <TError = Problem | GroupConflictResponse, T
   TContext
 > => {
   return useMutation(getRemoveGroupMemberMutationOptions(options), queryClient);
+};
+
+export const getCreateGroupJoinCodeUrl = (groupId: string) => {
+  return `/api/groups/${groupId}/join-code`;
+};
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017). Vygeneruje nový kód
+ * pro samozápis do ruční skupiny: 8 znaků z abecedy bez zaměnitelných znaků (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`,
+ * ≈ 40 bitů), platnost `validFrom`–`validTo` (uzavřený interval, `validTo` povinné, nejvýš 1 rok od teď).
+ * Server ukládá jen **klíčovaný hash** kódu (HMAC-SHA-256 s tajemstvím aplikace z konfigurace, ne prostý hash:
+ * 40 bitů by z výpisu databáze šlo uhodnout hrubou silou) s unikátním indexem, takže hledání skupiny podle kódu
+ * je jeden dotaz; kód je v odpovědi **jen tentokrát** a nikdy se nezapisuje do logu ani auditu.
+ * Nový kód zneplatní předchozí. Kdo smí: jako úprava skupiny (`group.edit`); skupina `moodle` → `409
+ * GROUP_SYNCED`, cizí skupina pro učitele `404`.
+ * @summary Vygenerovat kód pro zápis do skupiny
+ */
+export const createGroupJoinCode = async (
+  groupId: string,
+  joinCodeInput: JoinCodeInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<JoinCodeIssued> => {
+  return apiFetch<JoinCodeIssued>(getCreateGroupJoinCodeUrl(groupId), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(joinCodeInput),
+  });
+};
+
+export const getCreateGroupJoinCodeMutationKey = () => ['createGroupJoinCode'] as const;
+
+export const getCreateGroupJoinCodeMutationOptions = <
+  TError = Problem | GroupConflictResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createGroupJoinCode>>,
+    TError,
+    CreateGroupJoinCodeMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createGroupJoinCode>>,
+  TError,
+  CreateGroupJoinCodeMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateGroupJoinCodeMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createGroupJoinCode>>,
+    CreateGroupJoinCodeMutationVariables
+  > = (props) => {
+    const { groupId, data } = props ?? {};
+
+    return createGroupJoinCode(groupId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateGroupJoinCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createGroupJoinCode>>>;
+export type CreateGroupJoinCodeMutationBody = JoinCodeInput;
+export type CreateGroupJoinCodeMutationError = Problem | GroupConflictResponse;
+export type CreateGroupJoinCodeMutationVariables = { groupId: string; data: JoinCodeInput };
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017). Vygeneruje nový kód
+ * pro samozápis do ruční skupiny: 8 znaků z abecedy bez zaměnitelných znaků (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`,
+ * ≈ 40 bitů), platnost `validFrom`–`validTo` (uzavřený interval, `validTo` povinné, nejvýš 1 rok od teď).
+ * Server ukládá jen **klíčovaný hash** kódu (HMAC-SHA-256 s tajemstvím aplikace z konfigurace, ne prostý hash:
+ * 40 bitů by z výpisu databáze šlo uhodnout hrubou silou) s unikátním indexem, takže hledání skupiny podle kódu
+ * je jeden dotaz; kód je v odpovědi **jen tentokrát** a nikdy se nezapisuje do logu ani auditu.
+ * Nový kód zneplatní předchozí. Kdo smí: jako úprava skupiny (`group.edit`); skupina `moodle` → `409
+ * GROUP_SYNCED`, cizí skupina pro učitele `404`.
+ * @summary Vygenerovat kód pro zápis do skupiny
+ */
+export const useCreateGroupJoinCode = <TError = Problem | GroupConflictResponse, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createGroupJoinCode>>,
+      TError,
+      CreateGroupJoinCodeMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createGroupJoinCode>>,
+  TError,
+  CreateGroupJoinCodeMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateGroupJoinCodeMutationOptions(options), queryClient);
+};
+
+export const getDeleteGroupJoinCodeUrl = (groupId: string) => {
+  return `/api/groups/${groupId}/join-code`;
+};
+
+/**
+ * **v1.1, implementuje V11-7** (R62, CRS-017). Kód skupiny přestane platit hned; členové zůstanou.
+ * Opakované vypnutí je `204`. Kdo smí: jako úprava skupiny.
+ * @summary Vypnout kód pro zápis
+ */
+export const deleteGroupJoinCode = async (groupId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+  return apiFetch<void>(getDeleteGroupJoinCodeUrl(groupId), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getDeleteGroupJoinCodeMutationKey = () => ['deleteGroupJoinCode'] as const;
+
+export const getDeleteGroupJoinCodeMutationOptions = <
+  TError = Problem | GroupConflictResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteGroupJoinCode>>,
+    TError,
+    DeleteGroupJoinCodeMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteGroupJoinCode>>,
+  TError,
+  DeleteGroupJoinCodeMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteGroupJoinCodeMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteGroupJoinCode>>,
+    DeleteGroupJoinCodeMutationVariables
+  > = (props) => {
+    const { groupId } = props ?? {};
+
+    return deleteGroupJoinCode(groupId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteGroupJoinCodeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteGroupJoinCode>>>;
+
+export type DeleteGroupJoinCodeMutationError = Problem | GroupConflictResponse;
+export type DeleteGroupJoinCodeMutationVariables = { groupId: string };
+
+/**
+ * **v1.1, implementuje V11-7** (R62, CRS-017). Kód skupiny přestane platit hned; členové zůstanou.
+ * Opakované vypnutí je `204`. Kdo smí: jako úprava skupiny.
+ * @summary Vypnout kód pro zápis
+ */
+export const useDeleteGroupJoinCode = <TError = Problem | GroupConflictResponse, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteGroupJoinCode>>,
+      TError,
+      DeleteGroupJoinCodeMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteGroupJoinCode>>,
+  TError,
+  DeleteGroupJoinCodeMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteGroupJoinCodeMutationOptions(options), queryClient);
+};
+
+export const getJoinGroupUrl = () => {
+  return `/api/groups/join`;
+};
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017, CRS-018). Přihlášený
+ * (student, ale i učitel a správce) se kódem zapíše do skupiny jako člen; už zapsaný dostane znovu `200`
+ * (idempotentní). Neexistující, vypnutý, prošlý nebo ještě neplatný kód je vždy stejné `422
+ * JOIN_CODE_INVALID` bez dalších podrobností (neprozradí, která skupina kód měla). Neúspěšné pokusy se
+ * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
+ * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
+ * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
+ * skupiny.
+ *
+ * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
+ * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
+ * @summary Zapsat se do skupiny kódem
+ */
+export const joinGroup = async (
+  groupJoinInput: GroupJoinInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<GroupJoinResult> => {
+  return apiFetch<GroupJoinResult>(getJoinGroupUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(groupJoinInput),
+  });
+};
+
+export const getJoinGroupMutationKey = () => ['joinGroup'] as const;
+
+export const getJoinGroupMutationOptions = <TError = Problem | TooManyAttemptsResponse, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof joinGroup>>, TError, JoinGroupMutationVariables, TContext>;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<Awaited<ReturnType<typeof joinGroup>>, TError, JoinGroupMutationVariables, TContext> => {
+  const mutationKey = getJoinGroupMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof joinGroup>>, JoinGroupMutationVariables> = (props) => {
+    const { data } = props ?? {};
+
+    return joinGroup(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type JoinGroupMutationResult = NonNullable<Awaited<ReturnType<typeof joinGroup>>>;
+export type JoinGroupMutationBody = GroupJoinInput;
+export type JoinGroupMutationError = Problem | TooManyAttemptsResponse;
+export type JoinGroupMutationVariables = { data: GroupJoinInput };
+
+/**
+ * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017, CRS-018). Přihlášený
+ * (student, ale i učitel a správce) se kódem zapíše do skupiny jako člen; už zapsaný dostane znovu `200`
+ * (idempotentní). Neexistující, vypnutý, prošlý nebo ještě neplatný kód je vždy stejné `422
+ * JOIN_CODE_INVALID` bez dalších podrobností (neprozradí, která skupina kód měla). Neúspěšné pokusy se
+ * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
+ * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
+ * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
+ * skupiny.
+ *
+ * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
+ * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
+ * @summary Zapsat se do skupiny kódem
+ */
+export const useJoinGroup = <TError = Problem | TooManyAttemptsResponse, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof joinGroup>>, TError, JoinGroupMutationVariables, TContext>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof joinGroup>>, TError, JoinGroupMutationVariables, TContext> => {
+  return useMutation(getJoinGroupMutationOptions(options), queryClient);
 };

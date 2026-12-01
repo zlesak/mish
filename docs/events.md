@@ -4,7 +4,8 @@ Události, které si moduly monolitu posílají přes **outbox** (ADR 0001, [ADR
 `@mish/service-kit` `DomainEventPublisher`). Katalog je kontrakt mezi moduly stejně jako `docs/api/*.yaml` mezi
 frontendem a backendem: modul, který událost vydává, nesmí změnit její tvar bez nové verze, a modul, který ji čte,
 se smí spolehnout jen na to, co je tady. Rozhodnutí, která katalog zapisuje, jsou v
-[ADR 0005](adr/0005-obsah-v1.md) (R25–R27) a [ADR 0006](adr/0006-kvizy-v1.md) (R27 pro kvízy, R49).
+[ADR 0005](adr/0005-obsah-v1.md) (R25–R27), [ADR 0006](adr/0006-kvizy-v1.md) (R27 pro kvízy, R49) a
+[ADR 0007](adr/0007-rozsireni-v11.md) (smazání skupiny, CRS-020).
 
 ## Proč události a ne volání
 
@@ -119,6 +120,29 @@ nese `ownerId`, aby projekce v `assessment` znala posledního vlastníka, i kdy�
 skóre) a outbox je mimo dosah výmazu (#110); události pro analytiku se ve v1 nesbírají (ADR 0001, F04). Přehled po
 kvízu (#56) se počítá z výsledků v `assessment`, ne z událostí.
 
+## Události v1.1
+
+`version: 1` ([ADR 0007](adr/0007-rozsireni-v11.md)). Postup čtení (R56) a obrázky kapitol (R58) žijí v modulu
+`chapters` a události nepotřebují: postup i vazby obrázků na kapitoly se při smazání kapitoly mažou ve stejném modulu.
+Pokusy dál nic nevydávají (offline fronta R65 je jen v prohlížeči).
+
+### Skupiny (modul `courses`)
+
+| Událost | Kdy | `data` | Konzumenti |
+|---|---|---|---|
+| `GroupDeleted` | `deleteGroup` po úspěšném smazání (implementuje V11-7) | `groupId`, `version` (poslední + 1, náhrobek) | `chapters`: odebere zpřístupnění kapitol s cílem `group` = `groupId` a zapíše náhrobek skupiny (`groupId`, `deletedAtVersion`, CRS-020); idempotentně podle `eventId`, odebrání je samo idempotentní |
+
+**Proč událost a ne volání:** `chapters` už volá `courses` synchronně (členství přihlášeného pro přístup,
+`CoursesPublicApi.groupIdsOf`, a vlastnictví skupiny při zakládání zpřístupnění); volání `courses → chapters` při
+mazání by závislost otočilo. **S náhrobkem (bod 3 níže):** žádná pozdější
+událost skupinu nevrací, ale `createChapterAccessGrant` ověří skupinu v `courses` a zapíše zpřístupnění až potom; když
+mezitím skupina zmizí a konzument doběhne dřív než zápis, zůstalo by zpřístupnění, které už nikdo neodebere. Proto
+konzument nechá náhrobek a `createChapterAccessGrant` se skupinou po zápisu (ve stejné transakci) náhrobek ověří: při
+nálezu zápis zruší a vrátí `422 GROUP_NOT_FOUND`. Takové zpřístupnění by přístup stejně nedalo (smazaná skupina nemá
+členy); náhrobek jen brání trvalému záznamu „Smazaná skupina“ v panelu. **Členství se událostmi neposílá:** přístup ke kapitole ho čte při
+každém požadavku (ADR 0003, CRS-016, S6), takže odchod ze skupiny platí hned; událost o změně členství by ve v1.1
+nikdo nečetl (pro budoucí kurzy ji přidá jejich issue).
+
 ## Projekce a co UI ukáže, než doběhnou (AS-05)
 
 | Projekce | Modul | Plní ji | Před doběhnutím konzumenta | Primární data |
@@ -126,6 +150,7 @@ kvízu (#56) se počítá z výsledků v `assessment`, ne z událostí.
 | Index hledání (R26) | `search` | `ChapterCreated`, `ChapterUpdated`, `ChapterDeleted`; přestavba `reindexSearch` z primárních dat | Kapitola uložená před chvílí se podle **obsahu** ještě nenajde, podle **názvu** ano (název filtruje `chapters` sám). Smazaná kapitola se nikdy neukáže: index vrací jen id a `chapters` je filtruje proti svým datům a přístupu. | detail a výpis čte `chapters` |
 | Použití modelu (R27) | `models` | `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged`, `QuizDeleted` (ADR 0006) | „Kde se model používá“ může chvíli ukazovat předchozí stav. Smazání se rozhoduje proti stejné projekci **při zápisu** (W7-B), takže okno souběhu (ms) skončí buď `409 MODEL_IN_USE`, nebo smazaným modelem, který kapitola, uložená ve stejném okamžiku, ukáže jako „Model teď není dostupný“, nikdy chybou; kvíz uložený ve stejném okamžiku ukáže učiteli nález v `issues` a student dostane `422 QUIZ_NEEDS_REPAIR` (ADR 0006 R43). | model v `models` |
 | Vlastník kvízu (ADR 0006 R49) | `assessment` | `QuizChanged`, `QuizDeleted` (náhrobek s posledním vlastníkem) | Po změně vlastníka (`changeQuizOwner`) vidí výsledky kvízu nový vlastník až po doběhnutí konzumenta (obvykle do sekundy) a do té doby je vidí předchozí; UI na to neupozorňuje: okno je kratší než cesta na stránku výsledků. Výsledek kvízu, jehož `QuizChanged` ještě nedoběhl, vidí jen student a správce. Smazaný kvíz: výsledky vidí poslední vlastník. | vlastník v `quizzes` (`ownerId`) |
+| Zpřístupnění smazané skupiny (ADR 0007, CRS-020) | `chapters` | `GroupDeleted` | Panel zpřístupnění kapitoly může chvíli ukazovat zpřístupnění skupině s `groupName: null` („Smazaná skupina“). **Přístup nedává nikomu**: členství se čte synchronně z `courses` a smazaná skupina nemá členy. | skupina v `courses` |
 | Známí uživatelé (R32) | `users` | zápis při přihlášeném požadavku (ne událost) | Učitel, který se ještě nepřihlásil, ve výběru vlastníka není; UI to řekne. Změna role se projeví při dalším přihlášení. | Keycloak |
 
 ## Jak přidat událost

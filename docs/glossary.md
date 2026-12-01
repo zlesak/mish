@@ -35,7 +35,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | `assessment` | `/attempts`, `/results` | — (UI v remotu `quizzes`) | pokusy a výsledky; samostatný remote `assessment` nevzniká (ADR 0006 R51) |
 | `search` | `/search` | — (UI ve výpisech) | |
 | `docs` | — | ve shellu | dokumentace podle rolí |
-| `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003) |
+| `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003); ve v1.1 jen skupiny, obrazovky v remotu `chapters` ([ADR 0007](adr/0007-rozsireni-v11.md) R60) |
 | `operations` | `/operations` | — (UI ve shellu) | společný zdroj pro dlouhé operace (stav, SSE); frontu úloh pod ním dává `@mish/service-kit` |
 | `users` | `/users` | — (UI ve shellu, #113) | známí uživatelé pro výběr vlastníka ([ADR 0005](adr/0005-obsah-v1.md) R32) |
 
@@ -98,6 +98,9 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | podkapitola | subchapter | nadpis úrovně 1 uvnitř kapitoly se svým modelem (CH-018) | starý kód `SubChapterForSelect` / `HeadingForSelect` |
 | nadpis | heading | blok nadpisu; nese model podkapitoly | — |
 | hlavní model kapitoly | main model | první model kapitoly (klíč `main`) | — |
+| postup čtení | reading progress | poslední podkapitola a přečtené podkapitoly uživatele v kapitole; přečteno = doscrollováno na konec ([ADR 0007](adr/0007-rozsireni-v11.md) R56) | — |
+| obrázek kapitoly | chapter image (`imageId`) | obrázek v obsahu kapitoly uložený jako soubor (R58); dříve data URL | — |
+| rozepsaná verze | local draft | neuložená verze editoru kapitoly nebo kvízu v prohlížeči (IndexedDB, R57); není to koncept (`draft` na serveru) | **N13**: „koncept“ = stav entity na serveru, „rozepsaná verze“ = jen v prohlížeči; v kódu `localDraft`, nikdy jen `draft` |
 | import z Moodlu | Moodle import | převod zálohy / exportu z Moodlu (ZIP) na kapitolu | `OperationKind` `chapter-import-moodle` |
 
 ## Kvíz
@@ -157,6 +160,9 @@ Typy otázek (`QuestionType`):
 | skupina | group | seznam studentů | **N11**: „skupina“ znamená i skupinu Keycloaku (`MISH-ucitele`), která přiděluje roli; v kódu ta druhá je vždy `keycloakGroup` / „skupina Keycloaku“ |
 | zdroj skupiny | group source | `manual` (ručně) nebo `moodle` (synchronizace) | — |
 | člen | member (`memberIds`) | student ve skupině | — |
+| vlastník skupiny | group owner (`ownerId`) | učitel, který skupinu založil; spravuje ji on a správce, jiný učitel ji nevidí (Q14 B, [ADR 0007](adr/0007-rozsireni-v11.md) R61) | — |
+| kód pro zápis | join code (`joinCode`, `joinGroup`) | 8znakový kód skupiny s platností od–do, kterým se přihlášený sám zapíše do skupiny (R62); kód kurzu není | issue #120 „kód kurzu“ = ve v1.1 kód skupiny |
+| hledání studentů | student search (`searchStudents`) | omezené hledání známých studentů podle jména nebo loginu pro přidání do skupiny (R61) | — |
 | zápis | enrollment | student nebo skupina ↔ kurz; sám přístup nedává | — |
 | zpřístupnění | access grant | kapitola nebo kurz → komu (`target`), volitelně od–do; publikování kapitoly ve v1 automaticky vytvoří zpřístupnění „všem přihlášeným“ ([D5](adr/README.md#rozhodnutí-m0)); kapitola nebo kurz bez platného zpřístupnění je pro studenta `404` ([D7](adr/README.md#rozhodnutí-m0)) | — |
 | cíl zpřístupnění | access target | `user`, `group` nebo `all-authenticated` | — |
@@ -213,3 +219,4 @@ mění kontrakt nebo katalog, patří do PR, který daný soubor mění (kontrak
 | N10 | odevzdání | `submission` jak pro jednu odpověď, tak pro celé odevzdání | odevzdání celého pokusu v kódu **quiz attempt submission** podle kontraktu (`submitQuizAttempt`), jedna odpověď **submission** |
 | N11 | skupina | skupina studentů (#119) vs. skupina Keycloaku pro role | v kódu `group` jen pro skupinu studentů, pro Keycloak `keycloakGroup` |
 | N12 | zděděné zpřístupnění | hodnota původu `course` vs. pojem „zděděné“ | ponechat hodnotu `course` (říká odkud), v UI „zděděné z kurzu {název}“ |
+| N13 | koncept / rozepsaná verze | stav `draft` na serveru vs. neuložená verze v prohlížeči (v1.1, R57) | v kódu `draft` jen stav entity, verze v prohlížeči `localDraft`; v UI „koncept“ a „rozepsaná verze“ |

@@ -13,6 +13,12 @@ info:
     Seznam je projekce z přihlášení (AS-05): učitel, který se ještě nikdy nepřihlásil, v něm není a UI
     to vysvětlí („učitel se musí aspoň jednou přihlásit“); odebraná role se projeví při jeho dalším
     přihlášení. Výmaz osobních dat (#110) maže i záznam tady.
+
+    **v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md) R61, implementuje V11-7):** modul si navíc zapíše login
+    (claim `preferred_username`) a učitel smí hledat **studenty** pro přidání do své skupiny (`searchStudents`).
+    Je to samostatná operace, ne další hodnota `role` u `listUsers`: má jinou bránu rolí (učitel), jiné meze
+    (`q` povinné a aspoň 3 znaky, nejvýš 20 výsledků) a užší tvar (bez rolí a `lastSeen`), takže celé pravidlo
+    zůstává v matici a `listUsers` (jména a role učitelů) dál vidí jen správce.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -28,6 +34,56 @@ tags:
   - name: users
     description: Známí uživatelé.
 paths:
+  /users/students:
+    get:
+      tags: [users]
+      operationId: searchStudents
+      summary: Hledání studentů pro přidání do skupiny
+      description: |
+        **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R61, AUTH-026). Známí uživatelé,
+        kteří měli při posledním přihlášení roli `student` a **nemají** `teacher` ani `admin`, hledaní podle části
+        jména nebo loginu (`q` aspoň 3 znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně).
+        Nejvýš 20 výsledků seřazených podle jména, bez stránkování a bez `total` (výpis všech studentů touto
+        cestou nejde, S7). Odpověď nenese e-mail, role ani `lastSeen`. `q` kratší než 3 znaky je `400
+        REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce (`user.read-students`); student `403`.
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [user.read-students]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Část jména nebo loginu, 3–100 znaků.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 100
+        - name: size
+          in: query
+          required: false
+          description: Kolik výsledků nejvýš, 1–20, výchozí 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        '200':
+          description: Nalezení studenti (nejvýš `size`).
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: '#/components/schemas/StudentSummary'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
   /users:
     get:
       tags: [users]
@@ -87,6 +143,11 @@ components:
         name:
           type: string
           description: Zobrazované jméno (claim `name`, jinak `preferred_username`).
+        login:
+          type: [string, 'null']
+          description: |
+            Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před
+            v1.1, doplní se při dalším přihlášení.
         roles:
           type: array
           description: Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).
@@ -97,6 +158,22 @@ components:
           type: string
           format: date-time
           description: Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut).
+
+    StudentSummary:
+      type: object
+      description: |
+        Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).
+      required: [id, name, login]
+      properties:
+        id:
+          type: string
+          description: Claim `sub`.
+        name:
+          type: [string, 'null']
+          description: Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).
+        login:
+          type: [string, 'null']
+          description: Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.
 
     KnownUserPage:
       description: Stránka známých uživatelů.

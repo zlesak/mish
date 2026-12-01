@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { REPO_ROOT } from '../testing/repo';
+import { decide, requiredRoles } from './engine';
+import { loadMatrix } from './matrix';
+
+// v1.1 decisions in the matrix and the contracts (ADR 0007 R55–R64, V11-1). The generated cell tests follow whatever
+// the matrix says; these pin what the user decided, so changing it is a visible, reviewed edit.
+const matrix = loadMatrix(path.join(REPO_ROOT, 'docs/security/permissions.yaml'));
+const raw = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/security/permissions.yaml'), 'utf8')) as {
+  questions: Record<string, unknown>;
+  objects: Record<string, { actions: Record<string, { operations: string[]; contractGap?: string }> }>;
+};
+const teacher = { sub: 'alice', roles: new Set(['student', 'teacher'] as const) };
+
+interface ContractOp {
+  operationId?: string;
+  summary?: string;
+  description?: string;
+  'x-mish-status'?: string;
+}
+function contractOps(): { file: string; op: ContractOp }[] {
+  const dir = path.join(REPO_ROOT, 'docs/api');
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.yaml'))
+    .flatMap((file) => {
+      const doc = parse(fs.readFileSync(path.join(dir, file), 'utf8')) as {
+        paths?: Record<string, Record<string, unknown>>;
+      };
+      return Object.values(doc.paths ?? {}).flatMap((item) =>
+        Object.entries(item)
+          .filter(([m]) => ['get', 'put', 'post', 'delete', 'patch'].includes(m))
+          .map(([, op]) => ({ file, op: op as ContractOp })),
+      );
+    });
+}
+
+describe('v1.1 matrix (ADR 0007)', () => {
+  it('Q14 B (R61): a teacher never sees another teacher’s group – 404, not 403 – and Q14 is closed', () => {
+    const foreign = decide(matrix, ['group.read-own', 'group.read-others'], teacher, {
+      ownerId: 'dana',
+      conditions: { 'group-owner': false, 'group-manual': true },
+    });
+    expect(foreign.ok).toBe(false);
+    if (!foreign.ok) expect(foreign.error.code).toBe('NOT_FOUND');
+    const own = decide(matrix, ['group.read-own', 'group.read-others'], teacher, {
+      ownerId: 'alice',
+      conditions: { 'group-owner': true, 'group-manual': true },
+    });
+    expect(own.ok).toBe(true);
+    expect(matrix.actions.get('group.read-others')?.cells.teacher).toEqual({ effect: 'deny', when: [], denyAs: 404 });
+    expect(Object.keys(raw.questions)).not.toContain('Q14');
+  });
+
+  it('R61: students are searched by a separate operation; listUsers (teachers with roles) stays admin-only', () => {
+    expect(requiredRoles(matrix, 'searchStudents')).toEqual(['teacher', 'admin']);
+    expect(requiredRoles(matrix, 'listUsers')).toEqual(['admin']);
+    expect(matrix.operations.get('listUsers')).toEqual(['user.read-teachers']);
+  });
+
+  it('R62: any signed-in user may try a join code; the code itself is checked by the module, not the guard', () => {
+    expect(requiredRoles(matrix, 'joinGroup')).toEqual([]);
+    for (const role of ['student', 'teacher', 'admin'] as const)
+      expect(matrix.actions.get('group.join-by-code')?.cells[role]).toEqual({ effect: 'allow', when: [] });
+  });
+
+  it('fail closed: a new action on an operation the app already serves has no operations until its item links it', () => {
+    for (const [action, item, operation] of [
+      ['quiz.list-issues', 'V11-10', 'listQuizzes'],
+      ['model.read-previous-tree', 'V11-9', 'downloadModelFile'],
+    ] as const) {
+      const [object, name] = action.split('.') as [string, string];
+      const def = raw.objects[object]?.actions[name];
+      expect(def?.operations, action).toEqual([]);
+      expect(def?.contractGap, action).toContain(item);
+      expect(def?.contractGap, action).toContain(operation);
+      expect(matrix.operations.get(operation), operation).not.toContain(action);
+    }
+  });
+
+  it('every operation described ahead (x-mish-status: planned) names who implements it', () => {
+    const planned = contractOps().filter(({ op }) => op['x-mish-status'] === 'planned');
+    expect(planned.length).toBeGreaterThanOrEqual(30);
+    for (const { file, op } of planned) {
+      const text = `${op.summary ?? ''} ${op.description ?? ''}`;
+      expect(/V11-\d+|po v1\.1/.test(text), `${file} ${op.operationId}`).toBe(true);
+    }
+    // The courses and enrollments of course.yaml are after v1.1; everything else planned is a v1.1 item.
+    const later = planned.filter(({ op }) => !/V11-\d+/.test(op.description ?? '')).map(({ op }) => op.operationId);
+    expect(later.every((id) => /Course|Enrollment/.test(id ?? ''))).toBe(true);
+  });
+});

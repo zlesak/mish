@@ -1,7 +1,7 @@
 # 0005 – Obsah v1
 
 - **Stav:** přijato
-- **Datum:** 2026-11-29
+- **Datum:** 2026-11-29, dodatek 2026-12-01 z [ADR 0007](0007-rozsireni-v11.md)
 - **Issue:** #22 (milník M2 „Obsah“), rozhodnutí uživatele 28. 11. 2026 v plánu M2 (R25–R39, všechna doporučení);
   dotčená issues #23, #24, #25, #43, #44, #46, #47, #48, #50, #60, #73, #74, #84, #85, #86, #113, #140
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, outbox, asynchronní operace s antivirem),
@@ -356,3 +356,13 @@ moduly v jednom procesu a outbox v Mongu.
   #115, #119, #120, #140.
 - [Kontrakty](../api/README.md), [matice](../security/README.md), [katalog pravidel](../domain-rules.md),
   [katalog událostí](../events.md), [vývojové zásady](../development-guidelines.md) AS-01 až AS-07.
+
+## Dodatek v1.1 ([ADR 0007](0007-rozsireni-v11.md))
+
+Text výše se nemění; v1.1 ho upřesňuje takto:
+
+- **R33 – obrázky jako soubory (R58):** blok `image` nese od v1.1 `file.imageId` (GridFS v modulu `chapters`) místo
+  data URL; nahrání s ověřením typu, rozměrů a antivirem, přístup přes kapitolu, migrace uložených data URL, limit
+  dokumentu kapitoly 2 MiB.
+- **R28 – KTX2 je po v1 (R66):** převod textur do KTX2 a zvýraznění oblastí v shaderu se ve v1.1 nedělá; spouštěč
+  p75 prvního zobrazení modelu > 3 s nebo textury > 8k v pilotu.

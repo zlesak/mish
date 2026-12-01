@@ -761,6 +761,114 @@ export const GetQuizAttemptStateResponse = zod
   .describe('Moje pokusy o jeden kvíz.');
 
 /**
+ * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
+ * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
+ * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
+ * rozepsaný pokus našel i po zrušení publikování. Prošlý běžící pokus server při čtení uzavře (líné
+ * uzavření, ASM-048) a ve výpisu už není. Odpověď nenese zadání ani odpovědi, jen souhrn. Cesta `/attempts/mine`
+ * je pevná a má přednost před `/attempts/{attemptId}` (id pokusu generuje server, `mine` jím nikdy není; route
+ * aplikace musí být registrovaná před `/attempts/:attemptId`).
+ * @summary Moje běžící pokusy
+ */
+export const listMyAttemptsQuerySizeDefault = 10;
+export const listMyAttemptsQuerySizeMax = 20;
+
+export const ListMyAttemptsQueryParams = zod.object({
+  state: zod.enum(['in-progress']).describe('Stav pokusů; ve v1.1 jen `in-progress`.'),
+  size: zod
+    .int()
+    .min(1)
+    .max(listMyAttemptsQuerySizeMax)
+    .default(listMyAttemptsQuerySizeDefault)
+    .describe('Kolik pokusů nejvýš, 1–20, výchozí 10.'),
+});
+
+export const listMyAttemptsResponseOneOneRemainingSecondsMin = 0;
+
+export const listMyAttemptsResponseOneTwoAttemptIdMax = 64;
+
+export const listMyAttemptsResponseOneTwoAttemptIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listMyAttemptsResponseOneTwoQuizIdMax = 64;
+
+export const listMyAttemptsResponseOneTwoQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listMyAttemptsResponseOneTwoAnsweredCountMin = 0;
+
+export const listMyAttemptsResponseOneTwoResultIdOneMax = 64;
+
+export const listMyAttemptsResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListMyAttemptsResponseItem = zod
+  .object({
+    startedAt: zod.iso.datetime({ offset: true }),
+    deadline: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe('`startedAt` + limit (ASM-002); `null` u kvízu bez limitu (ASM-003).'),
+    serverNow: zod.iso.datetime({ offset: true }).describe('Čas serveru v okamžiku odpovědi.'),
+    remainingSeconds: zod
+      .int()
+      .min(listMyAttemptsResponseOneOneRemainingSecondsMin)
+      .nullable()
+      .describe('Celé sekundy do `deadline`, nikdy záporné; `null` bez limitu (ASM-006). Tolerance se nepřičítá.'),
+  })
+  .describe('Čas pokusu podle serveru (R44); klient odpočítává od `remainingSeconds`, ne od svých hodin.')
+  .and(
+    zod.object({
+      attemptId: zod
+        .string()
+        .min(1)
+        .max(listMyAttemptsResponseOneTwoAttemptIdMax)
+        .regex(listMyAttemptsResponseOneTwoAttemptIdRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      quizId: zod
+        .string()
+        .min(1)
+        .max(listMyAttemptsResponseOneTwoQuizIdMax)
+        .regex(listMyAttemptsResponseOneTwoQuizIdRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      number: zod.int().min(1).describe('Pořadí pokusu studenta o tento kvíz (od 1).'),
+      state: zod
+        .enum(['in-progress', 'submitted', 'closed'])
+        .describe(
+          '`in-progress` → `submitted` (odevzdal student) nebo `closed` (uzavřel server po `deadline` + tolerance\nz uložených odpovědí). Koncový stav se nemění; z obou vznikne právě jeden výsledek (ASM-046).\n',
+        ),
+      questionCount: zod.int().min(1),
+      answeredCount: zod
+        .int()
+        .min(listMyAttemptsResponseOneTwoAnsweredCountMin)
+        .describe('Počet otázek s uloženou odpovědí (ASM-023).'),
+      resultId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(listMyAttemptsResponseOneTwoResultIdOneMax)
+            .regex(listMyAttemptsResponseOneTwoResultIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+    }),
+  )
+  .describe('Pokus bez zadání (dialog pokračování).')
+  .and(
+    zod.object({
+      quizName: zod.string().describe('Název kvízu ze snímku pokusu (i u smazaného kvízu).'),
+    }),
+  )
+  .describe('Vlastní pokus pro přehled (v1.1, ASM-065) – souhrn s názvem kvízu ze snímku pokusu.');
+export const ListMyAttemptsResponse = zod.array(ListMyAttemptsResponseItem).max(20);
+
+/**
  * Pokus se zadáním ve studentském tvaru, uloženými odpovědmi a časem serveru. Čte jen ten, komu pokus
  * patří; cizí pokus je `404` (neprozradit, S6), rozepsané odpovědi nevidí učitel ani správce (R48). Prošlý
  * pokus server při čtení uzavře (ASM-048); uzavřený pokus nese `resultId`.

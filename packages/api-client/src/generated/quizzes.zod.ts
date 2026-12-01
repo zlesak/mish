@@ -97,6 +97,12 @@ export const ListQuizzesQueryParams = zod.object({
     .regex(listQuizzesQueryChapterIdRegExp)
     .optional()
     .describe('Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46).'),
+  hasIssues: zod
+    .boolean()
+    .optional()
+    .describe(
+      '**v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele\n„Vyžaduje pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako\n`getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`, kterou\nV11-10 připojí k této operaci (do té doby `operations: []` v matici a aplikace parametr ignoruje – výpis je stejný jako bez něj).\nStudent s `hasIssues=true` dostane prázdnou stránku. Řádky pak nesou `issueCount`. Velikost stránky\nnejvýš 20.\n',
+    ),
 });
 
 export const listQuizzesResponseOneTotalMin = 0;
@@ -166,6 +172,13 @@ export const ListQuizzesResponse = zod
           )
           .and(
             zod.object({
+              issueCount: zod
+                .int()
+                .min(1)
+                .optional()
+                .describe(
+                  'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+                ),
               ownerId: zod
                 .string()
                 .nullish()
@@ -996,6 +1009,13 @@ export const CreateQuizResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -1707,6 +1727,13 @@ export const GetQuizResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -2917,6 +2944,13 @@ export const UpdateQuizResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -3583,6 +3617,13 @@ export const GetQuizSummaryResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -3800,6 +3841,13 @@ export const GetQuizWithAnswersResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -4451,6 +4499,13 @@ export const PublishQuizResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -4574,6 +4629,13 @@ export const UnpublishQuizResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -4707,6 +4769,13 @@ export const ChangeQuizOwnerResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      issueCount: zod
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()

@@ -1272,10 +1272,37 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
     }
   });
 
+  it('the generated cases cover every chapter operation of the contract that has a route (not planned)', () => {
+    const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/chapter.yaml'), 'utf8')) as {
+      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
+    };
+    // x-mish-status: planned = no route yet (ADR 0007); app.test.ts pins that no route serves a planned operation.
+    const ids = Object.values(contract.paths).flatMap((p) =>
+      Object.values(p)
+        .filter((o) => o['x-mish-status'] !== 'planned')
+        .map((o) => o.operationId)
+        .filter((id): id is string => typeof id === 'string' && id !== 'importChapterFromMoodle'),
+    );
+    expect([...ids].sort()).toEqual([...CHAPTER_OPS].sort());
+  });
+
   it('covers every cell of chapter.* (without import/search, M2-11/M2-9) and access-grant.manage', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
+    // Actions not served yet (ADR 0007 „Kontrakty dopředu“): no operations (contractGap) or only operations marked
+    // x-mish-status: planned in the contract; the implementing item adds their routes and cases here.
+    const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/chapter.yaml'), 'utf8')) as {
+      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
+    };
+    const planned = new Set(
+      Object.values(contract.paths).flatMap((p) =>
+        Object.values(p)
+          .filter((o) => o['x-mish-status'] === 'planned')
+          .map((o) => o.operationId),
+      ),
+    );
+    const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
-      (a) => (a.startsWith('chapter.') && a !== 'chapter.import-moodle') || a === 'access-grant.manage',
+      (a) => ((a.startsWith('chapter.') && a !== 'chapter.import-moodle') || a === 'access-grant.manage') && served(a),
     );
     expect(actions.length).toBeGreaterThan(10);
     for (const a of actions) for (const r of ['student', 'teacher', 'admin']) expect(covered).toContain(`${a}/${r}`);

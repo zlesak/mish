@@ -293,7 +293,7 @@ export const CreateChapterBody = zod
           .max(createChapterBodyContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
       ),
     mainModelId: zod
       .string()
@@ -642,7 +642,7 @@ export const ImportChapterFromMoodleResponse = zod
               .string()
               .default(importChapterFromMoodleResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/grant-inherited`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -666,7 +666,10 @@ export const ImportChapterFromMoodleResponse = zod
                 'ANSWER_INVALID',
                 'AREA_NOT_FOUND',
                 'GROUP_SYNCED',
+                'GROUP_FULL',
                 'GRANT_INHERITED',
+                'JOIN_CODE_INVALID',
+                'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
@@ -677,13 +680,15 @@ export const ImportChapterFromMoodleResponse = zod
                 'CSV_INVALID',
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
+                'IMAGE_INVALID',
+                'IMAGE_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
               .describe(
-                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44).\n',
+                'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
               ),
             params: zod
               .record(zod.string(), zod.unknown())
@@ -750,6 +755,291 @@ export const ImportChapterFromMoodleResponse = zod
   .describe(
     'Asynchronní operace (zlesak/mish#117, #123). Dlouhá operace vrátí `202 Accepted`,\nhlavičku `Location` na `/operations/{operationId}` a tento zdroj. Průběh se sleduje\npřes SSE (`/operations/{operationId}/events`), záložně dotazováním na detail.\n',
   );
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+ * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+ * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+ * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+ * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+ * @summary Rozečtené kapitoly přihlášeného
+ */
+export const listChapterReadingProgressQueryPageDefault = 0;
+export const listChapterReadingProgressQueryPageMin = 0;
+
+export const listChapterReadingProgressQuerySizeDefault = 10;
+export const listChapterReadingProgressQuerySizeMax = 20;
+
+export const ListChapterReadingProgressQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listChapterReadingProgressQueryPageMin)
+    .default(listChapterReadingProgressQueryPageDefault)
+    .describe('Číslo stránky od nuly (`PageRequest.pageNumber`).'),
+  size: zod
+    .int()
+    .min(1)
+    .max(listChapterReadingProgressQuerySizeMax)
+    .default(listChapterReadingProgressQuerySizeDefault)
+    .describe('Velikost stránky, 1–20, výchozí 10.'),
+});
+
+export const listChapterReadingProgressResponseOneTotalMin = 0;
+
+export const listChapterReadingProgressResponseOnePageMin = 0;
+
+export const listChapterReadingProgressResponseTwoElementsItemChapterOneIdMax = 64;
+
+export const listChapterReadingProgressResponseTwoElementsItemChapterOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listChapterReadingProgressResponseTwoElementsItemChapterTwoMainModelIdMax = 64;
+
+export const listChapterReadingProgressResponseTwoElementsItemChapterTwoMainModelIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]+$',
+);
+export const listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemMax = 64;
+
+export const listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemRegExp = new RegExp(
+  '^[A-Za-z0-9_-]+$',
+);
+export const listChapterReadingProgressResponseTwoElementsItemProgressChapterIdMax = 64;
+
+export const listChapterReadingProgressResponseTwoElementsItemProgressChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChapterReadingProgressResponseTwoElementsItemProgressLastSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const listChapterReadingProgressResponseTwoElementsItemProgressReadSubchapterIdsItemRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const listChapterReadingProgressResponseTwoElementsItemProgressReadSubchapterIdsMax = 500;
+
+export const listChapterReadingProgressResponseTwoElementsItemSubchapterCountMin = 0;
+
+export const ListChapterReadingProgressResponse = zod
+  .object({
+    total: zod
+      .int()
+      .min(listChapterReadingProgressResponseOneTotalMin)
+      .describe('Celkový počet záznamů odpovídajících filtru.'),
+    page: zod.int().min(listChapterReadingProgressResponseOnePageMin).describe('Číslo vrácené stránky (od nuly).'),
+  })
+  .describe('Metadata stránky výpisu (`PageResult` bez prvků).')
+  .and(
+    zod.object({
+      elements: zod.array(
+        zod
+          .object({
+            chapter: zod
+              .object({
+                id: zod
+                  .string()
+                  .min(1)
+                  .max(listChapterReadingProgressResponseTwoElementsItemChapterOneIdMax)
+                  .regex(listChapterReadingProgressResponseTwoElementsItemChapterOneIdRegExp)
+                  .optional()
+                  .describe(
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  ),
+                name: zod.string().nullish().describe('Název entity.'),
+                creatorId: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+                  ),
+                creatorName: zod
+                  .string()
+                  .nullish()
+                  .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+                created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+                updated: zod.iso
+                  .datetime({ offset: true })
+                  .nullish()
+                  .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+                version: zod
+                  .int()
+                  .min(1)
+                  .optional()
+                  .describe(
+                    'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+                  ),
+                description: zod.string().nullish().describe('Popis entity.'),
+              })
+              .describe(
+                'Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.',
+              )
+              .and(
+                zod.object({
+                  ownerId: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
+                    ),
+                  state: zod
+                    .enum(['draft', 'published'])
+                    .optional()
+                    .describe(
+                      'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                    ),
+                  mainModelId: zod
+                    .string()
+                    .min(1)
+                    .max(listChapterReadingProgressResponseTwoElementsItemChapterTwoMainModelIdMax)
+                    .regex(listChapterReadingProgressResponseTwoElementsItemChapterTwoMainModelIdRegExp)
+                    .optional()
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
+                  modelIds: zod
+                    .array(
+                      zod
+                        .string()
+                        .min(1)
+                        .max(listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemMax)
+                        .regex(listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemRegExp)
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
+                    )
+                    .optional()
+                    .describe(
+                      'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+                    ),
+                }),
+              )
+              .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.'),
+            progress: zod
+              .object({
+                chapterId: zod
+                  .string()
+                  .min(1)
+                  .max(listChapterReadingProgressResponseTwoElementsItemProgressChapterIdMax)
+                  .regex(listChapterReadingProgressResponseTwoElementsItemProgressChapterIdRegExp)
+                  .describe(
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  ),
+                lastSubchapterId: zod
+                  .string()
+                  .regex(listChapterReadingProgressResponseTwoElementsItemProgressLastSubchapterIdRegExp)
+                  .nullable()
+                  .describe(
+                    'Poslední otevřená podkapitola; `null` bez postupu. Čtečka na ni otevře kapitolu bez kotvy (CH-031).',
+                  ),
+                readSubchapterIds: zod
+                  .array(
+                    zod
+                      .string()
+                      .regex(listChapterReadingProgressResponseTwoElementsItemProgressReadSubchapterIdsItemRegExp),
+                  )
+                  .max(listChapterReadingProgressResponseTwoElementsItemProgressReadSubchapterIdsMax)
+                  .describe('Přečtené podkapitoly (doscrollované na konec, CH-030) v pořadí obsahu.'),
+                lastVisited: zod.iso
+                  .datetime({ offset: true })
+                  .nullable()
+                  .describe('Poslední zápis postupu; `null` bez postupu.'),
+              })
+              .describe(
+                'Postup přihlášeného v jedné kapitole (v1.1, R56). Podkapitola = id bloku nadpisu 1. úrovně (CH-018);\nzaniklé podkapitoly se nevracejí (CH-032).\n',
+              ),
+            subchapterCount: zod
+              .int()
+              .min(listChapterReadingProgressResponseTwoElementsItemSubchapterCountMin)
+              .describe('Počet podkapitol aktuálního obsahu („Přečteno 14 z 32“).'),
+          })
+          .describe('Rozečtená kapitola s postupem (přehled „Pokračovat ve čtení“, V11-10).'),
+      ),
+    }),
+  )
+  .describe('Stránka rozečtených kapitol, řazená podle `progress.lastVisited` sestupně.');
+
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Jeden obrázek PNG, JPEG nebo
+ * WebP do 5 MB, který editor předtím zmenšil na nejvýš 2560 px a překódoval (zahodí EXIF); server se na
+ * prohlížeč nespoléhá. **Synchronně** v tomto pořadí: typ podle magických bajtů, ne podle přípony ani
+ * `Content-Type` (FILE-023, jinak `422 IMAGE_INVALID`); rozměry z hlavičky souboru před jakýmkoli dekódováním,
+ * nejvýš 8192 × 8192 (FILE-024, jinak `422 IMAGE_TOO_LARGE`); tělo nad 5 MB server přeruší (`413
+ * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
+ * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
+ * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
+ * jako blok `image` s `file.imageId` (CH-033). SVG tudy nejde (jen přes import z Moodlu, CH-027).
+ * @summary Nahrání obrázku do obsahu kapitoly
+ */
+export const uploadChapterImageHeaderIdempotencyKeyMin = 8;
+export const uploadChapterImageHeaderIdempotencyKeyMax = 128;
+
+export const uploadChapterImageHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UploadChapterImageHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(uploadChapterImageHeaderIdempotencyKeyMin)
+    .max(uploadChapterImageHeaderIdempotencyKeyMax)
+    .regex(uploadChapterImageHeaderIdempotencyKeyRegExp)
+    .optional()
+    .describe(
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+    ),
+});
+
+export const UploadChapterImageBody = zod.object({
+  file: zod.instanceof(Blob),
+});
+
+export const uploadChapterImageResponseImageIdMax = 64;
+
+export const uploadChapterImageResponseImageIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const uploadChapterImageResponseWidthMax = 8192;
+
+export const uploadChapterImageResponseHeightMax = 8192;
+
+export const uploadChapterImageResponseBytesMax = 5242880;
+
+export const UploadChapterImageResponse = zod
+  .object({
+    imageId: zod
+      .string()
+      .min(1)
+      .max(uploadChapterImageResponseImageIdMax)
+      .regex(uploadChapterImageResponseImageIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    contentType: zod.enum(['image/png', 'image/jpeg', 'image/webp']).describe('Typ zjištěný z obsahu (FILE-023).'),
+    width: zod.int().min(1).max(uploadChapterImageResponseWidthMax),
+    height: zod.int().min(1).max(uploadChapterImageResponseHeightMax),
+    bytes: zod
+      .int()
+      .min(1)
+      .max(uploadChapterImageResponseBytesMax)
+      .describe('Velikost uloženého souboru po odstranění metadat.'),
+  })
+  .describe('Uložený obrázek kapitoly (v1.1, R58). Metadata souboru jsou odstraněná (FILE-025).');
+
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+ * číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+ * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+ * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+ * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+ * nikdy odvozený z požadavku.
+ * @summary Obrázek z obsahu kapitoly
+ */
+export const getChapterImagePathImageIdMax = 64;
+
+export const getChapterImagePathImageIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetChapterImageParams = zod.object({
+  imageId: zod
+    .string()
+    .min(1)
+    .max(getChapterImagePathImageIdMax)
+    .regex(getChapterImagePathImageIdRegExp)
+    .describe('ID obrázku kapitoly.'),
+});
+
+export const GetChapterImageResponse = zod.unknown();
 
 /**
  * `IChapterApiClient.read(id)`: kapitola s obsahem, výchozím modelem a modely podkapitol jako id
@@ -892,7 +1182,7 @@ export const GetChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1002,7 +1292,7 @@ export const UpdateChapterBody = zod
           .max(updateChapterBodyOneContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
       ),
     mainModelId: zod
       .string()
@@ -1172,7 +1462,7 @@ export const UpdateChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1499,7 +1789,7 @@ export const PublishChapterResponse = zod
             })
             .optional()
             .describe(
-              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
             ),
           subchapterModels: zod
             .array(
@@ -1698,7 +1988,7 @@ export const UnpublishChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1890,7 +2180,7 @@ export const ChangeChapterOwnerResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB\n(dříve 16 MiB).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1922,8 +2212,133 @@ export const ChangeChapterOwnerResponse = zod
   );
 
 /**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+ * kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+ * `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+ * (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+ * (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+ * @summary Můj postup čtení kapitoly
+ */
+export const getChapterReadingProgressPathChapterIdMax = 64;
+
+export const getChapterReadingProgressPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetChapterReadingProgressParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(getChapterReadingProgressPathChapterIdMax)
+    .regex(getChapterReadingProgressPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const getChapterReadingProgressResponseChapterIdMax = 64;
+
+export const getChapterReadingProgressResponseChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterReadingProgressResponseLastSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterReadingProgressResponseReadSubchapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterReadingProgressResponseReadSubchapterIdsMax = 500;
+
+export const GetChapterReadingProgressResponse = zod
+  .object({
+    chapterId: zod
+      .string()
+      .min(1)
+      .max(getChapterReadingProgressResponseChapterIdMax)
+      .regex(getChapterReadingProgressResponseChapterIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    lastSubchapterId: zod
+      .string()
+      .regex(getChapterReadingProgressResponseLastSubchapterIdRegExp)
+      .nullable()
+      .describe('Poslední otevřená podkapitola; `null` bez postupu. Čtečka na ni otevře kapitolu bez kotvy (CH-031).'),
+    readSubchapterIds: zod
+      .array(zod.string().regex(getChapterReadingProgressResponseReadSubchapterIdsItemRegExp))
+      .max(getChapterReadingProgressResponseReadSubchapterIdsMax)
+      .describe('Přečtené podkapitoly (doscrollované na konec, CH-030) v pořadí obsahu.'),
+    lastVisited: zod.iso.datetime({ offset: true }).nullable().describe('Poslední zápis postupu; `null` bez postupu.'),
+  })
+  .describe(
+    'Postup přihlášeného v jedné kapitole (v1.1, R56). Podkapitola = id bloku nadpisu 1. úrovně (CH-018);\nzaniklé podkapitoly se nevracejí (CH-032).\n',
+  );
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Sjednocení, ne náhrada:
+ * `subchapterId` se stane poslední podkapitolou (`lastSubchapterId`, `lastVisited` = teď) a s `read: true` se
+ * přidá k přečteným (`$addToSet`, nejvýš 500 id; nad limit se nic nepřidá a odpověď je dál `200`). `read:
+ * false` přečtené nikdy neubírá. Opakovaný zápis je idempotentní (jeden podmíněný zápis, nic dalšího se
+ * nevolá). Čtečka posílá `read: true` až po doscrollování na konec podkapitoly (CH-030), nejvýš 1 zápis za
+ * 10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
+ * VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
+ * přihlášený číst nesmí, je `404` (S12).
+ * @summary Zapsat postup čtení
+ */
+export const updateChapterReadingProgressPathChapterIdMax = 64;
+
+export const updateChapterReadingProgressPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UpdateChapterReadingProgressParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(updateChapterReadingProgressPathChapterIdMax)
+    .regex(updateChapterReadingProgressPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const updateChapterReadingProgressBodySubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const UpdateChapterReadingProgressBody = zod
+  .object({
+    subchapterId: zod
+      .string()
+      .regex(updateChapterReadingProgressBodySubchapterIdRegExp)
+      .describe('Id bloku nadpisu 1. úrovně v aktuálním obsahu kapitoly.'),
+    read: zod
+      .boolean()
+      .describe('`true` = podkapitola je dočtená (přidá se k přečteným); `false` = jen poslední podkapitola.'),
+  })
+  .describe('Zápis postupu (sjednocení, R56).');
+
+export const updateChapterReadingProgressResponseChapterIdMax = 64;
+
+export const updateChapterReadingProgressResponseChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterReadingProgressResponseLastSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterReadingProgressResponseReadSubchapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterReadingProgressResponseReadSubchapterIdsMax = 500;
+
+export const UpdateChapterReadingProgressResponse = zod
+  .object({
+    chapterId: zod
+      .string()
+      .min(1)
+      .max(updateChapterReadingProgressResponseChapterIdMax)
+      .regex(updateChapterReadingProgressResponseChapterIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    lastSubchapterId: zod
+      .string()
+      .regex(updateChapterReadingProgressResponseLastSubchapterIdRegExp)
+      .nullable()
+      .describe('Poslední otevřená podkapitola; `null` bez postupu. Čtečka na ni otevře kapitolu bez kotvy (CH-031).'),
+    readSubchapterIds: zod
+      .array(zod.string().regex(updateChapterReadingProgressResponseReadSubchapterIdsItemRegExp))
+      .max(updateChapterReadingProgressResponseReadSubchapterIdsMax)
+      .describe('Přečtené podkapitoly (doscrollované na konec, CH-030) v pořadí obsahu.'),
+    lastVisited: zod.iso.datetime({ offset: true }).nullable().describe('Poslední zápis postupu; `null` bez postupu.'),
+  })
+  .describe(
+    'Postup přihlášeného v jedné kapitole (v1.1, R56). Podkapitola = id bloku nadpisu 1. úrovně (CH-018);\nzaniklé podkapitoly se nevracejí (CH-032).\n',
+  );
+
+/**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
- * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+ * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+ * `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+ * `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
  * @summary Zpřístupnění kapitoly
  */
 export const listChapterAccessGrantsPathChapterIdMax = 64;
@@ -1972,7 +2387,7 @@ export const ListChapterAccessGrantsResponseItem = zod
           ),
       })
       .describe(
-        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
+        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.\n',
       ),
     validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy platí (včetně); `null` = hned.'),
     validTo: zod.iso
@@ -2023,6 +2438,12 @@ export const ListChapterAccessGrantsResponseItem = zod
         })
         .describe('Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.'),
       active: zod.boolean().optional().describe('Platí právě teď (uvnitř intervalu od–do).'),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje\n(CRS-020).\n',
+        ),
       creatorId: zod.string().optional().describe('Kdo zpřístupnění vytvořil (`sub`).'),
       created: zod.iso.datetime({ offset: true }).optional(),
     }),
@@ -2032,8 +2453,13 @@ export const ListChapterAccessGrantsResponse = zod.array(ListChapterAccessGrants
 
 /**
  * Přímé zpřístupnění kapitoly studentovi, skupině nebo všem přihlášeným, volitelně od–do.
- * Kapitola nemusí být v žádném kurzu. Neexistující skupina nebo `validTo` před
- * `validFrom` je `422`.
+ * Kapitola nemusí být v žádném kurzu. `validTo` před `validFrom` je `422`.
+ *
+ * **Skupina (v1.1, implementuje V11-7, [ADR 0007](../adr/0007-rozsireni-v11.md) R60, R61):** cíl `group`
+ * jde zadat jen se skupinou, kterou volající vlastní (správce libovolnou); neexistující nebo cizí skupina je
+ * `422 VALIDATION_FAILED` s `errors[].code` `GROUP_NOT_FOUND` (`pointer` `/target/groupId`), aby odpověď
+ * neprozradila cizí skupinu (CRS-019). Do V11-7 je odmítnutý každý cíl `group` (fail closed). Zpřístupnění
+ * skupině platí pro její **aktuální** členy; členství se čte při každém požadavku (CRS-016, S6).
  * @summary Zpřístupnit kapitolu
  */
 export const createChapterAccessGrantPathChapterIdMax = 64;
@@ -2087,7 +2513,7 @@ export const CreateChapterAccessGrantBody = zod
           ),
       })
       .describe(
-        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
+        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.\n',
       ),
     validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy platí (včetně); `null` = hned.'),
     validTo: zod.iso
@@ -2130,7 +2556,7 @@ export const CreateChapterAccessGrantResponse = zod
           ),
       })
       .describe(
-        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id).\n',
+        'Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`\nz Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,\nbez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.\n',
       ),
     validFrom: zod.iso.datetime({ offset: true }).nullish().describe('Od kdy platí (včetně); `null` = hned.'),
     validTo: zod.iso
@@ -2181,6 +2607,12 @@ export const CreateChapterAccessGrantResponse = zod
         })
         .describe('Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.'),
       active: zod.boolean().optional().describe('Platí právě teď (uvnitř intervalu od–do).'),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje\n(CRS-020).\n',
+        ),
       creatorId: zod.string().optional().describe('Kdo zpřístupnění vytvořil (`sub`).'),
       created: zod.iso.datetime({ offset: true }).optional(),
     }),

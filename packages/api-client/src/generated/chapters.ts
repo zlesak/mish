@@ -139,7 +139,15 @@ export interface ContentBlock {
  * Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
  * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
  * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
- * jsou ve v1 data URL s limitem a povinným popisem (`alt`), soubory až s #51.
+ * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
+ *
+ * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
+ * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
+ * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
+ * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
+ * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
+ * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB
+ * (dříve 16 MiB).
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -226,7 +234,7 @@ export const AccessTargetType = {
 /**
  * Komu zpřístupnění platí (zlesak/mish#119): jednomu uživateli (`user`, `userId` = `sub`
  * z Keycloaku), skupině (`group`, `groupId`) nebo všem přihlášeným (`all-authenticated`,
- * bez id).
+ * bez id). Skupina platí od v1.1 (V11-7, ADR 0007 R60) pro své aktuální členy.
  */
 export interface AccessTarget {
   type: AccessTargetType;
@@ -262,10 +270,67 @@ export type ChapterAccessGrant = AccessGrantInput & {
   origin: ChapterAccessGrantOrigin;
   /** Platí právě teď (uvnitř intervalu od–do). */
   readonly active?: boolean;
+  /**
+   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
+   * (CRS-020).
+   * @nullable
+   */
+  readonly groupName?: string | null;
   /** Kdo zpřístupnění vytvořil (`sub`). */
   readonly creatorId?: string;
   readonly created?: string;
 };
+
+/**
+ * Postup přihlášeného v jedné kapitole (v1.1, R56). Podkapitola = id bloku nadpisu 1. úrovně (CH-018);
+ * zaniklé podkapitoly se nevracejí (CH-032).
+ */
+export interface ReadingProgress {
+  chapterId: Id;
+  /**
+   * Poslední otevřená podkapitola; `null` bez postupu. Čtečka na ni otevře kapitolu bez kotvy (CH-031).
+   * @nullable
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  lastSubchapterId: string | null;
+  /**
+   * Přečtené podkapitoly (doscrollované na konec, CH-030) v pořadí obsahu.
+   * @maxItems 500
+   * @items.pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  readSubchapterIds: string[];
+  /**
+   * Poslední zápis postupu; `null` bez postupu.
+   * @nullable
+   */
+  lastVisited: string | null;
+}
+
+/**
+ * Zápis postupu (sjednocení, R56).
+ */
+export interface ReadingProgressUpdate {
+  /**
+   * Id bloku nadpisu 1. úrovně v aktuálním obsahu kapitoly.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId: string;
+  /** `true` = podkapitola je dočtená (přidá se k přečteným); `false` = jen poslední podkapitola. */
+  read: boolean;
+}
+
+/**
+ * Rozečtená kapitola s postupem (přehled „Pokračovat ve čtení“, V11-10).
+ */
+export interface ReadingChapter {
+  chapter: QuickChapter;
+  progress: ReadingProgress;
+  /**
+   * Počet podkapitol aktuálního obsahu („Přečteno 14 z 32“).
+   * @minimum 0
+   */
+  subchapterCount: number;
+}
 
 /**
  * Metadata stránky výpisu (`PageResult` bez prvků).
@@ -281,6 +346,49 @@ export interface PageInfo {
    * @minimum 0
    */
   page: number;
+}
+
+/**
+ * Stránka rozečtených kapitol, řazená podle `progress.lastVisited` sestupně.
+ */
+export type ReadingChapterPage = PageInfo & {
+  elements: ReadingChapter[];
+};
+
+/**
+ * Typ zjištěný z obsahu (FILE-023).
+ */
+export type ChapterImageContentType = (typeof ChapterImageContentType)[keyof typeof ChapterImageContentType];
+
+export const ChapterImageContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+} as const;
+
+/**
+ * Uložený obrázek kapitoly (v1.1, R58). Metadata souboru jsou odstraněná (FILE-025).
+ */
+export interface ChapterImage {
+  imageId: Id;
+  /** Typ zjištěný z obsahu (FILE-023). */
+  contentType: ChapterImageContentType;
+  /**
+   * @minimum 1
+   * @maximum 8192
+   */
+  width: number;
+  /**
+   * @minimum 1
+   * @maximum 8192
+   */
+  height: number;
+  /**
+   * Velikost uloženého souboru po odstranění metadat.
+   * @minimum 1
+   * @maximum 5242880
+   */
+  bytes: number;
 }
 
 /**
@@ -555,7 +663,8 @@ export interface ModelProcessingResult {
  * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
  * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
  * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44).
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
  */
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 
@@ -574,7 +683,10 @@ export const ProblemCode = {
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
@@ -585,6 +697,8 @@ export const ProblemCode = {
   CSV_INVALID: 'CSV_INVALID',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -637,7 +751,8 @@ export interface Problem {
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/grant-inherited`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -784,6 +899,25 @@ export const ListChaptersSortDir = {
 export type ImportChapterFromMoodleBody = {
   mainModelId: Id;
   /** Export z Moodlu (ZIP), nejvýš 150 MB; bezpečné zpracování archivu */
+  file: Blob | File;
+};
+
+export type ListChapterReadingProgressParams = {
+  /**
+   * Číslo stránky od nuly (`PageRequest.pageNumber`).
+   * @minimum 0
+   */
+  page?: number;
+  /**
+   * Velikost stránky, 1–20, výchozí 10.
+   * @minimum 1
+   * @maximum 20
+   */
+  size?: number;
+};
+
+export type UploadChapterImageBody = {
+  /** Obsah obrázku (PNG, JPEG, WebP), nejvýš 5 MB; název souboru se neukládá. */
   file: Blob | File;
 };
 
@@ -1206,6 +1340,420 @@ export const useImportChapterFromMoodle = <TError = Problem, TContext = unknown>
 > => {
   return useMutation(getImportChapterFromMoodleMutationOptions(options), queryClient);
 };
+
+export const getListChapterReadingProgressUrl = (params?: ListChapterReadingProgressParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/chapters/reading-progress?${stringifiedParams}`
+    : `/api/chapters/reading-progress`;
+};
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+ * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+ * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+ * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+ * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+ * @summary Rozečtené kapitoly přihlášeného
+ */
+export const listChapterReadingProgress = async (
+  params?: ListChapterReadingProgressParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ReadingChapterPage> => {
+  return apiFetch<ReadingChapterPage>(getListChapterReadingProgressUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListChapterReadingProgressQueryKey = (params?: ListChapterReadingProgressParams) => {
+  return [`/api/chapters/reading-progress`, ...(params ? [params] : [])] as const;
+};
+
+export const getListChapterReadingProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof listChapterReadingProgress>>,
+  TError = Problem,
+>(
+  params?: ListChapterReadingProgressParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterReadingProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListChapterReadingProgressQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listChapterReadingProgress>>> = ({ signal }) =>
+    listChapterReadingProgress(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listChapterReadingProgress>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListChapterReadingProgressQueryResult = NonNullable<Awaited<ReturnType<typeof listChapterReadingProgress>>>;
+export type ListChapterReadingProgressQueryError = Problem;
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+ * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+ * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+ * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+ * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+ * @summary Rozečtené kapitoly přihlášeného
+ */
+export function useListChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof listChapterReadingProgress>>,
+  TError = Problem,
+>(
+  params: undefined | ListChapterReadingProgressParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterReadingProgress>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChapterReadingProgress>>,
+          TError,
+          Awaited<ReturnType<typeof listChapterReadingProgress>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+ * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+ * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+ * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+ * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+ * @summary Rozečtené kapitoly přihlášeného
+ */
+export function useListChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof listChapterReadingProgress>>,
+  TError = Problem,
+>(
+  params?: ListChapterReadingProgressParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterReadingProgress>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChapterReadingProgress>>,
+          TError,
+          Awaited<ReturnType<typeof listChapterReadingProgress>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+ * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+ * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+ * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+ * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+ * @summary Rozečtené kapitoly přihlášeného
+ */
+export function useListChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof listChapterReadingProgress>>,
+  TError = Problem,
+>(
+  params?: ListChapterReadingProgressParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterReadingProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56; přehled V11-10). Kapitoly, které
+ * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
+ * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
+ * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
+ * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
+ * @summary Rozečtené kapitoly přihlášeného
+ */
+export function useListChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof listChapterReadingProgress>>,
+  TError = Problem,
+>(
+  params?: ListChapterReadingProgressParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterReadingProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListChapterReadingProgressQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUploadChapterImageUrl = () => {
+  return `/api/chapters/images`;
+};
+
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Jeden obrázek PNG, JPEG nebo
+ * WebP do 5 MB, který editor předtím zmenšil na nejvýš 2560 px a překódoval (zahodí EXIF); server se na
+ * prohlížeč nespoléhá. **Synchronně** v tomto pořadí: typ podle magických bajtů, ne podle přípony ani
+ * `Content-Type` (FILE-023, jinak `422 IMAGE_INVALID`); rozměry z hlavičky souboru před jakýmkoli dekódováním,
+ * nejvýš 8192 × 8192 (FILE-024, jinak `422 IMAGE_TOO_LARGE`); tělo nad 5 MB server přeruší (`413
+ * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
+ * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
+ * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
+ * jako blok `image` s `file.imageId` (CH-033). SVG tudy nejde (jen přes import z Moodlu, CH-027).
+ * @summary Nahrání obrázku do obsahu kapitoly
+ */
+export const uploadChapterImage = async (
+  uploadChapterImageBody: UploadChapterImageBody,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ChapterImage> => {
+  const formData = new FormData();
+  formData.append(`file`, uploadChapterImageBody.file);
+
+  return apiFetch<ChapterImage>(getUploadChapterImageUrl(), {
+    ...options,
+    method: 'POST',
+    body: formData,
+  });
+};
+
+export const getUploadChapterImageMutationKey = () => ['uploadChapterImage'] as const;
+
+export const getUploadChapterImageMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadChapterImage>>,
+    TError,
+    UploadChapterImageMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadChapterImage>>,
+  TError,
+  UploadChapterImageMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUploadChapterImageMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadChapterImage>>,
+    UploadChapterImageMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return uploadChapterImage(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadChapterImageMutationResult = NonNullable<Awaited<ReturnType<typeof uploadChapterImage>>>;
+export type UploadChapterImageMutationBody = UploadChapterImageBody;
+export type UploadChapterImageMutationError = Problem;
+export type UploadChapterImageMutationVariables = { data: UploadChapterImageBody };
+
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Jeden obrázek PNG, JPEG nebo
+ * WebP do 5 MB, který editor předtím zmenšil na nejvýš 2560 px a překódoval (zahodí EXIF); server se na
+ * prohlížeč nespoléhá. **Synchronně** v tomto pořadí: typ podle magických bajtů, ne podle přípony ani
+ * `Content-Type` (FILE-023, jinak `422 IMAGE_INVALID`); rozměry z hlavičky souboru před jakýmkoli dekódováním,
+ * nejvýš 8192 × 8192 (FILE-024, jinak `422 IMAGE_TOO_LARGE`); tělo nad 5 MB server přeruší (`413
+ * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
+ * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
+ * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
+ * jako blok `image` s `file.imageId` (CH-033). SVG tudy nejde (jen přes import z Moodlu, CH-027).
+ * @summary Nahrání obrázku do obsahu kapitoly
+ */
+export const useUploadChapterImage = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof uploadChapterImage>>,
+      TError,
+      UploadChapterImageMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadChapterImage>>,
+  TError,
+  UploadChapterImageMutationVariables,
+  TContext
+> => {
+  return useMutation(getUploadChapterImageMutationOptions(options), queryClient);
+};
+
+export const getGetChapterImageUrl = (imageId: Id) => {
+  return `/api/chapters/images/${imageId}`;
+};
+
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+ * číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+ * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+ * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+ * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+ * nikdy odvozený z požadavku.
+ * @summary Obrázek z obsahu kapitoly
+ */
+export const getChapterImage = async (imageId: Id, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+  return apiFetch<Blob>(getGetChapterImageUrl(imageId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterImageQueryKey = (imageId: Id) => {
+  return [`/api/chapters/images/${imageId}`] as const;
+};
+
+export const getGetChapterImageQueryOptions = <TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
+  imageId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterImage>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterImageQueryKey(imageId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterImage>>> = ({ signal }) =>
+    getChapterImage(imageId, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: imageId !== null && imageId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getChapterImage>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetChapterImageQueryResult = NonNullable<Awaited<ReturnType<typeof getChapterImage>>>;
+export type GetChapterImageQueryError = Problem;
+
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+ * číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+ * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+ * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+ * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+ * nikdy odvozený z požadavku.
+ * @summary Obrázek z obsahu kapitoly
+ */
+export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
+  imageId: Id,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterImage>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterImage>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterImage>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+ * číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+ * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+ * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+ * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+ * nikdy odvozený z požadavku.
+ * @summary Obrázek z obsahu kapitoly
+ */
+export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
+  imageId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterImage>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterImage>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterImage>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+ * číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+ * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+ * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+ * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+ * nikdy odvozený z požadavku.
+ * @summary Obrázek z obsahu kapitoly
+ */
+export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
+  imageId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterImage>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
+ * číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
+ * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+ * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
+ * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
+ * nikdy odvozený z požadavku.
+ * @summary Obrázek z obsahu kapitoly
+ */
+export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
+  imageId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterImage>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterImageQueryOptions(imageId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getGetChapterUrl = (chapterId: string) => {
   return `/api/chapters/${chapterId}`;
@@ -1924,13 +2472,273 @@ export const useChangeChapterOwner = <TError = Problem, TContext = unknown>(
   return useMutation(getChangeChapterOwnerMutationOptions(options), queryClient);
 };
 
+export const getGetChapterReadingProgressUrl = (chapterId: string) => {
+  return `/api/chapters/${chapterId}/reading-progress`;
+};
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+ * kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+ * `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+ * (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+ * (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+ * @summary Můj postup čtení kapitoly
+ */
+export const getChapterReadingProgress = async (
+  chapterId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ReadingProgress> => {
+  return apiFetch<ReadingProgress>(getGetChapterReadingProgressUrl(chapterId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterReadingProgressQueryKey = (chapterId: string) => {
+  return [`/api/chapters/${chapterId}/reading-progress`] as const;
+};
+
+export const getGetChapterReadingProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChapterReadingProgress>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterReadingProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterReadingProgressQueryKey(chapterId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterReadingProgress>>> = ({ signal }) =>
+    getChapterReadingProgress(chapterId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: chapterId !== null && chapterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getChapterReadingProgress>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetChapterReadingProgressQueryResult = NonNullable<Awaited<ReturnType<typeof getChapterReadingProgress>>>;
+export type GetChapterReadingProgressQueryError = Problem;
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+ * kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+ * `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+ * (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+ * (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+ * @summary Můj postup čtení kapitoly
+ */
+export function useGetChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof getChapterReadingProgress>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterReadingProgress>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterReadingProgress>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterReadingProgress>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+ * kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+ * `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+ * (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+ * (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+ * @summary Můj postup čtení kapitoly
+ */
+export function useGetChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof getChapterReadingProgress>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterReadingProgress>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterReadingProgress>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterReadingProgress>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+ * kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+ * `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+ * (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+ * (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+ * @summary Můj postup čtení kapitoly
+ */
+export function useGetChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof getChapterReadingProgress>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterReadingProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Postup přihlášeného v jedné
+ * kapitole: poslední podkapitola a přečtené podkapitoly. Kapitolu, kterou přihlášený číst nesmí, dostane jako
+ * `404` (stejně jako `getChapter`, D7, S12). Bez uloženého postupu je odpověď `200` s prázdným postupem
+ * (`lastSubchapterId: null`, `readSubchapterIds: []`, `lastVisited: null`). Zaniklé podkapitoly se vynechají
+ * (CH-032). Postup jiného uživatele nečte nikdo, ani učitel (operace neexistuje, CH-032).
+ * @summary Můj postup čtení kapitoly
+ */
+export function useGetChapterReadingProgress<
+  TData = Awaited<ReturnType<typeof getChapterReadingProgress>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterReadingProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterReadingProgressQueryOptions(chapterId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUpdateChapterReadingProgressUrl = (chapterId: string) => {
+  return `/api/chapters/${chapterId}/reading-progress`;
+};
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Sjednocení, ne náhrada:
+ * `subchapterId` se stane poslední podkapitolou (`lastSubchapterId`, `lastVisited` = teď) a s `read: true` se
+ * přidá k přečteným (`$addToSet`, nejvýš 500 id; nad limit se nic nepřidá a odpověď je dál `200`). `read:
+ * false` přečtené nikdy neubírá. Opakovaný zápis je idempotentní (jeden podmíněný zápis, nic dalšího se
+ * nevolá). Čtečka posílá `read: true` až po doscrollování na konec podkapitoly (CH-030), nejvýš 1 zápis za
+ * 10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
+ * VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
+ * přihlášený číst nesmí, je `404` (S12).
+ * @summary Zapsat postup čtení
+ */
+export const updateChapterReadingProgress = async (
+  chapterId: string,
+  readingProgressUpdate: ReadingProgressUpdate,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ReadingProgress> => {
+  return apiFetch<ReadingProgress>(getUpdateChapterReadingProgressUrl(chapterId), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(readingProgressUpdate),
+  });
+};
+
+export const getUpdateChapterReadingProgressMutationKey = () => ['updateChapterReadingProgress'] as const;
+
+export const getUpdateChapterReadingProgressMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateChapterReadingProgress>>,
+    TError,
+    UpdateChapterReadingProgressMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateChapterReadingProgress>>,
+  TError,
+  UpdateChapterReadingProgressMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateChapterReadingProgressMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateChapterReadingProgress>>,
+    UpdateChapterReadingProgressMutationVariables
+  > = (props) => {
+    const { chapterId, data } = props ?? {};
+
+    return updateChapterReadingProgress(chapterId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateChapterReadingProgressMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateChapterReadingProgress>>
+>;
+export type UpdateChapterReadingProgressMutationBody = ReadingProgressUpdate;
+export type UpdateChapterReadingProgressMutationError = Problem;
+export type UpdateChapterReadingProgressMutationVariables = { chapterId: string; data: ReadingProgressUpdate };
+
+/**
+ * **v1.1, implementuje V11-4** ([ADR 0007](../adr/0007-rozsireni-v11.md) R56). Sjednocení, ne náhrada:
+ * `subchapterId` se stane poslední podkapitolou (`lastSubchapterId`, `lastVisited` = teď) a s `read: true` se
+ * přidá k přečteným (`$addToSet`, nejvýš 500 id; nad limit se nic nepřidá a odpověď je dál `200`). `read:
+ * false` přečtené nikdy neubírá. Opakovaný zápis je idempotentní (jeden podmíněný zápis, nic dalšího se
+ * nevolá). Čtečka posílá `read: true` až po doscrollování na konec podkapitoly (CH-030), nejvýš 1 zápis za
+ * 10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
+ * VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
+ * přihlášený číst nesmí, je `404` (S12).
+ * @summary Zapsat postup čtení
+ */
+export const useUpdateChapterReadingProgress = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateChapterReadingProgress>>,
+      TError,
+      UpdateChapterReadingProgressMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateChapterReadingProgress>>,
+  TError,
+  UpdateChapterReadingProgressMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateChapterReadingProgressMutationOptions(options), queryClient);
+};
+
 export const getListChapterAccessGrantsUrl = (chapterId: string) => {
   return `/api/chapters/${chapterId}/access-grants`;
 };
 
 /**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
- * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+ * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+ * `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+ * `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
  * @summary Zpřístupnění kapitoly
  */
 export const listChapterAccessGrants = async (
@@ -1979,7 +2787,9 @@ export type ListChapterAccessGrantsQueryError = Problem;
 
 /**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
- * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+ * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+ * `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+ * `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
  * @summary Zpřístupnění kapitoly
  */
 export function useListChapterAccessGrants<
@@ -2003,7 +2813,9 @@ export function useListChapterAccessGrants<
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
- * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+ * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+ * `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+ * `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
  * @summary Zpřístupnění kapitoly
  */
 export function useListChapterAccessGrants<
@@ -2027,7 +2839,9 @@ export function useListChapterAccessGrants<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
- * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+ * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+ * `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+ * `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
  * @summary Zpřístupnění kapitoly
  */
 export function useListChapterAccessGrants<
@@ -2043,7 +2857,9 @@ export function useListChapterAccessGrants<
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Všechna zpřístupnění kapitoly, přímá i zděděná z kurzů (`origin`), včetně neplatných
- * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119).
+ * (mimo interval). Výsledný přístup je jejich sjednocení (zlesak/mish#119). Zpřístupnění skupině nese
+ * `groupName` (od v1.1, V11-7); u skupiny, kterou mezitím někdo smazal, je `null`, dokud ho konzument
+ * `GroupDeleted` neodebere (přístup takové zpřístupnění nedává nikomu, CRS-020).
  * @summary Zpřístupnění kapitoly
  */
 export function useListChapterAccessGrants<
@@ -2072,8 +2888,13 @@ export const getCreateChapterAccessGrantUrl = (chapterId: string) => {
 
 /**
  * Přímé zpřístupnění kapitoly studentovi, skupině nebo všem přihlášeným, volitelně od–do.
- * Kapitola nemusí být v žádném kurzu. Neexistující skupina nebo `validTo` před
- * `validFrom` je `422`.
+ * Kapitola nemusí být v žádném kurzu. `validTo` před `validFrom` je `422`.
+ *
+ * **Skupina (v1.1, implementuje V11-7, [ADR 0007](../adr/0007-rozsireni-v11.md) R60, R61):** cíl `group`
+ * jde zadat jen se skupinou, kterou volající vlastní (správce libovolnou); neexistující nebo cizí skupina je
+ * `422 VALIDATION_FAILED` s `errors[].code` `GROUP_NOT_FOUND` (`pointer` `/target/groupId`), aby odpověď
+ * neprozradila cizí skupinu (CRS-019). Do V11-7 je odmítnutý každý cíl `group` (fail closed). Zpřístupnění
+ * skupině platí pro její **aktuální** členy; členství se čte při každém požadavku (CRS-016, S6).
  * @summary Zpřístupnit kapitolu
  */
 export const createChapterAccessGrant = async (
@@ -2131,8 +2952,13 @@ export type CreateChapterAccessGrantMutationVariables = { chapterId: string; dat
 
 /**
  * Přímé zpřístupnění kapitoly studentovi, skupině nebo všem přihlášeným, volitelně od–do.
- * Kapitola nemusí být v žádném kurzu. Neexistující skupina nebo `validTo` před
- * `validFrom` je `422`.
+ * Kapitola nemusí být v žádném kurzu. `validTo` před `validFrom` je `422`.
+ *
+ * **Skupina (v1.1, implementuje V11-7, [ADR 0007](../adr/0007-rozsireni-v11.md) R60, R61):** cíl `group`
+ * jde zadat jen se skupinou, kterou volající vlastní (správce libovolnou); neexistující nebo cizí skupina je
+ * `422 VALIDATION_FAILED` s `errors[].code` `GROUP_NOT_FOUND` (`pointer` `/target/groupId`), aby odpověď
+ * neprozradila cizí skupinu (CRS-019). Do V11-7 je odmítnutý každý cíl `group` (fail closed). Zpřístupnění
+ * skupině platí pro její **aktuální** členy; členství se čte při každém požadavku (CRS-016, S6).
  * @summary Zpřístupnit kapitolu
  */
 export const useCreateChapterAccessGrant = <TError = Problem, TContext = unknown>(

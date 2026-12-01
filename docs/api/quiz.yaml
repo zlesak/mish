@@ -63,6 +63,19 @@ paths:
           description: Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46).
           schema:
             $ref: './common.yaml#/components/schemas/Id'
+        - name: hasIssues
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele
+            „Vyžaduje pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako
+            `getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`, kterou
+            V11-10 připojí k této operaci (do té doby `operations: []` v matici a aplikace parametr ignoruje – výpis je stejný jako bez něj).
+            Student s `hasIssues=true` dostane prázdnou stránku. Řádky pak nesou `issueCount`. Velikost stránky
+            nejvýš 20.
+          schema:
+            type: boolean
       responses:
         '200':
           description: Stránka kvízů.
@@ -447,6 +460,13 @@ components:
         - type: object
           required: [state, timeLimit, showCorrectAnswers, questionCount, maxScore, hasTextureQuestion]
           properties:
+            issueCount:
+              type: integer
+              minimum: 1
+              readOnly: true
+              x-mish-status: planned
+              description: |
+                Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
             ownerId:
               type: [string, 'null']
               readOnly: true
