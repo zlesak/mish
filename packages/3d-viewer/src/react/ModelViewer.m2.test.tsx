@@ -94,8 +94,9 @@ describe('Model teď není dostupný (#50)', () => {
     expect(state()).toBe('unavailable');
     expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
+    // The callback runs in an effect after the state is rendered; on a slow runner it can lag behind the attribute.
+    await waitFor(() => expect(onUnavailable).toHaveBeenCalledWith('femur'), { timeout: 10_000 });
     expect(onError).not.toHaveBeenCalled();
-    expect(onUnavailable).toHaveBeenCalledWith('femur');
   });
 
   it('another model shown afterwards clears the state', async () => {
