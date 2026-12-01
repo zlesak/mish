@@ -2,7 +2,20 @@
 // server-timed countdown (R44), saving after each change (R48), the summary before sending (ASM-024/025 in the new UI)
 // and the automatic submission at the end of the time, once and without the summary (ASM-013, ASM-014). The page never
 // grades and never holds the key: it sends answers and shows what the server returns.
-import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, type ComponentType } from 'react';
+// R65 (#137): answers not confirmed yet are also kept in the local queue (IndexedDB, localQueue.ts) and come back after
+// a reload; `online` sends them (and a waiting submission) at once. The server's time rules are unchanged: what it
+// did not take before `deadline + 15 s` is named in the end dialog as not counted (ASM-063).
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ComponentType,
+} from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
@@ -21,8 +34,9 @@ import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock, remainingText } from '.
 import { useProblemText } from './problem';
 import { QuestionInput } from './questions';
 import { AnswerSaver, isTransient, retryDelay, type SaveStatus } from './saves';
+import { notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
-import type { Ending } from './EndingDialog';
+import type { Ending, LostReason } from './EndingDialog';
 import styles from './Player.module.css';
 
 /** How often the countdown re-renders; the text changes per minute, the auto-submit check needs ~1 s. */
@@ -37,11 +51,18 @@ export interface AttemptViewProps {
   attempt: Attempt;
   /** Go to the result of this attempt. */
   onResult: (resultId: string) => void;
+  /** R65: the local queue of this attempt (none without IndexedDB or a user). */
+  queue?: AttemptQueue | null;
+  /** R65: answers found in the local queue when the attempt was opened (sent again, ASM-062). */
+  queued?: QueuedAnswers | undefined;
 }
 
 // The end-of-attempt dialog (time up, closed elsewhere) is rare: its own chunk, so the dialog stack of @mish/ui is not
 // part of the attempt route's first load (nfr.md shared 270 kB).
 const EndingDialog = lazy(() => import('./EndingDialog'));
+
+/** A closed attempt's state as the reason its missing answers are missing (EndingDialog). */
+export const reasonOf = (state: Attempt['state']): LostReason => (state === 'submitted' ? 'elsewhere' : 'time');
 
 /** Matching answered in part ("Rozpracováno 2 ze 3"): pairs chosen of left items. */
 function partial(question: AttemptQuestion, answer: StudentAnswer | undefined): { done: number; total: number } | null {
@@ -51,7 +72,7 @@ function partial(question: AttemptQuestion, answer: StudentAnswer | undefined): 
   return done > 0 && done < total ? { done, total } : null;
 }
 
-export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewProps) {
+export function AttemptView({ Page, attempt: initial, onResult, queue = null, queued }: AttemptViewProps) {
   const { t } = useTranslation('quiz-player');
   const problemText = useProblemText();
   const typeLabel = useTypeLabel();
@@ -77,6 +98,8 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
   const doneRef = useRef(false);
   /** Cancels a scheduled retry of the automatic submission (unmount). */
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Sends the waiting automatic submission now (back online). */
+  const retryNowRef = useRef<(() => void) | null>(null);
   const onResultRef = useRef(onResult);
   const reloadRef = useRef<() => void>(() => undefined);
 
@@ -87,6 +110,7 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
     () =>
       new AnswerSaver(initial.savedAnswers, {
         send: (questionId, body) => saveAttemptAnswer(initial.attemptId, questionId, body),
+        persist: (pending) => queue?.write(pending),
         schedule: (fn, ms) => {
           const id = setTimeout(fn, ms);
           return () => clearTimeout(id);
@@ -94,14 +118,52 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
       }),
   );
 
-  useEffect(() => {
+  /** Question numbers of question ids, in the attempt's order. */
+  const numbersOf = useCallback(
+    (questionIds: readonly string[]) =>
+      initial.questions.filter((q) => questionIds.includes(q.questionId)).map((q) => q.number),
+    [initial.questions],
+  );
+
+  /**
+   * The attempt closed without this page's submission (409 ATTEMPT_CLOSED, or a read found it closed): the end dialog,
+   * and which local answers the server does not hold (ASM-063) – from the closed attempt's saved answers, read now if
+   * not given; `submitted` = another tab submitted it, so time is not the reason (DEVCR NIT-3). The local record goes
+   * once that is known; if the read fails it stays and the next visit says it.
+   */
+  const closeWith = useCallback(
+    (resultId: string | undefined, closed?: Pick<Attempt, 'state' | 'savedAnswers'>) => {
+      saver.stop();
+      const local = saver.unsaved();
+      setEnding({ kind: 'closed', resultId });
+      if (local.length === 0) return void queue?.clear();
+      const finish = (closed: Pick<Attempt, 'state' | 'savedAnswers'>) => {
+        const lost = numbersOf(notCounted(local, closed.savedAnswers));
+        void queue?.clear();
+        setEnding({ kind: 'closed', resultId, uncounted: lost, reason: reasonOf(closed.state) });
+      };
+      if (closed) return finish(closed);
+      void getQuizAttempt(initial.attemptId).then(
+        (fresh) => (fresh.state === 'in-progress' ? undefined : finish(fresh)),
+        () => undefined,
+      );
+    },
+    [saver, queue, numbersOf, initial.attemptId],
+  );
+
+  // A layout effect, not a passive one (DEVCR-V11-3 R3-MAJOR-1): the handlers are in place within the commit, before any
+  // input or response can reach the saver – a 409 handled with no handlers would stop saving and show no dialog.
+  useLayoutEffect(() => {
     onResultRef.current = onResult;
     saver.setEvents({
-      onTiming: (timing) => countdown.sync(timing, playerClock.now()),
+      onTiming: (timing) => {
+        countdown.sync(timing, playerClock.now());
+        queue?.setTiming(timing.deadline, timing.serverNow);
+      },
       onClosed: (resultId) => {
         finishedRef.current = true;
         doneRef.current = true;
-        setEnding({ kind: 'closed', resultId });
+        closeWith(resultId);
       },
       onStale: () => reloadRef.current(),
       onRefused: (_error, writeLimit, questionId) =>
@@ -116,8 +178,7 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
           if (fresh.state !== 'in-progress') {
             finishedRef.current = true;
             doneRef.current = true;
-            saver.stop();
-            setEnding({ kind: 'closed', resultId: fresh.resultId ?? undefined });
+            closeWith(fresh.resultId ?? undefined, fresh);
             return;
           }
           saver.reset(fresh.savedAnswers);
@@ -130,6 +191,16 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
     };
   });
 
+  // R65, ASM-062: the answers of the local queue go again once, when the page opens the attempt (replays carry their
+  // own clientSeq; the server keeps only newer ones) – before the countdown's first tick, so an automatic
+  // submission at once (time already up) carries them.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    if (queued) saver.restore(queued);
+  }, [saver, queued]);
+
   const submit = useCallback(
     async (auto: boolean) => {
       if (finishedRef.current) return;
@@ -139,25 +210,39 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
       // One logical submission, one key, also across the automatic retries (the server is idempotent per attempt).
       const key = crypto.randomUUID();
       const send = async (tries: number): Promise<void> => {
+        retryNowRef.current = null;
+        const answers = saver.unsaved();
         try {
           const result: QuizResult = await submitQuizAttempt(
             initial.attemptId,
-            { answers: saver.unsaved() },
+            { answers },
             { headers: { 'Idempotency-Key': key } },
           );
           saver.stop();
+          void queue?.clear();
           doneRef.current = true;
           setSending(false);
-          if (auto || result.completion === 'expired') setEnding({ kind: 'expired', resultId: result.id });
-          else if (result.id) onResultRef.current(result.id);
+          if (auto || result.completion === 'expired') {
+            // Past deadline + 15 s the server closed the attempt from its saved answers and dropped these (ASM-063):
+            // the ones its result does not hold were not counted.
+            const uncounted =
+              result.completion === 'expired'
+                ? numbersOf(
+                    notCounted(
+                      answers,
+                      result.items.map((i) => ({ questionId: i.questionId, answer: i.answer })),
+                    ),
+                  )
+                : [];
+            setEnding({ kind: 'expired', resultId: result.id, uncounted });
+          } else if (result.id) onResultRef.current(result.id);
         } catch (error) {
           if (isApiError(error) && error.status === 409) {
             // Closed in the meantime: its result exists (the server answers with it, or the attempt names it).
-            saver.stop();
             doneRef.current = true;
             setSending(false);
             const resultId = error.params?.['resultId'];
-            setEnding({ kind: 'closed', resultId: typeof resultId === 'string' ? resultId : undefined });
+            closeWith(typeof resultId === 'string' ? resultId : undefined);
             return;
           }
           setSubmitError(error);
@@ -166,10 +251,14 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
           const timeUp =
             auto || (countdown.hasLimit && (countdown.left(playerClock.now()) ?? 0) <= AUTO_SUBMIT_AT_SECONDS);
           if (timeUp && isTransient(error)) {
-            retryTimerRef.current = setTimeout(() => {
+            const again = () => {
+              if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
               retryTimerRef.current = null;
+              retryNowRef.current = null;
               void send(tries + 1);
-            }, retryDelay(tries));
+            };
+            retryTimerRef.current = setTimeout(again, retryDelay(tries));
+            retryNowRef.current = again;
             return;
           }
           // ASM-022: nothing is lost, the player is enabled again and the student sends again.
@@ -179,7 +268,7 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
       };
       await send(0);
     },
-    [initial.attemptId, saver, countdown],
+    [initial.attemptId, saver, countdown, queue, closeWith, numbersOf],
   );
   useEffect(
     () => () => {
@@ -224,8 +313,7 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
           if (fresh.state !== 'in-progress') {
             finishedRef.current = true;
             doneRef.current = true;
-            saver.stop();
-            setEnding({ kind: 'closed', resultId: fresh.resultId ?? undefined });
+            closeWith(fresh.resultId ?? undefined, fresh);
             return;
           }
           countdown.sync(fresh, playerClock.now());
@@ -240,9 +328,22 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
       document.removeEventListener('visibilitychange', resync);
       window.removeEventListener('focus', resync);
     };
-  }, [initial.attemptId, saver, countdown]);
+  }, [initial.attemptId, countdown, closeWith]);
 
-  // Unsaved answers are only in this page (R48: nothing in localStorage): the browser asks before leaving.
+  // Back online, waiting saves and a waiting submission go at once (R65).
+  useEffect(() => {
+    const onOnline = () => {
+      if (doneRef.current) return;
+      saver.retryNow();
+      retryNowRef.current?.();
+    };
+    window.addEventListener('online', onOnline);
+    // No saver.stop() or cancel on unmount (DEVCR-V11-3 R2-MAJOR-1): leaving the player inside the app fires no
+    // beforeunload, so the retries in memory keep running and still deliver the answers once the network is back.
+    return () => window.removeEventListener('online', onOnline);
+  }, [saver]);
+
+  // Unsaved answers may not reach the server (the queue is a backup, R65): the browser asks before leaving.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!finishedRef.current && saver.pending) event.preventDefault();
@@ -345,7 +446,8 @@ export function AttemptView({ Page, attempt: initial, onResult }: AttemptViewPro
       {saver.offline ? (
         // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
         <Notification tone="warning" live="polite" title={t('player.offline.title')}>
-          {t('player.offline.text')}
+          {queue?.healthy ? t('player.offline.kept') : t('player.offline.text')}{' '}
+          {t('player.offline.pending', { count: saver.pendingCount })}
         </Notification>
       ) : null}
       {stale ? (

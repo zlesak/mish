@@ -60,7 +60,9 @@
     },
     "offline": {
       "title": "The connection to the server was lost",
-      "text": "Your answers stay on this page and are saved once the connection is back. Do not close the page."
+      "text": "Your answers stay on this page and are saved once the connection is back. Do not close the page.",
+      "kept": "Your answers are also kept in this browser and are sent once the connection is back.",
+      "pending": "{count, plural, =0 {All answers are on the server.} one {# answer is waiting to be sent.} other {# answers are waiting to be sent.}}"
     },
     "stale": {
       "title": "The quiz is open elsewhere too",
@@ -125,6 +127,13 @@
     "closed": {
       "title": "The attempt is already closed",
       "text": "The attempt's time ran out and the server closed it from the saved answers.",
+      "show": "Show the result"
+    },
+    "lost": {
+      "title": "Some answers were not counted",
+      "closed": "The attempt was closed from the answers saved on the server. Answers the server did not receive by the end of the time and the 15-second tolerance are not counted.",
+      "submitted": "The attempt was submitted elsewhere in the meantime (for example in another tab). Answers from this browser that the server had not received by then are not in it.",
+      "list": "{count, plural, one {The answer to question {numbers} was not counted.} other {The answers to questions {numbers} were not counted.}}",
       "show": "Show the result"
     }
   },
