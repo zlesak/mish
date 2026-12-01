@@ -42,8 +42,8 @@ export function configureApp<T extends INestApplication>(app: T): T {
   // The public RUM intake reads at most 8 kB from anyone (T-B1-06). Two paths take more, but only from a verified
   // caller whose roles pass the matrix role gate of the operations that need it; anyone else keeps the default 100 kB
   // and a larger body of theirs is never read or parsed (gated `bodyLimits`, DEVCR-M2-5 MAJOR-1, DEVCR-M2-4 MINOR-1):
-  // - chapter writes carry a whole document of up to 16 MiB (T-B7-04, CONTENT_LIMITS.documentBytes; the nginx chapter
-  //   location has the same limit);
+  // - chapter writes carry a whole document of up to 16 MiB (T-B7-04, CONTENT_LIMITS.requestBytes: pasted data-URL
+  //   images until V11-6; the stored document has 2 MiB, R58; the nginx chapter location has the same limit);
   // - createModel / updateModel carry the model's thumbnail in `description` (MOD-017), up to 800 KiB of JSON. The
   //   path is a prefix, so it also covers /api/models/uploads: harmless, the parser reads only application/json and
   //   the upload is multipart, never touched.

@@ -22,7 +22,15 @@ const CHANGE_DELAY_MS = 150;
 
 type Dialog = null | { kind: 'link'; href: string } | { kind: 'image'; editing: boolean };
 
-export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onError, ref }: ContentEditorProps) {
+export function TiptapEditor({
+  initial,
+  imageUrls,
+  label,
+  onChange,
+  onAreaLinkRequest,
+  onError,
+  ref,
+}: ContentEditorProps) {
   const { t } = useTranslation('chapters');
   const hostRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -39,6 +47,7 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
   // What the editor starts from (adapter.ts: read once, when the editor starts).
   const startRef = useRef({
     initial,
+    imageUrls,
     label,
     captions: { table: t('editor.caption.table'), quote: t('editor.caption.quote') },
   });
@@ -55,6 +64,7 @@ export function TiptapEditor({ initial, label, onChange, onAreaLinkRequest, onEr
         instance = createChapterEditor({
           element: host,
           content: startRef.current.initial,
+          ...(startRef.current.imageUrls ? { imageUrls: startRef.current.imageUrls } : {}),
           label: startRef.current.label,
           captionLabels: startRef.current.captions,
           onAreaLinkRequest: (current) => callbacksRef.current.onAreaLinkRequest(current),

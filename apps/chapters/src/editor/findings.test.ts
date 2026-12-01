@@ -106,4 +106,14 @@ describe('serverFindings', () => {
       { severity: 'error', code: 'CHAPTER_TOO_MANY_MODELS', params: { max: 20 } },
     ]);
   });
+
+  it('DEVCR-V11-5 R2-1: the server’s stored-size refusal (document-too-large on /content) is DOCUMENT_TOO_LARGE', () => {
+    const content: ChapterContent = { blocks: [p('p1', 'x')] };
+    expect(
+      serverFindings(
+        [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
+        content,
+      ),
+    ).toEqual([{ severity: 'error', code: 'DOCUMENT_TOO_LARGE' }]);
+  });
 });

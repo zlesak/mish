@@ -126,7 +126,8 @@ describe('api app', () => {
             .map((o) => o.operationId as string),
         );
       });
-    expect(planned.length).toBeGreaterThanOrEqual(30);
+    // 30 in V11-1; each implementing item lowers it by what it implemented (V11-5: the two image operations).
+    expect(planned.length).toBeGreaterThanOrEqual(28);
     expect(planned.filter((op) => served.has(op))).toEqual([]);
   });
 

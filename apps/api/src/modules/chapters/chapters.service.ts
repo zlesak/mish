@@ -44,6 +44,7 @@ import {
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
+import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
 
@@ -84,6 +85,7 @@ export class ChaptersService {
     private readonly owners: OwnerDirectory,
     private readonly search: ChapterTextSearch,
     private readonly users: UsersPublicApi,
+    private readonly images: ImagesService,
   ) {}
 
   get collection(): Collection<ChapterDocument> {
@@ -162,7 +164,7 @@ export class ChaptersService {
 
   /** createChapter (CH-006: server id, author = caller, draft, version 1). Events ChapterCreated + ChapterModelsChanged. */
   create(input: ChapterInput, principal: Principal): Promise<Result<ChapterDocument, AppError>> {
-    return this.insert(input, principal.sub, new ObjectId().toHexString());
+    return this.insert(input, { sub: principal.sub, principal }, new ObjectId().toHexString());
   }
 
   /**
@@ -174,7 +176,7 @@ export class ChaptersService {
     input: ChapterInput,
     target: { id: string; ownerId: string; worker: ImportWorker },
   ): Promise<Result<ChapterDocument, AppError>> {
-    const result = await this.insert(input, target.ownerId, target.id, target.worker);
+    const result = await this.insert(input, { sub: target.ownerId }, target.id, target.worker);
     if (result.ok || result.error.code !== 'INTERNAL_ERROR') return result;
     const existing = await this.get(target.id);
     return existing !== null && existing.creatorId === target.ownerId ? ok(existing) : result;
@@ -182,16 +184,20 @@ export class ChaptersService {
 
   private async insert(
     input: ChapterInput,
-    ownerId: string,
+    actor: ImageActor,
     id: string,
     worker?: ImportWorker,
   ): Promise<Result<ChapterDocument, AppError>> {
+    const ownerId = actor.sub;
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
+    // CH-033, R58: image blocks by id the saver may use; a transitional data URL becomes a stored file first.
+    const images = await this.images.resolveContent(prepared.value.content, actor, id);
+    if (!images.ok) return images;
     const now = new Date();
     const doc: ChapterDocument = {
       _id: id,
-      ...stored(prepared.value),
+      ...stored({ ...prepared.value, content: images.value.content }),
       state: 'draft',
       ownerId,
       creatorId: ownerId,
@@ -213,10 +219,14 @@ export class ChaptersService {
       await this.transaction(async (session) => {
         if (worker) await worker.fence(session);
         await collection.insertOne(doc, { session });
+        // FILE-027: the images this chapter uses, in the same transaction.
+        const unlinked = await this.images.link(worker?.db ?? this.mongo.db(), session, id, images.value.imageIds);
+        if (unlinked !== null) throw new Abort(unlinked);
         await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
         await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
       }, client);
     } catch (e) {
+      if (e instanceof Abort) return err(e.appError);
       if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
       // Only the import fixes the id: a duplicate means an earlier attempt already wrote it (createImported).
       if (worker && isDuplicateKey(e)) return err({ code: 'INTERNAL_ERROR' });
@@ -233,16 +243,27 @@ export class ChaptersService {
   async update(
     current: ChapterDocument,
     input: ChapterInput & { version: number },
+    principal: Principal,
   ): Promise<Result<ChapterView, AppError>> {
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
+    // CH-033, R58: as on create; images already in this chapter stay usable.
+    const images = await this.images.resolveContent(
+      prepared.value.content,
+      { sub: principal.sub, principal },
+      current._id,
+    );
+    if (!images.ok) return images;
+    const content = images.value.content;
     return this.write(current._id, input.version, async (session, before) => {
       // Decided on the state read in the transaction: a chapter published meanwhile is checked too.
       if (before.state === 'published') {
         const published = await this.requirePublished(prepared.value.modelIds);
         if (!published.ok) throw new Abort(published.error);
       }
-      const after = await this.conditionalSet(session, before, stored(prepared.value));
+      const after = await this.conditionalSet(session, before, stored({ ...prepared.value, content }));
+      const unlinked = await this.images.link(this.mongo.db(), session, after._id, images.value.imageIds);
+      if (unlinked !== null) throw new Abort(unlinked);
       await this.emit(session, 'ChapterUpdated', after, changeData(after));
       if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
         await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
@@ -328,6 +349,8 @@ export class ChaptersService {
       const deleted = await this.transaction(async (session) => {
         const doc = await this.collection.findOneAndDelete({ _id: current._id, version }, { session });
         if (doc === null) throw new Abort(await this.conflictOrMissing(current._id, session));
+        // FILE-027: its images are no longer used by it (the cleanup deletes them after 24 h if no other chapter does).
+        await this.images.unlinkAll(session, doc._id);
         await this.events.publish(session, {
           type: 'ChapterDeleted',
           version: EVENT_VERSION,

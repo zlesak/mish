@@ -1,0 +1,414 @@
+import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
+import { Inject, Injectable } from '@nestjs/common';
+import busboy from 'busboy';
+import type { Request } from 'express';
+import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
+import type { ChapterContent, ImageBlock } from '@mish/content';
+import { CONTENT_LIMITS, MAX_IMAGE_DIMENSION, storedDocumentBytes } from '@mish/content/schema';
+import {
+  err,
+  IDEMPOTENCY_KEY,
+  isDuplicateKey,
+  KIT_AUDIT,
+  KIT_LOGGER,
+  KIT_MATRIX,
+  KIT_MONGO,
+  ok,
+  virusScanStep,
+  VirusScanUnavailableError,
+  type AppError,
+  type AuditLog,
+  type Logger,
+  type PermissionMatrix,
+  type Principal,
+  type Result,
+  type VirusScanner,
+} from '@mish/service-kit';
+import { pendingFilterFor, readFilter } from '../access';
+import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
+import {
+  MAX_DATA_URL_IMAGES_PER_SAVE,
+  MAX_UPLOAD_BYTES,
+  type ChapterImageDocument,
+  type ChapterImageView,
+  type ImageOrigin,
+} from './image';
+import {
+  decodeDataUrl,
+  imagesBucket,
+  imagesCollection,
+  linkImages,
+  prepareImage,
+  problemOf,
+  storeImage,
+  type ImagePolicy,
+} from './image-store';
+
+/** clamd client of chapter images: the import's (one clamd, one client in this module); tests override this token. */
+export const IMAGE_VIRUS_SCANNER = Symbol('mish.chapters.images.virus-scanner');
+
+/** Who saves a chapter: the request's principal, or only the owner's sub for a job (the Moodle import). */
+export interface ImageActor {
+  readonly sub: string;
+  readonly principal?: Principal;
+}
+
+/** A chapter document whose image blocks all carry `imageId`, and those ids (each once). */
+export interface ResolvedImages {
+  readonly content: ChapterContent;
+  readonly imageIds: string[];
+}
+
+const toView = (doc: ChapterImageDocument): ChapterImageView => ({
+  imageId: doc._id,
+  contentType: doc.contentType,
+  width: doc.width ?? 1,
+  height: doc.height ?? 1,
+  bytes: doc.bytes,
+});
+
+/** As the document budget of `parseContent` reports it (`document-too-large` on the content). */
+const STORED_DOCUMENT_TOO_LARGE: AppError = {
+  code: 'CONTENT_INVALID',
+  errors: [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
+};
+/** An id and the largest dimensions: what a stored image block can hold at most in place of its data URL. */
+const PLACEHOLDER = { imageId: '0'.repeat(24) };
+const projected = (content: ChapterContent): ChapterContent => ({
+  ...content,
+  blocks: content.blocks.map((b) =>
+    b.type === 'image' && 'url' in b.data.file
+      ? { ...b, data: { ...b.data, file: PLACEHOLDER, width: MAX_IMAGE_DIMENSION, height: MAX_IMAGE_DIMENSION } }
+      : b,
+  ),
+});
+
+const imageNotFound = (pointers: readonly string[]): AppError => ({
+  code: 'CONTENT_INVALID',
+  errors: pointers.map((pointer) => ({ pointer, code: 'IMAGE_NOT_FOUND' })),
+});
+
+/**
+ * Chapter images (#51, ADR 0007 R58): upload, access (FILE-026), and the images of a chapter save (CH-033, FILE-027).
+ * Authorization of the routes is the matrix's (`chapter.upload-image`, `chapter.read-image[-hidden]` with the loader's
+ * condition `image-chapter-access`); the access definition of an image is `canRead` here, built from the chapters'
+ * own read filter (`readFilter` of access.ts, the definition of getChapter/listChapters), so it cannot drift from it.
+ */
+@Injectable()
+export class ImagesService {
+  constructor(
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
+    @Inject(IMAGE_VIRUS_SCANNER) private readonly scanner: VirusScanner,
+  ) {}
+
+  private get db(): Db {
+    return this.mongo.db();
+  }
+
+  get(id: string): Promise<ChapterImageDocument | null> {
+    return imagesCollection(this.db).findOne({ _id: id });
+  }
+
+  openDownload(id: string): Readable {
+    return imagesBucket(this.db).openDownloadStream(new ObjectId(id));
+  }
+
+  /**
+   * FILE-026: the caller may read the image when a chapter using it is readable for them (the chapters' read filter
+   * from the matrix, D7, R35, groups from V11-7 included), or they uploaded it and no chapter uses it yet.
+   * `alsoChapter`: a chapter the caller is saving right now (its own images stay usable in it).
+   */
+  async canRead(image: ChapterImageDocument, principal: ImageActor, alsoChapter?: string): Promise<boolean> {
+    if (image.chapterIds.length === 0) return image.uploaderId === principal.sub;
+    if (alsoChapter !== undefined && image.chapterIds.includes(alsoChapter)) return true;
+    if (principal.principal === undefined) return false;
+    const access = readFilter(
+      pendingFilterFor(this.matrix, 'listChapters', principal.principal),
+      principal.principal,
+      new Date(),
+    );
+    if (access === null) return false;
+    const found = await this.db
+      .collection<ChapterDocument>(CHAPTERS_COLLECTION)
+      .countDocuments({ $and: [access, { _id: { $in: image.chapterIds } }] }, { limit: 1 });
+    return found > 0;
+  }
+
+  // ------------------------------------------------------------------------------------------------------- upload
+
+  /** uploadChapterImage: one `file` part, read into memory up to 5 MB (+1 byte to tell a larger body). */
+  async upload(
+    request: Request,
+    uploaderId: string,
+    key: string | undefined,
+  ): Promise<Result<{ image: ChapterImageView; replay: boolean }, AppError>> {
+    if (key !== undefined && !IDEMPOTENCY_KEY.test(key))
+      return err({ code: 'REQUEST_INVALID', errors: [{ parameter: 'Idempotency-Key', code: 'PATTERN' }] });
+    if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? ''))
+      return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_REQUIRED' }] });
+    const body = await readFilePart(request, MAX_UPLOAD_BYTES);
+    if (!body.ok) return body;
+    if (key !== undefined) {
+      const earlier = await imagesCollection(this.db).findOne({ uploaderId, key });
+      if (earlier !== null) return this.replay(earlier, body.value);
+    }
+    try {
+      const stored = await this.ingest(body.value, { uploaderId, policy: 'upload', origin: 'upload', key });
+      return stored.ok ? ok({ image: toView(stored.value), replay: false }) : stored;
+    } catch (e) {
+      // Two concurrent uploads with one key: the unique index lets one in; the other answers like a repeat.
+      if (!isDuplicateKey(e) || key === undefined) throw e;
+      const first = await imagesCollection(this.db).findOne({ uploaderId, key });
+      if (first === null) throw e;
+      return this.replay(first, body.value);
+    }
+  }
+
+  /** A repeat with the same key: the same image for the same content (after its own metadata strip), else mismatch. */
+  private replay(
+    earlier: ChapterImageDocument,
+    bytes: Buffer,
+  ): Result<{ image: ChapterImageView; replay: boolean }, AppError> {
+    const again = prepareImage(bytes, { policy: 'upload' });
+    if (!again.ok || again.image.data.length !== earlier.bytes) return err({ code: 'IDEMPOTENCY_KEY_MISMATCH' });
+    const sha = createHash('sha256').update(again.image.data).digest('hex');
+    if (sha !== earlier.sha256) return err({ code: 'IDEMPOTENCY_KEY_MISMATCH' });
+    return ok({ image: toView(earlier), replay: true });
+  }
+
+  /**
+   * One image: checks (FILE-023/024), antivirus on the original bytes (D3; clamd down → 503, nothing stored), metadata
+   * removed (FILE-025), stored. A duplicate idempotency key (a concurrent repeat) throws the driver's error.
+   */
+  async ingest(
+    bytes: Buffer,
+    options: {
+      uploaderId: string;
+      policy: ImagePolicy;
+      origin: ImageOrigin;
+      svg?: boolean;
+      key?: string | undefined;
+      db?: Db;
+      signal?: AbortSignal;
+    },
+  ): Promise<Result<ChapterImageDocument, AppError>> {
+    const prepared = prepareImage(bytes, { policy: options.policy, svg: options.svg ?? false });
+    if (!prepared.ok) return err(problemOf(prepared.problem));
+    let scan: Awaited<ReturnType<typeof virusScanStep>>;
+    try {
+      scan = await virusScanStep(this.scanner, bytes, options.signal);
+    } catch (e) {
+      // clamd down: nothing is stored, the client retries (chapter.yaml uploadChapterImage 503).
+      if (e instanceof VirusScanUnavailableError) return err({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: 30 });
+      throw e;
+    }
+    if (!scan.clean) {
+      const malware = scan.verdict.verdict === 'infected';
+      this.audit.record({
+        action: 'virus-scan',
+        outcome: 'failure',
+        userId: options.uploaderId,
+        entity: { type: 'chapter-image', id: 'rejected' },
+        reason: malware ? 'MALWARE_DETECTED' : 'FILE_TOO_LARGE',
+        file: { sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length },
+        ...(scan.verdict.verdict === 'infected' ? { signature: scan.verdict.signature } : {}),
+      });
+      this.logger.warn(
+        { 'event.dataset': 'mish.chapters', 'event.action': 'image-rejected' },
+        malware ? 'chapter image infected: not stored' : 'chapter image over the scan limit: not stored',
+      );
+      return err(malware ? { code: 'MALWARE_DETECTED' } : problemOf({ code: 'FILE_TOO_LARGE' }));
+    }
+    const doc = await storeImage(options.db ?? this.db, prepared.image, {
+      uploaderId: options.uploaderId,
+      origin: options.origin,
+      ...(options.key === undefined ? {} : { key: options.key }),
+    });
+    return ok(doc);
+  }
+
+  // ------------------------------------------------------------------------------------------- the chapter save
+
+  /**
+   * The images of a chapter save, before its transaction (CH-033):
+   * - a data URL (transitional, until the editor uploads itself – V11-6) becomes a stored file of the saver, checked
+   *   like an upload with the v1 types (legacy policy) and scanned; at most MAX_DATA_URL_IMAGES_PER_SAVE distinct ones;
+   * - every `imageId` must exist and be readable for the saver (FILE-026: their own unused image, or one already used
+   *   in a chapter they may read), else `422 CONTENT_INVALID` `IMAGE_NOT_FOUND` with the block's pointer – a foreign
+   *   unused image is as unknown as a missing one;
+   * - `width`/`height` come from the stored image, whatever the client sent.
+   */
+  async resolveContent(
+    content: ChapterContent,
+    actor: ImageActor,
+    chapterId?: string,
+  ): Promise<Result<ResolvedImages, AppError>> {
+    // MAJOR-1 (DEVCR-V11-5): the request may carry 16 MiB of pasted data URLs, the stored document only 2 MiB. Checked
+    // first on the document as it will be stored (each data URL as an id, the largest dimensions), so a document that
+    // could never be stored costs no scan and stores no image; then again exactly, below.
+    if (storedDocumentBytes(projected(content)) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);
+    const imageBlocks = content.blocks
+      .map((block, index) => ({ block, index }))
+      .filter((b): b is { block: ImageBlock; index: number } => b.block.type === 'image');
+    if (imageBlocks.length === 0) return ok({ content, imageIds: [] });
+
+    const dataUrls = [
+      ...new Set(imageBlocks.flatMap(({ block }) => ('url' in block.data.file ? [block.data.file.url] : []))),
+    ];
+    if (dataUrls.length > MAX_DATA_URL_IMAGES_PER_SAVE) {
+      return err({
+        code: 'CONTENT_INVALID',
+        errors: [
+          {
+            pointer: '/content',
+            code: 'CONTENT_INVALID',
+            params: { reason: 'image-data-url-limit', max: MAX_DATA_URL_IMAGES_PER_SAVE },
+          },
+        ],
+      });
+    }
+    const converted = new Map<string, ChapterImageDocument>();
+    for (const url of dataUrls) {
+      const decoded = decodeDataUrl(url);
+      const index = imageBlocks.find(({ block }) => 'url' in block.data.file && block.data.file.url === url)!.index;
+      const pointer = `/content/blocks/${index}/data/file/url`;
+      if (decoded === null) return err({ code: 'CONTENT_INVALID', errors: [{ pointer, code: 'IMAGE_INVALID' }] });
+      const stored = await this.ingest(decoded.bytes, {
+        uploaderId: actor.sub,
+        policy: 'legacy',
+        origin: 'content',
+        svg: decoded.type === 'image/svg+xml',
+      });
+      if (!stored.ok) {
+        const e = stored.error;
+        if (e.code === 'SERVICE_UNAVAILABLE') return stored;
+        // A refused image is reported on its block, like any content problem; clamd down stays a 503.
+        return err({
+          code: 'CONTENT_INVALID',
+          errors: [{ pointer, code: e.code, ...(e.params ? { params: e.params } : {}) }],
+        });
+      }
+      converted.set(url, stored.value);
+    }
+
+    const ids = [
+      ...new Set(imageBlocks.flatMap(({ block }) => ('imageId' in block.data.file ? [block.data.file.imageId] : []))),
+    ];
+    const found = new Map(
+      (ids.length === 0
+        ? []
+        : await imagesCollection(this.db)
+            .find({ _id: { $in: ids } })
+            .toArray()
+      ).map((d) => [d._id, d]),
+    );
+    const readable = new Map<string, ChapterImageDocument>();
+    for (const id of ids) {
+      const doc = found.get(id);
+      if (doc !== undefined && (await this.canRead(doc, actor, chapterId))) readable.set(id, doc);
+    }
+    const missing = imageBlocks
+      .filter(({ block }) => 'imageId' in block.data.file && !readable.has(block.data.file.imageId))
+      .map(({ index }) => `/content/blocks/${index}/data/file/imageId`);
+    if (missing.length > 0) return err(imageNotFound(missing.slice(0, 20)));
+
+    const blocks = content.blocks.map((block) => {
+      if (block.type !== 'image') return block;
+      const doc =
+        'url' in block.data.file ? converted.get(block.data.file.url)! : readable.get(block.data.file.imageId)!;
+      const { width: _w, height: _h, ...data } = block.data;
+      return {
+        ...block,
+        data: {
+          ...data,
+          file: { imageId: doc._id },
+          ...(doc.width !== null && doc.height !== null ? { width: doc.width, height: doc.height } : {}),
+        },
+      } satisfies ImageBlock;
+    });
+    const imageIds = [...new Set([...converted.values()].map((d) => d._id).concat([...readable.keys()]))];
+    const resolved = { ...content, blocks };
+    if (storedDocumentBytes(resolved) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);
+    return ok({ content: resolved, imageIds });
+  }
+
+  /** In the save's transaction: the chapter now uses exactly `imageIds` (FILE-027); a vanished image aborts it. */
+  async link(db: Db, session: ClientSession, chapterId: string, imageIds: readonly string[]): Promise<AppError | null> {
+    return (await linkImages(db, session, chapterId, imageIds)) ? null : imageNotFound(['/content']);
+  }
+
+  /** In deleteChapter's transaction: the chapter uses no image any more. */
+  async unlinkAll(session: ClientSession, chapterId: string): Promise<void> {
+    await linkImages(this.db, session, chapterId, []);
+  }
+}
+
+/** Reads the single `file` part of a multipart body into memory, at most `max` bytes (else 413 FILE_TOO_LARGE). */
+function readFilePart(request: Request, max: number): Promise<Result<Buffer, AppError>> {
+  return new Promise((resolve) => {
+    let bb: busboy.Busboy;
+    try {
+      bb = busboy({ headers: request.headers, limits: { files: 1, fields: 0, parts: 1, fileSize: max + 1 } });
+    } catch {
+      return resolve(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_INVALID' }] }));
+    }
+    let done = false;
+    let fileSeen = false;
+    const settle = (r: Result<Buffer, AppError>) => {
+      if (done) return;
+      done = true;
+      resolve(r);
+    };
+    bb.on('file', (field, stream) => {
+      if (field !== 'file' || done) {
+        stream.resume();
+        return settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
+      }
+      fileSeen = true;
+      const parts: Buffer[] = [];
+      let size = 0;
+      const tooLarge = err(problemOf({ code: 'FILE_TOO_LARGE' }));
+      stream.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size <= max) return void parts.push(chunk);
+        // Over the limit: busboy cuts the part at max + 1 bytes and discards the rest of the body as it arrives; the
+        // answer (413) comes when the body ends, so the client sees it instead of a reset while still sending.
+        parts.length = 0;
+      });
+      stream.on('end', () => {
+        if (size > max) return settle(tooLarge);
+        if (size === 0)
+          return settle(err({ code: 'IMAGE_INVALID', errors: [{ pointer: '/file', code: 'FILE_EMPTY' }] }));
+        settle(ok(Buffer.concat(parts)));
+      });
+      stream.on('error', () =>
+        settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] })),
+      );
+    });
+    bb.on('error', () =>
+      settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_INVALID' }] })),
+    );
+    bb.on('close', () => {
+      if (!fileSeen) settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
+    });
+    // Far over the limit (nginx allows 6 MiB; this bounds a client that reaches the app directly): answer now and stop
+    // reading; the controller closes the connection with the answer.
+    let received = 0;
+    request.on('data', (chunk: Buffer) => {
+      received += chunk.length;
+      if (received <= 2 * max || done) return;
+      settle(err(problemOf({ code: 'FILE_TOO_LARGE' })));
+      request.unpipe(bb);
+      request.pause();
+    });
+    request.on('close', () => {
+      if (!request.complete)
+        settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }));
+    });
+    request.pipe(bb);
+  });
+}

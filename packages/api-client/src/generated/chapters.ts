@@ -146,8 +146,12 @@ export interface ContentBlock {
  * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
  * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
  * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
- * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB
- * (dříve 16 MiB).
+ * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Přechodně (do V11-6, rozhodnutí orchestrátora) server
+ * blok s data URL (typy v1) uloží jako soubor ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry,
+ * antivir, metadata; nejvýš 20 různých na jedno uložení) a nahradí ho `file.imageId`; uloží se vždy jen id.
+ * `width`/`height` doplní server z uloženého obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš
+ * 2 MiB (dříve 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; požadavek uložení smí do V11-6 mít až
+ * 16 MiB, protože nese vložené obrázky jako data URL.
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -1525,7 +1529,8 @@ export const getUploadChapterImageUrl = () => {
  * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
- * jako blok `image` s `file.imageId` (CH-033). SVG tudy nejde (jen přes import z Moodlu, CH-027).
+ * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
+ * DATA-005).
  * @summary Nahrání obrázku do obsahu kapitoly
  */
 export const uploadChapterImage = async (
@@ -1591,7 +1596,8 @@ export type UploadChapterImageMutationVariables = { data: UploadChapterImageBody
  * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
- * jako blok `image` s `file.imageId` (CH-033). SVG tudy nejde (jen přes import z Moodlu, CH-027).
+ * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
+ * DATA-005).
  * @summary Nahrání obrázku do obsahu kapitoly
  */
 export const useUploadChapterImage = <TError = Problem, TContext = unknown>(
@@ -1624,7 +1630,9 @@ export const getGetChapterImageUrl = (imageId: Id) => {
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku.
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
+ * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
  */
 export const getChapterImage = async (imageId: Id, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
@@ -1668,7 +1676,9 @@ export type GetChapterImageQueryError = Problem;
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku.
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
+ * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
  */
 export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
@@ -1693,7 +1703,9 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku.
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
+ * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
  */
 export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
@@ -1718,7 +1730,9 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku.
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
+ * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
  */
 export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(
@@ -1735,7 +1749,9 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku.
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
+ * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
  */
 export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterImage>>, TError = Problem>(

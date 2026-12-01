@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { DocsEntry, DocsGuide } from './guide';
 
+/** Role guides always reference their images by URL (v1.1 image blocks may also carry an id, R58). */
+const urlOf = (file: { url: string } | { imageId: string }): string => ('url' in file ? file.url : '');
+
 const scripts = path.resolve(import.meta.dirname, '../../../../scripts/docs');
 const load = async <T>(file: string) =>
   (await import(/* @vite-ignore */ pathToFileURL(path.join(scripts, file)).href)) as T;
@@ -44,7 +47,7 @@ describe('docs screenshots', () => {
       entries
         .filter((e) => e.status === 'ready')
         .flatMap((e) => read(`${e.id}.json`).blocks)
-        .flatMap((b) => (b.type === 'image' ? [b.data.file.url.replace(prefix, '')] : []));
+        .flatMap((b) => (b.type === 'image' ? [urlOf(b.data.file).replace(prefix, '')] : []));
     const used = [
       ...images(readJson<DocsEntry[]>('index.json'), readJson, '/docs/img/'),
       ...images(readStore<DocsEntry[]>('index.json'), readStore, '/api/docs/images/'),
@@ -81,7 +84,9 @@ describe('docs screenshots', () => {
     const { guides } = await load<Config>('screenshots.config.mjs');
     const { stepProblems } = await load<Script>('capture-screenshots.mjs');
     const problems = Object.entries(guides).flatMap(([id, g]) =>
-      g.shots.flatMap((shot) => shot.steps.flatMap((step) => stepProblems(step).map((p) => `${id}/${shot.name}: ${p}`))),
+      g.shots.flatMap((shot) =>
+        shot.steps.flatMap((step) => stepProblems(step).map((p) => `${id}/${shot.name}: ${p}`)),
+      ),
     );
     expect(problems).toEqual([]);
   });

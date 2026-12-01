@@ -3,6 +3,7 @@ import type { Model } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef, ChapterContent } from '@mish/content';
 import { ContentView } from '@mish/content/react';
+import { useChapterImages, withImageUrls } from '../common/useChapterImages';
 import { useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { Scene } from '../reader/Scene';
@@ -52,6 +53,8 @@ export function StudentPreview({
       }),
     [name, content, mainModelId, subchapterModels, t],
   );
+  // R58: images by id are fetched with the token and shown as blob: URLs.
+  const images = useChapterImages(content);
   const [index, setIndex] = useState(0);
   const current = Math.min(index, steps.length - 1);
   const step = steps[current]!;
@@ -101,7 +104,12 @@ export function StudentPreview({
       <div className={readerStyles.article} role="region" aria-label={t('reader.text', { title: step.title })}>
         {steps.map((s, i) => (
           <section key={s.id ?? 'intro'} hidden={i !== current} {...{ [STEP_CONTENT_ATTR]: i }}>
-            <ContentView content={{ blocks: s.blocks }} isAreaAvailable={isAreaAvailable} onAreaSelect={onAreaSelect} />
+            <ContentView
+              content={{ blocks: withImageUrls(s.blocks, images.urls) }}
+              isImageAllowed={images.isImageAllowed}
+              isAreaAvailable={isAreaAvailable}
+              onAreaSelect={onAreaSelect}
+            />
           </section>
         ))}
       </div>

@@ -23,6 +23,19 @@ export interface ImportedChapter {
   readonly summary: ImportSummary;
 }
 
+/**
+ * Stores one image of the import as a chapter image file (ADR 0007 R58, V11-5) and returns its id, or why it is not
+ * stored. The service passes it (the job's database, the chapter owner as uploader); without it the importer keeps
+ * data URLs (the pure pipeline of the unit tests). `svg`: the bytes are the whitelisted SVG.
+ */
+export type StoreImportImage = (
+  bytes: Buffer,
+  mime: string,
+) => Promise<{ readonly imageId: string } | { readonly skip: SkippedItem }>;
+
+/** Placeholder `file.url` of a stored image while the pages are converted; replaced by `file.imageId` at the end. */
+const STORED = 'mish-image:';
+
 /** At most this many `skipped` items reach the summary (the result stays small); the rest is counted. */
 export const MAX_SKIPPED_ITEMS = 200;
 
@@ -42,7 +55,7 @@ const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 export async function importMoodleArchive(
   source: ZipSource,
-  options: { fileName?: string; signal?: AbortSignal; limits?: ImportLimits } = {},
+  options: { fileName?: string; signal?: AbortSignal; limits?: ImportLimits; storeImage?: StoreImportImage } = {},
 ): Promise<ImportedChapter> {
   const limits = options.limits ?? IMPORT_LIMITS;
   const signal = options.signal;
@@ -112,6 +125,12 @@ export async function importMoodleArchive(
         // The server's full check: for SVG the whitelist's canonical form as well (F7).
         const problem = checkImageDataUrl(url) ?? (mime === 'image/svg+xml' ? checkSvgDataUrl(url) : null);
         if (problem !== null) return refuse({ code: 'IMAGE_INVALID', source: source_, params: { problem } });
+        if (options.storeImage) {
+          // R58: a file instead of a data URL; the document then carries only its id (charged once, by its bytes).
+          const stored = await options.storeImage(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'), mime);
+          if ('skip' in stored) return refuse({ ...stored.skip, source: source_ });
+          url = `${STORED}${stored.imageId}`;
+        }
         built.set(entry.name, url);
       }
       imageBudget -= url.length;
@@ -164,7 +183,9 @@ export async function importMoodleArchive(
     await yieldToLoop();
   }
 
-  const content = parseContent({ blocks });
+  const content = parseContent({
+    blocks: options.storeImage ? await storedImages(blocks, options.storeImage, skipped) : blocks,
+  });
   // The converter only emits what the schema accepts; a refusal here is a bug, never stored.
   if (!content.ok) throw new ArchiveRejectedError('invalidArchive', `content: ${JSON.stringify(content.errors[0])}`);
   const name =
@@ -175,6 +196,39 @@ export async function importMoodleArchive(
       .slice(0, 200) ||
     'Import z Moodle';
   return { name, content: content.content, summary: { subchapters, images, skipped: summarize(skipped) } };
+}
+
+/**
+ * R58: image blocks by id. The archive's images already are files (placeholder URL); a data URL written inline in a
+ * page's HTML becomes one here. An inline image that cannot be stored is left out and reported, like an archive image.
+ */
+async function storedImages(
+  blocks: readonly ContentBlock[],
+  store: StoreImportImage,
+  skipped: SkippedItem[],
+): Promise<ContentBlock[]> {
+  const inline = new Map<string, string | null>();
+  const out: ContentBlock[] = [];
+  for (const block of blocks) {
+    if (block.type !== 'image' || !('url' in block.data.file)) {
+      out.push(block);
+      continue;
+    }
+    const url = block.data.file.url;
+    let imageId: string | null;
+    if (url.startsWith(STORED)) imageId = url.slice(STORED.length);
+    else {
+      if (!inline.has(url)) {
+        const mime = /^data:([^;,]+)/.exec(url)?.[1] ?? '';
+        const stored = await store(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'), mime);
+        if ('skip' in stored) skipped.push(stored.skip);
+        inline.set(url, 'imageId' in stored ? stored.imageId : null);
+      }
+      imageId = inline.get(url)!;
+    }
+    if (imageId !== null) out.push({ ...block, data: { ...block.data, file: { imageId } } });
+  }
+  return out;
 }
 
 /** The list is cut at MAX_SKIPPED_ITEMS with a count of the rest (pages already count their archive links). */

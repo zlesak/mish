@@ -83,7 +83,8 @@ describe('v1.1 matrix (ADR 0007)', () => {
 
   it('every operation described ahead (x-mish-status: planned) names who implements it', () => {
     const planned = contractOps().filter(({ op }) => op['x-mish-status'] === 'planned');
-    expect(planned.length).toBeGreaterThanOrEqual(30);
+    // 30 in V11-1; each implementing item lowers it by what it implemented (V11-5: the two image operations).
+    expect(planned.length).toBeGreaterThanOrEqual(28);
     for (const { file, op } of planned) {
       const text = `${op.summary ?? ''} ${op.description ?? ''}`;
       expect(/V11-\d+|po v1\.1/.test(text), `${file} ${op.operationId}`).toBe(true);

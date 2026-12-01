@@ -10,6 +10,9 @@ import { bookArchive, buildZip, emptyDeflate, manifest, PNG_1PX, type FixtureEnt
 import { sanitizeSvg } from '@mish/content/schema';
 import type { ZipSource } from './zip';
 
+/** The importer without `storeImage` (the pure pipeline) keeps data URLs (V11-5: the service stores files). */
+const urlOf = (file: { url: string } | { imageId: string }): string => ('url' in file ? file.url : '');
+
 // The whole import pipeline over an archive in memory: CH-024…028, the #115 samples and the measured memory of
 // hostile archives (heap + array buffers sampled every few ms while the import runs).
 
@@ -71,7 +74,7 @@ describe('a Moodle book becomes a draft chapter', () => {
     // The link "Otevřít obrázek" to lebka.png becomes an image block after its paragraph (user decision, round 4).
     expect(summary.images).toBe(4);
     const images = content.blocks.flatMap((b) => (b.type === 'image' ? [b.data] : []));
-    expect(images.map((i) => i.file.url.slice(0, 22))).toEqual([
+    expect(images.map((i) => urlOf(i.file).slice(0, 22))).toEqual([
       'data:image/png;base64,',
       'data:image/svg+xml;bas',
       'data:image/png;base64,',
@@ -102,8 +105,8 @@ describe('a Moodle book becomes a draft chapter', () => {
     const json = JSON.stringify(content);
     expect(json).not.toMatch(/<script|onerror|onload|onclick|javascript:/i);
     const svg = content.blocks.flatMap((b) =>
-      b.type === 'image' && b.data.file.url.startsWith('data:image/svg+xml')
-        ? [Buffer.from(b.data.file.url.split(',')[1]!, 'base64').toString('utf8')]
+      b.type === 'image' && urlOf(b.data.file).startsWith('data:image/svg+xml')
+        ? [Buffer.from(urlOf(b.data.file).split(',')[1]!, 'base64').toString('utf8')]
         : [],
     );
     expect(svg).toHaveLength(1);
@@ -377,7 +380,7 @@ describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-
     expect(performance.now() - start).toBeLessThan(ciMs(5000));
     expect(summary.images).toBe(2);
     const svgs = content.blocks.flatMap((b) =>
-      b.type === 'image' ? [Buffer.from(b.data.file.url.split(',')[1]!, 'base64').toString('utf8')] : [],
+      b.type === 'image' ? [Buffer.from(urlOf(b.data.file).split(',')[1]!, 'base64').toString('utf8')] : [],
     );
     expect(svgs.every((s) => !s.includes('<use'))).toBe(true);
     expect(svgs.every((s) => sanitizeSvg(s) === s)).toBe(true);

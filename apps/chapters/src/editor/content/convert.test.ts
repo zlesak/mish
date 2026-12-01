@@ -214,3 +214,51 @@ describe('block JSON <-> Tiptap', () => {
     expect(second.blocks[1]!.id).toBe(first.blocks[1]!.id);
   });
 });
+
+// R58 (V11-5): a stored image travels through the editor by its id; its blob: URL is only the page's view of it.
+describe('images by id (R58)', () => {
+  const ID = '665f1c2ab4a3e21f9c0d1e7a';
+  const doc = (file: unknown): ChapterContent =>
+    stored({ blocks: [{ id: 'i1', type: 'image', data: { file, alt: 'Lebka', caption: 'Obr. 1' } }] });
+
+  function editorOf(content: ChapterContent, imageUrls?: ReadonlyMap<string, string>) {
+    const element = document.createElement('div');
+    document.body.append(element);
+    editor = createChapterEditor({
+      element,
+      content,
+      ...(imageUrls ? { imageUrls } : {}),
+      label: 'Obsah',
+      onAreaLinkRequest: () => undefined,
+      captionLabels: { table: 'Popisek', quote: 'Autor' },
+    });
+    return editor;
+  }
+
+  it('an image by id is shown through its blob: URL and saved by its id again (loaded or not)', () => {
+    const input = doc({ imageId: ID });
+    const shown = editorOf(input, new Map([[ID, 'blob:http://localhost/abc']]));
+    expect(shown.getHTML()).toContain('src="blob:http://localhost/abc"');
+    expect(stored(fromEditorHtml(shown.getHTML()))).toEqual(input);
+    shown.destroy();
+    // Not loaded (yet, or not loadable): no src, the id stays.
+    expect(roundTrip(input)).toEqual(input);
+  });
+
+  it('a pasted <img> keeps a stored id only with a blob: or empty src; a foreign URL never enters', () => {
+    const e = editorOf(doc({ url: PNG }));
+    e.commands.setContent(
+      `<img src="blob:http://localhost/x" data-image-id="${ID}" alt="a">` +
+        `<img src="https://evil.example/x.png" data-image-id="${ID}" alt="b">` +
+        `<img src="" data-image-id="../../x" alt="c">`,
+    );
+    const blocks = fromEditorHtml(e.getHTML()).blocks;
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: 'image', data: { file: { imageId: ID }, alt: 'a' } });
+  });
+
+  it('a new data-URL image (the teacher’s insert) stays a data URL; the server stores it as a file on save', () => {
+    const input = doc({ url: PNG });
+    expect(roundTrip(input)).toEqual(input);
+  });
+});

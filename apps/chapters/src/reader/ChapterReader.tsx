@@ -6,6 +6,7 @@ import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef } from '@mish/content';
 import { ContentView } from '@mish/content/react';
+import { useChapterImages, withImageUrls } from '../common/useChapterImages';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -118,6 +119,8 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   );
   const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM));
   const step = steps[current]!;
+  // R58: images by id are fetched with the token and shown as blob: URLs.
+  const images = useChapterImages(chapter.content as Parameters<typeof useChapterImages>[0]);
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
   const [tocOpen, setTocOpen] = useState(false);
@@ -341,7 +344,8 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
           {steps.map((s, index) => (
             <section key={s.id ?? 'intro'} hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
               <ContentView
-                content={{ blocks: s.blocks }}
+                content={{ blocks: withImageUrls(s.blocks, images.urls) }}
+                isImageAllowed={images.isImageAllowed}
                 isAreaAvailable={isAreaAvailable}
                 onAreaSelect={onAreaSelect}
               />

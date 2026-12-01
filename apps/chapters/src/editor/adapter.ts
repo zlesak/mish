@@ -24,6 +24,8 @@ export interface ContentEditorHandle {
 export interface ContentEditorProps {
   /** The document to start from (the saved chapter or an empty one). Read once, when the editor starts. */
   initial: ChapterContent;
+  /** imageId → `blob:` URL of the stored images of `initial` (R58, useChapterImages). Read once, like `initial`. */
+  imageUrls?: ReadonlyMap<string, string>;
   /** Accessible name of the editing area. */
   label: string;
   /** Called after every change with the current document. */

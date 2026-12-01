@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { ChapterLoader } from './chapter.loader';
+import { IMAGE_PROVIDERS, ImagesController } from './images';
 import { ChaptersController } from './chapters.controller';
 import { ChaptersService } from './chapters.service';
 import { ModelsModule } from '../models';
@@ -22,7 +23,8 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
   // UsersPublicApi (R32): known teachers for changeChapterOwner.
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
   imports: [ModelsModule, UsersModule, OperationsModule],
-  controllers: [ChaptersController, MoodleImportController],
+  // ImagesController first: its static path /chapters/images must win over /chapters/{chapterId} (R58, V11-5).
+  controllers: [ImagesController, ChaptersController, MoodleImportController],
   providers: [
     ChaptersService,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
@@ -36,6 +38,7 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
     MoodleImportService,
     ImportCleanup,
     ChapterLoader,
+    ...IMAGE_PROVIDERS,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
     {
       provide: OwnerDirectory,
