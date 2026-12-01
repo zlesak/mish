@@ -12,6 +12,9 @@ import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportO
 import { UsersModule, UsersPublicApi } from '../users';
 import { OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
+import { ReadingController } from './reading/reading.controller';
+import { ReadingLoader } from './reading/reading.loader';
+import { ReadingService } from './reading/reading.service';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
 // Other modules use it only through index.ts (AR-03): ChaptersPublicApi.
@@ -22,7 +25,8 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
   // UsersPublicApi (R32): known teachers for changeChapterOwner.
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
   imports: [ModelsModule, UsersModule, OperationsModule],
-  controllers: [ChaptersController, MoodleImportController],
+  // ReadingController first: `GET /chapters/reading-progress` must not be taken for `GET /chapters/:chapterId` (V11-4, R56).
+  controllers: [ReadingController, ChaptersController, MoodleImportController],
   providers: [
     ChaptersService,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
@@ -36,6 +40,8 @@ import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
     MoodleImportService,
     ImportCleanup,
     ChapterLoader,
+    ReadingService,
+    ReadingLoader,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
     {
       provide: OwnerDirectory,

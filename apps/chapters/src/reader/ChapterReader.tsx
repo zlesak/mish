@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Fragment, lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
-import { useGetChapter, type Chapter } from '@mish/api-client/chapters';
+import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef } from '@mish/content';
@@ -19,8 +19,9 @@ import { hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { ChangeOwner } from './ChangeOwner';
 import { Scene } from './Scene';
 import { searchQuery } from './search';
-import { readingSteps, stepIndexOf, type ReadingStep } from './steps';
+import { readingSteps, resumeStepId, stepIndexOf, type ReadingStep } from './steps';
 import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
+import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
 import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
@@ -53,6 +54,11 @@ function Loader(props: RemoteAppProps) {
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
   const { chapterId = '' } = useParams();
+  // CH-031: where the chapter opens is decided by the progress, which is asked for *together with* the chapter (not
+  // after it), so resuming costs no extra round trip before the first block (LCP). Not asked for when the URL names a step.
+  const [params] = useSearchParams();
+  const [anchoredAtOpen] = useState(() => params.has(SUBCHAPTER_PARAM));
+  useGetChapterReadingProgress(chapterId, { query: { enabled: !anchoredAtOpen && chapterId !== '', retry: false } });
   const query = useGetChapter(chapterId, {
     query: {
       // A missing chapter will not appear by asking again; an outage may pass.
@@ -89,13 +95,61 @@ function Loader(props: RemoteAppProps) {
   }
   // Another chapter or a new version remounts the reader (its search ranges point into the rendered text).
   return (
-    <Reading
+    <Resume
       key={`${query.data.id}:${query.data.version}`}
       {...props}
       chapter={query.data}
       onChanged={() => void query.refetch()}
     />
   );
+}
+
+/** The reading steps of a chapter (name, content, models → introduction + one step per level-1 heading). */
+function useSteps(chapter: Chapter): ReadingStep[] {
+  const { t } = useTranslation('chapters');
+  const name = chapter.name?.trim() || t('common.unnamed');
+  return useMemo(
+    () =>
+      readingSteps({
+        name,
+        content: chapter.content as Parameters<typeof readingSteps>[0]['content'],
+        mainModelId: chapter.mainModelId,
+        subchapterModels: chapter.subchapterModels,
+      }),
+    [name, chapter.content, chapter.mainModelId, chapter.subchapterModels],
+  );
+}
+
+/**
+ * CH-031 (#88): a chapter opened without `?podkapitola=` opens on the last subchapter of the reader's progress, if the
+ * content still has it. Decided once per visit, *before* the first block is drawn (replace, no flash, no layout
+ * shift): the reader shows the loading skeleton until the progress is known. Later moves to the introduction (no
+ * parameter again) are the reader's own and are never undone. A failed progress request just opens the start.
+ */
+function Resume(props: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
+  const { Page, chapter } = props;
+  const { t } = useTranslation('chapters');
+  const [params] = useSearchParams();
+  const steps = useSteps(chapter);
+  const [decided, setDecided] = useState(false);
+  const anchored = params.has(SUBCHAPTER_PARAM);
+  const progress = useGetChapterReadingProgress(chapter.id ?? '', {
+    query: { enabled: !decided && !anchored && Boolean(chapter.id), retry: false },
+  });
+  const target = resumeStepId(steps, progress.data?.lastSubchapterId);
+  const waiting = !decided && !anchored && progress.isPending && Boolean(chapter.id);
+  const resume = !decided && !anchored && !waiting && target !== null;
+  // Remembered for the rest of the visit (state adjusted while rendering, as the React docs describe: no extra paint).
+  if (!decided && !waiting && !resume) setDecided(true);
+
+  if (waiting)
+    return (
+      <Page title={t('reader.title')}>
+        <Skeleton label={t('reader.loading')} rows={6} variant="text" />
+      </Page>
+    );
+  if (resume) return <Navigate replace to={{ search: `?${SUBCHAPTER_PARAM}=${encodeURIComponent(target)}` }} />;
+  return <Reading {...props} />;
 }
 
 function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
@@ -106,21 +160,14 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const [params] = useSearchParams();
   // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
-  const steps = useMemo(
-    () =>
-      readingSteps({
-        name,
-        content: chapter.content as Parameters<typeof readingSteps>[0]['content'],
-        mainModelId: chapter.mainModelId,
-        subchapterModels: chapter.subchapterModels,
-      }),
-    [name, chapter.content, chapter.mainModelId, chapter.subchapterModels],
-  );
+  const steps = useSteps(chapter);
   const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM));
   const step = steps[current]!;
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
   const [tocOpen, setTocOpen] = useState(false);
+  // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
+  const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef });
 
   const navigate = useNavigate();
   /**
@@ -176,7 +223,12 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
     .map((s, index) => ({ s, index }))
     .filter(({ s, index }) => !query || found.perStep.has(index) || searchQuery(s.title).includes(query));
 
-  const stepLabel = (s: ReadingStep, index: number) => t('reader.progress.step', { number: index + 1, title: s.title });
+  const stepLabel = (s: ReadingStep, index: number) => {
+    const values = { number: index + 1, title: s.title };
+    return s.id !== null && reading.read.has(s.id)
+      ? t('reader.progress.stepRead', values)
+      : t('reader.progress.step', values);
+  };
 
   return (
     <Page
@@ -212,6 +264,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
                       type="button"
                       className={styles.segment}
                       aria-current={index === current ? 'step' : undefined}
+                      data-read={s.id !== null && reading.read.has(s.id) ? '' : undefined}
                       aria-label={stepLabel(s, index)}
                       title={stepLabel(s, index)}
                       onClick={() => goTo(index, { focus: true })}
@@ -232,6 +285,9 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
           <p className={styles.position}>
             <span>{step.title}</span>
             <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
+            {reading.total > 0 ? (
+              <span>{t('reader.progress.count', { read: reading.readCount, total: reading.total })}</span>
+            ) : null}
           </p>
 
           <div id={tocId} className={styles.toc} hidden={!tocOpen}>
@@ -339,13 +395,23 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
           role="region"
         >
           {steps.map((s, index) => (
-            <section key={s.id ?? 'intro'} hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
-              <ContentView
-                content={{ blocks: s.blocks }}
-                isAreaAvailable={isAreaAvailable}
-                onAreaSelect={onAreaSelect}
+            <Fragment key={s.id ?? 'intro'}>
+              <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
+                <ContentView
+                  content={{ blocks: s.blocks }}
+                  isAreaAvailable={isAreaAvailable}
+                  onAreaSelect={onAreaSelect}
+                />
+              </section>
+              {/* The end of the subchapter: seen = read (CH-030). Next to the step's section, not in it, so the
+                  student preview (same section DOM as the reader) and the search never meet it. */}
+              <div
+                aria-hidden="true"
+                hidden={index !== current}
+                className={styles.stepEnd}
+                {...{ [STEP_END_ATTR]: index }}
               />
-            </section>
+            </Fragment>
           ))}
         </div>
 

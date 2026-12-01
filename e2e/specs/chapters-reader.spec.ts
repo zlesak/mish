@@ -4,7 +4,7 @@
 // the warm-up seeded (`seed:chapter`, lib/seed-chapter.ts); the draft chapter is the spec's own (lib/chapters.ts).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
+import { disposeReading, readingFixture, resetReadingProgress, type ReadingFixture } from '../lib/chapters';
 import { createResultsFixture } from '../lib/quiz-results';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
@@ -28,7 +28,8 @@ const shownText = (page: Page) => page.locator('section[data-step-content]:not([
 const progress = (page: Page) => page.getByRole('navigation', { name: /^Podkapitoly: / });
 
 async function read(page: Page, subchapter?: number) {
-  const query = subchapter ? `?podkapitola=${reading.subchapterIds[subchapter - 1]}` : '';
+  // Without an anchor the reader resumes on the user's last subchapter (CH-031), which other specs move: name the first.
+  const query = `?podkapitola=${reading.subchapterIds[(subchapter ?? 1) - 1]}`;
   await page.goto(`/chapters/${reading.published.id}${query}`);
   await settle(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
@@ -249,6 +250,9 @@ test(
       const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, locale: 'cs-CZ' });
       try {
         await useSession(context, 'bart');
+        // The cold load without an anchor resumes on bart's last subchapter (CH-031): make that the first one, which
+        // is what this measures (the viewer on its model).
+        await resetReadingProgress(reading, 'bart');
         const page = await context.newPage();
         const cdp = await context.newCDPSession(page);
         await cdp.send('Network.enable');

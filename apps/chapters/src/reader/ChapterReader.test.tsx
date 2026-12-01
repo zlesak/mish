@@ -55,12 +55,23 @@ const chapter = {
   },
 };
 
+// Reading progress (#88): what the server answers to GET, and every PUT the reader sent.
+interface ProgressState {
+  lastSubchapterId: string | null;
+  readSubchapterIds: string[];
+}
+let stored: ProgressState = { lastSubchapterId: null, readSubchapterIds: [] };
+let puts: { subchapterId: string; read: boolean }[] = [];
+// PUTs count only while a test is open: the flush on unmount in afterEach must not leak into the next test.
+let live = false;
+let progressStatus = 200;
+let chapterContent: unknown = chapter.content;
 let models: { id: string; name: string; model: { id: string } }[];
 let chapterStatus = 200;
 let batchStatus = 200;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/models/batch')
     return batchStatus === 200
@@ -68,15 +79,67 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       : json({ type: 'about:blank', title: 'Down', status: batchStatus, code: 'SERVICE_UNAVAILABLE' }, batchStatus);
   // "Ověřte si znalosti" (M3-10) asks for the quizzes of the chapter: none here, so no section (QuizSection.test.tsx).
   if (url.pathname === '/api/quizzes') return json({ elements: [], total: 0, page: 0, size: 20 });
+  if (url.pathname === '/api/chapters/c1/reading-progress') {
+    if (progressStatus !== 200)
+      return json(
+        { type: 'about:blank', title: 'Down', status: progressStatus, code: 'SERVICE_UNAVAILABLE' },
+        progressStatus,
+      );
+    if (init?.method === 'PUT' && live) {
+      const body = JSON.parse(String(init.body)) as { subchapterId: string; read: boolean };
+      puts.push(body);
+      stored = {
+        lastSubchapterId: body.subchapterId,
+        readSubchapterIds: body.read
+          ? [...new Set([...stored.readSubchapterIds, body.subchapterId])]
+          : stored.readSubchapterIds,
+      };
+    }
+    return json({ chapterId: 'c1', ...stored, lastVisited: stored.lastSubchapterId ? new Date().toISOString() : null });
+  }
   if (url.pathname === '/api/chapters/c1')
     return chapterStatus === 200
-      ? json(chapter)
+      ? json({ ...chapter, content: chapterContent })
       : json({ type: 'about:blank', title: 'Not found', status: chapterStatus, code: 'NOT_FOUND' }, chapterStatus);
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
 
 let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
+
+// IntersectionObserver stand-in (jsdom has none): `reachEnd(i)` reports the end marker of step i as seen.
+const observers: { callback: IntersectionObserverCallback; targets: Set<Element> }[] = [];
+let clockSkew = 0;
+class FakeIntersectionObserver {
+  readonly record = { callback: undefined as unknown as IntersectionObserverCallback, targets: new Set<Element>() };
+  constructor(callback: IntersectionObserverCallback) {
+    this.record.callback = callback;
+    observers.push(this.record);
+  }
+  observe(target: Element) {
+    this.record.targets.add(target);
+  }
+  disconnect() {
+    this.record.targets.clear();
+  }
+  unobserve(target: Element) {
+    this.record.targets.delete(target);
+  }
+  takeRecords() {
+    return [];
+  }
+}
+function reachEnd(step: number) {
+  const hit = observers.filter((o) => [...o.targets].some((el) => el.getAttribute('data-step-end') === String(step)));
+  expect(hit, `an observer on the end of step ${step}`).not.toHaveLength(0);
+  act(() => {
+    for (const o of hit)
+      o.callback(
+        [...o.targets].map((target) => ({ isIntersecting: true, target }) as IntersectionObserverEntry),
+        {} as IntersectionObserver,
+      );
+  });
+}
 
 // CSS Custom Highlight API stand-in (jsdom has none): what the reader paints, by highlight name.
 const painted = new Map<string, Range[]>();
@@ -102,11 +165,22 @@ beforeAll(async () => {
     },
   });
   vi.stubGlobal('fetch', fetchSpy);
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+  // The write throttle (10 s) reads Date.now: a test moves `clockSkew` instead of waiting.
+  const realNow = Date.now.bind(Date);
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + clockSkew);
   // The tests click and type at once; frames run immediately.
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
 });
 afterEach(() => {
+  live = false;
   cleanup();
+  clockSkew = 0;
+  progressStatus = 200;
+  chapterContent = chapter.content;
+  stored = { lastSubchapterId: null, readSubchapterIds: [] };
+  puts = [];
+  observers.length = 0;
   fetchSpy.mockClear();
   highlighted.mockClear();
   chapterStatus = 200;
@@ -115,6 +189,7 @@ afterEach(() => {
 });
 
 function open(path = '/chapters/c1') {
+  live = true;
   models = [
     { id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } },
     { id: 'tibia', name: 'Holenní kost', model: { id: 'f2' } },
@@ -212,6 +287,103 @@ describe('reading a chapter', () => {
     ).toBe('/chapters/c1?podkapitola=s3#text-kapitoly');
     expect(within(nav).getAllByRole('link')).toHaveLength(2);
     expect(screen.getByRole('link', { name: t('reader.backToList') }).getAttribute('href')).toBe('/chapters');
+  });
+});
+
+describe('reading progress (#88, R56)', () => {
+  const putsOf = () => puts.map((p) => `${p.subchapterId}:${p.read}`);
+
+  it('CH-030: opening a subchapter saves it as the last one (read: false); read only when its end is seen', async () => {
+    open('/chapters/c1?podkapitola=s2');
+    await screen.findByText('Tělo je prohnuté.');
+    await vi.waitFor(() => expect(putsOf()).toEqual(['s2:false']));
+    // Nothing was read by opening it, clicking through, or waiting.
+    expect(within(progress()).getByRole('button', { name: '2. Tělo kosti' }).hasAttribute('data-read')).toBe(false);
+    expect(screen.getByText(t('reader.progress.count', { read: 0, total: 3 }))).toBeTruthy();
+    clockSkew = 11_000; // the next write is not held by the 10 s window
+    reachEnd(1);
+    expect(await screen.findByText(t('reader.progress.count', { read: 1, total: 3 }))).toBeTruthy();
+    expect(within(progress()).getByRole('button', { name: '2. Tělo kosti (přečteno)' }).hasAttribute('data-read')).toBe(
+      true,
+    );
+    await vi.waitFor(() => expect(putsOf()).toEqual(['s2:false', 's2:true']));
+  });
+
+  it('CH-030: the subchapters the server says were read are marked and counted ("Přečteno 2 z 3")', async () => {
+    stored = { lastSubchapterId: 's2', readSubchapterIds: ['s1', 's2'] };
+    open('/chapters/c1?podkapitola=s3');
+    expect(await screen.findByText(t('reader.progress.count', { read: 2, total: 3 }))).toBeTruthy();
+    const marked = within(progress())
+      .getAllByRole('button')
+      .map((b) => b.hasAttribute('data-read'));
+    expect(marked).toEqual([true, true, false]);
+  });
+
+  it('R56: at most one write per 10 s; what waits goes out when the reader leaves the page', async () => {
+    open('/chapters/c1?podkapitola=s1');
+    await vi.waitFor(() => expect(putsOf()).toEqual(['s1:false']));
+    await userEvent.click(within(progress()).getByRole('button', { name: '2. Tělo kosti' }));
+    await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
+    // Two more steps opened inside the window: nothing more was sent yet …
+    expect(putsOf()).toEqual(['s1:false']);
+    // … leaving sends what is still needed, the last subchapter last.
+    cleanup();
+    // s2 only said "opened": the write of s3 replaces it (flush keeps the last subchapter last)
+    await vi.waitFor(() => expect(putsOf()).toEqual(['s1:false', 's3:false']));
+  });
+
+  it('CH-031: without ?podkapitola the chapter opens (replace) on the last subchapter of the progress', async () => {
+    stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
+    open('/chapters/c1');
+    expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
+    expect(shownText().textContent).toContain('Distální konec');
+  });
+
+  it('CH-031: an explicit ?podkapitola wins over the saved last subchapter (no redirect)', async () => {
+    stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
+    open('/chapters/c1?podkapitola=s1');
+    await screen.findByRole('region', { name: /^Text:/ });
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s1');
+    expect(shownText().textContent).toContain('Hlavice a krček');
+  });
+
+  it('CH-031: a last subchapter that no longer exists, no progress, or a failed request: the start, no error', async () => {
+    for (const setup of [
+      () => (stored = { lastSubchapterId: 'deleted-meanwhile', readSubchapterIds: [] }),
+      () => (stored = { lastSubchapterId: null, readSubchapterIds: [] }),
+      () => (progressStatus = 503),
+    ]) {
+      setup();
+      open('/chapters/c1');
+      await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+      expect(shownText().textContent).toContain('Hlavice a krček');
+      expect(currentLocation()).toBe('/chapters/c1');
+      cleanup();
+      progressStatus = 200;
+    }
+  });
+
+  it('CH-031: going back to the introduction (no parameter) is not undone by the saved last subchapter', async () => {
+    chapterContent = { blocks: [p('p0', 'Úvod kapitoly.'), ...chapter.content.blocks] };
+    stored = { lastSubchapterId: 's2', readSubchapterIds: [] };
+    open('/chapters/c1');
+    await screen.findByText('Tělo je prohnuté.');
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s2');
+    await userEvent.click(within(progress()).getByRole('button', { name: /^1\. / }));
+    expect(await screen.findByText('Úvod kapitoly.')).toBeTruthy();
+    expect(currentLocation()).toBe('/chapters/c1#text-kapitoly');
+    expect(shownText().textContent).toContain('Úvod kapitoly.');
+    // The introduction is not a subchapter: it is never written, never counted.
+    expect(putsOf().some((w) => w.startsWith('null') || w.startsWith('p0'))).toBe(false);
+    expect(screen.getByText(t('reader.progress.count', { read: 0, total: 3 }))).toBeTruthy();
+  });
+
+  it('a progress request that fails does not stop the text from reading (best effort)', async () => {
+    progressStatus = 503;
+    open('/chapters/c1?podkapitola=s2');
+    expect(await screen.findByText('Tělo je prohnuté.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

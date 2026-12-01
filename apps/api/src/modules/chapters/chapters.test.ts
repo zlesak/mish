@@ -33,6 +33,7 @@ import { isTooLarge } from './chapters.service';
 import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from './index';
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
+import { READING_COLLECTION, type ReadingDocument } from './reading/reading';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
 // matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
@@ -133,7 +134,8 @@ beforeEach(async () => {
   owners.allow = true;
   textHits.ids = [];
   textHits.queries = [];
-  for (const c of [CHAPTERS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency']) await t.db.collection(c).deleteMany({});
+  for (const c of [CHAPTERS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency', READING_COLLECTION])
+    await t.db.collection(c).deleteMany({});
 });
 
 const http = () => request(app.getHttpServer());
@@ -1136,13 +1138,31 @@ const CHAPTER_OPS = [
   'listChapterAccessGrants',
   'createChapterAccessGrant',
   'deleteChapterAccessGrant',
+  // V11-4 (R56, CH-030…032): reading progress. `chapter-readable` / `not-chapter-readable` are complementary: they are the
+  // loader's one answer to "may this caller read the chapter" (the matrix's getChapter decision).
+  'listChapterReadingProgress',
+  'getChapterReadingProgress',
+  'updateChapterReadingProgress',
 ];
-const cases = CHAPTER_OPS.flatMap((op) => cellCases(matrix, op, { complementary: [['published', 'draft']] }));
+const cases = CHAPTER_OPS.flatMap((op) =>
+  cellCases(matrix, op, {
+    complementary: [
+      ['published', 'draft'],
+      ['chapter-readable', 'not-chapter-readable'],
+    ],
+  }),
+);
+const READING_OPS = new Set([
+  'listChapterReadingProgress',
+  'getChapterReadingProgress',
+  'updateChapterReadingProgress',
+]);
 
 /** Seeds chapter ch-1 with the case's facts (owner, state, grant "all signed-in users", chapter owner). */
 async function seedCase(c: CellCase, sub: string): Promise<void> {
   const facts = c.resource(sub);
   const conditions = facts.conditions ?? {};
+  if (READING_OPS.has(c.operationId)) return seedReadingCase(c, sub, conditions['chapter-readable'] === true);
   const owned = facts.ownerId === sub || conditions['chapter-owner'] === true;
   const now = new Date();
   await chapters().insertOne({
@@ -1188,6 +1208,55 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
   });
 }
 
+/**
+ * Reading progress cells: `chapter-readable` is made true by a chapter published for every signed-in user, false by a
+ * draft of someone else (a student does not read it). For a teacher or an admin "not readable" cannot happen to a real
+ * chapter (they read every chapter, R35), so the chapter does not exist: the same 404 the cell promises. The caller has
+ * progress in the chapter, so the list shows it exactly when the cell allows.
+ */
+async function seedReadingCase(c: CellCase, sub: string, readable: boolean): Promise<void> {
+  const now = new Date();
+  if (!readable && c.role !== 'student') return;
+  await chapters().insertOne({
+    _id: 'ch-1',
+    name: 'Lebka',
+    nameKey: 'lebka',
+    description: null,
+    content: basic() as never,
+    mainModelId: 'm-pub',
+    subchapterModels: [],
+    modelIds: ['m-pub'],
+    state: readable ? 'published' : 'draft',
+    ownerId: 'someone-else',
+    creatorId: 'someone-else',
+    creatorName: null,
+    created: now,
+    updated: now,
+    version: 1,
+    accessGrants: readable
+      ? [
+          {
+            id: 'g-all',
+            target: { type: 'all-authenticated' as const },
+            validFrom: null,
+            validTo: null,
+            origin: { type: 'direct' as const },
+            creatorId: 'x',
+            created: now,
+          },
+        ]
+      : [],
+  });
+  await t.db.collection<ReadingDocument>(READING_COLLECTION).insertOne({
+    _id: `${sub}:ch-1`,
+    userId: sub,
+    chapterId: 'ch-1',
+    lastSubchapterId: 'h1',
+    readSubchapterIds: [],
+    lastVisited: now,
+  });
+}
+
 async function callCase(c: CellCase) {
   const sub = `${c.role}-sub`;
   await seedCase(c, sub);
@@ -1226,6 +1295,12 @@ async function callCase(c: CellCase) {
           .send({ target: { type: 'all-authenticated' } });
       case 'deleteChapterAccessGrant':
         return http().delete(`${base}/access-grants/g-1`).set(headers);
+      case 'listChapterReadingProgress':
+        return http().get('/api/chapters/reading-progress').set(headers);
+      case 'getChapterReadingProgress':
+        return http().get(`${base}/reading-progress`).set(headers);
+      case 'updateChapterReadingProgress':
+        return http().put(`${base}/reading-progress`).set(headers).send({ subchapterId: 'h1', read: true });
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1236,6 +1311,14 @@ async function callCase(c: CellCase) {
 describe('chapters: every matrix cell over HTTP (generated)', () => {
   it.each(cases.filter((c) => c.shadowedBy === undefined).map((c) => [c.name, c] as const))('%s', async (_, c) => {
     const { before, res } = await callCase(c);
+    if (c.operationId === 'listChapterReadingProgress') {
+      // Same for the list of chapters in progress: the chapter the caller may not read is left out, with its total.
+      expect(res.status).toBe(200);
+      const ids = (res.body.elements as { chapter: { id: string } }[]).map((e) => e.chapter.id);
+      expect(ids.includes('ch-1')).toBe(c.expected.allowed);
+      expect(res.body.total).toBe(c.expected.allowed ? 1 : 0);
+      return;
+    }
     if (c.operationId === 'listChapters') {
       // A list never answers 403: an allowed cell shows ch-1, a denied one leaves it out of elements and total.
       expect(res.status).toBe(200);

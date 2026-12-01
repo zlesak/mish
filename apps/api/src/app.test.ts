@@ -126,7 +126,7 @@ describe('api app', () => {
             .map((o) => o.operationId as string),
         );
       });
-    expect(planned.length).toBeGreaterThanOrEqual(30);
+    expect(planned.length).toBeGreaterThanOrEqual(20);
     expect(planned.filter((op) => served.has(op))).toEqual([]);
   });
 

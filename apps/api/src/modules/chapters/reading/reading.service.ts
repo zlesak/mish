@@ -1,0 +1,173 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Collection, Document } from 'mongodb';
+import { MongoClient } from 'mongodb';
+import {
+  err,
+  isDuplicateKey,
+  KIT_MATRIX,
+  KIT_MONGO,
+  ok,
+  type AppError,
+  type PermissionMatrix,
+  type Principal,
+  type Result,
+} from '@mish/service-kit';
+import { pendingFilterFor, readFilter } from '../access';
+import { toQuickView, type ChapterDocument, type QuickChapterView } from '../chapter';
+import { ChaptersService } from '../chapters.service';
+import {
+  MAX_READ_SUBCHAPTERS,
+  READING_COLLECTION,
+  readingId,
+  subchapterIdsOf,
+  toProgressView,
+  type ReadingChapterView,
+  type ReadingDocument,
+  type ReadingListQuery,
+  type ReadingProgressView,
+  type ReadingUpdate,
+} from './reading';
+
+/**
+ * Reading progress (#88, R56). Authorization happened in the guard (matrix `chapter.reading-progress*`: only the caller's
+ * own row is ever addressed, there is no operation that takes a user id, CH-032); the domain rules come here.
+ */
+@Injectable()
+export class ReadingService {
+  constructor(
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+    private readonly chapters: ChaptersService,
+  ) {}
+
+  private get collection(): Collection<ReadingDocument> {
+    return this.mongo.db().collection<ReadingDocument>(READING_COLLECTION);
+  }
+
+  /** getChapterReadingProgress: no stored progress is a 200 with an empty one. */
+  async get(doc: ChapterDocument, principal: Principal): Promise<ReadingProgressView> {
+    const stored = await this.collection.findOne({ _id: readingId(principal.sub, doc._id) });
+    return toProgressView(doc._id, stored, subchapterIdsOf(doc));
+  }
+
+  /**
+   * updateChapterReadingProgress: a union, not a replacement. ONE conditional pipeline update (upsert), nothing else is
+   * called (R56): `subchapterId` becomes the last one; with `read` it is added to the read ones unless it is there or 500
+   * are stored (then the answer is still 200 and nothing is added). Atomic per document, so concurrent writes of
+   * different subchapters never lose one (`$addToSet` semantics).
+   */
+  async put(
+    doc: ChapterDocument,
+    principal: Principal,
+    body: ReadingUpdate,
+  ): Promise<Result<ReadingProgressView, AppError>> {
+    const existing = subchapterIdsOf(doc);
+    if (!existing.includes(body.subchapterId)) {
+      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/subchapterId', code: 'SUBCHAPTER_NOT_FOUND' }] });
+    }
+    const sub = { $literal: body.subchapterId };
+    const current = { $ifNull: ['$readSubchapterIds', []] };
+    const readSubchapterIds = body.read
+      ? {
+          $let: {
+            vars: { current },
+            in: {
+              $cond: [
+                { $or: [{ $in: [sub, '$$current'] }, { $gte: [{ $size: '$$current' }, MAX_READ_SUBCHAPTERS] }] },
+                '$$current',
+                { $concatArrays: ['$$current', [sub]] },
+              ],
+            },
+          },
+        }
+      : current;
+    const update: Document[] = [
+      {
+        $set: {
+          userId: { $literal: principal.sub },
+          chapterId: { $literal: doc._id },
+          lastSubchapterId: sub,
+          lastVisited: new Date(),
+          readSubchapterIds,
+        },
+      },
+    ];
+    const filter = { _id: readingId(principal.sub, doc._id) };
+    const options = { upsert: true, returnDocument: 'after' } as const;
+    let stored: ReadingDocument | null;
+    try {
+      stored = await this.collection.findOneAndUpdate(filter, update, options);
+    } catch (e) {
+      // Two first writes of the same row at once: the loser of the insert race simply updates the winner's row.
+      if (!isDuplicateKey(e)) throw e;
+      stored = await this.collection.findOneAndUpdate(filter, update, options);
+    }
+    return ok(toProgressView(doc._id, stored, existing));
+  }
+
+  /**
+   * listChapterReadingProgress: the caller's chapters in progress, newest first. Access is the matrix's `listChapters`
+   * filter (one definition, `readFilter`) applied to the chapter in the same aggregation, so a chapter the caller may no
+   * longer read (draft again, grant expired, deleted) is left out of the elements *and* of `total` (S12, CH-032).
+   */
+  async list(
+    query: ReadingListQuery,
+    principal: Principal,
+  ): Promise<{ total: number; page: number; elements: ReadingChapterView[] }> {
+    const empty = { total: 0, page: query.page, elements: [] };
+    const access = readFilter(pendingFilterFor(this.matrix, 'listChapters', principal), principal, new Date());
+    if (access === null) return empty;
+    const [result] = await this.collection
+      .aggregate<{ total: { n: number }[]; page: Pick<ReadingDocument, '_id' | 'chapterId'>[] }>([
+        { $match: { userId: principal.sub } },
+        { $sort: { lastVisited: -1, _id: 1 } },
+        {
+          $lookup: {
+            from: 'chapters',
+            localField: 'chapterId',
+            foreignField: '_id',
+            as: 'readable',
+            pipeline: [{ $match: access }, { $project: { _id: 1 } }],
+          },
+        },
+        { $match: { 'readable.0': { $exists: true } } },
+        {
+          $facet: {
+            total: [{ $count: 'n' }],
+            page: [{ $skip: query.page * query.size }, { $limit: query.size }, { $project: { chapterId: 1 } }],
+          },
+        },
+      ])
+      .toArray();
+    const total = result?.total[0]?.n ?? 0;
+    const pageIds = result?.page.map((r) => r.chapterId) ?? [];
+    if (pageIds.length === 0) return { total, page: query.page, elements: [] };
+    // At most 20 chapters: their content is read for the number of subchapters and to drop the ones that are gone.
+    const [docs, rows] = await Promise.all([
+      this.chapters.collection
+        // The access filter again: a chapter turned back into a draft since the aggregation shows no title (NIT 4).
+        .find(
+          { $and: [access, { _id: { $in: pageIds } }] },
+          { projection: { accessGrants: 0, subchapterModels: 0, nameKey: 0 } },
+        )
+        .toArray(),
+      this.collection.find({ userId: principal.sub, chapterId: { $in: pageIds } }).toArray(),
+    ]);
+    const chapterById = new Map(docs.map((d) => [d._id, d]));
+    const rowByChapter = new Map(rows.map((r) => [r.chapterId, r]));
+    const elements = pageIds.flatMap((id) => {
+      const chapter = chapterById.get(id);
+      const row = rowByChapter.get(id);
+      if (chapter === undefined || row === undefined) return []; // gone between the two reads
+      const existing = subchapterIdsOf(chapter);
+      const quick: QuickChapterView = toQuickView(chapter);
+      return [{ chapter: quick, progress: toProgressView(id, row, existing), subchapterCount: existing.length }];
+    });
+    return { total, page: query.page, elements };
+  }
+
+  /** The user's erasure (#110, `ChaptersPublicApi.erase`): all progress of `sub`. Idempotent. */
+  async erase(sub: string): Promise<void> {
+    await this.collection.deleteMany({ userId: sub });
+  }
+}
