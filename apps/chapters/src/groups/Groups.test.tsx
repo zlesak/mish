@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+// Group management (V11-8, #120; R60–R62, CRS-014…019): the listing, founding, the detail with members (search from
+// 3 characters, add, remove with a dialog, GROUP_FULL), the join code (shown once, copy, off) and the empty, loading
+// and error states.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { currentLocation, loadI18n, remote } from '../test/render';
+import { fakeAuth, tokensFor } from '../test/auth';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+  json({ type: 'about:blank', title: code, status, code, ...extra }, status);
+
+interface Member {
+  id: string;
+  name: string | null;
+  login: string | null;
+}
+let members: Member[];
+let joinCode: null | { validFrom: string | null; validTo: string; active: boolean; created: string };
+let listStatus = 200;
+let groupStatus = 200;
+let addAnswer: () => Response;
+let putAnswer: () => Response;
+let serverName = 'Anatomie 1. ročník';
+let serverVersion = 3;
+const group = () => ({
+  id: 'g1',
+  name: serverName,
+  description: null,
+  version: serverVersion,
+  source: 'manual',
+  ownerId: 'alice-sub',
+  memberCount: members.length,
+  members,
+  joinCode,
+});
+const bart: Member = { id: 'bart-sub', name: 'Bart Novák', login: 'bart' };
+const studentQueries: string[] = [];
+let listed: unknown[];
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  const key = `${method} ${url.pathname}`;
+  if (key === 'GET /api/groups')
+    return listStatus === 200
+      ? json({ total: listed.length, page: 0, elements: listed })
+      : problem(listStatus, 'INTERNAL_ERROR');
+  if (key === 'POST /api/groups')
+    return json({ id: 'g1', ...JSON.parse(String(init?.body)), version: 1, source: 'manual' }, 201);
+  if (key === 'GET /api/groups/g1') return groupStatus === 200 ? json(group()) : problem(groupStatus, 'NOT_FOUND');
+  if (key === 'PUT /api/groups/g1') return putAnswer();
+  if (key === 'DELETE /api/groups/g1') return new Response(null, { status: 204 });
+  if (key === 'POST /api/groups/g1/members') return addAnswer();
+  if (key === 'DELETE /api/groups/g1/members/bart-sub') {
+    members = members.filter((m) => m.id !== 'bart-sub');
+    return new Response(null, { status: 204 });
+  }
+  if (key === 'POST /api/groups/g1/join-code') {
+    const body = JSON.parse(String(init?.body)) as { validFrom?: string; validTo: string };
+    joinCode = {
+      validFrom: body.validFrom ?? null,
+      validTo: body.validTo,
+      active: true,
+      created: '2026-12-01T10:00:00Z',
+    };
+    return json({ ...joinCode, code: 'ABCD2345' }, 201);
+  }
+  if (key === 'DELETE /api/groups/g1/join-code') {
+    joinCode = null;
+    return new Response(null, { status: 204 });
+  }
+  if (key === 'GET /api/users/students') {
+    studentQueries.push(url.searchParams.get('q') ?? '');
+    return json([bart, { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' }]);
+  }
+  return problem(404, 'NOT_FOUND');
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/date-field'), import('@mish/ui/text-field')]);
+  vi.stubGlobal('fetch', fetchSpy);
+}, 60_000);
+beforeEach(() => {
+  members = [bart];
+  serverName = 'Anatomie 1. ročník';
+  serverVersion = 3;
+  joinCode = null;
+  listStatus = 200;
+  groupStatus = 200;
+  studentQueries.length = 0;
+  listed = [{ id: 'g1', name: 'Anatomie 1. ročník', source: 'manual', memberCount: 1, version: 3 }];
+  addAnswer = () => {
+    members = [...members, { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' }];
+    return json(group());
+  };
+  putAnswer = () => json(group());
+  fetchSpy.mockClear();
+});
+afterEach(() => cleanup());
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`groups:${key}`, options);
+const calls = (method: string, path?: string) =>
+  fetchSpy.mock.calls.filter(([u, init]) => (init?.method ?? 'GET') === method && (!path || String(u).includes(path)));
+
+describe('the listing', () => {
+  it("lists the teacher's groups with their member counts and links to each", async () => {
+    render(remote(i18n, '/chapters/skupiny'));
+    const list = await screen.findByRole('list', { name: t('list.listLabel') });
+    expect(within(list).getByRole('link', { name: 'Anatomie 1. ročník' }).getAttribute('href')).toBe(
+      '/chapters/skupiny/g1',
+    );
+    expect(list.textContent).toContain(t('list.members', { count: 1 }));
+  });
+
+  it('shows an empty state that offers founding the first group', async () => {
+    listed = [];
+    render(remote(i18n, '/chapters/skupiny'));
+    expect(await screen.findByText(t('list.empty.title'))).toBeTruthy();
+  });
+
+  it('shows an error with a retry', async () => {
+    listStatus = 500;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny'));
+    expect(await screen.findByText(t('list.error'))).toBeTruthy();
+    listStatus = 200;
+    await user.click(screen.getByRole('button', { name: t('list.retry') }));
+    expect(await screen.findByRole('list', { name: t('list.listLabel') })).toBeTruthy();
+  });
+
+  it('founds a group (name required) and opens it', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    expect(await screen.findByText(t('list.create.required'))).toBeTruthy();
+    expect(calls('POST', '/api/groups')).toHaveLength(0);
+    await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), '  Kroužek  ');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ name: 'Kroužek' });
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/skupiny/g1'));
+  });
+});
+
+describe('the detail', () => {
+  it('shows members with their login and the code state; a foreign or deleted group is the missing page', async () => {
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    const list = await screen.findByRole('list', { name: t('detail.members.list') });
+    expect(list.textContent).toContain('Bart Novák');
+    expect(list.textContent).toContain(t('detail.members.login', { login: 'bart' }));
+    expect(screen.getByText(t('detail.code.none'))).toBeTruthy();
+    cleanup();
+    groupStatus = 404;
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
+  });
+
+  it('removes a member only after the dialog, and says what they lose', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    await user.click(
+      await screen.findByRole('button', { name: t('detail.members.removeLabel', { name: 'Bart Novák' }) }),
+    );
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.members.removeTitle') });
+    expect(dialog.textContent).toContain(t('detail.members.removeText', { name: 'Bart Novák' }));
+    expect(calls('DELETE')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeConfirm') }));
+    await waitFor(() => expect(calls('DELETE', '/members/bart-sub')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('searches students only from 3 characters, offers the not-yet-members, and adds one by id', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    const field = await screen.findByLabelText(t('detail.add.label'));
+    await user.type(field, 'er');
+    expect(await screen.findByText(t('detail.add.short'))).toBeTruthy();
+    expect(studentQueries).toHaveLength(0);
+    await user.type(field, 'i');
+    const results = await screen.findByRole('list', { name: t('detail.add.results') });
+    expect(studentQueries).toEqual(['eri']);
+    // Bart is a member already: no button for him, a note instead.
+    expect(within(results).getByText(t('detail.add.already'))).toBeTruthy();
+    await user.click(within(results).getByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }));
+    await waitFor(() => expect(calls('POST', '/members')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', '/members')[0]![1]?.body))).toEqual({ userIds: ['erik-sub'] });
+    expect(await screen.findByRole('list', { name: t('detail.members.list') })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText(/Erik Dvořák/).length).toBeGreaterThan(0));
+  });
+
+  it('a full group (422 GROUP_FULL) says so', async () => {
+    addAnswer = () => problem(422, 'GROUP_FULL', { params: { maxMembers: 2000 } });
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'eri');
+    await user.click(await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      i18n.t('errors:GROUP_FULL', { maxMembers: 2000, hasParams: 'other' }),
+    );
+  });
+
+  it("a version conflict reloads the group into the fields, so saving again sends the other editor's version, not a silent overwrite", async () => {
+    putAnswer = () => {
+      // The other editor saved first: the server now has their name and version 4.
+      serverName = 'Název od kolegy';
+      serverVersion = 4;
+      return problem(409, 'VERSION_CONFLICT');
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    const field = await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    expect(await screen.findByText(t('detail.edit.conflict'))).toBeTruthy();
+    expect(JSON.parse(String(calls('PUT')[0]![1]?.body))).toMatchObject({ name: 'Anatomie 1. ročník', version: 3 });
+    await waitFor(() => expect((field as HTMLInputElement).value).toBe('Název od kolegy'));
+    putAnswer = () => json(group());
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    await waitFor(() => expect(calls('PUT')).toHaveLength(2));
+    expect(JSON.parse(String(calls('PUT')[1]![1]?.body))).toMatchObject({ name: 'Název od kolegy', version: 4 });
+  });
+
+  it('a student who is no longer a known user (USER_UNKNOWN) gets its own text, not the generic validation one', async () => {
+    addAnswer = () =>
+      json(
+        {
+          type: 'about:blank',
+          title: 'x',
+          status: 422,
+          code: 'VALIDATION_FAILED',
+          errors: [{ pointer: '/userIds/0', code: 'USER_UNKNOWN' }],
+        },
+        422,
+      );
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'eri');
+    await user.click(await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }));
+    expect((await screen.findByRole('alert')).textContent).toBe(t('detail.add.unknown'));
+  });
+
+  it('deletes the group after the warning dialog and returns to the listing', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    expect(calls('DELETE')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
+    await waitFor(() => expect(calls('DELETE', '/api/groups/g1')).toHaveLength(1));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/skupiny'));
+  });
+});
+
+describe('the join code', () => {
+  it('generates a code with its validity, shows it once with a copy button, and turns it off', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    const to = await screen.findByLabelText(new RegExp(t('detail.code.to')));
+    await user.clear(to);
+    await user.type(to, '2030-01-31');
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    const shown = await screen.findByLabelText(t('detail.code.issuedLabel'));
+    expect(shown.textContent).toBe('ABCD-2345');
+    // A group is named; a paragraph cannot be (axe aria-prohibited-attr).
+    expect(shown.getAttribute('role')).toBe('group');
+    const body = JSON.parse(String(calls('POST', '/join-code')[0]![1]?.body)) as { validTo: string };
+    expect(new Date(body.validTo).getUTCFullYear()).toBe(2030);
+    await user.click(screen.getByRole('button', { name: t('detail.code.copy') }));
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('ABCD2345'));
+    expect(await screen.findByText(t('detail.code.copied'))).toBeTruthy();
+    // The state shows validity, never the code (the detail does not carry it).
+    await screen.findByText(/Kód platí do/);
+    await user.click(screen.getByRole('button', { name: t('detail.code.disable') }));
+    await waitFor(() => expect(calls('DELETE', '/join-code')).toHaveLength(1));
+    expect(await screen.findByText(t('detail.code.none'))).toBeTruthy();
+    expect(screen.queryByLabelText(t('detail.code.issuedLabel'))).toBeNull();
+  });
+
+  it('asks for "do" and refuses "do" before "od" without a request', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/skupiny/g1'));
+    const to = await screen.findByLabelText(new RegExp(t('detail.code.to')));
+    await user.clear(to);
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    expect(await screen.findByText(t('detail.code.toRequired'))).toBeTruthy();
+    await user.type(to, '2030-01-01');
+    await user.type(screen.getByLabelText(t('detail.code.from')), '2030-02-01');
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    expect(await screen.findByText(t('detail.code.order'))).toBeTruthy();
+    expect(calls('POST', '/join-code')).toHaveLength(0);
+  });
+});

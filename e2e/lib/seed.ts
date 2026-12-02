@@ -13,7 +13,7 @@ const PREFIX = 'seed:';
 
 /** Kinds the warm-up knows how to seed; a route example `seed:<kind>` must name one of them. */
 /** Order matters: a kind may use the ones before it (the chapter uses the seeded model, the quiz the chapter). */
-export const seedKinds = ['model', 'chapter', 'quiz'] as const;
+export const seedKinds = ['model', 'chapter', 'quiz', 'group'] as const;
 export type SeedKind = (typeof seedKinds)[number];
 
 /** Name of the seeded model (a page title in the sweep, unique among the pages). */

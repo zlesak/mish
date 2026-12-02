@@ -33,6 +33,8 @@ const TEXT_ID = 'text-kapitoly';
 const TextField = lazy(() => import('@mish/ui/text-field').then((m) => ({ default: m.TextField })));
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
 const QuizSection = lazy(() => import('./QuizSection'));
+// "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
+const AccessPanel = lazy(() => import('./AccessPanel'));
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -492,6 +494,11 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
         {chapter.id && chapter.state === 'published' ? (
           <Suspense fallback={null}>
             <QuizSection chapterId={chapter.id} />
+          </Suspense>
+        ) : null}
+        {viewer.canManage(chapter) && chapter.id ? (
+          <Suspense fallback={null}>
+            <AccessPanel chapter={chapter} basePath={basePath} />
           </Suspense>
         ) : null}
         <p className={styles.back}>
