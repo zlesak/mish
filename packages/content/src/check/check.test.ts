@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { area, doc, h, img, p, table } from '../test/docs.js';
 import type { ChapterContent } from '../types.js';
-import { checkChapter, hasCheckErrors, SEVERITY, type AreaIndex, type CheckCode, type CheckContext } from './index.js';
+import {
+  checkChapter,
+  hasCheckErrors,
+  internalHref,
+  internalLinks,
+  parseInternalHref,
+  SEVERITY,
+  targetKey,
+  type AreaIndex,
+  type CheckCode,
+  type CheckContext,
+} from './index.js';
 
 const areas: AreaIndex = { skull: { tex1: ['#ff0000', '#00ff00'] } };
 /** A chapter that passes the check: one subchapter with a model and text, everything described. */
@@ -199,6 +210,68 @@ describe('checkChapter (#49)', () => {
       severity: 'warning',
       code: 'MOODLE_BLOCK_UNCONVERTED',
       blockId: 'u1',
+    });
+  });
+
+  describe('CH-035: internal links (R59)', () => {
+    const withLinks = doc(
+      h('s1', 1, 'Lebka'),
+      p(
+        'p1',
+        'Viz <a href="/chapters/ch-1">kapitolu</a>, <a href="/models/m_2">model</a> a <a href="/quizzes/q-3">kvíz</a>.',
+      ),
+      p(
+        'p2',
+        '<a href="https://example.org/chapters/x">cizí</a> <a href="/chapters/ch-1/upravit">editor</a> <a href="/admin">jiné</a>',
+      ),
+    );
+
+    it('CH-035: the dialog writes a relative address and the check reads it back', () => {
+      for (const target of [
+        { kind: 'chapter', id: 'ch-1' },
+        { kind: 'model', id: '665f1c2ab4a3e21f9c0d1e7a' },
+        { kind: 'quiz', id: 'q_3' },
+      ] as const) {
+        expect(parseInternalHref(internalHref(target))).toEqual(target);
+      }
+      expect(internalHref({ kind: 'chapter', id: 'ch-1' })).toBe('/chapters/ch-1');
+    });
+
+    it('CH-035: only /chapters/{id}, /models/{id} and /quizzes/{id} are internal targets', () => {
+      expect(internalLinks(withLinks)).toEqual([
+        { kind: 'chapter', id: 'ch-1', blockId: 'p1', text: 'kapitolu' },
+        { kind: 'model', id: 'm_2', blockId: 'p1', text: 'model' },
+        { kind: 'quiz', id: 'q-3', blockId: 'p1', text: 'kvíz' },
+      ]);
+      for (const other of [
+        'https://example.org/chapters/x',
+        '//evil/chapters/x',
+        '/chapters/',
+        '/chapters/a/b',
+        '/chapters',
+        'chapters/x',
+      ])
+        expect(parseInternalHref(other), other).toBeNull();
+    });
+
+    it('CH-035: a link to a target known not to exist is a warning on its block, naming the text and the kind', () => {
+      const missing = new Set([targetKey({ kind: 'chapter', id: 'ch-1' }), targetKey({ kind: 'quiz', id: 'q-3' })]);
+      expect(
+        checkChapter(withLinks, ctx({ missingTargets: missing })).filter((f) => f.code === 'INTERNAL_LINK_MISSING'),
+      ).toEqual([
+        {
+          severity: 'warning',
+          code: 'INTERNAL_LINK_MISSING',
+          blockId: 'p1',
+          params: { text: 'kapitolu', kind: 'chapter' },
+        },
+        { severity: 'warning', code: 'INTERNAL_LINK_MISSING', blockId: 'p1', params: { text: 'kvíz', kind: 'quiz' } },
+      ]);
+    });
+
+    it("CH-035: a target not judged (no lookup yet) and the server's check (no lookup at all) report nothing", () => {
+      expect(codes(withLinks)).not.toContain('INTERNAL_LINK_MISSING');
+      expect(codes(withLinks, ctx({ missingTargets: new Set() }))).not.toContain('INTERNAL_LINK_MISSING');
     });
   });
 

@@ -264,17 +264,18 @@ describe('image block by id (CH-033)', () => {
     expect(transitional.ok && transitional.content.blocks[0]).toMatchObject({ data: { file: { url: PNG_1PX } } });
   });
 
-  it('the stored document has 2 MiB; until V11-6 a save request may carry 16 MiB (pasted data-URL images, DEVCR-V11-5 MAJOR-1)', () => {
+  it('CH-033: the stored document and the save request both have 2 MiB: the editor uploads pictures itself (V11-6)', () => {
     expect(CONTENT_LIMITS.documentBytes).toBe(2 * 1024 * 1024);
-    expect(CONTENT_LIMITS.requestBytes).toBe(16 * 1024 * 1024);
-    // The largest image the editor's dialog takes (MAX_IMAGE_BYTES, 2 MiB → 2.8 MB of base64) passes the request
-    // budget; the server turns it into a file and checks the resolved document against documentBytes.
+    expect(CONTENT_LIMITS.requestBytes).toBe(2 * 1024 * 1024);
+    // A picture that still travels as a data URL counts in full against the request, so a large one is refused here
+    // (the editor never sends one); a tiny one is still accepted (the server turns it into a file).
     const png = Buffer.alloc(2 * 1024 * 1024 - 64, 0);
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
     const doc = imageBlock({ url: `data:image/png;base64,${png.toString('base64')}` });
     expect(storedDocumentBytes(doc)).toBeGreaterThan(CONTENT_LIMITS.documentBytes);
-    expect(parseContent(doc).ok).toBe(true);
-    expect(parseContentJson(JSON.stringify(doc)).ok).toBe(true);
+    expect(parseContent(doc)).toMatchObject({ ok: false, errors: [{ params: { reason: 'document-too-large' } }] });
+    expect(parseContentJson(JSON.stringify(doc)).ok).toBe(false);
+    expect(parseContent(imageBlock({ url: PNG_1PX })).ok).toBe(true);
   });
 
   it('storedDocumentBytes is the UTF-8 JSON length the stored-document budget is checked against', () => {

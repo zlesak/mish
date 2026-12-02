@@ -1,8 +1,9 @@
 // Static check of the chapter body limit at the gateway (M2-5, T-B7-04): a chapter save request carries the whole
-// document, up to CONTENT_LIMITS.requestBytes = 16 MiB (@mish/content; until V11-6 it may hold pasted data-URL images
-// that the app turns into files, the stored document then has 2 MiB: ADR 0007 R58, DEVCR-V11-5 MAJOR-1), so nginx must
-// let 16 MiB through for them, and only for them; the app has the same limit for /api/chapters (apps/api chapters.test.ts
-// "16 MiB request"). Image uploads have their own location (6m, zone `upload`, V11-5). Read as text, no Docker.
+// document, up to CONTENT_LIMITS.requestBytes = 2 MiB (@mish/content), the size of the stored document: since V11-6 the
+// editor uploads every picture itself and a save carries only ids (until then 16 MiB, for pasted data URLs: ADR 0007 R58,
+// DEVCR-V11-5 MAJOR-1). nginx lets 2 MiB through for them, and only for them; the app has the same limit for
+// /api/chapters (apps/api chapters.test.ts "2 MiB request"). Image uploads have their own location (6m, zone `upload`,
+// V11-5). Read as text, no Docker.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -66,20 +67,29 @@ export function bodyLimitFor(conf: string, uri: string): number {
 const MiB = 1024 * 1024;
 
 describe('chapter body limit at the gateway (T-B7-04)', () => {
-  it('@mish/content: 16 MiB per save request (both limits follow it), 2 MiB per stored document', () => {
-    expect(read('packages/content/src/schema/index.ts')).toMatch(/requestBytes:\s*16 \* 1024 \* 1024,/);
+  it('@mish/content: 2 MiB per save request (both limits follow it) and per stored document', () => {
+    expect(read('packages/content/src/schema/index.ts')).toMatch(/requestBytes:\s*2 \* 1024 \* 1024,/);
     expect(read('packages/content/src/schema/index.ts')).toMatch(/documentBytes:\s*2 \* 1024 \* 1024,/);
     expect(read('apps/api/src/modules/chapters/body-limit.ts')).toMatch(
       /CHAPTER_BODY_LIMIT_BYTES = CONTENT_LIMITS\.requestBytes;/,
     );
   });
 
-  it('createChapter and updateChapter accept 16 MiB, under the API rate limit', () => {
+  it('createChapter and updateChapter accept 2 MiB and not a byte more (V11-6), under the API rate limit', () => {
     for (const uri of ['/api/chapters', '/api/chapters/', '/api/chapters/665f1c2ab4a3e21f9c0d1e7a']) {
-      expect(bodyLimitFor(template, uri), uri).toBe(16 * MiB);
+      expect(bodyLimitFor(template, uri), uri).toBe(2 * MiB);
       expect(locationFor(template, uri)?.body, uri).toMatch(/limit_req zone=api\b/);
       expect(locationFor(template, uri)?.body, uri).toMatch(/proxy_pass \$app_upstream;/);
     }
+  });
+
+  it("a chapter save over the limit is answered with problem+json 413 (common.yaml PayloadTooLarge), not nginx's HTML page", () => {
+    for (const uri of ['/api/chapters', '/api/chapters/665f1c2ab4a3e21f9c0d1e7a']) {
+      expect(locationFor(template, uri)?.body, uri).toMatch(/error_page 413 = @upload_too_large;/);
+    }
+    const named = locations(template).find((l) => l.pattern === '@upload_too_large');
+    expect(named?.body).toMatch(/default_type application\/problem\+json;/);
+    expect(named?.body).toMatch(/return 413 '[^']*"code":"FILE_TOO_LARGE"[^']*';/);
   });
 
   it('refuses a chapter request without Authorization with 401 problem+json before reading a body (MAJOR-1)', () => {

@@ -12,6 +12,7 @@ import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/conten
 /** The id of a stored chapter image (@mish/content/schema IMAGE_ID; not imported: zod stays off this chunk). */
 const IMAGE_ID = /^[0-9a-f]{24}$/;
 import { newBlockId } from './convert';
+import { PastedImages, type PastedImagesOptions } from './pastedImages';
 
 /** Node types that are blocks of the document (one `data-bid` each). */
 const BLOCK_TYPES = [
@@ -270,6 +271,12 @@ export interface ChapterExtensionsOptions {
   onAreaLinkRequest: AreaLinkOptions['onRequest'];
   onInvalidAreaLink?: AreaLinkOptions['onInvalid'];
   captionLabels: CaptionOptions['labels'];
+  /**
+   * Uploads a picture that arrives as a data URL in pasted content (CH-033). Without it such a picture stays in the
+   * document as it is (the round-trip tests); the editor always passes it.
+   */
+  storeImage?: PastedImagesOptions['store'];
+  onImageFailed?: PastedImagesOptions['onFailed'];
 }
 
 /** Everything the editor runs with (R33): no Tiptap Pro or platform extensions. */
@@ -277,6 +284,8 @@ export function chapterExtensions({
   onAreaLinkRequest,
   onInvalidAreaLink = () => undefined,
   captionLabels,
+  storeImage,
+  onImageFailed = () => undefined,
 }: ChapterExtensionsOptions): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -302,5 +311,6 @@ export function chapterExtensions({
     Unconverted,
     AreaLink.configure({ onRequest: onAreaLinkRequest, onInvalid: onInvalidAreaLink }),
     BlockIds,
+    ...(storeImage ? [PastedImages.configure({ store: storeImage, onFailed: onImageFailed })] : []),
   ];
 }

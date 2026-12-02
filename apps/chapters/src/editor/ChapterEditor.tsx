@@ -44,6 +44,7 @@ import {
 } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel } from './ModelsPanel';
+import { useMissingTargets } from './useLinkTargets';
 import { StudentPreview } from './StudentPreview';
 import styles from './Editor.module.css';
 
@@ -97,6 +98,9 @@ interface FormProps extends ChapterEditorProps {
   restored: ChapterDraftBody | undefined;
   onRestore: (body: ChapterDraftBody) => void;
 }
+
+/** 413 on save: the request was over the limit (the gateway's answer, whatever its code): the chapter is too large. */
+const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status === 413;
 
 function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, reload, restored, onRestore }: FormProps) {
   const { t } = useTranslation('chapters');
@@ -157,6 +161,12 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     [loadedModels, pickedNames],
   );
 
+  // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
+  // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
+  const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
+  // CH-035: the targets of the internal links of that document that do not exist (looked up once per target).
+  const missingTargets = useMissingTargets(lastGood);
+
   const check = useMemo(
     () =>
       checkEditor({
@@ -167,12 +177,10 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         areas: catalog.index,
         areasReady,
         knownTitles,
+        missingTargets,
       }),
-    [name, raw, mainModelId, subModels, catalog.index, areasReady, knownTitles],
+    [name, raw, mainModelId, subModels, catalog.index, areasReady, knownTitles, missingTargets],
   );
-  // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
-  // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
-  const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
   if (check.content && check.content !== lastGood) setLastGood(check.content);
   const rows = useMemo(() => buildOutline(lastGood).subchapters.map((s) => ({ id: s.id, title: s.title })), [lastGood]);
 
@@ -272,6 +280,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       areas: catalog.index,
       areasReady,
       knownTitles,
+      missingTargets,
     });
   }
 
@@ -474,7 +483,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         ) : null}
         {saveError && !blocked ? (
           <Notification tone="danger" title={t('editor.saveFailed')}>
-            {problemText(saveError)}
+            {tooLargeOnSave(saveError) ? t('editor.findings.DOCUMENT_TOO_LARGE') : problemText(saveError)}
           </Notification>
         ) : null}
 

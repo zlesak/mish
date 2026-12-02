@@ -1,10 +1,9 @@
 // Chapter images by id (ADR 0007 R58, V11-5): `getChapterImage` needs the Authorization header, so an <img> cannot
-// load it by URL. This hook fetches each image of a document with the token and hands out `blob:` URLs (the CSP
-// allows `img-src blob:`), the same pattern as the role guides' images (shell useRoleGuides). Minimal on purpose:
-// V11-6 polishes loading states and the editor's own upload.
+// load it by URL. This hook fetches every image of a document at once with the token and hands out `blob:` URLs (the
+// CSP allows `img-src blob:`), the same pattern as the role guides' images (shell useRoleGuides). The editor needs them
+// all before it starts; the reader shows images lazily instead (ChapterImageById).
 import { useEffect, useMemo, useState } from 'react';
-import { getGetChapterImageUrl } from '@mish/api-client/chapters';
-import { authFetch } from '@mish/auth';
+import { loadImageBlob } from './imageQueue';
 import { isAllowedImageUrl, type ChapterContent, type ContentBlock } from '@mish/content';
 
 export interface ChapterImages {
@@ -33,10 +32,7 @@ export function useChapterImages(content: ChapterContent | null | undefined): Ch
     void Promise.all(
       key.split(',').map(async (id) => {
         try {
-          // authFetch, not the generated getChapterImage: its fetcher reads a non-JSON body as text, not as a Blob.
-          const response = await authFetch(getGetChapterImageUrl(id), { signal: controller.signal });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const blob = await response.blob();
+          const blob = await loadImageBlob(id, controller.signal);
           if (!controller.signal.aborted) made.set(id, URL.createObjectURL(blob));
         } catch (error) {
           // Not loadable (no access any more, network, unmounted): the block is skipped like any image not allowed.

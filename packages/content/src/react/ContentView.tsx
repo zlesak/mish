@@ -11,9 +11,19 @@ import type {
   ListCounterType,
   ListItem,
 } from '@mish/content';
-import { createElement, Fragment, useMemo, type ReactNode } from 'react';
+import { createElement, Fragment, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { readableBlocks } from './coerce.js';
 import styles from './ContentView.module.css';
+
+/** What a caller needs to draw a stored chapter image (R58): the id, the reserved size and the text for screen readers. */
+export interface ImageByIdProps {
+  imageId: string;
+  /** Class of the `<img>` (the renderer's own look); the caller passes it on. */
+  className: string;
+  width?: number | undefined;
+  height?: number | undefined;
+  alt: string;
+}
 
 export interface ContentViewProps {
   content: ChapterContent;
@@ -35,6 +45,18 @@ export interface ContentViewProps {
    * chapter content never does.
    */
   isImageAllowed?: (url: string) => boolean;
+  /**
+   * Draws an image stored by id (R58). `<img src>` cannot send the token, so the caller (the chapters remote) loads
+   * the file with it and shows a `blob:` URL, lazily; the renderer only reserves the place and passes the size
+   * (`width`/`height` against layout shift). Without it an image by id is skipped, as one that cannot load.
+   */
+  renderImage?: (props: ImageByIdProps) => ReactNode;
+  /**
+   * Called instead of the browser's navigation when the reader opens a link inside the application (a relative
+   * address such as `/chapters/ch-1`, R59, CH-035): the host routes it without a page load. Modified clicks (new tab,
+   * download) and links to other origins are left to the browser.
+   */
+  onNavigate?: (href: string) => void;
   /** Prefix of the element ids of headers (outline links: `#${idPrefix}${blockId}`). Default `content-`. */
   idPrefix?: string;
   className?: string;
@@ -43,6 +65,27 @@ export interface ContentViewProps {
 interface InlineOptions {
   isAreaAvailable?: ((area: AreaRef) => boolean) | undefined;
   onAreaSelect?: ((area: AreaRef) => void) | undefined;
+  onNavigate?: ((href: string) => void) | undefined;
+}
+
+/** A link inside the application: relative to the origin (`/chapters/x`), not `//host` or `/\\host`. */
+export const isInternalPath = (href: string) => href.startsWith('/') && !/^\/[\\/]/.test(href);
+
+function openInternal(href: string, onNavigate: (href: string) => void) {
+  return (event: MouseEvent) => {
+    // New tab, new window, download: the browser's own behaviour, as for any link.
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    onNavigate(href);
+  };
 }
 
 /**
@@ -64,7 +107,12 @@ function renderNodes(nodes: readonly InlineNode[], options: InlineOptions): Reac
       case 'link':
         return el(
           'a',
-          { href: node.href, rel: isExternalHref(node.href) ? 'noopener noreferrer' : undefined },
+          {
+            href: node.href,
+            rel: isExternalHref(node.href) ? 'noopener noreferrer' : undefined,
+            onClick:
+              options.onNavigate && isInternalPath(node.href) ? openInternal(node.href, options.onNavigate) : undefined,
+          },
           renderNodes(node.children, options),
         );
       case 'area': {
@@ -131,12 +179,14 @@ function Block({
   topHeadingLevel,
   idPrefix,
   isImageAllowed,
+  renderImage,
 }: {
   block: ContentBlock;
   options: InlineOptions;
   topHeadingLevel: number;
   idPrefix: string;
   isImageAllowed: (url: string) => boolean;
+  renderImage: ContentViewProps['renderImage'];
 }) {
   const inline = (html: string) => <InlineContent html={html} {...options} />;
   switch (block.type) {
@@ -219,23 +269,38 @@ function Block({
       );
     case 'image': {
       // The renderer checks the source again: a document that bypassed the schema cannot load anything else. An image
-      // by id (R58) is shown once the caller has resolved it to an allowed `blob:` URL (useChapterImages); until then
-      // or when it cannot load, the block is skipped like any image that is not allowed.
-      const url = 'url' in block.data.file ? block.data.file.url : undefined;
-      if (url === undefined || !isImageAllowed(url)) return null;
-      return (
-        <figure className={styles['figure']}>
+      // by id (R58) is drawn by the caller's `renderImage` (token, `blob:` URL); without one, or when it cannot load,
+      // the block is skipped like any image that is not allowed.
+      const imageClass = [styles['image'], block.data.withBorder ? styles['bordered'] : undefined]
+        .filter(Boolean)
+        .join(' ');
+      let picture: ReactNode = null;
+      if ('imageId' in block.data.file) {
+        picture =
+          renderImage?.({
+            imageId: block.data.file.imageId,
+            className: imageClass,
+            width: block.data.width,
+            height: block.data.height,
+            alt: block.data.alt ?? '',
+          }) ?? null;
+      } else if (isImageAllowed(block.data.file.url)) {
+        picture = (
           <img
-            className={[styles['image'], block.data.withBorder ? styles['bordered'] : undefined]
-              .filter(Boolean)
-              .join(' ')}
-            src={url}
+            className={imageClass}
+            src={block.data.file.url}
             width={block.data.width}
             height={block.data.height}
             alt={block.data.alt ?? ''}
             loading="lazy"
             decoding="async"
           />
+        );
+      }
+      if (picture === null) return null;
+      return (
+        <figure className={styles['figure']}>
+          {picture}
           {hasText(block.data.caption) && (
             <figcaption className={styles['caption']}>{inline(block.data.caption)}</figcaption>
           )}
@@ -258,9 +323,11 @@ export function ContentView({
   topHeadingLevel = 2,
   idPrefix = 'content-',
   isImageAllowed = isAllowedImageUrl,
+  renderImage,
+  onNavigate,
   className,
 }: ContentViewProps) {
-  const options: InlineOptions = { isAreaAvailable, onAreaSelect };
+  const options: InlineOptions = { isAreaAvailable, onAreaSelect, onNavigate };
   return (
     <div className={[styles['content'], className].filter(Boolean).join(' ')}>
       {readableBlocks(content).map((block) => (
@@ -271,6 +338,7 @@ export function ContentView({
           topHeadingLevel={topHeadingLevel}
           idPrefix={idPrefix}
           isImageAllowed={isImageAllowed}
+          renderImage={renderImage}
         />
       ))}
     </div>

@@ -30,12 +30,14 @@ export const CONTENT_LIMITS = Object.freeze({
    */
   documentBytes: 2 * 1024 * 1024,
   /**
-   * What one save request (and `parseContent`) may carry: until the editor uploads images itself (V11-6), it still
-   * sends pasted images as data URLs (each up to MAX_IMAGE_BYTES), which the server turns into files; so the request
-   * keeps v1's 16 MiB (DEVCR-V11-5 MAJOR-1, orchestrator option a). The body limits of chapter save (Nest `bodyLimits`,
-   * the nginx location) follow this value. V11-6 lowers it to documentBytes once the editor uploads directly.
+   * What one save request (and `parseContent`) may carry. Since V11-6 the editor uploads every picture itself (chosen,
+   * dropped, pasted as a file or as a data URL: `uploadChapterImage`) and a save carries only ids, so the request is as
+   * large as the stored document. Until then it was v1's 16 MiB, because pasted data URLs travelled with the save
+   * (DEVCR-V11-5 MAJOR-1). The body limits of chapter save (Nest `bodyLimits`, the nginx location `2m`) follow this
+   * value; a small data URL from another client is still turned into a file by the server (CH-033), a large one is
+   * refused with 413.
    */
-  requestBytes: 16 * 1024 * 1024,
+  requestBytes: 2 * 1024 * 1024,
   blocks: 2000,
   /** Characters of one inline-HTML field before sanitizing. */
   inline: 20_000,

@@ -248,7 +248,8 @@ export class ImagesService {
     actor: ImageActor,
     chapterId?: string,
   ): Promise<Result<ResolvedImages, AppError>> {
-    // MAJOR-1 (DEVCR-V11-5): the request may carry 16 MiB of pasted data URLs, the stored document only 2 MiB. Checked
+    // MAJOR-1 (DEVCR-V11-5): a request of 2 MiB with data URLs becomes a stored document that is not necessarily smaller (each
+    // block gains its size once resolved; since V11-6 the editor sends no data URLs, but another client may). Checked
     // first on the document as it will be stored (each data URL as an id, the largest dimensions), so a document that
     // could never be stored costs no scan and stores no image; then again exactly, below.
     if (storedDocumentBytes(projected(content)) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);

@@ -93,6 +93,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   calls.push({ method, url, body, headers: new Headers(init?.headers) });
   if (url.pathname === '/api/models/batch')
     return json([femur, tibia].filter((m) => url.searchParams.getAll('ids').includes(m.id)));
+  if (url.pathname === '/api/models/m-1/summary') return json({ id: 'm-1', name: 'Model' });
   if (url.pathname === '/api/models')
     return json({ elements: [femur, tibia], page: 0, size: 50, totalElements: 2, totalPages: 1 });
   if (url.pathname === '/api/chapters' && method === 'POST')
@@ -103,7 +104,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : problem(publishStatus, 'MODEL_NOT_PUBLISHED');
   if (url.pathname === '/api/chapters/new1/publish') return json({ chapter: {}, warnings: [] });
   if (url.pathname === '/api/chapters/c1' && method === 'PUT')
-    return updateStatus === 200 ? json({ ...stored, version: 4 }) : problem(updateStatus, 'VERSION_CONFLICT');
+    return updateStatus === 200
+      ? json({ ...stored, version: 4 })
+      : problem(updateStatus, updateStatus === 413 ? 'FILE_TOO_LARGE' : 'VERSION_CONFLICT');
   if (url.pathname === '/api/chapters/c1' && method === 'DELETE') return json(null, 204);
   if (url.pathname === '/api/chapters/c1' && stored) return json(stored);
   return problem(404, 'NOT_FOUND');
@@ -255,6 +258,21 @@ describe('creating a chapter (#25, #50)', () => {
     expect(editor.focused).toEqual(['p1']);
   });
 
+  it('CH-035: Kontrola finds a link to a chapter that does not exist, and leaves a link to one that does', async () => {
+    await openNew();
+    await type({
+      blocks: [
+        h1('s1', 'Hlavice'),
+        p('p1', 'Viz <a href="/chapters/neexistuje">kapitola</a> a <a href="/models/m-1">model</a>.'),
+      ],
+    });
+    const missing = t('editor.findings.INTERNAL_LINK_MISSING', { text: 'kapitola', kind: 'chapter' });
+    expect((await screen.findAllByText(missing)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(t('editor.findings.INTERNAL_LINK_MISSING', { text: 'model', kind: 'model' }))).toBeNull();
+    // It is a warning: publishing asks first, saving is not blocked by it.
+    expect(sent('GET', '/api/chapters/neexistuje/summary').length).toBe(1);
+  });
+
   it('without a main model the chapter cannot be saved (CH-004)', async () => {
     await openNew();
     const u = user();
@@ -314,6 +332,14 @@ describe('editing a chapter', () => {
     const reads = sent('GET', '/api/chapters/c1').length;
     await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     await waitFor(() => expect(sent('GET', '/api/chapters/c1').length).toBe(reads + 1));
+  });
+
+  it('a save the gateway refuses as too large (413, whatever its body) says the chapter is too large, not a generic failure', async () => {
+    await openStored();
+    updateStatus = 413;
+    await type(threeSubchapters());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect(await screen.findByText(t('editor.findings.DOCUMENT_TOO_LARGE'))).toBeTruthy();
   });
 
   it('a published chapter saves with "Uložit a publikovat" and is not published again', async () => {

@@ -30,7 +30,7 @@ import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from '../ports';
 import { imageCleanupTask } from './cleanup';
 import { CHAPTER_IMAGES_BUCKET, CHAPTER_IMAGES_COLLECTION, type ChapterImageDocument } from './image';
 import { prepareImage, readImage, storeImage } from './image-store';
-import { CONTENT_LIMITS, sanitizeSvg, storedDocumentBytes } from '@mish/content/schema';
+import { sanitizeSvg, storedDocumentBytes } from '@mish/content/schema';
 import { IMAGE_VIRUS_SCANNER } from './images.service';
 import {
   dataUrl,
@@ -550,31 +550,56 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
     expect((await images().findOne({ _id: b }))!.chapterIds).toEqual([]);
   });
 
-  it('MAJOR-1: a pasted ~1.9 MB image (the editor dialog takes up to 2 MiB) is saved; the stored document is ≤ 2 MiB', async () => {
-    const big = Buffer.concat([makeJpeg(8, 8).subarray(0, -2), Buffer.alloc(1_900_000, 3), Buffer.from([0xff, 0xd9])]);
+  it('V11-6: a pasted ~1.4 MB image still fits the 2 MiB request (a client that sends data URLs); the stored document is small', async () => {
+    const big = Buffer.concat([makeJpeg(8, 8).subarray(0, -2), Buffer.alloc(1_400_000, 3), Buffer.from([0xff, 0xd9])]);
     const res = await createChapter([imageBlock('i1', { url: dataUrl('image/jpeg', big) })]);
     expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(201);
     const doc = await chapters().findOne({ _id: res.body.id as string });
-    expect(storedDocumentBytes(doc!.content)).toBeLessThanOrEqual(CONTENT_LIMITS.documentBytes);
+    expect(storedDocumentBytes(doc!.content)).toBeLessThan(10_000);
     expect(await images().countDocuments({ chapterIds: res.body.id })).toBe(1);
   });
 
-  it('MAJOR-1: a document over 2 MiB once its images are ids → 422 document-too-large, before any image is stored', async () => {
-    const text = 'x'.repeat(49_000);
-    const blocks = Array.from({ length: 45 }, (_, i) => ({ id: `c${i}`, type: 'code', data: { code: text } }));
-    const res = await createChapter([...blocks, imageBlock('i1', { url: dataUrl('image/png', makePng()) })]);
-    expect(res.status).toBe(422);
+  it('V11-6: a pasted ~1.6 MB image no longer fits: 413 before it is parsed, nothing scanned or stored', async () => {
+    const big = Buffer.concat([makeJpeg(8, 8).subarray(0, -2), Buffer.alloc(1_600_000, 3), Buffer.from([0xff, 0xd9])]);
+    const res = await createChapter([imageBlock('i1', { url: dataUrl('image/jpeg', big) })]);
+    expect(res.status).toBe(413);
+    expect(scanner.scans).toBe(0);
+    expect(await images().countDocuments()).toBe(0);
+  });
+
+  it('MAJOR-1: a request that fits 2 MiB but not once the images carry their size → 422 document-too-large, before any image is stored', async () => {
+    const id = await uploaded();
+    const pictures = Array.from({ length: 40 }, (_, i) => imageBlock(`i${i}`, { imageId: id }));
+    // Code blocks up to a request of 2 MiB - 300 B: the 40 pictures gain `width`/`height` once resolved, ~1 kB more.
+    const body = (chars: number) =>
+      input([
+        ...pictures,
+        ...Array.from({ length: Math.ceil(chars / 50_000) }, (_, i) => ({
+          id: `c${i}`,
+          type: 'code',
+          data: { code: 'x'.repeat(Math.min(50_000, chars - i * 50_000)) },
+        })),
+      ]);
+    let chars = 2_000_000;
+    const target = 2 * 1024 * 1024 - 300;
+    for (let i = 0; i < 4; i += 1) chars += target - Buffer.byteLength(JSON.stringify(body(chars)));
+    const size = Buffer.byteLength(JSON.stringify(body(chars)));
+    expect(size).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(size).toBeGreaterThan(2 * 1024 * 1024 - 1_000);
+    const res = await http()
+      .post('/api/chapters')
+      .set(await alice())
+      .send(body(chars));
+    expect(res.status, JSON.stringify(res.body).slice(0, 200)).toBe(422);
     expect(res.body.errors).toEqual([
       { pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } },
     ]);
-    expect(scanner.scans).toBe(0);
-    expect(await images().countDocuments()).toBe(0);
     expect(await chapters().countDocuments()).toBe(0);
   });
 
-  it('a save request over 16 MiB → 413 before it is parsed (the request limit until V11-6)', async () => {
+  it('V11-6: a save request over 2 MiB → 413 before it is parsed (a big pasted data URL cannot come with the save any more)', async () => {
     const text = 'x'.repeat(49_000);
-    const blocks = Array.from({ length: 345 }, (_, i) => ({ id: `c${i}`, type: 'code', data: { code: text } }));
+    const blocks = Array.from({ length: 45 }, (_, i) => ({ id: `c${i}`, type: 'code', data: { code: text } }));
     const res = await http()
       .post('/api/chapters')
       .set(await alice())

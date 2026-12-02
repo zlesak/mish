@@ -19,6 +19,7 @@ await Promise.all([
   import('../reader/SceneView'),
   import('../editor/ChapterEditorPage'),
   import('../editor/content/TiptapEditor'),
+  import('../editor/content/Dialogs'),
   import('../import/MoodleImportDialog'),
   import('@mish/ui/drop-zone'),
   import('@mish/ui/progress'),

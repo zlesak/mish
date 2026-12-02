@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, configure, getConfig, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useImperativeHandle } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -142,6 +142,20 @@ function reachEnd(step: number) {
     for (const o of hit)
       o.callback(
         [...o.targets].map((target) => ({ isIntersecting: true, target }) as IntersectionObserverEntry),
+        {} as IntersectionObserver,
+      );
+  });
+}
+
+/** The picture of block `alt` comes near the screen: the observer on its reserved place reports it. */
+function comeNear(...names: string[]) {
+  const hit = observers.filter((o) => [...o.targets].some((el) => names.includes(el.getAttribute('aria-label') ?? '')));
+  act(() => {
+    for (const o of hit)
+      o.callback(
+        [...o.targets]
+          .filter((el) => names.includes(el.getAttribute('aria-label') ?? ''))
+          .map((target) => ({ isIntersecting: true, target }) as IntersectionObserverEntry),
         {} as IntersectionObserver,
       );
   });
@@ -530,7 +544,7 @@ describe('a chapter that cannot be read', () => {
 });
 
 describe('images by id (R58, V11-5)', () => {
-  it('an image stored by id is fetched with the token and shown as a blob: URL; one that cannot load is skipped', async () => {
+  it('an image stored by id is fetched with the token and shown as a blob: URL; one that cannot load says so', async () => {
     const blocks = chapter.content.blocks;
     const image = (id: string, imageId: string, alt: string) => ({
       id,
@@ -557,9 +571,18 @@ describe('images by id (R58, V11-5)', () => {
     URL.revokeObjectURL = () => undefined;
     try {
       open();
-      const img = await screen.findByRole('img', { name: 'Hlavice zepředu' });
-      expect(img.getAttribute('src')).toBe('blob:https://app/img-1');
+      // The place is reserved (role img, sized by the data) until the file arrives.
+      await screen.findByRole('img', { name: 'Hlavice zepředu' });
+      // Lazy: nothing is asked for before the picture comes near the screen.
+      expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/api/chapters/images/'))).toBe(false);
+      comeNear('Hlavice zepředu', 'Chybí');
+      await waitFor(() =>
+        expect(screen.getByRole('img', { name: 'Hlavice zepředu' }).getAttribute('src')).toBe('blob:https://app/img-1'),
+      );
+      const img = screen.getByRole('img', { name: 'Hlavice zepředu' });
       expect(img.getAttribute('width')).toBe('40');
+      // One that cannot load says so instead of leaving a hole.
+      await screen.findByText(t('reader.imageFailed'));
       expect(screen.queryByRole('img', { name: 'Chybí' })).toBeNull();
       const asked = fetchSpy.mock.calls.map(([input]) => new URL(String(input), 'https://app').pathname);
       expect(asked).toContain(`/api/chapters/images/${IMAGE_OK}`);
@@ -567,5 +590,70 @@ describe('images by id (R58, V11-5)', () => {
     } finally {
       Object.assign(URL, { createObjectURL, revokeObjectURL });
     }
+  });
+
+  it('CH-033: a chapter with many pictures asks for at most four at a time, the rest wait their turn', async () => {
+    const blocks = chapter.content.blocks;
+    let running = 0;
+    let most = 0;
+    const gates: (() => void)[] = [];
+    const ids = Array.from({ length: 7 }, (_, i) => `665f1c2ab4a3e21f9c0d1f${(10 + i).toString(16)}`);
+    chapterContent = {
+      blocks: [
+        blocks[0]!,
+        ...ids.map((imageId, i) => ({
+          id: `m${i}`,
+          type: 'image',
+          data: { file: { imageId }, width: 40, height: 30, alt: `Obr ${i}`, caption: '' },
+        })),
+        ...blocks.slice(1),
+      ],
+    } as typeof chapterContent;
+    const previous = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (!ids.some((id) => url.pathname.endsWith(id))) return previous(input, init);
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise<void>((done) => gates.push(done));
+      running -= 1;
+      return new Response(new Blob([new Uint8Array(4)], { type: 'image/png' }), { status: 200 });
+    });
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = () => 'blob:https://app/x';
+    URL.revokeObjectURL = () => undefined;
+    try {
+      open();
+      await screen.findByRole('img', { name: 'Obr 0' });
+      comeNear(...ids.map((_, i) => `Obr ${i}`));
+      await waitFor(() => expect(gates).toHaveLength(4));
+      expect(most).toBe(4);
+      // One finishes: the next one in line starts, never more than four at once.
+      act(() => gates.shift()!());
+      await waitFor(() => expect(gates).toHaveLength(4));
+      expect(most).toBe(4);
+      while (gates.length > 0) await act(async () => gates.shift()!());
+      await waitFor(() => expect(screen.getAllByRole('img').filter((i) => i.tagName === 'IMG')).toHaveLength(7));
+    } finally {
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+      fetchSpy.mockImplementation(previous);
+    }
+  });
+});
+
+describe('internal links (R59, CH-035)', () => {
+  it('CH-035: a link to a model, quiz or chapter opens through the router, without a page load', async () => {
+    chapterContent = {
+      blocks: [
+        chapter.content.blocks[0]!,
+        { id: 'l1', type: 'paragraph', data: { text: 'Viz <a href="/models/m-1">model</a>.' } },
+        ...chapter.content.blocks.slice(1),
+      ],
+    } as typeof chapterContent;
+    open();
+    const link = await screen.findByRole('link', { name: 'model' });
+    expect(link.getAttribute('href')).toBe('/models/m-1');
+    await userEvent.setup().click(link);
+    expect(currentLocation()).toBe('/models/m-1');
   });
 });

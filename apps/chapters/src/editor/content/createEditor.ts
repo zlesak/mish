@@ -4,6 +4,7 @@ import { Editor, type EditorOptions } from '@tiptap/core';
 import type { ChapterContent } from '@mish/content';
 import { toEditorHtml } from './convert';
 import { chapterExtensions, type ChapterExtensionsOptions } from './extensions';
+import { cleanPastedHtml } from './paste';
 
 export interface ChapterEditorOptions extends ChapterExtensionsOptions {
   element: HTMLElement;
@@ -11,6 +12,10 @@ export interface ChapterEditorOptions extends ChapterExtensionsOptions {
   /** imageId → `blob:` URL of the stored images (R58); see toEditorHtml. */
   imageUrls?: ReadonlyMap<string, string>;
   label: string;
+  /** Pictures left out of pasted content (another site's address, a file on the teacher's disk): how many. */
+  onImagesDropped?: (count: number) => void;
+  /** Pictures (files) pasted or dropped without text: the page asks for their alt text and uploads them. */
+  onImageFiles?: (files: File[]) => void;
   onUpdate?: EditorOptions['onUpdate'];
   onTransaction?: EditorOptions['onTransaction'];
 }
@@ -26,6 +31,30 @@ export function createChapterEditor(options: ChapterEditorOptions): Editor {
     // them while parsing, which is not a lossless round trip (SPIKE-editor.md).
     parseOptions: { preserveWhitespace: 'full' },
     editorProps: {
+      // CH-034: Word, Google Docs and web content become the editor's own blocks and marks before they are read.
+      transformPastedHTML: (html) => {
+        const report = { droppedImages: 0 };
+        const cleaned = cleanPastedHtml(html, report);
+        if (report.droppedImages > 0) options.onImagesDropped?.(report.droppedImages);
+        return cleaned;
+      },
+      // A screenshot or a dragged file is a picture, not text: it goes to the image dialog (alt text is required).
+      // Word and Excel put a rendered picture on the clipboard next to their HTML: that paste is the HTML.
+      handlePaste: (_view, event) => {
+        const data = event.clipboardData;
+        const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+        if (!data || files.length === 0 || data.getData('text/html') !== '' || data.getData('text/plain') !== '')
+          return false;
+        options.onImageFiles?.(files);
+        return true;
+      },
+      handleDrop: (_view, event) => {
+        const files = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+        if (files.length === 0) return false;
+        event.preventDefault();
+        options.onImageFiles?.(files);
+        return true;
+      },
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': options.label, class: 'mish-editor' },
     },
     ...(options.onUpdate ? { onUpdate: options.onUpdate } : {}),

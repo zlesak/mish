@@ -5,13 +5,37 @@
 // drag a selection with.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRef, StrictMode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
+import { ApiError, UploadInterruptedError } from '@mish/api-client';
 import type { ChapterContent } from '@mish/content';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { loadI18n } from '../../test/render';
 import type { ContentEditorHandle, ContentEditorProps } from '../adapter';
+import { ImageProblem } from './images';
+
+// The pictures: shrinking and the upload are images.test.ts's business; here the editor's use of them is.
+const store = vi.hoisted(() => ({ storeImage: vi.fn() }));
+vi.mock('./images', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./images')>()),
+  storeImage: store.storeImage,
+}));
+// The link dialog's lists (the pages' own listings).
+const lists = vi.hoisted(() => ({ chapters: vi.fn(), models: vi.fn(), quizzes: vi.fn() }));
+vi.mock('@mish/api-client/chapters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/api-client/chapters')>()),
+  listChapters: lists.chapters,
+}));
+vi.mock('@mish/api-client/models', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/api-client/models')>()),
+  listModels: lists.models,
+}));
+vi.mock('@mish/api-client/quizzes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/api-client/quizzes')>()),
+  listQuizzes: lists.quizzes,
+}));
 
 const created = vi.fn();
 vi.mock('./createEditor', async (importOriginal) => {
@@ -24,12 +48,14 @@ vi.mock('./createEditor', async (importOriginal) => {
   };
 });
 const { TiptapEditor } = await import('./TiptapEditor');
+// The dialogs are their own chunk (loaded on the first press): preloaded, so a loaded runner does not stretch findBy.
+await import('./Dialogs');
 // The toolbar menus load their code on the first press (the editor route's first-load budget): preload the chunk, so a
 // loaded runner does not stretch the first findBy past its timeout (CONTEXT lesson).
 await import('@mish/ui/menu');
 
 let i18n: I18n;
-const t = (key: string) => i18n.t(`chapters:${key}`);
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
 beforeAll(async () => {
   i18n = await loadI18n();
   // jsdom has no layout: ProseMirror's scrollIntoView asks for rectangles.
@@ -37,6 +63,9 @@ beforeAll(async () => {
   Range.prototype.getClientRects = () =>
     ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
   document.elementFromPoint = () => null;
+  // jsdom has no object URLs.
+  URL.createObjectURL = () => 'blob:https://app/uploaded';
+  URL.revokeObjectURL = () => undefined;
 });
 afterEach(() => {
   cleanup();
@@ -59,15 +88,17 @@ function mount(props: Partial<ContentEditorProps> = {}, strict = false) {
   const onError = vi.fn();
   const element = (
     <I18nextProvider i18n={i18n}>
-      <TiptapEditor
-        ref={ref}
-        initial={doc}
-        label="Obsah kapitoly"
-        onChange={onChange}
-        onAreaLinkRequest={onAreaLinkRequest}
-        onError={onError}
-        {...props}
-      />
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TiptapEditor
+          ref={ref}
+          initial={doc}
+          label="Obsah kapitoly"
+          onChange={onChange}
+          onAreaLinkRequest={onAreaLinkRequest}
+          onError={onError}
+          {...props}
+        />
+      </QueryClientProvider>
     </I18nextProvider>
   );
   render(strict ? <StrictMode>{element}</StrictMode> : element);
@@ -206,30 +237,315 @@ describe('Tiptap adapter', () => {
     expect(onAreaLinkRequest).toHaveBeenLastCalledWith({ modelId: 'femur', textureId: 'mask', color: '#ff0000' });
   });
 
-  it('an image needs its text for screen readers before it can be inserted (#49)', async () => {
-    const { ref } = mount();
-    await ready();
-    act(() => ref.current!.focusBlock('p1'));
-    const u = userEvent.setup();
-    await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.image'));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.image.title') });
-    const png = Uint8Array.from(
-      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
-      (c) => c.charCodeAt(0),
-    );
-    await u.upload(
-      within(dialog).getByLabelText(t('editor.image.file')),
-      new File([png], 'r.png', { type: 'image/png' }),
-    );
-    await u.click(within(dialog).getByRole('button', { name: t('editor.image.insert') }));
-    expect(within(dialog).getByText(t('editor.image.altMissing'))).toBeTruthy();
-    await u.type(within(dialog).getByRole('textbox', { name: new RegExp(t('editor.image.alt')) }), 'Řez <mozkem>');
-    await u.click(within(dialog).getByRole('button', { name: t('editor.image.insert') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const image = (await ref.current!.save()).blocks.find((b) => b.type === 'image');
-    expect(image).toMatchObject({
-      type: 'image',
-      data: { alt: 'Řez <mozkem>', file: { url: expect.stringMatching(/^data:image\/png;base64,/) } },
+  describe('pictures (R58, CH-033)', () => {
+    const IMAGE_ID = '665f1c2ab4a3e21f9c0d1e7a';
+    const stored = (imageId = IMAGE_ID) => ({
+      imageId,
+      contentType: 'image/png',
+      width: 1,
+      height: 1,
+      bytes: 8,
+      blob: new Blob([new Uint8Array(8)], { type: 'image/png' }),
+    });
+    const png = () =>
+      new File([Uint8Array.from(atob(PNG.split(',')[1]!), (c) => c.charCodeAt(0))], 'r.png', { type: 'image/png' });
+    async function openImageDialog(u: ReturnType<typeof userEvent.setup>) {
+      await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.image'));
+      return screen.findByRole('dialog', { name: t('editor.image.title') });
+    }
+    const insertButton = (dialog: HTMLElement) =>
+      within(dialog).getByRole('button', { name: t('editor.image.insert') });
+    const altField = (dialog: HTMLElement) =>
+      within(dialog).getByRole('textbox', { name: new RegExp(t('editor.image.alt')) });
+
+    it('CH-033: a chosen file is shrunk and uploaded with progress, needs its alt text, and is saved as an id (#49)', async () => {
+      let report!: (percent: number) => void;
+      let finish!: (value: ReturnType<typeof stored>) => void;
+      store.storeImage.mockImplementation(
+        (_file: File, options: { onProgress: (percent: number) => void }) =>
+          new Promise((resolve) => {
+            report = options.onProgress;
+            finish = resolve;
+          }),
+      );
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      const u = userEvent.setup();
+      const dialog = await openImageDialog(u);
+      const file = png();
+      await u.upload(within(dialog).getByLabelText(t('editor.image.file')), file);
+      expect(store.storeImage.mock.calls[0]![0]).toBe(file);
+      act(() => report(40));
+      expect(within(dialog).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
+      // Still uploading: inserting says why it waits.
+      await u.click(insertButton(dialog));
+      expect(within(dialog).getByText(t('editor.image.stillUploading'))).toBeTruthy();
+      await act(async () => finish(stored()));
+      expect(await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }))).toBeTruthy();
+      // The alt text is required.
+      await u.click(insertButton(dialog));
+      expect(within(dialog).getByText(t('editor.image.altMissing'))).toBeTruthy();
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      await u.type(altField(dialog), 'Řez <mozkem>');
+      await u.click(insertButton(dialog));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const saved = await ref.current!.save();
+      expect(saved.blocks.find((b) => b.type === 'image')).toMatchObject({
+        type: 'image',
+        data: { alt: 'Řez <mozkem>', file: { imageId: IMAGE_ID } },
+      });
+      // No data URL travels with the save any more.
+      expect(JSON.stringify(saved)).not.toContain('data:image');
+    });
+
+    it('CH-033: every way an upload fails is told in words and keeps the picture out of the text', async () => {
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      const u = userEvent.setup();
+      const failures: [unknown, string][] = [
+        [new ImageProblem('tooLarge'), t('editor.image.error.tooLarge')],
+        [new ImageProblem('type'), t('editor.image.error.type')],
+        [new UploadInterruptedError(), t('editor.image.error.interrupted')],
+        [new ApiError({ type: 'x', title: 'x', status: 413, code: 'FILE_TOO_LARGE' }), t('editor.image.error.payload')],
+        [
+          new ApiError({
+            type: 'x',
+            title: 'x',
+            status: 422,
+            code: 'IMAGE_TOO_LARGE',
+            params: { maxWidth: 8192, maxHeight: 8192 },
+          }),
+          'Obrázek má příliš velké rozměry. Nahrát lze obrázek nejvýš 8192 × 8192 px.',
+        ],
+        [
+          new ApiError({ type: 'x', title: 'x', status: 422, code: 'MALWARE_DETECTED' }),
+          'Soubor obsahuje škodlivý kód, proto byl smazán. Nahrajte jinou, čistou verzi souboru.',
+        ],
+        [
+          new ApiError({ type: 'x', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }),
+          'Služba je dočasně nedostupná. Zkuste to prosím za chvíli znovu.',
+        ],
+      ];
+      for (const [error, text] of failures) {
+        store.storeImage.mockRejectedValueOnce(error);
+        const dialog = await openImageDialog(u);
+        await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(text);
+        await u.type(altField(dialog), 'x');
+        await u.click(insertButton(dialog));
+        // Nothing was stored: the dialog stays and the document has no picture.
+        expect(screen.getByRole('dialog')).toBeTruthy();
+        await u.click(within(dialog).getByRole('button', { name: t('editor.image.cancel') }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      }
+      expect((await ref.current!.save()).blocks.some((b) => b.type === 'image')).toBe(false);
+    });
+
+    it('CH-033: a failed upload can be tried again with the same file, without choosing it again', async () => {
+      store.storeImage.mockRejectedValueOnce(new UploadInterruptedError()).mockResolvedValueOnce(stored());
+      mount();
+      await ready();
+      const u = userEvent.setup();
+      const dialog = await openImageDialog(u);
+      await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+      await u.click(await within(dialog).findByRole('button', { name: t('editor.image.retry') }));
+      expect(await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }))).toBeTruthy();
+      expect(store.storeImage).toHaveBeenCalledTimes(2);
+      expect(store.storeImage.mock.calls[1]![0]).toBe(store.storeImage.mock.calls[0]![0]);
+    });
+
+    it("CH-033: the blob: URLs of the editor's pictures are revoked when it goes, and an uploaded one nobody inserted at once", async () => {
+      const revoked: string[] = [];
+      URL.revokeObjectURL = (url: string) => void revoked.push(url);
+      let n = 0;
+      URL.createObjectURL = () => `blob:https://app/u${(n += 1)}`;
+      store.storeImage.mockResolvedValue(stored());
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      const u = userEvent.setup();
+      // Uploaded, then cancelled: that URL goes at once.
+      let dialog = await openImageDialog(u);
+      await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+      await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }));
+      await u.click(within(dialog).getByRole('button', { name: t('editor.image.cancel') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(revoked).toEqual(['blob:https://app/u1']);
+      // Uploaded and inserted: it lives as long as the editor.
+      dialog = await openImageDialog(u);
+      await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+      await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }));
+      await u.type(altField(dialog), 'Řez');
+      await u.click(insertButton(dialog));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(revoked).toEqual(['blob:https://app/u1']);
+      cleanup();
+      expect(revoked).toEqual(['blob:https://app/u1', 'blob:https://app/u2']);
+      URL.createObjectURL = () => 'blob:https://app/uploaded';
+      URL.revokeObjectURL = () => undefined;
+    });
+
+    it('CH-033: a screenshot pasted without text opens the dialog with the picture already uploading', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      mount();
+      await ready();
+      const file = png();
+      fireEvent.paste(document.querySelector('.ProseMirror')!, {
+        clipboardData: { files: [file], types: ['Files'], getData: () => '' },
+      });
+      const dialog = await screen.findByRole('dialog', { name: t('editor.image.title') });
+      expect(store.storeImage.mock.calls[0]![0]).toBe(file);
+      expect(await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }))).toBeTruthy();
+    });
+
+    it('CH-034: a paste that has text (Word puts its rendered picture next to its HTML) is the text, not the picture', async () => {
+      mount();
+      await ready();
+      fireEvent.paste(document.querySelector('.ProseMirror')!, {
+        clipboardData: {
+          files: [png()],
+          types: ['Files', 'text/html'],
+          getData: (type: string) => (type === 'text/html' ? '<p>Z Wordu</p>' : type === 'text/plain' ? 'Z Wordu' : ''),
+        },
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(store.storeImage).not.toHaveBeenCalled();
+    });
+
+    it('CH-033: a picture file dropped on the text goes to the dialog; other drops are left to the editor', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      mount();
+      await ready();
+      const { view } = tiptap();
+      const drop = (files: File[]) => {
+        const event = new Event('drop', { cancelable: true }) as DragEvent;
+        Object.defineProperty(event, 'dataTransfer', { value: { files } });
+        return view.someProp('handleDrop', (f) => f(view, event, null as never, false));
+      };
+      expect(drop([new File(['x'], 'a.txt', { type: 'text/plain' })])).toBeFalsy();
+      expect(drop([png()])).toBe(true);
+      expect(await screen.findByRole('dialog', { name: t('editor.image.title') })).toBeTruthy();
+    });
+
+    it('CH-033: a pasted picture that is a data URL is uploaded, holds the id afterwards, and save waits for it', async () => {
+      let finish!: (value: ReturnType<typeof stored>) => void;
+      store.storeImage.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      act(() => {
+        tiptap().commands.insertContent(`<img src="${PNG}" alt="Vložený">`);
+      });
+      await waitFor(() => expect(store.storeImage).toHaveBeenCalledOnce());
+      // The shrunk-and-uploaded file is the pasted picture's bytes.
+      const sent = store.storeImage.mock.calls[0]![0] as Blob;
+      expect([sent.type, sent.size]).toEqual(['image/png', 68]);
+      // Saving while it uploads waits for the id: no data URL is ever in the saved document.
+      let saved: ChapterContent | undefined;
+      const saving = ref.current!.save().then((content) => (saved = content));
+      await act(async () => undefined);
+      expect(saved).toBeUndefined();
+      await act(async () => finish(stored()));
+      await saving;
+      expect(saved!.blocks.find((b) => b.type === 'image')).toMatchObject({
+        data: { alt: 'Vložený', file: { imageId: IMAGE_ID } },
+      });
+      expect(JSON.stringify(saved)).not.toContain('data:image');
+    });
+
+    it('CH-033: the same pasted picture twice is uploaded once; a picture that cannot be stored is taken out and reported', async () => {
+      store.storeImage.mockResolvedValueOnce(stored());
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      act(() => {
+        tiptap().commands.insertContent(`<img src="${PNG}" alt="a"><img src="${PNG}" alt="b">`);
+      });
+      const first = await ref.current!.save();
+      expect(store.storeImage).toHaveBeenCalledOnce();
+      expect(first.blocks.filter((b) => b.type === 'image')).toHaveLength(2);
+      // A different one that the server refuses: gone from the text, and the teacher is told.
+      store.storeImage.mockRejectedValueOnce(
+        new ApiError({ type: 'x', title: 'x', status: 422, code: 'MALWARE_DETECTED' }),
+      );
+      act(() => {
+        tiptap().commands.insertContent(`<img src="${PNG.replace('AAAAAQ', 'AAAAAg')}" alt="c">`);
+      });
+      const second = await ref.current!.save();
+      expect(second.blocks.filter((b) => b.type === 'image')).toHaveLength(2);
+      expect(await screen.findByText(t('editor.imageFailed.title', { count: 1 }))).toBeTruthy();
+      expect(screen.getByText(/škodlivý kód/)).toBeTruthy();
+    });
+  });
+
+  describe('internal links (R59, CH-035)', () => {
+    const page = (elements: { id: string; name: string }[]) => ({
+      elements,
+      page: 0,
+      size: 20,
+      totalElements: elements.length,
+      totalPages: 1,
+    });
+    async function openLinkDialog(u: ReturnType<typeof userEvent.setup>) {
+      await u.click(tool(t('editor.toolbar.link')));
+      return screen.findByRole('dialog', { name: t('editor.link.title') });
+    }
+
+    it('CH-035: the "V aplikaci" tab chooses a chapter, a model or a quiz and writes a relative address', async () => {
+      lists.chapters.mockResolvedValue(
+        page([
+          { id: 'ch-1', name: 'Stehenní kost' },
+          { id: 'ch-2', name: 'Pánev' },
+        ]),
+      );
+      lists.models.mockResolvedValue(page([{ id: 'm-1', name: 'Femur' }]));
+      lists.quizzes.mockResolvedValue(page([{ id: 'q-1', name: 'Kvíz o stehnu' }]));
+      const { ref } = mount();
+      await ready();
+      select('chocholík');
+      const u = userEvent.setup();
+      const dialog = await openLinkDialog(u);
+      await u.click(within(dialog).getByRole('tab', { name: t('editor.link.tabs.app') }));
+      await u.click(await within(dialog).findByRole('button', { name: 'Pánev' }));
+      expect(within(dialog).getByText(t('editor.link.app.chosen', { name: 'Pánev' }))).toBeTruthy();
+      await u.click(within(dialog).getByRole('button', { name: t('editor.link.confirm') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(JSON.stringify(await ref.current!.save())).toContain('<a href=\\"/chapters/ch-2\\">chocholík</a>');
+      // A model next: the kind select swaps the list.
+      select('Velký');
+      const again = await openLinkDialog(u);
+      await u.click(within(again).getByRole('tab', { name: t('editor.link.tabs.app') }));
+      await u.click(within(again).getByRole('button', { name: new RegExp(t('editor.link.app.kind')) }));
+      await u.click(await screen.findByRole('option', { name: t('editor.link.app.kinds.model') }));
+      await u.click(await within(again).findByRole('button', { name: 'Femur' }));
+      await u.click(within(again).getByRole('button', { name: t('editor.link.confirm') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(JSON.stringify(await ref.current!.save())).toContain('<a href=\\"/models/m-1\\">Velký</a>');
+    });
+
+    it('CH-035: confirming "V aplikaci" without a target asks for one; an existing internal link opens on that tab', async () => {
+      lists.chapters.mockResolvedValue(page([{ id: 'ch-1', name: 'Pánev' }]));
+      const { ref } = mount({
+        initial: {
+          blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Viz <a href="/chapters/ch-1">kapitola</a>.' } }],
+        },
+      });
+      await ready();
+      const u = userEvent.setup();
+      select('kapitola');
+      const existing = await openLinkDialog(u);
+      expect(within(existing).getByRole('tab', { name: t('editor.link.tabs.app'), selected: true })).toBeTruthy();
+      await u.click(within(existing).getByRole('button', { name: t('editor.link.cancel') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      select('Viz');
+      const dialog = await openLinkDialog(u);
+      await u.click(within(dialog).getByRole('tab', { name: t('editor.link.tabs.app') }));
+      await u.click(within(dialog).getByRole('button', { name: t('editor.link.confirm') }));
+      expect(within(dialog).getByText(t('editor.link.app.required'))).toBeTruthy();
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      expect(JSON.stringify(await ref.current!.save())).not.toContain('Viz</a>');
     });
   });
 
@@ -284,7 +600,7 @@ describe('Tiptap adapter', () => {
     expect(insertTable.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('a pasted image from anywhere but a data URL is left out; a data URL image is kept (DEVCR MINOR 2)', async () => {
+  it('a pasted image from anywhere but a data URL is left out; a data URL image is kept and uploaded (DEVCR MINOR 2)', async () => {
     const { ref } = mount();
     await ready();
     act(() => ref.current!.focusBlock('p1'));
@@ -294,6 +610,10 @@ describe('Tiptap adapter', () => {
       );
     });
     expect(document.querySelectorAll('.ProseMirror img')).toHaveLength(0);
+    store.storeImage.mockResolvedValue({
+      imageId: '665f1c2ab4a3e21f9c0d1e7a',
+      blob: new Blob([new Uint8Array(8)], { type: 'image/png' }),
+    });
     act(() => {
       tiptap().commands.insertContent(`<img src="${PNG}" alt="d">`);
     });

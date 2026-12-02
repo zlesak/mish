@@ -37,6 +37,13 @@ export function findingText(t: TFunction<'chapters'>, finding: EditorFinding, mo
         ? t('chapters:editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title, model })
         : t('chapters:editor.findings.SUBCHAPTER_MODEL_ORPHANED_UNTITLED', { model });
     }
+    case 'INTERNAL_LINK_MISSING': {
+      const kind = text(finding, 'kind');
+      return t('chapters:editor.findings.INTERNAL_LINK_MISSING', {
+        text: text(finding, 'text'),
+        kind: kind === 'model' ? 'model' : kind === 'quiz' ? 'quiz' : 'chapter',
+      });
+    }
     case 'TABLE_HEADINGS_MISSING':
       return t('chapters:editor.findings.TABLE_HEADINGS_MISSING');
     case 'TABLE_CAPTION_MISSING':
