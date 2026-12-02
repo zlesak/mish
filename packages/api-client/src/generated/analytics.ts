@@ -484,6 +484,19 @@ export interface LearningExportInput {
 }
 
 /**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
+
+/**
  * Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.
  */
 export interface EntityBase {
@@ -847,6 +860,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
