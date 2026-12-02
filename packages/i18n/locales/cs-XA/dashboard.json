@@ -1,0 +1,85 @@
+{
+  "greeting": "⟦Ďóóbřý ďěěň, {name}⟧",
+  "lead": {
+    "student": "⟦Ťááďý ňáávážěěťě ťáám, kďě jšťěě škóňčíílí.⟧",
+    "teacher": "⟦Váášě řóóžpřáčóóváňáá přáčěě á čěěřšťvé výýšlěďkýý šťůďěěňťů.⟧"
+  },
+  "loading": "⟦Ňááčíťáám blók „{title}“⟧",
+  "error": {
+    "title": "⟦Blóók „{title}“ šěě ňěpóóďářííló ňááčíšť⟧",
+    "text": "⟦ÓÓšťáťňíí čášťíí přěhlěěďů fůůňgůjíí.⟧",
+    "retry": "⟦Žkůůšíť žňóóvů⟧"
+  },
+  "reading": {
+    "title": "⟦Póókřáčóóváť věě čťěňíí⟧",
+    "empty": "⟦Žááťím ňěěmáťěě řóžěěčťěňóóů žááďňóůů kápííťólůů.⟧",
+    "emptyAction": "⟦Výýbřáť káápíťóólů⟧",
+    "progress": "⟦Přěěčťěňóó {read} ž {count}⟧",
+    "last": "⟦Ňáápóšlěěďý {when}⟧",
+    "continue": "⟦Póókřáčóóváť⟧",
+    "barLabel": "⟦Póóšťůp káápíťóólóůů „{name}“⟧"
+  },
+  "todo": {
+    "title": "⟦Kvíížý k výýplňěňíí⟧",
+    "empty": "⟦Ňííč k výplňěěňí: ňěěmáťěě řóžěěpšáňýý kvíž áá všěčhňýý ďóšťůůpňé kvíížý ůůž máťěě žá šěěbóůů.⟧",
+    "running": "⟦Řóóžěpšááňý · {answered} ž {total,plural,one{# óóťážkýý} few{# óóťážěěk} other{# óóťážěěk}}⟧",
+    "remaining": "⟦žbýývá {minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
+    "noLimit": "⟦běěž čášóóvéhóó límííťů⟧",
+    "meta": "⟦{questions,plural,one{# óóťážkáá} few{# óóťážkýý} other{# óóťážěěk}}⟧",
+    "metaTime": "⟦{minutes} mííň⟧",
+    "chapter": "⟦Kěě kápííťólěě {name}⟧",
+    "finish": "⟦Ďóókóňčííť⟧",
+    "open": "⟦ÓÓťěvřííť⟧",
+    "all": "⟦Všěěčhňý kvíížý⟧"
+  },
+  "results": {
+    "title": "⟦Póóšlěďňíí výšlěěďký⟧",
+    "empty": "⟦Žááťím jšťěě žáďňýý kvíž ňěěóďěěvžďálíí.⟧",
+    "detail": "⟦Ďěěťáííl⟧",
+    "all": "⟦Všěěčhňý výýšlěďkýý⟧",
+    "label": "⟦{name} · {percentage}⟧"
+  },
+  "news": {
+    "title": "⟦Ňóóvě půůblíkóóváňóó⟧",
+    "empty": "⟦Žááťím ťůů ňěňíí ňíč ňóóvéhóó.⟧",
+    "chapter": "⟦Káápíťóólá: {name}⟧",
+    "quiz": "⟦Kvííž: {name}⟧",
+    "updated": "⟦Žměěňěňóó {when}⟧",
+    "readChapter": "⟦Čííšť⟧",
+    "openQuiz": "⟦ÓÓťěvřííť⟧"
+  },
+  "actions": {
+    "title": "⟦Řýýčhlé áákčě⟧",
+    "chapter": "⟦Výýťvóřííť kápííťólůů⟧",
+    "model": "⟦Ňááhřáť móóďěl⟧",
+    "quiz": "⟦Výýťvóřííť kvíž⟧"
+  },
+  "drafts": {
+    "title": "⟦Móójě kóóňčěpťýý⟧",
+    "empty": "⟦Ňěěmáťěě žáďňýý kóňčěěpť.⟧",
+    "chapter": "⟦Káápíťóólá: {name}⟧",
+    "quiz": "⟦Kvííž: {name}⟧",
+    "badge": "⟦Kóóňčěpť⟧",
+    "updated": "⟦ůůpřávěěňó {when}⟧",
+    "edit": "⟦ŮŮpřávííť⟧",
+    "allChapters": "⟦Všěěčhňý káápíťóólý⟧",
+    "allQuizzes": "⟦Všěěčhňý kvíížý⟧"
+  },
+  "submitted": {
+    "title": "⟦Ňóóvě óóďěvžďááňé kvíížý⟧",
+    "empty": "⟦Šťůůďěňťíí žáťíím žáďňýý ž vášííčh kvížůů ňěóóďěvžďáálí.⟧",
+    "count": "⟦{name} · {count} óóďěvžďááňí⟧",
+    "average": "⟦Přůůměř {percentage}⟧",
+    "worst": "⟦ňěějhóřšíí óťáážká {number} ({percentage})⟧",
+    "last": "⟦póóšlěďňíí {when}⟧",
+    "results": "⟦Výýšlěďkýý⟧"
+  },
+  "attention": {
+    "title": "⟦Výýžáďůůjě póóžóřňóóšť⟧",
+    "empty": "⟦Všěěčhňý váášě kvíížý jšóóů v póóřáďkůů.⟧",
+    "item": "⟦Kvííž „{name}“ máá {count,plural,one{# ňáálěž} few{# ňáálěžýý} other{# ňáálěžůů}} kěě kóňťřóólě⟧",
+    "hint": "⟦ÓÓťážkáá óďkáážůjěě ňá móóďěl ňěěbó óóblášť, kťěěřá šěě žměňíílá ňěěbó ůůž ňěěěxíšťůůjě.⟧",
+    "fix": "⟦ÓÓpřávííť⟧"
+  },
+  "linkLabel": "⟦{action}: {name}⟧"
+}

@@ -33,6 +33,7 @@ import {
   RESULTS_COLLECTION,
   timingOf,
   toAttemptView,
+  toMyAttempt,
   toSummary,
   type AnswerSave,
   type AttemptDocument,
@@ -42,6 +43,9 @@ import {
 } from './attempt';
 import type { QuizForAttempt } from './ports';
 import { acceptsWrites, ASSESSMENT_CLOCK, closesAt, deadlineOf, type Clock } from './time';
+
+/** Bound of the listMyAttempts read (one running attempt per quiz, so far below it in practice). */
+const MY_ATTEMPTS_SCAN = 200;
 
 /** Queue kind of the close job (R44: runAt = deadline + tolerance). */
 export const ATTEMPT_CLOSE_JOB = 'assessment.attempt-close';
@@ -213,6 +217,31 @@ export class AttemptsService implements OnModuleInit {
       maxAttempts: latest.maxAttempts,
       running: running !== null && running.state === 'in-progress' ? toSummary(running, this.clock()) : null,
     };
+  }
+
+  /**
+   * listMyAttempts (ASM-065, R55): the caller's own running attempts across quizzes, earlier deadline first and the ones
+   * without a limit last. The filter is `self` and the query ALWAYS carries the caller's `sub`, whatever the filter
+   * says: another user's attempt is returned to nobody, the admin included (like attempt.access-others). An attempt
+   * past the tolerance is closed on reading (`current`, ASM-048) and left out. Like `state` it does not ask whether the
+   * caller can still see the quiz (ASM-058). One user has at most one running attempt per quiz (attempts_running), so
+   * the read is bounded by the number of quizzes; MY_ATTEMPTS_SCAN caps it anyway.
+   */
+  async listMine(filter: PendingFilter, principal: Principal, size: number) {
+    const access = attemptReadFilter(filter, principal);
+    if (access === null) return [];
+    const docs = await this.attempts()
+      .find({ $and: [access, { userId: principal.sub, state: 'in-progress' as const }] })
+      .limit(MY_ATTEMPTS_SCAN)
+      .toArray();
+    const now = this.clock();
+    const current = await Promise.all(docs.map((d) => this.current(d)));
+    const running = current.filter((d) => d.state === 'in-progress' && d.userId === principal.sub);
+    const key = (d: AttemptDocument) => (d.deadline === null ? Number.POSITIVE_INFINITY : d.deadline.getTime());
+    running.sort((a, b) =>
+      key(a) === key(b) ? a.startedAt.getTime() - b.startedAt.getTime() : key(a) < key(b) ? -1 : 1,
+    );
+    return running.slice(0, size).map((d) => toMyAttempt(d, now));
   }
 
   // ------------------------------------------------------------------------------------------------------------- save

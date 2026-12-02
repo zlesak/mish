@@ -22,12 +22,14 @@ import { SEED_QUIZ_NAME } from '../lib/seed-quiz';
 import { useSession } from '../lib/session';
 
 const SETTLE_MS = 3000;
+/** "Dobrý den, <name>": the name comes from the token, so the test matches the text around it. */
+const greeting = new RegExp(`^${texts.dashboard.greeting.replace('{name}', '.+')}$`);
 /** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
 const MODEL_RENDERED = 'mish:model-rendered';
 
 interface BudgetRoute {
   path: string | (() => string);
-  h1: string;
+  h1: string | RegExp;
   listing?: true;
   scene?: true;
   /** Added to the address the page opens (not to the route measured): e.g. the subchapter whose scene is measured. */
@@ -64,6 +66,10 @@ const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title },
   { path: '/informace', h1: texts.shell.info.title },
   { path: '/neexistuje', h1: texts.shell.notFound.title },
+  // The overview after sign-in (V11-10, R54): a lazy page of the shell; its h1 greets the user by name. As a student
+  // (five calls) and as a teacher (seven): the chunk is the same, the data come after the first load.
+  { path: '/prehled', h1: greeting, user: 'bart', as: 'prehled_bart' },
+  { path: '/prehled', h1: greeting, user: 'alice', as: 'prehled_alice' },
   ...remoteList.flatMap((name): BudgetRoute[] => [
     // The start page of a remote is its listing (models, chapters): nfr.md 270 kB holds only with lazy extras (M2-3).
     { path: remotes[name].basePath, h1: remoteTexts[name]!.page.title, listing: true },

@@ -241,7 +241,7 @@ test(
     await page.goto('/profil');
     await expect(h1(page)).toHaveText(shell.profile.title);
     await page.getByRole('link', { name: shell.app.name }).click();
-    await expect(page).toHaveURL(/\/chapters$/);
+    await expect(page).toHaveURL(/\/prehled$/); // R54: the word mark of a signed-in user leads to the overview
     await page.goto('/tohle-neexistuje');
     await expect(h1(page)).toHaveText(shell.notFound.title);
     await expect(page.getByRole('banner')).toBeVisible();

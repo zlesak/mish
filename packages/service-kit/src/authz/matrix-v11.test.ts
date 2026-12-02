@@ -67,15 +67,21 @@ describe('v1.1 matrix (ADR 0007)', () => {
       expect(matrix.actions.get('group.join-by-code')?.cells[role]).toEqual({ effect: 'allow', when: [] });
   });
 
-  it('fail closed: a new action on an operation the app already serves has no operations until its item links it', () => {
-    for (const [action, item, operation] of [['quiz.list-issues', 'V11-10', 'listQuizzes']] as const) {
+  it('fail closed: every v1.1 action on an operation the app already served is now linked by its item (no gap left)', () => {
+    for (const action of ['quiz.list-issues', 'model.read-previous-tree'] as const) {
       const [object, name] = action.split('.') as [string, string];
       const def = raw.objects[object]?.actions[name];
-      expect(def?.operations, action).toEqual([]);
-      expect(def?.contractGap, action).toContain(item);
-      expect(def?.contractGap, action).toContain(operation);
-      expect(matrix.operations.get(operation), operation).not.toContain(action);
+      expect(def?.operations?.length, action).toBeGreaterThan(0);
+      expect(def?.contractGap, action).toBeUndefined();
     }
+  });
+
+  it('V11-10 (QZ-047, ASM-065): quiz.list-issues is linked to listQuizzes, attempt.list-own to listMyAttempts, no gap left', () => {
+    const issues = raw.objects['quiz']?.actions['list-issues'];
+    expect(issues?.operations).toEqual(['listQuizzes']);
+    expect(issues?.contractGap).toBeUndefined();
+    expect(matrix.operations.get('listQuizzes')).toContain('quiz.list-issues');
+    expect(matrix.operations.get('listMyAttempts')).toEqual(['attempt.list-own']);
   });
 
   it('FILE-028 (V11-9): model.read-previous-tree is linked to downloadModelFile, allowed only with attempt-snapshot', () => {

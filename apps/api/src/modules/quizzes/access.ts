@@ -1,5 +1,11 @@
 import type { Filter } from 'mongodb';
-import type { PendingFilter, Principal, ResourceFacts } from '@mish/service-kit';
+import {
+  ROLES,
+  type PendingFilter,
+  type PermissionMatrix,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
 import type { ChaptersPublicApi } from '../chapters';
 import type { QuizDocument } from './quiz';
 
@@ -74,4 +80,22 @@ export async function readFilter(
   }
   if (alternatives.length === 0) return null;
   return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
+}
+
+/**
+ * The pending conditions of ONE action as a list filter (what the guard computes for a whole operation): the cells of
+ * the caller's roles in `action`, nothing of the operation's other actions. `hasIssues=true` (QZ-047) lists by
+ * `quiz.list-issues` alone, so what a teacher may read through `quiz.read-others` (Q10 A) never widens it.
+ */
+export function actionFilter(matrix: PermissionMatrix, actionId: string, principal: Principal): PendingFilter {
+  const action = matrix.actions.get(actionId);
+  if (action === undefined) throw new Error(`action ${actionId} is not in the permission matrix`);
+  const anyOf: { action: string; role: (typeof ROLES)[number]; when: readonly string[] }[] = [];
+  for (const role of ROLES) {
+    const cell = action.cells[role];
+    if (!principal.roles.has(role) || cell?.effect !== 'allow') continue;
+    if (cell.when.length === 0) return { unrestricted: true, anyOf: [] };
+    anyOf.push({ action: actionId, role, when: cell.when });
+  }
+  return { unrestricted: false, anyOf };
 }

@@ -5,6 +5,7 @@
   "skipLink": "Skip to content",
   "nav": {
     "label": "Main navigation",
+    "dashboard": "Overview",
     "chapters": "Chapters",
     "models": "Models",
     "quizzes": "Quizzes",

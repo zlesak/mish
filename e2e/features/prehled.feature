@@ -1,0 +1,46 @@
+# language: cs
+# Přehled po přihlášení (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065). Stránka /prehled je líná stránka shellu, úvodní
+# stránka / zůstává veřejná. Každý blok má vlastní dotaz, skeleton, prázdný stav a chybu (chyby bloků pokrývají testy
+# komponent s falešným API). Data obou rolí vytvoří worker přes API (lib/dashboard.ts) a po testu je smaže; učitelka alice
+# student s daty je carol (správkyně bez role učitele vidí přehled studenta; bart má od ostatních specifikací příliš mnoho běžících pokusů), erik je student, který ještě nic nečetl ani nevyplnil. Běží proti compose
+# stacku v Chromiu; přístupnost kontroluje axe.
+@dashboard @stack
+Požadavek: Přehled po přihlášení
+
+  Scénář: Návštěvník se přihlásí na úvodní stránce a skončí na přehledu
+    Pokud nepřihlášený návštěvník otevře stránku "/"
+    Když se přihlásí z menu účtu jako "bart"
+    Pak je na přehledu a vidí pozdrav
+    A v hlavní navigaci je odkaz na přehled označený jako aktuální stránka
+
+  Scénář: Student s rozečtenou kapitolou a rozepsaným kvízem má obojí na přehledu a naváže tam, kde skončil
+    Pokud student "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
+    Když uživatel "carol" otevře přehled
+    Pak vidí čtyři bloky přehledu studenta a žádný blok učitele
+    A v bloku „Pokračovat ve čtení“ je jeho kapitola s postupem 2 z 3
+    A v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz
+    A přehled nehlásí žádnou chybu bloku
+    A stránka přehledu nemá závažné porušení přístupnosti
+    Když klikne u své kapitoly na Pokračovat
+    Pak otevře se jeho kapitola na poslední přečtené podkapitole
+    Když uživatel "carol" otevře přehled
+    A klikne u svého rozepsaného kvízu na Dokončit
+    Pak otevře se jeho běžící pokus bez zahájení nového
+
+  Scénář: Student, který ještě nic nečetl ani nevyplnil, vidí prázdné stavy bez chyby
+    Pokud nepřihlášený návštěvník otevře stránku "/prehled"
+    Když se na přihlašovacím formuláři přihlásí jako "erik"
+    Pak je na přehledu a vidí pozdrav
+    A bloky „Pokračovat ve čtení“ a „Poslední výsledky“ ukazují prázdný stav
+    A přehled nehlásí žádnou chybu bloku
+
+  Scénář: Učitelka vidí rychlé akce, jen své koncepty, kvíz k opravě a kvíz, který odevzdal student
+    Pokud učitelka "alice" má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka "dana" má vlastní koncept
+    Když uživatel "alice" otevře přehled
+    Pak vidí čtyři bloky přehledu učitele a žádný blok studenta
+    A rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu
+    A „Moje koncepty“ ukazují její koncept kvízu a ne koncept "dana"
+    A „Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho opravu
+    A „Nově odevzdané kvízy“ ukazují kvíz, který odevzdal student, s průměrem a nejhorší otázkou
+    A přehled nehlásí žádnou chybu bloku
+    A stránka přehledu nemá závažné porušení přístupnosti

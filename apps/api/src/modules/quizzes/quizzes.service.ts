@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { ObjectId, type ClientSession, type Collection, type Filter, type MongoClient, type Sort } from 'mongodb';
+import { ObjectId, type ClientSession, type Collection, type Filter, type MongoClient } from 'mongodb';
 import {
   checkQuizForPublish,
   checkQuizRefs,
@@ -28,8 +28,8 @@ import {
 import { ChaptersPublicApi } from '../chapters';
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
-import { literalRegex } from '../../shared/query-text';
 import { readFilter } from './access';
+import { listConditions, listSort } from './list-query';
 import { QuizOwnerDirectory } from './ports';
 import {
   CHAPTER_GUARDS_COLLECTION,
@@ -127,33 +127,9 @@ export class QuizzesService {
     const empty = { total: 0, page: query.page, elements: [] };
     const access = await readFilter(filter, principal, () => this.readableChapterIds(principal));
     if (access === null) return empty;
-    const and: Filter<QuizDocument>[] = [access];
-    // SRC-009 + SRC-008: the name only, literal, case- and diacritic-insensitive. `name` and `searchText` both apply.
-    for (const text of [query.name, query.searchText]) {
-      const key = foldKey(text?.trim() ?? '');
-      if (key !== '') and.push({ nameKey: { $regex: literalRegex(key) } });
-    }
-    if (query.creatorId !== undefined) and.push({ creatorId: query.creatorId });
-    const creator = foldKey(query.creatorName?.trim() ?? '');
-    if (creator !== '') and.push({ creatorNameKey: { $regex: literalRegex(creator) } });
-    if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
-    if (query.state !== undefined) and.push({ state: query.state });
-    if (query.chapterId !== undefined) and.push({ chapterId: query.chapterId });
-    const range = (from?: string, to?: string) => ({
-      ...(from === undefined ? {} : { $gte: new Date(from) }),
-      ...(to === undefined ? {} : { $lte: new Date(to) }),
-    });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({ created: range(query.createdFrom, query.createdTo) });
-    }
-    if (query.updatedFrom !== undefined || query.updatedTo !== undefined) {
-      and.push({ updated: range(query.updatedFrom, query.updatedTo) });
-    }
+    const and: Filter<QuizDocument>[] = [access, ...listConditions(query)];
     const where: Filter<QuizDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    const field =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const sort: Sort = { [field]: dir, _id: dir };
+    const sort = listSort(query);
     const [docs, total] = await Promise.all([
       this.collection
         .find(where, { projection: LIST_PROJECTION })

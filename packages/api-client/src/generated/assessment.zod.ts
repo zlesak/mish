@@ -761,7 +761,7 @@ export const GetQuizAttemptStateResponse = zod
   .describe('Moje pokusy o jeden kvíz.');
 
 /**
- * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
  * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
