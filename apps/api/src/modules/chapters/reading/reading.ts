@@ -22,7 +22,10 @@ export interface ReadingDocument {
   userId: string;
   chapterId: string;
   lastSubchapterId: string | null;
-  /** A set (`uniqueItems`, at most MAX_READ_SUBCHAPTERS); may still hold ids of subchapters deleted since (ignored on output). */
+  /**
+   * A set (`uniqueItems`, at most MAX_READ_SUBCHAPTERS); may still hold ids of subchapters deleted since (ignored on
+   * output; dropped by a write once the limit is reached, so they never count toward it, #234).
+   */
   readSubchapterIds: string[];
   lastVisited: Date;
 }

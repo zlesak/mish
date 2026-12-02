@@ -580,6 +580,18 @@ paths:
           $ref: '#/components/responses/ScanPending'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
+        '429':
+          description: |
+            Limit náhledů na bráně (#234): nejvýš 10 za minutu na token přihlášeného, nárazově 5 navíc; náhled čte až
+            64 CSV. Odpoví nginx (`REQUEST_INVALID`, titulek `Too many requests`, typ `about:blank`) s hlavičkou
+            `Retry-After`. Formulář se ptá jednou za uložení, takže ho běžná práce nepotká.
+          headers:
+            Retry-After:
+              $ref: './common.yaml#/components/headers/RetryAfter'
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
 
   /models/{modelId}/files/{fileId}:
     parameters:

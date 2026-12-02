@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  currentOperation,
   KIT_AUDIT,
   KIT_MATRIX,
   ProblemException,
@@ -13,20 +14,6 @@ import {
 import { groupFacts, visibleTo } from './access';
 import { idSchema } from './group';
 import { GroupsService } from './groups.service';
-
-/**
- * The operations behind GroupLoader, by method and route (the guard's own operation state is not part of the kit's
- * public API): their operationId and the audit verb of their `@Operation` (groups.controller.ts).
- */
-const OPERATIONS: Record<string, { operationId: string; action: string }> = {
-  'GET /api/groups/:groupId': { operationId: 'getGroup', action: 'getGroup' },
-  'PUT /api/groups/:groupId': { operationId: 'updateGroup', action: 'update' },
-  'DELETE /api/groups/:groupId': { operationId: 'deleteGroup', action: 'delete' },
-  'POST /api/groups/:groupId/members': { operationId: 'addGroupMembers', action: 'members-added' },
-  'DELETE /api/groups/:groupId/members/:userId': { operationId: 'removeGroupMember', action: 'member-removed' },
-  'POST /api/groups/:groupId/join-code': { operationId: 'createGroupJoinCode', action: 'join-code-created' },
-  'DELETE /api/groups/:groupId/join-code': { operationId: 'deleteGroupJoinCode', action: 'join-code-deleted' },
-};
 
 /**
  * checkOrder step "load" for /groups/{groupId}/**: the group and the facts the matrix needs (group-owner, group-manual).
@@ -51,14 +38,14 @@ export class GroupLoader implements ResourceLoader {
     const doc = await this.groups.get(id.data);
     if (doc === null) return undefined;
     if (!visibleTo(doc, principal)) {
-      const route = (request.route as { path?: string } | undefined)?.path ?? request.path;
-      const op = OPERATIONS[`${request.method} ${route}`];
+      // The route's own @Operation, as the guard's denial would record it (#234: no copy of the controller's routes).
+      const op = currentOperation(request);
       this.audit.record({
-        action: op?.action ?? `${request.method} group`,
+        action: op === undefined ? `${request.method} group` : (op.audit?.action ?? op.operationId),
         outcome: 'denied',
         userId: principal.sub,
         reason: 'NOT_FOUND: foreign group (CRS-019)',
-        permissions: op === undefined ? [] : (this.matrix.operations.get(op.operationId) ?? []),
+        permissions: op === undefined ? [] : (op.actions ?? this.matrix.operations.get(op.operationId) ?? []),
         entity: { type: 'group', id: doc._id },
       });
       return undefined;

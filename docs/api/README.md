@@ -158,6 +158,9 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
 | (nové, v1.1 R58) obrázek kapitoly není podle obsahu PNG, JPEG ani WebP, nebo má poškozenou hlavičku | 422 | `/problems/image-invalid` | `IMAGE_INVALID` | – |
 | (nové, v1.1 R58) obrázek kapitoly má podle hlavičky rozměry nad 8192 × 8192 (velikost nad 5 MB je `FILE_TOO_LARGE`) | 422 | `/problems/image-too-large` | `IMAGE_TOO_LARGE` | `maxWidth`, `maxHeight` |
+| (nové, #234) nahrání obrázku kapitoly (`uploadChapterImage`, i data URL při uložení kapitoly jiným klientem), když nahrávající už má 200 nepoužitých obrázků (FILE-029) | 422 | `/problems/image-quota-exceeded` | `IMAGE_QUOTA_EXCEEDED` | `maxImages` |
+| (nové, #234) vytvoření skupiny, když vlastník už má 200 skupin (CRS-021) | 422 | `/problems/group-limit-reached` | `GROUP_LIMIT_REACHED` | `maxGroups` |
+| (nové, #234) požadavek uložení kapitoly (`createChapter`, `updateChapter`) nad 2 MiB; odpoví nginx i aplikace | 413 | `/problems/chapter-too-large` | `CHAPTER_TOO_LARGE` | `maxMegabytes` |
 | (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |
 | (nové, R28/R29, M2-12) převod souboru modelu se nepovedl; **upozornění**, ne chyba: v `ModelProcessingResult.warnings` a `Model.conversionWarning`, operace `succeeded`, model se zobrazí z originálu | 422 | `/problems/model-conversion-failed` | `MODEL_CONVERSION_FAILED` | `reason` (`TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`), `fileName` |
 | `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |

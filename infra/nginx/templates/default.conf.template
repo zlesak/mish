@@ -103,6 +103,13 @@ map "$request_method $uri" $attempt_write_key {
 }
 limit_req_zone $attempt_write_key zone=attempt-write:32m rate=5r/s;
 
+# The impact preview (previewModelImpact, R63) reads and parses up to 64 CSVs of up to 1 MiB per request (~1.8 s of
+# CPU in the worst case, DEVCR-V11-9 round 2). The form asks once per save of replaced files, so 10 a minute per
+# caller with a burst of 5 never touches a teacher and caps what one token can make the app read. Keyed like
+# attempt-write by the caller's token (one bucket per signed-in session), never by address (a school NAT). No
+# token = empty key = not counted; the app answers 401. tools/ci/src/gateway-234.test.ts pins it (#234).
+limit_req_zone $attempt_token zone=impact:10m rate=10r/m;
+
 # nginx runs unprivileged (uid 101, compose.yaml, W15): no process of the container is root, so it cannot bind
 # ports below 1024 and listens on 8080/8443 inside the container; compose publishes them as HTTP_PORT/HTTPS_PORT.
 #
@@ -328,6 +335,25 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
+    # previewModelImpact (R63, #234): its own per-token zone (impact above) on top of the API floor, a refusal as
+    # problem+json (common.yaml Problem; the title says why, like the RUM limit) with Retry-After = the zone's interval.
+    location ~ ^/api/models/[^/]+/impact/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=impact burst=5 nodelay;
+        error_page 429 = @impact_too_many;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    location @impact_too_many {
+        include /etc/nginx/snippets/headers-common.conf;
+        add_header Retry-After 6 always;
+        default_type application/problem+json;
+        return 429 '{"type":"about:blank","title":"Too many requests","status":429,"code":"REQUEST_INVALID"}';
+    }
+
     # The Moodle import (M2-11, #115): one ZIP of up to 150 MiB per request (MOODLE_IMPORT_MAX_BYTES), streamed to the
     # app like a model upload (no request buffering, upload-sized timeouts, 413 as problem+json). Its own location, so
     # neither the 2m chapter location below nor the 1m default applies; a request without Authorization is refused
@@ -393,12 +419,20 @@ server {
             return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';
         }
         client_max_body_size 2m;
-        # problem+json, not nginx's HTML page (common.yaml PayloadTooLarge); the editor shows its own "too large" text.
-        error_page 413 = @upload_too_large;
+        # problem+json, not nginx's HTML page: CHAPTER_TOO_LARGE with the limit (common.yaml ChapterTooLarge, #234), so
+        # another API client learns that the chapter is too large, not that "a file" is; the editor has its own text.
+        error_page 413 = @chapter_too_large;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;
         include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # maxMegabytes = client_max_body_size above (tools/ci/src/chapter-body-limit.test.ts compares them).
+    location @chapter_too_large {
+        include /etc/nginx/snippets/headers-common.conf;
+        default_type application/problem+json;
+        return 413 '{"type":"/problems/chapter-too-large","title":"Chapter too large","status":413,"code":"CHAPTER_TOO_LARGE","params":{"maxMegabytes":2}}';
     }
 
     # One answer of a running attempt (saveAttemptAnswer, R48): at most 16 KiB per save (R42; the app has the same limit,

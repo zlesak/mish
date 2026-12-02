@@ -5,11 +5,16 @@ import type { Principal } from '@mish/service-kit';
 // ---------------------------------------------------------------------------------------------------- users (R32)
 
 /**
- * changeChapterOwner (#113, ADR 0005 R32): the new owner must be a known user with the teacher role. ChaptersModule
- * provides it from the `users` module (UsersPublicApi.isTeacher).
+ * changeChapterOwner (#113, ADR 0005 R32): the new owner must be a known user with the teacher role; a user grant shows
+ * the user's name (#234). ChaptersModule provides it from the `users` module (UsersPublicApi).
  */
 export abstract class OwnerDirectory {
   abstract isTeacher(sub: string): Promise<boolean>;
+  /**
+   * id → display name of known users among `ids` (UsersPublicApi.displayNames): the `userName` of a user grant (CRS-022,
+   * #234). Only the name, nothing else about the user; unknown or erased ids are left out.
+   */
+  abstract displayNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }
 
 // ---------------------------------------------------------------------------------------------------- search (R26)
