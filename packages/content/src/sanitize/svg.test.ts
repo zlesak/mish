@@ -2,7 +2,7 @@
 // SVG whitelist (CH-027, #115, M2-11 decision D2). The oracle parses the output as a browser would (DOMParser,
 // image/svg+xml) and checks every element and attribute, so a sample passes only if nothing active is left.
 import { describe, expect, it } from 'vitest';
-import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../test/scaling.js';
+import { ciMs, describeScaling, MAX_GROWTH_4N, measureScaling } from '../test/scaling.js';
 import {
   checkSvgDataUrl,
   MAX_SVG_ATTRIBUTES,
@@ -236,7 +236,7 @@ describe('review fixes (DEVCR-M2-11)', () => {
     expect(s.growth, describeScaling('sanitizeSvg url(#a)…', 120, s)).toBeLessThan(MAX_GROWTH_4N);
     const start = performance.now();
     sanitizeSvg(doc(500));
-    expect(performance.now() - start).toBeLessThan(5000); // hang guard only; the growth ratio above is the linearity gate
+    expect(performance.now() - start).toBeLessThan(ciMs(5000)); // hang guard only; the growth ratio above is the linearity gate
     // Still refused: an external url( after a local one, and url( with a space before #.
     expect(sanitizeSvg(`<svg ${NS}><g fill="url(#a)url(https://evil.example/x)"/></svg>`)).toBe(
       `<svg ${NS}><g/></svg>`,

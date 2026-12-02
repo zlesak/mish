@@ -36,10 +36,10 @@ const cpuMs = (): number => {
   return (usage.user + usage.system) / 1000;
 };
 
-const batch = (work: () => unknown, reps: number): number => {
-  const start = cpuMs();
+const batch = (work: () => unknown, reps: number, clock: () => number): number => {
+  const start = clock();
   for (let i = 0; i < reps; i += 1) work();
-  return cpuMs() - start;
+  return clock() - start;
 };
 
 /**
@@ -47,29 +47,32 @@ const batch = (work: () => unknown, reps: number): number => {
  * (same count at both sizes, so the ratio is unchanged) with `reps` chosen so that a batch at size n takes at least
  * MIN_BATCH_MS of CPU, however fast the machine is. Warmed up first (JIT) at both sizes.
  */
-export function measureScaling(work: (n: number) => unknown, n: number, runs = 5): Scaling {
+export function measureScaling(
+  work: (n: number) => unknown,
+  n: number,
+  runs = 5,
+  clock: () => number = cpuMs,
+): Scaling {
   for (let i = 0; i < 3; i += 1) {
     work(n);
     work(4 * n);
   }
-  // Calibration: the fastest of a few single runs, so a noisy slow sample does not make the batch needlessly small.
-  let once = Infinity;
-  for (let i = 0; i < 5; i += 1)
-    once = Math.min(
-      once,
-      batch(() => work(n), 1),
-    );
-  const reps = Math.min(MAX_REPS, Math.max(1, Math.ceil(MIN_BATCH_MS / Math.max(once, 0.01))));
+  // Calibration (V11-11): double the batch until one batch reads at least MIN_BATCH_MS of CPU. A single run is never
+  // timed on its own: GitHub's Linux runners read thread CPU time in scheduler ticks (4–10 ms), so a run of a few ms
+  // read 0 and the old "fastest single run" calibration made batches of MAX_REPS runs – minutes of CPU, past the 120 s
+  // test timeout (svg.test, PR #217/#223). A batch of ≥ MIN_BATCH_MS spans several ticks, so the reading is real.
+  let reps = 1;
+  while (reps < MAX_REPS && batch(() => work(n), reps, clock) < MIN_BATCH_MS) reps = Math.min(MAX_REPS, reps * 2);
   let small = Infinity;
   let large = Infinity;
   for (let i = 0; i < runs; i += 1) {
     small = Math.min(
       small,
-      batch(() => work(n), reps),
+      batch(() => work(n), reps, clock),
     );
     large = Math.min(
       large,
-      batch(() => work(4 * n), reps),
+      batch(() => work(4 * n), reps, clock),
     );
   }
   return { small, large, growth: large / Math.max(small, 1), reps };
@@ -77,3 +80,9 @@ export function measureScaling(work: (n: number) => unknown, n: number, runs = 5
 
 export const describeScaling = (label: string, n: number, s: Scaling) =>
   `${label}: n=${n} ×${s.reps} ${s.small.toFixed(1)} ms CPU, 4n ${s.large.toFixed(1)} ms CPU, growth ${s.growth.toFixed(2)}×`;
+
+/**
+ * An absolute wall-clock bound scaled for CI (TS-08), the same factor as `ciMs` of `@mish/service-kit/testing`
+ * (this package does not depend on the service kit). Only for hang guards far above the expected time.
+ */
+export const ciMs = (ms: number): number => ms * (process.env['CI'] ? 3 : 1);

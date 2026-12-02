@@ -66,9 +66,10 @@ describe('synthetic files', () => {
     },
   );
 
-  it('three models with distinct names, two chapters; the chapter image has a text for a screen reader', () => {
+  it('three models with distinct names, three chapters; the chapter image has a text for a screen reader', () => {
     expect(new Set(SEED_MODELS.map((m) => m.name)).size).toBe(3);
-    expect(SEED_CHAPTERS).toHaveLength(2);
+    expect(SEED_CHAPTERS).toHaveLength(3);
+    expect(SEED_CHAPTERS.filter((c) => c.onlyForGroup).map((c) => c.key)).toEqual(['skupina']);
     expect(SEED_IMAGE.alt.trim().length).toBeGreaterThan(10);
     const ref = { id: 'm', areasTextureId: 't' };
     const input = SEED_CHAPTERS[0]!.input({ koule: ref, valec: ref, anuloid: ref }) as {
@@ -80,7 +81,7 @@ describe('synthetic files', () => {
 
 describe('seed quizzes (M3-12, PLAN-M3 §5.3)', () => {
   const refs = Object.fromEntries(SEED_MODELS.map((m) => [m.key, { id: `${m.key}-id`, areasTextureId: `${m.key}-t` }]));
-  const chapters = { tvary: { id: 'ch-tvary' }, anuloid: { id: 'ch-anuloid' } };
+  const chapters = { tvary: { id: 'ch-tvary' } };
   const inputs = SEED_QUIZZES.map((q) => q.input(refs as never, chapters) as unknown as QuizInput);
   let n = 0;
   const makeId = () => `id${n++}`;
@@ -159,15 +160,31 @@ describe('SeedApi.findByName (DEVCR-M3-3 NIT-5: the exact name past the first 50
   });
 });
 
-/** An in-memory API with the calls the seed makes; counts what it created. */
-function fakeApi() {
+/**
+ * An in-memory API with the calls the seed makes; counts what it created. Like the server it turns a data-URL picture
+ * into a stored file id (CH-033) unless `keepDataUrls` (the Done-list mutant), and publishing a chapter grants it to
+ * every signed-in user.
+ */
+function fakeApi({ keepDataUrls = false } = {}) {
+  type Item = { name: string; state: string; version: number; content?: unknown; memberIds?: string[] };
+  type Grant = { id: string; target: { type: string; groupId?: string } };
   const items = {
-    models: new Map<string, { name: string; state: string; version: number }>(),
-    chapters: new Map(),
-    quizzes: new Map(),
+    models: new Map<string, Item>(),
+    chapters: new Map<string, Item>(),
+    quizzes: new Map<string, Item>(),
+    groups: new Map<string, Item>(),
   };
+  const grants = new Map<string, Grant[]>();
+  const students = new Map([['bart', 'sub-bart']]);
+  const known = new Set<string>();
   let next = 0;
-  const created = { models: 0, chapters: 0, quizzes: 0, uploads: 0 };
+  const created = { models: 0, chapters: 0, quizzes: 0, groups: 0, uploads: 0 };
+  const toFiles = (content: unknown) =>
+    JSON.parse(JSON.stringify(content), (key, value: unknown) =>
+      key === 'file' && !keepDataUrls && typeof (value as { url?: unknown }).url === 'string'
+        ? { imageId: `img-${next++}` }
+        : value,
+    ) as unknown;
   const api = {
     baseUrl: 'https://seed.test',
     async upload() {
@@ -178,48 +195,90 @@ function fakeApi() {
       return operation;
     },
     async findByName(listing: string, name: string) {
-      const map =
-        listing === '/api/models' ? items.models : listing === '/api/quizzes' ? items.quizzes : items.chapters;
+      const map = items[listing.slice('/api/'.length) as keyof typeof items];
       return [...map].find(([, item]) => item.name === name)?.[0] ?? null;
     },
-    async call(method: string, path: string, body?: { name?: string; version?: number }) {
-      const [, , kind, id, action] = path.split('/') as [
+    async call(method: string, path: string, body?: Record<string, unknown>) {
+      const url = new URL(path, 'https://seed.test');
+      const [, , kind, id, action, grantId] = url.pathname.split('/') as [
         string,
         string,
-        'models' | 'chapters' | 'quizzes',
+        keyof typeof items | 'users',
+        string?,
         string?,
         string?,
       ];
+      if (kind === 'users') {
+        const login = url.searchParams.get('q')!;
+        return known.has(login) && students.has(login) ? [{ id: students.get(login), login, name: login }] : [];
+      }
       const map = items[kind];
       if (method === 'POST' && !id) {
         const newId = `${kind}-${next++}`;
-        map.set(newId, { name: body!.name!, state: 'draft', version: 1 });
+        map.set(newId, {
+          name: body!['name'] as string,
+          state: 'draft',
+          version: 1,
+          content: kind === 'chapters' ? toFiles(body!['content']) : undefined,
+          memberIds: kind === 'groups' ? [] : undefined,
+        });
         created[kind]++;
         return kind === 'models' ? { id: 'op', state: 'succeeded', resource: { id: newId } } : { id: newId };
       }
       const item = map.get(id!)!;
       if (method === 'POST' && action === 'publish') {
-        expect(body?.version).toBe(item.version);
+        expect(body?.['version']).toBe(item.version);
         item.state = 'published';
         item.version++;
+        if (kind === 'chapters')
+          grants.set(id!, [...(grants.get(id!) ?? []), { id: `g${next++}`, target: { type: 'all-authenticated' } }]);
         return undefined;
+      }
+      if (kind === 'groups' && action === 'members') {
+        item.memberIds = [...new Set([...item.memberIds!, ...(body!['userIds'] as string[])])];
+        return { id, ...item };
+      }
+      if (kind === 'chapters' && action === 'access-grants') {
+        const list = grants.get(id!) ?? [];
+        if (method === 'GET') return list;
+        if (method === 'DELETE') {
+          grants.set(
+            id!,
+            list.filter((g) => g.id !== grantId),
+          );
+          return undefined;
+        }
+        list.push({ id: `g${next++}`, target: body!['target'] as Grant['target'] });
+        grants.set(id!, list);
+        return list.at(-1);
       }
       return { id, ...item, otherTextures: [{ id: `${id}-oblasti` }] };
     },
   };
+  const knowStudent = async (login: string) => {
+    known.add(login);
+  };
   // seed() checks the release's guides with a plain fetch.
   const guides = async () => new Response(JSON.stringify([{ id: 'a' }, { id: 'b' }]));
-  return { api: api as unknown as SeedApi, items, created, guides };
+  return { api: api as unknown as SeedApi, items, grants, created, guides, knowStudent };
 }
 
+const withGuides = async <T>(fake: ReturnType<typeof fakeApi>, run: () => Promise<T>) => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fake.guides as typeof fetch;
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+};
+
 describe('seed', () => {
-  it('creates and publishes 3 models, 2 chapters and 2 quizzes; a second run creates nothing; an unpublished item is republished', async () => {
+  it('creates and publishes 3 models, a group, 3 chapters and 2 quizzes; a second run creates nothing; an unpublished item is republished', async () => {
     const fake = fakeApi();
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = fake.guides as typeof fetch;
-    try {
-      const first = await seed(fake.api, () => {});
-      expect(fake.created).toEqual({ models: 3, chapters: 2, quizzes: 2, uploads: 12 });
+    await withGuides(fake, async () => {
+      const first = await seed(fake.api, () => {}, fake.knowStudent);
+      expect(fake.created).toEqual({ models: 3, chapters: 3, quizzes: 2, groups: 1, uploads: 12 });
       expect(
         [...fake.items.models.values(), ...fake.items.chapters.values(), ...fake.items.quizzes.values()].every(
           (i) => i.state === 'published',
@@ -231,16 +290,57 @@ describe('seed', () => {
       anuloid.state = 'draft';
       const timed = fake.items.quizzes.get(first.quizzes['na-cas']!.id)!;
       timed.state = 'draft';
-      const second = await seed(fake.api, () => {});
-      expect(fake.created).toEqual({ models: 3, chapters: 2, quizzes: 2, uploads: 12 });
+      const second = await seed(fake.api, () => {}, fake.knowStudent);
+      expect(fake.created).toEqual({ models: 3, chapters: 3, quizzes: 2, groups: 1, uploads: 12 });
       expect(Object.values(second.models).every((m) => m.reused)).toBe(true);
+      expect(Object.values(second.groups).every((g) => g.reused)).toBe(true);
       expect(Object.values(second.chapters).every((c) => c.reused)).toBe(true);
       expect(Object.values(second.quizzes).every((q) => q.reused)).toBe(true);
       expect(anuloid.state).toBe('published');
       expect(timed.state).toBe('published');
-    } finally {
-      globalThis.fetch = realFetch;
-    }
+    });
+  });
+
+  it('V11-11: the group has bart (made known first, R61), and the group chapter is granted only to it, again after a re-run', async () => {
+    const fake = fakeApi();
+    await withGuides(fake, async () => {
+      const first = await seed(fake.api, () => {}, fake.knowStudent);
+      const group = fake.items.groups.get(first.groups['rocnik']!.id)!;
+      expect([group.name, group.memberIds]).toEqual(['1. ročník (ukázka)', ['sub-bart']]);
+      const only = (key: string) => fake.grants.get(first.chapters[key]!.id)!.map((g) => g.target);
+      expect(only('skupina')).toEqual([{ type: 'group', groupId: first.groups['rocnik']!.id }]);
+      // The other chapters keep "all signed-in users" from publishing.
+      expect(only('tvary')).toEqual([{ type: 'all-authenticated' }]);
+
+      // Someone removed bart and granted the chapter to everyone: the next run puts it back.
+      group.memberIds = [];
+      fake.grants.get(first.chapters['skupina']!.id)!.push({ id: 'extra', target: { type: 'all-authenticated' } });
+      await seed(fake.api, () => {}, fake.knowStudent);
+      expect(group.memberIds).toEqual(['sub-bart']);
+      expect(only('skupina')).toEqual([{ type: 'group', groupId: first.groups['rocnik']!.id }]);
+    });
+  });
+
+  it('V11-11 Done-list mutant: a chapter picture still stored as a data URL fails the seed (CH-033, DATA-005)', async () => {
+    const fake = fakeApi({ keepDataUrls: true });
+    await withGuides(fake, async () => {
+      await expect(seed(fake.api, () => {}, fake.knowStudent)).rejects.toThrow(
+        /Základní tvary \(ukázka\): 1 of 1 pictures are not stored files/,
+      );
+    });
+  });
+
+  it('a group member the API does not know yet (never signed in) stops the seed with a clear message', async () => {
+    const fake = fakeApi();
+    await withGuides(fake, async () => {
+      await expect(
+        seed(
+          fake.api,
+          () => {},
+          async () => {},
+        ),
+      ).rejects.toThrow(/bart: not found among students/);
+    });
   });
 });
 

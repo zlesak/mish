@@ -2,7 +2,10 @@
 
 - **Stav:** první verze, 2026-11-28 (#94, M1); aktualizace M2 2026-11-30 (M2-14: V5 a V12 podle nahrávání, obsahu,
   importu a převodu z M2-4, M2-5, M2-11, M2-12); aktualizace M3 2026-12-01 (M3-12: V4 pro kvízy a výsledky, nová
-  kapitola V11 business logika – limity, časování, souběh pokusu). Cílová úroveň **ASVS 4.0.3, Level 2**.
+  kapitola V11 business logika – limity, časování, souběh pokusu); aktualizace v1.1 2026-12-02 (V11-11: řádky „(v1.1)“
+  pro obrázky kapitol, skupiny a kód pro zápis, data v prohlížeči a starší soubory modelu; hrozby T-B7-07…11, T-B9-*,
+  T-B10-*, T-B4-12 v [analýze](threat-model.md#v11--obrázky-skupiny-data-v-prohlížeči-a-starší-soubory-modelu)).
+  Cílová úroveň **ASVS 4.0.3, Level 2**.
 - **Rozsah:** kapitoly V1–V5, V7–V9, V11–V14 (požadavky úrovně L1 a L2; L3 jen kde je zmíněno).
   V6 (uložená kryptografie) a V10 (škodlivý kód) doplní #94 v dalším kroku před penetračním testem (M5).
 - **Navazuje na:** [analýza hrozeb](threat-model.md) (ID `T-…`), [ADR 0004](../adr/0004-nastroje-platformy-v1.md),
@@ -146,9 +149,12 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 4.1.2 (M3) | … i u kvízů: student neurčí, co dostane | Otázky jen přes pokus ve studentském tvaru, `getQuiz` 403 pro studenta (QZ-038), klíč jen vlastník a správce (AUTH-013, Q16); pole klíče se ve výsledku objeví jen podle R47 – rozhoduje server, ne parametr klienta | M3-4, M3-5 | splněno (e2e `quiz-security.spec.ts` S1) |
 | 4.1.3 | Nejmenší oprávnění | Matice s výchozím `deny` (chybějící role, `undecided`) | #111, #17 | návrh |
 | 4.1.3 (M3) | Nejmenší oprávnění u výsledků | Učitel vidí výsledky jen kvízů, které právě vlastní (R49); správce jen čte; `conversionWarning` modelu dostane jen učitel a správce (M3-12, i v API) | M3-5, M3-12 | splněno |
+| 4.1.3 (v1.1) | Nejmenší oprávnění u skupin a hledání studentů | Učitel jen své skupiny, cizí `404` (Q14 B, CRS-019); hledání studentů samostatná operace jen pro učitele a správce, ≥ 3 znaky, ≤ 20, bez e-mailu a rolí (AUTH-026); postup čtení jen vlastní (CH-032) | V11-4, V11-7 | splněno (generované buňky, `courses.test.ts`, `users.test.ts`) |
 | 4.1.5 | Bezpečné selhání (i při výjimce) | Výjimka v kontrole = zamítnutí, ne povolení; test pro každou buňku včetně `deny` | #17 | návrh |
 | 4.2.1 | Ochrana proti IDOR | Každá operace s ID načte objekt a ověří podmínku matice; soubor proti stromu modelu (FILE-019); D7 404 | #17, #23 | návrh |
 | 4.2.1 (M3) | IDOR u pokusů a výsledků | Cizí pokus `404` (ASM-017); výsledek čte student, aktuální vlastník kvízu (projekce s náhrobkem) a správce s auditem, jiný učitel `403` (ASM-055); generované buňky matice | M3-5 | splněno (buňky matice, e2e S6 bart i dana) |
+| 4.2.1 (v1.1) | IDOR u obrázků, skupin a starších souborů modelu | Obrázek jen přes kapitolu, kterou volající smí číst (FILE-026, uložení ověří každé `imageId`, CH-033); cizí skupina neexistuje (CRS-019); starší soubor modelu jen pro snímek pokusu/výsledku nebo učitele/správce (FILE-028); vše `404` + audit `denied` | V11-5, V11-7, V11-9 | splněno (e2e `chapter-images.spec.ts`, `models-impact.spec.ts`, exit-v11) |
+| 4.2.1 (v1.1, přístup přes skupinu) | Odebraný člen ztratí přístup hned | Členství se čte při každém požadavku; detail, výpis, obrázky a postup ze stejné definice (`access.ts`, CRS-016); smazání skupiny odebere granty (`GroupDeleted`, CRS-020) | V11-7 | splněno (exit-v11: odebraný člen hned `404`; Done-list mutant „skupina bez kontroly v detailu“) |
 | 4.2.2 | Ochrana proti CSRF | Autentizace jen hlavičkou `Authorization` (prohlížeč ji sám nepřidá), žádné cookies v app; CORS bez cizích originů | #17, #14 | návrh |
 | 4.3.1 | Administrační rozhraní s vícefaktorovým ověřením | Administrační centrum v app se ruší (#28); konzole Keycloaku blokovaná na bráně (W2, #14), účty `MISH-spravci` s OTP (T-B5-06) | #94, #14 | mezera (OTP); konzole v řešení |
 | 4.3.2 | Výpis adresářů vypnutý, metadata (`.git`, `.DS_Store`) nedostupná | nginx bez `autoindex`, adresář vydání obsahuje jen výstup buildu | #14, #101 | návrh |
@@ -164,12 +170,14 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 5.1.4 | Strukturovaná data silně typovaná a ověřená schématem | OpenAPI + zod (DS-03, KD-03); ID `^[A-Za-z0-9_-]+$` | #17, #21 | návrh |
 | 5.1.5 | Přesměrování jen na povolené cíle | `post_logout_redirect_uri` a `redirect_uri` jen z realmu; aplikace nepřesměrovává podle parametru (návrat po přihlášení jen na relativní cestu) | #21, #100 | návrh |
 | 5.2.1 | HTML z WYSIWYG sanitizované | Bloky JSON (Editor.js/Tiptap, M2-10); inline HTML se při uložení i importu parsuje do stromu povolených uzlů a znovu serializuje (`parseContent`, `@mish/content`), renderer staví React prvky bez `dangerouslySetInnerHTML` (VO-04); korpus 70 škodlivých vzorků s mutanty (T-B7-01) | #25, #49, M2-2, M2-5 | splněno |
+| 5.2.1 (v1.1) | Vložený obsah z Wordu/webu, interní odkazy | Čistič vložení v prohlížeči zjednoduší HTML na bloky editoru, server dál ukládá jen výstup `parseContent` (T-B7-10); interní odkaz je relativní cesta přes `safeHref`, `//` a `/\` vyloučené (CH-034, CH-035) | V11-6 | splněno |
 | 5.2.2 | Nestrukturovaná data sanitizovaná | Texty se ukládají doslova a kódují při výstupu (React) | #17, #18 | návrh |
 | 5.2.3 | Ochrana proti SMTP/IMAP injection | App e-maily neposílá (jen Keycloak) | – | N/A |
 | 5.2.4 | Žádné `eval()` a dynamický kód | CSP bez `unsafe-eval`; ESLint `no-eval`, `no-new-func` | #13, #14 | návrh |
 | 5.2.5 | Ochrana proti template injection | Šablony se na serveru nevykreslují (VO-06) | – | N/A |
 | 5.2.6 | Ochrana proti SSRF | App nevolá URL ze vstupu: import z Moodlu (M2-11) obrázek z cizího serveru nestahuje (`EXTERNAL_IMAGE`), odkazy dovnitř archivu zůstanou textem; převod GLB s jakoukoli URI odmítne (T-B4-11) | #115, M2-11, M2-12 | splněno |
 | 5.2.7 | SVG se skripty sanitizované nebo zakázané | SVG jako textura nebo model odmítnuto (typ podle obsahu, T-B4-05); SVG v kapitole jen kanonický výstup whitelistu `sanitizeSvg` (bez `script`, `on*`, `use`, `foreignObject`, externích `href`), vykreslené jen přes `<img>` (T-B7-02, T-B7-03, 22 škodlivých SVG v testech); zbytek T-M2-R8 | #115, M2-11 | splněno |
+| 5.2.7 (v1.1) | SVG obrázky kapitol | Nahrání jen PNG/JPEG/WebP; SVG jen z importu a migrace přes `sanitizeSvg`, servírované `attachment` + CSP `sandbox` + `nosniff` (T-B7-08) | V11-5 | splněno |
 | 5.2.8 | Markdown, CSS, výrazové jazyky sanitizované | CSV oblastí se parsuje jako data (FILE), ne jako výraz; žádný Markdown z uživatele ve v1 | #43 | návrh |
 | 5.3.1 | Kódování výstupu podle interpretu | React (HTML), JSON serializace, `Content-Disposition` RFC 5987 (FILE-017) | #18, #23 | návrh |
 | 5.3.2 | Kódování zachová znakovou sadu | UTF-8 všude, `charset` v `Content-Type` | #14, #17 | návrh |
@@ -214,8 +222,11 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 8.1.4 | Detekce a alert na neobvyklý počet požadavků | Rate limit v nginx + alert z monitoringu (#96) | #96 | mezera (M4) |
 | 8.2.1 | Hlavičky proti cachování citlivých dat v prohlížeči | `/api` JSON `Cache-Control: no-store`; výjimka soubory modelu `private, immutable` (učební obsah, ne osobní údaje, R16) | #17, #14 | návrh |
 | 8.2.2 | V úložišti prohlížeče nejsou citlivá data | Tokeny jen v paměti (R16); v `localStorage` jen nastavení (jazyk, režim) | #21 | návrh |
+| 8.2.2 (v1.1) | IndexedDB: neuložené odpovědi a rozepsané koncepty | `mish-attempts` (R65) a `mish-drafts` (R57) drží jen vlastní odpovědi studenta / rozepsaný obsah učitele pod klíčem `sub`, nikdy token, klíč ani výsledek; fronta ≤ 20 záznamů × 100 odpovědí, smazání po odevzdání, uzavření, `deadline + 15 s`/24 h, koncept po uložení a 7 dnech (T-B10-01, T-B10-02) | V11-2, V11-3 | splněno; zbytek T-V11-R2 (sdílené PC do konce pokusu) |
 | 8.2.3 | Po skončení relace se data v prohlížeči smažou | Odhlášení zahodí tokeny a cache TanStack Query (`queryClient.clear()`) | #21 | návrh |
+| 8.2.3 (v1.1) | Odhlášení smaže data v IndexedDB | `signOut` čeká na `clearLocalData()` (smaže `mish-attempts` i `mish-drafts`, max 500 ms, nikdy nevyhodí); test i s `indexedDB`, který vyhodí výjimku | V11-3 | splněno (e2e odhlášení v `kvizy-offline.feature`); zbytek T-V11-R3 (jiná karta) |
 | 8.3.1 | Citlivá data v těle nebo hlavičce, ne v URL | ID v cestě nejsou osobní údaje; filtry podle jména autora jsou veřejné údaje obsahu; tokeny v hlavičce | #8 | návrh |
+| 8.3.1 (v1.1) | Kód pro zápis jen v těle | `joinGroup` nese kód v těle `POST`, nikdy v URL; pole `autoComplete=off`; kód se nikdy neloguje ani neaudituje (CRS-017) | V11-7, V11-8 | splněno |
 | 8.3.2 | Uživatel může data exportovat a smazat | Výpis a výmaz osobních dat (zástupná operace `/personal-data/**`, #110) | #110 | mezera (M4) |
 | 8.3.3 | Jasné informace o zpracování a souhlas | Informační cookie lišta (#68), prohlášení o zpracování (#39, #110); RUM bez souhlasu, protože bez osobních údajů | #68, #39, #110 | mezera (M4) |
 | 8.3.4 | Citlivá data identifikovaná, politika zacházení | Jako 1.8.1 | #110 | mezera (M4) |
@@ -247,8 +258,10 @@ Business logika ve v1 je hlavně pokus o kvíz: pořadí kroků, čas, souběh a
 | 11.1.1 | Toky jdou jen v pořadí kroků, bez přeskočení | Stavový automat pokusu `in-progress` → `submitted`/`closed` jedním podmíněným zápisem (ASM-021, ASM-046); odpověď ani odevzdání do uzavřeného pokusu (409 `ATTEMPT_CLOSED`, ASM-047); start konceptu nebo kvízu bez přístupu 404 (D7); nový pokus až po uzavření předchozího a do `maxAttempts` (ASM-049) | M3-5 | splněno |
 | 11.1.2 | Toky v realistickém lidském čase (žádné příliš rychlé odesílání) | Rychlost kroků ve v1 nic nerozhoduje: čas určuje server (`Clock`, `deadline`, tolerance 15 s, ASM-047), rychlé odeslání nic nezíská (hodnotí se jen odpovědi proti snímku), zápisy brzdí strop 2000 na pokus a zóna `attempt-write` | M3-5 | N/A (čas určuje server) |
 | 11.1.3 | Limity akcí na uživatele nebo celkem | Zóny nginx `attempt-write` (5 r/s, burst 20 na token) a `submit` (IP s burstem pro NAT třídy), 1 běžící pokus na (uživatel, kvíz), `maxAttempts`; k6 300 VU bez 429 u třídy, smyčka 429 (M3-11) | M3-5, M3-11 | splněno |
+| 11.1.3 (v1.1) | Limit pokusů o zápis kódem | 10 neúspěšných pokusů za 60 min na uživatele → `429 Retry-After` i se správným kódem, rezervace pokusu atomicky před vyhodnocením, TTL index (CRS-018) | V11-7 | splněno (falešné hodiny, hrany) |
 | 11.1.4 | Ochrana proti hromadnému zneužití (anti-automatizace) | Jako 11.1.3; přihlášení přes Keycloak (T-B5-03); anonym na API `401` | M3-5, #14 | splněno |
 | 11.1.5 | Logika chráněná proti známým útokům na business logiku | Klíč nikdy ke studentovi (T-B8-01 až -03), hodnocení jen na serveru (S4 s lint mutanty), skóre z klienta se nepřijímá, výsledek neměnný (ASM-061), souběh (ASM-020 s 20 paralelními odevzdáními) | M3-2, M3-5, M3-12 | splněno |
+| 11.1.5 (v1.1) | Pozdní odpověď z offline fronty | Server pravidla nemění: po `deadline + 15 s` se nepřijme (ASM-047), jen vyšší `clientSeq` (ASM-054); přehrávač řekne, co se nezapočítalo (ASM-063, T-B10-03) | V11-3 | splněno (e2e skutečný minutový limit) |
 | 11.1.6 | Bez TOCTOU a souběhových chyb v citlivých operacích | Start idempotentní (unikátní index „jeden běžící“), odevzdání idempotentní podle pokusu + `Idempotency-Key`, uzavírací úloha s `ctx.fence` a podmíněným přechodem; zápis odpovědi bere jen vyšší `clientSeq` (ASM-054); oprávnění `quiz.take` nad fakty téhož čtení, ze kterého vznikne snímek (DEVCR-M3-4) | M3-4, M3-5 | splněno |
 | 11.1.7 | Monitoring neobvyklých událostí v business logice | Audit čtení cizího výsledku správcem (`result.read-others`); dead-letter uzavírací úlohy a 429 zón jen v logu – alerty mimo VM až s #96 ([T-M3-R5](threat-model.md#zbytková-rizika-m3-kvízy)) | #96 | mezera (alerty M4) |
 | 11.1.8 | Konfigurovatelné alerty při automatizovaném útoku | Jako 11.1.7 | #96 | mezera (M4) |
@@ -258,9 +271,12 @@ Business logika ve v1 je hlavně pokus o kvíz: pořadí kroků, čas, souběh a
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
 |---|---|---|---|---|
 | 12.1.1 | Žádné velké soubory, které zaplní úložiště nebo způsobí DoS | 150 MiB na soubor (app `413 FILE_TOO_LARGE` při čtení proudu, nginx 151m jen na nahrávání a importu, bez bufferování), tělo proudem do GridFS (test růstu RSS), test 150 MB `perf/upload-150mb.ts` (M2-14, spouští se ručně) | #14, #44, M2-4 | splněno |
+| 12.1.1 (v1.1) | Velikost obrázků kapitol a těla kapitoly | Obrázek ≤ 5 MB (nginx location 6m, app `413 FILE_TOO_LARGE` bez dočtení), rozměry ≤ 8192² z hlavičky; uložení kapitoly ≤ 2 MiB (nginx `2m` s problem+json, app, schéma), ≤ 20 data URL na uložení | V11-5, V11-6 | splněno |
 | 12.1.2 | Komprimované soubory kontrolované na bomby | Vlastní čtečka ZIP: počet položek, součet deklarovaných velikostí ≤ 512 MiB, poměr komprese ≤ 100, ≤ 64 MiB přečteno na import, skutečné bajty počítané při proudu; clamd `AlertExceedsMax` → `tooLarge` (T-B7-06; bomba 64 MiB i lživý manifest testem odmítnuty) | #115, M2-11 | splněno |
 | 12.1.3 | Kvóta velikosti a počtu souborů na uživatele | Limit počtu souborů a hloubky stromu modelu, zóna `upload` 30 r/m; **kvóta na uživatele po M2 chybí** (zbytkové riziko T-M2-R2) | #44 | mezera |
+| 12.1.3 (v1.1) | Kvóta obrázků kapitol | Nepoužité obrázky smaže úklid po 24 h, osiřelé soubory GridFS po 1 h; **kvóta na nahrávajícího chybí** (V11-5 Q4, T-V11-R4) | follow-up | mezera |
 | 12.2.1 | Typ souboru ověřený podle obsahu | Magic bytes (GLB, JPEG, PNG), OBJ a CSV jako text UTF-8 bez NUL, role ve stromu jen se svými typy (FILE-013, T-B4-05); obrázky v kapitole podle magických bajtů data URL | #44, M2-4, M2-2 | splněno |
+| 12.2.1 (v1.1) | Typ obrázku kapitoly podle obsahu | Magické bajty PNG/JPEG/WebP, ne přípona ani `Content-Type` (FILE-023); `Content-Type` odpovědi z uloženého typu | V11-5 | splněno |
 | 12.3.1 | Název souboru od uživatele se nepoužije jako cesta | GridFS podle ID, název jen metadata | #23 | návrh |
 | 12.3.2 | Název souboru validovaný proti LFI | Jako 12.3.1; ID podle FILE-020 | #23 | návrh |
 | 12.3.3 | Ochrana proti RFI / SSRF z metadat souboru | App nestahuje URL ze souborů (odkazy v OBJ/MTL/GLB se řeší jen v rámci nahraného stromu) | #23, #20 | návrh |
@@ -269,8 +285,10 @@ Business logika ve v1 je hlavně pokus o kvíz: pořadí kroků, čas, souběh a
 | 12.3.6 | Nenačítá se funkčnost z nedůvěryhodných zdrojů | Bez CDN, remoty jen ze stejného originu (T-B6-01), závislosti z lockfile | #18, #13 | návrh |
 | 12.4.1 | Nahrané soubory mimo web root, omezená práva | GridFS v Mongu, ne souborový systém nginx | #23 | návrh |
 | 12.4.2 | Nahrané soubory kontrolované antivirem | clamd v kroku `VIRUS_SCAN` jako první krok `file-check` i importu archivu, fail-closed, EICAR v testech i e2e (D3, T-B4-01, T-B4-02); signaturový antivirus nechává zbytek T-M2-R1 | #86, M2-4, M2-11 | splněno |
+| 12.4.2 (v1.1) | Antivirus u obrázků kapitol | clamd synchronně při nahrání, nedostupný → `503 Retry-After` (fail-closed), malware → `422` + audit; migrace a import obrázků clamd neprocházejí (T-V11-R4) | V11-5 | splněno (`images-clamd.test.ts`, EICAR) |
 | 12.5.1 | Web servíruje jen povolené přípony | nginx servíruje jen adresář vydání (JS, CSS, HTML, fonty, obrázky); ostatní `404` | #14 | návrh |
 | 12.5.2 | Nahrané soubory se nikdy nespustí jako HTML/JS | Stahování jen přes `/api`, `attachment` + `nosniff`; CSP | #23, #14 | návrh |
+| 12.5.2 (v1.1) | Obrázek kapitoly se nespustí jako HTML/JS | Stahování jen přes `/api` s tokenem do `blob:`; `nosniff`; rastr `inline`, SVG `attachment` + CSP `default-src 'none'; sandbox`; metadata vyříznutá (FILE-025, T-B7-09) | V11-5 | splněno |
 | 12.6.1 | Allow list cílů, kam server posílá požadavky | App volá jen Mongo, clamd, Keycloak (konfigurace); odchozí provoz z kontejneru app omezený sítí compose | #14 | návrh |
 
 ## V13 API a webové služby
@@ -326,8 +344,9 @@ Mezery a odchylky, které musí vlastník vyřešit nebo zapsat do [registru riz
 |---|---|---|---|
 | Politika hesel, upozornění, obnova, OTP pro správce | 2.1.1, 2.1.7, 2.1.8, 2.2.3, 2.3.2, 2.5.5–2.5.7, 2.8.x, 4.3.1 | #94, #100 | M1 (politika, OTP správců), SMTP s M4 |
 | Realm pro produkci bez testovacího klienta, události přihlášení ([R-23](../risks.md#registr)) | 1.2.4, 7.2.1 | #100, #101 | M1 |
-| Kvóta úložiště (po M2 stále chybí, [T-M2-R2](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 12.1.3 | #44 | v1.1, nebo dřív podle spouštěče v T-M2-R2 |
-| Metadata obrázků (EXIF) v kapitolách a texturách ([T-M2-R10](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 8.3.x | #51 | v1.1 |
+| Kvóta úložiště (po v1.1 stále chybí pro soubory modelů i obrázky kapitol, [T-M2-R2](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import), [T-V11-R4](threat-model.md#zbytková-rizika-v11)) | 12.1.3 | #44, follow-up v1.1 | podle spouštěče v T-M2-R2 (disk > 70 %) |
+| Metadata obrázků (EXIF) – **obrázky kapitol uzavřeno ve v1.1** (T-B7-09), textury modelů zůstávají ([T-M2-R10](threat-model.md#zbytková-rizika-m2-nahrávání-převod-obsah-import)) | 8.3.x | #44 (textury) | při první textuře z fotky s polohou |
+| Data v prohlížeči na sdíleném PC do konce pokusu, jiná karta po odhlášení ([T-V11-R2, R3](threat-model.md#zbytková-rizika-v11)) | 8.2.2, 8.2.3 | follow-up v1.1 | pilot (M4) |
 | Logy a alerty mimo VM (po M3 i neobvyklé události pokusů: dead-letter uzavírání, 429 zón) | 1.7.2, 7.3.3, 8.1.4, 11.1.7, 11.1.8 | #96 | M4 |
 | Osobní údaje: klasifikace, export a výmaz, retence, souhlas | 1.8.x, 8.3.2–8.3.5, 8.3.7, 8.3.8 | #110, #39 | M4 |
 | Správa klíčů | 1.6.1 | #94, #93 | M4 |

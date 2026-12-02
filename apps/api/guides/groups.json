@@ -1,0 +1,157 @@
+{
+  "id": "groups",
+  "title": "Skupiny studentů",
+  "area": "chapter",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny. Skupina sama nic nezpřístupňuje: kapitolu jí zpřístupníte v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Ve výpisu kapitol zvolte <b>Skupiny</b>. Stránka vypíše vaše skupiny s počtem členů.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Nová skupina</b>, vyplňte <b>Název skupiny</b> (a případně popis) a potvrďte <b>Založit skupinu</b>. Otevře se detail nové skupiny.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/groups-list.webp"
+        },
+        "alt": "Stránka Skupiny se seznamem skupin učitelky a tlačítkem Nová skupina",
+        "caption": "Vaše skupiny",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h4",
+      "type": "header",
+      "data": {
+        "text": "Členové",
+        "level": 2
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V části <b>Přidat studenty</b> napište aspoň 3 znaky jména nebo loginu. Najdou se jen studenti, kteří se do MISH už aspoň jednou přihlásili, nejvýš 20 výsledků.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "U studenta zvolte <b>Přidat</b>. Student se objeví v seznamu <b>Členové skupiny</b> a hned vidí kapitoly zpřístupněné skupině.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Člena odeberete tlačítkem <b>Odebrat</b> a potvrzením. Kapitoly, které měl jen přes tuto skupinu, přestane vidět okamžitě; jeho výsledky zůstanou.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i6",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/groups-detail.webp"
+        },
+        "alt": "Detail skupiny se seznamem členů, hledáním studentů a částí Kód pro zápis",
+        "caption": "Detail skupiny",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h7",
+      "type": "header",
+      "data": {
+        "text": "Kód pro zápis",
+        "level": 2
+      }
+    },
+    {
+      "id": "p8",
+      "type": "paragraph",
+      "data": {
+        "text": "Studenty, kteří se ještě nikdy nepřihlásili, nebo celý ročník najednou přidáte kódem: student ho zadá na stránce <b>Zapsat se kódem</b> a stane se členem skupiny."
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V části <b>Kód pro zápis</b> vyberte, do kdy kód platí (nejvýš rok), a zvolte <b>Vygenerovat nový kód</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kód (osm znaků, například <code>K7MP-3QXA</code>) se ukáže jen jednou: zkopírujte ho tlačítkem <b>Zkopírovat kód</b> a pošlete studentům. Nový kód zneplatní předchozí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kód vypnete tlačítkem <b>Vypnout kód</b>, třeba když koluje mimo skupinu. Už zapsaní členové zůstanou.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i10",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/groups-code.webp"
+        },
+        "alt": "Dialog Nový kód pro zápis s vygenerovaným kódem a tlačítkem Zkopírovat kód",
+        "caption": "Vygenerovaný kód pro zápis",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Kód sám přístup ke kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kapitol."
+      }
+    }
+  ]
+}

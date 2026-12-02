@@ -75,6 +75,8 @@ export const STEP_KINDS = [
   'selectText',
   'scrollTo',
   'wait',
+  'signInAs',
+  'offline',
 ];
 
 /** Everything wrong with one step of the config (empty = the script can replay it). */
@@ -97,6 +99,8 @@ export function stepProblems(step) {
   if (kind === 'waitForCount' && !(value?.text && Number.isInteger(value?.count) && value.count > 0))
     return ['waitForCount needs { text, count }'];
   if (kind === 'wait' && !(Number.isInteger(value) && value > 0 && value <= 5000)) return ['wait is 1–5000 ms'];
+  if (kind === 'signInAs' && !(typeof value === 'string' && /^[a-z]+$/.test(value))) return ['signInAs needs a user'];
+  if (kind === 'offline' && typeof value !== 'boolean') return ['offline is true or false'];
   return [];
 }
 
@@ -129,6 +133,11 @@ async function runStep(page, step) {
   else if ('selectText' in step) await selectText(page, step.selectText);
   else if ('scrollTo' in step)
     await page.locator(step.scrollTo).first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  else if ('signInAs' in step) {
+    // Another persona in the same guide (the overview of a student and of a teacher): Keycloak's SSO cookie goes first.
+    await page.context().clearCookies();
+    await signIn(page, step.signInAs);
+  } else if ('offline' in step) await page.context().setOffline(step.offline);
   else await page.waitForTimeout(step.wait);
 }
 

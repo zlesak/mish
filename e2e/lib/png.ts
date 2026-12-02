@@ -22,7 +22,11 @@ function chunk(type: string, data: Buffer): Buffer {
   return out;
 }
 
-export function makePng(width: number, height: number): Buffer {
+/**
+ * `text` adds tEXt chunks (keyword → value) after the header: metadata such as a camera's location, which neither the
+ * browser's re-encoding nor the server's metadata strip may keep (FILE-025, exit-v11).
+ */
+export function makePng(width: number, height: number, { text = {} }: { text?: Record<string, string> } = {}): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -41,6 +45,7 @@ export function makePng(width: number, height: number): Buffer {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
+    ...Object.entries(text).map(([keyword, value]) => chunk('tEXt', Buffer.from(`${keyword}\0${value}`, 'latin1'))),
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ]);

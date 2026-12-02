@@ -1,0 +1,90 @@
+{
+  "id": "chapter-access",
+  "title": "Zpřístupnit kapitolu",
+  "area": "chapter",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Publikovaná kapitola je nejdřív zpřístupněná <b>všem přihlášeným</b>. V panelu <b>Zpřístupnění</b> v detailu kapitoly určíte, kdo ji smí číst: všichni přihlášení, skupina nebo jeden student, případně jen v určitém období. Panel vidí vlastník kapitoly a správce."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete detail své publikované kapitoly. Pod textem je panel <b>Zpřístupnění</b> se seznamem toho, komu je kapitola zpřístupněná, odkdy a dokdy a zda zpřístupnění právě platí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Přidat zpřístupnění</b>, v poli <b>Komu</b> vyberte <b>Skupině</b> (a skupinu), <b>Jednomu studentovi</b> (hledáním podle jména nebo loginu), nebo <b>Všem přihlášeným</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Volitelně vyplňte <b>Od</b> a <b>Do</b>: den „do“ platí celý, prázdné pole znamená bez omezení. Potvrďte <b>Zpřístupnit</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-access-panel.webp"
+        },
+        "alt": "Panel Zpřístupnění kapitoly se zpřístupněním skupině 1. ročník",
+        "caption": "Panel Zpřístupnění",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-access-add.webp"
+        },
+        "alt": "Formulář Přidat zpřístupnění s volbou Skupině a výběrem skupiny",
+        "caption": "Přidání zpřístupnění skupině",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Má-li kapitolu číst jen skupina, odeberte zpřístupnění <b>Všichni přihlášení</b> tlačítkem <b>Odebrat</b> a potvrďte. Když žádné zpřístupnění neplatí, panel upozorní, že kapitolu teď nikdo nečte.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Platí součet všech zpřístupnění. Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí, že kapitola neexistuje; stejně tak obrázky a kvízy kapitoly. Skupina jiného učitele se v panelu ukáže jen jako <i>Skupina jiného učitele</i>."
+      }
+    }
+  ]
+}

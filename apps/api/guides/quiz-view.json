@@ -119,7 +119,7 @@
             "items": []
           },
           {
-            "content": "Odpověď se uloží sama a u otázky se objeví <b>Uloženo</b>. U otevřené otázky se ukládá po krátké pauze v psaní. Když se spojení přeruší, odpovědi zůstanou na stránce a uloží se, jakmile se obnoví; stránku do té doby nezavírejte.",
+            "content": "Odpověď se uloží sama a u otázky se objeví <b>Uloženo</b>. U otevřené otázky se ukládá po krátké pauze v psaní. Když se spojení přeruší, odpovídejte dál (návod níže, <i>Bez připojení</i>).",
             "meta": {},
             "items": []
           }
@@ -185,6 +185,60 @@
         "alt": "Otázka na označení oblasti na 3D modelu koule se zvýrazněnou oblastí a volbou oblasti podle písmene",
         "caption": "Otázka na model: klik do scény nebo volba písmena",
         "withBorder": true
+      }
+    },
+    {
+      "id": "h22",
+      "type": "header",
+      "data": {
+        "text": "Bez připojení",
+        "level": 2
+      }
+    },
+    {
+      "id": "s23",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Když vypadne síť, nad otázkami se objeví hláška <i>Spojení se serverem se přerušilo</i> s počtem odpovědí, které čekají na odeslání. Odpovídejte dál: odpovědi se drží na stránce i v tomto prohlížeči.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Jakmile se spojení vrátí, odpovědi se odešlou samy a u otázek se objeví <b>Uloženo</b>. Okno můžete i zavřít: až kvíz po návratu sítě otevřete znovu, neodeslané odpovědi se pošlou.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Stránku bez připojení neobnovujte: aplikace se bez sítě nenačte, odpovědi ale v prohlížeči zůstanou do návratu sítě.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i24",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-view-offline.webp"
+        },
+        "alt": "Otázka kvízu s hláškou Spojení se serverem se přerušilo a počtem odpovědí na odeslání",
+        "caption": "Kvíz bez připojení",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p25",
+      "type": "paragraph",
+      "data": {
+        "text": "Čas běží dál podle serveru. Odpověď, která na server nedorazí do konce limitu a 15 sekund tolerance, se nezapočítá; kvíz vám po návratu sítě řekne, které otázky to jsou. Odpovědi čekající v prohlížeči se smažou po odeslání kvízu, po jeho uzavření a při odhlášení; na sdíleném počítači se proto vždy odhlaste."
       }
     },
     {

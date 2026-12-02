@@ -178,6 +178,13 @@
       "data": {
         "text": "Otázka nabízí jen <b>publikované modely</b>; koncept modelu jde vybrat, kvíz s ním ale jde uložit jen jako koncept. Model použitý v kvízu nejde smazat, dokud otázku na model z kvízu neodeberete; v detailu modelu najdete seznam kvízů, které ho používají. Přestane-li být model dostupný, detail kvízu a Kontrola to ohlásí a studenti kvíz nespustí, dokud ho neopravíte."
       }
+    },
+    {
+      "id": "p90",
+      "type": "paragraph",
+      "data": {
+        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>. Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech."
+      }
     }
   ]
 }

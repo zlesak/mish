@@ -110,7 +110,8 @@ MOD-010 a CRS-007 také, CRS-010 čeká na kurzy (v1.1). Tabulka pravidlo → te
 
 **v1.1 (1. 12. 2026):** [ADR 0007](adr/0007-rozsireni-v11.md) přidává 32 pravidel se stavem `nové ve v1.1`
 (MOD-019…021, FILE-023…028, CH-030…035, QZ-047, ASM-062…065, AUTH-026, CRS-014…020, NAV-005…007, DATA-005); ve sloupci
-Zdroj je u každého položka v1.1, která ho testuje. Tabulka pravidlo → test vznikne v `acceptance-v11.md` (V11-11).
+Zdroj je u každého položka v1.1, která ho testuje. Tabulka pravidlo → test je v [acceptance-v11.md](acceptance-v11.md)
+(V11-11): všech 32 má test, 24 i v e2e na nasazeném image.
 
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes

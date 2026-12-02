@@ -94,6 +94,25 @@ Typicky 1500–2200 s (25–37 min) za celé CI na jednom Macu (Colima 16 GiB, 1
 Na GitHubu by běžely prohlížeče paralelně na vlastních runnerech (cíl ≤ 15 min stále platí pro `e2e.yml`, až se
 workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znovu.
 
+## Flaky testy v v1.1
+
+- **`svg.test` „time is linear in the input“** (timeout 120 s na GitHubu, #217, #223): `packages/content/src/test/
+  scaling.ts` kalibroval dávku podle jednoho běhu měřeného časem CPU vlákna; Linux runnery ho čtou v tikách plánovače
+  (4–10 ms), běh pod tik dal 0 ms a dávka měla 2000 běhů (minuty CPU). Oprava V11-11: dávka se zdvojuje, dokud
+  nepřečte ≥ 30 ms CPU; `scaling.test.ts` to ověřuje falešnými hrubými hodinami (mutant stará kalibrace → 2000 běhů).
+- **Firefox „Page crashed“ při axe** na obrazovkách skupin a přehledu (Full CI #225): chyba Firefoxu z Playwrightu;
+  axe se v těch krocích ve Firefoxu přeskakuje, Chromium a WebKit kontrolují.
+- **Zamčení `bart`** (`user_temporarily_disabled`) při paralelních password grantech: cache tokenů v `e2e/lib/api.ts`
+  (V11-6).
+- **Menu účtu během tichého obnovení přihlášení** (V11-3): kroky čekají na `expectSignedIn`; produktová oprava je
+  follow-up.
+- **`models-impact.spec.ts` axe v tmavém režimu**: axe četl dialog během barevného přechodu po přepnutí schématu;
+  `emulateMedia` teď nastavuje i `reducedMotion: 'reduce'` (přechody okamžité, V11-11).
+- **Token z předchozího stacku**: cache tokenů (`e2e/.auth/token-*`) přežije `stack.sh down`/`up` a warm-up pak
+  dostane `401`; po novém stacku soubory smazat (follow-up: klíčovat cache i podle vydání).
+- **Exit v1.1** (`exit-v11.feature`, projekt `exit`): mimo běžnou sadu, běží ručně podle
+  [v11-exit.md](v11-exit.md) nad seedem.
+
 ## Flaky testy v M3 (opravené)
 
 Všechny měly stejnou příčinu: GitHub runner je 2–3× pomalejší než Mac a test čekal na čas, ne na stav (PLAN-M3 §8).
