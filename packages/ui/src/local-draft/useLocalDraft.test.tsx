@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalDraftOffer } from './LocalDraftOffer';
-import { createMemoryStore, type DraftStore } from './store';
+import { createMemoryStore, MAX_DRAFT_AGE_MS, type DraftStore } from './store';
 import { useLocalDraft } from './useLocalDraft';
 
 type Body = { text: string };
@@ -18,6 +18,7 @@ interface Props {
   sub?: string | undefined;
   id?: string;
   onRestore?: (b: Body) => void;
+  offerEnabled?: boolean;
 }
 let api: ReturnType<typeof useLocalDraft<Body>>;
 function Harness(p: Props) {
@@ -29,6 +30,7 @@ function Harness(p: Props) {
     start: START,
     current: p.current,
     dirty: p.dirty,
+    ...(p.offerEnabled === undefined ? {} : { offerEnabled: p.offerEnabled }),
     onRestore: p.onRestore ?? (() => {}),
     store: p.store,
     debounceMs: 5000,
@@ -139,13 +141,63 @@ describe('useLocalDraft', () => {
     await waitFor(() => expect(store.data.size).toBe(0));
   });
 
-  it('NAV-007: another user of the browser gets no offer and the record is purged', async () => {
+  it('NAV-007: another user of the browser gets no offer, and their fresh record is left alone (#234)', async () => {
     const store = createMemoryStore();
     await store.put('u2:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'cizí' } });
     render(<Harness store={store} current={START} dirty={false} />);
     await act(() => vi.advanceTimersByTimeAsync(100));
     expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
+    expect(store.data.has('u2:chapter:new')).toBe(true);
+  });
+
+  it('R57: records of any user older than seven days are purged at start', async () => {
+    const store = createMemoryStore();
+    const old = NOW - MAX_DRAFT_AGE_MS - 1;
+    await store.put('u2:chapter:new', { baseVersion: null, savedAt: old, body: { text: 'cizí' } });
+    await store.put('u1:quiz:q9', { baseVersion: 1, savedAt: old, body: { text: 'moje' } });
+    render(<Harness store={store} current={START} dirty={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(100));
     expect(store.data.size).toBe(0);
+  });
+
+  it('#234 NIT-3: reverting every edit deletes the record written before, so it is not offered stale next time', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'a' });
+    rerender(<Harness store={store} current={START} dirty={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(store.data.size).toBe(0);
+  });
+
+  it('#234 NIT-3: a restored draft whose edits are all reverted afterwards is deleted too', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'rozepsáno' } });
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(await screen.findByRole('button', { name: 'Obnovit' }));
+    rerender(<Harness store={store} current={{ text: 'rozepsáno' }} dirty />);
+    rerender(<Harness store={store} current={START} dirty={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(store.data.size).toBe(0);
+  });
+
+  it('#234 NIT-3: reverting before the first write cancels the write; a clean editor deletes nothing it never wrote', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'rozepsáno' } });
+    const del = vi.spyOn(store, 'delete');
+    const put = vi.spyOn(store, 'put');
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} offerEnabled={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty offerEnabled={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    rerender(<Harness store={store} current={START} dirty={false} offerEnabled={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(put).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
   });
 
   it('NAV-007: a failing store never throws at the editor', async () => {

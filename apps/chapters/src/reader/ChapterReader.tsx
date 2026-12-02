@@ -61,6 +61,8 @@ function Loader(props: RemoteAppProps) {
   // after it), so resuming costs no extra round trip before the first block (LCP). Not asked for when the URL names a step.
   const [params] = useSearchParams();
   const [anchoredAtOpen] = useState(() => params.has(SUBCHAPTER_PARAM));
+  // #234: when this visit began; progress cached before it (the last visit's) never decides where the chapter opens.
+  const [visitStart] = useState(() => Date.now());
   useGetChapterReadingProgress(chapterId, { query: { enabled: !anchoredAtOpen && chapterId !== '', retry: false } });
   const query = useGetChapter(chapterId, {
     query: {
@@ -102,6 +104,7 @@ function Loader(props: RemoteAppProps) {
       key={`${query.data.id}:${query.data.version}`}
       {...props}
       chapter={query.data}
+      visitStart={visitStart}
       onChanged={() => void query.refetch()}
     />
   );
@@ -126,21 +129,28 @@ function useSteps(chapter: Chapter): ReadingStep[] {
 /**
  * CH-031 (#88): a chapter opened without `?podkapitola=` opens on the last subchapter of the reader's progress, if the
  * content still has it. Decided once per visit, *before* the first block is drawn (replace, no flash, no layout
- * shift): the reader shows the loading skeleton until the progress is known. Later moves to the introduction (no
+ * shift): the reader shows the loading skeleton until the progress is known (this visit's answer, #234). Later moves to the introduction (no
  * parameter again) are the reader's own and are never undone. A failed progress request just opens the start.
  */
-function Resume(props: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
+function Resume({
+  visitStart,
+  ...props
+}: RemoteAppProps & { chapter: Chapter; visitStart: number; onChanged: () => void }) {
   const { Page, chapter } = props;
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
   const steps = useSteps(chapter);
   const [decided, setDecided] = useState(false);
   const anchored = params.has(SUBCHAPTER_PARAM);
+  // Not refetched here: the Loader's observer asks when the visit starts (a cached answer is stale, so it refetches).
   const progress = useGetChapterReadingProgress(chapter.id ?? '', {
-    query: { enabled: !decided && !anchored && Boolean(chapter.id), retry: false },
+    query: { enabled: !decided && !anchored && Boolean(chapter.id), retry: false, refetchOnMount: false },
   });
-  const target = resumeStepId(steps, progress.data?.lastSubchapterId);
-  const waiting = !decided && !anchored && progress.isPending && Boolean(chapter.id);
+  // #234: an answer from before this visit (the cache of the last one, which a later flush may have outdated) is not
+  // used: the page waits for the fresh one; a failed request opens the start.
+  const outdated = progress.dataUpdatedAt < visitStart;
+  const target = progress.isError || outdated ? null : resumeStepId(steps, progress.data?.lastSubchapterId);
+  const waiting = !decided && !anchored && !progress.isError && (progress.isPending || outdated) && Boolean(chapter.id);
   const resume = !decided && !anchored && !waiting && target !== null;
   // Remembered for the rest of the visit (state adjusted while rendering, as the React docs describe: no extra paint).
   if (!decided && !waiting && !resume) setDecided(true);

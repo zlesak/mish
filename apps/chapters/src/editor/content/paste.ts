@@ -203,6 +203,53 @@ function mergeNestedMarks(root: Element) {
   }
 }
 
+/** The most HTML that can be only "a picture" (what a browser copies for "Copy image" is a few hundred bytes). */
+const PICTURE_ONLY_MAX = 16 * 1024;
+
+/**
+ * "Copy image" in a browser puts `<img src="https://…">` (no text) on the clipboard next to the picture file: that
+ * paste is the picture, not a page of content whose address cannot be fetched (#234). Anything with text, or with more
+ * than one image, is content.
+ */
+export function isPictureOnlyHtml(html: string): boolean {
+  if (html.length > PICTURE_ONLY_MAX) return false;
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  return body.querySelectorAll('img').length === 1 && isBlank(body.textContent);
+}
+
+/**
+ * Deeper than this is not a document a person wrote (Word and the web stay below 20 levels): several steps of the
+ * cleaning look at a block's whole subtree, so on `<blockquote>` × 5000 their cost grows with the square of the depth
+ * (32 s measured, DEVCR-V11-6). Such a paste is kept as its text.
+ */
+export const MAX_PASTE_DEPTH = 64;
+
+/** The deepest element level of `root`, in one pass (a stack of children with their depth, no recursion). */
+function depthOf(root: Element): number {
+  let deepest = 0;
+  const stack: [Element, number][] = [[root, 0]];
+  for (let top = stack.pop(); top; top = stack.pop()) {
+    deepest = Math.max(deepest, top[1]);
+    if (deepest > MAX_PASTE_DEPTH) return deepest;
+    for (const child of top[0].children) stack.push([child, top[1] + 1]);
+  }
+  return deepest;
+}
+
+/** The text of an over-deep paste, as one paragraph (HTML-escaped by building it from a text node). */
+function textOnly(body: Element): string {
+  const p = body.ownerDocument.createElement('p');
+  const walker = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const parts: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest(DROP)) continue;
+    const text = (node.textContent ?? '').replace(NBSP, ' ').replace(/\s+/g, ' ').trim();
+    if (text) parts.push(text);
+  }
+  p.textContent = parts.join(' ');
+  return parts.length > 0 ? p.outerHTML : '';
+}
+
 /**
  * HTML from the clipboard → the editor's own tags. Returns the cleaned HTML; `report.droppedImages` counts the pictures
  * that were not kept. Client-side convenience only: the server sanitises again (R34).
@@ -212,6 +259,8 @@ export function cleanPastedHtml(html: string, report?: PasteReport): string {
   const body = doc.body;
   // Our own copy: ProseMirror's serialisation of the editor's content, already in the editor's markup.
   if (body.querySelector('[data-pm-slice]')) return body.innerHTML;
+  // Hostile or broken depth: bounded work, the text is kept (MAX_PASTE_DEPTH).
+  if (depthOf(body) > MAX_PASTE_DEPTH) return textOnly(body);
 
   for (const el of [...body.querySelectorAll(DROP)]) el.remove();
   // Word: lists first (they read `mso-list` from styles), then the styles become tags and are dropped.

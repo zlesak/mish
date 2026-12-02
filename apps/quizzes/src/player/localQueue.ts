@@ -2,7 +2,9 @@
 // reload or a closed tab loses nothing; the page sends them again when it reopens the attempt or the network comes back.
 // The server is unchanged (R44, ASM-047, ASM-054): a replay carries the same `clientSeq` the answer had (idempotent – the
 // server keeps only a higher one), and what arrives after `deadline + 15 s` is not counted; the page then says which
-// answers were lost (ASM-063). One record per user and attempt (`${sub}:${attemptId}`), only the student's own answers
+// answers were lost (ASM-063). One record per user, attempt and tab (`${sub}:${attemptId}:${tabId}`, #234: tabs never
+// overwrite each other; the tab that opens the attempt merges the records by the highest `seq` per question, read again
+// at that moment, and takes them over), only the student's own answers
 // (never a token, the key or a result), deleted after the submission, the closing, the sign-out (@mish/auth
 // LOCAL_DATABASES) and at the latest after the deadline + tolerance or 24 h (ASM-064, S9). Nothing here is ever logged.
 import { describeError, type LOCAL_DATABASES } from '@mish/auth';
@@ -31,6 +33,8 @@ export interface QueueRecord {
   key: string;
   userId: string;
   attemptId: string;
+  /** The tab (one page load) that owns the record: tabs never write each other's record (#234). */
+  tabId: string;
   quizId: string;
   /** The attempt's deadline (server time), null without a limit. */
   deadline: string | null;
@@ -48,7 +52,22 @@ export interface QueueStore {
   list(): Promise<QueueRecord[]>;
 }
 
-export const queueKey = (userId: string, attemptId: string) => `${userId}:${attemptId}`;
+export const queueKey = (userId: string, attemptId: string, tabId: string) => `${userId}:${attemptId}:${tabId}`;
+
+/**
+ * #234: the answers of several records of one attempt (its tabs) as one set – per question the highest `seq` wins
+ * (the same rule as the server's `$lt clientSeq`); on a tie the first record (newest, see `loadForQuiz`) stays.
+ */
+export function mergeEntries(records: readonly Pick<QueueRecord, 'entries'>[]): QueuedAnswers {
+  const out: QueuedAnswers = {};
+  for (const r of records) {
+    for (const [questionId, q] of Object.entries(r.entries)) {
+      const have = out[questionId];
+      if (have === undefined || q.seq > have.seq) out[questionId] = q;
+    }
+  }
+  return out;
+}
 
 /** Past `deadline + 15 s` (server time) or older than 24 h: the server would not take these answers any more. */
 export function isExpired(record: QueueRecord, nowMs: number): boolean {
@@ -125,6 +144,7 @@ function isRecord(value: unknown): value is QueueRecord {
     typeof r.key === 'string' &&
     typeof r.userId === 'string' &&
     typeof r.attemptId === 'string' &&
+    typeof r.tabId === 'string' &&
     typeof r.quizId === 'string' &&
     (r.deadline === null || typeof r.deadline === 'string') &&
     typeof r.skewMs === 'number' &&
@@ -150,14 +170,17 @@ export async function loadForQuiz(
   const all = await store.list();
   const live: QueueRecord[] = [];
   for (const r of all) {
-    const mine = isRecord(r) && r.userId === userId && r.quizId === quizId && r.key === queueKey(userId, r.attemptId);
+    const mine =
+      isRecord(r) && r.userId === userId && r.quizId === quizId && r.key === queueKey(userId, r.attemptId, r.tabId);
     const keep = isRecord(r) && (mine ? nowMs - r.updatedAt < MAX_AGE_MS : !isExpired(r, nowMs));
     if (keep) live.push(r);
     else await store.delete((r as { key?: unknown }).key as string);
   }
   live.sort((a, b) => b.updatedAt - a.updatedAt);
   for (const r of live.splice(MAX_RECORDS)) await store.delete(r.key);
-  return live.filter((r) => r.userId === userId && r.quizId === quizId && r.key === queueKey(userId, r.attemptId));
+  return live.filter(
+    (r) => r.userId === userId && r.quizId === quizId && r.key === queueKey(userId, r.attemptId, r.tabId),
+  );
 }
 
 /**
@@ -178,7 +201,7 @@ export class AttemptQueue {
     private readonly base: Omit<QueueRecord, 'key' | 'entries' | 'updatedAt'>,
     private readonly now: () => number = Date.now,
   ) {
-    this.key = queueKey(base.userId, base.attemptId);
+    this.key = queueKey(base.userId, base.attemptId, base.tabId);
   }
 
   /** No write has failed (the offline banner may say the browser keeps the answers, DEVCR NIT-2). */
@@ -220,6 +243,21 @@ export class AttemptQueue {
         this.failed = true;
         console.warn('[quizzes] offline queue: write failed', describeError(error));
       }
+    });
+  }
+
+  /**
+   * #234: this tab takes over the answers of the attempt's other records (other tabs, an earlier load): they are written
+   * into this tab's record first, and only then are the other records deleted, so no moment holds them nowhere.
+   */
+  adopt(entries: QueuedAnswers, foreignKeys: readonly string[]): void {
+    const others = foreignKeys.filter((key) => key !== this.key);
+    if (this.closed || others.length === 0) return;
+    this.write({ ...entries, ...this.latest });
+    const written = this.chain;
+    this.chain = written.then(async () => {
+      if (this.closed || this.failed) return;
+      for (const key of others) await this.store.delete(key).catch(() => undefined);
     });
   }
 
@@ -296,6 +334,8 @@ export function idbStore(idb: IDBFactory): QueueStore {
 
 /** Where the page gets its store: IndexedDB when the browser has it, otherwise none (memory only, as before R65). */
 export const queueBackend = {
+  /** One id per page load (a tab, or a reload of it). */
+  tabId: (): string => crypto.randomUUID(),
   open(): QueueStore | null {
     try {
       return typeof indexedDB === 'undefined' ? null : idbStore(indexedDB);

@@ -57,17 +57,18 @@ describe('isOutdated', () => {
 });
 
 describe('purgeDrafts', () => {
-  it('NAV-007: drops records older than seven days and records of other users', async () => {
+  it("NAV-007: drops records older than seven days of any user, keeps another user's fresh record (#234)", async () => {
     const now = 10 * MAX_DRAFT_AGE_MS;
     const store = createMemoryStore();
     await store.put('u1:chapter:new', rec(now - 1000));
     await store.put('u1:quiz:q1', rec(now - MAX_DRAFT_AGE_MS - 1));
     await store.put('u2:chapter:new', rec(now - 1000));
-    await purgeDrafts(store, { sub: 'u1', now });
-    expect(await store.keys()).toEqual(['u1:chapter:new']);
+    await store.put('u3:chapter:new', rec(now - MAX_DRAFT_AGE_MS - 1));
+    await purgeDrafts(store, { now });
+    expect((await store.keys()).sort()).toEqual(['u1:chapter:new', 'u2:chapter:new']);
   });
   it('does not throw when the store fails', async () => {
     const broken = { ...createMemoryStore(), entries: () => Promise.reject(new Error('x')) };
-    await expect(purgeDrafts(broken, { sub: 'u1', now: 1 })).resolves.toBeUndefined();
+    await expect(purgeDrafts(broken, { now: 1 })).resolves.toBeUndefined();
   });
 });

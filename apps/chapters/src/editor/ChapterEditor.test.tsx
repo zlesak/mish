@@ -146,6 +146,7 @@ beforeAll(async () => {
   const previous = getConfig().asyncUtilTimeout;
   configure({ asyncUtilTimeout: 30_000 });
   try {
+    await import('./StudentPreview'); // a lazy chunk of the page (#234): resolved from the module cache in the tests
     calls = [];
     stored = null;
     editor.props = undefined;
@@ -321,6 +322,15 @@ describe('editing a chapter', () => {
     await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
     expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 3, subchapterModels: [] });
     expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({ version: 4 });
+  });
+
+  it('#234: "Náhled pro studenty" loads the preview on first use and shows the unsaved text the way a student gets it', async () => {
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    expect(await screen.findByText(t('editor.preview.note'))).toBeTruthy();
+    expect(await screen.findByRole('navigation', { name: t('editor.preview.steps') })).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(screen.queryByText(t('editor.preview.note'))).toBeNull());
   });
 
   it('a stale version gets "Kapitola se mezitím změnila"; loading the current version reads it again (CH-023)', async () => {

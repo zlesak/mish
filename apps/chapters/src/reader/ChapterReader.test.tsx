@@ -5,7 +5,7 @@ import { useEffect, useImperativeHandle } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { currentLocation, loadI18n, remote } from '../test/render';
+import { currentLocation, loadI18n, remote, testQueryClient } from '../test/render';
 import type { SceneViewProps } from './SceneView';
 
 // The reader (#48, #50, R25, R39) over a fake API. The 3D viewer is replaced by a stand-in with the same props: it
@@ -208,13 +208,13 @@ afterEach(() => {
   painted.clear();
 });
 
-function open(path = '/chapters/c1') {
+function open(path = '/chapters/c1', queryClient = testQueryClient()) {
   live = true;
   models = [
     { id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } },
     { id: 'tibia', name: 'Holenní kost', model: { id: 'f2' } },
   ];
-  render(remote(i18n, path));
+  render(remote(i18n, path, queryClient));
 }
 
 const shownText = () =>
@@ -383,6 +383,21 @@ describe('reading progress (#88, R56)', () => {
     await screen.findByRole('region', { name: /^Text:/ });
     expect(currentLocation()).toBe('/chapters/c1?podkapitola=s1');
     expect(shownText().textContent).toContain('Hlavice a krček');
+  });
+
+  it('#234: coming back within the app resumes on what the server has now, not on the progress cached from the last visit', async () => {
+    const shared = testQueryClient();
+    stored = { lastSubchapterId: 's2', readSubchapterIds: [] };
+    open('/chapters/c1', shared);
+    expect(await screen.findByText('Tělo je prohnuté.')).toBeTruthy();
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s2');
+    await vi.waitFor(() => expect(putsOf()).toContain('s2:false'));
+    cleanup();
+    // Meanwhile (another tab, the last flush of this one) the server moved on; this client's cache still says s2.
+    stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
+    open('/chapters/c1', shared);
+    expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
   });
 
   it('CH-031: a last subchapter that no longer exists, no progress, or a failed request: the start, no error', async () => {

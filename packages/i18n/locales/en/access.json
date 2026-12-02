@@ -71,7 +71,11 @@
       "error": "The groups could not be loaded",
       "empty": "You have no group.",
       "create": "Create a group",
-      "required": "Choose a group."
+      "required": "Choose a group.",
+      "button": "Choose a group",
+      "change": "Change group",
+      "chosen": "Chosen group: {name}",
+      "none": "No group chosen"
     },
     "from": "From (optional)",
     "to": "Until (optional)",
@@ -99,6 +103,18 @@
     "empty": {
       "title": "Nobody found",
       "text": "The student must have signed in at least once. Otherwise they join with the group code themselves."
+    },
+    "error": "The search failed"
+  },
+  "groupPicker": {
+    "title": "Choose a group",
+    "search": "Search groups by name",
+    "list": "Groups found",
+    "count": "{count, plural, =0 {No groups} one {# group} other {# groups}}",
+    "hint": "Up to 20 groups are shown; search by name to find the others.",
+    "empty": {
+      "title": "No group matches",
+      "text": "Try another part of the name."
     },
     "error": "The search failed"
   }

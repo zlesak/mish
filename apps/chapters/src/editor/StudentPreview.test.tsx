@@ -2,6 +2,7 @@
 import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Model } from '@mish/api-client/models';
 import type { ChapterContent } from '@mish/content';
@@ -116,14 +117,16 @@ describe('Náhled pro studenty', () => {
 
     render(
       <I18nextProvider i18n={i18n}>
-        <StudentPreview
-          name="Stehenní kost"
-          description=""
-          content={content}
-          mainModelId="femur"
-          subchapterModels={{}}
-          models={models as Model[]}
-        />
+        <MemoryRouter>
+          <StudentPreview
+            name="Stehenní kost"
+            description=""
+            content={content}
+            mainModelId="femur"
+            subchapterModels={{}}
+            models={models as Model[]}
+          />
+        </MemoryRouter>
       </I18nextProvider>,
     );
     await screen.findByText('scene femur');
@@ -135,19 +138,67 @@ describe('Náhled pro studenty', () => {
   it('moves between subchapters inside the preview', async () => {
     render(
       <I18nextProvider i18n={i18n}>
-        <StudentPreview
-          name="Stehenní kost"
-          description="Popis"
-          content={content}
-          mainModelId="femur"
-          subchapterModels={{}}
-          models={models as Model[]}
-        />
+        <MemoryRouter>
+          <StudentPreview
+            name="Stehenní kost"
+            description="Popis"
+            content={content}
+            mainModelId="femur"
+            subchapterModels={{}}
+            models={models as Model[]}
+          />
+        </MemoryRouter>
       </I18nextProvider>,
     );
     const visible = () => document.querySelector('section[data-step-content]:not([hidden])')!.textContent;
     expect(visible()).toContain('Úvod');
     await userEvent.setup().click(screen.getByRole('button', { name: '3. Tělo' }));
     expect(visible()).toContain('Citát');
+  });
+
+  // #234: an internal link of the chapter text goes through the router, like in the reader (no page load).
+  it('opens an internal link through the router, and leaves other origins and modified clicks to the browser', async () => {
+    const linked: ChapterContent = {
+      blocks: [
+        {
+          id: 'p1',
+          type: 'paragraph',
+          data: {
+            text: '<a href="/chapters/c2">vnitřní</a> <a href="https://example.org">cizí</a> <a href="//evil.example/x">dvojité</a>',
+          },
+        },
+      ],
+    };
+    const Where = () => <output data-testid="where">{useLocation().pathname}</output>;
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/chapters/c1/upravit']}>
+          <StudentPreview
+            name="Kapitola"
+            description=""
+            content={linked}
+            mainModelId={null}
+            subchapterModels={{}}
+            models={[]}
+          />
+          <Where />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const user = userEvent.setup();
+    // jsdom does not navigate; the browser's own handling is only recorded here.
+    const nativeClicks: boolean[] = [];
+    document.addEventListener('click', (event) => (nativeClicks.push(!event.defaultPrevented), event.preventDefault()));
+    await user.click(screen.getByRole('link', { name: 'cizí' }));
+    await user.click(screen.getByRole('link', { name: 'dvojité' }));
+    expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/upravit');
+    const inner = screen.getByRole('link', { name: 'vnitřní' });
+    await user.keyboard('{Control>}');
+    await user.click(inner);
+    await user.keyboard('{/Control}');
+    expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/upravit');
+    expect(nativeClicks).toEqual([true, true, true]); // other origin, //host and the Ctrl-click: left to the browser
+    await user.click(inner);
+    expect(screen.getByTestId('where').textContent).toBe('/chapters/c2');
   });
 });

@@ -23,11 +23,13 @@ beforeAll(async () => {
 afterEach(() => cleanup());
 
 describe('chapters listing for an admin', () => {
-  it('Skupiny → /chapters/skupiny; no Zapsat se kódem and no Vytvořit kapitolu', async () => {
+  it('Skupiny → /chapters/skupiny and Zapsat se kódem → /chapters/zapis (#234); no Vytvořit kapitolu', async () => {
     render(remote(i18n, '/chapters'));
     const groups = await screen.findByRole('link', { name: i18n.t('chapters:list.groups') });
     expect(groups.getAttribute('href')).toBe('/chapters/skupiny');
-    expect(screen.queryByRole('link', { name: i18n.t('chapters:list.joinByCode') })).toBeNull();
+    expect(screen.getByRole('link', { name: i18n.t('chapters:list.joinByCode') }).getAttribute('href')).toBe(
+      '/chapters/zapis',
+    );
     expect(screen.queryByRole('link', { name: i18n.t('chapters:list.create') })).toBeNull();
   });
 });
