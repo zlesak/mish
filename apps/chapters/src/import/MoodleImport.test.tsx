@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Operation } from '@mish/api-client/operations';
 import type { I18n } from '@mish/i18n';
-import { toastQueue } from '@mish/ui/toast';
+import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote } from '../test/render';
 
@@ -14,6 +14,11 @@ import { currentLocation, loadI18n, remote } from '../test/render';
 
 const flags = vi.hoisted(() => ({ on: true }));
 vi.mock('@mish/flags/web', () => ({ useFlag: () => flags.on }));
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@mish/ui/toast')>();
+  return { ...original, showToast: vi.fn() };
+});
 
 const upload = vi.hoisted(() => ({
   calls: [] as { mainModelId: string; fileName: string; key: string }[],
@@ -223,27 +228,24 @@ describe('the Moodle import from the chapter listing', () => {
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {
     upload.answer = async () => queued();
     stream.hang = true;
-    const add = vi.spyOn(toastQueue, 'add');
+    vi.mocked(showToast).mockClear();
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
     await user.click(await within(dialog).findByRole('button', { name: tx('background.close') }));
-    expect(add).toHaveBeenCalledWith(
+    expect(showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: tx('background.title'), description: tx('background.text') }),
-      expect.anything(),
     );
-    add.mockRestore();
   });
 
   it('M3-3: closing before the upload finishes shows no background notice (nothing runs on the server)', async () => {
     upload.answer = () => new Promise(() => undefined);
-    const add = vi.spyOn(toastQueue, 'add');
+    vi.mocked(showToast).mockClear();
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
     await user.click(await within(dialog).findByRole('button', { name: tx('cancel') }));
-    expect(add).not.toHaveBeenCalled();
-    add.mockRestore();
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('M3-3: an interrupted upload says so, instead of the generic "something went wrong"', async () => {

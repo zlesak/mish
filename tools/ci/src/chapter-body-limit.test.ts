@@ -83,13 +83,24 @@ describe('chapter body limit at the gateway (T-B7-04)', () => {
     }
   });
 
-  it("a chapter save over the limit is answered with problem+json 413 (common.yaml PayloadTooLarge), not nginx's HTML page", () => {
+  it("a chapter save over the limit is answered with problem+json 413 CHAPTER_TOO_LARGE (common.yaml ChapterTooLarge, #234), not nginx's HTML page nor the file text", () => {
     for (const uri of ['/api/chapters', '/api/chapters/665f1c2ab4a3e21f9c0d1e7a']) {
-      expect(locationFor(template, uri)?.body, uri).toMatch(/error_page 413 = @upload_too_large;/);
+      expect(locationFor(template, uri)?.body, uri).toMatch(/error_page 413 = @chapter_too_large;/);
     }
-    const named = locations(template).find((l) => l.pattern === '@upload_too_large');
+    const named = locations(template).find((l) => l.pattern === '@chapter_too_large');
     expect(named?.body).toMatch(/default_type application\/problem\+json;/);
-    expect(named?.body).toMatch(/return 413 '[^']*"code":"FILE_TOO_LARGE"[^']*';/);
+    expect(named?.body).toMatch(/include \/etc\/nginx\/snippets\/headers-common\.conf;/);
+    const body = /return 413 '([^']*)';/.exec(named?.body ?? '');
+    // The same number as client_max_body_size of the chapter location (2m) and CONTENT_LIMITS.requestBytes.
+    expect(JSON.parse(body![1]!)).toEqual({
+      type: '/problems/chapter-too-large',
+      title: 'Chapter too large',
+      status: 413,
+      code: 'CHAPTER_TOO_LARGE',
+      params: { maxMegabytes: bodyLimitFor(template, '/api/chapters') / MiB },
+    });
+    // The upload locations keep the file text.
+    expect(locationFor(template, '/api/chapters/images')?.body).toMatch(/error_page 413 = @upload_too_large;/);
   });
 
   it('refuses a chapter request without Authorization with 401 problem+json before reading a body (MAJOR-1)', () => {

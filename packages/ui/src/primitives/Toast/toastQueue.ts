@@ -1,5 +1,6 @@
 import { UNSTABLE_ToastQueue as ToastQueue } from 'react-aria-components';
 import type { Tone } from '../../internal/Icon';
+import { SUCCESS_TIMEOUT_MS } from './timeout';
 
 export interface ToastContent {
   tone: Tone;
@@ -7,8 +8,7 @@ export interface ToastContent {
   description?: string;
 }
 
-/** #66: a success toast disappears after 6 s; errors (and warnings) stay until closed. */
-export const SUCCESS_TIMEOUT_MS = 6000;
+export { SUCCESS_TIMEOUT_MS };
 
 /**
  * One queue for the whole application. `@mish/ui` is an MF singleton (MF-01), so the shell and every remote push

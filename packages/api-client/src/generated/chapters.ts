@@ -152,7 +152,7 @@ export interface ContentBlock {
  * uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
  * obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
- * 16 MiB kvůli data URL), větší je `413` ještě před zpracováním.
+ * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -282,6 +282,14 @@ export type ChapterAccessGrant = AccessGrantInput & {
    * @nullable
    */
   readonly groupName?: string | null;
+  /**
+   * Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
+   * neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil
+   * nebo byl vymazán (#110); neutrální popisek ukáže UI. Seznam čte jen vlastník kapitoly a správce, kteří
+   * jména uživatelů znají i z výpisů (autoři) a ze skupin (CRS-022).
+   * @nullable
+   */
+  readonly userName?: string | null;
   /** Kdo zpřístupnění vytvořil (`sub`). */
   readonly creatorId?: string;
   readonly created?: string;
@@ -705,6 +713,9 @@ export const ProblemCode = {
   CONTENT_INVALID: 'CONTENT_INVALID',
   IMAGE_INVALID: 'IMAGE_INVALID',
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
+  IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
+  GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -1532,7 +1543,8 @@ export const getUploadChapterImageUrl = () => {
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
  * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
- * DATA-005).
+ * DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+ * před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
  * @summary Nahrání obrázku do obsahu kapitoly
  */
 export const uploadChapterImage = async (
@@ -1599,7 +1611,8 @@ export type UploadChapterImageMutationVariables = { data: UploadChapterImageBody
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
  * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
- * DATA-005).
+ * DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+ * před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
  * @summary Nahrání obrázku do obsahu kapitoly
  */
 export const useUploadChapterImage = <TError = Problem, TContext = unknown>(

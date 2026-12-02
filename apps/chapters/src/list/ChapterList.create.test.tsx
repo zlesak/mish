@@ -33,14 +33,16 @@ describe('creating from the listing', () => {
     expect(screen.getAllByRole('link', { name: create() })).toHaveLength(2);
   });
 
-  // V11-8 (#120): the teacher's way to the group pages sits next to "Vytvořit kapitolu"; no join link for them.
-  it('a teacher also has Skupiny → /chapters/skupiny, and no Zapsat se kódem', async () => {
+  // V11-8 (#120): the teacher's way to the group pages sits next to "Vytvořit kapitolu"; (#234: and the join link, a teacher may join a group of a colleague).
+  it('a teacher also has Skupiny → /chapters/skupiny and Zapsat se kódem → /chapters/zapis (#234)', async () => {
     await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
     render(remote(i18n, '/chapters'));
     await screen.findByRole('heading', { level: 2, name: i18n.t('chapters:list.empty.title') });
     const groups = screen.getAllByRole('link', { name: i18n.t('chapters:list.groups') });
     expect(groups.length).toBeGreaterThan(0);
     for (const link of groups) expect(link.getAttribute('href')).toBe('/chapters/skupiny');
-    expect(screen.queryByRole('link', { name: i18n.t('chapters:list.joinByCode') })).toBeNull();
+    const join = screen.getAllByRole('link', { name: i18n.t('chapters:list.joinByCode') });
+    expect(join.length).toBeGreaterThan(0);
+    for (const link of join) expect(link.getAttribute('href')).toBe('/chapters/zapis');
   });
 });

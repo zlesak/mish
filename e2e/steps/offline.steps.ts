@@ -143,12 +143,12 @@ Then('v prohlížeči čekají {int} odpovědi pod jeho účtem a tímto pokusem
   const attemptId = attempts.get(quiz)!;
   await expect
     .poll(async () =>
-      (await localQueue(page)).map((rec) => [rec.key.endsWith(`:${attemptId}`), rec.questionIds.length]),
+      (await localQueue(page)).map((rec) => [rec.key.includes(`:${attemptId}:`), rec.questionIds.length]),
     )
     .toEqual([[true, count]]);
-  // The key is the user's id (sub) and the attempt: never the user name, never a token.
+  // The key is the user's id (sub), the attempt and the tab (#234): never the user name, never a token.
   const [record] = await localQueue(page);
-  expect(record!.key).toMatch(new RegExp(`^[0-9a-f-]{36}:${attemptId}$`));
+  expect(record!.key).toMatch(new RegExp(`^[0-9a-f-]{36}:${attemptId}:[0-9a-f-]{36}$`));
 });
 
 When('bez spojení zavře okno', async ({ page }) => {

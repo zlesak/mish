@@ -9,6 +9,22 @@ import { IMAGE_ID } from '@mish/content/schema';
 export const CHAPTER_IMAGES_COLLECTION = 'chapter_images';
 export const CHAPTER_IMAGES_BUCKET = 'chapter_images';
 
+/**
+ * One document per uploader, `{ _id: sub }`, written by every quota-checked image store of that uploader in its
+ * transaction (FILE-029): two concurrent stores write the same document, so one conflicts and is retried after the
+ * other committed, and the count of unused images it then reads includes the other's image. It holds nothing beyond the
+ * uploader's id and a counter of stores.
+ */
+export const CHAPTER_IMAGE_UPLOADERS_COLLECTION = 'chapter_image_uploaders';
+
+/**
+ * FILE-029 (#234): at most this many unused images (no chapter uses them) per uploader for uploadChapterImage and the
+ * data URLs of a chapter save; the cleanup (FILE-027) deletes them after 24 h. Bounds what one teacher can make the
+ * server store and scan (≤ 200 × 5 MB) between two cleanups, far above a chapter being written (images are used on its
+ * first save).
+ */
+export const MAX_UNUSED_IMAGES_PER_UPLOADER = 200;
+
 /** Upload limit (FILE-024, chapter.yaml uploadChapterImage): 5 MB. */
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 /** An unused image older than this is deleted (FILE-027). */

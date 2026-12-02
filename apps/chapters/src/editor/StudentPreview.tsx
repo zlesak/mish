@@ -1,4 +1,5 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import type { Model } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef, ChapterContent } from '@mish/content';
@@ -40,6 +41,9 @@ export function StudentPreview({
 }: StudentPreviewProps) {
   const { t } = useTranslation('chapters');
   const modelHeadingId = useId();
+  const navigate = useNavigate();
+  // #234: an internal link goes through the router, as in the reader (a plain <a> would reload the whole page).
+  const openInternalLink = useCallback((href: string) => void navigate(href), [navigate]);
   const steps = useMemo(
     () =>
       readingSteps({
@@ -108,6 +112,7 @@ export function StudentPreview({
               renderImage={renderChapterImage}
               isAreaAvailable={isAreaAvailable}
               onAreaSelect={onAreaSelect}
+              onNavigate={openInternalLink}
             />
           </section>
         ))}

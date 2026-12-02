@@ -12,6 +12,8 @@ import {
 import type { Role } from '../auth/principal';
 import { loadConfig, type AppConfig } from '../config/config';
 import { createLogger, type Logger } from '../logging/logger';
+import { kitState, type OperationMetadata } from '../nest/decorators';
+import type { Request } from 'express';
 
 export const TEST_ISSUER = 'https://localhost:9443/auth/realms/mish';
 export const TEST_AUDIENCE = 'mish-api';
@@ -116,3 +118,11 @@ export const CI_FACTOR = process.env['CI'] ? 3 : 1;
 
 /** An absolute bound or timeout in ms, scaled by CI_FACTOR. */
 export const ciMs = (ms: number): number => ms * CI_FACTOR;
+
+/**
+ * Tests of a ResourceLoader called directly (without the guard): what the guard would have set as the route's
+ * `@Operation` before calling it (`currentOperation`).
+ */
+export function setCurrentOperation(request: Request, operation: OperationMetadata): void {
+  kitState(request).operation = operation;
+}

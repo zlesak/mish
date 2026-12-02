@@ -74,7 +74,7 @@ beforeAll(async () => {
     .overrideProvider(ModelsPublicApi)
     .useValue(fakeModels)
     .overrideProvider(OwnerDirectory)
-    .useValue({ isTeacher: async () => true } satisfies OwnerDirectory)
+    .useValue({ isTeacher: async () => true, displayNames: async () => new Map() } satisfies OwnerDirectory)
     .compile();
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
   await app.init();
@@ -243,8 +243,9 @@ describe('CH-030: a subchapter is read when it was scrolled to its end, never by
   });
 
   it('CH-030: at most 500 are stored; above that nothing is added and the answer is still 200', async () => {
-    await seedChapter('ch-1');
-    const filler = Array.from({ length: MAX_READ_SUBCHAPTERS }, (_, i) => `gone-${i}`);
+    const many = Array.from({ length: MAX_READ_SUBCHAPTERS + 1 }, (_, i) => h(`s${i}`, 1, `Podkapitola ${i}`));
+    await seedChapter('ch-1', { blocks: many });
+    const filler = many.slice(0, MAX_READ_SUBCHAPTERS).map((b) => b.id);
     await reading().insertOne({
       _id: readingId('bart', 'ch-1'),
       userId: 'bart',
@@ -253,13 +254,37 @@ describe('CH-030: a subchapter is read when it was scrolled to its end, never by
       readSubchapterIds: filler,
       lastVisited: new Date(0),
     });
+    const last = many.at(-1)!.id;
+    const res = await put(bart, 'ch-1', { subchapterId: last, read: true });
+    expect(res.status).toBe(200);
+    expect(res.body.lastSubchapterId).toBe(last);
+    expect(res.body.readSubchapterIds).toHaveLength(MAX_READ_SUBCHAPTERS);
+    expect(res.body.readSubchapterIds).not.toContain(last);
+    const stored = await reading().findOne({ _id: readingId('bart', 'ch-1') });
+    expect([...(stored?.readSubchapterIds ?? [])].sort()).toEqual([...filler].sort());
+    expect(stored?.lastSubchapterId).toBe(last);
+  });
+
+  it('CH-030 (#234): ids of subchapters deleted since do not count toward the 500; at the limit a write drops them', async () => {
+    await seedChapter('ch-1');
+    const gone = Array.from({ length: MAX_READ_SUBCHAPTERS }, (_, i) => `gone-${i}`);
+    await reading().insertOne({
+      _id: readingId('bart', 'ch-1'),
+      userId: 'bart',
+      chapterId: 'ch-1',
+      lastSubchapterId: null,
+      readSubchapterIds: ['h2', ...gone.slice(1)],
+      lastVisited: new Date(0),
+    });
     const res = await put(bart, 'ch-1', { subchapterId: 'h1', read: true });
     expect(res.status).toBe(200);
-    expect(res.body.lastSubchapterId).toBe('h1');
-    expect(res.body.readSubchapterIds).toEqual([]);
-    const stored = await reading().findOne({ _id: readingId('bart', 'ch-1') });
-    expect(stored?.readSubchapterIds).toHaveLength(MAX_READ_SUBCHAPTERS);
-    expect(stored?.lastSubchapterId).toBe('h1');
+    expect(res.body.readSubchapterIds).toEqual(['h1', 'h2']);
+    const pruned = await reading().findOne({ _id: readingId('bart', 'ch-1') });
+    expect([...(pruned?.readSubchapterIds ?? [])].sort()).toEqual(['h1', 'h2']);
+    // Below the limit nothing is pruned (no cost on the common path); the output ignores them anyway.
+    await reading().updateOne({ _id: readingId('bart', 'ch-1') }, { $push: { readSubchapterIds: 'gone-x' } });
+    const again = await put(bart, 'ch-1', { subchapterId: 'h3', read: true });
+    expect(again.body.readSubchapterIds).toEqual(['h1', 'h2', 'h3']);
   });
 
   it('CH-030: the body is exactly { subchapterId, read }: a missing or foreign key is 400, an id that is not a heading is 422', async () => {

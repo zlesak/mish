@@ -87,6 +87,7 @@ export {
 } from './health/health';
 export {
   CurrentPrincipal,
+  currentOperation,
   ListFilter,
   LoadedResource,
   Operation,

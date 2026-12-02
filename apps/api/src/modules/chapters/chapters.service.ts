@@ -402,15 +402,22 @@ export class ChaptersService {
 
   /**
    * listChapterAccessGrants: a group grant names its group (`groupName`) only for a group the caller may see (own; an
-   * admin all); null once the group is gone (CRS-020) or when it is another teacher's (CRS-019, DEVCR-V11-1 N6).
+   * admin all); null once the group is gone (CRS-020) or when it is another teacher's (CRS-019, DEVCR-V11-1 N6). A user
+   * grant names its user (`userName`, CRS-022, #234): the display name only, null for an unknown or erased user.
    */
   async listGrants(doc: ChapterDocument, principal: Principal): Promise<AccessGrantView[]> {
     const now = new Date();
     const groupIds = doc.accessGrants.flatMap((g) =>
       g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [],
     );
-    const names = groupIds.length === 0 ? new Map<string, string>() : await this.groups.groupNames(principal, groupIds);
-    return doc.accessGrants.map((g) => grantView(doc._id, g, now, names));
+    const userIds = doc.accessGrants.flatMap((g) =>
+      g.target.type === 'user' && g.target.userId ? [g.target.userId] : [],
+    );
+    const [names, users] = await Promise.all([
+      groupIds.length === 0 ? new Map<string, string>() : this.groups.groupNames(principal, groupIds),
+      userIds.length === 0 ? new Map<string, string>() : this.owners.displayNames(userIds),
+    ]);
+    return doc.accessGrants.map((g) => grantView(doc._id, g, now, names, users));
   }
 
   /**
@@ -500,7 +507,8 @@ export class ChaptersService {
     }
     this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
     const names = group === null ? undefined : new Map([[group.id, group.name]]);
-    return ok(grantView(doc._id, grant, new Date(), names));
+    const users = grant.target.type === 'user' ? await this.owners.displayNames([grant.target.userId!]) : undefined;
+    return ok(grantView(doc._id, grant, new Date(), names, users));
   }
 
   /**
@@ -724,6 +732,7 @@ function grantView(
   g: AccessGrantDocument,
   now: Date,
   groupNames?: ReadonlyMap<string, string>,
+  userNames?: ReadonlyMap<string, string>,
 ): AccessGrantView {
   return {
     id: g.id,
@@ -734,6 +743,7 @@ function grantView(
     origin: g.origin,
     active: grantActive(g, now),
     ...(g.target.type === 'group' ? { groupName: groupNames?.get(g.target.groupId ?? '') ?? null } : {}),
+    ...(g.target.type === 'user' ? { userName: userNames?.get(g.target.userId ?? '') ?? null } : {}),
     creatorId: g.creatorId,
     created: g.created.toISOString(),
   };

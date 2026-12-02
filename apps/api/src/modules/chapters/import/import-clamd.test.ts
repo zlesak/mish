@@ -81,7 +81,7 @@ beforeAll(async () => {
       getModelForQuiz: async () => null,
     } satisfies ModelsPublicApi)
     .overrideProvider(OwnerDirectory)
-    .useValue({ isTeacher: async () => true })
+    .useValue({ isTeacher: async () => true, displayNames: async () => new Map() })
     .overrideProvider(IMPORT_VIRUS_SCANNER)
     .useValue(new ClamdScanner({ host: clamd.getHost(), port: clamd.getMappedPort(3310), timeoutMs: 120_000 }))
     .compile();

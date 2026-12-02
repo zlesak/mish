@@ -27,11 +27,13 @@ import {
   AttemptQueue,
   entriesList,
   loadForQuiz,
+  mergeEntries,
   notCounted,
   queueBackend,
   type QueueRecord,
   type QueueStore,
   type QueuedAnswers,
+  toReplay,
 } from './localQueue';
 import styles from './Player.module.css';
 
@@ -50,11 +52,12 @@ export const questionNumbers = (attempt: Pick<Attempt, 'questions'>, questionIds
  * ASM-063: the local record of an attempt that is closed now – the numbers of its answers the server does not hold.
  * The record is deleted once that is known (read failed: kept, the next visit asks again).
  */
-async function lostOf(store: QueueStore, record: QueueRecord, closed?: Attempt): Promise<Phase | null> {
-  const attempt = closed ?? (await getQuizAttempt(record.attemptId));
+async function lostOf(store: QueueStore, records: readonly QueueRecord[], closed?: Attempt): Promise<Phase | null> {
+  const attempt = closed ?? (await getQuizAttempt(records[0]!.attemptId));
   if (attempt.state === 'in-progress') return null;
-  const lost = notCounted(entriesList(record.entries), attempt.savedAnswers);
-  await store.delete(record.key).catch(() => undefined);
+  // Every tab's record of the attempt counts (#234).
+  const lost = notCounted(entriesList(mergeEntries(records)), attempt.savedAnswers);
+  for (const record of records) await store.delete(record.key).catch(() => undefined);
   return lost.length === 0
     ? null
     : {
@@ -82,10 +85,14 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
 
   const play = useCallback(
     async (attempt: Attempt) => {
-      const record = recordsRef.current.find((r) => r.attemptId === attempt.attemptId);
+      // Read again now, not the list of the page load: another tab may have written since (#234; "Pokračovat" can come
+      // minutes after the load, and adopting a stale list would delete answers that tab wrote meanwhile).
+      const latest =
+        store && userId ? await loadForQuiz(store, userId, attempt.quizId, Date.now()).catch(() => null) : null;
+      const own = (latest ?? recordsRef.current).filter((r) => r.attemptId === attempt.attemptId);
       if (attempt.state !== 'in-progress') {
         // Closed while the answers waited in this browser: say which were not counted (ASM-063) before the result.
-        const lost = store && record ? await lostOf(store, record, attempt).catch(() => null) : null;
+        const lost = store && own.length > 0 ? await lostOf(store, own, attempt).catch(() => null) : null;
         if (lost) return setPhase(lost);
         // A closed attempt (submitted, or closed by the server on this read) has its result (ASM-048).
         if (attempt.resultId) void navigate(resultPath(attempt.resultId), { relative: 'path', replace: true });
@@ -97,12 +104,21 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           userId,
           attemptId: attempt.attemptId,
           quizId: attempt.quizId,
+          tabId: queueBackend.tabId(),
           deadline: attempt.deadline,
           skewMs: 0,
         });
         queue.setTiming(attempt.deadline, attempt.serverNow);
       }
-      setPhase({ kind: 'playing', attempt, queue, queued: record?.entries });
+      // #234: the records of other tabs (or an earlier load) of this attempt are merged by the highest `seq` per
+      // question and taken over by this tab's record, so two tabs never overwrite each other's answers.
+      const queued = own.length > 0 ? toReplay(mergeEntries(own), attempt.savedAnswers) : undefined;
+      if (queue && queued)
+        queue.adopt(
+          queued,
+          own.map((r) => r.key),
+        );
+      setPhase({ kind: 'playing', attempt, queue, queued });
     },
     [navigate, store, userId],
   );
@@ -116,8 +132,14 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
         const records = store && userId ? await loadForQuiz(store, userId, quizId, Date.now()).catch(() => []) : [];
         recordsRef.current = records;
         // Records of attempts that are not the running one closed meanwhile (ASM-063, newest first).
-        for (const record of records.filter((r) => r.attemptId !== state.running?.attemptId)) {
-          const lost = store ? await lostOf(store, record).catch(() => null) : null;
+        const others = records.filter((r) => r.attemptId !== state.running?.attemptId);
+        for (const attemptId of new Set(others.map((r) => r.attemptId))) {
+          const lost = store
+            ? await lostOf(
+                store,
+                others.filter((r) => r.attemptId === attemptId),
+              ).catch(() => null)
+            : null;
           if (cancelled) return;
           if (lost) return setPhase(lost);
         }

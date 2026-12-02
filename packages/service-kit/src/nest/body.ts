@@ -3,7 +3,7 @@ import { json } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import type { Observable } from 'rxjs';
 import { currentContext } from '../logging/context';
-import { ProblemException, toProblem } from '../result/problem';
+import { ProblemException, toProblem, type AppError } from '../result/problem';
 
 /**
  * Stands in for the body when the JSON could not be parsed. The parser runs before the guard, so it must not answer
@@ -17,7 +17,7 @@ export const MALFORMED_BODY: Readonly<Record<string, never>> = Object.freeze({})
  * deferred as above; a body over the limit or with an unsupported encoding is refused right away (413/415/400), before
  * authentication, because reading it further is the cost an attacker wants us to pay.
  */
-export function deferredJsonParser(limit = DEFAULT_BODY_LIMIT) {
+export function deferredJsonParser(limit = DEFAULT_BODY_LIMIT, tooLarge?: AppError) {
   const parse = json({ limit });
   return (req: Request, res: Response, next: NextFunction): void => {
     // A gated path decided not to read this body (gatedJsonParser): never read it here either.
@@ -30,6 +30,11 @@ export function deferredJsonParser(limit = DEFAULT_BODY_LIMIT) {
         return next();
       }
       const status = typeof e.status === 'number' && e.status >= 400 && e.status < 500 ? e.status : 400;
+      // The path's own problem for a body over its limit (e.g. CHAPTER_TOO_LARGE, #234): what the caller should fix.
+      if (status === 413 && tooLarge !== undefined) {
+        res.status(413).type('application/problem+json').json(toProblem(tooLarge, currentContext()?.traceId));
+        return;
+      }
       const generic = TITLES[status] === undefined ? {} : { type: 'about:blank', title: TITLES[status] };
       const problem = { ...toProblem({ code: 'REQUEST_INVALID' }, currentContext()?.traceId), ...generic, status };
       res.status(status).type('application/problem+json').json(problem);
@@ -60,8 +65,8 @@ const hasBody = (req: Request): boolean =>
  * is drained without buffering or parsing (UNREAD_BODY). `admit` failing counts as not admitted. In production nginx
  * caps what can arrive at the location's limit and refuses chapter requests without a token before reading them.
  */
-export function gatedJsonParser(limit: string, admit: (req: Request) => Promise<boolean>) {
-  const parse = deferredJsonParser(limit);
+export function gatedJsonParser(limit: string, admit: (req: Request) => Promise<boolean>, tooLarge?: AppError) {
+  const parse = deferredJsonParser(limit, tooLarge);
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!hasBody(req)) return next();
     const admitted = await admit(req).catch(() => false);

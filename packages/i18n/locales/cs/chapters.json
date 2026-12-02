@@ -300,7 +300,8 @@
     "preview": {
       "note": "Takto kapitolu uvidí studenti. Změny zatím nejsou uložené.",
       "invalid": "Náhled nejde zobrazit, dokud obsah obsahuje blok, který nejde uložit.",
-      "steps": "Podkapitoly náhledu"
+      "steps": "Podkapitoly náhledu",
+      "loading": "Načítám náhled"
     },
     "publishDialog": {
       "title": "Publikovat kapitolu s upozorněními?",
