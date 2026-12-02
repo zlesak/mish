@@ -134,3 +134,66 @@ describe('texture mask worker', () => {
     expect(failed.response).toEqual({ error: expect.any(String) });
   });
 });
+
+// #251: a quiz shows the question's own areas texture; the selection is drawn on that texture. Blending the area
+// colour over pixels of that same colour would change nothing, so the selected area keeps its colour and every other
+// pixel is dimmed – the selection reads at a glance, and the correct area's black-and-white outline stays distinct.
+describe('#251 selection on the areas texture itself (style "dim-others")', () => {
+  const size = 32;
+  const red = [255, 0, 0, 255];
+  const blue = [0, 0, 255, 255];
+  const areas = () => square(size, blue, red, 8, 24);
+
+  it('keeps the selected area as it is and dims everything else by the opacity', () => {
+    const out = applyMask({
+      mainData: areas().buffer,
+      maskData: areas().buffer,
+      maskColorRgb: { r: 255, g: 0, b: 0 },
+      width: size,
+      height: size,
+      opacity: 0.5,
+      style: 'dim-others',
+    });
+    expect(pixel(out, size, 12, 12)).toEqual(red);
+    expect(pixel(out, size, 2, 2)).toEqual([0, 0, 128, 255]);
+  });
+
+  it('never dims to black: at full opacity other areas keep a fifth of their brightness', () => {
+    const out = applyMask({
+      mainData: areas().buffer,
+      maskData: areas().buffer,
+      maskColorRgb: { r: 255, g: 0, b: 0 },
+      width: size,
+      height: size,
+      opacity: 1,
+      style: 'dim-others',
+    });
+    expect(pixel(out, size, 2, 2)).toEqual([0, 0, 51, 255]);
+  });
+
+  it('with no selection (a result showing only the correct area) nothing is dimmed', () => {
+    const out = applyMask({
+      mainData: areas().buffer,
+      maskData: areas().buffer,
+      maskColorRgb: null,
+      width: size,
+      height: size,
+      style: 'dim-others',
+    });
+    expect(pixel(out, size, 2, 2)).toEqual(blue);
+  });
+
+  it('the default style still blends the area colour over the main texture (models detail, chapters)', () => {
+    const grey = square(size, [100, 100, 100, 255], [100, 100, 100, 255], 0, 0);
+    const out = applyMask({
+      mainData: grey.buffer,
+      maskData: areas().buffer,
+      maskColorRgb: { r: 255, g: 0, b: 0 },
+      width: size,
+      height: size,
+      opacity: 0.5,
+    });
+    expect(pixel(out, size, 12, 12)).toEqual([178, 50, 50, 255]);
+    expect(pixel(out, size, 2, 2)).toEqual([100, 100, 100, 255]);
+  });
+});

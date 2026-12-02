@@ -89,9 +89,7 @@ test(
     await expect(page.getByRole('status').filter({ hasText: AREA_NAME })).toHaveText(
       text('viewer:areas.selected').replace('{name}', AREA_NAME),
     );
-    await expect(
-      page.getByRole('group', { name: text('viewer:areas.label') }).getByRole('button', { name: AREA_NAME }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('combobox', { name: text('viewer:areas.label') })).toHaveValue(AREA_NAME);
   },
 );
 
@@ -126,17 +124,16 @@ test(
 );
 
 test(
-  'on a 375 px phone the area list is folded and opens; no horizontal scrolling',
+  'on a 375 px phone the area combobox opens and offers the areas; no horizontal scrolling',
   { tag: ['@chapters', '@stack', '@cross-browser'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await read(page);
-    const summary = page.getByText('Oblasti modelu (3)');
-    await expect(summary).toBeVisible({ timeout: 30_000 });
-    const areas = page.getByRole('group', { name: text('viewer:areas.label') });
-    await expect(areas).toBeHidden();
-    await summary.click();
-    await expect(areas.getByRole('button', { name: AREA_NAME })).toBeVisible();
+    // #243: one line instead of a folded list of buttons; a chapter has no texture switch, so every area is offered.
+    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    await expect(box).toBeVisible({ timeout: 30_000 });
+    await box.click();
+    await expect(page.getByRole('option', { name: AREA_NAME, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
       0,
     );

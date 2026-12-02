@@ -2,12 +2,23 @@ import * as THREE from 'three';
 import type { Model } from './Model';
 import { download } from './download';
 import type { MaskRequest, MaskResponse } from './textureMask';
-import type { AuthHeaders, MaskResult, ModelSwitchResult, ProgressCallback, RGB } from './types';
+import type { AuthHeaders, HighlightBase, MaskResult, ModelSwitchResult, ProgressCallback, RGB } from './types';
 
 type SizedImage = CanvasImageSource & { width: number; height: number };
 
 /** How long one area highlight may take in the worker (a 4096² texture takes well under a second). */
 export const MASK_TIMEOUT_MS = 15_000;
+
+/**
+ * Draws a mask over the whole main-texture canvas (#251): both textures span the same UV square, so the mask is scaled
+ * to the main texture's size whatever its own resolution (the seeded sphere has a 64 px areas texture over a 128 px
+ * main one; drawn unscaled it covered only the top-left quarter). Nearest neighbour – smoothing would blend area
+ * colours at their borders into colours of no area.
+ */
+function drawScaled(ctx: CanvasRenderingContext2D, image: SizedImage, width: number, height: number): void {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, 0, 0, width, height);
+}
 
 /**
  * Starts the area-highlight worker. The worker file is referenced as an asset (`new URL` on its own, not inside
@@ -156,8 +167,9 @@ export class TextureManager {
     renderFn: () => void,
     opacity = 0.5,
     correct: { textureId: string; color: string } | null = null,
+    base: HighlightBase = 'main',
   ): Promise<MaskResult<Model> | null> {
-    if (!model.loadedMainTexture) return null;
+    if (base === 'main' && !model.loadedMainTexture) return null;
 
     const maskEntry = model.getOtherTexture(textureId);
     if (!maskEntry) {
@@ -165,8 +177,9 @@ export class TextureManager {
       return null;
     }
 
-    const mainImage = model.loadedMainTexture.image as SizedImage | null;
     const maskImage = maskEntry.texture.image as SizedImage | null;
+    // #251: `shown` draws on the areas texture itself (a quiz question), which then stays on screen.
+    const mainImage = base === 'shown' ? maskImage : (model.loadedMainTexture!.image as SizedImage | null);
     if (!mainImage || !maskImage) return { model, lastSelectedTextureId: textureId };
 
     const { width, height } = mainImage;
@@ -180,7 +193,7 @@ export class TextureManager {
     maskCanvas.width = width;
     maskCanvas.height = height;
     const maskCtx = maskCanvas.getContext('2d')!;
-    maskCtx.drawImage(maskImage, 0, 0);
+    drawScaled(maskCtx, maskImage, width, height);
 
     const mainImageData = ctx.getImageData(0, 0, width, height);
     const mainData = new Uint8ClampedArray(mainImageData.data);
@@ -204,6 +217,7 @@ export class TextureManager {
       height,
       opacity,
       correct: correctRequest,
+      ...(base === 'shown' ? { style: 'dim-others' as const } : {}),
     };
 
     const worker = this.startWorker();
@@ -246,7 +260,7 @@ export class TextureManager {
     // The camera flies to the selected area only; a result view with the correct area outlined keeps the view the
     // student chose.
     const maskCenter =
-      maskColor === null || correctRequest
+      maskColor === null || correctRequest || base === 'shown'
         ? null
         : this.findMaskCenterOn3DSurface(model, originalData, mainImageData.data, width, height);
     renderFn();
@@ -258,7 +272,7 @@ export class TextureManager {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d')!;
-    context.drawImage(image, 0, 0);
+    drawScaled(context, image, width, height);
     return new Uint8ClampedArray(context.getImageData(0, 0, width, height).data);
   }
 

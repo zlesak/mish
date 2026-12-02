@@ -57,11 +57,17 @@
   },
   "areas": {
     "label": "⟦ÓÓblášťíí móďěělů⟧",
-    "toggle": "⟦ÓÓblášťíí móďěělů ({count, number})⟧",
     "selected": "⟦Výýbřáňáá óbláášť: {name}⟧",
     "picked": "⟦Klííkňůťíím výbřááňá báářvá ňěěóďpóóvíďáá žáďňéé óbláášťí.⟧",
     "letterLabel": "⟦ÓÓblášť {letter}⟧",
     "selectedLetter": "⟦Výýbřáňáá óbláášť: {letter}⟧",
-    "correct": "⟦Špřáávňá óóblášť: {name}⟧"
+    "correct": "⟦Špřáávňá óóblášť: {name}⟧",
+    "placeholder": "⟦Hlěěďáť óóblášť…⟧",
+    "clear": "⟦Žřůůšíť výýběř óóblášťíí⟧",
+    "open": "⟦Žóóbřážííť óbláášťí⟧",
+    "results": "⟦{count,plural,one{# óóblášť} few{# óóblášťíí} other{# óóblášťíí} =0{Žááďňá óóblášť}}⟧",
+    "none": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňá óóblášť.⟧",
+    "legendSelected": "⟦Výýbřáňáá óbláášť žůšťáává v báářvě, óóšťáťňíí óbláášťí jšóóů žťlůůměňéé.⟧",
+    "legendCorrect": "⟦Ňáá móďěělů jěě óbťáážěňáá čěřňóóbílóóů přěěřůšóóváňóóů čáářóůů á šřááfóvááňá.⟧"
   }
 }

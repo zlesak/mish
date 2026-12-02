@@ -184,6 +184,33 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.switchOtherTexture).toHaveBeenLastCalledWith('m1', 't1');
   });
 
+  it('#251: a quiz draws highlights on the shown areas texture (base "shown"), others on the main texture', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const correctArea = { textureId: 't1', color: '#00ff00' };
+    controller.sync([model], {
+      activeModelId: 'm1',
+      textureId: 't1',
+      highlight: { textureId: 't1', color: '#ff0000' },
+      highlightOn: 'shown',
+    });
+    controller.sync([model], {
+      activeModelId: 'm1',
+      textureId: 't1',
+      highlight: { textureId: 't1', color: '#ff0000' },
+      correctArea,
+      highlightOn: 'shown',
+    });
+    await controller.idle();
+    controller.setMaskOpacity(0.8, { modelId: 'm1', textureId: 't1', color: '#ff0000' });
+    await controller.idle();
+
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', 't1', '#ff0000', 0.5, null, 'shown');
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, correctArea, 'shown');
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(3, 'm1', 't1', '#ff0000', 0.8, correctArea, 'shown');
+  });
+
   it('cancels the download of a model removed while it is loading', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));

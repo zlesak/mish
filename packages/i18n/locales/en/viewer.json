@@ -57,11 +57,17 @@
   },
   "areas": {
     "label": "Model areas",
-    "toggle": "Model areas ({count, number})",
     "selected": "Selected area: {name}",
     "picked": "The colour you clicked does not match any area.",
     "letterLabel": "Area {letter}",
     "selectedLetter": "Selected area: {letter}",
-    "correct": "Correct area: {name}"
+    "correct": "Correct area: {name}",
+    "placeholder": "Search areas…",
+    "clear": "Clear the area selection",
+    "open": "Show areas",
+    "results": "{count, plural, =0 {No area} one {# area} other {# areas}}",
+    "none": "No area matches the search.",
+    "legendSelected": "The selected area keeps its colour, the other areas are dimmed.",
+    "legendCorrect": "On the model it is outlined with a dashed black-and-white line and hatched."
   }
 }

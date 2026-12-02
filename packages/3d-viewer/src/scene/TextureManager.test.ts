@@ -411,3 +411,145 @@ describe('TextureManager', () => {
     expect(next?.lastSelectedTextureId).toBe('mask');
   });
 });
+
+// #251 (user's comment): on the seeded sphere the areas texture is 64 × 64 bands and the main texture 128 × 128
+// (scripts/seed/synthetic.ts). The mask was drawn unscaled onto a canvas of the main texture's size, so it covered
+// only the top-left quarter: "Horní pól" lit half of the upper pole with a straight edge across. A small software
+// canvas (nearest-neighbour drawImage, as the browser does with smoothing off) runs the real mask code.
+describe('#251 mask of another size than the main texture', () => {
+  type Pixels = { width: number; height: number; data: Uint8ClampedArray };
+  const image = (width: number, height: number, pixel: (x: number, y: number) => [number, number, number]): Pixels => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) data.set([...pixel(x, y), 255], (y * width + x) * 4);
+    return { width, height, data };
+  };
+  const BANDS: [number, number, number][] = [
+    [255, 0, 0],
+    [0, 255, 0],
+    [0, 0, 255],
+  ];
+  /** The seed's areas texture: three horizontal bands (upper pole, equator, lower pole). */
+  const bands = (size: number) => image(size, size, (_x, y) => BANDS[Math.min(2, Math.floor((y / size) * 3))]!);
+  const grey = (size: number) => image(size, size, () => [100, 100, 100]);
+
+  /** A 2D canvas over a pixel buffer; records whether a scaled draw had smoothing on (it would blend area colours). */
+  function softwareCanvas(smoothedScaledDraws: string[]) {
+    const canvas = { width: 0, height: 0, buffer: null as Uint8ClampedArray | null, getContext: () => ctx };
+    const pixels = () => (canvas.buffer ??= new Uint8ClampedArray(canvas.width * canvas.height * 4));
+    const ctx = {
+      imageSmoothingEnabled: true,
+      drawImage(img: Pixels, dx: number, dy: number, dw = img.width, dh = img.height) {
+        if ((dw !== img.width || dh !== img.height) && ctx.imageSmoothingEnabled) smoothedScaledDraws.push('scaled');
+        const out = pixels();
+        for (let y = 0; y < dh; y++)
+          for (let x = 0; x < dw; x++) {
+            const tx = dx + x;
+            const ty = dy + y;
+            if (tx >= canvas.width || ty >= canvas.height) continue;
+            const sx = Math.floor((x * img.width) / dw);
+            const sy = Math.floor((y * img.height) / dh);
+            out.set(
+              img.data.subarray((sy * img.width + sx) * 4, (sy * img.width + sx) * 4 + 4),
+              (ty * canvas.width + tx) * 4,
+            );
+          }
+      },
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: pixels().slice(0, w * h * 4) }),
+      putImageData(imageData: { data: Uint8ClampedArray }) {
+        pixels().set(imageData.data);
+      },
+    };
+    return canvas;
+  }
+
+  async function highlight(main: Pixels | null, mask: Pixels, correct = false, base: 'main' | 'shown' = 'main') {
+    const smoothed: string[] = [];
+    const canvases: ReturnType<typeof softwareCanvas>[] = [];
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName !== 'canvas') return originalCreateElement(tagName);
+      const canvas = softwareCanvas(smoothed);
+      canvases.push(canvas);
+      return canvas as unknown as HTMLCanvasElement;
+    }) as typeof document.createElement);
+    const { handleMaskMessage } = await import('./textureMask');
+    let lastRequest: { width: number; height: number; correctPixels: number } | null = null;
+    class WorkerMock {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      postMessage = vi.fn((payload: Parameters<typeof handleMaskMessage>[0]) => {
+        lastRequest = { width: payload.width, height: payload.height, correctPixels: 0 };
+        if (payload.correct) {
+          const m = new Uint8ClampedArray(payload.correct.maskData);
+          for (let p = 0; p < m.length; p += 4)
+            if (m[p] === 0 && m[p + 1] === 255 && m[p + 2] === 0) lastRequest.correctPixels++;
+        }
+        this.onmessage?.({ data: handleMaskMessage(payload).response } as MessageEvent);
+      });
+      terminate = vi.fn();
+    }
+    const model = new Model('koule', '/koule.obj');
+    const mainTexture = new THREE.Texture();
+    const maskTexture = new THREE.Texture();
+    mainTexture.image = main as never;
+    maskTexture.image = mask as never;
+    if (main) model.setMainTexture('/koule.png', mainTexture);
+    model.addOtherTexture('oblasti', maskTexture);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const manager = new TextureManager(() => new WorkerMock() as unknown as Worker);
+    vi.spyOn(internals(manager), 'findMaskCenterOn3DSurface').mockReturnValue(null);
+    await manager.applyMaskToMainTexture(
+      model,
+      'oblasti',
+      '#ff0000',
+      vi.fn(),
+      0.5,
+      correct ? { textureId: 'oblasti', color: '#00ff00' } : null,
+      base,
+    );
+    const result = canvases[0]!.buffer!;
+    if (!main) return { result, smoothed, request: lastRequest! };
+    let changed = 0;
+    let changedLeft = 0;
+    let changedRight = 0;
+    for (let i = 0; i < main.width * main.height; i++) {
+      if (result[i * 4] !== main.data[i * 4] || result[i * 4 + 2] !== main.data[i * 4 + 2]) {
+        changed++;
+        if (i % main.width < main.width / 2) changedLeft++;
+        else changedRight++;
+      }
+    }
+    return { result, changed, changedLeft, changedRight, smoothed, request: lastRequest! };
+  }
+
+  it('a 64 × 64 areas mask over a 128 × 128 main texture lights the whole upper band, edge to edge', async () => {
+    const { changed, changedLeft, changedRight, smoothed } = await highlight(grey(128), bands(64));
+    // Upper band of the mask = rows 0–21 of 64 → rows 0–43 of 128 (nearest neighbour), across the full width.
+    const expected = 128 * Math.ceil((22 * 128) / 64);
+    expect(changed).toBe(expected);
+    expect(changedLeft).toBe(changedRight);
+    expect(smoothed).toEqual([]); // nearest neighbour: no blended colours at the band edges
+  });
+
+  it('the same coverage with the mask larger than the main texture (scaled down)', async () => {
+    const { changed, changedLeft, changedRight } = await highlight(grey(64), bands(256));
+    expect(changed).toBe(64 * Math.round(64 / 3 + 0.5));
+    expect(changedLeft).toBe(changedRight);
+  });
+
+  it('quiz (base "shown"): drawn on the areas texture itself, no main texture needed; the selection kept, the rest dimmed', async () => {
+    const { result } = await highlight(null, bands(64), false, 'shown');
+    expect(result.length).toBe(64 * 64 * 4);
+    expect(Array.from(result.slice(0, 4))).toEqual([255, 0, 0, 255]); // upper pole selected: unchanged
+    const middle = (40 * 64 + 10) * 4;
+    expect(Array.from(result.slice(middle, middle + 4))).toEqual([0, 128, 0, 255]); // equator dimmed by 0.5
+  });
+
+  it('the correct-area outline reads its mask at the main texture size too', async () => {
+    const { request } = await highlight(grey(128), bands(64), true);
+    expect(request.width).toBe(128);
+    // Middle band of the mask (rows 22–42 of 64) → rows 44–85 of 128, full width.
+    expect(request.correctPixels).toBe(128 * (86 - 44));
+  });
+});

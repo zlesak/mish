@@ -12,6 +12,7 @@ import type {
   AuthHeaders,
   BackgroundSpec,
   CameraAnimation,
+  HighlightBase,
   ModelSwitchResult,
   ProgressCallback,
   SceneCallbacks,
@@ -374,6 +375,7 @@ export class ThreeJSScene {
     maskColor: string | null,
     opacity = 0.5,
     correct: { textureId: string; color: string } | null = null,
+    base: HighlightBase = 'main',
   ): Promise<void> {
     if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
 
@@ -394,6 +396,7 @@ export class ThreeJSScene {
         () => this.render(),
         opacity,
         correct,
+        base,
       );
       if (!result) return;
       this.lastSelectedTextureId = result.lastSelectedTextureId;
