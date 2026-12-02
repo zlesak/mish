@@ -76,11 +76,14 @@ function coerceBlock(raw: unknown): ContentBlock | null {
       return { id, type: 'code', data: { code: str(d['code']) } };
     case 'image': {
       const file = isRec(d['file']) ? d['file'] : {};
+      const dim = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined);
       return {
         id,
         type: 'image',
         data: {
-          file: { url: str(file['url']) },
+          // An image by id (R58) keeps its id: the reader resolves it to a `blob:` URL (useChapterImages).
+          file: typeof file['imageId'] === 'string' ? { imageId: file['imageId'] } : { url: str(file['url']) },
+          ...(dim(d['width']) && dim(d['height']) ? { width: dim(d['width']), height: dim(d['height']) } : {}),
           alt: str(d['alt']),
           caption: str(d['caption']),
           withBorder: d['withBorder'] === true,

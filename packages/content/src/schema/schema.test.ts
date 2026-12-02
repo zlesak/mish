@@ -4,7 +4,14 @@ import legacy from '../test/fixtures/legacy-chapter.json' with { type: 'json' };
 import { PNG_1PX } from '../test/docs.js';
 import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../test/scaling.js';
 import type { ChapterContent } from '../types.js';
-import { chapterContentSchema, CONTENT_LIMITS, MAX_CONTENT_ERRORS, parseContent, parseContentJson } from './index.js';
+import {
+  chapterContentSchema,
+  CONTENT_LIMITS,
+  MAX_CONTENT_ERRORS,
+  parseContent,
+  parseContentJson,
+  storedDocumentBytes,
+} from './index.js';
 
 const valid = {
   time: 1764300000000,
@@ -183,11 +190,11 @@ describe('chapterContentSchema / parseContent', () => {
 
 // DEVCR-M2-2 round 2
 describe('document budget (MINOR-3) and parse cost (MINOR-1)', () => {
-  it('a document over CONTENT_LIMITS.documentBytes is refused at the root', () => {
+  it('a document over CONTENT_LIMITS.requestBytes is refused at the root', () => {
     const big = { blocks: [{ id: 'a', type: 'code', data: { code: 'x'.repeat(CONTENT_LIMITS.code) } }] };
     const many = {
       ...big,
-      blocks: Array.from({ length: Math.ceil(CONTENT_LIMITS.documentBytes / CONTENT_LIMITS.code) + 1 }, (_, i) => ({
+      blocks: Array.from({ length: Math.ceil(CONTENT_LIMITS.requestBytes / CONTENT_LIMITS.code) + 1 }, (_, i) => ({
         ...big.blocks[0]!,
         id: `b${i}`,
       })),
@@ -201,25 +208,77 @@ describe('document budget (MINOR-3) and parse cost (MINOR-1)', () => {
     expect(parseContent(big).ok).toBe(true);
   });
 
-  it('parse cost grows linearly with the document (1.25 → 5 MB of limit-sized hostile fields)', () => {
+  it('parse cost grows linearly with the document (0.5 → 1.9 MB of limit-sized hostile fields)', () => {
     // Growth, not milliseconds (test/scaling.ts): CI ran this 5 MB case in 5.8 s with linear code (run 46212192039).
     // Fields are capped at CONTENT_LIMITS.inline, so the document grows by its number of fields; per-document work
     // repeated per block (e.g. measuring the whole document again for every block) would grow ~16×.
     const text = '<span>'.repeat(Math.floor(CONTENT_LIMITS.inline / 6));
     const json = new Map(
-      [62, 248].map((n) => [
+      // 4n stays under the 2 MiB document budget (v1.1, R58); it was 248 blocks (5 MB) under v1's 16 MiB.
+      [24, 96].map((n) => [
         n,
         JSON.stringify({
           blocks: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, type: 'paragraph', data: { text } })),
         }),
       ]),
     );
-    expect(parseContentJson(json.get(248)!).ok).toBe(true);
-    const scaling = measureScaling((n) => parseContentJson(json.get(n)!), 62, 3);
+    expect(parseContentJson(json.get(96)!).ok).toBe(true);
+    const scaling = measureScaling((n) => parseContentJson(json.get(n)!), 24, 3);
     console.info(
-      describeScaling(`parseContentJson (${(json.get(248)!.length / 1e6).toFixed(1)} MB at 4n)`, 62, scaling),
+      describeScaling(`parseContentJson (${(json.get(96)!.length / 1e6).toFixed(1)} MB at 4n)`, 24, scaling),
     );
     expect(scaling.growth).toBeLessThan(MAX_GROWTH_4N);
     expect(scaling.large).toBeLessThan(60_000); // sanity ceiling only
   }, 300_000);
+});
+
+// v1.1, ADR 0007 R58 (V11-5): the image block carries an uploaded image's id; a data URL is only transitional input.
+describe('image block by id (CH-033)', () => {
+  const imageBlock = (file: unknown, extra: Record<string, unknown> = {}) => ({
+    blocks: [{ id: 'i', type: 'image', data: { file, alt: 'Lebka', caption: '', ...extra } }],
+  });
+  const ID = '665f1c2ab4a3e21f9c0d1e7a';
+
+  it('CH-033: file.imageId (24 lowercase hex) is the stored form; width and height are kept within 1…8192', () => {
+    const result = parseContent(imageBlock({ imageId: ID }, { width: 640, height: 480 }));
+    expect(result.ok && result.content.blocks[0]).toMatchObject({
+      data: { file: { imageId: ID }, width: 640, height: 480 },
+    });
+    for (const [file, extra, pointer] of [
+      [{ imageId: '../etc/passwd' }, {}, '/blocks/0/data/file/imageId'],
+      [{ imageId: ID.toUpperCase() }, {}, '/blocks/0/data/file/imageId'],
+      [{ imageId: ID }, { width: 8193, height: 1 }, '/blocks/0/data/width'],
+      [{ imageId: ID }, { width: 0, height: 1 }, '/blocks/0/data/width'],
+    ] as const) {
+      const r = parseContent(imageBlock(file, extra));
+      expect(!r.ok && r.errors[0]!.pointer, JSON.stringify(file)).toBe(pointer);
+    }
+  });
+
+  it('CH-033: exactly one of imageId and url; a data URL passes the schema only to be stored as a file by the server', () => {
+    for (const file of [{}, { imageId: ID, url: PNG_1PX }]) {
+      const r = parseContent(imageBlock(file));
+      expect(!r.ok && r.errors[0]!.params.reason, JSON.stringify(file)).toBe('image-file');
+    }
+    const transitional = parseContent(imageBlock({ url: PNG_1PX }));
+    expect(transitional.ok && transitional.content.blocks[0]).toMatchObject({ data: { file: { url: PNG_1PX } } });
+  });
+
+  it('the stored document has 2 MiB; until V11-6 a save request may carry 16 MiB (pasted data-URL images, DEVCR-V11-5 MAJOR-1)', () => {
+    expect(CONTENT_LIMITS.documentBytes).toBe(2 * 1024 * 1024);
+    expect(CONTENT_LIMITS.requestBytes).toBe(16 * 1024 * 1024);
+    // The largest image the editor's dialog takes (MAX_IMAGE_BYTES, 2 MiB → 2.8 MB of base64) passes the request
+    // budget; the server turns it into a file and checks the resolved document against documentBytes.
+    const png = Buffer.alloc(2 * 1024 * 1024 - 64, 0);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
+    const doc = imageBlock({ url: `data:image/png;base64,${png.toString('base64')}` });
+    expect(storedDocumentBytes(doc)).toBeGreaterThan(CONTENT_LIMITS.documentBytes);
+    expect(parseContent(doc).ok).toBe(true);
+    expect(parseContentJson(JSON.stringify(doc)).ok).toBe(true);
+  });
+
+  it('storedDocumentBytes is the UTF-8 JSON length the stored-document budget is checked against', () => {
+    const doc = { blocks: [{ id: 'p', type: 'paragraph', data: { text: 'čš' } }] };
+    expect(storedDocumentBytes(doc)).toBe(Buffer.byteLength(JSON.stringify(doc)));
+  });
 });

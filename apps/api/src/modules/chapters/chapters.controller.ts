@@ -94,8 +94,9 @@ export class ChaptersController {
   async update(
     @LoadedResource() resource: ResourceFacts,
     @Body(new ZodBody(chapterUpdateSchema)) body: ChapterUpdate,
+    @CurrentPrincipal() principal: Principal,
   ): Promise<ChapterView> {
-    return unwrap(await this.chapters.update(chapterOf(resource), body));
+    return unwrap(await this.chapters.update(chapterOf(resource), body, principal));
   }
 
   @Delete(':chapterId')

@@ -218,7 +218,7 @@
       "AREA_LINK_MISSING": "⟦ÓÓďkáž „{text}“ mííří ňáá óbláášť, kťěřáá v móďěělů ňěěňí.⟧",
       "CHAPTER_MAIN_MODEL_MISSING": "⟦Káápíťóólá ňěěmá výýčhóžíí móďěěl. Výběěřťě hóó v Móďěělěčh póóďkápííťól.⟧",
       "BLOCK_INVALID": "⟦Ťěěňťó blóók ňějďěě ůlóóžíť. ŮŮpřávťěě hó ňěěbó hóó šmážťěě.⟧",
-      "DOCUMENT_TOO_LARGE": "⟦Káápíťóólá jěě přílííš vělkáá (ňějvýýš 16 MB). Žměňšěěťě ňěěbó óóďěběěřťě óóbřážkýý.⟧",
+      "DOCUMENT_TOO_LARGE": "⟦Káápíťóólá jěě přílííš vělkáá: ťěxť áá ťábůůlký móóhóůů míť ňěějvýš 2 MB, vlóóžěňéé óbřáážký ďóóhřómááďý ňěějvýš 16 MB. Žkřááťťě ťěěxť, řóžďěělťě káápíťóólů ňěěbó žměěňšěťěě óbřáážký.⟧",
       "LINK_TEXT_NOT_DESCRIPTIVE": "⟦ÓÓďkáž běěž pópííšňéhóó ťěxťůů („{text}“). Póójměňůůjťě hóó póďlěě ťóhóó, kám věěďě.⟧",
       "IMAGE_ALT_MISSING": "⟦ÓÓbřážěěk ňěmáá pópííš přó óóďěčííťáč.⟧",
       "SUBCHAPTER_WITHOUT_MODEL": "⟦Póóďkápííťóláá „{title}“ ňěěmá příířážěěňý móóďěl; žóóbřážíí šě výýčhóžíí móďěěl kápííťólýý.⟧",

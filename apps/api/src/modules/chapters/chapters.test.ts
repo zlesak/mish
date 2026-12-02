@@ -5,7 +5,6 @@ import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { Collection } from 'mongodb';
 import addFormats from 'ajv-formats';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
@@ -1097,26 +1096,28 @@ describe('access grants over the API (#119, CRS-002, CRS-003, CRS-005)', () => {
 
 // --------------------------------------------------------------------------------------------- body limit (T-B7-04)
 
-describe('16 MiB body of chapter writes (T-B7-04, Nest bodyLimits)', () => {
-  /** A PNG data URL of about `bytes` of binary (valid signature, padded). */
-  const png = (bytes: number) => {
-    const buf = Buffer.alloc(bytes, 0);
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf);
-    return `data:image/png;base64,${buf.toString('base64')}`;
-  };
-  const image = (id: string, bytes: number) => ({
-    id,
-    type: 'image',
-    data: { file: { url: png(bytes) }, alt: 'Lebka', caption: 'Lebka' },
-  });
+describe('chapter write limits: 16 MiB request, 2 MiB stored document (T-B7-04, R58, DEVCR-V11-5 MAJOR-1)', () => {
+  // Text only; images (stored as files, a pasted data URL converted first) are in images/images.test.ts.
+  const code = (id: string, chars: number) => ({ id, type: 'code', data: { code: 'x'.repeat(chars) } });
 
-  it('a 4 MB chapter with two 1.5 MiB images is accepted (the kit default of 100 kB would be 413)', async () => {
-    const res = await create({ content: content(para('p1', 'Lebka'), image('i1', 1_500_000), image('i2', 1_500_000)) });
+  it('a 1.9 MB chapter is accepted (the kit default of 100 kB would be 413)', async () => {
+    const blocks = Array.from({ length: 38 }, (_, i) => code(`c${i}`, 49_000));
+    const res = await create({ content: content(para('p1', 'Lebka'), ...blocks) });
     expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(201);
   });
 
-  it('a body over 16 MiB → 413 before it is parsed', async () => {
-    const blocks = Array.from({ length: 9 }, (_, i) => image(`i${i}`, 1_500_000));
+  it('a 2.2 MB text document → 422 document-too-large (the stored budget), nothing stored', async () => {
+    const blocks = Array.from({ length: 45 }, (_, i) => code(`c${i}`, 49_000));
+    const res = await create({ content: content(para('p1', 'Lebka'), ...blocks) });
+    expect([res.status, res.body.errors]).toEqual([
+      422,
+      [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
+    ]);
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+
+  it('a request over 16 MiB → 413 before it is parsed', async () => {
+    const blocks = Array.from({ length: 345 }, (_, i) => code(`c${i}`, 49_000));
     const res = await create({ content: content(para('p1', 'Lebka'), ...blocks) });
     expect(res.status).toBe(413);
     expect(await chapters().countDocuments()).toBe(0);
@@ -1144,6 +1145,9 @@ const CHAPTER_OPS = [
   'getChapterReadingProgress',
   'updateChapterReadingProgress',
 ];
+/** Covered by images/images.test.ts (V11-5, R58). */
+const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
+const IMAGE_ACTIONS = new Set(['chapter.upload-image', 'chapter.read-image', 'chapter.read-image-hidden']);
 const cases = CHAPTER_OPS.flatMap((op) =>
   cellCases(matrix, op, {
     complementary: [
@@ -1364,7 +1368,8 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
       Object.values(p)
         .filter((o) => o['x-mish-status'] !== 'planned')
         .map((o) => o.operationId)
-        .filter((id): id is string => typeof id === 'string' && id !== 'importChapterFromMoodle'),
+        // The image operations have their own generated cells (images/images.test.ts, V11-5).
+        .filter((id): id is string => typeof id === 'string' && id !== 'importChapterFromMoodle' && !IMAGE_OPS.has(id)),
     );
     expect([...ids].sort()).toEqual([...CHAPTER_OPS].sort());
   });
@@ -1385,7 +1390,10 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
     );
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
-      (a) => ((a.startsWith('chapter.') && a !== 'chapter.import-moodle') || a === 'access-grant.manage') && served(a),
+      (a) =>
+        ((a.startsWith('chapter.') && a !== 'chapter.import-moodle' && !IMAGE_ACTIONS.has(a)) ||
+          a === 'access-grant.manage') &&
+        served(a),
     );
     expect(actions.length).toBeGreaterThan(10);
     for (const a of actions) for (const r of ['student', 'teacher', 'admin']) expect(covered).toContain(`${a}/${r}`);
@@ -1586,24 +1594,15 @@ describe('DEVCR MINOR-2: a document over the BSON limit is 422, never 500 (T-B7-
     type: 'table',
     data: { withHeadings: false, content: Array.from({ length: 200 }, () => Array.from({ length: 20 }, () => '')) },
   });
-  const tooLarge = { pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } };
 
   it(
     '480 empty 200×20 tables (~6 MB JSON) → 422 document-too-large on create and update, nothing stored',
     async () => {
+      // v1.1 (R58): the 2 MiB stored-document budget refuses this before the BSON precheck (still the second layer:
+      // the grant tests below reach it through a stored document).
+      const tooLarge = { pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } };
       const blocks = [para('p1', 'Lebka'), ...Array.from({ length: 480 }, (_, i) => table(i))];
-      // NIT-C: the BSON precheck answers before any insert is attempted (the isTooLarge fallback is the second layer).
-      const insert = vi.spyOn(Collection.prototype, 'insertOne');
-      let res: request.Response;
-      try {
-        res = await create({ content: { blocks } });
-        const intoChapters = insert.mock.contexts.filter(
-          (c) => (c as Collection).collectionName === CHAPTERS_COLLECTION,
-        );
-        expect(intoChapters).toHaveLength(0);
-      } finally {
-        insert.mockRestore();
-      }
+      const res = await create({ content: { blocks } });
       expect([res.status, res.body.code, res.body.errors]).toEqual([422, 'CONTENT_INVALID', [tooLarge]]);
       expect(await chapters().countDocuments()).toBe(0);
       const id = await createId();
