@@ -10,10 +10,13 @@
   display: none;
 }
 
-/* The action bar: state, summary and the buttons, kept in view while scrolling through a long chapter. */
+/* The action bar: state, summary and the buttons, kept in view while scrolling through a long chapter. Above what
+   scrolls under it (#247: the content toolbar and other positioned parts of the panels are later in the DOM and would
+   paint over a sticky bar without a z-index). */
 .actionBar {
   position: sticky;
   inset-block-start: 0;
+  z-index: var(--mish-z-header);
   display: flex;
   flex-wrap: wrap;
   gap: var(--mish-space-2) var(--mish-space-4);

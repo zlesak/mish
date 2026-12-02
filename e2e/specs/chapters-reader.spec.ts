@@ -105,8 +105,8 @@ test(
     await page.keyboard.press('Enter');
     await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s3');
     await expect(third).toHaveAttribute('aria-current', 'step');
-    // The new subchapter's text takes the focus.
-    await expect(page.getByRole('region', { name: `Text: ${reading.subchapters[2]}` })).toBeFocused();
+    // #249: the new subchapter's heading takes the focus.
+    await expect(shownText(page).getByRole('heading', { name: reading.subchapters[2] })).toBeFocused();
 
     const toggle = page.getByRole('button', { name: text('chapters:reader.toc.open') });
     await tabTo(page, toggle);
