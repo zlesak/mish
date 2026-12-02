@@ -47,6 +47,13 @@
   color: var(--mish-color-on-navy);
 }
 
+/* #254: the MISH icon before the word mark; the size comes from the width and height attributes. */
+.brandLogo {
+  flex: none;
+  margin-inline-end: var(--mish-space-2);
+  border-radius: var(--mish-radius-md);
+}
+
 .nav {
   order: 3;
   flex-basis: 100%;

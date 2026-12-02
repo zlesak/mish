@@ -97,11 +97,11 @@ bez role učitele); realm
 | Kurzy a přístup (`CRS`) | 20 (z toho 7 nových z ADR 0007) | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003, ADR 0007) |
 | Asynchronní operace (`OPS`) | 7 | 0 | 0 (nová doména, zdroj: zlesak/mish#117, #123) |
 | Audit (`AUD`) | 9 | 1 | 0 vlastních (audit ověřuje `QuizBackendServiceTest`, započtený u `QZ`) |
-| Navigace (`NAV`) | 7 (z toho 3 nové z ADR 0007) | 2 | 3: `ErrorViewsTest`, `ChapterDetailViewKaribuTest`, `ModelDetailViewKaribuTest` |
+| Navigace (`NAV`) | 8 (z toho 3 nové z ADR 0007, 1 z #254) | 2 | 3: `ErrorViewsTest`, `ChapterDetailViewKaribuTest`, `ModelDetailViewKaribuTest` |
 | Data (`DATA`) | 5 (z toho 1 nové z ADR 0007) | 2 | 0 (zdroj: issue #96, `docs/backend-migration.md`) |
 | Texty (`I18N`) | 7 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
-| **Celkem** | **304** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **305** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 **Stav po M3 (1. 12. 2026):** sloupec „Stav“ dál popisuje vztah ke starému systému (ne stav testu). V novém systému
 má test každé pravidlo QZ (46) a ASM (61) kromě zrušeného ASM-016; dotčená pravidla AUTH-012…015, AUTH-025, SRC-009,
@@ -503,6 +503,7 @@ požadavku. Tvar je v [`docs/api/operations.yaml`](api/operations.yaml) a `Opera
 | NAV-005 | Přehled po přihlášení (`/prehled`) ukazuje jen data, která volající smí číst, každý blok samostatně (chyba bloku nezastaví stránku) a s prázdným stavem; student: Pokračovat ve čtení, Kvízy k vyplnění, Poslední výsledky, Nově publikováno; učitel: rychlé akce, Moje koncepty (jen vlastní), Nově odevzdané, Vyžaduje pozornost. | `bart` bez postupu → blok „Pokračovat ve čtení“ s prázdným stavem; koncept `dana` se `alice` v „Moje koncepty“ neukáže | #63; [ADR 0007](adr/0007-rozsireni-v11.md) R54, R55; V11-10 | nové ve v1.1 |
 | NAV-006 | Dialog „Odejít bez uložení?“ v editoru kapitoly a kvízu nabízí Zůstat / Odejít bez uložení / Uložit jako koncept (u publikované entity „Uložit změny“); formulář modelu zůstává se dvěma volbami. | nový koncept kapitoly se změnou, odchod → 3 volby; „Uložit jako koncept“ → uloženo a odchod | #67; [ADR 0007](adr/0007-rozsireni-v11.md) R57; V11-2 | nové ve v1.1 |
 | NAV-007 | Rozepsaná verze editoru kapitoly a kvízu se ukládá v prohlížeči (IndexedDB, klíč `sub` + entita) a nabídka obnovení se ukáže jen tehdy, když je novější než serverová; smaže se po uložení, při odhlášení a po 7 dnech. | zavřít editor bez uložení, otevřít znovu → „Obnovit rozepsanou verzi z 10:42“; po uložení → nabídka už nepřijde; jiný uživatel na stejném PC nabídku nedostane | #67; [ADR 0007](adr/0007-rozsireni-v11.md) R57; S11; V11-2 | nové ve v1.1 |
+| NAV-008 | Úvodní stránka (`/`) je veřejná a v bloku „Spolupráce dvou fakult“ ukazuje počty publikovaných modelů, kapitol a kvízů z veřejné operace `getPublicSummary` (`GET /api/summary`, bez tokenu): jen tři čísla bez obsahu; počítá se model publikovaný a se soubory, kapitola a kvíz ve stavu `published` (koncepty ne); server drží počty 60 s v paměti (jeden dotaz na tři počty za minutu, chyba se nekešuje), odpověď nese `Cache-Control: public, max-age=60`; když požadavek selže, blok s počty se skryje a zbytek stránky zůstane. | 2 publikované modely, 1 koncept, 3 kapitoly (1 koncept), 1 kvíz → `{models: 2, chapters: 2, quizzes: 1}` bez tokenu; po publikování dalšího kvízu se číslo změní nejdřív po 60 s; `500` → místo čísel nic | #254; matice `public: getPublicSummary` | nové ve v1.1 |
 
 ## Perzistence a převod dat (`DATA`)
 

@@ -24,7 +24,9 @@
     "./users": "./src/generated/users.ts",
     "./users/zod": "./src/generated/users.zod.ts",
     "./docs": "./src/generated/docs.ts",
-    "./docs/zod": "./src/generated/docs.zod.ts"
+    "./docs/zod": "./src/generated/docs.zod.ts",
+    "./summary": "./src/generated/summary.ts",
+    "./summary/zod": "./src/generated/summary.zod.ts"
   },
   "scripts": {
     "generate": "orval --config orval.config.ts",

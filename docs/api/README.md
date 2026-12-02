@@ -16,6 +16,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`operations.yaml`](operations.yaml) | `operations` (společný zdroj pro všechny moduly) | `/operations/**`, zástupně `/personal-data/**` |
 | [`rum.yaml`](rum.yaml) | `rum` (veřejné, R23) | `/rum` |
 | [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
+| [`summary.yaml`](summary.yaml) | `summary` (veřejné, #254) | `/summary` |
 | [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users`, `/users/students` (v1.1) |
 | [`docs.yaml`](docs.yaml) | `docs` (návody dokumentace pro role, M2-14a) | `/docs/**` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
