@@ -6,6 +6,7 @@ import {
   serverFindings,
   subchapterModelsToSave,
   subchapterTitles,
+  REQUEST_ENVELOPE_BYTES,
   type EditorCheckInput,
 } from './findings';
 
@@ -25,6 +26,77 @@ const input = (over: Partial<EditorCheckInput> = {}): EditorCheckInput => ({
   ...over,
 });
 const codes = (i: EditorCheckInput) => checkEditor(i).findings.map((f) => `${f.severity}:${f.code}:${f.blockId ?? ''}`);
+
+describe('save request headroom (DEVCR-V11-6 MAJOR-2)', () => {
+  const MiB = 1024 * 1024;
+  /** A document of code blocks whose JSON is `bytes` long (give or take one block's framing, fixed up below). */
+  const docOf = (bytes: number): ChapterContent => {
+    const blocks = (chars: number) => {
+      const out: ChapterContent['blocks'] = [h1('s1', 'Hlavice'), p('p1', 'Text')];
+      for (let i = 0; chars > 0; i += 1, chars -= 40_000)
+        out.push({ id: `c${i}`, type: 'code', data: { code: 'x'.repeat(Math.min(40_000, chars)) } });
+      return out;
+    };
+    let chars = bytes;
+    for (let i = 0; i < 4; i += 1) chars += bytes - Buffer.byteLength(JSON.stringify({ blocks: blocks(chars) }));
+    return { blocks: blocks(chars) };
+  };
+  const wholeRequest = (content: ChapterContent) =>
+    Buffer.byteLength(
+      JSON.stringify({
+        name: 'n'.repeat(200),
+        description: 'd'.repeat(2000),
+        mainModelId: 'm'.repeat(24),
+        subchapterModels: Array.from({ length: 200 }, () => ({
+          headingBlockId: 'h'.repeat(64),
+          modelId: 'm'.repeat(24),
+        })),
+        version: 1_000_000,
+        content,
+      }),
+    );
+
+  it('a document Kontrola accepts, with the largest name, description and model list, is within the 2 MiB request', () => {
+    const edge = docOf(2 * MiB - REQUEST_ENVELOPE_BYTES - 200);
+    const result = checkEditor(input({ raw: edge }));
+    expect(result.findings.map((f) => f.code)).not.toContain('DOCUMENT_TOO_LARGE');
+    expect(result.content).not.toBeNull();
+    expect(wholeRequest(edge)).toBeLessThanOrEqual(2 * MiB);
+  });
+
+  it('a document in the last 32 kB below the request limit is refused by Kontrola, not by the gateway', () => {
+    const over = docOf(2 * MiB - REQUEST_ENVELOPE_BYTES + 200);
+    expect(Buffer.byteLength(JSON.stringify(over))).toBeLessThan(2 * MiB);
+    const result = checkEditor(input({ raw: over }));
+    expect(result.findings.map((f) => f.code)).toContain('DOCUMENT_TOO_LARGE');
+    expect(result.content).toBeNull();
+  });
+});
+
+describe('CH-035: internal links in the Kontrola panel', () => {
+  const linked = input({
+    raw: {
+      blocks: [
+        h1('s1', 'Hlavice'),
+        p('p1', 'Viz <a href="/chapters/neexistuje">kapitola</a> a <a href="/models/m-1">model</a>.'),
+      ],
+    },
+  });
+
+  it('CH-035: a link to a target the lookup found missing is a warning on its block; the others are left alone', () => {
+    expect(codes({ ...linked, missingTargets: new Set(['chapter:neexistuje']) })).toContain(
+      'warning:INTERNAL_LINK_MISSING:p1',
+    );
+    expect(
+      checkEditor({ ...linked, missingTargets: new Set(['chapter:neexistuje']) }).findings.filter(
+        (f) => f.code === 'INTERNAL_LINK_MISSING',
+      ),
+    ).toHaveLength(1);
+    // Not known (still looking, offline) is not "missing".
+    expect(codes(linked).join()).not.toContain('INTERNAL_LINK_MISSING');
+    expect(hasErrors(checkEditor({ ...linked, missingTargets: new Set(['chapter:neexistuje']) }).findings)).toBe(false);
+  });
+});
 
 describe('checkEditor (the Kontrola panel)', () => {
   it('a complete chapter has no errors (warnings only)', () => {

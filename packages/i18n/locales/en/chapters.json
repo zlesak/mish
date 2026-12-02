@@ -152,7 +152,8 @@
       "score": "{percentage}, {score, number} of {max, number} points",
       "noResult": "You have not taken this quiz yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}"
-    }
+    },
+    "imageFailed": "The image could not be loaded."
   },
   "editor": {
     "title": {
@@ -220,7 +221,7 @@
       "AREA_LINK_MISSING": "The link “{text}” points to an area that is not in the model.",
       "CHAPTER_MAIN_MODEL_MISSING": "The chapter has no main model. Choose it under Subchapter models.",
       "BLOCK_INVALID": "This block cannot be saved. Change it or delete it.",
-      "DOCUMENT_TOO_LARGE": "The chapter is too large: its text and tables may have at most 2 MB, pasted images at most 16 MB together. Shorten the text, split the chapter or make the images smaller.",
+      "DOCUMENT_TOO_LARGE": "The chapter is too large: text and tables may be at most 2 MB (images do not count towards the limit). Shorten the text or split the chapter.",
       "LINK_TEXT_NOT_DESCRIPTIVE": "A link without descriptive text (“{text}”). Name it after where it leads.",
       "IMAGE_ALT_MISSING": "An image has no description for screen readers.",
       "SUBCHAPTER_WITHOUT_MODEL": "The subchapter “{title}” has no model; the chapter's main model is shown.",
@@ -235,7 +236,8 @@
       "SUBCHAPTER_HEADING_DUPLICATE": "A subchapter has more than one model assigned.",
       "CHAPTER_TOO_MANY_MODELS": "A chapter can have at most {max, number} different models.",
       "MODEL_NOT_FOUND": "The chosen model no longer exists. Choose another one.",
-      "CONTENT_INVALID": "This block cannot be saved. Change it or delete it."
+      "CONTENT_INVALID": "This block cannot be saved. Change it or delete it.",
+      "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}."
     },
     "blocked": {
       "title": "The chapter cannot be saved",
@@ -387,15 +389,38 @@
       "remove": "Remove link",
       "cancel": "Cancel",
       "confirm": "Apply",
-      "close": "Close"
+      "close": "Close",
+      "tabs": {
+        "label": "Kind of link",
+        "web": "Web address",
+        "app": "In the application"
+      },
+      "app": {
+        "kind": "Link target",
+        "kinds": {
+          "chapter": "Chapter",
+          "model": "Model",
+          "quiz": "Quiz"
+        },
+        "search": "Search by name",
+        "list": {
+          "chapter": "Chapters",
+          "model": "Models",
+          "quiz": "Quizzes"
+        },
+        "loading": "Loading the list…",
+        "count": "{count, plural, =0 {Nothing found} one {# result} other {# results}}",
+        "empty": "Nothing here. Try another name.",
+        "chosen": "Chosen: {name}",
+        "required": "Choose the link target.",
+        "failed": "The list could not be loaded. Try again."
+      }
     },
     "image": {
       "title": "Insert image",
       "editTitle": "Edit image",
       "file": "Image file",
-      "fileHint": "PNG, JPEG or WebP, at most 2 MB.",
-      "type": "The image must be PNG, JPEG or WebP.",
-      "tooLarge": "The image is larger than 2 MB.",
+      "fileHint": "PNG, JPEG or WebP. A large picture is shrunk to at most 2560 px before it is uploaded.",
       "alt": "Description for screen readers",
       "altHint": "What the image shows, for blind students.",
       "altMissing": "The description for screen readers is required.",
@@ -403,7 +428,20 @@
       "insert": "Insert",
       "save": "Save",
       "cancel": "Cancel",
-      "close": "Close"
+      "close": "Close",
+      "uploading": "Uploading image {name}",
+      "progress": "{name}: {percent}% uploaded",
+      "done": "Image {name} is uploaded.",
+      "fileMissing": "Choose an image file.",
+      "stillUploading": "The image is still uploading, please wait a moment.",
+      "error": {
+        "type": "The image must be PNG, JPEG or WebP.",
+        "tooLarge": "The image is still larger than 5 MB after shrinking. Shrink it in another program or choose another one.",
+        "unreadable": "The image could not be read. Try another file.",
+        "interrupted": "The upload was interrupted. Check your connection and try again.",
+        "payload": "The image is larger than 5 MB. Shrink it and try again."
+      },
+      "retry": "Try again"
     },
     "areaDropped": {
       "title": "{count, plural, one {A pasted area link could not be used} other {# pasted area links could not be used}}",
@@ -415,6 +453,15 @@
       "outdated": "The chapter has changed in the meantime. Saving the restored version replaces it; changes are not merged.",
       "restore": "Restore",
       "discard": "Discard"
+    },
+    "imageDropped": {
+      "title": "{count, plural, one {A pasted image could not be used} other {# pasted images could not be used}}",
+      "text": "Images from other pages and files from your computer cannot be pasted as part of the text. Save the image as a file and insert it with Insert, Image.",
+      "dismiss": "Got it"
+    },
+    "imageFailed": {
+      "title": "{count, plural, one {A pasted image could not be uploaded} other {# pasted images could not be uploaded}}",
+      "dismiss": "Got it"
     }
   },
   "owner": {

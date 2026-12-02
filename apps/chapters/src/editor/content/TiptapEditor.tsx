@@ -1,26 +1,32 @@
 // The rich-text editor of a chapter over Tiptap (user decision after the editor spike, SPIKE-editor.md; MIT packages
 // only): the adapter of ../adapter.ts. The page sees block JSON only; this module and ./convert.ts are the only ones
 // that know Tiptap. Loaded lazily (./index.ts), so no other route downloads it.
-import { useEffect, useId, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
-import { checkImageDataUrl, IMAGE_TYPES, MAX_IMAGE_BYTES, plainText, safeHref } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
-import { TextField } from '@mish/ui/text-field';
-import { LazyDialog } from '../../common/LazyDialog';
+import { useProblemText } from '../../common/problem';
 import type { ContentEditorProps } from '../adapter';
-import { escapeText, fromEditorHtml } from './convert';
+import { fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
 import { EditorToolbar, type ToolbarMenuItem, type ToolbarTool } from './EditorToolbar';
 import { currentArea } from './extensions';
+import type { StoredPicture } from './Dialogs';
+import { storeImage, type ImageFailure } from './images';
+import { picturesStored, type PastedImagesStorage } from './pastedImages';
 import './editor.css';
+
+// The dialogs with the heavy parts (tabs, select, progress) load on the first press (nfr.md editor route).
+const LinkDialog = lazy(() => import('./Dialogs').then((m) => ({ default: m.LinkDialog })));
+const ImageDialog = lazy(() => import('./Dialogs').then((m) => ({ default: m.ImageDialog })));
 
 /** How long typing may go on before the page hears about the change (Kontrola and the models list re-check). */
 const CHANGE_DELAY_MS = 150;
 
-type Dialog = null | { kind: 'link'; href: string } | { kind: 'image'; editing: boolean };
+/** `file`: a picture pasted or dropped into the text, which the dialog uploads at once (it still asks for the alt text). */
+type Dialog = null | { kind: 'link'; href: string } | { kind: 'image'; editing: boolean; file?: File };
 
 export function TiptapEditor({
   initial,
@@ -32,6 +38,24 @@ export function TiptapEditor({
   ref,
 }: ContentEditorProps) {
   const { t } = useTranslation('chapters');
+  const problemText = useProblemText();
+  /** The teacher's words for a picture that could not be stored. */
+  const failureText = (failure: ImageFailure) => {
+    switch (failure.text) {
+      case 'problem':
+        return problemText(failure.error);
+      case 'type':
+        return t('editor.image.error.type');
+      case 'tooLarge':
+        return t('editor.image.error.tooLarge');
+      case 'unreadable':
+        return t('editor.image.error.unreadable');
+      case 'payload':
+        return t('editor.image.error.payload');
+      case 'interrupted':
+        return t('editor.image.error.interrupted');
+    }
+  };
   const hostRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   // Re-renders the toolbar after every transaction (its pressed and disabled states read the editor).
@@ -39,6 +63,11 @@ export function TiptapEditor({
   const [dialog, setDialog] = useState<Dialog>(null);
   // Texts of pasted area links that were not kept (garbage attributes, DEVCR-M2-10 MINOR 5): told until dismissed.
   const [droppedLinks, setDroppedLinks] = useState<string[]>([]);
+  // Pictures of pasted content that were left out, and pictures that could not be stored: told until dismissed.
+  const [droppedImages, setDroppedImages] = useState(0);
+  const [imageFailures, setImageFailures] = useState<ImageFailure[]>([]);
+  // `blob:` URLs the editor shows its uploaded pictures by; revoked with the editor.
+  const objectUrlsRef = useRef<string[]>([]);
   // The latest callbacks for the editor's own handlers (created once).
   const callbacksRef = useRef({ onChange, onAreaLinkRequest, onError });
   useEffect(() => {
@@ -69,6 +98,16 @@ export function TiptapEditor({
           captionLabels: startRef.current.captions,
           onAreaLinkRequest: (current) => callbacksRef.current.onAreaLinkRequest(current),
           onInvalidAreaLink: (text) => setDroppedLinks((texts) => [...texts, text.trim()]),
+          storeImage: async (blob) => {
+            const image = await storeImage(blob);
+            const url = URL.createObjectURL(image.blob);
+            objectUrlsRef.current.push(url);
+            return { image, url };
+          },
+          onImageFailed: (failure) => setImageFailures((all) => [...all, failure]),
+          onImagesDropped: (count) => setDroppedImages((n) => n + count),
+          // Several files at once: the first one; the dialog works on one picture at a time.
+          onImageFiles: (files) => setDialog({ kind: 'image', editing: false, file: files[0]! }),
           onTransaction: () => rerender(),
           onUpdate: ({ editor: changed }) => {
             if (pendingRef.current) clearTimeout(pendingRef.current);
@@ -87,6 +126,8 @@ export function TiptapEditor({
       clearTimeout(timer);
       if (pendingRef.current) clearTimeout(pendingRef.current);
       instance?.destroy();
+      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrlsRef.current = [];
     };
   }, []);
 
@@ -95,6 +136,10 @@ export function TiptapEditor({
     () => ({
       save: async () => {
         if (!editor) return startRef.current.initial;
+        // A picture pasted as a data URL is still on its way to the server: the document is read when it has an id.
+        await picturesStored(
+          (editor.storage as unknown as Record<string, PastedImagesStorage | undefined>)['pastedImages'],
+        );
         if (pendingRef.current) {
           clearTimeout(pendingRef.current);
           pendingRef.current = null;
@@ -335,14 +380,22 @@ export function TiptapEditor({
     selectedImage && dialog?.kind === 'image' && dialog.editing
       ? { alt: String(selectedImage.attrs['alt'] ?? ''), caption: String(selectedImage.attrs['caption'] ?? '') }
       : null;
-  const setLink = (href: string) => run((c) => c.extendMarkRange('link').setLink({ href }));
-  const removeLink = () => run((c) => c.extendMarkRange('link').unsetLink());
-  const putImage = ({ src, alt, caption }: { src: string | null; alt: string; caption: string }) =>
+  // With nothing selected a link to a chosen target brings its name as the text (a link needs text to be a link).
+  const setLink = (href: string, text?: string) =>
     run((c) =>
-      src
-        ? c.insertContent({ type: 'image', attrs: { src, alt, caption } })
+      text && editor?.state.selection.empty && !active('link')
+        ? c.insertContent({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] })
+        : c.extendMarkRange('link').setLink({ href }),
+    );
+  const removeLink = () => run((c) => c.extendMarkRange('link').unsetLink());
+  const putImage = ({ stored, alt, caption }: { stored: StoredPicture | null; alt: string; caption: string }) => {
+    if (stored) objectUrlsRef.current.push(stored.url);
+    return run((c) =>
+      stored
+        ? c.insertContent({ type: 'image', attrs: { src: stored.url, imageId: stored.image.imageId, alt, caption } })
         : c.updateAttributes('image', { alt, caption }),
     );
+  };
 
   return (
     <div className="mish-editor-frame">
@@ -360,6 +413,34 @@ export function TiptapEditor({
           {t('editor.areaDropped.text', { texts: droppedLinks.map((text) => `„${text}“`).join(', ') })}
         </Notification>
       ) : null}
+      {droppedImages > 0 ? (
+        <Notification
+          tone="warning"
+          live="polite"
+          title={t('editor.imageDropped.title', { count: droppedImages })}
+          action={
+            <Button variant="secondary" onPress={() => setDroppedImages(0)}>
+              {t('editor.imageDropped.dismiss')}
+            </Button>
+          }
+        >
+          {t('editor.imageDropped.text')}
+        </Notification>
+      ) : null}
+      {imageFailures.length > 0 ? (
+        <Notification
+          tone="danger"
+          live="polite"
+          title={t('editor.imageFailed.title', { count: imageFailures.length })}
+          action={
+            <Button variant="secondary" onPress={() => setImageFailures([])}>
+              {t('editor.imageFailed.dismiss')}
+            </Button>
+          }
+        >
+          {[...new Set(imageFailures.map((f) => failureText(f)))].join(' ')}
+        </Notification>
+      ) : null}
       <EditorToolbar
         ready={editor !== null}
         tools={tools}
@@ -372,12 +453,20 @@ export function TiptapEditor({
         tableItems={tableItems}
       />
       <div ref={hostRef} className="mish-editor-host" data-editor-ready={editor ? 'true' : 'false'} />
-      {dialog?.kind === 'link' ? (
-        <LinkDialog href={dialog.href} onClose={() => setDialog(null)} onConfirm={setLink} onRemove={removeLink} />
-      ) : null}
-      {dialog?.kind === 'image' ? (
-        <ImageDialog current={imageCurrent} onClose={() => setDialog(null)} onConfirm={putImage} />
-      ) : null}
+      <Suspense fallback={null}>
+        {dialog?.kind === 'link' ? (
+          <LinkDialog href={dialog.href} onClose={() => setDialog(null)} onConfirm={setLink} onRemove={removeLink} />
+        ) : null}
+        {dialog?.kind === 'image' ? (
+          <ImageDialog
+            current={imageCurrent}
+            file={dialog.file}
+            failureText={failureText}
+            onClose={() => setDialog(null)}
+            onConfirm={putImage}
+          />
+        ) : null}
+      </Suspense>
     </div>
   );
 }
@@ -386,154 +475,3 @@ const tableRow = (cell: 'tableHeader' | 'tableCell') => ({
   type: 'tableRow',
   content: [0, 1, 2].map(() => ({ type: cell, content: [{ type: 'paragraph' }] })),
 });
-
-/** "Odkaz": the URL is checked like the server's whitelist (http, https, mailto, relative; R33, no link preview). */
-function LinkDialog({
-  href,
-  onClose,
-  onConfirm,
-  onRemove,
-}: {
-  href: string;
-  onClose: () => void;
-  onConfirm: (href: string) => void;
-  onRemove: () => void;
-}) {
-  const { t } = useTranslation('chapters');
-  const [value, setValue] = useState(href);
-  const [touched, setTouched] = useState(false);
-  const valid = safeHref(value) !== null;
-  return (
-    <LazyDialog
-      isOpen
-      onOpenChange={(open) => (open ? undefined : onClose())}
-      title={t('editor.link.title')}
-      closeLabel={t('editor.link.close')}
-      actions={(close) => (
-        <>
-          {href ? (
-            <Button variant="quiet" onPress={() => (onRemove(), close())}>
-              {t('editor.link.remove')}
-            </Button>
-          ) : null}
-          <Button variant="secondary" onPress={close}>
-            {t('editor.link.cancel')}
-          </Button>
-          <Button
-            onPress={() => {
-              setTouched(true);
-              if (!valid) return;
-              onConfirm(value.trim());
-              close();
-            }}
-          >
-            {t('editor.link.confirm')}
-          </Button>
-        </>
-      )}
-    >
-      <TextField
-        label={t('editor.link.url')}
-        description={t('editor.link.hint')}
-        value={value}
-        onChange={setValue}
-        onBlur={() => setTouched(true)}
-        autoFocus
-        isRequired
-        {...(touched && !valid ? { isInvalid: true, errorMessage: t('editor.link.invalid') } : {})}
-      />
-    </LazyDialog>
-  );
-}
-
-/** "Obrázek" (R33): a PNG, JPEG or WebP up to 2 MiB kept in the document, with a required text for screen readers. */
-function ImageDialog({
-  current,
-  onClose,
-  onConfirm,
-}: {
-  current: { alt: string; caption: string } | null;
-  onClose: () => void;
-  onConfirm: (image: { src: string | null; alt: string; caption: string }) => void;
-}) {
-  const { t } = useTranslation('chapters');
-  const fileId = useId();
-  const [src, setSrc] = useState<string | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [alt, setAlt] = useState(current?.alt ?? '');
-  // The caption is edited as plain text (its inline formatting, if any, is not editable here).
-  const [caption, setCaption] = useState(() => plainText(current?.caption ?? ''));
-  const [touched, setTouched] = useState(false);
-  const altMissing = alt.trim() === '';
-  const ready = !altMissing && (current !== null || src !== null);
-
-  const read = (file: File | undefined) => {
-    setSrc(null);
-    setFileError(null);
-    if (!file) return;
-    if (!(IMAGE_TYPES as readonly string[]).includes(file.type)) return setFileError(t('editor.image.type'));
-    if (file.size > MAX_IMAGE_BYTES) return setFileError(t('editor.image.tooLarge'));
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = String(reader.result ?? '');
-      // The same check as the schema: the bytes must be the image the type says (magic bytes, size).
-      if (checkImageDataUrl(url) === null) setSrc(url);
-      else setFileError(t('editor.image.type'));
-    };
-    reader.readAsDataURL(file);
-  };
-
-  return (
-    <LazyDialog
-      isOpen
-      onOpenChange={(open) => (open ? undefined : onClose())}
-      title={current ? t('editor.image.editTitle') : t('editor.image.title')}
-      closeLabel={t('editor.image.close')}
-      actions={(close) => (
-        <>
-          <Button variant="secondary" onPress={close}>
-            {t('editor.image.cancel')}
-          </Button>
-          <Button
-            onPress={() => {
-              setTouched(true);
-              if (!ready) return;
-              onConfirm({ src: current ? null : src, alt: alt.trim(), caption: escapeText(caption.trim()) });
-              close();
-            }}
-          >
-            {current ? t('editor.image.save') : t('editor.image.insert')}
-          </Button>
-        </>
-      )}
-    >
-      <div className="mish-editor-dialog">
-        {current ? null : (
-          <div className="mish-editor-file">
-            <label htmlFor={fileId}>{t('editor.image.file')}</label>
-            <input
-              id={fileId}
-              type="file"
-              accept={IMAGE_TYPES.join(',')}
-              aria-describedby={`${fileId}-hint`}
-              onChange={(event) => read(event.currentTarget.files?.[0])}
-            />
-            <span id={`${fileId}-hint`}>{t('editor.image.fileHint')}</span>
-            {fileError ? <span role="alert">{fileError}</span> : null}
-          </div>
-        )}
-        <TextField
-          label={t('editor.image.alt')}
-          description={t('editor.image.altHint')}
-          value={alt}
-          onChange={setAlt}
-          onBlur={() => setTouched(true)}
-          isRequired
-          maxLength={1000}
-          {...(touched && altMissing ? { isInvalid: true, errorMessage: t('editor.image.altMissing') } : {})}
-        />
-        <TextField label={t('editor.image.caption')} value={caption} onChange={setCaption} />
-      </div>
-    </LazyDialog>
-  );
-}

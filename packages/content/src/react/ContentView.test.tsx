@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { ESLint } from 'eslint';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -125,6 +125,80 @@ describe('ContentView', () => {
     const { container } = render(<ContentView content={doc(p('p', 'a'), unknown)} />);
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toBe('a');
+  });
+});
+
+describe('images by id (R58) and internal links (R59)', () => {
+  const byId = doc({
+    id: 'i',
+    type: 'image',
+    data: { file: { imageId: 'a'.repeat(24) }, alt: 'Lebka zepředu', caption: 'Popisek', width: 800, height: 600 },
+  });
+
+  it('CH-033: an image by id is drawn by the caller with its size and alt; without a caller it is skipped', () => {
+    const { container } = render(<ContentView content={byId} />);
+    expect(container.querySelector('img, figure')).toBeNull();
+    cleanup();
+    const renderImage = vi.fn(({ imageId, className, width, height, alt }) => (
+      <img data-id={imageId} className={className} width={width} height={height} alt={alt} />
+    ));
+    render(<ContentView content={byId} renderImage={renderImage} />);
+    const image = screen.getByRole('img', { name: 'Lebka zepředu' });
+    expect(image.getAttribute('data-id')).toBe('a'.repeat(24));
+    expect(image.getAttribute('width')).toBe('800');
+    expect(image.getAttribute('height')).toBe('600');
+    expect(screen.getByText('Popisek').tagName).toBe('FIGCAPTION');
+  });
+
+  it('CH-033: a caller that has nothing to show (the file cannot load) leaves no empty figure', () => {
+    const { container } = render(<ContentView content={byId} renderImage={() => null} />);
+    expect(container.querySelector('figure')).toBeNull();
+  });
+
+  const link = (href: string) => doc(p('p', `<a href="${href}">Kapitola</a>`));
+
+  it('CH-035: a link inside the application goes to onNavigate; a plain click does not load the page', async () => {
+    const onNavigate = vi.fn();
+    render(<ContentView content={link('/chapters/ch-1')} onNavigate={onNavigate} />);
+    const anchor = screen.getByRole('link', { name: 'Kapitola' });
+    expect(anchor.getAttribute('href')).toBe('/chapters/ch-1');
+    await userEvent.click(anchor);
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/chapters/ch-1');
+  });
+
+  it('CH-035: other origins, protocol-relative addresses, mailto and modified clicks are not routed: the browser keeps them', () => {
+    const onNavigate = vi.fn();
+    // Registered on the document, i.e. after React's own listener at the root: the click it sees is the one the
+    // renderer left alone, so `defaultPrevented` tells whether the link was taken over (a handler on the anchor itself
+    // would run first and hide that, DEVCR-V11-6 MAJOR-1).
+    const seen: boolean[] = [];
+    const watch = (event: Event) => {
+      seen.push(event.defaultPrevented);
+      event.preventDefault(); // jsdom would "navigate"; nothing to load here
+    };
+    document.addEventListener('click', watch);
+    try {
+      const click = (href: string, init: MouseEventInit = {}) => {
+        render(<ContentView content={link(href)} onNavigate={onNavigate} />);
+        fireEvent.click(screen.getByRole('link', { name: 'Kapitola' }), init);
+        cleanup();
+      };
+      for (const href of ['https://example.org/x', '//example.org/x', '/\\example.org/x', 'mailto:a@example.org'])
+        click(href);
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(seen).toEqual([false, false, false, false]);
+      // An in-app link with a modifier or another button is the browser's too (new tab, download, context action).
+      for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])
+        click('/models/m-1', init);
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(seen.slice(4)).toEqual([false, false, false, false, false]);
+      // The plain click on the same link is routed, and the renderer prevented the page load.
+      click('/models/m-1');
+      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/models/m-1');
+      expect(seen.at(-1)).toBe(true);
+    } finally {
+      document.removeEventListener('click', watch);
+    }
   });
 });
 

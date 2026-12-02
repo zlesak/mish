@@ -299,3 +299,43 @@
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-warning-bg);
 }
+
+/* The link dialog's list of chapters, models or quizzes (InternalLinkPicker): toggle buttons in a scrolling list. */
+.mish-editor-targets {
+  display: grid;
+  gap: var(--mish-space-1);
+  max-block-size: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mish-editor-target {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  text-align: start;
+  cursor: pointer;
+}
+
+.mish-editor-target:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.mish-editor-target[aria-pressed='true'] {
+  border-color: var(--mish-color-border-strong);
+  background: var(--mish-color-surface-sunken);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.mish-editor-target:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}

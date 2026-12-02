@@ -12,7 +12,14 @@ import {
   type CheckSeverity,
   type SubchapterModels,
 } from '@mish/content';
-import { parseContent } from '@mish/content/schema';
+import { CONTENT_LIMITS, parseContent, utf8Length } from '@mish/content/schema';
+
+/**
+ * What the save request carries besides the document (name ≤ 200 characters, description ≤ 2000, up to 200 subchapter
+ * models, the envelope): about 20 kB at the very most. Kontrola keeps this much of the 2 MiB request free, so a document
+ * it accepts never reaches nginx's or the app's 413 (DEVCR-V11-6 MAJOR-2).
+ */
+export const REQUEST_ENVELOPE_BYTES = 32 * 1024;
 
 export type EditorFindingCode = CheckCode | 'CHAPTER_MAIN_MODEL_MISSING' | 'BLOCK_INVALID' | 'DOCUMENT_TOO_LARGE';
 
@@ -35,6 +42,8 @@ export interface EditorCheckInput {
   areasReady: boolean;
   /** Titles of level-1 headings seen during this session (block id → text), for the orphaned-model warning. */
   knownTitles: Readonly<Record<string, string>>;
+  /** Internal link targets (`targetKey`) the lookup found missing (CH-035, useLinkTargets); absent = none known. */
+  missingTargets?: ReadonlySet<string>;
 }
 
 export interface EditorCheck {
@@ -52,10 +61,17 @@ function blockOf(raw: ChapterContent, pointer: string): string | undefined {
   return typeof block?.id === 'string' ? block.id : undefined;
 }
 
+/** The document as the save request carries it (UTF-8 JSON). */
+const documentBytes = (raw: ChapterContent) => utf8Length(JSON.stringify(raw));
+
 export function checkEditor(input: EditorCheckInput): EditorCheck {
   const findings: EditorFinding[] = [];
   if (!input.mainModelId) findings.push({ severity: 'error', code: 'CHAPTER_MAIN_MODEL_MISSING' });
   const parsed = parseContent(input.raw);
+  if (parsed.ok && documentBytes(input.raw) > CONTENT_LIMITS.requestBytes - REQUEST_ENVELOPE_BYTES) {
+    findings.push({ severity: 'error', code: 'DOCUMENT_TOO_LARGE' });
+    return { content: null, findings };
+  }
   if (!parsed.ok) {
     for (const error of parsed.errors) {
       if (error.params.reason === 'document-too-large') {
@@ -86,6 +102,7 @@ export function checkEditor(input: EditorCheckInput): EditorCheck {
     areas: input.areas,
     subchapterModels: input.subchapterModels,
     previous,
+    ...(input.missingTargets ? { missingTargets: input.missingTargets } : {}),
   })) {
     if (finding.code === 'AREA_LINK_MISSING' && !input.areasReady) continue;
     findings.push(finding);

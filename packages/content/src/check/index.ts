@@ -19,6 +19,7 @@ export type CheckCode =
   | 'SUBCHAPTER_WITHOUT_MODEL'
   | 'SUBCHAPTER_WITHOUT_TEXT'
   | 'SUBCHAPTER_MODEL_ORPHANED'
+  | 'INTERNAL_LINK_MISSING'
   | 'TABLE_HEADINGS_MISSING'
   | 'TABLE_CAPTION_MISSING'
   | 'HEADING_LEVEL_SKIPPED'
@@ -44,7 +45,43 @@ export interface CheckContext {
   subchapterModels?: SubchapterModels;
   /** The document as last saved: names the subchapter whose header was deleted (SUBCHAPTER_MODEL_ORPHANED). */
   previous?: ChapterContent;
+  /**
+   * Internal link targets (`targetKey`) known not to exist (CH-035): only the editor can look them up, so the server's
+   * check leaves it out. A target missing here is simply not judged (still loading, or the lookup failed).
+   */
+  missingTargets?: ReadonlySet<string>;
 }
+
+export type InternalTargetKind = 'chapter' | 'model' | 'quiz';
+
+/** What an internal link points at (R59): a chapter, a model or a quiz of this application. */
+export interface InternalTarget {
+  kind: InternalTargetKind;
+  id: string;
+}
+
+const INTERNAL_PATH = /^\/(chapters|models|quizzes)\/([A-Za-z0-9_-]{1,64})(?:[?#].*)?$/;
+const KIND_OF_SEGMENT: Readonly<Record<string, InternalTargetKind>> = {
+  chapters: 'chapter',
+  models: 'model',
+  quizzes: 'quiz',
+};
+const SEGMENT_OF_KIND: Readonly<Record<InternalTargetKind, string>> = {
+  chapter: 'chapters',
+  model: 'models',
+  quiz: 'quizzes',
+};
+
+/** The relative address the link dialog writes for a target (R59: a plain relative link, no new kind of mark). */
+export const internalHref = ({ kind, id }: InternalTarget) => `/${SEGMENT_OF_KIND[kind]}/${id}`;
+
+/** The target of an internal link (`/chapters/{id}`, `/models/{id}`, `/quizzes/{id}`), or null for any other address. */
+export function parseInternalHref(href: string): InternalTarget | null {
+  const match = INTERNAL_PATH.exec(href.trim());
+  return match ? { kind: KIND_OF_SEGMENT[match[1]!]!, id: match[2]! } : null;
+}
+
+export const targetKey = ({ kind, id }: InternalTarget) => `${kind}:${id}`;
 
 export const SEVERITY: Readonly<Record<CheckCode, CheckSeverity>> = {
   CHAPTER_TITLE_EMPTY: 'error',
@@ -55,6 +92,7 @@ export const SEVERITY: Readonly<Record<CheckCode, CheckSeverity>> = {
   SUBCHAPTER_WITHOUT_MODEL: 'warning',
   SUBCHAPTER_WITHOUT_TEXT: 'warning',
   SUBCHAPTER_MODEL_ORPHANED: 'warning',
+  INTERNAL_LINK_MISSING: 'warning',
   TABLE_HEADINGS_MISSING: 'warning',
   TABLE_CAPTION_MISSING: 'warning',
   HEADING_LEVEL_SKIPPED: 'warning',
@@ -108,15 +146,27 @@ function inlineFields(block: ContentBlock): string[] {
   }
 }
 
-type Link = { kind: 'link'; text: string } | { kind: 'area'; text: string; area: AreaRef };
+type Link = { kind: 'link'; text: string; href: string } | { kind: 'area'; text: string; area: AreaRef };
 
 function linksOf(nodes: readonly InlineNode[], out: Link[] = []): Link[] {
   for (const node of nodes) {
-    if (node.kind === 'link') out.push({ kind: 'link', text: inlineText(node.children) });
+    if (node.kind === 'link') out.push({ kind: 'link', text: inlineText(node.children), href: node.href });
     else if (node.kind === 'area') out.push({ kind: 'area', text: inlineText(node.children), area: node.area });
     if ('children' in node) linksOf(node.children, out);
   }
   return out;
+}
+
+/** Every internal link of a document, with the block it is in and its text (for the editor's existence check). */
+export function internalLinks(content: ChapterContent): (InternalTarget & { blockId: string; text: string })[] {
+  return content.blocks.flatMap((block) =>
+    inlineFields(block)
+      .flatMap((html) => linksOf(parseInline(html)))
+      .flatMap((link) => {
+        const target = link.kind === 'link' ? parseInternalHref(link.href) : null;
+        return target ? [{ ...target, blockId: block.id, text: link.text.trim() }] : [];
+      }),
+  );
 }
 
 export const areaExists = (areas: AreaIndex, { modelId, textureId, color }: AreaRef): boolean =>
@@ -141,6 +191,11 @@ export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckF
     for (const link of inlineFields(block).flatMap((html) => linksOf(parseInline(html)))) {
       if (link.kind === 'area' && !areaExists(ctx.areas, link.area)) {
         add('AREA_LINK_MISSING', block.id, { text: link.text.trim(), modelId: link.area.modelId });
+      }
+      if (link.kind === 'link' && ctx.missingTargets?.size) {
+        const target = parseInternalHref(link.href);
+        if (target && ctx.missingTargets.has(targetKey(target)))
+          add('INTERNAL_LINK_MISSING', block.id, { text: link.text.trim(), kind: target.kind });
       }
       const key = linkKey(link.text);
       if (key !== '' && NON_DESCRIPTIVE_LINK_TEXTS.has(key) && !reportedLinkTexts.has(key)) {

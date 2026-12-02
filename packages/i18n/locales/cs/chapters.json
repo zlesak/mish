@@ -152,7 +152,8 @@
       "score": "{percentage}, {score, number} z {max, number} bodů",
       "noResult": "Zatím jste kvíz nevyplnili.",
       "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}"
-    }
+    },
+    "imageFailed": "Obrázek se nepodařilo načíst."
   },
   "editor": {
     "title": {
@@ -220,7 +221,7 @@
       "AREA_LINK_MISSING": "Odkaz „{text}“ míří na oblast, která v modelu není.",
       "CHAPTER_MAIN_MODEL_MISSING": "Kapitola nemá výchozí model. Vyberte ho v Modelech podkapitol.",
       "BLOCK_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
-      "DOCUMENT_TOO_LARGE": "Kapitola je příliš velká: text a tabulky mohou mít nejvýš 2 MB, vložené obrázky dohromady nejvýš 16 MB. Zkraťte text, rozdělte kapitolu nebo zmenšete obrázky.",
+      "DOCUMENT_TOO_LARGE": "Kapitola je příliš velká: text a tabulky mohou mít nejvýš 2 MB (obrázky se do limitu nepočítají). Zkraťte text nebo rozdělte kapitolu.",
       "LINK_TEXT_NOT_DESCRIPTIVE": "Odkaz bez popisného textu („{text}“). Pojmenujte ho podle toho, kam vede.",
       "IMAGE_ALT_MISSING": "Obrázek nemá popis pro odečítač.",
       "SUBCHAPTER_WITHOUT_MODEL": "Podkapitola „{title}“ nemá přiřazený model; zobrazí se výchozí model kapitoly.",
@@ -235,7 +236,8 @@
       "SUBCHAPTER_HEADING_DUPLICATE": "Podkapitola má přiřazený víc než jeden model.",
       "CHAPTER_TOO_MANY_MODELS": "Kapitola může mít nejvýš {max, number} různých modelů.",
       "MODEL_NOT_FOUND": "Vybraný model už neexistuje. Vyberte jiný.",
-      "CONTENT_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte."
+      "CONTENT_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
+      "INTERNAL_LINK_MISSING": "Odkaz „{text}“ vede {kind, select, model {na model, který neexistuje nebo ho nevidíte} quiz {na kvíz, který neexistuje nebo ho nevidíte} other {na kapitolu, která neexistuje nebo ji nevidíte}}."
     },
     "blocked": {
       "title": "Kapitolu nejde uložit",
@@ -387,15 +389,38 @@
       "remove": "Odebrat odkaz",
       "cancel": "Zrušit",
       "confirm": "Použít",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "tabs": {
+        "label": "Druh odkazu",
+        "web": "Webová adresa",
+        "app": "V aplikaci"
+      },
+      "app": {
+        "kind": "Cíl odkazu",
+        "kinds": {
+          "chapter": "Kapitola",
+          "model": "Model",
+          "quiz": "Kvíz"
+        },
+        "search": "Hledat podle názvu",
+        "list": {
+          "chapter": "Kapitoly",
+          "model": "Modely",
+          "quiz": "Kvízy"
+        },
+        "loading": "Načítám seznam…",
+        "count": "{count, plural, =0 {Nic nenalezeno} one {# výsledek} few {# výsledky} other {# výsledků}}",
+        "empty": "Nic tu není. Zkuste jiný název.",
+        "chosen": "Vybráno: {name}",
+        "required": "Vyberte cíl odkazu.",
+        "failed": "Seznam se nepodařilo načíst. Zkuste to znovu."
+      }
     },
     "image": {
       "title": "Vložit obrázek",
       "editTitle": "Upravit obrázek",
       "file": "Soubor obrázku",
-      "fileHint": "PNG, JPEG nebo WebP, nejvýš 2 MB.",
-      "type": "Obrázek musí být PNG, JPEG nebo WebP.",
-      "tooLarge": "Obrázek je větší než 2 MB.",
+      "fileHint": "PNG, JPEG nebo WebP. Velký obrázek se před nahráním zmenší na nejvýš 2560 px.",
       "alt": "Popis pro odečítač",
       "altHint": "Co je na obrázku vidět, pro nevidomé studenty.",
       "altMissing": "Popis pro odečítač je povinný.",
@@ -403,7 +428,20 @@
       "insert": "Vložit",
       "save": "Uložit",
       "cancel": "Zrušit",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "uploading": "Nahrávání obrázku {name}",
+      "progress": "{name}: nahráno {percent} %",
+      "done": "Obrázek {name} je nahraný.",
+      "fileMissing": "Vyberte soubor obrázku.",
+      "stillUploading": "Obrázek se ještě nahrává, chvíli počkejte.",
+      "error": {
+        "type": "Obrázek musí být PNG, JPEG nebo WebP.",
+        "tooLarge": "Obrázek je i po zmenšení větší než 5 MB. Zmenšete ho jiným programem nebo vyberte jiný.",
+        "unreadable": "Obrázek se nepodařilo přečíst. Zkuste jiný soubor.",
+        "interrupted": "Nahrávání se přerušilo. Zkontrolujte připojení a zkuste to znovu.",
+        "payload": "Obrázek je větší než 5 MB. Zmenšete ho a zkuste to znovu."
+      },
+      "retry": "Zkusit znovu"
     },
     "areaDropped": {
       "title": "{count, plural, one {Vložený odkaz na oblast nešel použít} few {# vložené odkazy na oblasti nešly použít} other {# vložených odkazů na oblasti nešlo použít}}",
@@ -415,6 +453,15 @@
       "outdated": "Kapitola se mezitím změnila. Rozepsaná verze ji při uložení přepíše, změny se neslučují.",
       "restore": "Obnovit",
       "discard": "Zahodit"
+    },
+    "imageDropped": {
+      "title": "{count, plural, one {Vložený obrázek se nepodařilo použít} few {# vložené obrázky se nepodařilo použít} other {# vložených obrázků se nepodařilo použít}}",
+      "text": "Obrázky z jiných stránek ani soubory z vašeho počítače nejdou vložit jako součást textu. Uložte obrázek jako soubor a vložte ho přes Vložit, Obrázek.",
+      "dismiss": "Rozumím"
+    },
+    "imageFailed": {
+      "title": "{count, plural, one {Vložený obrázek se nepodařilo nahrát} few {# vložené obrázky se nepodařilo nahrát} other {# vložených obrázků se nepodařilo nahrát}}",
+      "dismiss": "Rozumím"
     }
   },
   "owner": {

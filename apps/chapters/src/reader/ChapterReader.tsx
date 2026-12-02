@@ -6,7 +6,7 @@ import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef } from '@mish/content';
 import { ContentView } from '@mish/content/react';
-import { useChapterImages, withImageUrls } from '../common/useChapterImages';
+import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -174,8 +174,6 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const steps = useSteps(chapter);
   const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM));
   const step = steps[current]!;
-  // R58: images by id are fetched with the token and shown as blob: URLs.
-  const images = useChapterImages(chapter.content as Parameters<typeof useChapterImages>[0]);
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
   const [tocOpen, setTocOpen] = useState(false);
@@ -183,6 +181,8 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef });
 
   const navigate = useNavigate();
+  /** CH-035: a link to a chapter, model or quiz of this application opens through the router, without a page load. */
+  const openInternalLink = useCallback((href: string) => void navigate(href), [navigate]);
   /**
    * Shows step `index`: the subchapter goes into the URL (`?podkapitola=`, reload keeps it). With `focus` (or a
    * `target` heading) the URL also names the element to move to, and the shell's focus after navigation takes the
@@ -411,8 +411,9 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
             <Fragment key={s.id ?? 'intro'}>
               <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
                 <ContentView
-                  content={{ blocks: withImageUrls(s.blocks, images.urls) }}
-                  isImageAllowed={images.isImageAllowed}
+                  content={{ blocks: s.blocks }}
+                  renderImage={renderChapterImage}
+                  onNavigate={openInternalLink}
                   isAreaAvailable={isAreaAvailable}
                   onAreaSelect={onAreaSelect}
                 />

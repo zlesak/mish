@@ -36,7 +36,7 @@ import { READING_COLLECTION, type ReadingDocument } from './reading/reading';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
 // matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
-// in the outbox in the write's transaction, the 16 MiB body limit, every matrix cell over HTTP, contract shapes.
+// in the outbox in the write's transaction, the 2 MiB body limit, every matrix cell over HTTP, contract shapes.
 
 // ---------------------------------------------------------------------------------------------------------------- setup
 
@@ -117,7 +117,7 @@ beforeAll(async () => {
     .overrideProvider(OwnerDirectory)
     .useValue(fakeOwners)
     .compile();
-  // The app's own Express settings and body limits (configureApp), so the 16 MiB limit under test is the real one.
+  // The app's own Express settings and body limits (configureApp), so the 2 MiB limit under test is the real one.
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
   await app.init();
 });
@@ -1096,7 +1096,7 @@ describe('access grants over the API (#119, CRS-002, CRS-003, CRS-005)', () => {
 
 // --------------------------------------------------------------------------------------------- body limit (T-B7-04)
 
-describe('chapter write limits: 16 MiB request, 2 MiB stored document (T-B7-04, R58, DEVCR-V11-5 MAJOR-1)', () => {
+describe('chapter write limits: 2 MiB request = stored document (T-B7-04, R58, V11-6)', () => {
   // Text only; images (stored as files, a pasted data URL converted first) are in images/images.test.ts.
   const code = (id: string, chars: number) => ({ id, type: 'code', data: { code: 'x'.repeat(chars) } });
 
@@ -1106,17 +1106,14 @@ describe('chapter write limits: 16 MiB request, 2 MiB stored document (T-B7-04, 
     expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(201);
   });
 
-  it('a 2.2 MB text document → 422 document-too-large (the stored budget), nothing stored', async () => {
+  it('V11-6: a 2.2 MB request → 413 before it is parsed (the request is as large as the stored document), nothing stored', async () => {
     const blocks = Array.from({ length: 45 }, (_, i) => code(`c${i}`, 49_000));
     const res = await create({ content: content(para('p1', 'Lebka'), ...blocks) });
-    expect([res.status, res.body.errors]).toEqual([
-      422,
-      [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
-    ]);
+    expect(res.status).toBe(413);
     expect(await chapters().countDocuments()).toBe(0);
   });
 
-  it('a request over 16 MiB → 413 before it is parsed', async () => {
+  it('a request over 16 MiB → 413 as well (the old limit is not a way around the new one)', async () => {
     const blocks = Array.from({ length: 345 }, (_, i) => code(`c${i}`, 49_000));
     const res = await create({ content: content(para('p1', 'Lebka'), ...blocks) });
     expect(res.status).toBe(413);
@@ -1451,39 +1448,40 @@ describe('index migration of the chapters collection (W11 follow-up: indexes of 
 
 // ======================================================================= Round 2: DEVCR-M2-5 findings as regressions
 
-describe('DEVCR MAJOR-1: the 16 MiB parser only for a verified teacher/admin (T-B7-04, AUTH-021)', () => {
-  const huge = (mib: number) => `{"a":"${'x'.repeat(mib * 1024 * 1024)}"}`;
+describe('DEVCR MAJOR-1: the 2 MiB parser only for a verified teacher/admin (T-B7-04, AUTH-021)', () => {
+  // Between the kit default (100 kB) and the admitted limit (2 MiB): only the role guard keeps it from being read.
+  const huge = (mib: number) => `{"a":"${'x'.repeat(Math.floor(mib * 1024 * 1024))}"}`;
 
-  it('anonymous 17 MiB and 15 MiB bodies → 401 (not 413: nothing was read before authentication)', async () => {
-    for (const mib of [17, 15]) {
+  it('anonymous 17 MiB and 1.5 MiB bodies → 401 (not 413: nothing was read before authentication)', async () => {
+    for (const mib of [17, 1.5]) {
       const res = await http().post('/api/chapters').set('Content-Type', 'application/json').send(huge(mib));
       expect([mib, res.status, res.body.code]).toEqual([mib, 401, 'UNAUTHENTICATED']);
     }
   });
 
-  it('a student with a 15 MiB body → 403 ROLE_REQUIRED; a forged token → 401', async () => {
+  it('a student with a 1.5 MiB body → 403 ROLE_REQUIRED; a forged token → 401', async () => {
     const student = await http()
       .post('/api/chapters')
       .set(await bart())
       .set('Content-Type', 'application/json')
-      .send(huge(15));
+      .send(huge(1.5));
     expect([student.status, student.body.code]).toEqual([403, 'ROLE_REQUIRED']);
     const forged = await http()
       .put('/api/chapters/abc')
       .set('Authorization', `Bearer ${await issuer.forgedToken({ sub: 'alice', roles: ['teacher'] })}`)
       .set('Content-Type', 'application/json')
-      .send(huge(15));
+      .send(huge(1.5));
     expect(forged.status).toBe(401);
   });
 
-  it('an unadmitted body is never parsed (no JSON.parse of a 15 MiB body before or after the guard)', async () => {
+  it('an unadmitted body is never parsed (no JSON.parse of a 1.5 MiB body before or after the guard)', async () => {
     const spy = vi.spyOn(JSON, 'parse');
     try {
       await http()
         .post('/api/chapters')
         .set(await bart())
         .set('Content-Type', 'application/json')
-        .send(huge(15));
+        .send(huge(1.5));
       expect(spy.mock.calls.some(([text]) => typeof text === 'string' && text.length > 1024 * 1024)).toBe(false);
     } finally {
       spy.mockRestore();
@@ -1596,21 +1594,20 @@ describe('DEVCR MINOR-2: a document over the BSON limit is 422, never 500 (T-B7-
   });
 
   it(
-    '480 empty 200×20 tables (~6 MB JSON) → 422 document-too-large on create and update, nothing stored',
+    '480 empty 200×20 tables (~6 MB JSON) → 413 on create and update before the body is parsed, nothing stored',
     async () => {
-      // v1.1 (R58): the 2 MiB stored-document budget refuses this before the BSON precheck (still the second layer:
-      // the grant tests below reach it through a stored document).
-      const tooLarge = { pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } };
+      // V11-6: the request limit is the stored-document budget (2 MiB), so a document this large never reaches the
+      // schema (the BSON precheck stays the second layer: the grant tests below reach it through a stored document).
       const blocks = [para('p1', 'Lebka'), ...Array.from({ length: 480 }, (_, i) => table(i))];
       const res = await create({ content: { blocks } });
-      expect([res.status, res.body.code, res.body.errors]).toEqual([422, 'CONTENT_INVALID', [tooLarge]]);
+      expect(res.status).toBe(413);
       expect(await chapters().countDocuments()).toBe(0);
       const id = await createId();
       const upd = await http()
         .put(`/api/chapters/${id}`)
         .set(await alice())
         .send({ ...input({ content: { blocks } }), version: 1 });
-      expect([upd.status, upd.body.errors]).toEqual([422, [tooLarge]]);
+      expect(upd.status).toBe(413);
       expect((await chapters().findOne({ _id: id }))!.version).toBe(1);
     },
     ciMs(60_000),

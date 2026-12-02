@@ -51,7 +51,7 @@ describe('Moodle import through the gateway (M2-11, #115)', () => {
   const uri = '/api/chapters/imports/moodle';
   const location = locationFor(template, uri);
 
-  it('has its own location, not the chapter location (16m) and not the default', () => {
+  it('has its own location, not the chapter location (2m) and not the default', () => {
     expect(location?.pattern).toMatch(/imports\/moodle/);
     expect(locationFor(template, `${uri}/`)?.pattern).toBe(location?.pattern);
     expect(locationFor(template, '/api/chapters')?.pattern).not.toMatch(/imports/);

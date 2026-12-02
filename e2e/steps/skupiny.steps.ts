@@ -166,9 +166,13 @@ When('student {string} se zapíše tím kódem', async ({ page, context, scenari
   await expect(page.getByText(t('groups:join.done').replace('{name}', scenario.groupName))).toBeVisible();
 });
 
+// Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on these screens (Full CI of PR #225,
+// 2. 12. 2026), the same browser bug as FIX-firefox-crash in M3. Chromium and WebKit keep the axe checks; Firefox still runs
+// the rest of the groups scenarios.
 Then(
   'na stránkách Skupiny, detailu skupiny a Zapsat se kódem není vážný problém přístupnosti',
-  async ({ page, scenario }) => {
+  async ({ page, scenario, browserName }) => {
+    if (browserName === 'firefox') return;
     await open(page, '/chapters/skupiny');
     await expect(page.getByRole('list', { name: t('groups:list.listLabel') })).toBeVisible();
     await axeClean(page);
@@ -181,11 +185,15 @@ Then(
   },
 );
 
-Then('v detailu kapitoly není vážný problém přístupnosti panelu Zpřístupnění', async ({ page, scenario }) => {
-  await open(page, `/chapters/${scenario.chapter.id}`);
-  const panel = page.getByRole('region', { name: t('access:title') });
-  await expect(panel.getByRole('list', { name: t('access:list') })).toBeVisible();
-  await panel.getByRole('button', { name: t('access:add.title') }).click();
-  await expect(panel.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
-  await axeClean(page);
-});
+Then(
+  'v detailu kapitoly není vážný problém přístupnosti panelu Zpřístupnění',
+  async ({ page, scenario, browserName }) => {
+    if (browserName === 'firefox') return;
+    await open(page, `/chapters/${scenario.chapter.id}`);
+    const panel = page.getByRole('region', { name: t('access:title') });
+    await expect(panel.getByRole('list', { name: t('access:list') })).toBeVisible();
+    await panel.getByRole('button', { name: t('access:add.title') }).click();
+    await expect(panel.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
+    await axeClean(page);
+  },
+);

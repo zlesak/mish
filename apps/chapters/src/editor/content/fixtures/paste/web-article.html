@@ -1,0 +1,57 @@
+<html>
+  <head>
+    <title>Anatomie – článek</title>
+    <meta charset="utf-8" />
+    <style>
+      .x {
+        color: red;
+      }
+    </style>
+    <script>
+      window.track = 1;
+    </script>
+  </head>
+  <body class="article">
+    <nav><a href="/">Domů</a></nav>
+    <div class="wrapper">
+      <div class="inner">
+        <div class="content">
+          <header><h2 class="title" id="t">Kolenní kloub</h2></header>
+          <div class="lead">
+            Kloub spojuje <strong class="k">stehenní</strong> a <span class="x">holenní</span> kost.
+          </div>
+          <div>
+            <div>
+              <div>Hluboké vnoření <em>beze stylu</em>.</div>
+            </div>
+          </div>
+          <h5>Drobný nadpis</h5>
+          <p>
+            Více v <a href="#sekce">sekci níže</a>, na <a href="javascript:alert(1)">tomto odkazu</a>,
+            <a href="/chapters/ch-7" class="int">interní kapitole</a> a <a href="mailto:ucitel@example.org">e-mailu</a>.
+          </p>
+          <figure>
+            <img src="https://cdn.example.org/knee.jpg" alt="Koleno" width="600" />
+            <figcaption>Koleno zepředu</figcaption>
+          </figure>
+          <p>
+            <img
+              src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+              alt="Pixel"
+            />
+          </p>
+          <button onclick="x()">Sdílet</button>
+          <form action="/x"><input name="q" /></form>
+          <blockquote>
+            <p>Citát z <cite>knihy</cite>.</p>
+          </blockquote>
+          <hr />
+          <p onclick="steal()" style="color: red">Konec<br />řádku</p>
+        </div>
+      </div>
+    </div>
+    <script>
+      document.title = 'x';
+    </script>
+  </body>
+</html>
