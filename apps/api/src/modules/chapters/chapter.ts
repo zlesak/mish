@@ -118,6 +118,8 @@ export interface AccessGrantView {
   readonly active: boolean;
   /** Only for a `group` target (v1.1): the group's name from `courses`; null = the group no longer exists (CRS-020). */
   readonly groupName?: string | null;
+  /** Only for a `user` target (#234, CRS-022): the user's display name from `users`; null = unknown or erased. */
+  readonly userName?: string | null;
   readonly creatorId: string;
   readonly created: string;
 }

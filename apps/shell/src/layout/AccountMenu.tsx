@@ -33,7 +33,10 @@ export function AccountMenu() {
   const { t } = useTranslation('shell');
   const [menuModule, setMenuModule] = useState<MenuModule | null>(null);
   const [loading, setLoading] = useState(false);
-  const { user, signOut } = useAuth();
+  const { user, signOut, state } = useAuth();
+  // #234: the silent restore (~0.2-0.5 s after a page load) decides between sign-in and the user's menu, so the trigger
+  // waits for it: a menu opened before would be rebuilt under the user's hands.
+  const restoring = state.status === 'restoring';
   const { pathname, search, hash } = useLocation();
   const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
   const items = user
@@ -51,7 +54,7 @@ export function AccountMenu() {
         },
       ];
   const open = () => {
-    if (loading) return;
+    if (loading || restoring) return;
     setLoading(true);
     loadMenu().then(
       (module) => {
@@ -74,6 +77,8 @@ export function AccountMenu() {
       className={styles.trigger}
       aria-haspopup="menu"
       aria-expanded={false}
+      disabled={restoring}
+      aria-busy={restoring || undefined}
       onClick={open}
       onPointerEnter={prefetch}
       onFocus={prefetch}

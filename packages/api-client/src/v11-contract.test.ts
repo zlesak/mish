@@ -3,7 +3,7 @@
 // (R63). Removing one from docs/api breaks this file at typecheck once the client is regenerated, and
 // check:generated fails until it is.
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { ChapterImage, ReadingProgress } from './generated/chapters';
+import type { ChapterAccessGrant, ChapterImage, ReadingProgress } from './generated/chapters';
 import { UpdateChapterReadingProgressBody, ListChapterReadingProgressQueryParams } from './generated/chapters.zod';
 import { ProblemCode as ChapterProblemCode } from './generated/chapters';
 import type { Group, JoinCodeIssued, JoinCodeState } from './generated/courses';
@@ -88,5 +88,15 @@ describe('R63 impact preview (V11-9)', () => {
     type Question = ModelImpact['quizzes'][number]['questions'][number];
     expectTypeOf<Question>().toHaveProperty('reason');
     expectTypeOf<Question>().not.toHaveProperty('areaColor');
+  });
+});
+
+describe('#234 review follow-ups of v1.1 (additive)', () => {
+  it('the new problem codes are in the enum; a user grant carries only the user’s display name', () => {
+    expect(Object.values(ChapterProblemCode)).toEqual(
+      expect.arrayContaining(['IMAGE_QUOTA_EXCEEDED', 'GROUP_LIMIT_REACHED', 'CHAPTER_TOO_LARGE']),
+    );
+    expectTypeOf<ChapterAccessGrant['userName']>().toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<ChapterAccessGrant>().not.toHaveProperty('userLogin');
   });
 });

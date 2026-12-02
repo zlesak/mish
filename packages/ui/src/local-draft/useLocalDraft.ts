@@ -69,6 +69,8 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   const waitingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const bodyRef = useRef(current);
+  /** A record of this editor exists (written, or restored from): it goes when the user reverts every edit (#234). */
+  const recordRef = useRef(false);
 
   // Start: purge, then look for something to offer.
   const offerEnabled = options.offerEnabled ?? true;
@@ -78,7 +80,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     waitingRef.current = offerEnabled;
     void (async () => {
       const now = latestRef.current.now?.() ?? Date.now();
-      await purgeDrafts(store, { sub, now });
+      await purgeDrafts(store, { now });
       if (!offerEnabled) return;
       let shown = false;
       try {
@@ -106,6 +108,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     if (!store || !key || closedRef.current || waitingRef.current) return;
     const { server } = latestRef.current;
     try {
+      recordRef.current = true;
       await store.put(key, {
         baseVersion: server?.version ?? null,
         savedAt: latestRef.current.now?.() ?? Date.now(),
@@ -116,12 +119,32 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     }
   }, [store, key]);
 
+  const remove = useCallback(async () => {
+    if (!store || !key) return;
+    try {
+      await store.delete(key);
+    } catch (error) {
+      logDraftFailure('delete', error);
+    }
+  }, [store, key]);
+
   useEffect(() => {
     bodyRef.current = current;
-    if (!dirty || !store || !key || closedRef.current) return;
+    if (!store || !key || closedRef.current) return;
+    if (!dirty) {
+      // Every edit was reverted: nothing is left to protect, and the record written before would be offered stale next
+      // time (NIT-3). A write that is still due is dropped.
+      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+      if (recordRef.current && !waitingRef.current) {
+        recordRef.current = false;
+        void remove();
+      }
+      return;
+    }
     // A write is already due: it will carry this body too (every five seconds, not after every key stroke).
     timerRef.current ??= setTimeout(() => void write(), debounceMs);
-  }, [current, dirty, store, key, debounceMs, write]);
+  }, [current, dirty, store, key, debounceMs, write, remove]);
 
   // Leaving the page (a reload, a closed tab) writes what is waiting, best effort.
   useEffect(() => {
@@ -143,20 +166,12 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     };
   }, [write]);
 
-  const remove = useCallback(async () => {
-    if (!store || !key) return;
-    try {
-      await store.delete(key);
-    } catch (error) {
-      logDraftFailure('delete', error);
-    }
-  }, [store, key]);
-
   return {
     offer: offered ? { savedAt: offered.record.savedAt, outdated: offered.outdated } : null,
     restore: () => {
       if (!offered) return;
       waitingRef.current = false;
+      recordRef.current = true;
       setOffered(null);
       latestRef.current.onRestore(offered.record.body as T);
     },

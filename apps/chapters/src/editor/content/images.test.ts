@@ -141,6 +141,29 @@ describe('a stalled upload gives up (DEVCR-V11-6 NIT)', () => {
     expect(await result).toBeInstanceOf(UploadInterruptedError);
   });
 
+  it('#234: once the whole body is sent the timer is off – the server may scan for viruses for as long as it needs', async () => {
+    vi.useFakeTimers();
+    let report!: (sent: number, total: number) => void;
+    hang((request) => (report = request.onProgress!));
+    uploadChapterImage(file('image/png')).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(STALL_MS - 1000);
+    report(100, 100);
+    await vi.advanceTimersByTimeAsync(STALL_MS * 10);
+    expect(vi.mocked(uploadFile).mock.calls[0]![0].signal?.aborted).toBe(false);
+  });
+
+  it('#234: an unknown total (0) or a partial body keeps the timer running', async () => {
+    vi.useFakeTimers();
+    let report!: (sent: number, total: number) => void;
+    hang((request) => (report = request.onProgress!));
+    const result = uploadChapterImage(file('image/png')).catch((error: unknown) => error);
+    report(50, 0);
+    await vi.advanceTimersByTimeAsync(STALL_MS - 1000);
+    report(50, 100);
+    await vi.advanceTimersByTimeAsync(STALL_MS + 1);
+    expect(await result).toBeInstanceOf(UploadInterruptedError);
+  });
+
   it("progress keeps it alive; the caller's own abort stays an AbortError", async () => {
     vi.useFakeTimers();
     let report!: (sent: number, total: number) => void;

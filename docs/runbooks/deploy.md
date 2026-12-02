@@ -115,40 +115,6 @@ Migrace se při rollbacku **nevracejí** (`down` se nikdy nespouští automatick
 fungovat i se starší verzí app: indexy přidávat, ne měnit význam polí; odstranění pole nebo indexu až
 ve vydání, které po předchozím vydání už nic nečte.
 
-### Rollback přes v1.1 (obrázky kapitol)
-
-**Výjimka z pravidla výše.** Migrace `20261201000500-chapter-images.cjs` (DATA-005, ADR 0007 R58, V11-5) přepíše
-obrázky v obsahu kapitol z data URL na `file.imageId` (soubory v GridFS `chapter_images`). Vydání před v1.1 `imageId`
-nezná. **Bez kroku níže** po rollbacku na takové vydání:
-
-- čtečka kapitoly s obrázkem spadne (blok bez `file.url` → `checkImageDataUrl(undefined)` vyhodí výjimku), tedy
-  každá kapitola, která měla obrázek, se nedá otevřít; kapitoly bez obrázků fungují;
-- editor takovou kapitolu neuloží (`422 CONTENT_INVALID`, blok obrázku bez data URL), obrázky v něm nejsou vidět;
-- nahrané obrázky (`/api/chapters/images`) staré vydání neobsluhuje (404); soubory zůstávají v databázi.
-
-Proto **před** `infra/deploy/rollback.sh` na vydání před v1.1, dokud běží v1.1 (jen jeho image má převodník v
-`dist/`), spusťte `down` této migrace a smažte její záznam (aby další nasazení v1.1 spustilo `up` znovu):
-
-```bash
-infra/deploy/compose.sh exec -T app node -e "
-const { MongoClient } = require('mongodb');
-(async () => {
-  const client = await MongoClient.connect(process.env.MONGO_URL);
-  const db = client.db();
-  await require('./migrations/20261201000500-chapter-images.cjs').down(db);
-  await db.collection('platform_migrations').deleteOne({ fileName: '20261201000500-chapter-images.cjs' });
-  await client.close();
-})().catch((e) => { console.error(e); process.exit(1); });"
-infra/deploy/rollback.sh
-```
-
-`down` vrátí obrázky jako data URL po jedné kapitole (výpis `chapter images restored as data URLs` s počty). Zápis je podmíněný verzí, takže uložení učitele mezi čtením a zápisem nepřepíše; kapitola, která se mění i po pěti pokusech, zůstane beze změny a je ve výpisu v `skipped` (id): příkaz spusťte znovu, než přepnete na staré vydání.
-Obrázek, který staré vydání nepřijme (nad 2 MiB, nebo by kapitola přesáhla 16 MiB), dostane `{ url: '', imageId }`:
-stará čtečka ho vynechá (nespadne), staré uložení kapitoly s ním skončí 422, dokud ho učitel neodebere; `kept` ve
-výpisu je jejich počet. Soubory obrázků se nemažou (staré vydání úklid obrázků nemá), takže další nasazení v1.1
-je převede zpět (`up` vrátí `imageId` i u bloků `{ url: '', imageId }` a převede data URL, které mezitím uložilo
-staré vydání). Rollback mezi vydáními v1.1 navzájem tento krok nepotřebuje.
-
 ## Přerušené nebo nepovedené nasazení
 
 Stav zjistíte třemi příkazy:
@@ -205,8 +171,8 @@ kapitoly „Základní tvary (ukázka)“: „Kvíz: základní tvary (ukázka)�
 oblastí „Rovník“ koule, správné odpovědi se po odeslání ukazují) a „Krátký kvíz na čas (ukázka)“ s limitem 1 minuta
 (vypršení a uzavření pokusu serverem, exit-m3). Od v1.1 (V11-11) přibývá **skupina „1. ročník (ukázka)“** učitelky
 `alice` se studentem `bart` a **třetí kapitola „Kapitola pro skupinu (ukázka)“** zpřístupněná jen té skupině (student
-`erik` ji nevidí, exit-v11). Obrázek kapitoly „Základní tvary (ukázka)“ seed posílá jako data URL a server ho uloží jako
-soubor (CH-033); seed pak ověří, že v uložené kapitole žádná data URL nezůstala, a jinak skončí chybou. Návody (dokumentace) jsou součástí
+`erik` ji nevidí, exit-v11). Obrázek kapitoly „Základní tvary (ukázka)“ seed nejdřív nahraje (`uploadChapterImage`) a kapitola nese jeho
+`imageId` (CH-033; data URL by server odmítl); seed pak ověří, že v uložené kapitole je id a žádná data URL, a jinak skončí chybou. Návody (dokumentace) jsou součástí
 vydání (`apps/shell/public/docs`), seed jen ověří, že `/docs/index.json` odpovídá. Všechny soubory jsou **syntetické**
 (generuje je `scripts/seed/synthetic.ts` v paměti: OBJ z parametrické plochy, PNG přes zlib); skutečné modely
 uživatelů do repa nepatří a seed je nikdy nepoužívá.

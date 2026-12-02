@@ -34,7 +34,7 @@ dostane routa náhradní id, které navštíví jen nepřihlášený návštěvn
 dotazu na API). Nový druh (kapitola v M2-8) je další položka `seeders` v `seeding.ts` za modelem, žádný zámek není
 potřeba. **M2-14:** e2e seed zůstává (testy potřebují přesně jeho strukturu: 4 podkapitoly, model v konceptu);
 kapitola dostala obrázek se syntetickým PNG ze `scripts/seed/data.ts`. Ukázková data staging-like stacku (3 modely,
-2 kapitoly) dělá `scripts/seed/seed.ts`, viz [deploy.md](deploy.md#seed-data-d8-m2-14).
+2 kapitoly) dělá `scripts/seed/seed.ts`, viz [deploy.md](deploy.md#seed-data-d8-m2-14-m3-12-v11-11).
 
 **Rozpočet nahrávání (M2-7):** nginx pouští na `/api/models/uploads` 30 požadavků/min s burstem **40** z jedné adresy
 (`infra/nginx/templates/default.conf.template`, zóna `upload`). Sada `@models` nahraje za běh kolem 40 souborů (seed

@@ -35,6 +35,9 @@ export const PROBLEM_CODES = [
   'CONTENT_INVALID',
   'IMAGE_INVALID',
   'IMAGE_TOO_LARGE',
+  'IMAGE_QUOTA_EXCEEDED',
+  'GROUP_LIMIT_REACHED',
+  'CHAPTER_TOO_LARGE',
   'ARCHIVE_REJECTED',
   'MODEL_CONVERSION_FAILED',
   'INTERNAL_ERROR',
@@ -121,6 +124,11 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   // v1.1 (ADR 0007 R58): chapter images (FILE-023, FILE-024).
   IMAGE_INVALID: { status: 422, type: '/problems/image-invalid', title: 'Image invalid' },
   IMAGE_TOO_LARGE: { status: 422, type: '/problems/image-too-large', title: 'Image too large' },
+  // #234 (review follow-ups of v1.1): unused chapter images per uploader (FILE-029), groups per owner (CRS-021), a
+  // chapter save over the request limit (CH-033; nginx answers the same body for its own 413).
+  IMAGE_QUOTA_EXCEEDED: { status: 422, type: '/problems/image-quota-exceeded', title: 'Image quota exceeded' },
+  GROUP_LIMIT_REACHED: { status: 422, type: '/problems/group-limit-reached', title: 'Group limit reached' },
+  CHAPTER_TOO_LARGE: { status: 413, type: '/problems/chapter-too-large', title: 'Chapter too large' },
   ARCHIVE_REJECTED: { status: 422, type: '/problems/archive-rejected', title: 'Archive rejected' },
   // Only ever a warning of a succeeded model-processing (M2-12), never an HTTP response; the row keeps the table total.
   MODEL_CONVERSION_FAILED: {

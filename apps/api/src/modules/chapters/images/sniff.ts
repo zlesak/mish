@@ -90,8 +90,8 @@ function gif(buf: Buffer): SniffResult {
 }
 
 /**
- * The type by content and the dimensions from the header. `allowGif`: GIF only from the Moodle import and the
- * migration (main's decision Q1, V11-5); an upload accepts PNG, JPEG and WebP only.
+ * The type by content and the dimensions from the header. `allowGif`: GIF only from the Moodle import
+ * (main's decision Q1, V11-5); an upload accepts PNG, JPEG and WebP only.
  */
 export function sniffImage(buf: Buffer, options: { allowGif?: boolean } = {}): SniffResult {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(PNG_SIGNATURE)) return png(buf);

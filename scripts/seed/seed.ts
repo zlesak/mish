@@ -18,6 +18,7 @@ import { SeedApi } from './api.ts';
 import {
   SEED_CHAPTERS,
   SEED_GROUPS,
+  SEED_IMAGE,
   SEED_MODELS,
   SEED_QUIZZES,
   type SeedGroup,
@@ -133,8 +134,8 @@ async function grantOnlyToGroup(api: SeedApi, chapterId: string, groupId: string
 }
 
 /**
- * v1.1 stores a chapter picture as a file (CH-033, R58): the data URL the seed sends becomes an `imageId`. A data URL
- * left in a stored chapter means the release lost that conversion (or the migration DATA-005) – fail the seed loudly.
+ * v1.1 stores a chapter picture as a file (CH-033, R58): the seed uploads it and the block carries its `imageId`. A
+ * picture without an id or a data URL in a stored chapter means a broken release – fail the seed loudly.
  */
 async function checkImagesAreFiles(api: SeedApi, chapterId: string, name: string): Promise<void> {
   const chapter = await api.call<{ content: { blocks: { type: string; data: { file?: Record<string, unknown> } }[] } }>(
@@ -161,7 +162,10 @@ export async function seed(
   for (const chapter of SEED_CHAPTERS) {
     let id = await api.findByName('/api/chapters', chapter.name);
     const reused = id !== null;
-    if (!id) id = (await api.call<{ id: string }>('POST', '/api/chapters', chapter.input(models))).id;
+    if (!id) {
+      const imageId = chapter.withImage ? await api.uploadImage(SEED_IMAGE.file) : '';
+      id = (await api.call<{ id: string }>('POST', '/api/chapters', chapter.input(models, imageId))).id;
+    }
     await publishIfNeeded(api, 'chapters', id);
     if (chapter.onlyForGroup) await grantOnlyToGroup(api, id, groups[chapter.onlyForGroup]!.id);
     await checkImagesAreFiles(api, id, chapter.name);

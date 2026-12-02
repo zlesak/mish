@@ -247,8 +247,8 @@ describe('Tiptap adapter', () => {
       bytes: 8,
       blob: new Blob([new Uint8Array(8)], { type: 'image/png' }),
     });
-    const png = () =>
-      new File([Uint8Array.from(atob(PNG.split(',')[1]!), (c) => c.charCodeAt(0))], 'r.png', { type: 'image/png' });
+    const png = (name = 'r.png') =>
+      new File([Uint8Array.from(atob(PNG.split(',')[1]!), (c) => c.charCodeAt(0))], name, { type: 'image/png' });
     async function openImageDialog(u: ReturnType<typeof userEvent.setup>) {
       await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.image'));
       return screen.findByRole('dialog', { name: t('editor.image.title') });
@@ -412,6 +412,60 @@ describe('Tiptap adapter', () => {
       });
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(store.storeImage).not.toHaveBeenCalled();
+    });
+
+    it('#234: "Copy image" from a web page (HTML with only the picture, plus the file) keeps the picture', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      mount();
+      await ready();
+      const file = png();
+      fireEvent.paste(document.querySelector('.ProseMirror')!, {
+        clipboardData: {
+          files: [file],
+          types: ['Files', 'text/html'],
+          getData: (type: string) =>
+            type === 'text/html' ? '<meta charset="utf-8"><img src="https://example.org/femur.png" alt="Femur">' : '',
+        },
+      });
+      const dialog = await screen.findByRole('dialog', { name: t('editor.image.title') });
+      expect(store.storeImage.mock.calls[0]![0]).toBe(file);
+      expect(await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }))).toBeTruthy();
+    });
+
+    it('#234: several pictures dropped at once: each gets its dialog in turn and all are uploaded', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      mount();
+      await ready();
+      const { view } = tiptap();
+      const files = [png('a.png'), png('b.png'), png('c.png')];
+      const event = new Event('drop', { cancelable: true }) as DragEvent;
+      Object.defineProperty(event, 'dataTransfer', { value: { files } });
+      expect(view.someProp('handleDrop', (f) => f(view, event, null as never, false))).toBe(true);
+      const user = userEvent.setup();
+      for (const file of files) {
+        // Each picture's own dialog, uploaded and waiting for its alt text.
+        await screen.findByText(t('editor.image.done', { name: file.name }));
+        const dialog = screen.getByRole('dialog', { name: t('editor.image.title') });
+        await user.type(altField(dialog), `Popis ${file.name}`);
+        await user.click(insertButton(dialog));
+      }
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(store.storeImage.mock.calls.map((c) => (c[0] as File).name)).toEqual(['a.png', 'b.png', 'c.png']);
+      expect(tiptap().getHTML().match(/<img /g)).toHaveLength(3);
+    });
+
+    it('#234: cancelling a picture of several stops the rest', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      mount();
+      await ready();
+      const { view } = tiptap();
+      const event = new Event('drop', { cancelable: true }) as DragEvent;
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [png('a.png'), png('b.png')] } });
+      view.someProp('handleDrop', (f) => f(view, event, null as never, false));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.image.title') });
+      await userEvent.setup().click(within(dialog).getByRole('button', { name: t('editor.image.cancel') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(store.storeImage.mock.calls.map((c) => (c[0] as File).name)).toEqual(['a.png']);
     });
 
     it('CH-033: a picture file dropped on the text goes to the dialog; other drops are left to the editor', async () => {

@@ -18,8 +18,10 @@ import { UsersPublicApi } from '../users';
 import { readFilter } from './access';
 import {
   codeActive,
+  GROUP_OWNERS_COLLECTION,
   GROUPS_COLLECTION,
   MAX_CODE_VALIDITY_MS,
+  MAX_GROUPS_PER_OWNER,
   MAX_MEMBERS,
   nameKey,
   toDetailView,
@@ -40,6 +42,7 @@ const CODE_DRAWS = 5;
 
 const GROUP_SYNCED: AppError = { code: 'GROUP_SYNCED' };
 const GROUP_FULL: AppError = { code: 'GROUP_FULL', params: { maxMembers: MAX_MEMBERS } };
+const GROUP_LIMIT_REACHED: AppError = { code: 'GROUP_LIMIT_REACHED', params: { maxGroups: MAX_GROUPS_PER_OWNER } };
 const JOIN_CODE_INVALID: AppError = { code: 'JOIN_CODE_INVALID' };
 
 /**
@@ -123,7 +126,12 @@ export class GroupsService {
 
   // -------------------------------------------------------------------------------------------------------- writes
 
-  /** createGroup (CRS-014): always `manual`, the caller is the owner, no members, no code, version 1. */
+  /**
+   * createGroup (CRS-014): always `manual`, the caller is the owner, no members, no code, version 1. At most
+   * MAX_GROUPS_PER_OWNER groups per owner (CRS-021, #234): counted and inserted in one transaction that first writes
+   * the owner's document (GROUP_OWNERS_COLLECTION), so concurrent creations of one owner are serialized and never pass
+   * the bound together; deleting a group frees its place (the count is of existing groups).
+   */
   async create(input: GroupInput, principal: Principal): Promise<Result<GroupView, AppError>> {
     const fields = cleanInput(input);
     if (!fields.ok) return fields;
@@ -141,7 +149,22 @@ export class GroupsService {
       memberIds: [],
       joinCode: null,
     };
-    await this.collection.insertOne(doc);
+    const owners = this.mongo.db().collection<{ _id: string; creations: number }>(GROUP_OWNERS_COLLECTION);
+    const session = this.mongo.startSession();
+    let created = false;
+    try {
+      await session.withTransaction(async () => {
+        created = false;
+        await owners.updateOne({ _id: principal.sub }, { $inc: { creations: 1 } }, { upsert: true, session });
+        if ((await this.collection.countDocuments({ ownerId: principal.sub }, { session })) >= MAX_GROUPS_PER_OWNER)
+          return;
+        await this.collection.insertOne(doc, { session });
+        created = true;
+      });
+    } finally {
+      await session.endSession();
+    }
+    if (!created) return err(GROUP_LIMIT_REACHED);
     this.audited('create', doc);
     return ok(await this.detail(doc));
   }

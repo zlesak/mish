@@ -20,13 +20,18 @@
   cursor: pointer;
 }
 
-.trigger:hover {
-  background: var(--mish-color-navy-strong);
+.trigger:disabled {
+  /* Only for the ~0.3 s of the silent session restore: no dimming, so the header does not flash on every page load. */
+  cursor: default;
 }
 
 .trigger:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus-on-navy);
   outline-offset: var(--mish-focus-offset);
+}
+
+.trigger:hover:not(:disabled) {
+  background: var(--mish-color-navy-strong);
 }
 
 .chevron {

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { GridFSBucket, ObjectId, type ClientSession, type Db } from 'mongodb';
+import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { MAX_SVG_BYTES, sanitizeSvg } from '@mish/content/schema';
 import {
+  CHAPTER_IMAGE_UPLOADERS_COLLECTION,
   CHAPTER_IMAGES_BUCKET,
   CHAPTER_IMAGES_COLLECTION,
   MAX_UPLOAD_BYTES,
@@ -15,15 +16,13 @@ import { MAX_IMAGE_DIMENSION, sniffImage } from './sniff';
 import { exifOrientation, MalformedImageError, stripMetadata } from './strip-metadata';
 
 /**
- * The checks and the storage of one chapter image, without Nest: the upload, the transitional data-URL path of a
- * chapter save, the Moodle import and the migration (which loads this file from the app's `dist`, so the logic exists
- * once) all go through `prepareImage` and `storeImage`. The antivirus step is the caller's (it needs the app's clamd
- * client); the migration converts images v1 already accepted and runs without it (report V11-5).
+ * The checks and the storage of one chapter image, without Nest: the upload and the Moodle import go through
+ * `prepareImage` and `storeImage`. The antivirus step is the caller's (it needs the app's clamd client).
  */
 
 /**
  * `upload`: PNG, JPEG, WebP only (FILE-023). `legacy`: also GIF and whitelisted SVG – the types v1 stored as data URLs,
- * accepted from the Moodle import, the migration and a data URL in a chapter save (orchestrator decision Q1, V11-5).
+ * accepted from the Moodle import only (orchestrator decision Q1, V11-5).
  */
 export type ImagePolicy = 'upload' | 'legacy';
 
@@ -43,7 +42,7 @@ export interface PreparedImage {
 /**
  * Order (chapter.yaml uploadChapterImage): size, type by content and dimensions from the header (no decoding), then –
  * after the caller's antivirus step on the original bytes – `stripMetadata`. Here everything but the antivirus.
- * `svg`: the caller has an SVG in hand (a data URL or import entry declared as image/svg+xml); SVG has no magic bytes,
+ * `svg`: the caller has an SVG in hand (an import entry declared as image/svg+xml); SVG has no magic bytes,
  * so it is never guessed from content, and only the legacy policy accepts it.
  */
 export function prepareImage(
@@ -84,8 +83,9 @@ export function prepareImage(
     throw e;
   }
   // The display size (MAJOR-4): orientations 5–8 turn the stored pixels by 90°, so width and height swap; the reader
-  // reserves this box (CLS) and the browser rotates by the kept orientation.
-  const turned = exifOrientation(sniffed.type, data) >= 5;
+  // reserves this box (CLS) and the browser rotates by the kept orientation. Only for JPEG and PNG: Chromium does not
+  // apply the orientation of a WebP (DEVCR-V11-5 R3-1), so a swapped box would have the wrong aspect ratio (#234).
+  const turned = sniffed.type !== 'image/webp' && exifOrientation(sniffed.type, data) >= 5;
   const [width, height] = turned ? [sniffed.height, sniffed.width] : [sniffed.width, sniffed.height];
   return { ok: true, image: { contentType: sniffed.type, width, height, data } };
 }
@@ -105,17 +105,6 @@ export function problemOf(problem: ImageProblem): {
   }
 }
 
-const DATA_URL = /^data:(image\/(?:png|jpeg|webp|gif|svg\+xml));base64,([A-Za-z0-9+/]*={0,2})$/;
-
-/** The bytes of a base64 data URL the schema already accepted (checkImageDataUrl); null for anything else. */
-export function decodeDataUrl(url: string): { type: string; bytes: Buffer } | null {
-  // Length first: the schema caps an image data URL at ~2.8 MB; nothing longer reaches the regular expression.
-  if (url.length > 8 * 1024 * 1024) return null;
-  const match = DATA_URL.exec(url);
-  if (!match) return null;
-  return { type: match[1]!, bytes: Buffer.from(match[2]!, 'base64') };
-}
-
 export const imagesBucket = (db: Db): GridFSBucket => new GridFSBucket(db, { bucketName: CHAPTER_IMAGES_BUCKET });
 export const imagesCollection = (db: Db) => db.collection<ChapterImageDocument>(CHAPTER_IMAGES_COLLECTION);
 
@@ -128,6 +117,56 @@ export async function storeImage(
   image: PreparedImage,
   meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
 ): Promise<ChapterImageDocument> {
+  return (await store(db, image, meta, (doc) =>
+    imagesCollection(db)
+      .insertOne(doc)
+      .then(() => true),
+  ))!;
+}
+
+/** The uploader's unused images (FILE-027: no chapter uses them), the FILE-029 count; served by the chapter_ids index. */
+export const unusedImagesOf = (db: Db, uploaderId: string, session?: ClientSession): Promise<number> =>
+  imagesCollection(db).countDocuments({ uploaderId, chapterIds: [] }, session === undefined ? {} : { session });
+
+/**
+ * `storeImage` within the FILE-029 quota: the record is written only if the uploader has fewer than `max` unused
+ * images, in one transaction that first writes the uploader's document (CHAPTER_IMAGE_UPLOADERS_COLLECTION), so
+ * concurrent stores of one uploader are serialized and never pass the quota together. Over the quota: null, and the
+ * GridFS file written before is removed again (no record ever pointed to it).
+ */
+export async function storeImageWithinQuota(
+  client: MongoClient,
+  db: Db,
+  image: PreparedImage,
+  meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
+  max: number,
+): Promise<ChapterImageDocument | null> {
+  const uploaders = db.collection<{ _id: string; stores: number }>(CHAPTER_IMAGE_UPLOADERS_COLLECTION);
+  return store(db, image, meta, async (doc) => {
+    const session = client.startSession();
+    let inserted = false;
+    try {
+      await session.withTransaction(async () => {
+        inserted = false;
+        await uploaders.updateOne({ _id: meta.uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
+        if ((await unusedImagesOf(db, meta.uploaderId, session)) >= max) return;
+        await imagesCollection(db).insertOne(doc, { session });
+        inserted = true;
+      });
+    } finally {
+      await session.endSession();
+    }
+    return inserted;
+  });
+}
+
+/** The GridFS file, then the record by `insert` (false = not written: the file goes again, null). */
+async function store(
+  db: Db,
+  image: PreparedImage,
+  meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
+  insert: (doc: ChapterImageDocument) => Promise<boolean>,
+): Promise<ChapterImageDocument | null> {
   const id = new ObjectId();
   const sha256 = createHash('sha256').update(image.data).digest('hex');
   await pipeline(Readable.from([image.data]), imagesBucket(db).openUploadStreamWithId(id, id.toHexString()));
@@ -144,16 +183,21 @@ export async function storeImage(
     origin: meta.origin,
     ...(meta.key === undefined ? {} : { key: meta.key }),
   };
+  let inserted: boolean;
   try {
-    await imagesCollection(db).insertOne(doc);
+    inserted = await insert(doc);
   } catch (e) {
     await deleteImageFile(db, id.toHexString());
     throw e;
   }
+  if (!inserted) {
+    await deleteImageFile(db, id.toHexString());
+    return null;
+  }
   return doc;
 }
 
-/** The stored bytes of an image (≤ 5 MB: whole in memory is fine; the migration's down() and tests). */
+/** The stored bytes of an image (≤ 5 MB: whole in memory is fine; tests). */
 export async function readImage(db: Db, id: string): Promise<Buffer> {
   const parts: Buffer[] = [];
   for await (const chunk of imagesBucket(db).openDownloadStream(new ObjectId(id))) parts.push(chunk as Buffer);

@@ -399,6 +399,9 @@ export const ProblemCode = {
   CONTENT_INVALID: 'CONTENT_INVALID',
   IMAGE_INVALID: 'IMAGE_INVALID',
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
+  IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
+  GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -594,12 +597,13 @@ export interface ContentBlock {
  * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
  * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
  * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
- * přes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor
- * ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno
- * uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
- * obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
+ * přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+ * `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
+ * `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
+ * obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
+ * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
- * 16 MiB kvůli data URL), větší je `413` ještě před zpracováním.
+ * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -692,6 +696,14 @@ export type ChapterAccessGrant = AccessGrantInput & {
    * @nullable
    */
   readonly groupName?: string | null;
+  /**
+   * Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
+   * neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil
+   * nebo byl vymazán (#110); neutrální popisek ukáže UI. Seznam čte jen vlastník kapitoly a správce, kteří
+   * jména uživatelů znají i z výpisů (autoři) a ze skupin (CRS-022).
+   * @nullable
+   */
+  readonly userName?: string | null;
   /** Kdo zpřístupnění vytvořil (`sub`). */
   readonly creatorId?: string;
   readonly created?: string;

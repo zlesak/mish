@@ -25,8 +25,7 @@ export const CONTENT_LIMITS = Object.freeze({
   /**
    * The stored document as UTF-8 JSON (DEVCR-M2-2 MINOR-3). Images are files since v1.1 (ADR 0007 R58, CH-033): a
    * stored block carries only `file.imageId`, so 2 MiB is text and tables. The server checks it on the document it is
-   * about to store, after data URLs became ids (`storedDocumentBytes`). v1 had 16 MiB for base64 images; stored v1
-   * documents are converted by the migration (DATA-005).
+   * about to store (`storedDocumentBytes`). v1 had 16 MiB for base64 images; there is no data to convert (D8, #234 T4).
    */
   documentBytes: 2 * 1024 * 1024,
   /**
@@ -34,8 +33,7 @@ export const CONTENT_LIMITS = Object.freeze({
    * dropped, pasted as a file or as a data URL: `uploadChapterImage`) and a save carries only ids, so the request is as
    * large as the stored document. Until then it was v1's 16 MiB, because pasted data URLs travelled with the save
    * (DEVCR-V11-5 MAJOR-1). The body limits of chapter save (Nest `bodyLimits`, the nginx location `2m`) follow this
-   * value; a small data URL from another client is still turned into a file by the server (CH-033), a large one is
-   * refused with 413.
+   * value; a data URL from another client is refused by the server (CH-033, #234 T4), a large body with 413.
    */
   requestBytes: 2 * 1024 * 1024,
   blocks: 2000,
@@ -80,9 +78,9 @@ const imageUrl = z.string().check(
 );
 
 /**
- * The image of a block (CH-033, ADR 0007 R58): `{ imageId }` of an uploaded image, or – transitional, until the editor
- * uploads files itself (V11-6) – `{ url }` with a data URL that the server stores as a file on save and replaces by
- * `{ imageId }` (orchestrator decision, V11-5), so nothing but an id is ever stored. Exactly one of the two.
+ * The image of a block (CH-033, ADR 0007 R58): `{ imageId }` of an uploaded image, or `{ url }` with a data URL (what the
+ * editor holds while it uploads, and what the Moodle import builds before it stores the file). The server never stores
+ * a data URL: a save carrying one is refused (`image-data-url`, #234 T4). Exactly one of the two.
  */
 const imageFile = z.pipe(
   z

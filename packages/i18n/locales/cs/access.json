@@ -71,7 +71,11 @@
       "error": "Skupiny se nepodařilo načíst",
       "empty": "Nemáte žádnou skupinu.",
       "create": "Založit skupinu",
-      "required": "Vyberte skupinu."
+      "required": "Vyberte skupinu.",
+      "button": "Vybrat skupinu",
+      "change": "Změnit skupinu",
+      "chosen": "Vybraná skupina: {name}",
+      "none": "Skupina není vybraná"
     },
     "from": "Od (nepovinné)",
     "to": "Do (nepovinné)",
@@ -99,6 +103,18 @@
     "empty": {
       "title": "Nikoho jsem nenašel",
       "text": "Student se musel aspoň jednou přihlásit. Jinak se zapíše sám kódem skupiny."
+    },
+    "error": "Hledání se nepodařilo"
+  },
+  "groupPicker": {
+    "title": "Vybrat skupinu",
+    "search": "Hledat skupinu podle názvu",
+    "list": "Nalezené skupiny",
+    "count": "{count, plural, =0 {Žádná skupina} one {# skupina} few {# skupiny} other {# skupin}}",
+    "hint": "Zobrazí se nejvýš 20 skupin, další najdete hledáním podle názvu.",
+    "empty": {
+      "title": "Žádná skupina neodpovídá",
+      "text": "Zkuste jinou část názvu."
     },
     "error": "Hledání se nepodařilo"
   }

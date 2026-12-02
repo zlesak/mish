@@ -2,7 +2,12 @@ import type { INestApplication } from '@nestjs/common';
 import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } from '@mish/service-kit';
 import express, { type Express } from 'express';
 import { ATTEMPT_ANSWER_BODY_LIMIT, ATTEMPT_ANSWER_BODY_LIMIT_PATH } from './modules/assessment';
-import { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_WRITE_OPERATIONS } from './modules/chapters';
+import {
+  CHAPTER_BODY_LIMIT,
+  CHAPTER_BODY_LIMIT_PATH,
+  CHAPTER_TOO_LARGE,
+  CHAPTER_WRITE_OPERATIONS,
+} from './modules/chapters';
 import { MODELS_JSON_BODY_LIMIT } from './modules/models';
 import { QUIZ_BODY_LIMIT, QUIZ_BODY_LIMIT_PATH, QUIZ_WRITE_OPERATIONS } from './modules/quizzes';
 import { RUM_BODY_LIMIT } from './modules/rum';
@@ -43,7 +48,8 @@ export function configureApp<T extends INestApplication>(app: T): T {
   // caller whose roles pass the matrix role gate of the operations that need it; anyone else keeps the default 100 kB
   // and a larger body of theirs is never read or parsed (gated `bodyLimits`, DEVCR-M2-5 MAJOR-1, DEVCR-M2-4 MINOR-1):
   // - chapter writes carry a whole document of up to 2 MiB (T-B7-04, CONTENT_LIMITS.requestBytes = the stored
-  //   document, R58: the editor uploads pictures itself since V11-6; the nginx chapter location has the same limit);
+  //   document, R58: the editor uploads pictures itself since V11-6; the nginx chapter location has the same limit and
+  //   the same answer above it, 413 CHAPTER_TOO_LARGE, #234);
   // - createModel / updateModel carry the model's thumbnail in `description` (MOD-017), up to 800 KiB of JSON. The
   //   path is a prefix, so it also covers /api/models/uploads: harmless, the parser reads only application/json and
   //   the upload is multipart, never touched.
@@ -56,7 +62,11 @@ export function configureApp<T extends INestApplication>(app: T): T {
   applyServiceKit(app, {
     bodyLimits: {
       [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT,
-      [CHAPTER_BODY_LIMIT_PATH]: { limit: CHAPTER_BODY_LIMIT, roles: rolesOf(CHAPTER_WRITE_OPERATIONS) },
+      [CHAPTER_BODY_LIMIT_PATH]: {
+        limit: CHAPTER_BODY_LIMIT,
+        roles: rolesOf(CHAPTER_WRITE_OPERATIONS),
+        tooLarge: CHAPTER_TOO_LARGE,
+      },
       [`/${API_PREFIX}/models`]: { limit: MODELS_JSON_BODY_LIMIT, roles: rolesOf(MODEL_WRITE_OPERATIONS) },
       [ATTEMPT_ANSWER_BODY_LIMIT_PATH]: ATTEMPT_ANSWER_BODY_LIMIT,
       [QUIZ_BODY_LIMIT_PATH]: { limit: QUIZ_BODY_LIMIT, roles: rolesOf(QUIZ_WRITE_OPERATIONS) },

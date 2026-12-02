@@ -29,6 +29,7 @@ import {
 import { IdempotencyInterceptor, KIT_IDEMPOTENCY_OPTIONS, type IdempotencyOptions } from '../idempotency/idempotency';
 import { requestContextMiddleware } from '../logging/http';
 import { createLogger, type Logger } from '../logging/logger';
+import type { AppError } from '../result/problem';
 import { AuthGuard } from './auth.guard';
 import { deferredJsonParser, gatedJsonParser, MalformedBodyInterceptor } from './body';
 import { NestLogger } from './nest-logger';
@@ -180,6 +181,11 @@ export interface ApplyServiceKitOptions {
 export interface GatedBodyLimit {
   readonly limit: string;
   readonly roles: readonly Role[];
+  /**
+   * The problem (status 413) for an admitted caller's body over `limit`, when the path has a more telling one than
+   * the generic "Payload too large" (createChapter/updateChapter: CHAPTER_TOO_LARGE, #234). Must be a 413 code.
+   */
+  readonly tooLarge?: AppError;
 }
 
 export function applyServiceKit<T extends INestApplication>(app: T, options: ApplyServiceKitOptions = {}): T {
@@ -195,10 +201,14 @@ export function applyServiceKit<T extends INestApplication>(app: T, options: App
     const verifier = app.get<TokenVerifier>(KIT_TOKEN_VERIFIER);
     app.use(
       path,
-      gatedJsonParser(limit.limit, async (req) => {
-        const verified = await verifier.verify(bearerToken(req.headers.authorization));
-        return verified.ok && limit.roles.some((role) => verified.value.roles.has(role));
-      }),
+      gatedJsonParser(
+        limit.limit,
+        async (req) => {
+          const verified = await verifier.verify(bearerToken(req.headers.authorization));
+          return verified.ok && limit.roles.some((role) => verified.value.roles.has(role));
+        },
+        limit.tooLarge,
+      ),
     );
   }
   // Before Nest's body parser: malformed JSON must not be answered before authentication (AUTH-021).

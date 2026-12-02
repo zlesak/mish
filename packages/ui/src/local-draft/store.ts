@@ -107,18 +107,15 @@ export function logDraftFailure(action: string, error: unknown): void {
 }
 
 /**
- * Drops what the editor must never offer: records older than seven days and records of other users (a previous user of
- * this browser). Failures are logged and swallowed.
+ * Drops records older than seven days, whoever wrote them. Another user's fresh record stays (#234): it is never offered
+ * (the key carries the user id), the sign-out wipe deletes it, and deleting it here would cost that user their work
+ * when two people share a browser. Failures are logged and swallowed.
  */
-export async function purgeDrafts(
-  store: DraftStore,
-  options: { sub: string; now: number; maxAgeMs?: number },
-): Promise<void> {
+export async function purgeDrafts(store: DraftStore, options: { now: number; maxAgeMs?: number }): Promise<void> {
   try {
     const maxAge = options.maxAgeMs ?? MAX_DRAFT_AGE_MS;
     for (const [key, record] of await store.entries()) {
-      const own = key.startsWith(`${options.sub}:`);
-      if (!own || options.now - record.savedAt > maxAge) await store.delete(key);
+      if (options.now - record.savedAt > maxAge) await store.delete(key);
     }
   } catch (error) {
     logDraftFailure('purge', error);

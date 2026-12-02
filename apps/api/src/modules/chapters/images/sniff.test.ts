@@ -25,7 +25,7 @@ describe('sniffImage', () => {
     expect(sniffImage(makePng(4, 3))).toEqual({ ok: true, type: 'image/png', width: 4, height: 3 });
     expect(sniffImage(makeJpeg(16, 8))).toEqual({ ok: true, type: 'image/jpeg', width: 16, height: 8 });
     expect(sniffImage(makeWebp(5, 7))).toEqual({ ok: true, type: 'image/webp', width: 5, height: 7 });
-    // GIF only where the caller allows it (import, migration); an upload refuses it.
+    // GIF only where the caller allows it (import); an upload refuses it.
     expect(sniffImage(makeGif(2, 3))).toMatchObject({ ok: false, code: 'IMAGE_INVALID' });
     expect(sniffImage(makeGif(2, 3), { allowGif: true })).toEqual({ ok: true, type: 'image/gif', width: 2, height: 3 });
     for (const other of [
@@ -208,6 +208,22 @@ describe('stripMetadata', () => {
     const bad = exifTiff(9); // not an orientation value
     expect(exifOrientation('image/jpeg', makeJpeg(8, 8, { insert: [exifOrientationApp1(9)] }))).toBe(1);
     void bad;
+  });
+
+  it('FILE-025 (#234): only JPEG and PNG swap the stored size; WebP keeps its pixel size (Chromium ignores its orientation)', () => {
+    const size = (bytes: Buffer) => {
+      const prepared = prepareImage(bytes, { policy: 'upload' });
+      return prepared.ok ? [prepared.image.width, prepared.image.height] : prepared.problem;
+    };
+    expect(size(makePng(16, 8, { exif: exifTiff(6) }))).toEqual([8, 16]);
+    expect(size(makeJpeg(16, 8, { insert: [exifOrientationApp1(6)] }))).toEqual([8, 16]);
+    for (const orientation of [5, 6, 7, 8]) {
+      const webp = makeWebp(16, 8, { exif: exifTiff(orientation) });
+      expect(size(webp), String(orientation)).toEqual([16, 8]);
+      // The orientation itself stays in the file (harmless; a browser that applies it in WebP still shows it upright).
+      const prepared = prepareImage(webp, { policy: 'upload' });
+      expect(prepared.ok && exifOrientation('image/webp', prepared.image.data)).toBe(orientation);
+    }
   });
 
   it('MAJOR-4: prepareImage stores the display size: width and height swapped for orientations 5–8', () => {

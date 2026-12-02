@@ -173,14 +173,14 @@ Then(
     );
     const at = chapter.content.blocks.findIndex((b) => b.type === 'image');
     const image = chapter.content.blocks[at]!;
-    // CH-033 / DATA-005: a stored file id, no data URL anywhere in the document (Done-list mutant of V11-11).
+    // CH-033: a stored file id, no data URL anywhere in the document (Done-list mutant of V11-11).
     expect(image.data.file).toEqual({ imageId: expect.any(String) });
     expect(JSON.stringify(chapter.content)).not.toContain('data:image');
     await withApi(user, async (api) => {
       const served = await api.get(`/api/chapters/images/${image.data.file!.imageId}`);
       expect([served.status(), served.headers()['content-type']]).toEqual([200, 'image/png']);
-      // nginx and the app both send it (a repeated value, still nosniff for the browser).
-      expect(served.headers()['x-content-type-options']).toMatch(/^nosniff(, nosniff)?$/);
+      // Exactly once: nginx drops the app's copy and adds its own (#234).
+      expect(served.headers()['x-content-type-options']).toBe('nosniff');
     });
     // The reader shows it (a blob: URL: the file needs the token) in the subchapter whose heading comes before it.
     const heading = chapter.content.blocks

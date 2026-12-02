@@ -237,6 +237,7 @@
       "CHAPTER_TOO_MANY_MODELS": "⟦Káápíťóólá můůžě mííť ňějvýýš {max, number} řůůžňýčh móóďělůů.⟧",
       "MODEL_NOT_FOUND": "⟦Výýbřáňýý móďěěl ůž ňěěěxííšťůjěě. Výběěřťě jííňý.⟧",
       "CONTENT_INVALID": "⟦Ťěěňťó blóók ňějďěě ůlóóžíť. ŮŮpřávťěě hó ňěěbó hóó šmážťěě.⟧",
+      "IMAGE_DATA_URL": "⟦ÓÓbřážěěk ňěňíí ňáhřááňý, vlóóžěňýý jě jěěň jákóó ďáťáá v ťěxťůů. Ňáhřáájťě hóó žňóvůů přěš ťlááčíťkóó Óbřáážěk.⟧",
       "INTERNAL_LINK_MISSING": "⟦ÓÓďkáž „{text}“ věěďě {kind,select,model{ňáá móďěěl, kťěřýý ňěěěxíšťůůjě ňěěbó hóó ňěvííďíťěě} other{ňáá kápííťólůů, kťěřáá ňěěěxíšťůůjě ňěěbó jíí ňěvííďíťěě} quiz{ňáá kvíž, kťěěřý ňěěěxííšťůjěě ňěbóó hó ňěěvíďííťě}}.⟧"
     },
     "blocked": {
@@ -300,7 +301,8 @@
     "preview": {
       "note": "⟦Ťáákťó káápíťóólů ůůvíďíí šťůďěěňťí. Žměěňý žááťím ňěějšóůů ůlóóžěňéé.⟧",
       "invalid": "⟦Ňááhlěď ňěějďě žóóbřážííť, ďókůůď óbšááh óbšááhůjěě blók, kťěěřý ňěějďě ůůlóžííť.⟧",
-      "steps": "⟦Póóďkápííťólýý ňáhlěěďů⟧"
+      "steps": "⟦Póóďkápííťólýý ňáhlěěďů⟧",
+      "loading": "⟦Ňááčíťáám ňáhlěěď⟧"
     },
     "publishDialog": {
       "title": "⟦Půůblíkóóváť káápíťóólů š ůůpóžóóřňěňíímí?⟧",
