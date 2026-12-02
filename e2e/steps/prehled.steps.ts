@@ -147,7 +147,10 @@ When('klikne u svého rozepsaného kvízu na Dokončit', async ({ page, student 
 
 Then('otevře se jeho běžící pokus bez zahájení nového', async ({ page, student }) => {
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/quizzes/${student.quiz.id}/pokus`);
-  await expect(page.getByText(student.quiz.name).first()).toBeVisible();
+  // The player offers to continue the running attempt (its page shows no quiz name until then).
+  await expect(
+    page.getByRole('heading', { level: 2, name: catalogText('quiz-player:player.resume.title') }),
+  ).toBeVisible();
   // The player continued the attempt of the overview (ASM-004), it did not start a second one.
   const me = await apiAs(STUDENT);
   try {
