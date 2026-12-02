@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Editor } from '@tiptap/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseInline, type ChapterContent, type ContentBlock } from '@mish/content';
 import { fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
@@ -194,24 +194,26 @@ describe('#234: bounded cost on hostile nesting', () => {
   const nested = (open: string, close: string, depth: number, inner: string) =>
     open.repeat(depth) + inner + close.repeat(depth);
 
-  it('a paste nested deeper than MAX_PASTE_DEPTH is kept as its text, in a fraction of the time it used to take', () => {
+  it('a paste nested deeper than MAX_PASTE_DEPTH is kept as its text after a bounded number of tree queries', () => {
+    // Small input (depth 3 * 100 = 300 levels): the bound is asserted by the work done, not by the clock (TS-08).
     const html = nested(
       '<blockquote><ul><li>',
       '</li></ul></blockquote>',
-      2000,
+      100,
       'střed <b>tučně</b> a <script>x()</script>konec',
     );
-    // jsdom's own parsing of 2000 levels takes seconds: it is measured first and is not what the bound is about.
-    let started = performance.now();
-    new DOMParser().parseFromString(html, 'text/html');
-    const parsing = performance.now() - started;
-    started = performance.now();
-    const cleaned = cleanPastedHtml(html);
-    const elapsed = performance.now() - started;
-    expect(cleaned).toBe('<p>střed tučně a konec</p>'); // the script is dropped, the rest is text
-    // Without the bound the cleaning added 3 s or more on top of the parsing (4.9 s in total, DEVCR-V11-6); with it
-    // the work after the parse is a pass over the tree.
-    expect(elapsed).toBeLessThan(parsing * 2 + 500);
+    const one = vi.spyOn(Element.prototype, 'querySelector');
+    const all = vi.spyOn(Element.prototype, 'querySelectorAll');
+    const walkers = vi.spyOn(Document.prototype, 'createTreeWalker');
+    try {
+      expect(cleanPastedHtml(html)).toBe('<p>střed tučně a konec</p>'); // the script is dropped, the rest is text
+      // Past the bound only the marker check, the depth pass and one text walk run. Without the bound the cleaning
+      // steps query the subtree of every block (hundreds of calls at this size).
+      expect(one.mock.calls.length + all.mock.calls.length).toBeLessThanOrEqual(5);
+      expect(walkers.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('text of a too deep paste is escaped, never markup', () => {
