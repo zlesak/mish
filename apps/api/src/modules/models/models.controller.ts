@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import {
   AuditLog,
+  conditionHolds,
   CurrentPrincipal,
   IDEMPOTENT_REPLAY_HEADER,
   KIT_AUDIT,
@@ -25,14 +26,17 @@ import { operationLocation, type OperationView } from '../operations';
 import { fileInfo, openDownload } from './file-store';
 import {
   idSchema,
+  impactInputSchema,
   listQuerySchema,
   modelInputSchema,
   modelUpdateSchema,
   ownerChangeSchema,
+  previousFileIds,
   toModelView,
   toQuickModelView,
   UPLOADS_COLLECTION,
   versionInputSchema,
+  type ImpactInput,
   type ModelDocument,
   type ModelInput,
   type ModelUpdate,
@@ -225,31 +229,65 @@ export class ModelsController {
   }
 
   /**
+   * previewModelImpact (MOD-019, R63): the question numbers and chapters a file replacement would break; writes
+   * nothing. Owner and admin only (model.preview-impact); the body is validated after the guard (#80).
+   */
+  @Post(':modelId/impact')
+  @HttpCode(200)
+  @Operation('previewModelImpact', { load: ModelLoader })
+  async impact(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(impactInputSchema)) body: ImpactInput,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    return unwrap(await this.models.previewImpact(resource.entity as ModelDocument, body, principal));
+  }
+
+  /**
    * FILE-019 / T-B4-06: the file must belong to the tree of the model in the path, which the caller may read (the
    * guard checked the model, D7 included). A file outside the tree is 404, like a missing one, and audited as
    * download/denied (AUD-009). Content-addressed: ETag = SHA-256, immutable private caching (R16).
+   *
+   * FILE-028 (R64, S8): a file of an OLDER tree of this model (MOD-020) only for a teacher or an admin (who read the
+   * model through model.read-*, unconditional for them) or a caller whose attempt or result snapshot names exactly this
+   * file (`attempt-snapshot`, model.read-previous-tree). The guard lets a student through model.read-published for any
+   * file of a published model, so the older-tree rule is decided here; anyone else gets the same 404 + audit.
    */
   @Get(':modelId/files/:fileId')
   @Operation('downloadModelFile', { load: ModelLoader })
-  async download(@LoadedResource() resource: ResourceFacts, @Req() req: Request, @Res() res: Response): Promise<void> {
+  async download(
+    @LoadedResource() resource: ResourceFacts,
+    @CurrentPrincipal() principal: Principal,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
     const doc = resource.entity as ModelDocument;
     const fileId = idSchema.safeParse(req.params['fileId']);
     // FILE-014: refused before the store is touched.
     if (!fileId.success)
       throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'fileId', code: 'PATTERN' }] });
-    const inTree = doc.fileIds.includes(fileId.data);
-    const info = inTree ? await fileInfo(this.mongo.db(), new ObjectId(fileId.data)) : null;
+    const current = doc.fileIds.includes(fileId.data);
+    const older = !current && previousFileIds(doc).includes(fileId.data);
+    const olderAllowed =
+      older &&
+      (principal.roles.has('teacher') ||
+        principal.roles.has('admin') ||
+        conditionHolds('attempt-snapshot', principal, resource));
+    const allowed = current || olderAllowed;
+    const info = allowed ? await fileInfo(this.mongo.db(), new ObjectId(fileId.data)) : null;
     if (info === null) {
       this.audit.record({
         action: 'download',
         outcome: 'denied',
         entity: { type: 'model', id: doc._id.toHexString(), name: doc.name },
-        reason: inTree ? 'NOT_FOUND' : 'FILE_NOT_IN_MODEL',
-        permissions: ['model.read-published', 'model.read-draft'],
+        reason: allowed ? 'NOT_FOUND' : older ? 'FILE_NOT_IN_SNAPSHOT' : 'FILE_NOT_IN_MODEL',
+        permissions: ['model.read-published', 'model.read-draft', 'model.read-previous-tree'],
       });
       throw new ProblemException({ code: 'NOT_FOUND' });
     }
-    const node = findNode(doc, fileId.data);
+    const node = current
+      ? findNode(doc.files, fileId.data)
+      : (doc.previousTrees ?? []).map((t) => findNode(t.files, fileId.data)).find((n) => n !== undefined);
     const meta = (info.metadata ?? {}) as { sha256?: string };
     const upload = await this.mongo
       .db()
@@ -268,8 +306,8 @@ export class ModelsController {
   }
 }
 
-function findNode(doc: ModelDocument, id: string): { name: string | null } | undefined {
+function findNode(tree: ModelDocument['files'], id: string): { name: string | null } | undefined {
   const walk = (n: NonNullable<ModelDocument['files']>): { name: string | null } | undefined =>
     n.id === id ? n : n.relatedFiles.map(walk).find((x) => x !== undefined);
-  return doc.files === null ? undefined : walk(doc.files);
+  return tree === null ? undefined : walk(tree);
 }

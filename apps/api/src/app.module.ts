@@ -3,7 +3,7 @@ import { defaultFlagValues, type FlagValues } from '@mish/flags';
 import { ServiceKitModule, type ServiceKitOptions } from '@mish/service-kit';
 import { HealthController } from './health/health.controller';
 import { AssessmentModule } from './modules/assessment';
-import { ChaptersModule } from './modules/chapters';
+import { ChaptersModule, ModelChapterAreaLinksModule } from './modules/chapters';
 import { CoursesModule } from './modules/courses';
 import { DocsModule } from './modules/docs';
 import { FlagsModule } from './modules/flags';
@@ -34,6 +34,8 @@ export class AppModule {
         ModelsModule,
         RumModule.register(),
         ChaptersModule,
+        // Global provider of the `models` port of the impact preview (MOD-019, V11-9): chapters → models stays one-way.
+        ModelChapterAreaLinksModule,
         QuizzesModule,
         UsersModule,
         CoursesModule,

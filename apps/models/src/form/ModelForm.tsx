@@ -4,11 +4,13 @@ import { followOperation, isApiError } from '@mish/api-client';
 import {
   createModel,
   getModel,
+  previewModelImpact,
   publishModel,
   updateModel,
   useGetModel,
   type Model,
   type ModelFile,
+  type ModelImpact,
 } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -38,6 +40,11 @@ const MB = 1024 * 1024;
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
 type Saving = null | { publish: boolean; operation?: Operation };
+
+/** What a file replacement would break (MOD-019), waiting for "Zpět k úpravám" / "Uložit i tak". */
+type PendingImpact = null | { publish: boolean; impact: ModelImpact };
+
+const hasImpact = (impact: ModelImpact) => impact.quizzes.length > 0 || impact.chapters.length > 0;
 
 /** `/models/novy` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2). */
 export function ModelCreatePage(props: RemoteAppProps) {
@@ -116,6 +123,8 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const [saveError, setSaveError] = useState<unknown>(null);
   const [askPublish, setAskPublish] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
+  const [impact, setImpact] = useState<PendingImpact>(null);
+  const [checkingImpact, setCheckingImpact] = useState(false);
   const stored = storedFiles(model?.model);
 
   const dirtyForm =
@@ -132,7 +141,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     hasStoredFiles: stored.length > 0,
     colorFindings,
   });
-  const blocked = errors.length > 0 || saving !== null;
+  const blocked = errors.length > 0 || saving !== null || checkingImpact;
   const groupOf = (entry: FileEntry | undefined) =>
     !entry || entry.status === 'invalid'
       ? 'invalid'
@@ -166,8 +175,31 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     };
   }
 
+  /**
+   * MOD-019 (R63): before a file replacement of an existing model is saved, ask the server what it would break. The
+   * preview reads the checked uploads directly, so it answers before anything is processed. An impact opens the
+   * dialog; none saves straight away. A failed preview saves nothing (the teacher retries).
+   */
+  async function requestSave(publish: boolean) {
+    setAskPublish(false);
+    const built = editing ? buildTree(entries, mode).tree : null;
+    if (!editing || !built) return save(publish);
+    setSaveError(null);
+    setCheckingImpact(true);
+    try {
+      const found = await previewModelImpact(model.id!, { files: toApiTree(built) });
+      if (hasImpact(found)) setImpact({ publish, impact: found });
+      else await save(publish);
+    } catch (error) {
+      setSaveError(error);
+    } finally {
+      setCheckingImpact(false);
+    }
+  }
+
   async function save(publish: boolean) {
     setAskPublish(false);
+    setImpact(null);
     setSaveError(null);
     setSaving({ publish });
     const built = buildTree(entries, mode).tree;
@@ -225,7 +257,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     guard.release(hrefs.detail(basePath, modelId));
   }
 
-  const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void save(true));
+  const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
   const totalSize = entries.reduce((sum, e) => sum + e.file.size, 0);
   const groups = {
     model: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'obj' || e.check.type === 'glb')),
@@ -331,9 +363,9 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
           <Button
             variant="secondary"
             isDisabled={blocked}
-            isPending={saving !== null && !saving.publish}
-            pendingLabel={t('form.saving')}
-            onPress={() => void save(false)}
+            isPending={(saving !== null && !saving.publish) || (checkingImpact && impact === null)}
+            pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
+            onPress={() => void requestSave(false)}
             aria-describedby={`${baseId}-blocked`}
           >
             {editing ? t('form.save') : t('form.saveDraft')}
@@ -483,10 +515,10 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
             <Button variant="secondary" onPress={close}>
               {t('form.warningsDialog.back')}
             </Button>
-            <Button variant="quiet" onPress={() => void save(false)}>
+            <Button variant="quiet" onPress={() => void requestSave(false)}>
               {editing ? t('form.save') : t('form.saveDraft')}
             </Button>
-            <Button onPress={() => void save(true)}>{t('form.warningsDialog.publish')}</Button>
+            <Button onPress={() => void requestSave(true)}>{t('form.warningsDialog.publish')}</Button>
           </>
         )}
       >
@@ -498,6 +530,8 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         </ul>
         <p>{t('form.warningsDialog.later')}</p>
       </LazyDialog>
+
+      <ImpactDialog pending={impact} onBack={() => setImpact(null)} onSave={(publish) => void save(publish)} />
 
       <LazyDialog
         isOpen={guard.pending !== null}
@@ -543,6 +577,87 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         <p>{t('conflict.text', { name: model?.name ?? '' })}</p>
       </LazyDialog>
     </Page>
+  );
+}
+
+/**
+ * MOD-019 dialog (board MStavy2 "Odebraná oblast je odpovědí v kvízu"): the quiz questions and chapter links a file
+ * replacement would break, each with a link to its editor in a new tab (the form keeps its uploads), then
+ * "Zpět k úpravám" or "Uložit i tak". The API gives numbers and reasons only, never the area (the quiz's key).
+ */
+function ImpactDialog({
+  pending,
+  onBack,
+  onSave,
+}: {
+  pending: PendingImpact;
+  onBack: () => void;
+  onSave: (publish: boolean) => void;
+}) {
+  const { t } = useTranslation('models');
+  if (!pending) return null;
+  const { quizzes, chapters } = pending.impact;
+  const questions = quizzes.reduce((sum, q) => sum + q.questions.length, 0);
+  const links = chapters.reduce((sum, c) => sum + c.links, 0);
+  const textureRemoved = quizzes.some((q) => q.questions.some((x) => x.reason === 'TEXTURE_REMOVED'));
+  return (
+    <LazyDialog
+      isOpen
+      onOpenChange={(open) => !open && onBack()}
+      role="alertdialog"
+      title={t('form.impact.title')}
+      closeLabel={t('common.close')}
+      actions={() => (
+        <>
+          <Button variant="secondary" onPress={onBack}>
+            {t('form.impact.back')}
+          </Button>
+          <Button onPress={() => onSave(pending.publish)}>{t('form.impact.save')}</Button>
+        </>
+      )}
+    >
+      <p>
+        {[
+          questions > 0 ? t('form.impact.questions', { count: questions, quizzes: quizzes.length }) : null,
+          links > 0 ? t('form.impact.links', { count: links, chapters: chapters.length }) : null,
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      </p>
+      <ul className={styles.impact}>
+        {quizzes.map((quiz) => (
+          <li key={`q-${quiz.quizId}`}>
+            <span className={styles.kind}>{t('form.impact.quiz')}</span>{' '}
+            <a href={`/quizzes/${encodeURIComponent(quiz.quizId)}/upravit`} target="_blank" rel="noopener noreferrer">
+              {quiz.name}
+              <span className={styles.visuallyHidden}> {t('form.impact.newWindow')}</span>
+            </a>
+            {', '}
+            {t('form.impact.questionNumbers', {
+              count: quiz.questions.length,
+              numbers: quiz.questions.map((q) => q.number).join(', '),
+            })}
+          </li>
+        ))}
+        {chapters.map((chapter) => (
+          <li key={`c-${chapter.chapterId}`}>
+            <span className={styles.kind}>{t('form.impact.chapter')}</span>{' '}
+            <a
+              href={`/chapters/${encodeURIComponent(chapter.chapterId)}/upravit`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.chapterId })}
+              <span className={styles.visuallyHidden}> {t('form.impact.newWindow')}</span>
+            </a>
+            {', '}
+            {t('form.impact.linkCount', { count: chapter.links })}
+          </li>
+        ))}
+      </ul>
+      {textureRemoved ? <p>{t('form.impact.textureIds')}</p> : null}
+      {quizzes.length > 0 ? <p>{t('form.impact.after')}</p> : null}
+    </LazyDialog>
   );
 }
 

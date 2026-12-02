@@ -3,6 +3,7 @@ import { ChaptersModule } from '../chapters';
 import { ModelsModule } from '../models';
 import { UsersModule, UsersPublicApi } from '../users';
 import { ChapterDeletedConsumer } from './chapter-deleted.consumer';
+import { ModelQuizQuestionsModule } from './model-questions';
 import { QuizOwnerDirectory } from './ports';
 import { QuizzesPublicApi, QuizzesPublicApiImpl } from './public-api';
 import { QuizLoader } from './quiz.loader';
@@ -15,7 +16,8 @@ import { QuizzesService } from './quizzes.service';
   // ModelsPublicApi (R43): models, textures and areas of texture questions, getModelForQuiz for attempts.
   // ChaptersPublicApi (QZ-004, R49): chapter names and the chapter-access condition.
   // UsersPublicApi (R32): creator name and known teachers for changeQuizOwner.
-  imports: [ModelsModule, ChaptersModule, UsersModule],
+  // ModelQuizQuestionsModule (global): the `models` port of the impact preview (MOD-019), one-way like search-index.
+  imports: [ModelsModule, ChaptersModule, UsersModule, ModelQuizQuestionsModule],
   controllers: [QuizzesController],
   providers: [
     QuizzesService,
