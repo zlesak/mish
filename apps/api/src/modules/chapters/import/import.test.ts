@@ -194,6 +194,22 @@ describe('importChapterFromMoodle: a book becomes a draft chapter', () => {
       version: 1,
     });
     expect(JSON.stringify(chapter.content)).not.toMatch(/<script|onerror|onload|javascript:/i);
+    // R58 (V11-5): the images are chapter image files of alice linked to the chapter; the content holds only ids.
+    expect(JSON.stringify(chapter.content)).not.toContain('data:image');
+    const imageIds = chapter.content.blocks.flatMap((b) =>
+      b.type === 'image' && 'imageId' in b.data.file ? [b.data.file.imageId] : [],
+    );
+    expect(imageIds).toHaveLength(4);
+    const stored = await t.db
+      .collection<{ _id: string; contentType: string; uploaderId: string; chapterIds: string[]; origin: string }>(
+        'chapter_images',
+      )
+      .find({ _id: { $in: imageIds } })
+      .toArray();
+    // lebka.png is used twice (the image and the link "Otevřít obrázek"): one file.
+    expect(stored.map((i) => i.contentType).sort()).toEqual(['image/gif', 'image/png', 'image/svg+xml']);
+    expect(stored.every((i) => i.uploaderId === 'alice' && i.origin === 'import')).toBe(true);
+    expect(stored.every((i) => i.chapterIds.length === 1 && i.chapterIds[0] === chapterId)).toBe(true);
     // The archive is needed only while the import runs.
     expect(await archives().countDocuments()).toBe(0);
     expect((await t.db.collection<ImportDocument>(IMPORTS_COLLECTION).findOne({}))?.state).toBe('done');

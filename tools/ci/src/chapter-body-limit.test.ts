@@ -1,6 +1,8 @@
-// Static check of the chapter body limit at the gateway (M2-5, T-B7-04): chapter writes carry the whole document, up to
-// CONTENT_LIMITS.documentBytes = 16 MiB (@mish/content), so nginx must let 16 MiB through for them, and only for them;
-// the app has the same limit for /api/chapters (apps/api chapters.test.ts "16 MiB body"). Read as text, no Docker.
+// Static check of the chapter body limit at the gateway (M2-5, T-B7-04): a chapter save request carries the whole
+// document, up to CONTENT_LIMITS.requestBytes = 16 MiB (@mish/content; until V11-6 it may hold pasted data-URL images
+// that the app turns into files, the stored document then has 2 MiB: ADR 0007 R58, DEVCR-V11-5 MAJOR-1), so nginx must
+// let 16 MiB through for them, and only for them; the app has the same limit for /api/chapters (apps/api chapters.test.ts
+// "16 MiB request"). Image uploads have their own location (6m, zone `upload`, V11-5). Read as text, no Docker.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -64,10 +66,11 @@ export function bodyLimitFor(conf: string, uri: string): number {
 const MiB = 1024 * 1024;
 
 describe('chapter body limit at the gateway (T-B7-04)', () => {
-  it('@mish/content still budgets 16 MiB per document (the value both limits follow)', () => {
-    expect(read('packages/content/src/schema/index.ts')).toMatch(/documentBytes:\s*16 \* 1024 \* 1024,/);
+  it('@mish/content: 16 MiB per save request (both limits follow it), 2 MiB per stored document', () => {
+    expect(read('packages/content/src/schema/index.ts')).toMatch(/requestBytes:\s*16 \* 1024 \* 1024,/);
+    expect(read('packages/content/src/schema/index.ts')).toMatch(/documentBytes:\s*2 \* 1024 \* 1024,/);
     expect(read('apps/api/src/modules/chapters/body-limit.ts')).toMatch(
-      /CHAPTER_BODY_LIMIT_BYTES = CONTENT_LIMITS\.documentBytes;/,
+      /CHAPTER_BODY_LIMIT_BYTES = CONTENT_LIMITS\.requestBytes;/,
     );
   });
 
@@ -102,6 +105,22 @@ describe('chapter body limit at the gateway (T-B7-04)', () => {
     // M2-4: the model upload keeps its own large limit; createModel/updateModel JSON stays at the default.
     expect(bodyLimitFor(template, '/api/models/uploads')).toBeGreaterThan(16 * MiB);
     expect(bodyLimitFor(template, '/api/models')).toBe(1 * MiB);
+  });
+
+  it('uploadChapterImage (R58): its own location before the chapter one, 6 MiB, zone upload, 401 without a token', () => {
+    for (const uri of ['/api/chapters/images', '/api/chapters/images/']) {
+      const location = locationFor(template, uri);
+      expect(location?.pattern, uri).toBe('^/api/chapters/images/?$');
+      expect(bodyLimitFor(template, uri), uri).toBe(6 * MiB);
+      expect(location?.body).toMatch(/limit_req zone=upload\b/);
+      expect(location?.body).toMatch(/error_page 413 = @upload_too_large;/);
+      expect(location?.body).toMatch(/if \(\$http_authorization = ""\) \{\s*return 401 /);
+      expect(location?.body).toMatch(/proxy_pass \$app_upstream;/);
+    }
+    // The upload zone counts POST only; a download (GET, two levels down) is the general /api/ location without a body.
+    expect(template).toMatch(/"~\^POST \/api\/chapters\/images\/\?\$"\s+\$binary_remote_addr;/);
+    expect(locationFor(template, '/api/chapters/images/665f1c2ab4a3e21f9c0d1e7a')?.pattern).toBe('/api/');
+    expect(bodyLimitFor(template, '/api/chapters/images/665f1c2ab4a3e21f9c0d1e7a')).toBe(1 * MiB);
   });
 
   it('bodyLimitFor/locationFor: a missing chapter location falls back to 1 MB (what the mutant would do)', () => {

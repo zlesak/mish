@@ -1,14 +1,16 @@
 import { CONTENT_LIMITS } from '@mish/content/schema';
 
 /**
- * Body limit of the chapter writes (T-B7-04, hand-off M2-2 → M2-5): the whole document may have
- * `CONTENT_LIMITS.documentBytes` (16 MiB), so createChapter / updateChapter must accept a body of that size, or the
- * 2 MiB images of @mish/content could never reach the server (Nest's default is 100 kB). The same value is the nginx
- * `client_max_body_size 16m` of the chapter location (infra/nginx/templates/default.conf.template). The few bytes of
- * the envelope (name, ids, version) count against it too, so a document right at the limit is refused as 413 instead
- * of 422 `document-too-large`; both refuse it.
+ * Body limit of the chapter writes (T-B7-04, hand-off M2-2 → M2-5): a save request carries the whole document, up to
+ * `CONTENT_LIMITS.requestBytes`, so createChapter / updateChapter must accept a body of that size (Nest's default is
+ * 100 kB). Until V11-6 that is v1's 16 MiB: the editor still sends pasted images as data URLs, which the server turns
+ * into files; the stored document itself has 2 MiB (`CONTENT_LIMITS.documentBytes`, checked after the conversion,
+ * DEVCR-V11-5 MAJOR-1). V11-6 lowers it once the editor uploads images directly. The same value is the nginx
+ * `client_max_body_size 16m` of the chapter location (infra/nginx/templates/default.conf.template); image uploads have
+ * their own location (6m, zone `upload`). The few bytes of the envelope (name, ids, version) count against it too, so a
+ * document right at the limit is refused as 413 instead of 422 `document-too-large`; both refuse it.
  */
-export const CHAPTER_BODY_LIMIT_BYTES = CONTENT_LIMITS.documentBytes;
+export const CHAPTER_BODY_LIMIT_BYTES = CONTENT_LIMITS.requestBytes;
 /** For express.json (`bytes` units: 1mb = 1024 × 1024 bytes). */
 export const CHAPTER_BODY_LIMIT = `${CHAPTER_BODY_LIMIT_BYTES / (1024 * 1024)}mb`;
 /** Path the limit applies to (prefix: /api/chapters and everything below it). */
