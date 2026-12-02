@@ -175,3 +175,15 @@
     grid-column: 1 / -1;
   }
 }
+
+/* A row a link led to (#241, "Přejít na soubor"): the focus ring stays while it is marked, plus the info background. */
+.file[data-highlighted] {
+  background: var(--mish-color-info-bg);
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.file:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}

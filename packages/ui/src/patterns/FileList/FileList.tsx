@@ -66,6 +66,13 @@ export interface FileRowProps {
   actions?: ReactNode;
   /** What is wrong and how to fix it; announced (role=alert) and marks the row as invalid. */
   error?: string;
+  /**
+   * Anchor of the row (a link from the Kontrola panel, "Přejít na soubor"); with it the row can take the focus
+   * programmatically (`tabIndex=-1`), never by Tab.
+   */
+  id?: string;
+  /** The row a link just led to (#241): marked with the focus colour, so the eye finds it among the others. */
+  highlighted?: boolean;
 }
 
 /** One file of an upload form. */
@@ -80,6 +87,8 @@ export function FileRow({
   detail,
   actions,
   error,
+  id,
+  highlighted = false,
 }: FileRowProps) {
   const icon = statusIcon[status];
   const announce = use(AnnounceContext);
@@ -95,6 +104,9 @@ export function FileRow({
   }, [announce, name, status]);
   return (
     <li
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-highlighted={highlighted ? '' : undefined}
       className={cx(styles.file, (error || status === 'blocked') && styles.bad, status === 'unverified' && styles.warn)}
       // Busy only while checking (board MAntivir). Not while uploading: the row holds the progress live region, and
       // assistive technologies may ignore changes inside aria-busy, which would silence the 10 % steps (#44).

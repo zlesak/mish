@@ -63,6 +63,12 @@ export interface ModelFile {
    */
   name?: string | null;
   senseType: FileSenseType;
+  /**
+   * Velikost uloženého souboru v bajtech (v1.1, #244: formulář úprav ji ukazuje u stávajících souborů). Strom
+   * uložený před v1.1 ji nemá.
+   * @minimum 0
+   */
+  size?: number;
   /** Podřízené soubory (textury pod modelem, CSV pod texturou). */
   relatedFiles?: ModelFile[];
 }
@@ -387,7 +393,8 @@ export interface ModelUpdate {
 }
 
 /**
- * Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`.
+ * Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`, včetně
+ * zachovaných souborů současného stromu (MOD-022).
  */
 export interface ModelImpactInput {
   files: InputFileDesc;
@@ -1645,6 +1652,10 @@ export const getUpdateModelUrl = (modelId: string) => {
  * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
  * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
  * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Uzel stromu může jmenovat i soubor **současného** stromu modelu (jeho `id` ve stromu `model`, MOD-022, #244):
+ * ten zůstane, nic se nenahrává znovu – např. přidání jedné textury bez nového souboru modelu. Strom vždy popisuje
+ * celý výsledek; soubor, který nejmenuje, se uvolní (nebo zachová pro starší strom, MOD-020). Soubor jiného
+ * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
@@ -1706,6 +1717,10 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
  * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
  * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Uzel stromu může jmenovat i soubor **současného** stromu modelu (jeho `id` ve stromu `model`, MOD-022, #244):
+ * ten zůstane, nic se nenahrává znovu – např. přidání jedné textury bez nového souboru modelu. Strom vždy popisuje
+ * celý výsledek; soubor, který nejmenuje, se uvolní (nebo zachová pro starší strom, MOD-020). Soubor jiného
+ * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */

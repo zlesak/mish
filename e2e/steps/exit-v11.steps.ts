@@ -12,7 +12,7 @@ import { disposeOwnChapter, ownChapterFixture, type OwnChapter } from '../lib/ch
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter as Draft } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { allModelFiles, expectFilesClean, fileInput } from '../lib/models';
+import { allModelFiles, expectFilesClean, fileInput, removeStoredFiles } from '../lib/models';
 import { makePng } from '../lib/png';
 import {
   createOwnModel,
@@ -840,6 +840,8 @@ When('učitelka {string} ve formuláři modelu nahradí soubory a uloží', asyn
   const page = exit.deviceA!;
   await page.goto(`/models/${exit.modelId}/upravit`);
   await expect(h1(page)).toContainText(exit.modelName!);
+  // #244: stored files stay unless removed; this flow replaces the whole set.
+  await removeStoredFiles(page);
   const files = allModelFiles();
   await fileInput(page).setInputFiles(files);
   await expectFilesClean(

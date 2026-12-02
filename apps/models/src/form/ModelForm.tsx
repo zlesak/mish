@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { followOperation, isApiError } from '@mish/api-client';
 import {
@@ -9,7 +9,6 @@ import {
   updateModel,
   useGetModel,
   type Model,
-  type ModelFile,
   type ModelImpact,
 } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
@@ -31,7 +30,19 @@ import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
-import { buildTree, formFindings, toApiTree, type FileEntry, type FormFinding } from './files';
+import { parseAreasCsv } from '@mish/model-files';
+import {
+  buildTree,
+  formFindings,
+  isBackground,
+  mainKeyFor,
+  sameAsStored,
+  storedEntries,
+  storedMode,
+  toApiTree,
+  type FileEntry,
+  type FormFinding,
+} from './files';
 import { findingText } from './findingText';
 import { useUploads, type PendingConflict } from './useUploads';
 import styles from './ModelForm.module.css';
@@ -89,12 +100,21 @@ export function ModelEditPage(props: RemoteAppProps) {
   );
 }
 
-/** Stored files of a model, flattened for the read-only list of the edit form. */
-function storedFiles(node: ModelFile | undefined, out: ModelFile[] = []): ModelFile[] {
-  if (!node) return out;
-  out.push(node);
-  for (const child of node.relatedFiles ?? []) storedFiles(child, out);
-  return out;
+/** The model preview of the form (#241): its own chunk with the viewer, loaded only when the teacher opens it. */
+const FormPreview = lazy(() => import('./FormPreview'));
+
+/** How long a row a Kontrola link led to stays marked (#241). */
+export const HIGHLIGHT_MS = 4000;
+
+/** Areas of each stored CSV (by its file id), from the detail's `csvContent` of the texture it belongs to. */
+function storedAreas(model: Model | undefined): (csvId: string) => number | undefined {
+  const counts = new Map<string, number>();
+  for (const texture of model?.model?.relatedFiles ?? []) {
+    const csv = (texture.relatedFiles ?? []).find((f) => f.senseType === 'CSV_FILE');
+    const content = model?.otherTextures?.find((t) => t.textureFileId === texture.id)?.csvContent;
+    if (csv?.id && content) counts.set(csv.id, parseAreasCsv(content).areas.length);
+  }
+  return (csvId) => counts.get(csvId);
 }
 
 const statusOf: Record<FileEntry['status'], FileStatus> = {
@@ -117,18 +137,31 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const publishFailed = (useLocation().state as { publishFailed?: boolean } | null)?.publishFailed === true;
   const [name, setName] = useState(model?.name ?? '');
   const [description, setDescription] = useState(model?.studentDescription ?? '');
-  const uploads = useUploads();
+  // #244: the edited model's files are entries from the start, in their groups, like uploads.
+  const initial = useMemo(() => storedEntries(model?.model, storedAreas(model)), [model]);
+  const uploads = useUploads(undefined, initial, storedMode(model?.model));
   const { entries, mode } = uploads;
+  // #241: the texture the teacher chose as the main one; until then the stored main texture or the first image.
+  const [mainChoice, setMainChoice] = useState<string | null>(null);
+  const mainKey = mainKeyFor(entries, mainChoice, mode);
+  /** The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1). */
+  const glbOwn = mode === 'additional';
+  const [confirmRemove, setConfirmRemove] = useState<FileEntry | null>(null);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(highlightTimerRef.current), []);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState<Saving>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [askPublish, setAskPublish] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [impact, setImpact] = useState<PendingImpact>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
-  const stored = storedFiles(model?.model);
+  const built = buildTree(entries, mode, mainKey).tree;
+  /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
+  const filesChanged = editing ? !sameAsStored(built, model.model) : entries.length > 0;
 
-  const dirtyForm =
-    entries.length > 0 || name !== (model?.name ?? '') || description !== (model?.studentDescription ?? '');
+  const dirtyForm = filesChanged || name !== (model?.name ?? '') || description !== (model?.studentDescription ?? '');
   const dirty = saving === null && dirtyForm;
   const navigate = useNavigate();
   const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate);
@@ -138,20 +171,27 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     name,
     entries,
     mode,
-    hasStoredFiles: stored.length > 0,
+    hasStoredFiles: initial.length > 0,
     colorFindings,
+    mainKey,
   });
   const blocked = errors.length > 0 || saving !== null || checkingImpact;
-  const groupOf = (entry: FileEntry | undefined) =>
-    !entry || entry.status === 'invalid'
-      ? 'invalid'
-      : entry.check.type === 'obj' || entry.check.type === 'glb'
-        ? 'model'
-        : entry.check.type === 'csv'
-          ? 'areas'
-          : 'textures';
   const groupAnchor = (group: string) => `${baseId}-group-${group}`;
-  const fileAnchor = (key: string) => groupAnchor(groupOf(entries.find((e) => e.key === key)));
+  const rowId = (key: string) => `${baseId}-file-${key}`;
+  /**
+   * "Přejít na soubor" (#241): the row of the file takes the focus (it is announced) and stays marked for a while,
+   * so the eye finds it among the others – the link alone only scrolled to the group.
+   */
+  const goToFile = (key: string) => {
+    const row = document.getElementById(rowId(key));
+    if (row) {
+      row.scrollIntoView?.({ block: 'center' });
+      row.focus({ preventScroll: true });
+    }
+    setHighlighted(key);
+    clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
+  };
 
   const items: CheckItem[] = [
     ...errors.map((f, i) => checkItem(f, 'error', i)),
@@ -171,7 +211,15 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
       id: `${severity}-${index}-${finding.code}-${finding.fileKey ?? ''}`,
       severity,
       text: findingText(t, finding),
-      ...(finding.fileKey ? { link: { label: t('check.goToFile'), href: `#${fileAnchor(finding.fileKey)}` } } : {}),
+      ...(finding.fileKey && entries.some((e) => e.key === finding.fileKey)
+        ? {
+            link: {
+              label: t('check.goToFile'),
+              href: `#${rowId(finding.fileKey)}`,
+              onPress: () => goToFile(finding.fileKey!),
+            },
+          }
+        : {}),
     };
   }
 
@@ -182,8 +230,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
    */
   async function requestSave(publish: boolean) {
     setAskPublish(false);
-    const built = editing ? buildTree(entries, mode).tree : null;
-    if (!editing || !built) return save(publish);
+    if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
     setCheckingImpact(true);
     try {
@@ -202,8 +249,8 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     setImpact(null);
     setSaveError(null);
     setSaving({ publish });
-    const built = buildTree(entries, mode).tree;
-    const tree = built ? toApiTree(built) : null;
+    // An edit sends the tree only when the files changed (#244): kept stored files are named by their ids (MOD-022).
+    const tree = built && (!editing || filesChanged) ? toApiTree(built) : null;
     const headers = { 'Idempotency-Key': crypto.randomUUID() };
     const studentDescription = description.trim() === '' ? null : description.trim();
     let created: string | null = null;
@@ -259,12 +306,18 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
 
   const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
   const totalSize = entries.reduce((sum, e) => sum + e.file.size, 0);
+  const removeAsked = (entry: FileEntry) =>
+    entry.check.type === 'obj' || entry.check.type === 'glb' ? setConfirmRemove(entry) : uploads.remove(entry.key);
+  // #241: a preview once every file passed the checks and the tree has no error.
+  const previewReady = built !== null && errors.length === 0 && pending === 0;
   const groups = {
     model: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'obj' || e.check.type === 'glb')),
     textures: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'jpeg' || e.check.type === 'png')),
+
     areas: entries.filter((e) => e.status !== 'invalid' && e.check.type === 'csv'),
     invalid: entries.filter((e) => e.status === 'invalid'),
   };
+  const choosable = groups.textures.filter((e) => !isBackground(e));
   const sizeText = (bytes: number) =>
     bytes >= MB
       ? t('form.sizeMb', { size: format.number(bytes / MB, { maximumFractionDigits: 1 }) })
@@ -291,17 +344,22 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
               : problemText(entry.problem)
           : undefined;
     const meta = [
+      entry.stored ? t('file.stored') : null,
+      isBackground(entry) ? t('file.background') : null,
+      entry.key === mainKey ? t('file.isMain') : null,
       entry.check.areas !== undefined ? t('file.areas', { count: entry.check.areas }) : null,
       ...entry.check.warnings.map((w) => findingText(t, { ...w, fileName: entry.file.name })),
     ].filter(Boolean);
     return (
       <FileRow
         key={entry.key}
+        id={rowId(entry.key)}
+        highlighted={highlighted === entry.key}
         name={entry.file.name}
         typeLabel={(entry.check.type ?? entry.file.name.split('.').pop() ?? '?').toUpperCase()}
-        size={sizeText(entry.file.size)}
-        status={statusOf[entry.status]}
-        statusLabel={statusLabel}
+        size={entry.stored && entry.file.size === 0 ? '' : sizeText(entry.file.size)}
+        status={entry.stored ? 'ready' : statusOf[entry.status]}
+        statusLabel={entry.stored ? t('file.stored') : statusLabel}
         {...(meta.length ? { meta: meta.join(' · ') } : {})}
         {...(entry.status === 'uploading'
           ? {
@@ -322,7 +380,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
                 <span className={styles.visuallyHidden}> {entry.file.name}</span>
               </Button>
             ) : null}
-            <Button variant="quiet" onPress={() => uploads.remove(entry.key)}>
+            <Button variant="quiet" onPress={() => removeAsked(entry)}>
               {t('file.remove')}
               <span className={styles.visuallyHidden}> {entry.file.name}</span>
             </Button>
@@ -439,18 +497,9 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
 
       <section aria-labelledby={`${baseId}-files`} className={styles.panel}>
         <h2 id={`${baseId}-files`} className={styles.h2}>
-          {editing ? t('form.replaceFiles') : t('form.filesTitle')}
+          {t('form.filesTitle')}
         </h2>
-        {editing && stored.length > 0 ? (
-          <>
-            <p className={styles.hint}>{t('form.replaceHint')}</p>
-            <ul className={styles.stored} aria-label={t('form.storedFiles')}>
-              {stored.map((file) => (
-                <li key={file.id}>{file.name ?? file.id}</li>
-              ))}
-            </ul>
-          </>
-        ) : null}
+        {editing && initial.length > 0 ? <p className={styles.hint}>{t('form.editFilesHint')}</p> : null}
         <DropZone
           title={t('form.drop.title')}
           description={t('form.drop.text')}
@@ -474,15 +523,33 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
           <FileGroup id={groupAnchor('textures')} title={t('form.group.textures')} hint={t('form.group.texturesHint')}>
             <FileList label={t('form.group.textures')}>
               {groups.textures.map((e) =>
-                row(
-                  e,
-                  <TextField
-                    label={t('file.textureName', { name: e.file.name })}
-                    value={e.label}
-                    onChange={(value) => uploads.setLabel(e.key, value)}
-                    maxLength={200}
-                  />,
-                ),
+                isBackground(e)
+                  ? // NIT-3: a stored background image (API-only role) is kept as it is – no name, no main choice.
+                    row(e)
+                  : row(
+                      e,
+                      <div className={styles.textureDetail}>
+                        <TextField
+                          label={t('file.textureName', { name: e.file.name })}
+                          value={e.label}
+                          onChange={(value) => uploads.setLabel(e.key, value)}
+                          maxLength={200}
+                        />
+                        {!glbOwn && choosable.length > 1 ? (
+                          <label className={styles.mainChoice}>
+                            <input
+                              type="radio"
+                              name={`${baseId}-main`}
+                              checked={e.key === mainKey}
+                              disabled={e.status !== 'clean'}
+                              onChange={() => setMainChoice(e.key)}
+                            />
+                            <span>{t('file.mainChoice')}</span>{' '}
+                            <span className={styles.visuallyHidden}>{e.file.name}</span>
+                          </label>
+                        ) : null}
+                      </div>,
+                    ),
               )}
             </FileList>
           </FileGroup>
@@ -502,7 +569,52 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         </div>
       </section>
 
+      <section aria-labelledby={`${baseId}-preview`} className={styles.panel}>
+        <h2 id={`${baseId}-preview`} className={styles.h2}>
+          {t('form.preview.title')}
+        </h2>
+        {previewReady ? (
+          <>
+            <Button variant="secondary" aria-expanded={previewOpen} onPress={() => setPreviewOpen((v) => !v)}>
+              {previewOpen ? t('form.preview.hide') : t('form.preview.show')}
+            </Button>
+            {previewOpen ? (
+              <Suspense fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
+                <FormPreview entries={entries} mode={mode} mainKey={mainKey} model={model} name={name} />
+              </Suspense>
+            ) : null}
+          </>
+        ) : (
+          <p className={styles.hint}>{t('form.preview.notYet')}</p>
+        )}
+      </section>
+
       <ConflictDialog pending={uploads.conflict} sizeText={sizeText} />
+
+      <LazyDialog
+        isOpen={confirmRemove !== null}
+        onOpenChange={(open) => !open && setConfirmRemove(null)}
+        role="alertdialog"
+        title={t('file.removeModel.title', { name: confirmRemove?.file.name ?? '' })}
+        closeLabel={t('common.close')}
+        actions={(close) => (
+          <>
+            <Button variant="secondary" onPress={close}>
+              {t('file.removeModel.keep')}
+            </Button>
+            <Button
+              onPress={() => {
+                if (confirmRemove) uploads.remove(confirmRemove.key);
+                setConfirmRemove(null);
+              }}
+            >
+              {t('file.removeModel.remove')}
+            </Button>
+          </>
+        )}
+      >
+        <p>{t('file.removeModel.text')}</p>
+      </LazyDialog>
 
       <LazyDialog
         isOpen={askPublish}
