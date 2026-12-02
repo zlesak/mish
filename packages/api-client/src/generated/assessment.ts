@@ -93,7 +93,7 @@ export type AttemptSummary = AttemptTiming & {
   /** @minimum 1 */
   questionCount: number;
   /**
-   * Počet otázek s uloženou odpovědí (ASM-023).
+   * Počet otázek s uloženou neprázdnou odpovědí (ASM-023; smazaná odpověď se nepočítá,
    * @minimum 0
    */
   answeredCount: number;
@@ -358,9 +358,11 @@ export interface TextureClickAnswer {
 
 /**
  * Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).
- * Prázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená
- * a špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):
- * otázka bez odpovědi je `unanswered`.
+ * Prázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;
+ * `isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako
+ * nezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).
+ * Částečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti
+ * a textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.
  */
 export type StudentAnswer =
   SingleChoiceAnswer | MultipleChoiceAnswer | OpenTextAnswer | MatchingAnswer | OrderingAnswer | TextureClickAnswer;
@@ -538,7 +540,8 @@ export type QuickQuizResult = EntityBase & {
 };
 
 /**
- * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.
+ * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,
+ * nebo je uložená odpověď prázdná (smazaná, #250).
  * Je to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu
  * `scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).
  */
@@ -592,7 +595,8 @@ export type CorrectAnswer =
 export interface QuizResultItem {
   questionId: QuestionId;
   /**
-   * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.
+   * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,
+   * nebo je uložená odpověď prázdná (smazaná, #250).
    * Je to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu
    * `scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).
    */
@@ -821,6 +825,19 @@ export interface QuizResultsOverview {
    */
   analysisBasis?: QuizResultsOverviewAnalysisBasis;
 }
+
+/**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
 
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
@@ -1142,6 +1159,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -1721,15 +1740,21 @@ export type ListQuizResultsParams = {
   createdFrom?: string;
   /** Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11). */
   createdTo?: string;
-  /** Jen výsledky daného kvízu. */
-  quizId?: Id;
-  /** Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, */
-  chapterId?: Id;
   /**
-   * Jen výsledky jednoho uživatele (`sub`); student s cizím `userId` dostane prázdný výpis.
-   * @maxLength 64
+   * Jen výsledky daného kvízu; více kvízů opakovaným parametrem (`quizId=a&quizId=b`, NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
    */
-  userId?: string;
+  quizId?: IdFilter;
+  /**
+   * Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78); více kapitol opakovaným
+   * parametrem (NEBO, nejvýš 20, SRC-021).
+   */
+  chapterId?: IdFilter;
+  /**
+   * Jen výsledky jednoho uživatele (`sub`), více uživatelů opakovaným parametrem (NEBO, nejvýš 20, SRC-021);
+   * student s cizím `userId` dostane jen své výsledky, nebo prázdný výpis (filtr, R49).
+   */
+  userId?: SubFilter;
   /** Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu. */
   latestPerQuiz?: boolean;
 };
@@ -2368,6 +2393,8 @@ export const getSaveAttemptAnswerUrl = (attemptId: string, questionId: QuestionI
  * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
  * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
  * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
+ * Smazání odpovědi (prázdná odpověď, viz `StudentAnswer`) je běžný zápis s dalším `clientSeq`: uložená
+ * odpověď se nemaže, aby starší zápis z offline fronty nevrátil smazanou odpověď (ASM-052, ASM-062, #250).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const saveAttemptAnswer = async (
@@ -2438,6 +2465,8 @@ export type SaveAttemptAnswerMutationVariables = { attemptId: string; questionId
  * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
  * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
  * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
+ * Smazání odpovědi (prázdná odpověď, viz `StudentAnswer`) je běžný zápis s dalším `clientSeq`: uložená
+ * odpověď se nemaže, aby starší zápis z offline fronty nevrátil smazanou odpověď (ASM-052, ASM-062, #250).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const useSaveAttemptAnswer = <TError = Problem, TContext = unknown>(
@@ -2575,6 +2604,15 @@ export const getListQuizResultsUrl = (params?: ListQuizResultsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['quizId', 'chapterId', 'userId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }

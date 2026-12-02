@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { queryText } from '../../shared/query-text';
 import type { ChapterContent } from '@mish/content';
+import { queryValues } from '../../shared/query-values';
 
 /**
  * The chapter resource (docs/api/chapter.yaml, ADR 0005 R25): content, the main model and the subchapter models as ids
@@ -203,6 +204,39 @@ export const accessGrantInputSchema = z.object({
 });
 export type AccessGrantInput = z.infer<typeof accessGrantInputSchema>;
 
+/** At most this many readers (groups, students) chosen when publishing (#248, CRS-023). */
+export const MAX_PUBLISH_TARGETS = 50;
+
+/**
+ * publishChapter (#248, CRS-023): the version and, optionally, who reads. Without `access` (or with
+ * `all-authenticated`) publishing grants "all signed-in" as before (CRS-013); `selected` grants exactly these groups
+ * and students, optionally from–to, in the same write that publishes.
+ */
+export const publishInputSchema = z.object({
+  version: expectedVersion,
+  access: z
+    .discriminatedUnion('audience', [
+      z.strictObject({ audience: z.literal('all-authenticated') }),
+      z.strictObject({
+        audience: z.literal('selected'),
+        targets: z
+          .array(
+            z.discriminatedUnion('type', [
+              z.strictObject({ type: z.literal('user'), userId: z.string().min(1).max(64) }),
+              z.strictObject({ type: z.literal('group'), groupId: idSchema }),
+            ]),
+          )
+          .min(1)
+          .max(MAX_PUBLISH_TARGETS),
+        validFrom: dateTime.nullable().optional(),
+        validTo: dateTime.nullable().optional(),
+      }),
+    ])
+    .optional(),
+});
+export type PublishInput = z.infer<typeof publishInputSchema>;
+export type PublishAccess = NonNullable<PublishInput['access']>;
+
 export const SORT_FIELDS = ['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'] as const;
 
 export const listQuerySchema = z.object({
@@ -212,7 +246,8 @@ export const listQuerySchema = z.object({
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),
-  creatorId: z.string().max(64).optional(),
+  /** SRC-021: one author or several (repeated parameter). */
+  creatorId: queryValues(z.string().max(64)),
   creatorName: queryText(200).optional(),
   createdFrom: dateTime.optional(),
   createdTo: dateTime.optional(),
@@ -220,7 +255,8 @@ export const listQuerySchema = z.object({
   updatedTo: dateTime.optional(),
   state: z.enum(['draft', 'published']).optional(),
   ownerId: z.string().max(64).optional(),
-  modelId: idSchema.optional(),
+  /** SRC-021: chapters containing any of the models. */
+  modelId: queryValues(idSchema),
   modelName: queryText(200).optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;

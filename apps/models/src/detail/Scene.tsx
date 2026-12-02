@@ -14,9 +14,16 @@ interface TextureChoice {
  * The model in the 3D viewer (#20, M2-6) with the texture switch above it. Its own chunk, so @mish/3d-viewer and
  * three (shared singletons, the 250 kB scene row) load only on a route with a scene.
  */
-export default function Scene({ model }: { model: ModelDetailInput }) {
+export default function Scene({
+  model,
+  fileUrl,
+}: {
+  model: ModelDetailInput;
+  /** Where the files come from; default the API (`downloadModelFile`). The form preview passes local files (#241). */
+  fileUrl?: (modelId: string, fileId: string) => string;
+}) {
   const { t } = useTranslation('models');
-  const input = fromModelDetail(model);
+  const input = fromModelDetail(model, fileUrl ? { fileUrl } : {});
   const [active, setActive] = useState<string | null>(null);
   const choices: TextureChoice[] = [];
   if (model.mainTexture?.textureFileId)

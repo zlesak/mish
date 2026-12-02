@@ -153,7 +153,7 @@
         "meta": {},
         "items": [
           {
-            "content": "<b>Jedna správná odpověď</b>: vyberte jednu možnost. <b>Více správných odpovědí</b>: zaškrtněte všechny správné.",
+            "content": "<b>Jedna správná odpověď</b>: vyberte jednu možnost. <b>Více správných odpovědí</b>: zaškrtněte všechny správné; vybrat jde kliknutím kamkoli na řádek možnosti. Když zaškrtnutí zase všechna zrušíte (nebo smažete napsaný text), otázka je znovu nezodpovězená a počítá se za 0 bodů.",
             "meta": {},
             "items": []
           },
@@ -163,7 +163,7 @@
             "items": []
           },
           {
-            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>; zobrazené pořadí, které je podle vás správně, potvrdíte tlačítkem <b>Potvrdit toto pořadí</b>.",
+            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>. Jakmile otázku opustíte (další otázka, shrnutí, odeslání), uloží se zobrazené pořadí jako vaše odpověď; otázka, kterou jste vůbec neotevřeli, zůstane nezodpovězená.",
             "meta": {},
             "items": []
           },

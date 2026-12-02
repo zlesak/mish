@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
+import { expect, userEvent, within } from 'storybook/test';
 import type { ViewerArea } from './areas';
 import { ModelViewer } from './ModelViewer';
 
@@ -87,26 +88,58 @@ export const Unavailable: Story = {
 };
 
 /**
- * `areaList: 'collapsible'` (M2-8, a chapter on a phone): below 40rem the area list folds behind "Oblasti modelu (3)",
- * a native disclosure; wider it is shown as usual. The test-runner's 320 px pass checks the folded state (axe, no
- * horizontal scroll); without WebGL here so the story settles in every runner.
+ * The area combobox open with a search (#243): typing filters the options (case and diacritics ignored), ↓ moves the
+ * active option. The test-runner runs axe on the open list in both modes and checks 320 px; without WebGL here so the
+ * story settles in every runner.
  */
-export const CollapsibleAreas: Story = {
+export const AreaSearch: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },
-  args: { detectWebGL2: () => false, poster, areaList: 'collapsible' },
+  args: { detectWebGL2: () => false, poster },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const box = page.getByRole('combobox', { name: 'Oblasti modelu' });
+    await userEvent.type(box, 'pol');
+    await userEvent.keyboard('{ArrowDown}');
+    await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual(['Horní polokoule', 'Dolní polokoule']);
+    await expect(box.getAttribute('aria-activedescendant')).toBeTruthy();
+  },
 };
 
 /**
- * Quiz mode (#41, M3-6): areas by letters only – a group of toggle buttons "Oblast A…C", title "Vybraná oblast: B"; the
- * names in `label` are never rendered. Selecting a letter highlights the area, clicking the model selects its letter.
+ * Areas of the shown texture only (#243): the model has two other textures with their own areas; the host shows
+ * `parts2`, so only its areas are offered (with the main texture, `activeTextureId: null`, there is no combobox).
+ */
+export const AreasOfShownTexture: Story = {
+  tags: ['settled'],
+  parameters: { viewerState: 'fallback' },
+  args: {
+    detectWebGL2: () => false,
+    poster,
+    activeTextureId: 'parts2',
+    areas: [
+      { textureId: 'parts1', color: '#d22d40', label: 'Hlavice' },
+      { textureId: 'parts2', color: '#2d6fd2', label: 'Diafýza' },
+      { textureId: 'parts2', color: '#2da84a', label: 'Epifýza' },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual(['Diafýza', 'Epifýza']);
+  },
+};
+
+/**
+ * Quiz mode (#41, M3-6): areas by letters only – combobox options "Oblast A…C", title "Vybraná oblast: B"; the names
+ * in `label` are never rendered. Selecting a letter highlights the area, clicking the model selects its letter.
  */
 export const QuizLetters: Story = {
   tags: ['webgl-render'],
   args: { areaLabels: 'letters', areas: letterAreas, highlightedArea: letterAreas[1], modelName: undefined },
 };
 
-/** Quiz mode without WebGL 2: the letters list is still the way to answer. */
+/** Quiz mode without WebGL 2: the letters combobox is still the way to answer. */
 export const QuizLettersWithoutWebGL: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },

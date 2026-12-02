@@ -20,6 +20,8 @@ export interface ModelFileNode {
   readonly name: string | null;
   readonly senseType: FileSenseType;
   readonly relatedFiles: readonly ModelFileNode[];
+  /** Bytes of the stored file (#244: the edit form shows it); absent on trees stored before v1.1. */
+  readonly size?: number;
 }
 
 /** A problem with one file or node: a stable code (the UI text comes from the catalog), where, and params. */

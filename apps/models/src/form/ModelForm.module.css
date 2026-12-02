@@ -100,9 +100,29 @@
   line-height: var(--mish-text-small-line-height);
 }
 
-.stored {
-  margin: 0;
-  padding-inline-start: var(--mish-space-6);
+.textureDetail {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+/* #241: the main texture choice, a native radio with a 44 px target. */
+.mainChoice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  cursor: pointer;
+}
+
+.mainChoice input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  accent-color: var(--mish-color-navy);
+}
+
+.mainChoice input:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
 }
 
 .groups {

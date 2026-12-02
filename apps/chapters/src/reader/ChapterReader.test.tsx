@@ -135,6 +135,15 @@ class FakeIntersectionObserver {
     return [];
   }
 }
+/** #249: the observer of the progress bar (and the model) reports whether it is on screen. */
+function seen(element: Element, isIntersecting: boolean) {
+  const hit = observers.filter((o) => o.targets.has(element));
+  expect(hit, 'an observer on the element').not.toHaveLength(0);
+  act(() => {
+    for (const o of hit)
+      o.callback([{ isIntersecting, target: element } as IntersectionObserverEntry], {} as IntersectionObserver);
+  });
+}
 function reachEnd(step: number) {
   const hit = observers.filter((o) => [...o.targets].some((el) => el.getAttribute('data-step-end') === String(step)));
   expect(hit, `an observer on the end of step ${step}`).not.toHaveLength(0);
@@ -259,7 +268,9 @@ describe('reading a chapter', () => {
     open();
     await screen.findByText('model femur');
     await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3#text-kapitoly');
+    // #249: the fragment is the subchapter's heading (focus goes there; the shell scrolls only when it is off screen).
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3#content-s3');
+    expect(document.getElementById('content-s3')?.textContent).toBe('Distální konec');
     expect(within(shownText()).getByRole('heading', { level: 2 }).textContent).toBe('Distální konec');
     expect(within(progress()).getByRole('button', { name: '3. Distální konec' }).getAttribute('aria-current')).toBe(
       'step',
@@ -288,7 +299,7 @@ describe('reading a chapter', () => {
     const list = screen.getByRole('list', { name: t('reader.toc.list') });
     expect(within(list).getByRole('link', { name: 'Krček' })).toBeTruthy();
     await userEvent.click(within(list).getByRole('button', { name: /Distální konec/ }));
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3#text-kapitoly');
+    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3#content-s3');
   });
 
   it('Předchozí / Další podkapitola at the bottom, no "Další kapitola" (R39), and back to the list', async () => {
@@ -299,12 +310,12 @@ describe('reading a chapter', () => {
       within(nav)
         .getByRole('link', { name: /Předchozí podkapitola.*Hlavice a krček/ })
         .getAttribute('href'),
-    ).toBe('/chapters/c1?podkapitola=s1#text-kapitoly');
+    ).toBe('/chapters/c1?podkapitola=s1#content-s1');
     expect(
       within(nav)
         .getByRole('link', { name: /Další podkapitola.*Distální konec/ })
         .getAttribute('href'),
-    ).toBe('/chapters/c1?podkapitola=s3#text-kapitoly');
+    ).toBe('/chapters/c1?podkapitola=s3#content-s3');
     expect(within(nav).getAllByRole('link')).toHaveLength(2);
     expect(screen.getByRole('link', { name: t('reader.backToList') }).getAttribute('href')).toBe('/chapters');
   });
@@ -670,5 +681,79 @@ describe('internal links (R59, CH-035)', () => {
     expect(link.getAttribute('href')).toBe('/models/m-1');
     await userEvent.setup().click(link);
     expect(currentLocation()).toBe('/models/m-1');
+  });
+});
+
+// #249, #255: "Předchozí / Další podkapitola" floats at the bottom once the progress bar is scrolled away, never over the
+// model (narrow: the model is under the text), and comes to rest in its place under the text and the model.
+describe('Předchozí / Další at the bottom of the screen (#249)', () => {
+  const nav = () => screen.getByRole('navigation', { name: t('reader.nav.label') });
+  const progressBar = () => progress().parentElement!;
+  const model = () => screen.getByRole('region', { name: /Model/ });
+  // jsdom has no matchMedia: the wide/narrow layout is given per test and removed after it.
+  const setWide = (wide: boolean) =>
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: wide,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('#249: static while the progress bar is on screen; floating once it is scrolled away; back when it returns', async () => {
+    setWide(true);
+    open('/chapters/c1?podkapitola=s2');
+    await screen.findByText('Tělo je prohnuté.');
+    expect(nav().hasAttribute('data-floating')).toBe(false);
+    seen(progressBar(), false);
+    expect(nav().hasAttribute('data-floating')).toBe(true);
+    seen(progressBar(), true);
+    expect(nav().hasAttribute('data-floating')).toBe(false);
+  });
+
+  it('#249: narrow (model under the text): not floating while the model is on screen, so it never covers it', async () => {
+    setWide(false);
+    open('/chapters/c1?podkapitola=s3');
+    await screen.findByText('model tibia');
+    seen(progressBar(), false);
+    expect(nav().hasAttribute('data-floating')).toBe(true);
+    seen(model(), true);
+    expect(nav().hasAttribute('data-floating')).toBe(false);
+    seen(model(), false);
+    expect(nav().hasAttribute('data-floating')).toBe(true);
+  });
+
+  it('#249: wide (model in its own column): the model on screen does not stop it (it floats under the text column)', async () => {
+    setWide(true);
+    open('/chapters/c1?podkapitola=s3');
+    await screen.findByText('model tibia');
+    seen(progressBar(), false);
+    seen(model(), true);
+    expect(nav().hasAttribute('data-floating')).toBe(true);
+  });
+
+  it('#249, #247: the bar ends the text column (after the text, in its wrapper); the model is the other column', async () => {
+    setWide(true);
+    open('/chapters/c1?podkapitola=s3');
+    await screen.findByText('model tibia');
+    const text = screen.getByRole('region', { name: t('reader.text', { title: 'Distální konec' }) });
+    expect(nav().parentElement).toBe(text.parentElement);
+    expect(text.compareDocumentPosition(nav()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(model().parentElement).toBe(text.parentElement!.parentElement);
+  });
+
+  it('#255: both links are in one row, "Další" always in the second column (also without "Předchozí")', async () => {
+    open('/chapters/c1?podkapitola=s1');
+    await screen.findByText('model femur');
+    const links = within(nav()).getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(nav().children).toHaveLength(2); // the placeholder of "Předchozí" holds the first column
+    expect(nav().lastElementChild).toBe(links[0]);
   });
 });

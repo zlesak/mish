@@ -204,6 +204,75 @@ export interface ContentFinding {
 }
 
 /**
+ * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
+ * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * @minimum 1
+ */
+export type ExpectedVersion = number;
+
+export type PublishAccessAudience = (typeof PublishAccessAudience)[keyof typeof PublishAccessAudience];
+
+export const PublishAccessAudience = {
+  'all-authenticated': 'all-authenticated',
+  selected: 'selected',
+} as const;
+
+export type PublishTargetType = (typeof PublishTargetType)[keyof typeof PublishTargetType];
+
+export const PublishTargetType = {
+  user: 'user',
+  group: 'group',
+} as const;
+
+/**
+ * Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.
+ */
+export interface PublishTarget {
+  type: PublishTargetType;
+  /**
+   * Povinné pro `user`.
+   * @minLength 1
+   * @maxLength 64
+   */
+  userId?: string;
+  groupId?: Id;
+}
+
+/**
+ * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+ * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+ */
+export interface PublishAccess {
+  audience: PublishAccessAudience;
+  /**
+   * Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.
+   * @minItems 1
+   * @maxItems 50
+   */
+  targets?: PublishTarget[];
+  /**
+   * Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.
+   * @nullable
+   */
+  validFrom?: string | null;
+  /**
+   * Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).
+   * @nullable
+   */
+  validTo?: string | null;
+}
+
+/**
+ * Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
+ * se chová jako dřív (CRS-013).
+ */
+export interface PublishChapterInput {
+  version: ExpectedVersion;
+  access?: PublishAccess;
+}
+
+/**
  * Výsledek publikování kapitoly.
  */
 export interface ChapterPublication {
@@ -443,19 +512,24 @@ export interface ChapterInput {
 }
 
 /**
- * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
- * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
- * @minimum 1
- */
-export type ExpectedVersion = number;
-
-/**
  * Úprava kapitoly s očekávanou verzí.
  */
 export type ChapterUpdate = ChapterInput & {
   version: ExpectedVersion;
 };
+
+/**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
 
 /**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
@@ -719,6 +793,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -882,8 +958,11 @@ export type ListChaptersParams = {
   name?: string;
   /** Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem. */
   searchText?: string;
-  /** Přesná identita autora (`sub`). */
-  creatorId?: string;
+  /**
+   * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
+   */
+  creatorId?: SubFilter;
   /** Část jména autora, bez ohledu na velikost písmen. */
   creatorName?: string;
   /**
@@ -909,9 +988,10 @@ export type ListChaptersParams = {
   ownerId?: string;
   /**
    * Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
-   * v dialogu). Přesná shoda id, na rozdíl od `modelName`.
+   * v dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem
+   * (`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
    */
-  modelId?: Id;
+  modelId?: IdFilter;
   /** Část názvu modelu, který kapitola musí obsahovat. */
   modelName?: string;
 };
@@ -1009,6 +1089,15 @@ export const getListChaptersUrl = (params?: ListChaptersParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['creatorId', 'modelId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }
@@ -2264,18 +2353,30 @@ export const getPublishChapterUrl = (chapterId: string) => {
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+ * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+ * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+ * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+ * `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+ * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+ * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+ * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+ * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+ * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const publishChapter = async (
   chapterId: string,
-  versionInput: VersionInput,
+  publishChapterInput: PublishChapterInput,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<ChapterPublication> => {
   return apiFetch<ChapterPublication>(getPublishChapterUrl(chapterId), {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(versionInput),
+    body: JSON.stringify(publishChapterInput),
   });
 };
 
@@ -2314,9 +2415,9 @@ export const getPublishChapterMutationOptions = <TError = Problem, TContext = un
 };
 
 export type PublishChapterMutationResult = NonNullable<Awaited<ReturnType<typeof publishChapter>>>;
-export type PublishChapterMutationBody = VersionInput;
+export type PublishChapterMutationBody = PublishChapterInput;
 export type PublishChapterMutationError = Problem;
-export type PublishChapterMutationVariables = { chapterId: string; data: VersionInput };
+export type PublishChapterMutationVariables = { chapterId: string; data: PublishChapterInput };
 
 /**
  * Přechod koncept → publikováno (#47). Kdo smí: `chapter.publish-own` / `chapter.publish-others`
@@ -2327,6 +2428,18 @@ export type PublishChapterMutationVariables = { chapterId: string; data: Version
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+ * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+ * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+ * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+ * `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+ * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+ * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+ * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+ * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+ * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const usePublishChapter = <TError = Problem, TContext = unknown>(

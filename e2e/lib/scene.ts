@@ -57,3 +57,23 @@ export async function expectTexturedModel(page: Page): Promise<void> {
 /** How many area highlights the viewer has drawn on this page. */
 export const areaHighlights = (page: Page): Promise<number> =>
   page.evaluate((mark) => performance.getEntriesByName(mark).length, AREA_HIGHLIGHTED);
+
+/** The texture switch above the scene of the models detail: shows the texture whose name matches (#243). */
+export async function showTexture(page: Page, name: RegExp, groupName: string): Promise<void> {
+  const button = page.getByRole('group', { name: groupName }).getByRole('button', { name });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+}
+
+/** The area combobox of the viewer (#243), by its label from the viewer catalog. */
+export const areaCombobox = (page: Page, label: string) => page.getByRole('combobox', { name: label });
+
+/** Chooses an area in the viewer's combobox by search and keyboard, the way a keyboard user does. */
+export async function chooseArea(page: Page, label: string, area: string): Promise<void> {
+  const box = areaCombobox(page, label);
+  await box.fill(area);
+  await expect(page.getByRole('option', { name: area, exact: true })).toBeVisible();
+  await box.press('ArrowDown');
+  await box.press('Enter');
+  await expect(box).toHaveValue(area);
+}

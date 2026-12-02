@@ -60,18 +60,13 @@
       },
       "panel": "Filtry",
       "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
-      "apply": "Zobrazit {count, plural, one {# kapitolu} few {# kapitoly} other {# kapitol}}",
-      "clearPanel": "Zrušit filtry v panelu",
       "clearAll": "Zrušit všechny filtry",
       "remove": "Odebrat filtr {label}",
       "state": {
-        "label": "Stav",
-        "any": "Všechny stavy"
+        "label": "Stav"
       },
       "author": "Autor",
-      "anyAuthor": "Všichni autoři",
       "model": "Obsahuje model",
-      "anyModel": "Jakýkoli model",
       "updatedFrom": "Upraveno od",
       "updatedTo": "Upraveno do",
       "sort": {
@@ -309,7 +304,9 @@
       "published": "Studenti uvidí změny hned po uložení.",
       "back": "Zpět k úpravám",
       "confirm": "Přesto publikovat",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "titlePlain": "Publikovat kapitolu",
+      "confirmPlain": "Publikovat"
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",

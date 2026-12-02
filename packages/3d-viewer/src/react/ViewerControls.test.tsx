@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { CameraActions } from '../scene/CameraActions';
 import { renderWithI18n } from '../test/i18n';
-import { ViewerControls } from './ViewerControls';
+import { NARROW_QUERY, ViewerControls } from './ViewerControls';
 
 // Ported from the old core/GUIManager.test.ts (10 tests). The DOM panel with Czech literals became a React component
 // over @mish/ui Button with texts from the `viewer` namespace; window events and window.THREEJS_MASK_OPACITY became
@@ -250,5 +250,64 @@ describe('ViewerControls (old GUIManager)', () => {
     const pad = /\.pad \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(pad).toContain('grid-template-columns: repeat(3, var(--mish-size-target-min))');
     expect(pad).toContain('grid-auto-rows: var(--mish-size-target-min)');
+  });
+
+  describe('#255 phone (narrow screen, 40rem as the viewer layout)', () => {
+    const screenWidth = (narrow: boolean) =>
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          matches: query === NARROW_QUERY ? narrow : false,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        })),
+      );
+
+    it('starts collapsed on a phone, so the model gets the space; the toggle opens the pad', async () => {
+      screenWidth(true);
+      await setup();
+      const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.getByTestId('camera-pad').closest('[hidden]')).not.toBeNull();
+      await userEvent.click(toggle);
+      expect(screen.getByTestId('camera-pad').closest('[hidden]')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Skrýt ovládání modelu' }).getAttribute('aria-expanded')).toBe('true');
+      vi.unstubAllGlobals();
+    });
+
+    it('pressing the toggle hides its tooltip (its name and size change; no stale, re-measured tooltip)', async () => {
+      screenWidth(true);
+      await setup();
+      const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
+      await userEvent.hover(toggle);
+      const tip = () =>
+        screen
+          .getByRole('button', { name: /ovládání modelu/ })
+          .closest('[data-tip-anchor]')!
+          .querySelector('[data-tooltip]') as HTMLElement;
+      expect(tip().hidden).toBe(false);
+      await userEvent.click(toggle);
+      expect(tip().hidden).toBe(true);
+      vi.unstubAllGlobals();
+    });
+
+    it('starts open on a wide screen, as before', async () => {
+      screenWidth(false);
+      await setup();
+      expect(screen.getByTestId('camera-pad').closest('[hidden]')).toBeNull();
+      vi.unstubAllGlobals();
+    });
+
+    it('stylesheet: on a phone the scene is a full-width square below 70 % of the screen height, the controls below it', () => {
+      const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+      const narrow = css.slice(css.indexOf('@media (width < 40rem)'));
+      const canvas = /\.canvas \{([^}]*)\}/.exec(narrow)?.[1] ?? '';
+      expect(canvas).toContain('aspect-ratio: 1');
+      expect(canvas).toContain('max-block-size: 70vh');
+      expect(/\.controls \{([^}]*)\}/.exec(narrow)?.[1]).toContain('grid-area: below');
+      // Open on a phone: the pad and the appearance button side by side, not stacked.
+      expect(/\.panel \{([^}]*)\}/.exec(narrow)?.[1]).toContain('grid-template-columns: auto auto');
+    });
   });
 });

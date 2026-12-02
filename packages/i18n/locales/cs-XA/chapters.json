@@ -60,18 +60,13 @@
       },
       "panel": "⟦Fíílťřý⟧",
       "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
-      "apply": "⟦Žóóbřážííť {count,plural,one{# káápíťóólů} few{# káápíťóólý} other{# káápíťóól}}⟧",
-      "clearPanel": "⟦Žřůůšíť fíílťřý v pááňělůů⟧",
       "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
       "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
       "state": {
-        "label": "⟦Šťááv⟧",
-        "any": "⟦Všěěčhňý šťáávý⟧"
+        "label": "⟦Šťááv⟧"
       },
       "author": "⟦ÁÁůťóóř⟧",
-      "anyAuthor": "⟦Všííčhňí ááůťóóří⟧",
       "model": "⟦ÓÓbšáhůůjě móóďěl⟧",
-      "anyModel": "⟦Jáákýkóólí móóďěl⟧",
       "updatedFrom": "⟦ŮŮpřávěěňó óóď⟧",
       "updatedTo": "⟦ŮŮpřávěěňó ďóó⟧",
       "sort": {
@@ -309,7 +304,9 @@
       "published": "⟦Šťůůďěňťíí ůvííďí žměěňý hňěěď pó ůůlóžěěňí.⟧",
       "back": "⟦Žpěěť k úpřáávám⟧",
       "confirm": "⟦Přěěšťó půůblíkóóváť⟧",
-      "close": "⟦Žáávříť⟧"
+      "close": "⟦Žáávříť⟧",
+      "titlePlain": "⟦Půůblíkóóváť káápíťóólů⟧",
+      "confirmPlain": "⟦Půůblíkóóváť⟧"
     },
     "conflict": {
       "title": "⟦Káápíťóólá šěě měžííťím žměěňíláá⟧",

@@ -157,7 +157,8 @@ When('druhé podkapitole vybere seed model {string}', async ({ page }, model: st
 When('kapitolu publikuje přes dialog s upozorněními', async ({ page, exit }) => {
   await page.getByRole('button', { name: t.editor.actions.publish, exact: true }).click();
   // Subchapter 1 has no model of its own (the main one shows): a warning, asked about before publishing.
-  const dialog = page.getByRole('alertdialog', { name: t.editor.publishDialog.title });
+  // A draft's publish dialog is a form (#248: who reads it; all signed-in stays chosen), with the warnings on top.
+  const dialog = page.getByRole('dialog', { name: t.editor.publishDialog.title });
   await expect(dialog).toContainText('Střed koule');
   await dialog.getByRole('button', { name: t.editor.publishDialog.confirm }).click();
   await expect(page).toHaveURL(/\/chapters\/(?!novy$)[^/]+$/, { timeout: 30_000 });

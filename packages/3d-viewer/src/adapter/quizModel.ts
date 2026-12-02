@@ -31,7 +31,9 @@ export interface QuizTextureInput {
 /**
  * Attempt model + letters of a texture question → what `ModelViewer` needs in quiz mode (`areaLabels="letters"`). The
  * result has no name at all: `areas` carry only the letter (`label` = the letter too, so nothing else can be shown by
- * accident) and `name` is `null`. The model is `null` when the snapshot has no model file.
+ * accident) and `name` is `null`. The model is `null` when the snapshot has no model file. Only the question's own
+ * texture is loaded (#251): as the main texture, so the first frame shows it, and as the other texture with the area
+ * colours; the host shows it (`activeTextureId` = its id) and draws highlights on it (`highlightOn="shown"`).
  */
 export function fromQuizModel(
   attemptModel: AttemptModelInput | null | undefined,
@@ -41,16 +43,14 @@ export function fromQuizModel(
   if (!attemptModel?.modelId || !attemptModel.fileId) return null;
   const { modelId } = attemptModel;
 
-  const textures: ViewerTexture[] = [];
-  let mainTextureUrl: string | null = null;
-  for (const texture of attemptModel.textures) {
-    if (!texture.textureFileId) continue;
-    if (texture.isPrimary) {
-      mainTextureUrl ??= fileUrl(modelId, texture.textureFileId);
-    } else if (!textures.some((t) => t.id === texture.textureId)) {
-      textures.push({ id: texture.textureId, url: fileUrl(modelId, texture.textureFileId) });
-    }
-  }
+  // #251: only the question's texture, as the old app loaded it – the main texture (first frame, no switch) and the
+  // other texture (mask for highlights and clicks) at once. The primary texture is never downloaded in a quiz.
+  const own = attemptModel.textures.find(
+    (texture) => texture.textureId === question.textureId && texture.textureFileId,
+  );
+  const url = own ? fileUrl(modelId, own.textureFileId) : null;
+  const mainTextureUrl = url;
+  const textures: ViewerTexture[] = url ? [{ id: question.textureId, url }] : [];
 
   const areas: ViewerArea[] = question.letters.map(({ letter, color }) => ({
     textureId: question.textureId,

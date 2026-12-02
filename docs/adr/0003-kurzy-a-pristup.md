@@ -53,6 +53,9 @@ Nový obsah má `ownerId = creatorId`; změna vlastníka (#113, jen správce) m�
    jemnější zpřístupnění (studenti, skupiny, od–do, odebrání automatického) přijde s obrazovkami
    ve v1.1 (#120), do té doby jen přes API. Zrušení publikování zpřístupnění nemaže, koncept ale
    student nevidí (pravidlo 1).
+   *Upřesnění (#248, CRS-023, 2. 12. 2026):* učitel může při publikování zvolit „jen vybraným skupinám
+   a studentům“ (volitelně od–do); pak automatické zpřístupnění nevznikne a zvolená vzniknou týmž
+   zápisem, který kapitolu publikuje. Výchozí volba zůstává „všem přihlášeným“.
 4. **Kapitola nemusí být v žádném kurzu.** Koncept a kapitolu bez zpřístupnění vidí vlastník a
    správce (CRS-001); student dostane **404** (D7), neprozradí se existence. Zda ji vidí i ostatní
    učitelé, je otázka Q10 (k potvrzení; do rozhodnutí ne). Cizí kapitolu upravuje, publikuje a maže

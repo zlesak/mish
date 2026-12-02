@@ -111,6 +111,10 @@
   flex-shrink: 0;
 }
 
+.collapseText {
+  display: none;
+}
+
 .panel {
   display: grid;
   gap: var(--mish-space-2);
@@ -259,44 +263,126 @@
 }
 
 .areas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-1);
   min-inline-size: 0;
+  max-inline-size: 28rem;
 }
 
-.areaList {
+/* Area combobox (#243): text box with the swatch of the selection, clear and open buttons, the list below it. Styled
+   like the @mish/ui Select (field border, raised list, tinted active option, info background for the selection). */
+.combo {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.area {
-  display: inline-flex;
+  min-inline-size: 0;
   align-items: center;
-  gap: var(--mish-space-2);
-  max-inline-size: 100%;
   min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-3);
-  font: inherit;
-  color: var(--mish-color-ink);
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
   background: var(--mish-color-surface);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-pill);
+  border-radius: var(--mish-radius-sm);
 }
 
-.area:focus-visible {
+.comboSwatch {
+  display: inline-flex;
+  flex: none;
+  padding-inline-start: var(--mish-space-2);
+}
+
+.comboSwatch:empty {
+  display: none;
+}
+
+.comboInput {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-2);
+  font: inherit;
+  color: var(--mish-color-ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--mish-radius-sm);
+}
+
+.comboInput:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
+  outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
-.area[aria-pressed='true'] {
-  color: var(--mish-color-on-navy);
-  background: var(--mish-color-navy);
-  border-color: var(--mish-color-navy);
+.comboInput::placeholder {
+  color: var(--mish-color-ink-muted);
+}
+
+.comboButton {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--mish-size-target-min);
+  block-size: var(--mish-size-target-min);
+  font: inherit;
+  color: var(--mish-color-ink);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--mish-radius-sm);
+}
+
+.comboButton:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.comboList {
+  position: absolute;
+  z-index: var(--mish-z-overlay);
+  inset-block-start: calc(100% + var(--mish-space-1));
+  inset-inline: 0;
+  max-block-size: 16rem;
+  margin: 0;
+  padding: var(--mish-space-1);
+  overflow: auto;
+  list-style: none;
+  background: var(--mish-color-surface);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.comboList[hidden] {
+  display: none;
+}
+
+.comboOption {
+  display: flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  overflow-wrap: anywhere;
+  color: var(--mish-color-ink);
+  cursor: pointer;
+  border-radius: var(--mish-radius-sm);
+}
+
+.comboOption:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.comboOption[aria-selected='true'] {
+  background: var(--mish-color-info-bg);
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+/* The option the arrow keys are on (aria-activedescendant): the focus ring of the other controls, inside the list. */
+.comboOption[data-active] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.comboEmpty {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
 }
 
 .swatch {
@@ -307,27 +393,6 @@
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
 }
 
-/* Collapsible area list on a narrow screen (areaList: 'collapsible'): a native disclosure, its summary a full-size
-   target (WCAG 2.5.8) with the focus ring of the other controls. */
-.areaDisclosure {
-  min-inline-size: 0;
-}
-
-.areaSummary {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  margin-block-end: var(--mish-space-2);
-  font-weight: 600;
-  color: var(--mish-color-ink);
-  cursor: pointer;
-}
-
-.areaSummary:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
-}
-
 .poster {
   display: block;
   max-inline-size: 100%;
@@ -335,7 +400,9 @@
   border-radius: var(--mish-radius-md);
 }
 
-/* Narrow screens (WCAG 1.4.10 at 320 px): the control panel goes below the model instead of covering it. */
+/* Narrow screens (WCAG 1.4.10 at 320 px, #255 phones): the model is a full-width square (at most 70 % of the screen
+   height) and the control panel goes below it instead of covering it; the panel starts folded (ViewerControls) and,
+   opened, puts the pad and the appearance button side by side. */
 @media (width < 40rem) {
   .stage {
     grid-template-areas:
@@ -346,15 +413,36 @@
   }
 
   .canvas {
-    block-size: 18rem;
+    block-size: auto;
+    aspect-ratio: 1;
+    max-block-size: 70vh;
   }
 
   .controls {
     grid-area: below;
     justify-self: stretch;
     justify-content: center;
+    align-items: center;
     margin: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  .panel {
+    grid-template-columns: auto auto;
+    align-items: center;
+  }
+
+  .panel > .appearance {
+    grid-column: 1 / -1;
+  }
+
+  .controls:not([data-open='true']) .collapse {
+    inline-size: auto;
+  }
+
+  .controls:not([data-open='true']) .collapseText {
+    display: inline;
+    margin-inline-start: var(--mish-space-1);
   }
 }

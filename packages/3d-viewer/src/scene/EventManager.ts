@@ -5,6 +5,13 @@ import type { AreaPick } from './types';
 type PickableImage = CanvasImageSource & { width: number; height: number };
 
 /**
+ * How far (CSS px) the pointer may move between press and click for the click to still pick an area (#242). Further
+ * is a drag – the user rotated or moved the model with OrbitControls – and the browser's `click` after it is ignored,
+ * so rotating never changes the selection. A few pixels absorb the jitter of a hand or a touch.
+ */
+export const CLICK_DRAG_THRESHOLD_PX = 5;
+
+/**
  * Resize and pointer handling of one scene (ported from the old `core/EventManager.ts`): the canvas follows its
  * container, and a click on the model reads the texture colour under the pointer, which identifies the area.
  * The old debug overlay (a fixed `<div>` with the texture) was dropped: it was a developer tool with inline styles.
@@ -12,6 +19,9 @@ type PickableImage = CanvasImageSource & { width: number; height: number };
 export class EventManager {
   private resizeObserver: ResizeObserver | null = null;
   private clickHandler: ((event: MouseEvent) => void) | null = null;
+  private pressHandler: ((event: MouseEvent) => void) | null = null;
+  /** Where the last press started; `null` = no press seen (a click from the keyboard or a test). */
+  private pressedAt: { x: number; y: number } | null = null;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -49,14 +59,18 @@ export class EventManager {
   }
 
   /**
-   * Click → raycast → UV → colour of that texel. Reported only when a texture with areas is shown or the model
-   * belongs to a quiz question (otherwise a click on the plain model means nothing).
+   * Click → raycast → UV → colour of that texel; a click that ends a drag (#242) is ignored. Reported only when a
+   * texture with areas is shown or the model belongs to a quiz question (otherwise a click on the plain model means
+   * nothing).
    */
   createClickHandler(
     getCurrentModel: () => Model | null,
     getLastTextureId: () => string | null,
   ): (event: MouseEvent) => void {
     return (event) => {
+      const pressed = this.pressedAt;
+      this.pressedAt = null;
+      if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_DRAG_THRESHOLD_PX) return;
       const currentModel = getCurrentModel();
       const lastSelectedTextureId = getLastTextureId();
       if (!currentModel) return;
@@ -72,8 +86,11 @@ export class EventManager {
       const [hit] = raycaster.intersectObjects(this.scene.children, true);
       if (!hit?.uv) return;
 
+      // #251: the colour comes from the areas texture itself – what is on screen may be the main texture (or the
+      // areas texture) with a highlight drawn in, whose colours belong to no area. Same UV square, any resolution.
+      const areasTexture = lastSelectedTextureId ? currentModel.getOtherTexture(lastSelectedTextureId) : undefined;
       const material = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      const image = textureImage(material?.map ?? null);
+      const image = textureImage(areasTexture?.texture ?? null) ?? textureImage(material?.map ?? null);
       if (!image) return;
 
       const canvas = document.createElement('canvas');
@@ -100,6 +117,10 @@ export class EventManager {
 
   registerClickHandler(getCurrentModel: () => Model | null, getLastTextureId: () => string | null): void {
     this.clickHandler = this.createClickHandler(getCurrentModel, getLastTextureId);
+    this.pressHandler = (event) => {
+      this.pressedAt = { x: event.clientX, y: event.clientY };
+    };
+    this.renderer.domElement.addEventListener('pointerdown', this.pressHandler);
     this.renderer.domElement.addEventListener('click', this.clickHandler);
   }
 
@@ -109,6 +130,10 @@ export class EventManager {
     if (this.clickHandler) {
       this.renderer.domElement.removeEventListener('click', this.clickHandler);
       this.clickHandler = null;
+    }
+    if (this.pressHandler) {
+      this.renderer.domElement.removeEventListener('pointerdown', this.pressHandler);
+      this.pressHandler = null;
     }
   }
 }

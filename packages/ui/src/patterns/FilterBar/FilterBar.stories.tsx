@@ -3,11 +3,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { expect, userEvent, within } from 'storybook/test';
 import { pseudoProps } from '../../../.storybook/pseudo';
 import { DateField } from '../../primitives/DateField/DateField';
-import { FilterBar, FilterSelect } from './FilterBar';
+import { FilterBar, FilterMultiSelect, FilterSelect } from './FilterBar';
 import { useFilterState, type SearchParamsAdapter } from './useFilterState';
 
-// Boards Filtry / FiltryUkazka: the models listing of a teacher (quick switch, panel with Stav, Autor, Použití,
-// Upraveno od–do) and the quiz results of a student (no quick switch). State through useFilterState over an
+// Boards Filtry / FiltryUkazka: the models listing of a teacher (quick switch, panel with Stav, Autor – several at once
+// since #253, Použití, Upraveno od–do; every change applies at once, no "Zobrazit N" button) and the quiz results of a student (no quick switch). State through useFilterState over an
 // in-memory URL, so every story starts the same (the app passes react-router's useSearchParams()).
 // Rule for listings (nfr.md 245 kB): never import `@mish/ui/date-field` eagerly there. The stories do, a listing
 // loads the panel fields with React.lazy (FilterBar renders them only while the panel is open); listing e2e tests
@@ -16,7 +16,7 @@ const schema = {
   q: { kind: 'text' },
   scope: { kind: 'enum', values: ['all', 'mine', 'mine-drafts'], defaultValue: 'all' },
   state: { kind: 'enum', values: ['all', 'published', 'draft'], defaultValue: 'all' },
-  author: { kind: 'value' },
+  author: { kind: 'values' },
   usage: { kind: 'enum', values: ['any', 'chapter', 'unused'], defaultValue: 'any' },
   from: { kind: 'day' },
   to: { kind: 'day' },
@@ -32,8 +32,6 @@ const texts = {
   scopes: { all: 'Vše', mine: 'Moje', 'mine-drafts': 'Moje koncepty' },
   filters: 'Filtry',
   active: 'aktivní',
-  show: 'Zobrazit 24 modelů',
-  clearPanel: 'Zrušit všechny filtry',
   sort: 'Řadit',
   sorts: { updated: 'Naposledy upraveno', name: 'Název' },
   count: 'Nalezeno 24 modelů',
@@ -42,7 +40,7 @@ const texts = {
   state: 'Stav',
   states: { all: 'Vše', published: 'Publikované', draft: 'Koncepty' },
   author: 'Autor',
-  authors: { '': 'Kdokoli', alice: 'alice', dana: 'dana' },
+  authors: { alice: 'alice', dana: 'dana', erik: 'erik' },
   usage: 'Použití',
   usages: { any: 'Kdekoli', chapter: 'V kapitole', unused: 'Nikde nepoužité' },
   from: 'Upraveno od',
@@ -74,10 +72,20 @@ function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
     ...(values.state !== 'all'
       ? [{ id: 'state', label: `${t.state}: ${t.states[values.state]}`, key: 'state' as const }]
       : []),
-    ...(values.author ? [{ id: 'author', label: `${t.author}: ${values.author}`, key: 'author' as const }] : []),
     ...(values.from ? [{ id: 'from', label: t.fromChip, key: 'from' as const }] : []),
     ...(values.q ? [{ id: 'q', label: `${t.searchChip}: „${values.q}“`, key: 'q' as const }] : []),
   ].map(({ id, label, key }) => ({ id, label, removeLabel: `${t.remove} ${label}`, onRemove: () => clear([key]) }));
+  // One chip per author (#253).
+  chips.splice(
+    values.scope !== 'all' ? 1 : 0,
+    0,
+    ...values.author.map((a) => ({
+      id: `author:${a}`,
+      label: `${t.author}: ${a}`,
+      removeLabel: `${t.remove} ${t.author}: ${a}`,
+      onRemove: () => update({ author: values.author.filter((x) => x !== a) }),
+    })),
+  );
 
   return (
     <FilterBar
@@ -86,6 +94,7 @@ function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
         label: t.search,
         placeholder: t.placeholder,
         value: values.q,
+        debounceMs: 300,
         onChange: (q) => update({ q }, { typing: true }),
       }}
       scope={
@@ -104,9 +113,6 @@ function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
               buttonLabel: t.filters,
               activeCount: activeCount(panelKeys),
               activeCountLabel: (n) => `${n} ${t.active}`,
-              applyLabel: t.show,
-              clearLabel: t.clearPanel,
-              onClear: () => clear(panelKeys),
               defaultOpen: open,
               children: (
                 <>
@@ -116,10 +122,10 @@ function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
                     value={values.state}
                     onChange={(state) => update({ state: state as typeof values.state })}
                   />
-                  <FilterSelect
+                  <FilterMultiSelect
                     label={t.author}
                     options={options(t.authors)}
-                    value={values.author}
+                    values={values.author}
                     onChange={(author) => update({ author })}
                   />
                   <FilterSelect
@@ -158,10 +164,14 @@ type Story = StoryObj<typeof meta>;
 
 export const Teacher: Story = {};
 export const PanelOpen: Story = { args: { open: true, url: 'scope=mine&from=2026-11-01&q=femur' } };
+/** #253: two authors picked, one chip each. */
+export const SeveralAuthors: Story = { args: { open: true, url: 'author=alice&author=dana' } };
 export const NoFilters: Story = { args: { url: '' } };
 /** Student: no quick switch and no panel (board FiltryUkazka, quiz results). */
 export const Student: Story = { args: { teacher: false, url: '' } };
 export const Mobile320: Story = { args: { open: true }, tags: ['viewport-320'] };
+/** #255: closed panel on a phone: search on top, Filtry and Řadit in two columns below it. */
+export const Mobile320Closed: Story = { args: { open: false }, tags: ['viewport-320'] };
 /** Pseudo-locale (FE-06): every text comes from props. */
 export const PseudoLocale: Story = {
   args: { texts: pseudoProps(texts), open: true },

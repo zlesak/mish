@@ -3,7 +3,7 @@
 // snapshot and the result document carries it as `correctAnswer` of each item, and neither may ever be spread into a
 // response (S1, AUTH-025). The only way the key leaves the server is resultView with revealKey (R47).
 import { z } from 'zod';
-import type { Answer } from '@mish/quiz-core';
+import { isEmptyAnswer, type Answer } from '@mish/quiz-core';
 import type { AttemptPlan, AttemptSnapshot, StudentQuestion } from '@mish/quiz-core/attempt';
 import { resultView, type GradedItem } from '@mish/quiz-core/grading';
 import { remainingSeconds } from './time';
@@ -187,7 +187,10 @@ export function toSummary(doc: AttemptDocument, now: Date) {
     number: doc.number,
     state: doc.state,
     questionCount: doc.snapshot.questions.length,
-    answeredCount: doc.snapshot.questions.filter((q) => Object.hasOwn(doc.answers, q.questionId)).length,
+    // ASM-052 (#250): a cleared answer stays stored (it keeps its clientSeq) but is not an answer
+    answeredCount: doc.snapshot.questions.filter(
+      (q) => Object.hasOwn(doc.answers, q.questionId) && !isEmptyAnswer(doc.answers[q.questionId]!.answer),
+    ).length,
     resultId: doc.resultId,
   };
 }

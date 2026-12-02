@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyMask } from '../scene/textureMask';
 import { ViewerController } from '../scene/ViewerController';
 import { fixture, withoutTexture } from '../test/glb';
+import { areaCombobox, chooseArea, chosenOption } from '../test/areas';
 import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
-import { NARROW_QUERY } from './AreaList';
 import { ModelViewer, type ModelViewerHandle } from './ModelViewer';
 
 // M2-6: the viewer over real models – "Model teď není dostupný" (#50), highlighting an area from outside (#48), and a
@@ -337,11 +337,12 @@ describe('highlightArea from outside (#48)', () => {
     );
     await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
 
-    // 1. the area list
-    await userEvent.click(screen.getByRole('button', { name: 'Krček' }));
+    // 1. the area combobox
+    const user = userEvent.setup();
+    await chooseArea(user, 'Krček');
     await waitFor(() => expect(highlights).toHaveBeenCalledTimes(1));
     const fromList = highlights.mock.calls[0]!;
-    await userEvent.click(screen.getByRole('button', { name: 'Krček' })); // deselect
+    await user.click(screen.getByRole('button', { name: 'Zrušit výběr oblasti' })); // deselect
     onAreaSelect.mockClear();
 
     // 2. a link in the text: a slightly different, upper-case colour of the same area (mask tolerance)
@@ -357,7 +358,7 @@ describe('highlightArea from outside (#48)', () => {
     expect(pixels(fromOutside[2]!)).toEqual(pixels(fromList[2]!));
     expect(pixels(fromList[2]!)).not.toEqual(pixels('#000000')); // the highlight changes something
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1], undefined);
-    expect(screen.getByRole('button', { name: 'Krček' }).getAttribute('aria-pressed')).toBe('true');
+    expect((areaCombobox() as HTMLInputElement).value).toBe('Krček');
     expect(screen.getByText('Vybraná oblast: Krček')).toBeTruthy();
   });
 
@@ -428,7 +429,7 @@ describe('highlightArea from outside (#48)', () => {
     expect(String(warn.mock.calls[0]![0])).toContain('highlightArea');
     expect(highlights).not.toHaveBeenCalled();
     expect(onAreaSelect).not.toHaveBeenCalled();
-    expect(document.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(0);
   });
 
   it('works without WebGL 2 too (the list in the fallback)', async () => {
@@ -444,12 +445,13 @@ describe('highlightArea from outside (#48)', () => {
         detectWebGL2={() => false}
       />,
     );
-    await screen.findByRole('group', { name: 'Oblasti modelu' });
+    await screen.findByRole('combobox', { name: 'Oblasti modelu' });
 
     act(() => void ref.current!.highlightArea('femur', 'mask', '#FF0000'));
 
     expect(onAreaSelect).toHaveBeenCalledWith(areas[0]);
-    expect(screen.getByRole('button', { name: 'Hlavice' }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(areaCombobox());
+    expect(chosenOption()).toBe('Hlavice');
   });
 });
 
@@ -486,44 +488,25 @@ describe('Meshopt decoder that cannot load', () => {
   });
 });
 
-// M2-8 (DEVCR-M2-8 MINOR 7, mutant D7b): the area list of the scene (WebGL path) folds only with
-// `areaList: 'collapsible'` on a narrow screen; the default stays an open list, as M2-7's model detail expects.
-describe('area list of the scene on a narrow screen', () => {
-  const narrow = () =>
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((query: string) => ({
-        matches: query === NARROW_QUERY,
-        media: query,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      })),
-    );
-
-  it('default: the list stays open', async () => {
-    narrow();
-    serve({ [femur.url]: OBJ });
-    await renderWithI18n(
-      <ModelViewer models={[femur]} activeModelId="femur" areas={areas} detectWebGL2={() => true} />,
-    );
-    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
-    expect(document.querySelector('details')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Krček' })).toBeTruthy();
-  });
-
-  it("'collapsible': folded behind Oblasti modelu (2)", async () => {
-    narrow();
-    serve({ [femur.url]: OBJ });
-    await renderWithI18n(
-      <ModelViewer
-        models={[femur]}
-        activeModelId="femur"
-        areas={areas}
-        areaList="collapsible"
-        detectWebGL2={() => true}
-      />,
-    );
-    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
-    expect(screen.getByText('Oblasti modelu (2)').closest('details')?.open).toBe(false);
-  });
+// M2-8 folded the area list on a phone; since #243 the areas are a one-line combobox, which needs no folding: the
+// scene (WebGL path) shows it on any width, with or without the old `collapsible` value.
+describe('area combobox of the scene', () => {
+  it.each([undefined, 'collapsible' as const])(
+    'areaList=%s: the combobox is there, no disclosure',
+    async (areaList) => {
+      serve({ [femur.url]: OBJ });
+      await renderWithI18n(
+        <ModelViewer
+          models={[femur]}
+          activeModelId="femur"
+          areas={areas}
+          {...(areaList ? { areaList } : {})}
+          detectWebGL2={() => true}
+        />,
+      );
+      await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+      expect(document.querySelector('details')).toBeNull();
+      expect(areaCombobox()).toBeTruthy();
+    },
+  );
 });

@@ -60,18 +60,13 @@
       },
       "panel": "Filters",
       "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
-      "apply": "Show {count, plural, one {# chapter} other {# chapters}}",
-      "clearPanel": "Clear the panel's filters",
       "clearAll": "Clear all filters",
       "remove": "Remove filter {label}",
       "state": {
-        "label": "State",
-        "any": "All states"
+        "label": "State"
       },
       "author": "Author",
-      "anyAuthor": "All authors",
       "model": "Contains model",
-      "anyModel": "Any model",
       "updatedFrom": "Updated from",
       "updatedTo": "Updated to",
       "sort": {
@@ -309,7 +304,9 @@
       "published": "Students will see the changes as soon as they are saved.",
       "back": "Back to editing",
       "confirm": "Publish anyway",
-      "close": "Close"
+      "close": "Close",
+      "titlePlain": "Publish the chapter",
+      "confirmPlain": "Publish"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",

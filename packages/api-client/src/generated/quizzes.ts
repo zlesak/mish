@@ -599,6 +599,19 @@ export type QuizUpdate = QuizInput & {
 };
 
 /**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
+
+/**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
  */
 export interface VersionInput {
@@ -897,6 +910,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -1034,8 +1049,11 @@ export type ListQuizzesParams = {
   name?: string;
   /** Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem. */
   searchText?: string;
-  /** Přesná identita autora (`sub`). */
-  creatorId?: string;
+  /**
+   * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
+   */
+  creatorId?: SubFilter;
   /** Část jména autora, bez ohledu na velikost písmen. */
   creatorName?: string;
   /**
@@ -1059,8 +1077,11 @@ export type ListQuizzesParams = {
   state?: PublicationState;
   /** Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91, */
   ownerId?: string;
-  /** Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). */
-  chapterId?: Id;
+  /**
+   * Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). Více kapitol opakovaným parametrem
+   * (`chapterId=a&chapterId=b`): kvízy kterékoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
+   */
+  chapterId?: IdFilter;
   /**
    * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele „Vyžaduje
    * pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako
@@ -1141,6 +1162,15 @@ export const getListQuizzesUrl = (params?: ListQuizzesParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['creatorId', 'chapterId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }

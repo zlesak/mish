@@ -262,6 +262,8 @@ export const ReindexSearchResponse = zod
                 'GROUP_SYNCED',
                 'GROUP_FULL',
                 'GRANT_INHERITED',
+                'ACCESS_ALL_EXISTS',
+                'ALREADY_PUBLISHED',
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',

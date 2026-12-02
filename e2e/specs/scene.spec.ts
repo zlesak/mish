@@ -4,11 +4,22 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { apps, catalogText, recordJs, texts } from '../lib/release';
-import { areaHighlights, expectTexturedModel, modelRendered } from '../lib/scene';
+import {
+  areaCombobox,
+  areaHighlights,
+  chooseArea,
+  expectTexturedModel,
+  modelRendered,
+  sceneCanvas,
+  showTexture,
+} from '../lib/scene';
 import { AREAS } from '../lib/models';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
+
+/** The other texture of the seeded model, the one its areas CSV belongs to (named in lib/api.ts createModelViaApi). */
+const AREAS_TEXTURE = /^Oblasti$/;
 
 /** The seeded model's detail path; the warm-up must have seeded it (it runs before every @stack project). */
 function seededPath(): string {
@@ -168,10 +179,9 @@ test(
     await expectTexturedModel(page);
     expect(await areaHighlights(page)).toBe(0);
 
-    const area = AREAS[0];
-    const button = page.getByRole('group', { name: texts.viewer.areas.label }).getByRole('button', { name: area });
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    // #243: the areas belong to the other texture of the seeded model; the main texture offers none.
+    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await chooseArea(page, texts.viewer.areas.label, AREAS[0]);
     await expect
       .poll(() => areaHighlights(page), { message: 'the viewer drew no area highlight', timeout: 15_000 })
       .toBe(1);
@@ -183,3 +193,78 @@ test(
     expect(errors).toEqual([]);
   },
 );
+
+// #242 and #243 on the seeded model (main texture "Povrch" without areas, "Oblasti" with three areas): the main
+// texture offers no areas, the other texture offers exactly its own, and rotating the model by dragging keeps the
+// selected area – only a real click (no drag) on the model may change it.
+test(
+  'areas of the shown texture only; dragging the model keeps the selected area',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    await expectTexturedModel(page);
+    const box = areaCombobox(page, texts.viewer.areas.label);
+    await expect(box).toHaveCount(0);
+
+    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await box.click();
+    await expect(page.getByRole('option')).toHaveText([...AREAS]);
+    await box.press('Escape');
+    await chooseArea(page, texts.viewer.areas.label, AREAS[1]);
+    const selected = page.getByRole('status').filter({ hasText: AREAS[1] });
+    await expect(selected).toHaveText(catalogText('viewer:areas.selected').replace('{name}', AREAS[1]));
+
+    // Rotate: press on the model, move well beyond the click threshold, release. The browser still fires `click`.
+    const canvas = await sceneCanvas(page).boundingBox();
+    if (!canvas) throw new Error('no scene canvas');
+    const cx = canvas.x + canvas.width / 2;
+    const cy = canvas.y + canvas.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 60, cy + 20, { steps: 8 });
+    await page.mouse.up();
+    await expect(box).toHaveValue(AREAS[1]);
+    await expect(selected).toBeVisible();
+
+    // A click outside the model (the stage corner) keeps it too.
+    await page.mouse.click(canvas.x + 4, canvas.y + 4);
+    await expect(box).toHaveValue(AREAS[1]);
+  },
+);
+
+// #255: on a phone (iPhone 16, 393 px; and 320 px) the model is a full-width square and the control panel starts
+// folded below it – the model is never covered or squeezed by the pad; light and dark pass axe, no horizontal scroll.
+for (const [width, colorScheme] of [
+  [393, 'light'],
+  [320, 'dark'],
+] as const) {
+  test(
+    `phone ${width} px (${colorScheme}): full-width model, folded controls below it`,
+    { tag: ['@models', '@stack'] },
+    async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 852 });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await useSession(context, 'alice');
+      await page.goto(seededPath());
+      await expectTexturedModel(page);
+      const canvas = (await sceneCanvas(page).boundingBox())!;
+      const toggle = page.getByRole('button', { name: texts.viewer.controls.show });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      const controls = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
+      expect(canvas.width).toBeGreaterThan(width - 80);
+      expect(canvas.height).toBeGreaterThanOrEqual(canvas.width - 1);
+      expect(controls.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1); // below, not over the model
+      await toggle.click();
+      await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      ).toBe(0);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    },
+  );
+}

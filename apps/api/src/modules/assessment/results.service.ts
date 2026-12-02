@@ -26,6 +26,7 @@ import {
 } from './attempt';
 import { OverviewAccumulator, type OverviewInput } from './overview';
 import { QuizzesForAssessment } from './ports';
+import { queryValues } from '../../shared/query-values';
 
 const dateTime = z.iso.datetime({ offset: true });
 
@@ -37,9 +38,10 @@ export const resultListQuerySchema = z.object({
   name: queryText(200).optional(),
   createdFrom: dateTime.optional(),
   createdTo: dateTime.optional(),
-  quizId: idSchema.optional(),
-  chapterId: idSchema.optional(),
-  userId: z.string().min(1).max(64).optional(),
+  // SRC-021: each one value or several (repeated parameter), an OR within the filter.
+  quizId: queryValues(idSchema),
+  chapterId: queryValues(idSchema),
+  userId: queryValues(z.string().min(1).max(64)),
   latestPerQuiz: z
     .enum(['true', 'false'])
     .default('false')
@@ -156,9 +158,9 @@ export class ResultsService {
       : resultReadFilter(filter, principal, owned);
     if (access === null) return empty;
     const and: Filter<ResultDocument>[] = [access];
-    if (query.quizId !== undefined) and.push({ quizId: query.quizId });
-    if (query.chapterId !== undefined) and.push({ chapterId: query.chapterId });
-    if (query.userId !== undefined) and.push({ userId: query.userId });
+    if (query.quizId !== undefined) and.push({ quizId: { $in: query.quizId } });
+    if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
+    if (query.userId !== undefined) and.push({ userId: { $in: query.userId } });
     const name = query.name?.trim();
     if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
     if (query.createdFrom !== undefined || query.createdTo !== undefined) {
@@ -212,7 +214,7 @@ export class ResultsService {
       this.audit.record({
         action: 'result.read-others',
         outcome: 'success',
-        entity: { type: 'result-list', ...(query.quizId === undefined ? {} : { id: query.quizId }) },
+        entity: { type: 'result-list', ...(query.quizId?.length === 1 ? { id: query.quizId[0] } : {}) },
         permissions: ['result.read-others'],
       });
     }

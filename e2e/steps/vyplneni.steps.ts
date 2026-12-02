@@ -59,7 +59,9 @@ async function answer(page: Page, n: number) {
       break;
     case 2:
       await card.getByRole('checkbox', { name: 'Stehenní kost' }).check();
-      await card.getByRole('checkbox', { name: 'Lýtková kost' }).check();
+      // #250: the whole option card is the label – a click on its text ticks it
+      await card.getByText('Lýtková kost', { exact: true }).click();
+      await expect(card.getByRole('checkbox', { name: 'Lýtková kost' })).toBeChecked();
       break;
     case 3:
       await card.getByRole('textbox').fill('stehenní kost');
@@ -75,10 +77,11 @@ async function answer(page: Page, n: number) {
         .selectOption({ label: 'Bedrokyčlostehenní sval' });
       break;
     case 5:
-      // The shuffled order shown is confirmed as the answer (DEVCR MAJOR-1); moves depend on the shuffle.
-      await card.getByRole('button', { name: p.ordering.confirm }).click();
-      await expect(card.getByRole('status')).toHaveText(p.ordering.confirmed);
-      break;
+      // ASM-026 (#250): no confirm button; the order shown becomes the answer once the student leaves the question
+      // (the next step's navigation saves it), so it is not answered while it is open.
+      await expect(card.getByRole('button', { name: /Potvrdit/ })).toHaveCount(0);
+      await expect(card.getByText(p.state.unanswered, { exact: true })).toBeVisible();
+      return;
   }
   await saved(page, n);
 }
@@ -135,6 +138,55 @@ Then('shrnutí nemá závažné chyby přístupnosti', async ({ page, browserNam
 
 When('zodpoví otázky 1, 2, 4 a 5', async ({ page }) => {
   for (const n of [1, 2, 4, 5]) await answer(page, n);
+});
+
+When('zodpoví otázky 1, 3 a 4', async ({ page }) => {
+  for (const n of [1, 3, 4]) await answer(page, n);
+});
+
+When('u otázky 2 zaškrtne a zase odškrtne možnost kliknutím na její text', async ({ page }) => {
+  await goToQuestion(page, 2);
+  const card = questionCard(page, QUESTION[1]);
+  const option = card.getByText('Lýtková kost', { exact: true });
+  await option.click();
+  await expect(card.getByRole('checkbox', { name: 'Lýtková kost' })).toBeChecked();
+  await expect(card.getByText(p.state.answered, { exact: true })).toBeVisible();
+  await saved(page, 2);
+  await option.click();
+  await expect(card.getByRole('checkbox', { name: 'Lýtková kost' })).not.toBeChecked();
+  await saved(page, 2); // the clearing reached the server too
+});
+
+Then(
+  'otázka {int} je nezodpovězená ve stavu, v číslech i v postupu {string}',
+  async ({ page }, n: number, progress: string) => {
+    await expect(questionCard(page, QUESTION[n - 1]!).getByText(p.state.unanswered, { exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: p.nav.label })
+        .getByRole('button', { name: fill(p.nav.questionUnanswered, { n }), exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(progress, { exact: true })).toBeVisible();
+  },
+);
+
+When('otevře otázku {int} a bez posunu přejde na další otázku', async ({ page }, n: number) => {
+  await goToQuestion(page, n);
+  await page.getByRole('button', { name: p.nav.next, exact: true }).click();
+  await expect(questionCard(page, QUESTION[n]!)).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: p.nav.label })
+      .getByRole('button', { name: fill(p.nav.questionAnswered, { n }), exact: true }),
+  ).toBeVisible();
+});
+
+Then('shrnutí vypisuje k doplnění otázky {string}', async ({ page }, list: string) => {
+  const numbers = list.split(',').map((n) => Number(n.trim()));
+  await expect(
+    page.getByRole('heading', { level: 2, name: new RegExp(`^Zbývá zodpovědět ${numbers.length} otáz`) }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Otázka \d+$/ })).toHaveText(numbers.map((n) => `Otázka ${n}`));
 });
 
 When('zodpoví otázky 1 a 2', async ({ page }) => {

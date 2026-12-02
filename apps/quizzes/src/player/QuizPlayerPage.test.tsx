@@ -243,6 +243,104 @@ describe('time (R44)', () => {
   }, 20_000); // waits for real 1 s ticks of the countdown (state-gated, no fixed sleep)
 });
 
+describe('time and ordering (#250)', () => {
+  it('ASM-013, ASM-026: the time runs out on an open ordering question – the automatic submission carries the order shown', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q5': () => new Promise<Response>(() => undefined),
+      'POST /api/attempts/a1/submit': () => json(result({ completion: 'submitted' }), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
+    await question('Seřaďte od hlavy.');
+    now += 900_000;
+    expect(await screen.findByRole('alertdialog', {}, { timeout: 4000 })).toBeTruthy();
+    expect(submitCalls(fake)).toHaveLength(1);
+    expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([
+      { questionId: 'q5', answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } },
+    ]);
+  }, 20_000);
+});
+
+describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NIT-3)', () => {
+  it('NIT-1: the time runs out on an ordering step – its order goes only with the submission, no save races it into a "closed" dialog', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    let release: (r: Response) => void = () => undefined;
+    const fake = api({
+      // a save arriving after the submission's transaction would be refused as closed
+      'PUT /api/attempts/a1/answers/q5': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r1' } }),
+      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (release = resolve)),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
+    await question('Seřaďte od hlavy.');
+    now += 900_000;
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
+    expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([
+      { questionId: 'q5', answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } },
+    ]);
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    release(json(result({ completion: 'submitted' }), 201));
+    expect(await screen.findByRole('heading', { name: t('player.expired.title') })).toBeTruthy();
+    expect(screen.queryByText(t('player.closed.title'))).toBeNull();
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+  }, 20_000);
+
+  it('NIT-1: an automatic submission refused for good (422) saves the ordering draft it carried', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q5': saving(),
+      'POST /api/attempts/a1/submit': () => problem(422, 'ANSWER_INVALID'),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
+    await question('Seřaďte od hlavy.');
+    now += 900_000;
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
+    await waitFor(() =>
+      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5').map((c) => c.body)).toEqual([
+        { clientSeq: 1, answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } },
+      ]),
+    );
+  }, 20_000);
+
+  it('NIT-3: leaving an ordering step while a submission is on its way saves nothing', async () => {
+    let release: (r: Response) => void = () => undefined;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q5': saving(),
+      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (release = resolve)),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
+    await question('Seřaďte od hlavy.');
+    await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
+    await question('Označte oblast.');
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+    release(json(result(), 201));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+  });
+});
+
 describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
   it('ASM-013: a manual submission on its way blocks the automatic one (one POST, the guard in submit)', async () => {
     let now = 1_000_000;
@@ -387,9 +485,94 @@ describe('answering and saving (R48)', () => {
     await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
     const q2 = await question('Které kosti jsou v noze?');
     await user.click(within(q2).getByRole('checkbox', { name: 'Fibula' }));
-    await user.click(within(q2).getByRole('checkbox', { name: 'Fibula' })); // cleared again: still answered
     expect(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 2 }) })).toBeTruthy();
     expect(screen.getByText(t('player.progress', { answered: 1, total: 6 }))).toBeTruthy();
+    expect(within(q2).getByText(t('player.state.answered'))).toBeTruthy();
+  });
+
+  it('ASM-023 (#250): unticking every option makes the question unanswered again – state, number, progress and summary agree; the clearing is saved', async () => {
+    const fake = api({ 'PUT /api/attempts/a1/answers/q2': saving() });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
+    const q2 = await question('Které kosti jsou v noze?');
+    await user.click(within(q2).getByRole('checkbox', { name: 'Fibula' }));
+    await user.click(within(q2).getByRole('checkbox', { name: 'Fibula' }));
+    expect(within(q2).getByText(t('player.state.unanswered'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 2 }) })).toBeTruthy();
+    expect(screen.getByText(t('player.progress', { answered: 0, total: 6 }))).toBeTruthy();
+    await waitFor(() =>
+      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q2').map((c) => c.body)).toEqual([
+        { clientSeq: 1, answer: { type: 'MULTIPLE_CHOICE', itemIds: ['b3'] } },
+        { clientSeq: 2, answer: { type: 'MULTIPLE_CHOICE', itemIds: [] } },
+      ]),
+    );
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: t('player.summary.missingTitle', { count: 6 }) }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('player.summary.goTo', { n: 2 }) })).toBeTruthy();
+  });
+
+  it('ASM-023 (#250): a deleted open answer and a matching with every pair removed are unanswered again', async () => {
+    vi.stubGlobal(
+      'fetch',
+      api({ 'PUT /api/attempts/a1/answers/q3': saving(), 'PUT /api/attempts/a1/answers/q4': saving() }).api,
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
+    const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
+    await user.type(field, 'x');
+    expect(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 3 }) })).toBeTruthy();
+    await user.clear(field);
+    await user.type(field, '   ');
+    expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
+    const q4 = await question('Přiřaďte.');
+    const select = within(q4).getByRole('combobox', {
+      name: t('player.matching.select', { item: 'Trochanter major' }),
+    });
+    await user.selectOptions(select, 'm. gluteus medius');
+    await user.selectOptions(select, t('player.matching.none'));
+    expect(within(q4).getByText(t('player.state.unanswered'))).toBeTruthy();
+    expect(screen.getByText(t('player.progress', { answered: 0, total: 6 }))).toBeTruthy();
+  });
+
+  it('#250: the whole option card is the label of its input – a click anywhere on it ticks and unticks, single choice too', async () => {
+    vi.stubGlobal(
+      'fetch',
+      api({ 'PUT /api/attempts/a1/answers/q1': saving(), 'PUT /api/attempts/a1/answers/q2': saving() }).api,
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    const radio = within(q1).getByRole('radio', { name: 'Tibia' });
+    const radioCard = radio.closest('label')!;
+    expect(radioCard.textContent).toBe('Tibia');
+    await user.click(radioCard);
+    expect((radio as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
+    const q2 = await question('Které kosti jsou v noze?');
+    const box = within(q2).getByRole('checkbox', { name: 'Ulna' }) as HTMLInputElement;
+    const card = box.closest('label');
+    expect(card, 'the card is a <label> around the checkbox').not.toBeNull();
+    expect(card!.parentElement!.children).toHaveLength(3); // one card per option
+    expect(card!.textContent).toBe('Ulna');
+    // no nested interactive element in a card: the input is the only one
+    expect(card!.querySelectorAll('input, button, a, select, textarea, [tabindex]')).toHaveLength(1);
+    await user.click(card!);
+    expect(box.checked).toBe(true);
+    expect(card!.dataset['on']).toBe('true');
+    await user.click(card!);
+    expect(box.checked).toBe(false);
+    // the keyboard is unchanged: Space on the focused checkbox toggles it
+    box.focus();
+    await user.keyboard(' ');
+    expect(box.checked).toBe(true);
   });
 
   it('R2-2: an answer the server refused counts as not answered in the progress, the numbers and the summary', async () => {
@@ -443,26 +626,81 @@ describe('answering and saving (R48)', () => {
     );
   });
 
-  it('MAJOR-1: the order shown can be confirmed as the answer (keyboard, announced, answered)', async () => {
+  it('ASM-026 (#250): a visited ordering question is answered when the student leaves it – the order shown is saved; no confirm button', async () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q5': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
     render(remote(i18n, PATH));
     await question('Která kost je nejdelší?');
+    expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
     const q5 = await question('Seřaďte od hlavy.');
-    within(q5)
-      .getByRole('button', { name: t('player.ordering.confirm') })
-      .focus();
-    await user.keyboard('{Enter}');
+    expect(within(q5).queryByRole('button', { name: /Potvrdit/ })).toBeNull();
+    expect(within(q5).getByText(t('player.state.unanswered'))).toBeTruthy(); // open, not left yet
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
+    await question('Označte oblast.');
     await waitFor(() =>
-      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')[0]?.body).toEqual({
-        clientSeq: 1,
-        answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] }, // exactly the shuffled order on screen
-      }),
+      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5').map((c) => c.body)).toEqual([
+        { clientSeq: 1, answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } }, // exactly the order on screen
+      ]),
     );
-    expect(within(q5).getByRole('status').textContent).toBe(t('player.ordering.confirmed'));
     expect(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 5 }) })).toBeTruthy();
+    // back and away again without a change: nothing new is sent
+    await user.click(screen.getByRole('button', { name: t('player.nav.previous') }));
+    await question('Seřaďte od hlavy.');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: t('player.summary.missingTitle', { count: 5 }) }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('player.summary.goTo', { n: 5 }) })).toBeNull();
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(1);
+  });
+
+  it('ASM-026 (#250): a stored partial order is shown completed – leaving saves exactly what was shown', async () => {
+    const fake = api({
+      'POST /api/attempts': () =>
+        json(
+          attempt({ savedAnswers: [{ questionId: 'q5', savedSeq: 2, answer: { type: 'ORDERING', order: ['o1'] } }] }),
+          201,
+        ),
+      'PUT /api/attempts/a1/answers/q5': saving(),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 5 }) }));
+    const q5 = await question('Seřaďte od hlavy.');
+    expect(
+      within(q5)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent?.replace(/[↑↓]/g, '')),
+    ).toEqual(['1.Hlavice', '2.Tělo', '3.Krček']);
+    await user.click(screen.getByRole('button', { name: t('player.nav.previous') }));
+    await question('Přiřaďte.');
+    await waitFor(() =>
+      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5').map((c) => c.body)).toEqual([
+        { clientSeq: 3, answer: { type: 'ORDERING', order: ['o1', 'o3', 'o2'] } },
+      ]),
+    );
+  });
+
+  it('ASM-026 (#250): leaving an ordering question by the header "Odeslat kvíz" or a number also saves it; one never opened stays unanswered', async () => {
+    const fake = api({ 'PUT /api/attempts/a1/answers/q5': saving() });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    expect(await screen.findByRole('button', { name: t('player.summary.goTo', { n: 5 }) })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('player.summary.goTo', { n: 5 }) }));
+    await question('Seřaďte od hlavy.');
+    await user.click(screen.getByRole('button', { name: t('player.submit.button') }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: t('player.summary.missingTitle', { count: 5 }) }),
+    ).toBeTruthy();
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(1));
   });
 
   it('ASM-014: leaving the question by any means sends what was typed (even without leaving the field)', async () => {
@@ -518,6 +756,9 @@ describe('answering and saving (R48)', () => {
     expect(viewerProps.last?.['areaLabels']).toBe('letters');
     expect(viewerProps.last?.['areaList']).toBe('hidden'); // one letter control on the page: the radios (M3-9 follow-up)
     expect(viewerProps.last).not.toHaveProperty('correctArea'); // nothing of a key during the attempt
+    // #251: the question's texture is shown and the selection drawn on it – never switched to another texture.
+    expect(viewerProps.last?.['activeTextureId']).toBe('t-oblasti');
+    expect(viewerProps.last?.['highlightOn']).toBe('shown');
   });
 
   it('#41: clicking an area on the model picks its letter', async () => {
@@ -645,7 +886,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
         q.type === 'SINGLE_CHOICE'
           ? { type: 'SINGLE_CHOICE' as const, itemId: 'a1' }
           : q.type === 'MULTIPLE_CHOICE'
-            ? { type: 'MULTIPLE_CHOICE' as const, itemIds: [] }
+            ? { type: 'MULTIPLE_CHOICE' as const, itemIds: ['b1'] }
             : q.type === 'OPEN_TEXT'
               ? { type: 'OPEN_TEXT' as const, text: 'femur' }
               : q.type === 'MATCHING'

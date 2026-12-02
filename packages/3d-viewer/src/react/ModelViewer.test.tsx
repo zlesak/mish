@@ -4,6 +4,7 @@ import { Activity, Suspense } from 'react';
 import { act, render } from '@testing-library/react';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseArea } from '../test/areas';
 import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
 import { ModelViewer } from './ModelViewer';
@@ -143,17 +144,18 @@ describe('ModelViewer', () => {
     const onAreaSelect = vi.fn();
     await renderWithI18n(viewer({ onAreaSelect }));
 
-    const list = await screen.findByRole('group', { name: 'Oblasti modelu' });
-    const neck = screen.getByRole('button', { name: 'Krček' });
-    neck.focus();
-    await userEvent.keyboard('{Enter}');
+    const box = await screen.findByRole('combobox', { name: 'Oblasti modelu' });
+    box.focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
 
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1], undefined);
-    expect(neck.getAttribute('aria-pressed')).toBe('true');
+    expect((box as HTMLInputElement).value).toBe('Krček');
     expect(screen.getByText('Vybraná oblast: Krček').getAttribute('role')).toBe('status');
-    expect(list.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(1);
+    await userEvent.keyboard('{Escape}');
 
-    await userEvent.keyboard('{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Zrušit výběr oblasti' }));
     expect(onAreaSelect).toHaveBeenLastCalledWith(null, undefined);
   });
 
@@ -166,7 +168,7 @@ describe('ModelViewer', () => {
     expect(await screen.findByText('3D scénu nelze zobrazit')).toBeTruthy();
     expect(screen.queryByRole('application')).toBeNull();
     expect(screen.getByRole('img', { name: 'Náhled stehenní kosti' })).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Hlavice' }));
+    await chooseArea(userEvent.setup(), 'Hlavice');
     expect(onAreaSelect).toHaveBeenCalledWith(areas[0]);
     expect(screen.getByText('Vybraná oblast: Hlavice')).toBeTruthy();
   });

@@ -33,9 +33,19 @@ export const listQuizzesQuerySizeMax = 100;
 
 export const listQuizzesQuerySortByDefault = `name`;
 export const listQuizzesQuerySortDirDefault = `asc`;
-export const listQuizzesQueryChapterIdMax = 64;
+export const listQuizzesQueryCreatorIdOneMax = 64;
 
-export const listQuizzesQueryChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizzesQueryCreatorIdTwoItemMax = 64;
+
+export const listQuizzesQueryCreatorIdTwoMax = 20;
+
+export const listQuizzesQueryChapterIdOneMax = 64;
+
+export const listQuizzesQueryChapterIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizzesQueryChapterIdTwoItemMax = 64;
+
+export const listQuizzesQueryChapterIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizzesQueryChapterIdTwoMax = 20;
 
 export const ListQuizzesQueryParams = zod.object({
   page: zod
@@ -61,7 +71,15 @@ export const ListQuizzesQueryParams = zod.object({
     .describe(
       'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
     ),
-  creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
+  creatorId: zod
+    .union([
+      zod.string().max(listQuizzesQueryCreatorIdOneMax),
+      zod.array(zod.string().max(listQuizzesQueryCreatorIdTwoItemMax)).max(listQuizzesQueryCreatorIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+    ),
   creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
   createdFrom: zod.iso
     .datetime({ offset: true })
@@ -91,12 +109,32 @@ export const ListQuizzesQueryParams = zod.object({
     ),
   ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   chapterId: zod
-    .string()
-    .min(1)
-    .max(listQuizzesQueryChapterIdMax)
-    .regex(listQuizzesQueryChapterIdRegExp)
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listQuizzesQueryChapterIdOneMax)
+        .regex(listQuizzesQueryChapterIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listQuizzesQueryChapterIdTwoItemMax)
+            .regex(listQuizzesQueryChapterIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listQuizzesQueryChapterIdTwoMax),
+    ])
     .optional()
-    .describe('Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46).'),
+    .describe(
+      'Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). Více kapitol opakovaným parametrem\n(`chapterId=a&chapterId=b`): kvízy kterékoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).\n',
+    ),
   hasIssues: zod
     .boolean()
     .optional()

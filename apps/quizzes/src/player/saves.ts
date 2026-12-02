@@ -6,6 +6,7 @@
 // queue of R65, localQueue.ts) and come back with `restore` after a reload. Back online, `retryNow` sends at once.
 // Pure of React and of the network: `send` and the timers are injected, so the ordering is tested with a fake server.
 import { isApiError } from '@mish/api-client';
+import { isEmptyAnswer } from '@mish/quiz-core';
 import type { AnswerSave, AnswerSaved, SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 import type { QueuedAnswers } from './localQueue';
 
@@ -181,9 +182,14 @@ export class AnswerSaver {
     return this.entries.get(questionId)?.answer;
   }
 
-  /** Answered = the student changed the input at least once (ASM-023), saved or not yet. */
+  /**
+   * Answered = the current answer, saved or not yet, is not empty (ASM-023 as rewritten by #250; `isEmptyAnswer` of
+   * @mish/quiz-core is the one definition the server grades with). A cleared answer is still saved – with the next
+   * clientSeq, so an older replay never brings the old one back – but it counts as not answered.
+   */
   isAnswered(questionId: string): boolean {
-    return this.entries.has(questionId);
+    const e = this.entries.get(questionId);
+    return e !== undefined && !isEmptyAnswer(e.answer);
   }
 
   /**

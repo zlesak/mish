@@ -638,6 +638,25 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
     expect(sorted.status).toBe(200);
     expect((await get('/api/quizzes?searchText=%00', alice)).status).toBe(400);
   });
+
+  it('SRC-021 (#253): repeated creatorId and chapterId are an OR within the filter, AND across filters, at most 20', async () => {
+    chapterNames.set('ch-2', 'Srdce');
+    await createQuiz({ name: 'A Mozek', chapterId: 'ch-1' });
+    await createQuiz({ name: 'B Srdce', chapterId: 'ch-2' });
+    await createQuiz({ name: 'C bez kapitoly' });
+    await createQuiz({ name: 'D Danin', chapterId: 'ch-2' }, dana);
+    const names = async (q: string) =>
+      ((await get(`/api/quizzes?${q}`, alice)).body.elements as { name: string }[]).map((e) => e.name).sort();
+    expect(await names('chapterId=ch-1&chapterId=ch-2')).toEqual(['A Mozek', 'B Srdce', 'D Danin']);
+    expect(await names('creatorId=alice&creatorId=dana')).toHaveLength(4);
+    expect(await names('creatorId=dana&chapterId=ch-1&chapterId=ch-2')).toEqual(['D Danin']);
+    const refused = await get(
+      `/api/quizzes?${Array.from({ length: 21 }, (_, i) => `chapterId=c${i}`).join('&')}`,
+      alice,
+    );
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors[0]).toMatchObject({ parameter: 'chapterId' });
+  });
 });
 
 // -------------------------------------------------------------------------------------------------- publishing

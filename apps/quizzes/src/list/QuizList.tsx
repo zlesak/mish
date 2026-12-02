@@ -96,7 +96,7 @@ function Listing({ Page, basePath }: PageProps) {
   );
   // The name of the chapter in the "Kapitola" chip (a shared link carries only its id): the same query as the filter
   // panel's select, so the cache is shared and the panel's first open costs nothing more.
-  const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: !!values.kapitola } });
+  const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: values.kapitola.length > 0 } });
   const page = pageOf(values);
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -113,9 +113,9 @@ function Listing({ Page, basePath }: PageProps) {
     for (const quiz of elements) if (quiz.creatorId) map.set(quiz.creatorId, quiz.creatorName ?? quiz.creatorId);
     setAuthors({ from: query.data, map });
   }
-  const chapterName =
-    chapters.data?.elements.find((c) => c.id === values.kapitola)?.name ??
-    elements.find((quiz) => quiz.chapterId === values.kapitola)?.chapterName ??
+  const chapterName = (id: string) =>
+    chapters.data?.elements.find((c) => c.id === id)?.name ??
+    elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
     undefined;
 
   const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, strana: '' }, { typing });
@@ -133,17 +133,21 @@ function Listing({ Page, basePath }: PageProps) {
   }
 
   const chips: FilterChip[] = [];
-  const chip = (id: keyof QuizFilters, label: string, onRemove = () => update({ [id]: '' })) =>
+  const chip = (id: string, label: string, onRemove = () => update({ [id]: '' })) =>
     chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
+  // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
+  const valueChips = (key: 'stav' | 'autor' | 'kapitola', label: (id: string) => string) => {
+    for (const id of values[key])
+      chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
+  };
   if (values.hledat) chip('hledat', t('list.filters.chip.search', { text: values.hledat }));
   if (teacher && values.rozsah !== 'all') chip('rozsah', scopeLabel(values.rozsah), () => setScope('all'));
-  if (staff && values.stav)
-    chip('stav', values.stav === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published'));
-  if (values.autor)
-    chip('autor', t('list.filters.chip.author', { name: authors.map.get(values.autor) ?? values.autor }));
-  if (values.kapitola) chip('kapitola', t('list.filters.chip.chapter', { name: chapterName ?? values.kapitola }));
-  if (values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
-  if (values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+  if (staff)
+    valueChips('stav', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
+  valueChips('autor', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
+  valueChips('kapitola', (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }));
+  if (staff && values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
+  if (staff && values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
@@ -249,6 +253,8 @@ function Listing({ Page, basePath }: PageProps) {
           label: t('list.filters.search'),
           placeholder: t('list.filters.searchPlaceholder'),
           value: values.hledat,
+          // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
+          debounceMs: 300,
           onChange: (value) => update({ hledat: value }, true),
         }}
         {...(teacher
@@ -265,9 +271,6 @@ function Listing({ Page, basePath }: PageProps) {
           buttonLabel: t('list.filters.panel'),
           activeCount: filters.activeCount(staff ? panelKeys : studentPanelKeys),
           activeCountLabel: (count) => t('list.filters.activeCount', { count }),
-          applyLabel: t('list.filters.apply', { count: total }),
-          clearLabel: t('list.filters.clearPanel'),
-          onClear: () => filters.clear([...panelKeys, 'strana']),
           children: (
             <FilterFields
               values={values}

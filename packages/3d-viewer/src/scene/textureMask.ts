@@ -15,7 +15,16 @@ export interface MaskRequest {
    * colour. Its mask pixels (`maskData` of its texture, same size as the main texture) and colour.
    */
   correct?: { maskData: ArrayBuffer; colorRgb: RGB } | null;
+  /**
+   * How the selection is drawn: `blend` (default) – the area colour over the main texture; `dim-others` (#251) – the
+   * base is the areas texture itself (a quiz question), so the selected area stays as it is and every other pixel is
+   * darkened by `opacity` (to at most a fifth of its brightness).
+   */
+  style?: 'blend' | 'dim-others';
 }
+
+/** The darkest `dim-others` makes a pixel outside the selected area (share of its brightness). */
+export const MIN_DIM = 0.2;
 
 export type MaskResponse = { mainData: ArrayBuffer } | { error: string };
 
@@ -42,27 +51,31 @@ export function applyMask({
   height,
   opacity = 0.5,
   correct = null,
+  style = 'blend',
 }: MaskRequest): Uint8ClampedArray<ArrayBuffer> {
   const src = new Uint8ClampedArray(mainData);
   const mask = new Uint8ClampedArray(maskData);
   const totalPixels = width * height;
   const out = new Uint8ClampedArray(totalPixels * 4);
   const { r, g, b } = maskColorRgb ?? { r: 0, g: 0, b: 0 };
+  const dim = style === 'dim-others' && maskColorRgb !== null ? Math.max(MIN_DIM, 1 - opacity) : 1;
 
   for (let p = 0; p < totalPixels * 4; p += 4) {
     const inArea =
       maskColorRgb !== null &&
       (mask[p + 3] ?? 0) > ALPHA_THRESHOLD &&
       colorMatch(mask[p] ?? 0, mask[p + 1] ?? 0, mask[p + 2] ?? 0, r, g, b);
+    // On the areas texture itself (`dim-others`) the blend of the area colour over its own pixels keeps them as they
+    // are; only the rest is dimmed.
     if (inArea) {
       out[p] = Math.round((src[p] ?? 0) * (1 - opacity) + r * opacity);
       out[p + 1] = Math.round((src[p + 1] ?? 0) * (1 - opacity) + g * opacity);
       out[p + 2] = Math.round((src[p + 2] ?? 0) * (1 - opacity) + b * opacity);
       out[p + 3] = 255;
     } else {
-      out[p] = src[p] ?? 0;
-      out[p + 1] = src[p + 1] ?? 0;
-      out[p + 2] = src[p + 2] ?? 0;
+      out[p] = Math.round((src[p] ?? 0) * dim);
+      out[p + 1] = Math.round((src[p + 1] ?? 0) * dim);
+      out[p + 2] = Math.round((src[p + 2] ?? 0) * dim);
       out[p + 3] = src[p + 3] ?? 0;
     }
   }

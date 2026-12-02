@@ -67,18 +67,13 @@
       },
       "panel": "⟦Fíílťřý⟧",
       "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
-      "apply": "⟦Žóóbřážííť {count,plural,one{# kvííž} few{# kvíížý} other{# kvíížů}}⟧",
-      "clearPanel": "⟦Žřůůšíť fíílťřý v pááňělůů⟧",
       "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
       "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
       "state": {
-        "label": "⟦Šťááv⟧",
-        "any": "⟦Všěěčhňý šťáávý⟧"
+        "label": "⟦Šťááv⟧"
       },
       "author": "⟦ÁÁůťóóř⟧",
-      "anyAuthor": "⟦Všííčhňí ááůťóóří⟧",
       "chapter": "⟦Káápíťóólá⟧",
-      "anyChapter": "⟦Jáákákóólí káápíťóólá⟧",
       "updatedFrom": "⟦ŮŮpřávěěňó óóď⟧",
       "updatedTo": "⟦ŮŮpřávěěňó ďóó⟧",
       "sort": {

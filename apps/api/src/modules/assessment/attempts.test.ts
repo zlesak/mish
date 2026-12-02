@@ -430,6 +430,38 @@ describe('saving answers (R48, ASM-047, ASM-054, ASM-057, R52)', () => {
     expect((await attempts().findOne({ _id: id }))!.answers['q3']!.answer).toEqual({ type: 'OPEN_TEXT', text: 'šest' });
   });
 
+  it('ASM-052 (#250): clearing an answer stores it explicitly empty with its clientSeq – not counted, never resurrected by an older replay, graded unanswered', async () => {
+    const id = await startId();
+    expect((await save(id, 'q2', 1, { type: 'MULTIPLE_CHOICE', itemIds: ['o2-1'] })).status).toBe(200);
+    await save(id, 'q4', 1, { type: 'MATCHING', matches: { l1: 'r2' } });
+    await save(id, 'q5', 1, { type: 'ORDERING', order: ['i3', 'i1', 'i5', 'i2', 'i4'] });
+    const cleared = await save(id, 'q2', 2, { type: 'MULTIPLE_CHOICE', itemIds: [] });
+    expect(cleared.body.savedSeq).toBe(2);
+    await save(id, 'q4', 2, { type: 'MATCHING', matches: {} });
+    await save(id, 'q5', 2, { type: 'ORDERING', order: [] });
+    await save(id, 'q3', 1, { type: 'OPEN_TEXT', text: '\t ' });
+    // the offline queue replays the older, ticked save: the cleared one keeps its higher clientSeq (ASM-054, ASM-062)
+    expect((await save(id, 'q2', 1, { type: 'MULTIPLE_CHOICE', itemIds: ['o2-1'] })).body.savedSeq).toBe(2);
+    const reload = await getAttempt(id);
+    expect(reload.body.answeredCount).toBe(0);
+    expect(reload.body.savedAnswers).toEqual([
+      { questionId: 'q2', savedSeq: 2, answer: { type: 'MULTIPLE_CHOICE', itemIds: [] } },
+      { questionId: 'q3', savedSeq: 1, answer: { type: 'OPEN_TEXT', text: '\t ' } },
+      { questionId: 'q4', savedSeq: 2, answer: { type: 'MATCHING', matches: {} } },
+      { questionId: 'q5', savedSeq: 2, answer: { type: 'ORDERING', order: [] } },
+    ]);
+    const state = await h
+      .http()
+      .get('/api/attempts?quizId=quiz-1')
+      .set(await bart());
+    expect(state.body.running).toMatchObject({ answeredCount: 0, questionCount: 6 });
+    const res = await submit(id);
+    expect(res.status).toBe(201);
+    expect(res.body.items.map((i: { outcome: string }) => i.outcome)).toEqual(Array(6).fill('unanswered'));
+    expect(res.body.items.every((i: { answer: unknown }) => i.answer === null)).toBe(true);
+    expect(res.body.totalScore).toBe(0);
+  });
+
   it('ASM-054 (S8): 20 parallel saves of one question keep the highest clientSeq', async () => {
     const id = await startId();
     const res = await Promise.all(
@@ -607,18 +639,18 @@ describe('submission (ASM-013, ASM-018…021, ASM-041, R45)', () => {
     });
   });
 
-  it('R45 / NIT-9: questions without a saved or submitted answer are unanswered (0 points, answer null)', async () => {
+  it('R45 / NIT-9 / ASM-052: questions without a saved or submitted answer, or with an empty one, are unanswered (0 points, answer null)', async () => {
     const id = await startId();
     await save(id, 'q1', 1, { type: 'SINGLE_CHOICE', itemId: 'o1-2' });
-    await save(id, 'q3', 1, { type: 'OPEN_TEXT', text: '' });
+    await save(id, 'q3', 1, { type: 'OPEN_TEXT', text: ' ' });
     const res = await submit(id, [{ questionId: 'q2', answer: { type: 'MULTIPLE_CHOICE', itemIds: [] } }]);
     const outcome = Object.fromEntries(
       res.body.items.map((i: { questionId: string; outcome: string }) => [i.questionId, i.outcome]),
     );
     expect(outcome).toEqual({
       q1: 'correct',
-      q2: 'incorrect',
-      q3: 'incorrect',
+      q2: 'unanswered',
+      q3: 'unanswered',
       q4: 'unanswered',
       q5: 'unanswered',
       q6: 'unanswered',

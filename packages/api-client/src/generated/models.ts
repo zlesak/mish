@@ -63,6 +63,12 @@ export interface ModelFile {
    */
   name?: string | null;
   senseType: FileSenseType;
+  /**
+   * Velikost uloženého souboru v bajtech (v1.1, #244: formulář úprav ji ukazuje u stávajících souborů). Strom
+   * uložený před v1.1 ji nemá.
+   * @minimum 0
+   */
+  size?: number;
   /** Podřízené soubory (textury pod modelem, CSV pod texturou). */
   relatedFiles?: ModelFile[];
 }
@@ -387,7 +393,8 @@ export interface ModelUpdate {
 }
 
 /**
- * Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`.
+ * Navržená náhrada souborů pro náhled dopadů (v1.1, MOD-019); stejný strom jako `ModelUpdate.files`, včetně
+ * zachovaných souborů současného stromu (MOD-022).
  */
 export interface ModelImpactInput {
   files: InputFileDesc;
@@ -481,6 +488,19 @@ export interface ModelUsage {
    */
   quizzes: ModelUsageQuizzesItem[];
 }
+
+/**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
 
 /**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
@@ -740,6 +760,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -912,8 +934,11 @@ export type ListModelsParams = {
   name?: string;
   /** Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem. */
   searchText?: string;
-  /** Přesná identita autora (`sub`). */
-  creatorId?: string;
+  /**
+   * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
+   */
+  creatorId?: SubFilter;
   /** Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). */
   creatorName?: string;
   /**
@@ -1024,6 +1049,15 @@ export const getListModelsUrl = (params?: ListModelsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['creatorId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }
@@ -1663,6 +1697,10 @@ export const getUpdateModelUrl = (modelId: string) => {
  * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
  * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
  * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Uzel stromu může jmenovat i soubor **současného** stromu modelu (jeho `id` ve stromu `model`, MOD-022, #244):
+ * ten zůstane, nic se nenahrává znovu – např. přidání jedné textury bez nového souboru modelu. Strom vždy popisuje
+ * celý výsledek; soubor, který nejmenuje, se uvolní (nebo zachová pro starší strom, MOD-020). Soubor jiného
+ * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
@@ -1724,6 +1762,10 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  * nic sledovat. S `files` (strom `uploadId` jako u `createModel`, ADR 0005 R30) se nahrazují soubory:
  * operace běží, model se přepne na nové soubory až po `succeeded`, do té doby platí stará verze, a staré
  * soubory se smažou až po přepnutí (MOD-008). Publikovaný model zůstává při náhradě publikovaný.
+ * Uzel stromu může jmenovat i soubor **současného** stromu modelu (jeho `id` ve stromu `model`, MOD-022, #244):
+ * ten zůstane, nic se nenahrává znovu – např. přidání jedné textury bez nového souboru modelu. Strom vždy popisuje
+ * celý výsledek; soubor, který nejmenuje, se uvolní (nebo zachová pro starší strom, MOD-020). Soubor jiného
+ * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */

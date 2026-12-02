@@ -30,16 +30,12 @@
     },
     "panel": "Filtry",
     "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
-    "apply": "{count, plural, one {Zobrazit # model} few {Zobrazit # modely} other {Zobrazit # modelů}}",
-    "clearPanel": "Zrušit filtry v panelu",
     "clearAll": "Zrušit vše",
     "remove": "Odebrat filtr {label}",
     "state": {
-      "label": "Stav",
-      "any": "Všechny stavy"
+      "label": "Stav"
     },
     "author": "Autor",
-    "anyAuthor": "Všichni autoři",
     "usage": {
       "label": "Použití",
       "any": "Všechny modely",
@@ -208,9 +204,6 @@
     "description": "Popis pro studenty",
     "descriptionHint": "Textová alternativa modelu pro odečítač a pro studenty, kterým se model nezobrazí. Nejvýš 2000 znaků.",
     "filesTitle": "Soubory",
-    "replaceFiles": "Nahradit soubory",
-    "replaceHint": "Model teď má tyto soubory. Když přidáte nové, nahradí je všechny, proto přidejte i soubor modelu.",
-    "storedFiles": "Současné soubory modelu",
     "drop": {
       "title": "Přetáhněte sem všechny soubory najednou",
       "text": "Model (.obj nebo .glb), textury (.jpg nebo .png) a oblasti (.csv). Každý soubor se sám zařadí do správné skupiny.",
@@ -260,6 +253,14 @@
     "publishFailed": {
       "title": "Model je uložený jako koncept, publikování se nepodařilo",
       "text": "Zkuste ho publikovat znovu tlačítkem Publikovat. Soubory i údaje jsou uložené, nahrávat je znovu nemusíte."
+    },
+    "editFilesHint": "Stávající soubory modelu zůstávají. Nový soubor se přidá do své skupiny; soubor stejné role (druhý soubor modelu, soubor stejného názvu) nahradíte jen výslovně. Soubor odeberete tlačítkem Odebrat u něj.",
+    "preview": {
+      "title": "Náhled modelu",
+      "show": "Zobrazit náhled",
+      "hide": "Skrýt náhled",
+      "loading": "Načítáme náhled…",
+      "notYet": "Náhled bude k dispozici, až všechny soubory projdou kontrolou bez chyb."
     }
   },
   "file": {
@@ -279,7 +280,17 @@
     "progressAnnounce": "{name}: nahráno {percent} %",
     "retry": "Zkusit znovu",
     "remove": "Odebrat",
-    "textureName": "Název textury {name} pro studenty"
+    "textureName": "Název textury {name} pro studenty",
+    "stored": "uložený soubor",
+    "isMain": "hlavní textura",
+    "mainChoice": "Hlavní textura",
+    "removeModel": {
+      "title": "Odebrat soubor modelu {name}?",
+      "text": "Bez souboru modelu nejde model uložit; přidejte pak nový soubor modelu. Uložené soubory se smažou až po uložení změn.",
+      "keep": "Ponechat",
+      "remove": "Odebrat"
+    },
+    "background": "obrázek pozadí"
   },
   "check": {
     "title": "Kontrola",

@@ -15,6 +15,8 @@
   "GROUP_SYNCED": "Skupinu synchronizovanou z Moodlu nelze upravovat ručně.",
   "GROUP_FULL": "{hasParams, select, no {Skupina je plná, další člen se do ní nevejde.} other {Skupina je plná: má nejvýš {maxMembers} členů.}}",
   "GRANT_INHERITED": "Toto zpřístupnění je zděděné z kurzu. Zrušit ho lze jen v kurzu.",
+  "ACCESS_ALL_EXISTS": "Kapitola už je zpřístupněná všem přihlášeným. Chcete-li ji zpřístupnit jen vybraným, odeberte nejdřív zpřístupnění „Všichni přihlášení“ v panelu Zpřístupnění.",
+  "ALREADY_PUBLISHED": "Kapitola už je publikovaná. Komu je přístupná, změníte v panelu Zpřístupnění na stránce kapitoly.",
   "JOIN_CODE_INVALID": "Kód pro zápis neplatí. Zkontrolujte, že jste ho opsali správně, nebo požádejte vyučujícího o nový.",
   "TOO_MANY_ATTEMPTS": "{hasParams, select, no {Příliš mnoho neúspěšných pokusů. Zkuste to prosím později.} other {Příliš mnoho neúspěšných pokusů. Zkuste to znovu za {retryAfterSeconds, plural, one {# sekundu} few {# sekundy} other {# sekund}}.}}",
   "IDEMPOTENCY_KEY_MISMATCH": "Požadavek se nepodařilo zpracovat, protože se liší od předchozího odeslání. Obnovte stránku a zkuste to znovu.",

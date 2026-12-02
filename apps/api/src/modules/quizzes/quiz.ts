@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Finding, Item, Question, Quiz } from '@mish/quiz-core';
 import { queryText } from '../../shared/query-text';
+import { queryValues } from '../../shared/query-values';
 
 /**
  * The quiz resource (docs/api/quiz.yaml, ADR 0006 R40–R43, R49). The stored questions are the normalized and valid
@@ -313,7 +314,8 @@ export const listQuerySchema = z.object({
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),
-  creatorId: z.string().max(64).optional(),
+  /** SRC-021: one author or several (repeated parameter). */
+  creatorId: queryValues(z.string().max(64)),
   creatorName: queryText(200).optional(),
   createdFrom: dateTime.optional(),
   createdTo: dateTime.optional(),
@@ -321,7 +323,8 @@ export const listQuerySchema = z.object({
   updatedTo: dateTime.optional(),
   state: z.enum(['draft', 'published']).optional(),
   ownerId: z.string().max(64).optional(),
-  chapterId: idSchema.optional(),
+  /** SRC-021: quizzes of any of the chapters. */
+  chapterId: queryValues(idSchema),
   /** QZ-047: only `true` filters; `false` is the plain list. Anything else is a 400 naming the parameter. */
   hasIssues: z
     .enum(['true', 'false'])

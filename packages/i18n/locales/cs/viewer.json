@@ -57,11 +57,17 @@
   },
   "areas": {
     "label": "Oblasti modelu",
-    "toggle": "Oblasti modelu ({count, number})",
     "selected": "Vybraná oblast: {name}",
     "picked": "Kliknutím vybraná barva neodpovídá žádné oblasti.",
     "letterLabel": "Oblast {letter}",
     "selectedLetter": "Vybraná oblast: {letter}",
-    "correct": "Správná oblast: {name}"
+    "correct": "Správná oblast: {name}",
+    "placeholder": "Hledat oblast…",
+    "clear": "Zrušit výběr oblasti",
+    "open": "Zobrazit oblasti",
+    "results": "{count, plural, =0 {Žádná oblast} one {# oblast} few {# oblasti} other {# oblastí}}",
+    "none": "Hledání neodpovídá žádná oblast.",
+    "legendSelected": "Vybraná oblast zůstává v barvě, ostatní oblasti jsou ztlumené.",
+    "legendCorrect": "Na modelu je obtažená černobílou přerušovanou čarou a šrafovaná."
   }
 }

@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import type { TestUser } from '../lib/keycloak';
 import { AREAS, uploadModel } from '../lib/models';
-import { modelRendered } from '../lib/scene';
+import { chooseArea, modelRendered, showTexture } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
 import { test as base } from './prihlaseni.steps';
@@ -72,11 +72,14 @@ Then('nevidí, kde se model používá', async ({ page }) => {
   await expect(page.getByRole('heading', { name: texts.models.detail.usage.title })).toHaveCount(0);
 });
 
-Then('vybere v seznamu oblastí {string}', async ({ page }, area: string) => {
+Then('přepne na texturu {string}', async ({ page }, name: string) => {
+  await showTexture(page, new RegExp(name), texts.models.detail.textures);
+});
+
+Then('vybere oblast {string}', async ({ page }, area: string) => {
   expect(AREAS).toContain(area);
-  const button = page.getByRole('group', { name: texts.viewer.areas.label }).getByRole('button', { name: area });
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await chooseArea(page, texts.viewer.areas.label, area);
+  await expect(page.getByText(catalogText('viewer:areas.selected').replace('{name}', area))).toBeVisible();
 });
 
 Then('vidí stránku {string}', async ({ page }, title: string) => {

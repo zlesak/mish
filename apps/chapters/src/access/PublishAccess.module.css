@@ -1,0 +1,48 @@
+/* "Komu kapitolu zpřístupnit" in the publish dialog (#248): the access panel's form, inside a dialog. Tokens only. */
+.access {
+  display: grid;
+  gap: var(--mish-space-4);
+  min-inline-size: 0;
+  padding-block-start: var(--mish-space-4);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.buttons,
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+.chosen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--mish-space-4);
+}
+
+.muted {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.error {
+  margin: 0;
+  color: var(--mish-color-danger);
+  font-weight: var(--mish-font-weight-semibold);
+}

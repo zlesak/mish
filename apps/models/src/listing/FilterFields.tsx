@@ -1,6 +1,6 @@
 import { useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
-import { FilterSelect, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterMultiSelect, FilterSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
 import type { ModelFilters } from './filters';
 
 export interface FilterFieldsProps {
@@ -10,59 +10,75 @@ export interface FilterFieldsProps {
   onChange: (patch: Partial<ModelFilters>) => void;
 }
 
+/** A date criterion: shown at once, written to the URL after a pause (#253; typing a year is four changes). */
+function DayField(props: {
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (day: string) => void;
+}) {
+  const [day, setDay] = useDebouncedDraft(props.value, props.onChange, 400);
+  return <DateField label={props.label} value={day} min={props.min} max={props.max} onChange={setDay} />;
+}
+
 /**
- * Fields of the "Filtry" panel (board Filtry, #91): Stav and Použití for teachers only, Autor, Upraveno od–do. Its own
- * chunk (React.lazy in ModelList): `date-field` is downloaded on the first open of the panel, never with the listing.
+ * Fields of the "Filtry" panel (board Filtry, #91, #253): every change applies at once; Stav and Autor take several
+ * values. Teachers: Stav, Autor, Použití, Upraveno od–do; a student only Autor (compact). Its own chunk (React.lazy in
+ * ModelList): `date-field` is downloaded on the first open of the panel, never with the listing.
  */
 export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('models');
-  const authorOptions = [{ id: '', label: t('filters.anyAuthor') }, ...authors];
-  if (values.autor && !authors.some((a) => a.id === values.autor))
-    authorOptions.push({ id: values.autor, label: values.autor });
+  // A picked author not among the rows seen so far (a shared link) stays visible and can be unticked.
+  const authorOptions = [
+    ...authors,
+    ...values.autor.filter((id) => !authors.some((a) => a.id === id)).map((id) => ({ id, label: id })),
+  ];
   return (
     <>
       {teacher ? (
-        <FilterSelect
+        <FilterMultiSelect
           label={t('filters.state.label')}
-          value={values.stav}
-          onChange={(id) => onChange({ stav: id as ModelFilters['stav'] })}
+          values={values.stav}
+          onChange={(stav) => onChange({ stav })}
           options={[
-            { id: '', label: t('filters.state.any') },
             { id: 'published', label: t('state.published') },
             { id: 'draft', label: t('state.draft') },
           ]}
         />
       ) : null}
-      <FilterSelect
+      <FilterMultiSelect
         label={t('filters.author')}
-        value={values.autor}
-        onChange={(id) => onChange({ autor: id })}
+        values={values.autor}
+        onChange={(autor) => onChange({ autor })}
         options={authorOptions}
       />
       {teacher ? (
-        <FilterSelect
-          label={t('filters.usage.label')}
-          value={values.pouziti}
-          onChange={(id) => onChange({ pouziti: id as ModelFilters['pouziti'] })}
-          options={[
-            { id: '', label: t('filters.usage.any') },
-            { id: 'used', label: t('filters.usage.used') },
-            { id: 'unused', label: t('filters.usage.unused') },
-          ]}
-        />
+        <>
+          <FilterSelect
+            label={t('filters.usage.label')}
+            value={values.pouziti}
+            onChange={(id) => onChange({ pouziti: id as ModelFilters['pouziti'] })}
+            options={[
+              { id: '', label: t('filters.usage.any') },
+              { id: 'used', label: t('filters.usage.used') },
+              { id: 'unused', label: t('filters.usage.unused') },
+            ]}
+          />
+          <DayField
+            label={t('filters.updatedFrom')}
+            value={values.od}
+            max={values.do || undefined}
+            onChange={(od) => onChange({ od })}
+          />
+          <DayField
+            label={t('filters.updatedTo')}
+            value={values.do}
+            min={values.od || undefined}
+            onChange={(value) => onChange({ do: value })}
+          />
+        </>
       ) : null}
-      <DateField
-        label={t('filters.updatedFrom')}
-        value={values.od}
-        max={values.do || undefined}
-        onChange={(od) => onChange({ od })}
-      />
-      <DateField
-        label={t('filters.updatedTo')}
-        value={values.do}
-        min={values.od || undefined}
-        onChange={(value) => onChange({ do: value })}
-      />
     </>
   );
 }

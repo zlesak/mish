@@ -169,6 +169,9 @@ describe('result items (R45, R47)', () => {
     await within(texture).findByTestId('viewer');
     // The outline comes only from correctAnswer's letter → that letter's colour in the attempt.
     expect(viewerProps.last?.['correctArea']).toEqual({ textureId: 't-oblasti', color: '#ff0000' });
+    // #251: the result shows the question's texture too, with the selection and the outline drawn on it.
+    expect(viewerProps.last?.['activeTextureId']).toBe('t-oblasti');
+    expect(viewerProps.last?.['highlightOn']).toBe('shown');
     expect(within(texture).getAllByText(t('result.area', { letter: 'C' }))).toHaveLength(1);
   });
 
