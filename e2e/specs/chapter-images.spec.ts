@@ -28,6 +28,9 @@ test.afterEach(async () => {
   if (own) await deleteChapters([own.id]);
 });
 
+/** The caret to the very end of the text (Control+End; the Mac has no End key behaviour for this: Cmd+Down). */
+const toEnd = (page: Page) => page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: t.toolbar.label });
 
 async function chooseInsert(page: Page, item: string) {
@@ -49,7 +52,7 @@ test(
   async ({ page }) => {
     await openEditor(page, `/chapters/${own.id}/upravit`);
     await editorBox(page).click();
-    await page.keyboard.press('ControlOrMeta+End');
+    await toEnd(page);
     await chooseInsert(page, t.toolbar.image);
     const dialog = page.getByRole('dialog', { name: t.image.title });
     const uploaded = page.waitForResponse(
@@ -128,7 +131,9 @@ test(
   async ({ page }) => {
     await openEditor(page, `/chapters/${own.id}/upravit`);
     await editorBox(page).click();
-    await page.keyboard.press('ControlOrMeta+End');
+    await toEnd(page);
+    // A paste at the end of a paragraph joins its first block to that paragraph (as in any editor): paste on a new line.
+    await page.keyboard.press('Enter');
     await pasteHtml(page, WORD);
     const box = editorBox(page);
     await expect(box.getByRole('heading', { name: 'Stehenní kost' })).toBeVisible();
@@ -178,7 +183,7 @@ test(
 
     // A link to a chapter that does not exist is a finding of Kontrola (a warning: saving still works).
     await box.click();
-    await page.keyboard.press('ControlOrMeta+End');
+    await toEnd(page);
     await pasteHtml(page, '<p>Viz <a href="/chapters/ffffffffffffffffffffffff">zmizelou kapitolu</a>.</p>');
     await expect(page.getByText(/„zmizelou kapitolu“ vede na kapitolu, která neexistuje/).first()).toBeVisible({
       timeout: 15_000,

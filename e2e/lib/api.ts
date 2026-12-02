@@ -3,6 +3,8 @@
 // context that sends it. The UI flows themselves are tested through the UI (features/modely.feature); this is the
 // fast path for content a test needs to exist.
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { passwordOf, type TestUser } from './keycloak';
 import { allModelFiles, type UploadFile } from './models';
@@ -16,18 +18,68 @@ export function stackUrl(): string {
   return base;
 }
 
+/**
+ * The token of `user` is asked for once and kept in a file for the other workers and calls (the realm's access token
+ * lives 300 s; one is reused while it has a minute left). Every password grant of a user that races another one is a
+ * failed login in Keycloak's brute-force count (the simultaneous-grant 400 below), five of them lock the user for a
+ * minute: with many specs and workers asking for bart's token at the same moment the UI sign-in of the next test was
+ * answered "Neplatné jméno nebo heslo" (Full CI of PR #225, firefox, `user_temporarily_disabled`). The first call of a
+ * user (the seed step of the warm-up) writes the file; the others read it. (A separate warm-up step asking for all
+ * tokens at once raced the UI sign-ins of the same users and locked erik in a local run: not done.)
+ */
+export const tokenFile = (user: TestUser) =>
+  path.resolve(import.meta.dirname, `../.auth/token-${user}-${new URL(stackUrl()).port || 'default'}.json`);
+
+/** `exp` (seconds) of a JWT, or 0. */
+function expiryOf(token: string): number {
+  try {
+    return (JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { exp?: number }).exp ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** A kept token with more than `marginSeconds` left, or null. */
+export function keptToken(file: string, now = Date.now() / 1000, marginSeconds = 60): string | null {
+  try {
+    const { token } = JSON.parse(readFileSync(file, 'utf8')) as { token?: string };
+    return token && expiryOf(token) - now > marginSeconds ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepToken(file: string, token: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, JSON.stringify({ token }));
+  renameSync(temporary, file); // atomic: a reader never sees half a file
+}
+
+async function tokenFor(user: TestUser, baseURL: string): Promise<string> {
+  const file = tokenFile(user);
+  const kept = keptToken(file);
+  if (kept) return kept;
+  const anonymous = await playwrightRequest.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    // Workers may ask for the same user's token at the same moment; Keycloak answers one of them 400 and grants it when
+    // asked again. Only that 400 is retried (lib/token-retry.ts, M2-8); a wrong password fails at once.
+    const token = await grantWithRetry(user, () =>
+      anonymous.post('/auth/realms/mish/protocol/openid-connect/token', {
+        form: { grant_type: 'password', client_id: 'mish-e2e', username: user, password: passwordOf(user) },
+      }),
+    );
+    keepToken(file, token);
+    return token;
+  } finally {
+    await anonymous.dispose();
+  }
+}
+
 /** A request context signed in as `user` through the API. Dispose it when done. */
 export async function apiAs(user: TestUser): Promise<APIRequestContext> {
   const baseURL = stackUrl();
-  const anonymous = await playwrightRequest.newContext({ baseURL, ignoreHTTPSErrors: true });
-  // Workers may ask for the same user's token at the same moment; Keycloak answers one of them 400 and grants it when
-  // asked again. Only that 400 is retried (lib/token-retry.ts, M2-8); a wrong password fails at once.
-  const token = await grantWithRetry(user, () =>
-    anonymous.post('/auth/realms/mish/protocol/openid-connect/token', {
-      form: { grant_type: 'password', client_id: 'mish-e2e', username: user, password: passwordOf(user) },
-    }),
-  );
-  await anonymous.dispose();
+  const token = await tokenFor(user, baseURL);
   return playwrightRequest.newContext({
     baseURL,
     ignoreHTTPSErrors: true,
