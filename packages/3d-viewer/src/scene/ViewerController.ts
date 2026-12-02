@@ -1,6 +1,6 @@
 import { isAbortError, linkSignals } from './download';
 import { ThreeJSScene } from './ThreeJSScene';
-import type { BackgroundSpec, SceneCallbacks } from './types';
+import type { HighlightBase, BackgroundSpec, SceneCallbacks } from './types';
 
 /** A texture of a model as the host describes it. */
 export interface ViewerTexture {
@@ -36,6 +36,8 @@ export interface ViewerSelection {
   highlight?: { textureId: string; color: string } | null;
   /** The correct area of a result (#40), outlined on the main texture besides the highlight. */
   correctArea?: { textureId: string; color: string } | null;
+  /** Where highlights are drawn (#251); default `main`. */
+  highlightOn?: HighlightBase;
 }
 
 /** For tests and diagnostics (port of the old `getThreeDebugState`). */
@@ -80,6 +82,8 @@ export class ViewerController {
   private shown: ViewerSelection = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
   /** The correct area as of the last mask applied (it is part of every re-applied highlight). */
   private correct: { textureId: string; color: string } | null = null;
+  /** Where highlights are drawn, as of the last selection (#251). */
+  private highlightOn: HighlightBase = 'main';
   /**
    * Cancel scopes (DEVCR-V3 F1). Each model's loading operations (textures, display) carry the signal of that model
    * and of the current load generation: removing a model aborts only its own operations, the cancel button aborts the
@@ -213,12 +217,16 @@ export class ViewerController {
     opacity?: number,
     correct: { textureId: string; color: string } | null = this.correct,
   ) {
+    const base = this.highlightOn;
     return this.run(
       (s) =>
-        // The fifth argument only when there is a correct area, so the call of every other host is unchanged.
-        correct
-          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
-          : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
+        // The fifth (sixth) argument only when there is a correct area (another base), so the call of every other
+        // host is unchanged.
+        base === 'shown'
+          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base)
+          : correct
+            ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
+            : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
     );
   }
@@ -339,6 +347,7 @@ export class ViewerController {
     const correctChanged =
       correct?.textureId !== previousCorrect?.textureId || correct?.color !== previousCorrect?.color;
     this.correct = correct;
+    this.highlightOn = selection.highlightOn ?? 'main';
 
     if ((highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
       void this.applyMaskToMainTexture(

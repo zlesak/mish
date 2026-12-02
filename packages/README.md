@@ -35,7 +35,7 @@ Sdílené knihovny monorepa.
   `tools/guards`). Mutační testy lokálně: `pnpm --filter @mish/quiz-core mutation` (Stryker, R53, práh 80 %).
 
 - `3d-viewer/` (`@mish/3d-viewer`, #20): 3D scéna (Three.js) jako React komponenta `ModelViewer` – modely a textury
-  přes props, výběr oblastí jako události (kliknutím i ze seznamu oblastí z klávesnice), ovládání kamery z
+  přes props, výběr oblastí jako události (kliknutím i z comboboxu oblastí s hledáním z klávesnice), ovládání kamery z
   klávesnice, průběh načítání se zrušením, chyba s opakováním a náhradní zobrazení bez WebGL 2. Soubory stahuje
   `fetch` s hlavičkou `Authorization` (R16), odchod ze stránky stahování zruší. Sdílený singleton MF spolu s `three`
   (peer dependency, stejná přesná verze ve shellu i remotech). Texty v jmenném prostoru `viewer` katalogu

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EventManager } from './EventManager';
+import { CLICK_DRAG_THRESHOLD_PX, EventManager } from './EventManager';
 import { Model } from './Model';
 
 // Ported from the old core/EventManager.test.ts (6 tests). The Vaadin `$server.onColorPicked` became the
@@ -242,5 +242,137 @@ describe('EventManager', () => {
       color: '#00ff00',
       questionId: null,
     });
+  });
+
+  describe('#242: a drag that rotates the model is not a click on an area', () => {
+    /** A scene whose click would pick `#ffaa00` on texture-1, with the real canvas listening (registerClickHandler). */
+    function pickingScene() {
+      const canvas = document.createElement('canvas');
+      Object.defineProperty(canvas, 'getBoundingClientRect', {
+        value: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+        configurable: true,
+      });
+      const onAreaPicked = vi.fn();
+      const scene = new THREE.Scene();
+      const renderer = { domElement: canvas } as unknown as THREE.WebGLRenderer;
+      const manager = new EventManager(new THREE.PerspectiveCamera(), scene, renderer, canvas, onAreaPicked);
+      const texture = new THREE.Texture();
+      texture.image = { width: 2, height: 2 } as never;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map: texture }));
+      scene.add(mesh);
+      vi.spyOn(THREE.Raycaster.prototype, 'setFromCamera').mockImplementation(() => undefined);
+      vi.spyOn(THREE.Raycaster.prototype, 'intersectObjects').mockReturnValue([
+        { uv: new THREE.Vector2(0.5, 0.5), object: mesh } as never,
+      ]);
+      const originalCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+        if (tagName === 'canvas')
+          return {
+            width: 0,
+            height: 0,
+            getContext: () => ({
+              imageSmoothingEnabled: false,
+              drawImage: vi.fn(),
+              getImageData: () => ({ data: Uint8ClampedArray.from([255, 170, 0, 255]) }),
+            }),
+          } as never;
+        return originalCreateElement(tagName);
+      }) as typeof document.createElement);
+      const model = new Model('model-1', '/model.glb');
+      manager.registerClickHandler(
+        () => model,
+        () => 'texture-1',
+      );
+      const press = (x: number, y: number) =>
+        canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, bubbles: true }));
+      const click = (x: number, y: number) =>
+        canvas.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }));
+      return { manager, onAreaPicked, press, click, canvas };
+    }
+
+    it('a click after dragging the pointer further than the threshold picks nothing', () => {
+      const { onAreaPicked, press, click } = pickingScene();
+      press(10, 10);
+      click(10 + CLICK_DRAG_THRESHOLD_PX + 1, 10);
+      expect(onAreaPicked).not.toHaveBeenCalled();
+    });
+
+    it('a click whose pointer moved at most the threshold (hand jitter) still picks the colour', () => {
+      const { onAreaPicked, press, click } = pickingScene();
+      press(10, 10);
+      click(10 + CLICK_DRAG_THRESHOLD_PX, 10);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'texture-1', color: '#ffaa00' }));
+    });
+
+    it('the drag of one press does not swallow the next real click', () => {
+      const { onAreaPicked, press, click } = pickingScene();
+      press(10, 10);
+      click(80, 80);
+      press(50, 50);
+      click(51, 50);
+      expect(onAreaPicked).toHaveBeenCalledTimes(1);
+    });
+
+    it('dispose removes the pointerdown listener too', () => {
+      const { manager, onAreaPicked, press, click, canvas } = pickingScene();
+      const remove = vi.spyOn(canvas, 'removeEventListener');
+      manager.dispose();
+      expect(remove).toHaveBeenCalledWith('pointerdown', expect.any(Function));
+      press(10, 10);
+      click(10, 10);
+      expect(onAreaPicked).not.toHaveBeenCalled();
+    });
+  });
+
+  it('#251: picks the colour from the areas texture, not from the highlighted texture on screen', () => {
+    const canvas = document.createElement('canvas');
+    Object.defineProperty(canvas, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      configurable: true,
+    });
+    const onAreaPicked = vi.fn();
+    const scene = new THREE.Scene();
+    const renderer = { domElement: canvas } as unknown as THREE.WebGLRenderer;
+    const manager = new EventManager(new THREE.PerspectiveCamera(), scene, renderer, canvas, onAreaPicked);
+    // On screen: the main texture with the highlight blended in (a canvas); the areas texture is the model's mask.
+    const highlighted = { width: 4, height: 4, kind: 'highlighted' };
+    const areasImage = { width: 2, height: 2, kind: 'areas' };
+    const shown = new THREE.Texture();
+    shown.image = highlighted as never;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map: shown }));
+    scene.add(mesh);
+    const model = new Model('model-1', '/model.glb');
+    const mask = new THREE.Texture();
+    mask.image = areasImage as never;
+    model.addOtherTexture('texture-1', mask);
+    vi.spyOn(THREE.Raycaster.prototype, 'setFromCamera').mockImplementation(() => undefined);
+    vi.spyOn(THREE.Raycaster.prototype, 'intersectObjects').mockReturnValue([
+      { uv: new THREE.Vector2(0.5, 0.5), object: mesh } as never,
+    ]);
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName !== 'canvas') return originalCreateElement(tagName);
+      let drawn: { kind: string } | null = null;
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          imageSmoothingEnabled: false,
+          drawImage: (img: { kind: string }) => {
+            drawn = img;
+          },
+          getImageData: () => ({
+            data: Uint8ClampedArray.from(drawn?.kind === 'areas' ? [0, 255, 0, 255] : [128, 200, 64, 255]),
+          }),
+        }),
+      } as never;
+    }) as typeof document.createElement);
+
+    manager.createClickHandler(
+      () => model,
+      () => 'texture-1',
+    )({ clientX: 50, clientY: 50 } as MouseEvent);
+
+    expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'texture-1', color: '#00ff00' }));
   });
 });

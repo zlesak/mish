@@ -1,7 +1,7 @@
 # @mish/3d-viewer
 
-3D scéna MISH (#20) jako React komponenta: Three.js prohlížeč s ovládáním z klávesnice, výběrem oblastí (i ze
-seznamu jako klávesová alternativa kliknutí), stahováním s hlavičkou `Authorization` (R16) a náhradním zobrazením bez
+3D scéna MISH (#20) jako React komponenta: Three.js prohlížeč s ovládáním z klávesnice, výběrem oblastí (i z
+comboboxu s hledáním jako klávesová alternativa kliknutí), stahováním s hlavičkou `Authorization` (R16) a náhradním zobrazením bez
 WebGL 2. Singleton MF spolu s `three` (MF-01). Texty v jmenném prostoru `viewer` z `@mish/i18n`.
 
 ## Použití nad API modelů (M2-6)
@@ -22,7 +22,7 @@ const viewer = useRef<ModelViewerHandle>(null);
   onAreaSelect={(area) => …}
 />;
 
-// odkaz na oblast v textu kapitoly (#48): stejné zvýraznění jako klik v seznamu oblastí
+// odkaz na oblast v textu kapitoly (#48): stejné zvýraznění jako výběr v comboboxu oblastí
 viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 ```
 
@@ -44,10 +44,23 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   soubory všech modelů v `models`, chyba neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model
   aktivní (jen pro tutéž URL a `version`). Jiné chyby zůstávají chybou s „Zkusit znovu“.
 - **`highlightArea(modelId, textureId, color)`** (ref): barva se přiřadí oblasti se stejnou tolerancí jako klik na
-  model a použije se barva oblasti, takže zvýraznění je pixel po pixelu stejné jako výběr v seznamu; výběr se ohlásí
+  model a použije se barva oblasti, takže zvýraznění je pixel po pixelu stejné jako výběr v comboboxu; výběr se ohlásí
   a zavolá `onAreaSelect`; vrací `true`. Když `modelId` ještě není aktivní, požadavek počká, až ho hostitel zobrazí
   (vrací `false`, další požadavek ho nahradí). Textura nebo barva, která neodpovídá žádné oblasti v `areas`, nic
   nezvýrazní a ve vývoji zaloguje varování (`false`).
+- **Oblasti podle textury (#243):** oblasti patří textuře, k níž je CSV. Hostitel s přepínačem textur (detail modelu,
+  kvíz) předá `activeTextureId` (`null` = hlavní textura) a combobox nabídne jen oblasti zobrazené textury – hlavní
+  textura bez oblastí žádné, takže se combobox neukáže; přepnutí textury zruší výběr oblasti jiné textury
+  (`onAreaSelect(null)`). Hostitel bez přepínače (kapitola) `activeTextureId` vynechá: nabídnou se všechny oblasti a
+  vybraná se zvýrazní na hlavní textuře. `highlightArea` hledá ve všech oblastech.
+- **Výběr vs. tažení (#242):** klik vybírá oblast jen bez tažení – posun ukazatele mezi stiskem a klikem nejvýš
+  `CLICK_DRAG_THRESHOLD_PX` (5 px). Otáčení modelu tažením výběr nikdy nemění; klik mimo model nebo na barvu, která
+  není oblastí zobrazené textury, výběr ponechá (a `onAreaSelect` nevolá). Zrušit výběr jde jen tlačítkem „Zrušit
+  výběr oblasti“ v comboboxu (nebo přepnutím textury).
+- **Combobox oblastí** (ARIA 1.2, seznam s automatickým doplňováním) je na nativních prvcích, bez nového singletonu
+  `@mish/ui` na routě se scénou: psaní filtruje bez ohledu na velikost písmen a diakritiku a ohlásí počet, ↓/↑ mění
+  aktivní volbu (`aria-activedescendant`, fokus zůstává v textovém poli), Enter vybere, Escape zavře a vrátí text
+  výběru. V režimu písmen (`areaLabels="letters"`) se volby jmenují jen „Oblast C“ a hledá se jen v tom.
 
 ## GLB s Meshopt (R28)
 
