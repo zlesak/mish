@@ -4,7 +4,7 @@
 import { act, lazy, Suspense, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import type { RumOptions } from '@mish/rum';
@@ -17,6 +17,16 @@ type Metric = Parameters<Parameters<NonNullable<RumOptions['observeVitals']>>[0]
 const ttfb = { name: 'TTFB', value: 120, rating: 'good' } as Metric;
 const release = vi.fn(async () => new Response(JSON.stringify({ version: '2026.11.28-abcdef1' }), { status: 200 }));
 
+// React's `act` wants this flag; Testing Library sets it only when the test globals exist, which vitest does not provide.
+// Without it every update that lands while an `act` scope is open (an async fetch of the page) prints "not configured to
+// support act(...)". Testing Library still turns it off for the length of a `waitFor` and back.
+const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+beforeAll(() => {
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+});
+afterAll(() => {
+  delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+});
 let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell'] });
@@ -26,8 +36,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
-afterEach(() => {
-  root?.unmount();
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
   root = undefined;
   vi.useRealTimers();
   vi.restoreAllMocks();

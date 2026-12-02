@@ -49,6 +49,43 @@ export function keptToken(file: string, now = Date.now() / 1000, marginSeconds =
   }
 }
 
+/** `kid` (the signing key) in the header of a JWT, or null. */
+export function keyIdOf(token: string): string | null {
+  try {
+    return (
+      (JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8')) as { kid?: string }).kid ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A kept token outlives the stack that issued it (a recreated stack has a new realm with new signing keys, while the file
+ * says "valid for 4 more minutes"): every call with it was a 401. The token is only reused when its `kid` is one of the
+ * keys the running Keycloak publishes. Asked once per process and key, so the check costs one unauthenticated GET.
+ */
+const verifiedKeys = new Set<string>();
+async function signedByRunningStack(token: string, baseURL: string): Promise<boolean> {
+  const kid = keyIdOf(token);
+  if (!kid) return false;
+  const memo = `${baseURL} ${kid}`;
+  if (verifiedKeys.has(memo)) return true;
+  const anonymous = await playwrightRequest.newContext({ baseURL, ignoreHTTPSErrors: true });
+  try {
+    const response = await anonymous.get('/auth/realms/mish/protocol/openid-connect/certs');
+    if (!response.ok()) return false;
+    const { keys } = (await response.json()) as { keys?: { kid?: string }[] };
+    if (!keys?.some((key) => key.kid === kid)) return false;
+    verifiedKeys.add(memo);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await anonymous.dispose();
+  }
+}
+
 function keepToken(file: string, token: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
@@ -59,7 +96,7 @@ function keepToken(file: string, token: string): void {
 async function tokenFor(user: TestUser, baseURL: string): Promise<string> {
   const file = tokenFile(user);
   const kept = keptToken(file);
-  if (kept) return kept;
+  if (kept && (await signedByRunningStack(kept, baseURL))) return kept;
   const anonymous = await playwrightRequest.newContext({ baseURL, ignoreHTTPSErrors: true });
   try {
     // Workers may ask for the same user's token at the same moment; Keycloak answers one of them 400 and grants it when
