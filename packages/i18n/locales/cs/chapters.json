@@ -90,7 +90,9 @@
         "to": "Upraveno do {date}"
       }
     },
-    "create": "Vytvořit kapitolu"
+    "create": "Vytvořit kapitolu",
+    "groups": "Skupiny",
+    "joinByCode": "Zapsat se kódem"
   },
   "reader": {
     "title": "Kapitola",

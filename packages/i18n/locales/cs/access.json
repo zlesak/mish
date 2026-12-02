@@ -1,0 +1,105 @@
+{
+  "title": "Zpřístupnění",
+  "intro": "Kdo smí publikovanou kapitolu číst. Platí součet všech zpřístupnění, která právě platí.",
+  "loading": "Načítám zpřístupnění",
+  "error": "Zpřístupnění se nepodařilo načíst",
+  "retry": "Zkusit znovu",
+  "list": "Zpřístupnění kapitoly",
+  "empty": {
+    "title": "Kapitola není nikomu zpřístupněna",
+    "text": "Přidejte zpřístupnění: všem přihlášeným, skupině nebo jednomu studentovi."
+  },
+  "warning": {
+    "title": "Kapitolu teď nikdo nečte",
+    "text": "Kapitola je publikovaná, ale žádné zpřístupnění teď neplatí. Studenti ji neuvidí, dokud ji někomu nezpřístupníte."
+  },
+  "target": {
+    "all": "Všichni přihlášení",
+    "group": "Skupina {name}",
+    "groupHidden": "Skupina jiného učitele",
+    "user": "Student {name}",
+    "userUnknown": "Student (ID …{tail})"
+  },
+  "interval": {
+    "always": "Bez časového omezení",
+    "from": "od {from}",
+    "to": "do {to}",
+    "range": "od {from} do {to}"
+  },
+  "status": {
+    "active": "Platí",
+    "inactive": "Neplatí"
+  },
+  "origin": {
+    "direct": "Přímé zpřístupnění",
+    "course": "Z kurzu (odebírá se v kurzu)"
+  },
+  "remove": {
+    "button": "Odebrat",
+    "label": "Odebrat zpřístupnění: {target}",
+    "title": "Odebrat zpřístupnění?",
+    "text": "Studenti, kteří měli přístup jen tímto zpřístupněním, kapitolu přestanou vidět.",
+    "target": "Zpřístupnění: {target}",
+    "confirm": "Odebrat zpřístupnění",
+    "cancel": "Ponechat",
+    "close": "Zavřít",
+    "pending": "Odebírám",
+    "done": "Zpřístupnění odebráno.",
+    "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
+    "inherited": "Toto zpřístupnění je zděděné z kurzu, odebírá se v kurzu."
+  },
+  "add": {
+    "title": "Přidat zpřístupnění",
+    "kind": "Komu",
+    "kinds": {
+      "all": "Všem přihlášeným",
+      "group": "Skupině",
+      "user": "Jednomu studentovi"
+    },
+    "kindPlaceholder": "Vyberte, komu",
+    "student": {
+      "button": "Vybrat studenta",
+      "change": "Změnit studenta",
+      "chosen": "Vybraný student: {name}",
+      "none": "Student není vybraný",
+      "required": "Vyberte studenta."
+    },
+    "group": {
+      "label": "Skupina",
+      "placeholder": "Vyberte skupinu",
+      "loading": "Načítám vaše skupiny",
+      "error": "Skupiny se nepodařilo načíst",
+      "empty": "Nemáte žádnou skupinu.",
+      "create": "Založit skupinu",
+      "required": "Vyberte skupinu."
+    },
+    "from": "Od (nepovinné)",
+    "to": "Do (nepovinné)",
+    "intervalHelp": "Prázdné pole znamená bez omezení. Den „do“ platí celý.",
+    "order": "Den „do“ musí být po dni „od“.",
+    "invalid": "Zadejte platné datum.",
+    "submit": "Zpřístupnit",
+    "pending": "Přidávám",
+    "done": "Zpřístupnění přidáno.",
+    "groupGone": "Tuto skupinu nemůžete použít. Vyberte jinou."
+  },
+  "picker": {
+    "title": "Vybrat studenta",
+    "close": "Zavřít",
+    "search": "Hledat studenta podle jména nebo loginu",
+    "list": "Nalezení studenti",
+    "count": "{count, plural, =0 {Žádný student} one {# student} few {# studenti} other {# studentů}}",
+    "pick": "Vybrat",
+    "cancel": "Zrušit",
+    "hint": "Hledat jde od 3 znaků. Zobrazí se nejvýš 20 studentů; kdo se ještě nikdy nepřihlásil, se musí zapsat kódem skupiny.",
+    "short": {
+      "title": "Zadejte aspoň 3 znaky",
+      "text": "Studenty nelze procházet všechny, hledejte podle jména nebo loginu."
+    },
+    "empty": {
+      "title": "Nikoho jsem nenašel",
+      "text": "Student se musel aspoň jednou přihlásit. Jinak se zapíše sám kódem skupiny."
+    },
+    "error": "Hledání se nepodařilo"
+  }
+}

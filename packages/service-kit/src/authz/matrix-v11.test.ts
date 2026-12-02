@@ -67,15 +67,12 @@ describe('v1.1 matrix (ADR 0007)', () => {
       expect(matrix.actions.get('group.join-by-code')?.cells[role]).toEqual({ effect: 'allow', when: [] });
   });
 
-  it('fail closed: a new action on an operation the app already serves has no operations until its item links it', () => {
-    // quiz.list-issues was linked to listQuizzes by V11-10 (QZ-047), see the next test; the others wait for their item.
-    for (const [action, item, operation] of [['model.read-previous-tree', 'V11-9', 'downloadModelFile']] as const) {
+  it('fail closed: every v1.1 action on an operation the app already served is now linked by its item (no gap left)', () => {
+    for (const action of ['quiz.list-issues', 'model.read-previous-tree'] as const) {
       const [object, name] = action.split('.') as [string, string];
       const def = raw.objects[object]?.actions[name];
-      expect(def?.operations, action).toEqual([]);
-      expect(def?.contractGap, action).toContain(item);
-      expect(def?.contractGap, action).toContain(operation);
-      expect(matrix.operations.get(operation), operation).not.toContain(action);
+      expect(def?.operations?.length, action).toBeGreaterThan(0);
+      expect(def?.contractGap, action).toBeUndefined();
     }
   });
 
@@ -85,6 +82,19 @@ describe('v1.1 matrix (ADR 0007)', () => {
     expect(issues?.contractGap).toBeUndefined();
     expect(matrix.operations.get('listQuizzes')).toContain('quiz.list-issues');
     expect(matrix.operations.get('listMyAttempts')).toEqual(['attempt.list-own']);
+  });
+
+  it('FILE-028 (V11-9): model.read-previous-tree is linked to downloadModelFile, allowed only with attempt-snapshot', () => {
+    const def = raw.objects['model']?.actions['read-previous-tree'];
+    expect(def?.operations).toEqual(['downloadModelFile']);
+    expect(def?.contractGap).toBeUndefined();
+    expect(matrix.operations.get('downloadModelFile')).toContain('model.read-previous-tree');
+    for (const role of ['student', 'teacher', 'admin'] as const) {
+      const cell = matrix.actions.get('model.read-previous-tree')?.cells[role];
+      expect([cell?.effect, cell?.when]).toEqual(['allow', ['attempt-snapshot']]);
+    }
+    // The role gate does not change: every signed-in user may try a download.
+    expect(requiredRoles(matrix, 'downloadModelFile')).toEqual([]);
   });
 
   it('every operation described ahead (x-mish-status: planned) names who implements it', () => {

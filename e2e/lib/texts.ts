@@ -12,6 +12,8 @@ import quizPlayerCs from '../../packages/i18n/locales/cs/quiz-player.json' with 
 import quizResultsCs from '../../packages/i18n/locales/cs/quiz-results.json' with { type: 'json' };
 import dashboardCs from '../../packages/i18n/locales/cs/dashboard.json' with { type: 'json' };
 import docsCs from '../../packages/i18n/locales/cs/docs.json' with { type: 'json' };
+import accessCs from '../../packages/i18n/locales/cs/access.json' with { type: 'json' };
+import groupsCs from '../../packages/i18n/locales/cs/groups.json' with { type: 'json' };
 import errorsCs from '../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: 'json' };
 
@@ -29,6 +31,9 @@ export const texts = {
   'quiz-results': quizResultsCs,
   errors: errorsCs,
   viewer: viewerCs,
+  // Groups and chapter access (V11-8, #120).
+  access: accessCs,
+  groups: groupsCs,
 };
 
 /** A cs catalog text by reference `<namespace>:<dotted.key>` (features name texts this way). */

@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { ObjectId, type ClientSession, type Collection, type Db, type Filter, type MongoClient } from 'mongodb';
 import {
   AuditLog,
@@ -14,14 +14,12 @@ import {
   type Result,
 } from '@mish/service-kit';
 import {
+  areasOf,
   checkFileTree,
   checkMainTexture,
-  decodeText,
   deriveTextures,
-  parseAreasCsv,
   uploadIdsOf,
   type InputFileDesc,
-  type ModelFileNode,
 } from '@mish/model-files';
 import { UsersPublicApi } from '../users';
 import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
@@ -34,15 +32,20 @@ import {
   NOT_IN_USE,
   modelLocation,
   nameKey,
+  previousFileIds,
   toObjectId,
   UPLOADS_COLLECTION,
   type ListQuery,
   type ModelDocument,
   type ModelInput,
+  type ImpactInput,
   type ModelUpdate,
   type UploadDocument,
 } from './model';
+import { MAX_IMPACT_ITEMS, quizImpacts, type QuizImpact } from './impact';
+import { distinctCsvIds, MAX_PREVIEW_CSV_FILES, readCsvs, storedTree } from './tree-files';
 import { OwnerDirectory } from './options';
+import { ModelChapterAreaLinks, ModelQuizQuestions, type ChapterAreaLinkLoss } from './ports';
 import { ModelConversion } from './processing/convert/conversion';
 
 interface ProcessingPayload {
@@ -72,6 +75,10 @@ export class ModelsService implements OnModuleInit {
     private readonly owners: OwnerDirectory,
     private readonly users: UsersPublicApi,
     private readonly conversion: ModelConversion,
+    // Ports of `quizzes` and `chapters` (ports.ts): optional so a test may build ModelsModule alone; the preview
+    // refuses without them instead of reporting "no impact".
+    @Optional() @Inject(ModelQuizQuestions) private readonly quizQuestions?: ModelQuizQuestions,
+    @Optional() @Inject(ModelChapterAreaLinks) private readonly chapterLinks?: ModelChapterAreaLinks,
   ) {}
 
   models(db: Db = this.mongo.db()): Collection<ModelDocument> {
@@ -197,10 +204,36 @@ export class ModelsService implements OnModuleInit {
     modelId: string,
     session: ClientSession,
   ): Promise<Result<Map<string, UploadDocument>, AppError>> {
+    const checked = await this.checkUploads(tree, owner, session);
+    if (!checked.ok) return checked;
+    const usable = checked.value;
+    const oids = uploadIdsOf(tree)
+      .map(toObjectId)
+      .filter((o): o is ObjectId => o !== null);
+    // Reserve: a concurrent createModel with the same uploads finds them used (conditional write).
+    const reserved = await this.uploads().updateMany(
+      { _id: { $in: oids }, ownerId: owner, modelId: null, state: 'clean' },
+      { $set: { modelId } },
+      { session },
+    );
+    if (reserved.modifiedCount !== usable.size)
+      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }] });
+    return ok(usable);
+  }
+
+  /**
+   * R30 without reserving (reserveUploads, previewModelImpact): the tree names the caller's own checked, unused
+   * uploads in a valid structure. Unknown, foreign, failed or used → 422 UPLOAD_UNKNOWN; checking → 409.
+   */
+  private async checkUploads(
+    tree: InputFileDesc,
+    owner: string,
+    session?: ClientSession,
+  ): Promise<Result<Map<string, UploadDocument>, AppError>> {
     const ids = uploadIdsOf(tree);
     const oids = ids.map(toObjectId).filter((o): o is ObjectId => o !== null);
     const found = await this.uploads()
-      .find({ _id: { $in: oids }, ownerId: owner }, { session })
+      .find({ _id: { $in: oids }, ownerId: owner }, session === undefined ? {} : { session })
       .toArray();
     const usable = new Map(
       found
@@ -225,14 +258,6 @@ export class ModelsService implements OnModuleInit {
     if (pending.length > 0)
       return err({ code: 'FILE_SCAN_PENDING', params: { fileNames: pending.map((u) => u.fileName) } });
     if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
-    // Reserve: a concurrent createModel with the same uploads finds them used (conditional write).
-    const reserved = await this.uploads().updateMany(
-      { _id: { $in: oids }, ownerId: owner, modelId: null, state: 'clean' },
-      { $set: { modelId } },
-      { session },
-    );
-    if (reserved.modifiedCount !== usable.size)
-      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }] });
     return ok(usable);
   }
 
@@ -364,6 +389,48 @@ export class ModelsService implements OnModuleInit {
     }
   }
 
+  // --------------------------------------------------------------------------------------------- impact (MOD-019)
+
+  /**
+   * previewModelImpact (R63): the proposed tree is checked like updateModel checks it (the caller's own checked uploads,
+   * FILE-005; checking → 409 FILE_SCAN_PENDING) and its CSVs are read straight from the uploads, so the impact is known
+   * before anything is saved or processed. Nothing is written or reserved.
+   */
+  async previewImpact(
+    doc: ModelDocument,
+    input: ImpactInput,
+    principal: Principal,
+  ): Promise<Result<{ quizzes: QuizImpact[]; chapters: ChapterAreaLinkLoss[] }, AppError>> {
+    if (this.quizQuestions === undefined || this.chapterLinks === undefined)
+      throw new Error('previewModelImpact: the quizzes or chapters port is not provided');
+    // DEVCR MAJOR-1: the work is bounded by distinct files, refused before anything is read.
+    if (distinctCsvIds(input.files).length > MAX_PREVIEW_CSV_FILES)
+      return err({
+        code: 'VALIDATION_FAILED',
+        errors: [{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: MAX_PREVIEW_CSV_FILES } }],
+      });
+    const checked = await this.checkUploads(input.files, principal.sub);
+    if (!checked.ok) return checked;
+    const db = this.mongo.db();
+    const csv = await readCsvs(input.files, checked.value, (id) => readAll(db, new ObjectId(id)));
+    if (!csv.ok) return csv;
+    const root = storedTree(input.files, checked.value);
+    const after = areasOf(deriveTextures(root, (id) => csv.value.get(id) ?? null));
+    const before = areasOf(doc);
+    const modelId = doc._id.toHexString();
+    const [uses, links] = await Promise.all([
+      this.quizQuestions.textureQuestionsUsing(modelId),
+      this.chapterLinks.areaLinksLost(modelId, before, after),
+    ]);
+    return ok({
+      quizzes: quizImpacts(uses, before, after),
+      chapters: links
+        .filter((l) => l.links > 0)
+        .slice(0, MAX_IMPACT_ITEMS)
+        .map((l) => ({ chapterId: l.chapterId, name: l.name, links: l.links })),
+    });
+  }
+
   // ------------------------------------------------------------------------------------------------- processing
 
   /** The last attempt that fails unexpectedly compensates first, so the model is not left `processing` forever. */
@@ -407,36 +474,15 @@ export class ModelsService implements OnModuleInit {
     );
 
     await ctx.progress(10, 'CSV');
-    const csvText = new Map<string, string>();
-    const csvNodes: InputFileDesc[] = [];
-    const collect = (n: InputFileDesc) => {
-      if (n.fileSenseType === 'CSV_FILE') csvNodes.push(n);
-      for (const c of n.relatedFiles ?? []) collect(c);
-    };
-    collect(tree);
-    for (const node of csvNodes) {
-      const upload = files.get(node.uploadId);
-      const fileName = upload?.fileName ?? node.uploadId;
-      const text = decodeText(await readAll(ctx.db, new ObjectId(node.uploadId)));
-      const parsed = text === null ? null : parseAreasCsv(text);
-      if (parsed === null || parsed.errors.length > 0) {
-        await this.failProcessing(ctx, model, mode);
-        throw new OperationFailedError({
-          code: 'CSV_INVALID',
-          params: { fileName, lines: parsed === null ? [1] : parsed.errors.map((e) => e.line) },
-        });
-      }
-      csvText.set(node.uploadId, text!);
+    const csv = await readCsvs(tree, files, (id) => readAll(ctx.db, new ObjectId(id)));
+    if (!csv.ok) {
+      await this.failProcessing(ctx, model, mode);
+      throw new OperationFailedError(csv.error);
     }
+    const csvText = csv.value;
 
     await ctx.progress(60, 'TEXTURES');
-    const stored = (n: InputFileDesc): ModelFileNode => ({
-      id: n.uploadId,
-      name: n.name ?? files.get(n.uploadId)?.fileName ?? null,
-      senseType: n.fileSenseType,
-      relatedFiles: (n.relatedFiles ?? []).map(stored),
-    });
-    const root = stored(tree);
+    const root = storedTree(tree, files);
     const textures = deriveTextures(root, (id) => csvText.get(id) ?? null);
 
     // CONVERT (ADR 0005 R28/R29, M2-12): in a worker thread; a failure is a warning, the model keeps its original.
@@ -473,8 +519,27 @@ export class ModelsService implements OnModuleInit {
         { session, returnDocument: 'after' },
       );
       if (after === null) return null;
-      // The old tree is released (MOD-008: deleted only after the switch), the new one belongs to the model.
-      if (oldIds.length > 0)
+      // MOD-020 (R64): a model a quiz uses keeps its old tree for the attempts and results whose snapshot names it.
+      // Decided in this transaction on the switched document: the usage consumer writes the same document, so a
+      // concurrent QuizModelsChanged conflicts with the switch and one of them retries.
+      const retain = oldIds.length > 0 && (after.usage.quizzes ?? []).length > 0;
+      if (retain) {
+        await models.updateOne(
+          { _id: oid },
+          {
+            $push: {
+              previousTrees: { version: after.version, fileIds: oldIds, files: model.files, retainedAt: new Date() },
+            },
+          },
+          { session },
+        );
+        await uploads.updateMany(
+          { _id: { $in: oldIds.map((i) => new ObjectId(i)) } },
+          { $set: { modelId, state: 'retained' } },
+          { session },
+        );
+      } else if (oldIds.length > 0)
+        // MOD-008: otherwise the old tree is released (deleted only after the switch), the new one belongs to the model.
         await uploads.updateMany(
           { _id: { $in: oldIds.map((i) => new ObjectId(i)) } },
           { $set: { modelId: null, state: 'released', expiresAt: new Date(0) } },
@@ -487,16 +552,16 @@ export class ModelsService implements OnModuleInit {
         aggregate: { type: 'model', id: modelId },
         data: { modelId, name: after.name, state: after.state, version: after.version, ownerId: after.ownerId },
       });
-      return after;
+      return { after, retain };
     }, ctx.client);
     if (switched === null) {
       await uploads.updateMany(
-        { modelId, _id: { $nin: model.fileIds.map((i) => new ObjectId(i)) } },
+        { modelId, _id: { $nin: keptIds(model).map((i) => new ObjectId(i)) } },
         { $set: { modelId: null } },
       );
       throw new OperationFailedError({ code: 'NOT_FOUND' });
     }
-    await this.deleteReleased(ctx.db, oldIds);
+    if (!switched.retain) await this.deleteReleased(ctx.db, oldIds);
     // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
     return {
       resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },
@@ -529,7 +594,8 @@ export class ModelsService implements OnModuleInit {
     const uploads = this.uploads(ctx.db);
     await this.inTransaction(async (session) => {
       await ctx.fence(session);
-      const keep = model.fileIds.map((i) => new ObjectId(i));
+      // The current tree and the older trees (MOD-020) stay the model's; only the replacement's uploads go back.
+      const keep = keptIds(model).map((i) => new ObjectId(i));
       await uploads.updateMany({ modelId, _id: { $nin: keep } }, { $set: { modelId: null } }, { session });
       if (mode === 'create') {
         // A new model disappears only while no chapter uses it (the same condition as deleteModel, W7-B): a draft
@@ -688,7 +754,10 @@ export class ModelsService implements OnModuleInit {
     const reserved = await this.uploads()
       .find({ modelId: id }, { projection: { _id: 1 } })
       .toArray();
-    const fileIds = [...new Set([...deleted.fileIds, ...reserved.map((u) => u._id.toHexString())])];
+    // MOD-021: the older trees (MOD-020) go with the model; their uploads are reserved for it too (`retained`).
+    const fileIds = [
+      ...new Set([...deleted.fileIds, ...previousFileIds(deleted), ...reserved.map((u) => u._id.toHexString())]),
+    ];
     const failed = await deleteFiles(this.mongo.db(), fileIds);
     await this.uploads().deleteMany({ modelId: id, _id: { $nin: failed.map((f) => new ObjectId(f)) } });
     return ok(undefined);
@@ -728,6 +797,9 @@ export class ModelsService implements OnModuleInit {
     return new Map(docs.map((d) => [d._id.toHexString(), d.name]));
   }
 }
+
+/** Files a model keeps through a failed or abandoned replacement: its current tree and its older trees (MOD-020). */
+const keptIds = (model: ModelDocument): string[] => [...model.fileIds, ...previousFileIds(model)];
 
 /** Ends a transaction with an expected failure (no retry, the Result carries it). */
 class Abort extends Error {

@@ -1,0 +1,140 @@
+{
+  "list": {
+    "title": "Skupiny",
+    "intro": "Skupiny studentů, kterým můžete zpřístupnit kapitoly. Vidíte jen své skupiny.",
+    "introAdmin": "Jako správce vidíte všechny skupiny.",
+    "loading": "Načítám skupiny",
+    "error": "Skupiny se nepodařilo načíst",
+    "retry": "Zkusit znovu",
+    "listLabel": "Skupiny",
+    "members": "{count, plural, =0 {Bez členů} one {# člen} few {# členové} other {# členů}}",
+    "source": {
+      "manual": "Ruční",
+      "moodle": "Z Moodlu"
+    },
+    "empty": {
+      "title": "Zatím nemáte žádnou skupinu",
+      "text": "Založte skupinu, přidejte do ní studenty nebo jim dejte kód pro zápis a pak jí zpřístupněte kapitolu."
+    },
+    "create": {
+      "open": "Nová skupina",
+      "title": "Nová skupina",
+      "name": "Název skupiny",
+      "description": "Popis (nepovinný)",
+      "submit": "Založit skupinu",
+      "pending": "Zakládám",
+      "cancel": "Zrušit",
+      "required": "Zadejte název skupiny.",
+      "done": "Skupina je založená."
+    },
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
+    "pagination": {
+      "label": "Stránkování skupin",
+      "previous": "Předchozí",
+      "next": "Další",
+      "page": "Strana {page, number}"
+    },
+    "back": "Zpět na kapitoly"
+  },
+  "detail": {
+    "title": "Skupina",
+    "loading": "Načítám skupinu",
+    "missing": "Tuto skupinu jsme nenašli. Možná byla smazána, nebo patří jinému učiteli.",
+    "errorTitle": "Skupinu se nepodařilo načíst",
+    "backToList": "Zpět na skupiny",
+    "retry": "Zkusit znovu",
+    "synced": "Skupina je synchronizovaná z Moodlu, ručně ji nelze měnit.",
+    "edit": {
+      "title": "Název a popis",
+      "name": "Název skupiny",
+      "description": "Popis (nepovinný)",
+      "submit": "Uložit",
+      "pending": "Ukládám",
+      "required": "Zadejte název skupiny.",
+      "done": "Skupina je uložená.",
+      "conflict": "Skupinu mezitím někdo změnil. Načetli jsme ji znovu, zkontrolujte změny a uložte je znovu."
+    },
+    "delete": {
+      "button": "Smazat skupinu",
+      "title": "Smazat skupinu?",
+      "text": "Skupina {name} se smaže spolu s kódem pro zápis. Studenti, kteří měli přístup ke kapitolám jen přes tuto skupinu, je přestanou vidět. Výsledky zůstanou.",
+      "confirm": "Smazat skupinu",
+      "cancel": "Ponechat",
+      "close": "Zavřít",
+      "pending": "Mažu",
+      "done": "Skupina je smazaná."
+    },
+    "members": {
+      "title": "Členové",
+      "count": "{count, plural, =0 {Skupina nemá žádné členy} one {# člen} few {# členové} other {# členů}}",
+      "list": "Členové skupiny",
+      "empty": "Skupina zatím nemá žádné členy. Přidejte je hledáním, nebo jim dejte kód pro zápis.",
+      "unnamed": "Smazaný uživatel",
+      "login": "login {login}",
+      "remove": "Odebrat",
+      "removeLabel": "Odebrat ze skupiny: {name}",
+      "removed": "Člen je odebrán.",
+      "removeTitle": "Odebrat člena?",
+      "removeText": "{name} ztratí přístup ke kapitolám, které měl jen přes tuto skupinu. Jeho výsledky zůstanou.",
+      "removeConfirm": "Odebrat člena",
+      "removeCancel": "Ponechat",
+      "removeClose": "Zavřít",
+      "removePending": "Odebírám"
+    },
+    "add": {
+      "title": "Přidat studenty",
+      "label": "Hledat studenta podle jména nebo loginu",
+      "help": "Hledat jde od 3 znaků, najdou se jen studenti, kteří se už aspoň jednou přihlásili. Ostatní se zapíší kódem.",
+      "short": "Zadejte aspoň 3 znaky.",
+      "searching": "Hledám",
+      "none": "Nikoho jsem nenašel. Student se musel aspoň jednou přihlásit, jinak se zapíše kódem.",
+      "error": "Hledání se nepodařilo",
+      "results": "Nalezení studenti",
+      "count": "{count, plural, =0 {Nikdo nenalezen} one {Nalezen # student} few {Nalezeni # studenti} other {Nalezeno # studentů}}",
+      "add": "Přidat",
+      "addLabel": "Přidat do skupiny: {name}",
+      "already": "Už je členem",
+      "done": "Člen je přidán.",
+      "pending": "Přidávám",
+      "unknown": "Tento student už mezi známými uživateli není. Požádejte ho, ať se zapíše kódem."
+    },
+    "code": {
+      "title": "Kód pro zápis",
+      "intro": "Student se kódem zapíše do skupiny sám. Kód sám přístup ke kapitolám nedává, jen členství ve skupině. Nový kód zneplatní předchozí.",
+      "none": "Skupina teď nemá žádný kód.",
+      "active": "Kód platí do {to}.",
+      "activeFrom": "Kód platí od {from} do {to}.",
+      "expired": "Kód už neplatí (platil do {to}).",
+      "notYet": "Kód ještě neplatí (platí od {from} do {to}).",
+      "from": "Platí od (nepovinné)",
+      "to": "Platí do",
+      "toHelp": "Poslední den platnosti, nejvýš rok od dneška.",
+      "toRequired": "Zadejte, do kdy kód platí.",
+      "order": "Den „do“ musí být po dni „od“.",
+      "invalid": "Zadejte platné datum.",
+      "generate": "Vygenerovat nový kód",
+      "generatePending": "Generuji",
+      "disable": "Vypnout kód",
+      "disableDone": "Kód je vypnutý.",
+      "issuedTitle": "Nový kód pro zápis",
+      "issuedText": "Zapište si ho nebo ho zkopírujte teď, podruhé se neukáže.",
+      "issuedLabel": "Vygenerovaný kód",
+      "copy": "Zkopírovat kód",
+      "copied": "Kód je zkopírovaný.",
+      "copyFailed": "Kód se nepodařilo zkopírovat, opište ho ručně."
+    }
+  },
+  "join": {
+    "title": "Zapsat se kódem",
+    "intro": "Kód vám dal vyučující. Zapíše vás do skupiny, jejímž studentům vyučující zpřístupňuje kapitoly.",
+    "label": "Kód pro zápis",
+    "help": "Velká a malá písmena ani pomlčky nehrají roli.",
+    "required": "Zadejte kód.",
+    "submit": "Zapsat se",
+    "pending": "Zapisuji",
+    "done": "Zapsáno do skupiny {name}",
+    "doneText": "Kapitoly, které vyučující této skupině zpřístupnil, najdete mezi kapitolami.",
+    "toChapters": "Přejít na kapitoly",
+    "another": "Zapsat se dalším kódem"
+  }
+}

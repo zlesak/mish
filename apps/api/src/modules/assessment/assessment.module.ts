@@ -8,6 +8,7 @@ import { QuizOwnersConsumer } from './owners.consumer';
 import { QuizzesForAssessment } from './ports';
 import { AssessmentPublicApi, AssessmentPublicApiImpl } from './public-api';
 import { ResultsService } from './results.service';
+import { AttemptSnapshotFilesModule } from './snapshot-files';
 import { ASSESSMENT_CLOCK, type Clock } from './time';
 
 // The `assessment` module (#27, ADR 0006 R44–R50, R52): attempts with server time, per-question saves, submission and
@@ -15,7 +16,8 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
 @Module({
   // UsersPublicApi (R32): student names in teachers' result lists. QuizzesPublicApi (M3-4): the quiz with its key for a
   // new attempt and the current showCorrectAnswers (R47); it implements the port this module owns (ports.ts).
-  imports: [UsersModule, QuizzesModule],
+  // AttemptSnapshotFilesModule (global): the `models` port attempt-snapshot (FILE-028, V11-9), read-only.
+  imports: [UsersModule, QuizzesModule, AttemptSnapshotFilesModule],
   controllers: [AttemptsController, ResultsController],
   providers: [
     AttemptsService,
