@@ -45,6 +45,7 @@ Keycloak realmu `mish` má pro `mish-spa` povolenou i adresu `https://localhost:
 
 ```bash
 cp infra/staging.env.example infra/staging.env
+infra/deploy/ensure-keys.sh        # vygeneruje ANALYTICS_LEARNER_KEY (šablona ho nemá, ADR 0008 R73)
 # Proxy s vlastní CA (např. firemní TLS proxy na notebooku): CA jako BuildKit secret, nikdy v repu ani v image
 EXTRA_CA_FILE=/cesta/k/ca.pem infra/deploy/build-images.sh     # vypíše verzi, např. 2026.11.28-e90639d
 infra/deploy/deploy.sh 2026.11.28-e90639d
@@ -259,7 +260,13 @@ z brány; s certifikátem od Let's Encrypt musí soubor obsahovat celý řetěze
 Stejné soubory a skripty. Rozdíly: `staging.env` s doménou VM a porty 80/443 (na hostiteli; nginx v kontejneru
 dál poslouchá na 8080/8443 bez roota), hesla generovaná
 (`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu; stejně i `GROUP_CODE_KEY`, klíč
-HMAC kódů pro zápis do skupiny – jeho změna zneplatní vydané kódy, R62), skutečný certifikát
+HMAC kódů pro zápis do skupiny – jeho změna zneplatní vydané kódy, R62, a `ANALYTICS_LEARNER_KEY`, klíč HMAC
+pseudonymu studenta v analytice učení – ADR 0008 R73: povinný, ≥ 32 znaků, vývojový klíč app odmítne; jeho změna
+začne novou řadu pseudonymů, staré záznamy doběhnou retencí 395 dní a přehled studenta o sobě je přestane vidět;
+retence surových záznamů je TTL index z migrace `20261203000000-analytics-indexes.cjs`, změna = nová migrace
+`collMod`, ne úprava té staré; vygeneruje ho `infra/deploy/ensure-keys.sh` a patří do `staging.env.sops`, veřejný ani
+krátký klíč app v produkci nepřijme), **`FEATURE_FLAGS` bez `"analytics.collect":true`, dokud sběr neschválí
+pověřenec (ADR 0008 R74, #110)**, skutečný certifikát
 ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
 `start` s produkčním realmem. Verze a changelog vydání dělá release-please (R21,
 `.github/workflows/release.yml`, jen PR a tag, nic nenasazuje); image staví (jednou za běh),

@@ -1,6 +1,6 @@
 import { OpenFeature, TypedInMemoryProvider, type Client } from '@openfeature/web-sdk';
 import { useCallback, useSyncExternalStore } from 'react';
-import { defaultFlagValues, FLAGS, webFlagValues, type FlagName, type WebFlagValues } from './flags.js';
+import { WEB_FLAGS, webFlagDefaults, type WebFlagName, type WebFlagValues } from './web-flags.js';
 import { unknownFlagHook, type FlagLogger } from './unknown-flag-hook.js';
 
 /** OpenFeature domain of the app's flags in the browser (the SDK keeps one API per page, shared by shell and remotes). */
@@ -30,7 +30,7 @@ export const WEB_FLAGS_TIMEOUT_MS = 3_000;
 function readValues(body: unknown): WebFlagValues {
   if (typeof body !== 'object' || body === null || Array.isArray(body))
     throw new TypeError('flags body is not an object');
-  const values: Record<string, boolean> = { ...webFlagValues(defaultFlagValues()) };
+  const values: Record<string, boolean> = { ...webFlagDefaults() };
   for (const name of Object.keys(values)) {
     const value = (body as Record<string, unknown>)[name];
     if (typeof value === 'boolean') values[name] = value;
@@ -67,7 +67,7 @@ export async function initWebFlags(options: WebFlagsOptions = {}): Promise<void>
       { 'event.dataset': 'mish.flags', 'error.message': error instanceof Error ? error.message : String(error) },
       'feature flags unavailable, using the defaults',
     );
-    values = webFlagValues(defaultFlagValues());
+    values = webFlagDefaults();
   }
   const provider = new TypedInMemoryProvider(
     Object.fromEntries(
@@ -89,15 +89,18 @@ export async function initWebFlags(options: WebFlagsOptions = {}): Promise<void>
   for (const listener of listeners.get(domain) ?? []) listener();
 }
 
-/** Default of a known flag; false for a name the list does not know (OpenFeature then logs the warning). */
+/**
+ * Default of a known web flag; false for any other name (OpenFeature then logs the warning). A server-only flag is never
+ * served to the browser, so its value here is always false.
+ */
 const defaultOf = (name: string): boolean =>
-  (FLAGS as Record<string, { default: boolean } | undefined>)[name]?.default ?? false;
+  (WEB_FLAGS as Record<string, { default: boolean } | undefined>)[name]?.default ?? false;
 
 /**
  * The current value of a boolean flag for code outside React (the shell's RUM kill switch, W13): the loaded value once
  * initWebFlags has finished, the typed default before.
  */
-export function flagValue(name: FlagName, domain: string = WEB_FLAGS_DOMAIN): boolean {
+export function flagValue(name: WebFlagName, domain: string = WEB_FLAGS_DOMAIN): boolean {
   return clientOf(domain).getBooleanValue(name, defaultOf(name));
 }
 
@@ -106,7 +109,7 @@ export function flagValue(name: FlagName, domain: string = WEB_FLAGS_DOMAIN): bo
  * first render). An unknown name returns false
  * and logs a warning (OpenFeature returns the default).
  */
-export function useFlag(name: FlagName, domain: string = WEB_FLAGS_DOMAIN): boolean {
+export function useFlag(name: WebFlagName, domain: string = WEB_FLAGS_DOMAIN): boolean {
   const fallback = defaultOf(name);
   const subscribe = useCallback(
     (onChange: () => void) => {
