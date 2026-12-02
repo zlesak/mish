@@ -117,5 +117,26 @@
       "text": "Try another part of the name."
     },
     "error": "The search failed"
+  },
+  "publish": {
+    "title": "Who can read the chapter",
+    "audience": "Who",
+    "audiences": {
+      "all": "All signed-in users (default)",
+      "selected": "Selected groups and students only"
+    },
+    "addGroup": "Add group",
+    "addStudent": "Add student",
+    "chosen": "Selected groups and students",
+    "noneChosen": "Nobody is selected yet.",
+    "removeChosen": "Remove from selection: {target}",
+    "required": "Select at least one group or student.",
+    "max": "You can select at most 50 groups and students.",
+    "allExists": {
+      "title": "The chapter is already available to all signed-in users",
+      "text": "To publish it for selected readers only, first remove that access in the Access panel on the chapter page. Otherwise publish it for all signed-in users."
+    },
+    "existing": "{count, plural, one {The access the chapter already has stays.} other {The # accesses the chapter already has stay.}} You can change them in the Access panel on the chapter page.",
+    "quizzes": "Quizzes of the chapter are visible to the same students as the chapter."
   }
 }

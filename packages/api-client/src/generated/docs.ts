@@ -471,6 +471,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -716,6 +718,67 @@ export interface ContentFinding {
   code: string;
   blockId?: string;
   params?: ContentFindingParams;
+}
+
+export type PublishAccessAudience = (typeof PublishAccessAudience)[keyof typeof PublishAccessAudience];
+
+export const PublishAccessAudience = {
+  'all-authenticated': 'all-authenticated',
+  selected: 'selected',
+} as const;
+
+export type PublishTargetType = (typeof PublishTargetType)[keyof typeof PublishTargetType];
+
+export const PublishTargetType = {
+  user: 'user',
+  group: 'group',
+} as const;
+
+/**
+ * Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.
+ */
+export interface PublishTarget {
+  type: PublishTargetType;
+  /**
+   * Povinné pro `user`.
+   * @minLength 1
+   * @maxLength 64
+   */
+  userId?: string;
+  groupId?: Id;
+}
+
+/**
+ * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+ * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+ */
+export interface PublishAccess {
+  audience: PublishAccessAudience;
+  /**
+   * Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.
+   * @minItems 1
+   * @maxItems 50
+   */
+  targets?: PublishTarget[];
+  /**
+   * Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.
+   * @nullable
+   */
+  validFrom?: string | null;
+  /**
+   * Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).
+   * @nullable
+   */
+  validTo?: string | null;
+}
+
+/**
+ * Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
+ * se chová jako dřív (CRS-013).
+ */
+export interface PublishChapterInput {
+  version: ExpectedVersion;
+  access?: PublishAccess;
 }
 
 /**

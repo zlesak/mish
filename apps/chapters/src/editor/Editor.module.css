@@ -163,3 +163,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Why the last publish was refused (DEVCR MAJOR-2), above the choice of readers in the publish dialog. */
+.refusal {
+  margin: 0;
+  color: var(--mish-color-danger);
+  font-weight: var(--mish-font-weight-semibold);
+}

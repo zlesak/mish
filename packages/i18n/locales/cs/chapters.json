@@ -309,7 +309,9 @@
       "published": "Studenti uvidí změny hned po uložení.",
       "back": "Zpět k úpravám",
       "confirm": "Přesto publikovat",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "titlePlain": "Publikovat kapitolu",
+      "confirmPlain": "Publikovat"
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",

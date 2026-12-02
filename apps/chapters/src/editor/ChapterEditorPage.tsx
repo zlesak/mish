@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useGetChapter } from '@mish/api-client/chapters';
@@ -7,6 +8,7 @@ import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
+import type { PublishChoice, PublishFailure } from '../access/publish-choice';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { ChapterEditor } from './ChapterEditor';
@@ -23,7 +25,19 @@ export function ChapterEditPage(props: RemoteAppProps) {
   const viewer = useViewer();
   const problemText = useProblemText();
   const chapterId = useParams().chapterId ?? '';
-  const publishFailed = (useLocation().state as { publishFailed?: boolean } | null)?.publishFailed === true;
+  const state = useLocation().state as {
+    publishFailed?: boolean;
+    publishProblem?: string | null;
+    publishChoice?: PublishChoice | null;
+  } | null;
+  // One object per navigation (the form compares it to notice a new refusal).
+  const failed = state?.publishFailed === true;
+  const publishProblem = state?.publishProblem ?? null;
+  const publishChoice = state?.publishChoice ?? null;
+  const publishFailed = useMemo<PublishFailure | undefined>(
+    () => (failed ? { problem: publishProblem, choice: publishChoice } : undefined),
+    [failed, publishProblem, publishChoice],
+  );
   const query = useGetChapter(chapterId, {
     query: { retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 2 },
   });

@@ -143,6 +143,8 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | model používaný kapitolami nebo kvízy nejde smazat (dnes `Validation`) | 409 | `/problems/model-in-use` | `MODEL_IN_USE` | `chapters`, `quizzes` (`{ id, name }`) |
 | (nové) ruční změna skupiny se zdrojem `moodle` | 409 | `/problems/group-synced` | `GROUP_SYNCED` | – |
 | (nové) zrušení zděděného zpřístupnění u kapitoly | 409 | `/problems/grant-inherited` | `GRANT_INHERITED` | `courseId` |
+| (nové, #248) publikování jen pro vybrané u kapitoly, která už má přímé zpřístupnění „všem přihlášeným“ (CRS-023) | 409 | `/problems/access-all-exists` | `ACCESS_ALL_EXISTS` | – |
+| (nové, #248) volba „jen vybraným“ u už publikované kapitoly bez přímého zpřístupnění „všem přihlášeným“ (CRS-023; s ním `ACCESS_ALL_EXISTS`) | 409 | `/problems/already-published` | `ALREADY_PUBLISHED` | – |
 | (nové, v1.1 R62) zápis do skupiny neplatným, prošlým, vypnutým nebo neexistujícím kódem | 422 | `/problems/join-code-invalid` | `JOIN_CODE_INVALID` | – |
 | (nové, v1.1 R61, R62) skupina by měla víc než 2000 členů (`addGroupMembers`, `joinGroup`) | 422 | `/problems/group-full` | `GROUP_FULL` | `maxMembers` |
 | (nové, v1.1 R62) víc než 10 neúspěšných pokusů o zápis kódem za hodinu (hlavička `Retry-After`) | 429 | `/problems/too-many-attempts` | `TOO_MANY_ATTEMPTS` | `retryAfterSeconds` |

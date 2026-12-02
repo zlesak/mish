@@ -505,6 +505,18 @@ paths:
         otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
         přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
         publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+
+        **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+        CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+        (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+        kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+        `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+        `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+        Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+        nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+        bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+        kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+        beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.publish-own, chapter.publish-others]
       requestBody:
@@ -512,7 +524,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: './common.yaml#/components/schemas/VersionInput'
+              $ref: '#/components/schemas/PublishChapterInput'
       responses:
         '200':
           description: Kapitola je publikovaná; `warnings` jsou nálezy, které publikování nebrání.
@@ -529,7 +541,14 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
-          $ref: './common.yaml#/components/responses/StaleUpdate'
+          description: |
+            `VERSION_CONFLICT` (zastaralá verze, `params.currentVersion`), `ACCESS_ALL_EXISTS` (volba `selected`
+            u kapitoly s přímým zpřístupněním „všem přihlášeným“) nebo `ALREADY_PUBLISHED` (volba `selected` u už
+            publikované kapitoly bez něj), CRS-023. Nic se nezměnilo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
@@ -930,6 +949,62 @@ components:
         params:
           type: object
           additionalProperties: true
+
+    PublishChapterInput:
+      type: object
+      description: |
+        Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
+        se chová jako dřív (CRS-013).
+      required: [version]
+      properties:
+        version:
+          $ref: './common.yaml#/components/schemas/ExpectedVersion'
+        access:
+          $ref: '#/components/schemas/PublishAccess'
+
+    PublishAccess:
+      type: object
+      description: |
+        Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+        `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+      required: [audience]
+      properties:
+        audience:
+          type: string
+          enum: [all-authenticated, selected]
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.
+          items:
+            $ref: '#/components/schemas/PublishTarget'
+        validFrom:
+          type: [string, 'null']
+          format: date-time
+          description: Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.
+        validTo:
+          type: [string, 'null']
+          format: date-time
+          description: Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).
+      additionalProperties: false
+
+    PublishTarget:
+      type: object
+      description: Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [user, group]
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Povinné pro `user`.
+        groupId:
+          $ref: './common.yaml#/components/schemas/Id'
+      additionalProperties: false
 
     ChapterPublication:
       type: object
