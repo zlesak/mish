@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
 import { remoteNames } from '@mish/mf-config';
@@ -13,6 +13,16 @@ import { infoSections, paths } from './paths';
 import { remoteForPath, remoteList, remotes } from './remotes';
 import { fakeKeycloak } from './test/auth';
 
+// React's `act` wants this flag; Testing Library sets it only when the test globals exist, which vitest does not provide.
+// Without it every update that lands while an `act` scope is open (an async fetch of the page) prints "not configured to
+// support act(...)". Testing Library still turns it off for the length of a `waitFor` and back.
+const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+beforeAll(() => {
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+});
+afterAll(() => {
+  delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+});
 let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell'] });
@@ -130,7 +140,7 @@ describe('route templates (RUM, FE-07)', () => {
       ),
     );
     expect(currentRumRoute()).toEqual({ route, remote });
-    root.unmount();
+    await act(async () => root.unmount());
   });
 
   // A remote renders the shell's Page inside its own <Routes> (MF-03): the chain includes the remote's route.
@@ -161,7 +171,7 @@ describe('route templates (RUM, FE-07)', () => {
       ),
     );
     expect(currentRumRoute()).toEqual({ route, remote: 'models' });
-    root.unmount();
+    await act(async () => root.unmount());
   });
 });
 
@@ -188,7 +198,7 @@ describe('administration redirect (#28)', () => {
         ),
       );
       expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/chapters');
-      root.unmount();
+      await act(async () => root.unmount());
     },
   );
 

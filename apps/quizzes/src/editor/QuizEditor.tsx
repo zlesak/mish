@@ -136,6 +136,8 @@ function QuizEditorForm({
   const [saveError, setSaveError] = useState<unknown>(null);
   const [announcement, setAnnouncement] = useState('');
   const [focus, setFocus] = useState<Focus | null>(null);
+  // Counts the refusals that still owe the alert the focus (a state, so it is served after the render that mounts it).
+  const [alertFocus, setAlertFocus] = useState(0);
   // One key per logical save: sending the same body again (a retry after a lost answer) reuses it, so the server cannot
   // create the quiz twice; a changed body is a new save and gets a new key.
   const keyRef = useRef<{ body: string; key: string } | null>(null);
@@ -284,6 +286,11 @@ function QuizEditorForm({
     (wanted && !wanted.disabled ? wanted : other)?.focus();
   }, [focus]);
 
+  // The alert exists only after the render that follows a refusal, so the focus waits for that commit, not for a frame.
+  useEffect(() => {
+    if (alertFocus > 0) blockedRef.current?.focus();
+  }, [alertFocus]);
+
   // ---- saving ----
   // The author's copy (with the key) is dropped, not refetched: the next editor reads it afresh.
   const invalidate = (id: string) => {
@@ -304,7 +311,7 @@ function QuizEditorForm({
     });
     if (uids.length > 0) setExpanded((current) => new Set([...current, ...uids]));
     // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix.
-    requestAnimationFrame(() => blockedRef.current?.focus());
+    setAlertFocus((n) => n + 1);
   }
 
   async function requestSave(intent: Intent) {
