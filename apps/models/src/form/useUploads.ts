@@ -50,9 +50,15 @@ const isBusy = (error: unknown) => isApiError(error) && (error.status === 429 ||
  * upload is retried for that one file. Removing or replacing a file aborts its upload and check. The files stay in
  * the form while the session is renewed (W10): uploads wait for the re-login and go on.
  */
-export function useUploads(deps: UploadDeps = defaultDeps) {
-  const [entries, setEntries] = useState<readonly FileEntry[]>([]);
-  const [mode, setMode] = useState<GlbTextureMode>('undecided');
+export function useUploads(
+  deps: UploadDeps = defaultDeps,
+  initial: readonly FileEntry[] = [],
+  initialMode: GlbTextureMode = 'undecided',
+) {
+  // #244: the edited model's stored files start as entries (clean, never uploaded); new files join them. A stored GLB
+  // that keeps its own texture starts in `additional` (DEVCR MAJOR-1).
+  const [entries, setEntries] = useState<readonly FileEntry[]>(initial);
+  const [mode, setMode] = useState<GlbTextureMode>(initialMode);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const entriesRef = useRef(entries);
   const modeRef = useRef(mode);

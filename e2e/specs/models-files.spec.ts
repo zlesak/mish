@@ -1,0 +1,97 @@
+// #241 and #244 on the release: a model with three textures uploaded with a secondary texture first – the teacher picks
+// the main texture, "Přejít na soubor" focuses and marks the file, the preview shows the model with its texture switch
+// before saving; then editing the model adds one texture without uploading the model file again (MOD-022).
+import { expect, test, type Page } from '@playwright/test';
+import { apiAs } from '../lib/api';
+import { expectFilesClean, fileInput, fileRow, modelFiles, modelIdOf, type UploadFile } from '../lib/models';
+import { modelRendered } from '../lib/scene';
+import { useSession } from '../lib/session';
+import { texts } from '../lib/texts';
+
+const t = texts.models;
+const renamed = (file: UploadFile, name: string): UploadFile => ({ ...file, name });
+/** The sphere of the fixtures with two area textures (copies of koule-oblasti) named like the femur of #241. */
+const femurFiles = () => [
+  renamed(modelFiles.areasTexture(), 'koule-casti1.jpg'),
+  renamed(modelFiles.areasCsv(), 'koule-casti1.csv'),
+  modelFiles.mainTexture(),
+  renamed(modelFiles.areasTexture(), 'koule-casti2.jpg'),
+  renamed(modelFiles.areasCsv(), 'koule-casti2.csv'),
+  modelFiles.obj(),
+];
+const mainRadio = (page: Page, file: string) =>
+  page.getByRole('radio', { name: `${t.file.mainChoice} ${file}`, exact: true });
+
+test(
+  '#241 / #244: main texture chosen after upload, file highlight, preview; an edit adds a texture and keeps the rest',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    test.setTimeout(240_000);
+    await useSession(context, 'alice');
+    const name = `Tři textury ${Date.now()}`;
+    await page.goto('/models/novy');
+    await page.getByRole('textbox', { name: t.form.name }).fill(name);
+    const files = femurFiles();
+    await fileInput(page).setInputFiles(files);
+    await expectFilesClean(
+      page,
+      files.map((f) => f.name),
+    );
+
+    // The first image is the main one; its CSV is an error with a link that focuses and marks the file's row.
+    await expect(mainRadio(page, 'koule-casti1.jpg')).toBeChecked();
+    await page.getByRole('link', { name: t.check.goToFile }).first().click();
+    const row = fileRow(page, 'koule-casti1.csv');
+    await expect(row).toBeFocused();
+    await expect(row).toHaveAttribute('data-highlighted', '');
+
+    // The teacher picks the main texture (keyboard on the radio group); the error is gone, the preview opens.
+    await mainRadio(page, 'koule.jpg').check();
+    await expect(page.getByRole('button', { name: t.form.preview.show })).toBeVisible();
+    await page.getByRole('button', { name: t.form.preview.show }).click();
+    await modelRendered(page);
+    await expect(page.getByRole('group', { name: t.detail.textures }).getByRole('button')).toHaveCount(3);
+    await page.getByRole('button', { name: t.form.saveDraft }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
+    const modelId = modelIdOf(page);
+
+    const api = await apiAs('alice');
+    try {
+      const detail = (await (await api.get(`/api/models/${modelId}`)).json()) as {
+        model: { id: string; size?: number };
+        mainTexture: { name: string };
+        otherTextures: { name: string }[];
+      };
+      expect(detail.mainTexture.name).toBe('koule');
+      expect(detail.otherTextures.map((x) => x.name).sort()).toEqual(['koule-casti1', 'koule-casti2']);
+      expect(detail.model.size).toBeGreaterThan(0);
+
+      // Edit: the stored files are in their groups; one new texture is uploaded, nothing else.
+      const uploads: string[] = [];
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/models/uploads') uploads.push(r.url());
+      });
+      await page.goto(`/models/${modelId}/upravit`);
+      await expect(page.getByRole('list', { name: t.form.group.model })).toContainText('koule.obj');
+      await expect(mainRadio(page, 'koule')).toBeChecked();
+      const added = renamed(modelFiles.areasTexture(), 'koule-casti3.jpg');
+      await fileInput(page).setInputFiles([added]);
+      await expectFilesClean(page, [added.name]);
+      await page.getByRole('button', { name: t.form.save, exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
+      expect(uploads).toHaveLength(1);
+      await expect
+        .poll(
+          async () =>
+            ((await (await api.get(`/api/models/${modelId}`)).json()) as { otherTextures: unknown[] }).otherTextures
+              .length,
+          { timeout: 90_000 },
+        )
+        .toBe(3);
+      const after = (await (await api.get(`/api/models/${modelId}`)).json()) as { model: { id: string } };
+      expect(after.model.id).toBe(detail.model.id); // the model file is the same stored file
+    } finally {
+      await api.dispose();
+    }
+  },
+);

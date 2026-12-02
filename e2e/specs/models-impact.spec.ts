@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi, deleteQuizViaApi } from '../lib/api';
-import { allModelFiles, expectFilesClean, fileInput } from '../lib/models';
+import { allModelFiles, expectFilesClean, fileInput, removeStoredFiles } from '../lib/models';
 import { AREA_COLORS, CORRECT_AREA } from '../lib/quiz-player-fixture';
 import { modelRendered } from '../lib/scene';
 import { useSession } from '../lib/session';
@@ -93,6 +93,8 @@ test(
       await useSession(context, 'alice');
       await page.goto(`/models/${modelId}/upravit`);
       await expect(page.getByRole('heading', { level: 1 })).toContainText(modelName);
+      // #244: stored files stay unless removed; this flow replaces the whole set.
+      await removeStoredFiles(page);
       const files = allModelFiles();
       await fileInput(page).setInputFiles(files);
       await expectFilesClean(

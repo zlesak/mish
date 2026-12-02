@@ -1,7 +1,13 @@
 // The files of the upload form as data: their states, the conflicts a newly dropped file causes, the tree sent with
 // createModel / updateModel (@mish/model-files assembleFileTree, FILE-012/013) and the findings of the Kontrola panel.
 // Pure, so the rules have unit tests; ModelForm only renders them.
-import { assembleFileTree, type FileFinding, type InputFileDesc, type UnplacedReason } from '@mish/model-files';
+import {
+  assembleFileTree,
+  type FileFinding,
+  type FileSenseType,
+  type InputFileDesc,
+  type UnplacedReason,
+} from '@mish/model-files';
 import type { LocalCheck, PickedFile } from './checks';
 
 export type EntryStatus =
@@ -32,6 +38,130 @@ export interface FileEntry {
   readonly idempotencyKey: string;
   /** Name of a texture for students (tree node `name`); defaults to the file name without its extension. */
   readonly label: string;
+  /**
+   * A file of the edited model's current tree (#244, MOD-022): shown like an upload, `uploadId` = its stored id, kept
+   * when the tree names it again. `role` is its place in the stored tree; `parentKey` the texture a stored CSV is of.
+   */
+  readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string };
+}
+
+/** The stored tree of a model as getModel returns it (`Model.model`, model.yaml ModelFile). */
+export interface StoredFileNode {
+  readonly id?: string;
+  readonly name?: string | null;
+  readonly senseType?: FileSenseType;
+  readonly size?: number;
+  readonly relatedFiles?: readonly StoredFileNode[];
+}
+
+const extensionType = (name: string): 'obj' | 'glb' | 'jpeg' | 'png' | 'csv' | null => {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  return ext === 'obj' || ext === 'glb' || ext === 'csv' || ext === 'png'
+    ? ext
+    : ext === 'jpg' || ext === 'jpeg'
+      ? 'jpeg'
+      : null;
+};
+
+/**
+ * The edited model's files as form entries (#244): clean, in tree order, the texture names as labels. A texture
+ * node's name is its label (often without an extension), so its type falls back to an image; the model file to its
+ * extension (GLB when unknown). `areasOf` gives the areas of a stored CSV (from the detail's `csvContent`).
+ */
+export function storedEntries(
+  root: StoredFileNode | null | undefined,
+  areasOf?: (csvId: string) => number | undefined,
+) {
+  const out: FileEntry[] = [];
+  const walk = (node: StoredFileNode, parentKey?: string) => {
+    if (!node.id || !node.senseType) return;
+    const role = node.senseType;
+    const name = node.name ?? node.id;
+    const byName = extensionType(name);
+    const type =
+      role === 'MODEL'
+        ? byName === 'obj' || byName === 'glb'
+          ? byName
+          : 'glb'
+        : role === 'CSV_FILE'
+          ? 'csv'
+          : byName === 'jpeg' || byName === 'png'
+            ? byName
+            : 'png';
+    const key = `stored-${node.id}`;
+    const areas = role === 'CSV_FILE' ? areasOf?.(node.id) : undefined;
+    out.push({
+      key,
+      file: { name, size: node.size ?? 0, slice: () => new Blob() },
+      check: { type, errors: [], warnings: [], ...(areas === undefined ? {} : { areas }) },
+      status: 'clean',
+      progress: 100,
+      uploadId: node.id,
+      idempotencyKey: key,
+      label: name,
+      stored: { role, ...(parentKey ? { parentKey } : {}) },
+    });
+    for (const child of node.relatedFiles ?? []) walk(child, key);
+  };
+  if (root) walk(root);
+  return out;
+}
+
+/** A stored background image (API-only role, NIT-3): kept as it is, never a texture. */
+export const isBackground = (entry: Pick<FileEntry, 'stored'>) => entry.stored?.role === 'BACKGROUND_IMAGE';
+const isTexture = (entry: FileEntry) => usable(entry) && isImage(entry) && !isBackground(entry);
+
+/** The main texture before the teacher chooses: the stored main texture, else the first usable image (FILE-012). */
+export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
+  (entries.find((e) => e.stored?.role === 'MAIN_TEXTURE') ?? entries.find(isTexture))?.key ?? null;
+
+/**
+ * The main texture the tree uses: none while a GLB keeps its own texture (`additional`, every image is an other
+ * texture – DEVCR MAJOR-1), else the teacher's choice when it is still a texture, else {@link defaultMainKey}.
+ */
+export function mainKeyFor(entries: readonly FileEntry[], choice: string | null, mode: GlbTextureMode): string | null {
+  if (mode === 'additional') return null;
+  const chosen = entries.find((e) => e.key === choice && isTexture(e));
+  return chosen ? chosen.key : defaultMainKey(entries);
+}
+
+/**
+ * The GLB-texture mode an edit starts in (DEVCR MAJOR-1): a stored GLB with textures but no main texture keeps its own
+ * texture ("Ponechat vlastní texturu" when it was uploaded) – `additional`; anything else `undecided` as for a new model.
+ */
+export function storedMode(root: StoredFileNode | null | undefined): GlbTextureMode {
+  if (!root || root.senseType !== 'MODEL' || extensionType(root.name ?? '') === 'obj') return 'undecided';
+  const children = root.relatedFiles ?? [];
+  const textures = children.filter((c) => c.senseType === 'MAIN_TEXTURE' || c.senseType === 'OTHER_TEXTURE');
+  return textures.length > 0 && !textures.some((c) => c.senseType === 'MAIN_TEXTURE') ? 'additional' : 'undecided';
+}
+
+/**
+ * The tree equals the stored one (same files, roles, names and structure): saving sends no `files` then, so a change
+ * of the name or description alone is not a file replacement (MOD-019 preview, processing) – #244.
+ */
+export function sameAsStored(tree: InputFileDesc | null, stored: StoredFileNode | null | undefined): boolean {
+  const canonical = (node: { id: string; name: string | null; role: string; children: unknown[] }): string =>
+    JSON.stringify(node);
+  // Background images are kept after the textures (their place among siblings carries no meaning).
+  const backgroundsLast = <T>(nodes: readonly T[], role: (n: T) => string | undefined) => [
+    ...nodes.filter((n) => role(n) !== 'BACKGROUND_IMAGE'),
+    ...nodes.filter((n) => role(n) === 'BACKGROUND_IMAGE'),
+  ];
+  const fromTree = (n: InputFileDesc): Parameters<typeof canonical>[0] => ({
+    id: n.uploadId,
+    name: n.name ?? null,
+    role: n.fileSenseType,
+    children: backgroundsLast(n.relatedFiles ?? [], (c) => c.fileSenseType).map(fromTree),
+  });
+  const fromStored = (n: StoredFileNode): Parameters<typeof canonical>[0] => ({
+    id: n.id ?? '',
+    name: n.name ?? null,
+    role: n.senseType ?? '',
+    children: backgroundsLast(n.relatedFiles ?? [], (c) => c.senseType).map(fromStored),
+  });
+  if (!tree || !stored) return !tree && !stored;
+  return canonical(fromTree(tree)) === canonical(fromStored(stored));
 }
 
 /** What to do with dropped images when the GLB carries its own textures (board MStavy2). */
@@ -76,15 +206,34 @@ export function conflictFor(
 export function buildTree(
   entries: readonly FileEntry[],
   mode: GlbTextureMode,
+  mainKey: string | null = null,
 ): { tree: InputFileDesc | null; unplaced: { key: string; reason: UnplacedReason }[] } {
-  const clean = entries.filter((e) => e.status === 'clean' && e.uploadId && e.check.type);
+  const allClean = entries.filter((e) => e.status === 'clean' && e.uploadId && e.check.type);
+  // NIT-3: stored background images keep their role; they never go through texture assembly.
+  const backgrounds = allClean.filter(isBackground);
+  const usableClean = allClean.filter((e) => !isBackground(e));
+  // #241: the chosen main texture heads the images (FILE-012: the first image is the main one).
+  const main = usableClean.find((e) => e.key === mainKey && isImage(e));
+  const clean = main ? [main, ...usableClean.filter((e) => e !== main)] : usableClean;
   const keyOf = new Map(clean.map((e) => [e.uploadId!, e.key]));
   const labelOf = new Map(clean.map((e) => [e.uploadId!, e.label]));
+  const nameOf = new Map(clean.map((e) => [e.uploadId!, e.file.name]));
+  const byKey = new Map(clean.map((e) => [e.key, e]));
+  // Pairing (FILE-012) is by base name. A stored texture is named by its label and a stored CSV stays with its stored
+  // texture (#244): both get a pairing name from the texture's label; a new CSV named after that label pairs too.
+  const pairName = (e: FileEntry): string => {
+    if (e.stored && isImage(e)) return `${e.label}.png`;
+    if (e.stored?.parentKey && e.check.type === 'csv') {
+      const parent = byKey.get(e.stored.parentKey) ?? entries.find((x) => x.key === e.stored?.parentKey);
+      return parent ? `${parent.label}.csv` : e.file.name;
+    }
+    return e.file.name;
+  };
   const glbOwn = mode === 'additional' && modelEntry(clean)?.check.type === 'glb';
   // With the GLB's own texture kept, no image is the main texture: a placeholder heads the list for assembleFileTree
   // and is dropped from its result, so CSV pairing (no areas on the main texture) treats every image alike.
   const placeholder = '\u0000main';
-  const files = clean.map((e) => ({ uploadId: e.uploadId!, fileName: e.file.name, fileType: e.check.type! }));
+  const files = clean.map((e) => ({ uploadId: e.uploadId!, fileName: pairName(e), fileType: e.check.type! }));
   const firstImage = files.findIndex((f) => f.fileType === 'jpeg' || f.fileType === 'png');
   if (glbOwn && firstImage >= 0)
     files.splice(firstImage, 0, { uploadId: placeholder, fileName: placeholder, fileType: 'png' });
@@ -94,11 +243,23 @@ export function buildTree(
     name:
       node.fileSenseType === 'MAIN_TEXTURE' || node.fileSenseType === 'OTHER_TEXTURE'
         ? (labelOf.get(node.uploadId) ?? node.name)
-        : node.name,
+        : (nameOf.get(node.uploadId) ?? node.name),
     relatedFiles: (node.relatedFiles ?? []).filter((child) => child.uploadId !== placeholder).map(named),
   });
+  const withBackgrounds = (root: InputFileDesc): InputFileDesc => ({
+    ...root,
+    relatedFiles: [
+      ...(root.relatedFiles ?? []),
+      ...backgrounds.map((e) => ({
+        uploadId: e.uploadId!,
+        name: e.file.name,
+        fileSenseType: 'BACKGROUND_IMAGE' as const,
+        relatedFiles: [],
+      })),
+    ],
+  });
   return {
-    tree: tree ? named(tree) : null,
+    tree: tree ? withBackgrounds(named(tree)) : null,
     unplaced: unplaced
       .filter((u) => u.uploadId !== placeholder)
       .map((u) => ({ key: keyOf.get(u.uploadId) ?? u.uploadId, reason: u.reason })),
@@ -130,8 +291,10 @@ export interface FormState {
   readonly name: string;
   readonly entries: readonly FileEntry[];
   readonly mode: GlbTextureMode;
-  /** Edit form: the model already has files, so new ones are optional (all or nothing: they replace the old set). */
+  /** Edit form: the model already has files (now entries themselves, #244; kept for callers). */
   readonly hasStoredFiles: boolean;
+  /** The texture the teacher chose as the main one (#241); default the first image. */
+  readonly mainKey?: string | null;
   /** Warnings of the #43 colour check (texture mask against its areas CSV), computed in a worker. */
   readonly colorFindings?: readonly FormFinding[];
 }
@@ -140,7 +303,7 @@ export interface FormState {
  * What the Kontrola panel lists (#46, mishappfrontend#75: the form says what is missing). Errors keep the model from
  * being saved; warnings do not, but publishing asks about them first ("Publikovat model s upozorněními?").
  */
-export function formFindings({ name, entries, mode, hasStoredFiles, colorFindings = [] }: FormState): {
+export function formFindings({ name, entries, mode, hasStoredFiles, colorFindings = [], mainKey = null }: FormState): {
   errors: FormFinding[];
   warnings: FormFinding[];
   pending: number;
@@ -150,8 +313,9 @@ export function formFindings({ name, entries, mode, hasStoredFiles, colorFinding
   const about = (entry: FileEntry) => ({ fileKey: entry.key, fileName: entry.file.name });
   if (name.trim() === '') errors.push({ code: 'FORM_NAME_MISSING', severity: 'error' });
   const live = entries.filter(usable);
-  if (!modelEntry(live) && (!hasStoredFiles || live.length > 0))
-    errors.push({ code: 'FORM_MODEL_MISSING', severity: 'error' });
+  // #244: the stored files are entries too, so a model needs a model file among them – stored or new.
+  void hasStoredFiles;
+  if (!modelEntry(live)) errors.push({ code: 'FORM_MODEL_MISSING', severity: 'error' });
   let pending = 0;
   for (const entry of entries) {
     if (entry.status === 'invalid')
@@ -173,7 +337,7 @@ export function formFindings({ name, entries, mode, hasStoredFiles, colorFinding
     if (entry.status !== 'invalid')
       for (const finding of entry.check.warnings) warnings.push({ ...finding, ...about(entry) });
   }
-  const { tree, unplaced } = buildTree(entries, mode);
+  const { tree, unplaced } = buildTree(entries, mode, mainKey);
   for (const { key, reason } of unplaced) {
     const entry = entries.find((e) => e.key === key);
     errors.push({ code: `UNPLACED_${reason}`, severity: 'error', ...(entry ? about(entry) : {}) });

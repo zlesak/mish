@@ -99,6 +99,8 @@ async function replaceFiles() {
   render(remote(i18n, '/models/m9/upravit'));
   await screen.findByRole('textbox', { name: t('form.name') });
   await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, obj());
+  // #244: the stored model file stays until replaced explicitly – the second model file asks first.
+  await user.click(await screen.findByRole('button', { name: t('conflict.replace') }));
   await screen.findByText(t('file.status.clean'));
   return user;
 }

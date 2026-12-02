@@ -1,0 +1,366 @@
+// @vitest-environment jsdom
+// #241 and #244 in the real form over a fake API (fetch): the teacher chooses the main texture whatever the upload order,
+// previews the model before saving, "Přejít na soubor" focuses and marks the row; editing a model shows its stored
+// files in their groups, a new file joins them (the model file is not uploaded again), removing is explicit.
+import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote } from '../test/render';
+
+vi.mock('@mish/api-client', async (original) => {
+  const actual = await original<typeof import('@mish/api-client')>();
+  let n = 0;
+  return {
+    ...actual,
+    uploadFile: vi.fn(async ({ fileName }: { fileName: string }) => ({
+      id: `chk-${fileName}-${++n}`,
+      kind: 'file-check',
+      state: 'running',
+      created: 'x',
+    })),
+    followOperation: vi.fn(async (id: string) => ({
+      reason: 'finished',
+      operation: {
+        id,
+        kind: id.startsWith('chk') ? 'file-check' : 'model-processing',
+        state: 'succeeded',
+        created: 'x',
+        result: { uploadId: `u-${id.replace(/^chk-/, '').replace(/-\d+$/, '')}` },
+        resource: { type: 'model', id: 'm9' },
+      },
+    })),
+  };
+});
+
+// The viewer as a stand-in that shows what the preview handed it.
+const viewer = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
+vi.mock('@mish/3d-viewer', async (original) => {
+  const actual = await original<typeof import('@mish/3d-viewer')>();
+  return {
+    ...actual,
+    ModelViewer: (props: Record<string, unknown>) => {
+      viewer.last = props;
+      return <div data-testid="viewer" />;
+    },
+  };
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+  });
+const stored = {
+  id: 'm9',
+  name: 'Femur',
+  state: 'draft',
+  processingState: 'ready',
+  ownerId: 'alice-sub',
+  version: 3,
+  model: {
+    id: 's-obj',
+    name: 'femur.obj',
+    senseType: 'MODEL',
+    size: 4096,
+    relatedFiles: [
+      { id: 's-main', name: 'Povrch', senseType: 'MAIN_TEXTURE', size: 2048, relatedFiles: [] },
+      {
+        id: 's-parts1',
+        name: 'femur.1001-parts1',
+        senseType: 'OTHER_TEXTURE',
+        size: 1024,
+        relatedFiles: [{ id: 's-csv1', name: 'femur.1001-parts1.csv', senseType: 'CSV_FILE', size: 40 }],
+      },
+    ],
+  },
+  mainTexture: { id: 's-main', name: 'Povrch', textureFileId: 's-main' },
+  otherTextures: [
+    {
+      id: 's-parts1',
+      name: 'femur.1001-parts1',
+      textureFileId: 's-parts1',
+      csvContent: '#ff0000;Hlavice\n#00ff00;Krček\n',
+    },
+  ],
+};
+/** DEVCR MAJOR-1 / NIT-3: a GLB that keeps its own texture (other textures only, one with areas) and a background. */
+const glbOwn = {
+  ...stored,
+  id: 'm8',
+  model: {
+    id: 'g-glb',
+    name: 'femur.glb',
+    senseType: 'MODEL',
+    size: 4096,
+    relatedFiles: [
+      {
+        id: 'g-upony',
+        name: 'upony',
+        senseType: 'OTHER_TEXTURE',
+        size: 1024,
+        relatedFiles: [{ id: 'g-csv', name: 'upony.csv', senseType: 'CSV_FILE', size: 40 }],
+      },
+      { id: 'g-bg', name: 'pozadi.jpg', senseType: 'BACKGROUND_IMAGE', size: 512, relatedFiles: [] },
+      { id: 'g-svaly', name: 'Svaly', senseType: 'OTHER_TEXTURE', size: 1024, relatedFiles: [] },
+    ],
+  },
+  mainTexture: null,
+  otherTextures: [{ id: 'g-upony', name: 'upony', textureFileId: 'g-upony', csvContent: '#ff0000;Úpon\n' }],
+};
+const bodies: { method: string; path: string; body: unknown }[] = [];
+const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  bodies.push({ method, path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : null });
+  const processing = {
+    id: 'proc',
+    kind: 'model-processing',
+    state: 'succeeded',
+    created: 'x',
+    resource: { type: 'model', id: 'm9' },
+  };
+  if (method === 'POST' && url.pathname === '/api/models') return json(processing, 202);
+  if (method === 'PUT' && url.pathname === '/api/models/m9') return json(processing, 202);
+  if (method === 'POST' && url.pathname === '/api/models/m9/impact') return json({ quizzes: [], chapters: [] });
+  if (method === 'GET' && url.pathname === '/api/models/m9') return json(stored);
+  if (method === 'GET' && url.pathname === '/api/models/m8') return json(glbOwn);
+  if (method === 'PUT' && url.pathname === '/api/models/m8') return json(processing, 202);
+  return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
+});
+const sent = (method: string, path: string) => bodies.filter((b) => b.method === method && b.path === path);
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  vi.stubGlobal('fetch', api);
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: (b: Blob) => `blob:test/${(b as File).name}`,
+      revokeObjectURL: () => undefined,
+    }),
+  );
+  const previous = getConfig().asyncUtilTimeout;
+  configure({ asyncUtilTimeout: 30_000 });
+  try {
+    await Promise.all([import('@mish/ui/dialog'), import('./ModelForm'), import('./FormPreview')]);
+  } finally {
+    configure({ asyncUtilTimeout: previous });
+  }
+}, 60_000);
+beforeEach(() => {
+  api.mockClear();
+  bodies.length = 0;
+  viewer.last = null;
+});
+afterEach(() => cleanup());
+
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
+const JPEG = Uint8Array.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0, 64, 0, 64, 0x01, 0x01, 0x11, 0x00,
+  0xff, 0xd9,
+]);
+const jpg = (name: string) => new File([JPEG], name, { type: 'image/jpeg' });
+const csv = (name: string) => new File(['#ff0000;Hlavice\n#00ff00;Krček\n'], name, { type: 'text/csv' });
+const obj = () => new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n'], 'femur.obj');
+const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+const allClean = async (count: number) =>
+  waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(count));
+
+/** The femur of #241: three textures, the secondary ones first, each with its CSV. */
+async function uploadFemur() {
+  const user = userEvent.setup();
+  render(remote(i18n, '/models/novy'));
+  await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Femur');
+  await user.upload(fileInput(), [
+    obj(),
+    jpg('femur.1001-parts1.jpg'),
+    csv('femur.1001-parts1.csv'),
+    jpg('femur.1001.jpg'),
+    jpg('femur.1001-parts2.jpg'),
+    csv('femur.1001-parts2.csv'),
+  ]);
+  await allClean(6);
+  return user;
+}
+
+/** "Odebrat <file>" (the file name is in a visually hidden part of the button). */
+const removeButton = (name: string) =>
+  screen.getByRole('button', {
+    name: (accessible) => accessible.replace(/\s/g, '') === `${t('file.remove')}${name}`.replace(/\s/g, ''),
+  });
+const mainRadio = (name: string) => screen.getByRole('radio', { name: `${t('file.mainChoice')} ${name}` });
+
+describe('#241 main texture, preview and "Přejít na soubor"', () => {
+  it('the first image is the main one until the teacher chooses another; the tree sent follows the choice', async () => {
+    const user = await uploadFemur();
+    expect((mainRadio('femur.1001-parts1.jpg') as HTMLInputElement).checked).toBe(true);
+    // The CSV of the (wrong) main texture is an error with a link to its file.
+    expect(
+      screen.getByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'femur.1001-parts1.csv' }), { exact: false }),
+    ).toBeTruthy();
+
+    await user.click(mainRadio('femur.1001.jpg'));
+    expect((mainRadio('femur.1001.jpg') as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(sent('POST', '/api/models')).toHaveLength(1));
+    const tree = (
+      sent('POST', '/api/models')[0]!.body as {
+        files: { relatedFiles: { uploadId: string; fileSenseType: string; relatedFiles: unknown[] }[] };
+      }
+    ).files;
+    expect(tree.relatedFiles.map((n) => [n.uploadId, n.fileSenseType, n.relatedFiles.length])).toEqual([
+      ['u-femur.1001.jpg', 'MAIN_TEXTURE', 0],
+      ['u-femur.1001-parts1.jpg', 'OTHER_TEXTURE', 1],
+      ['u-femur.1001-parts2.jpg', 'OTHER_TEXTURE', 1],
+    ]);
+  });
+
+  it('the main texture choice is a group of radios usable with the keyboard', async () => {
+    const user = await uploadFemur();
+    mainRadio('femur.1001-parts1.jpg').focus();
+    await user.keyboard('{ArrowDown}');
+    expect((mainRadio('femur.1001.jpg') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('a preview once every file passed the checks: the same viewer over the local files, its texture switch and areas', async () => {
+    const user = await uploadFemur();
+    expect(screen.queryByRole('button', { name: t('form.preview.show') })).toBeNull(); // the CSV-on-main error
+    await user.click(mainRadio('femur.1001.jpg'));
+    await user.click(await screen.findByRole('button', { name: t('form.preview.show') }));
+    await screen.findByTestId('viewer');
+    await waitFor(() => expect((viewer.last?.['areas'] as unknown[]).length).toBe(4));
+    const [model] = viewer.last?.['models'] as {
+      url: string;
+      mainTextureUrl: string;
+      textures: { id: string; url: string }[];
+    }[];
+    expect(model!.url).toBe('blob:test/femur.obj');
+    expect(model!.mainTextureUrl).toBe('blob:test/femur.1001.jpg');
+    expect(model!.textures.map((x) => x.url)).toEqual([
+      'blob:test/femur.1001-parts1.jpg',
+      'blob:test/femur.1001-parts2.jpg',
+    ]);
+    // The texture switch of the detail: main + two others.
+    const switcher = screen.getByRole('group', { name: t('detail.textures') });
+    expect(within(switcher).getAllByRole('button')).toHaveLength(3);
+    // Nothing was saved by previewing.
+    expect(sent('POST', '/api/models')).toHaveLength(0);
+  });
+
+  it('"Přejít na soubor" focuses the row of the file and marks it', async () => {
+    const user = await uploadFemur();
+    const link = screen.getAllByRole('link', { name: t('check.goToFile') })[0]!;
+    await user.click(link);
+    const row = within(screen.getByRole('list', { name: t('form.group.areas') }))
+      .getAllByText('femur.1001-parts1.csv')[0]!
+      .closest('li')!;
+    expect(document.activeElement).toBe(row);
+    expect(row.hasAttribute('data-highlighted')).toBe(true);
+  });
+});
+
+describe('#244 editing keeps the stored files', () => {
+  async function openEdit() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/upravit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    return user;
+  }
+
+  it('the stored files sit in their groups (name, size, main texture, CSV areas); no "Nahradit soubory" list', async () => {
+    await openEdit();
+    const model = screen.getByRole('list', { name: t('form.group.model') });
+    expect(model.textContent).toContain('femur.obj');
+    const textures = screen.getByRole('list', { name: t('form.group.textures') });
+    expect(textures.textContent).toContain('Povrch');
+    expect((mainRadio('Povrch') as HTMLInputElement).checked).toBe(true);
+    const areas = screen.getByRole('list', { name: t('form.group.areas') });
+    expect(within(areas).getAllByText('femur.1001-parts1.csv')[0]!.closest('li')!.textContent).toContain(
+      t('file.areas', { count: 2 }),
+    );
+    expect(screen.queryByText(t('form.group.missing'))).toBeNull();
+  });
+
+  it('only a name change sends no files; a new texture joins the stored ones – the model file is not uploaded again', async () => {
+    const user = await openEdit();
+    const name = screen.getByRole('textbox', { name: t('form.name') });
+    await user.clear(name);
+    await user.type(name, 'Femur 2');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
+    expect(sent('POST', '/api/models/m9/impact')).toHaveLength(0);
+    cleanup();
+    bodies.length = 0;
+
+    const again = await openEdit();
+    await again.upload(fileInput(), jpg('femur.1001-parts2.jpg'));
+    await allClean(1);
+    await again.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const files = (
+      sent('PUT', '/api/models/m9')[0]!.body as {
+        files: { uploadId: string; relatedFiles: { uploadId: string; relatedFiles: { uploadId: string }[] }[] };
+      }
+    ).files;
+    expect(files.uploadId).toBe('s-obj');
+    expect(files.relatedFiles.map((n) => n.uploadId)).toEqual(['s-main', 's-parts1', 'u-femur.1001-parts2.jpg']);
+    expect(files.relatedFiles[1]!.relatedFiles.map((n) => n.uploadId)).toEqual(['s-csv1']);
+    // MOD-019: the impact preview saw the same tree first.
+    expect((sent('POST', '/api/models/m9/impact')[0]!.body as { files: unknown }).files).toEqual(files);
+  });
+
+  it('removing the stored model file asks first; Ponechat keeps it', async () => {
+    const user = await openEdit();
+    await user.click(removeButton('femur.obj'));
+    const dialog = await screen.findByRole('alertdialog', { name: t('file.removeModel.title', { name: 'femur.obj' }) });
+    await user.click(within(dialog).getByRole('button', { name: t('file.removeModel.keep') }));
+    expect(screen.getByRole('list', { name: t('form.group.model') }).textContent).toContain('femur.obj');
+    await user.click(removeButton('femur.obj'));
+    await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
+    await waitFor(() =>
+      expect(screen.getByRole('list', { name: t('form.group.model') }).textContent).not.toContain('femur.obj'),
+    );
+    expect(screen.getAllByText(t('check.FORM_MODEL_MISSING'), { exact: false }).length).toBeGreaterThan(0);
+  });
+
+  it('a stored texture is removed at once (no dialog); its CSV texture becoming the main one is an error to fix', async () => {
+    const user = await openEdit();
+    await user.click(removeButton('Povrch'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).not.toContain('Povrch');
+    expect(
+      screen.getAllByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'femur.1001-parts1.csv' }), { exact: false })
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('button', { name: t('form.save') }).hasAttribute('disabled') ||
+        screen.getByRole('button', { name: t('form.save') }).getAttribute('aria-disabled') === 'true',
+    ).toBe(true);
+  });
+
+  it('MAJOR-1 / NIT-1 / NIT-3: a GLB keeping its own texture edits without a main texture; a name-only edit sends no files', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m8/upravit'));
+    const name = await screen.findByRole('textbox', { name: t('form.name') });
+    // No main-texture choice and no "hlavní textura" while the GLB keeps its own look; no error blocks the form.
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).not.toContain(t('file.isMain'));
+    expect(
+      screen.queryByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'upony.csv' }), { exact: false }),
+    ).toBeNull();
+    // The background image is shown, but as a background, never as a texture to name.
+    expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).toContain(t('file.background'));
+    expect(screen.queryByRole('textbox', { name: t('file.textureName', { name: 'pozadi.jpg' }) })).toBeNull();
+    await user.clear(name);
+    await user.type(name, 'Femur GLB');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
+    expect(sent('PUT', '/api/models/m8')[0]!.body).not.toHaveProperty('files');
+    expect(sent('POST', '/api/models/m8/impact')).toHaveLength(0);
+  });
+});
