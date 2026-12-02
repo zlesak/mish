@@ -325,11 +325,13 @@ Then('přehrávač hlásí výpadek se {int} odpověďmi uloženými v prohlíž
   const banner = page.getByText(p.offline.title, { exact: true }).locator('xpath=ancestor::*[@aria-live][1]');
   await expect(banner).toContainText(p.offline.kept);
   await expect(banner).toContainText(`${count} odpověd`);
-  // ASM-062: the queue is under the user's id and this attempt, never a name or a token.
+  // ASM-062: the queue is under the user's id, this attempt and this tab (#234 T2), never a name or a token.
   await expect
-    .poll(async () => (await localQueue(page)).map((r) => [r.key.endsWith(`:${exit.attemptId}`), r.questionIds.length]))
+    .poll(async () =>
+      (await localQueue(page)).map((r) => [r.key.includes(`:${exit.attemptId}:`), r.questionIds.length]),
+    )
     .toEqual([[true, count]]);
-  expect((await localQueue(page))[0]!.key).toMatch(new RegExp(`^[0-9a-f-]{36}:${exit.attemptId}$`));
+  expect((await localQueue(page))[0]!.key).toMatch(new RegExp(`^[0-9a-f-]{36}:${exit.attemptId}:[0-9a-f-]{36}$`));
 });
 
 When('bez spojení zavře okno, spojení se obnoví a kvíz otevře znovu', async ({ exit }) => {
