@@ -3,10 +3,12 @@ import { createHash, createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
+import type { Request } from 'express';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { ObjectId } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -18,7 +20,13 @@ import {
   ServiceKitModule,
   type CellCase,
 } from '@mish/service-kit';
-import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import {
+  captureLogger,
+  createTestIssuer,
+  setCurrentOperation,
+  testConfig,
+  type TestIssuer,
+} from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { defaultFlagValues } from '@mish/flags';
 import { configureApp, createExpress } from '../../configure-app';
@@ -30,7 +38,15 @@ import { QuizzesModule } from '../quizzes';
 import { SearchModule } from '../search';
 import { UsersModule } from '../users';
 import { CoursesModule, CoursesPublicApi } from './index';
-import { GROUPS_COLLECTION, JOIN_ATTEMPTS_COLLECTION, MAX_MEMBERS, type GroupDocument } from './group';
+import {
+  GROUP_OWNERS_COLLECTION,
+  GROUPS_COLLECTION,
+  JOIN_ATTEMPTS_COLLECTION,
+  MAX_GROUPS_PER_OWNER,
+  MAX_MEMBERS,
+  type GroupDocument,
+} from './group';
+import { GroupLoader } from './group.loader';
 import { coursesOptionsSchema, DEV_GROUP_CODE_KEY, generateCode, normalizeCode } from './join-code';
 import { GroupsService } from './groups.service';
 import { COURSES_CLOCK } from './join-limit';
@@ -115,6 +131,7 @@ beforeEach(async () => {
   logMark = log.raw().length;
   for (const c of [
     GROUPS_COLLECTION,
+    GROUP_OWNERS_COLLECTION,
     JOIN_ATTEMPTS_COLLECTION,
     'chapters',
     'quizzes_quizzes',
@@ -265,6 +282,66 @@ describe('CRS-014: a teacher creates manual groups and owns them', () => {
     expect(max.body).toMatchObject({ ownerId: 'alice', source: 'manual', memberIds: [] });
   });
 
+  it('CRS-021: an owner has at most 200 groups (422 GROUP_LIMIT_REACHED, params.maxGroups); deleting one frees a place', async () => {
+    const now = new Date();
+    const filler = (owner: string, n: number): GroupDocument[] =>
+      Array.from({ length: n }, (_, i) => ({
+        _id: new ObjectId().toHexString(),
+        name: `G ${i}`,
+        nameKey: `g ${i}`,
+        description: null,
+        source: 'manual',
+        ownerId: owner,
+        creatorId: owner,
+        creatorName: null,
+        created: now,
+        updated: now,
+        version: 1,
+        memberIds: [],
+        joinCode: null,
+      }));
+    await groups().insertMany(filler('alice', MAX_GROUPS_PER_OWNER - 1));
+    // dana's groups are not alice's.
+    await groups().insertMany(filler('dana', 5));
+    const last = await createGroup('Poslední');
+    const over = await call('post', '/api/groups', alice, { name: 'Navíc' });
+    expect([over.status, over.body.code, over.body.params]).toEqual([422, 'GROUP_LIMIT_REACHED', { maxGroups: 200 }]);
+    expect(over.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(await groups().countDocuments({ ownerId: 'alice' })).toBe(MAX_GROUPS_PER_OWNER);
+    expect(await groups().countDocuments({ name: 'Navíc' })).toBe(0);
+    // dana is under her own bound.
+    expect((await call('post', '/api/groups', dana, { name: 'Danina' })).status).toBe(201);
+    expect((await call('delete', `/api/groups/${last}`, alice)).status).toBe(204);
+    expect((await call('post', '/api/groups', alice, { name: 'Znovu' })).status).toBe(201);
+  });
+
+  it('CRS-021: 10 parallel creations at 195 groups create exactly 5, never more (no race past the bound)', async () => {
+    const now = new Date();
+    await groups().insertMany(
+      Array.from({ length: MAX_GROUPS_PER_OWNER - 5 }, (_, i) => ({
+        _id: new ObjectId().toHexString(),
+        name: `G ${i}`,
+        nameKey: `g ${i}`,
+        description: null,
+        source: 'manual' as const,
+        ownerId: 'alice',
+        creatorId: 'alice',
+        creatorName: null,
+        created: now,
+        updated: now,
+        version: 1,
+        memberIds: [],
+        joinCode: null,
+      })),
+    );
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => call('post', '/api/groups', alice, { name: `Souběh ${i}` })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 422, 422, 422, 422, 422]);
+    expect(results.filter((r) => r.status === 422).every((r) => r.body.code === 'GROUP_LIMIT_REACHED')).toBe(true);
+    expect(await groups().countDocuments({ ownerId: 'alice' })).toBe(MAX_GROUPS_PER_OWNER);
+  });
+
   it('updateGroup: name and description over the expected version (409 VERSION_CONFLICT with currentVersion)', async () => {
     const id = await createGroup();
     const ok = await call('put', `/api/groups/${id}`, alice, { name: 'Nový název', description: null, version: 1 });
@@ -308,6 +385,36 @@ describe('CRS-019: another teacher’s group does not exist for a teacher (Q14 B
     const mark = audits().length;
     expect((await call('get', '/api/groups/000000000000000000000000', alice)).status).toBe(404);
     expect(audits()).toHaveLength(mark);
+  });
+
+  it('AUD-005 (#234): the loader’s denied record names the route’s own @Operation, whatever the route path is', async () => {
+    // GroupLoader keeps no copy of the controller's routes: a renamed route still audits its operation and actions.
+    const loader = app.get(GroupLoader);
+    const req = {
+      params: { groupId: danas },
+      method: 'POST',
+      path: `/api/groups/${danas}/renamed`,
+      route: { path: '/api/groups/:groupId/renamed' },
+    } as unknown as Request;
+    setCurrentOperation(req, {
+      operationId: 'addGroupMembers',
+      load: GroupLoader,
+      audit: { action: 'members-added', entity: 'group' },
+    });
+    expect(await loader.load(req, { sub: 'alice', roles: new Set(['teacher']) })).toBeUndefined();
+    const denied = logLines().filter((l) => l['event.dataset'] === 'mish.audit' && l['event.outcome'] === 'denied');
+    expect(denied.map((l) => [l['event.action'], l['mish.entity.id'], l['mish.permissions']])).toEqual([
+      ['members-added', danas, [...(matrix.operations.get('addGroupMembers') ?? [])]],
+    ]);
+    expect(matrix.operations.get('addGroupMembers')?.length).toBeGreaterThan(0);
+    // An operation without its own audit verb is recorded under its operationId (as the guard does).
+    setCurrentOperation(req, { operationId: 'getGroup', load: GroupLoader });
+    await loader.load(req, { sub: 'alice', roles: new Set(['teacher']) });
+    expect(
+      logLines()
+        .filter((l) => l['event.outcome'] === 'denied')
+        .at(-1)?.['event.action'],
+    ).toBe('getgroup');
   });
 
   it('CRS-019 (N6): a chapter’s grant list names only groups the caller may see; the admin sees every name', async () => {
@@ -592,6 +699,38 @@ describe('CRS-016: a chapter granted to a group is readable by its current membe
       { $set: { 'accessGrants.0.validFrom': new Date(Date.now() + 24 * 3600_000) } },
     );
     expect(await sees(erik)).toEqual(hidden);
+  });
+
+  it('CRS-022 (#234): a user grant carries the user’s display name only (userName), null for an unknown user', async () => {
+    await signIn(bart);
+    const created = await call('post', `/api/chapters/${chapterId}/access-grants`, alice, {
+      target: { type: 'user', userId: 'bart' },
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body.userName).toBe('Bart Student');
+    expect(
+      (
+        await call('post', `/api/chapters/${chapterId}/access-grants`, alice, {
+          target: { type: 'user', userId: 'nikdo' },
+        })
+      ).status,
+    ).toBe(201);
+    for (const who of [alice, carol]) {
+      const res = await call('get', `/api/chapters/${chapterId}/access-grants`, who);
+      const view = (res.body as Record<string, unknown>[]).map((g) => [
+        (g['target'] as { type: string }).type,
+        g['userName'],
+        'groupName' in g,
+      ]);
+      expect(view).toEqual([
+        ['group', undefined, true],
+        ['user', 'Bart Student', false],
+        ['user', null, false],
+      ]);
+      for (const g of res.body) expectShape('chapter.yaml#/components/schemas/ChapterAccessGrant', g);
+      // Nothing else about the user: no login (preferred_username), roles or e-mail.
+      expect(JSON.stringify(res.body)).not.toMatch(/"login"|"roles"|"email"/);
+    }
   });
 
   it('listChapterAccessGrants names the group (groupName, ChapterAccessGrant shape)', async () => {

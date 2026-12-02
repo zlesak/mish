@@ -69,7 +69,7 @@ const fakeModels: ModelsPublicApi = {
     new Map(ids.flatMap((id) => (models.has(id) ? [[id, models.get(id)!.name] as const] : []))),
 };
 const owners = { allow: true };
-const fakeOwners: OwnerDirectory = { isTeacher: async () => owners.allow };
+const fakeOwners: OwnerDirectory = { isTeacher: async () => owners.allow, displayNames: async () => new Map() };
 
 /**
  * The `search` port (R26) as the app gets it from search's global SearchIndexModule: here a fake whose hits the test

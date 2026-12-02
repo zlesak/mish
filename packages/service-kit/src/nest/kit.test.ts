@@ -735,6 +735,45 @@ describe('gated body limit: a larger body only for a verified role (T-B7-04, DEV
   });
 });
 
+describe('gated body limit with its own problem for a body over the limit (CH-033, #234)', () => {
+  it('CH-033: an admitted caller over the limit gets 413 with the path’s code and params, not REQUEST_INVALID', async () => {
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({ config: testConfig(), matrix, logger: captureLogger().logger, keys: issuer.keys }),
+        SampleModule,
+      ],
+    }).compile();
+    const gated = applyServiceKit(ref.createNestApplication({ logger: false }), {
+      bodyLimits: {
+        '/samples': {
+          limit: '1kb',
+          roles: ['teacher'],
+          tooLarge: { code: 'CHAPTER_TOO_LARGE', params: { maxMegabytes: 2 } },
+        },
+      },
+    });
+    await gated.init();
+    const post = (size: number) => async () =>
+      request(gated.getHttpServer())
+        .post('/samples')
+        .set(as('alice'))
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ name: 'big', pad: 'x'.repeat(size) }));
+    const big = await (await post(2_000))();
+    expect(big.status).toBe(413);
+    expect(big.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(big.body).toMatchObject({
+      type: '/problems/chapter-too-large',
+      title: 'Chapter too large',
+      status: 413,
+      code: 'CHAPTER_TOO_LARGE',
+      params: { maxMegabytes: 2 },
+    });
+    expect((await (await post(100))()).status).not.toBe(413);
+    await gated.close();
+  });
+});
+
 describe('deferredJsonParser skips a body a gated path left unread (DEVCR-M2-5 NIT-B)', () => {
   /** A request whose stream is not finished, so only the explicit UNREAD_BODY check keeps the parser off it. */
   const unfinished = (body: unknown) =>

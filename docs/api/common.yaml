@@ -449,6 +449,9 @@ components:
         - CONTENT_INVALID
         - IMAGE_INVALID
         - IMAGE_TOO_LARGE
+        - IMAGE_QUOTA_EXCEEDED
+        - GROUP_LIMIT_REACHED
+        - CHAPTER_TOO_LARGE
         - ARCHIVE_REJECTED
         - MODEL_CONVERSION_FAILED
         - INTERNAL_ERROR
@@ -793,6 +796,16 @@ components:
         odmítne už nginx (`client_max_body_size`); i ten **musí** odpovědět `application/problem+json` s
         `code: FILE_TOO_LARGE` (vlastní `error_page 413`, ne HTML stránka; zavede M2-4), jen bez `params` –
         katalog textů má pro kód bez `params` obecnou větu (`hasParams`, `@mish/i18n`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ChapterTooLarge:
+      description: |
+        Požadavek uložení kapitoly je větší než limit (2 MiB, `CONTENT_LIMITS.requestBytes`): `/problems/chapter-too-large`,
+        `code: CHAPTER_TOO_LARGE`, `params.maxMegabytes` (zlesak/mish#234). Tak odpoví nginx (vlastní `error_page 413`,
+        ne HTML stránka ani obecný `FILE_TOO_LARGE` o souboru) i aplikace, kdyby jí větší tělo došlo. Klient má zmenšit
+        obsah (obrázky nahrávat zvlášť přes `uploadChapterImage`, ne jako data URL).
       content:
         application/problem+json:
           schema:

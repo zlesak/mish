@@ -124,7 +124,10 @@ export interface UploadOptions {
   idempotencyKey?: string;
 }
 
-/** An upload that makes no progress for this long is given up (a stalled connection must not spin for ever). */
+/**
+ * An upload whose body makes no progress for this long is given up (a stalled connection must not spin for ever). It
+ * stops when the body is fully sent, so the server's antivirus scan is not timed.
+ */
 export const STALL_MS = 90_000;
 
 /**
@@ -155,7 +158,10 @@ export function uploadChapterImage(
     fileName: 'image',
     headers: { 'Idempotency-Key': idempotencyKey ?? crypto.randomUUID() },
     onProgress: (sent: number, total: number) => {
-      arm();
+      // The whole body is sent: what follows is the server's work (the antivirus scan, up to its own limits), which
+      // sends no progress. The timer only watches the sending (#234).
+      if (total > 0 && sent >= total) clearTimeout(timer);
+      else arm();
       onProgress?.(total > 0 ? Math.round((sent / total) * 100) : 0);
     },
     signal: controller.signal,

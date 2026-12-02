@@ -300,7 +300,8 @@
     "preview": {
       "note": "This is how students will see the chapter. The changes are not saved yet.",
       "invalid": "The preview cannot be shown while the content has a block that cannot be saved.",
-      "steps": "Subchapters of the preview"
+      "steps": "Subchapters of the preview",
+      "loading": "Loading the preview"
     },
     "publishDialog": {
       "title": "Publish the chapter with warnings?",

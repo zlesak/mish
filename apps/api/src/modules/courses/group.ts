@@ -11,6 +11,16 @@ export const GROUPS_COLLECTION = 'courses_groups';
 /** One document per user: the failed join-code attempts of the last hour (CRS-018, join-limit.ts). */
 export const JOIN_ATTEMPTS_COLLECTION = 'courses_join_attempts';
 
+/**
+ * One document per group owner, `{ _id: sub }`, written by every createGroup of that owner in its transaction: two
+ * concurrent creations of one owner write the same document, so one of them conflicts and is retried after the other
+ * committed, and the CRS-021 count it then reads includes the other's group (groups.service.ts `create`). It holds no
+ * data beyond the owner's id and a counter of creations.
+ */
+export const GROUP_OWNERS_COLLECTION = 'courses_group_owners';
+
+/** CRS-021 (#234): an owner has at most this many groups (ADR 0003 expects tens per teacher). */
+export const MAX_GROUPS_PER_OWNER = 200;
 /** CRS-015, `Group.memberIds` maxItems: a group has at most this many members (addGroupMembers and joinGroup). */
 export const MAX_MEMBERS = 2000;
 /** CRS-018: failed join-code attempts per user within JOIN_WINDOW_MS before every further attempt is 429. */

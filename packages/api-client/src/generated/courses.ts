@@ -698,6 +698,9 @@ export const ProblemCode = {
   CONTENT_INVALID: 'CONTENT_INVALID',
   IMAGE_INVALID: 'IMAGE_INVALID',
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
+  IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
+  GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -2286,7 +2289,8 @@ export const getCreateGroupUrl = () => {
 
 /**
  * **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
- * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
+ * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód. Vlastník má nejvýš 200
+ * skupin; další je `422 GROUP_LIMIT_REACHED` (`params.maxGroups`, CRS-021, #234).
  * @summary Založení ruční skupiny
  */
 export const createGroup = async (groupInput: GroupInput, options?: Parameters<typeof apiFetch>[1]): Promise<Group> => {
@@ -2334,7 +2338,8 @@ export type CreateGroupMutationVariables = { data: GroupInput };
 
 /**
  * **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
- * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
+ * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód. Vlastník má nejvýš 200
+ * skupin; další je `422 GROUP_LIMIT_REACHED` (`params.maxGroups`, CRS-021, #234).
  * @summary Založení ruční skupiny
  */
 export const useCreateGroup = <TError = Problem, TContext = unknown>(

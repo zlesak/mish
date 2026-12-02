@@ -70,13 +70,19 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       <Link className={links.quietLink} to={hrefs.groups(basePath)}>
         {t('list.groups')}
       </Link>
+      <Link className={links.quietLink} to={hrefs.join(basePath)}>
+        {t('list.joinByCode')}
+      </Link>
     </span>
   );
-  // V11-8 (#120): the admin manages groups too (reads all of them); a student, or anyone else, joins with a code.
+  // V11-8 (#120): the admin manages groups too (reads all of them); a student joins with a code, and (#234) a teacher or admin may too (every role can join).
   const manageGroups = (
     <span className={styles.actions}>
       <Link className={links.quietLink} to={hrefs.groups(basePath)}>
         {t('list.groups')}
+      </Link>
+      <Link className={links.quietLink} to={hrefs.join(basePath)}>
+        {t('list.joinByCode')}
       </Link>
     </span>
   );

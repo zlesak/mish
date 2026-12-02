@@ -25,8 +25,11 @@ const ImageDialog = lazy(() => import('./Dialogs').then((m) => ({ default: m.Ima
 /** How long typing may go on before the page hears about the change (Kontrola and the models list re-check). */
 const CHANGE_DELAY_MS = 150;
 
-/** `file`: a picture pasted or dropped into the text, which the dialog uploads at once (it still asks for the alt text). */
-type Dialog = null | { kind: 'link'; href: string } | { kind: 'image'; editing: boolean; file?: File };
+/**
+ * `file`: a picture pasted or dropped into the text, which the dialog uploads at once (it still asks for the alt text);
+ * `rest`: more pictures of the same paste or drop, each gets its dialog after the one before is inserted (#234).
+ */
+type Dialog = null | { kind: 'link'; href: string } | { kind: 'image'; editing: boolean; file?: File; rest?: File[] };
 
 export function TiptapEditor({
   initial,
@@ -106,8 +109,8 @@ export function TiptapEditor({
           },
           onImageFailed: (failure) => setImageFailures((all) => [...all, failure]),
           onImagesDropped: (count) => setDroppedImages((n) => n + count),
-          // Several files at once: the first one; the dialog works on one picture at a time.
-          onImageFiles: (files) => setDialog({ kind: 'image', editing: false, file: files[0]! }),
+          // Several files at once: the dialog works on one picture at a time, the others follow it (#234).
+          onImageFiles: (files) => setDialog({ kind: 'image', editing: false, file: files[0]!, rest: files.slice(1) }),
           onTransaction: () => rerender(),
           onUpdate: ({ editor: changed }) => {
             if (pendingRef.current) clearTimeout(pendingRef.current);
@@ -459,11 +462,19 @@ export function TiptapEditor({
         ) : null}
         {dialog?.kind === 'image' ? (
           <ImageDialog
+            // A new dialog (and upload) for each picture of a batch.
+            key={dialog.file ? `${dialog.file.name}:${dialog.rest?.length ?? 0}` : 'chosen'}
             current={imageCurrent}
             file={dialog.file}
             failureText={failureText}
-            onClose={() => setDialog(null)}
-            onConfirm={putImage}
+            // After a confirm the dialog closes itself too: that must not close the next picture's dialog.
+            onClose={() => setDialog((open) => (open === dialog ? null : open))}
+            onConfirm={(image) => {
+              putImage(image);
+              // The next picture of the batch; cancelling (onClose without a confirm) leaves the rest.
+              const [next, ...rest] = dialog.rest ?? [];
+              if (next) setDialog({ kind: 'image', editing: false, file: next, rest });
+            }}
           />
         ) : null}
       </Suspense>

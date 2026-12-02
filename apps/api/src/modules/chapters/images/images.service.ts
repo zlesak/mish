@@ -30,6 +30,7 @@ import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import {
   MAX_DATA_URL_IMAGES_PER_SAVE,
+  MAX_UNUSED_IMAGES_PER_UPLOADER,
   MAX_UPLOAD_BYTES,
   type ChapterImageDocument,
   type ChapterImageView,
@@ -43,6 +44,8 @@ import {
   prepareImage,
   problemOf,
   storeImage,
+  storeImageWithinQuota,
+  unusedImagesOf,
   type ImagePolicy,
 } from './image-store';
 
@@ -84,6 +87,12 @@ const projected = (content: ChapterContent): ChapterContent => ({
       : b,
   ),
 });
+
+/** FILE-029 (#234): the uploader has MAX_UNUSED_IMAGES_PER_UPLOADER unused images already. */
+const IMAGE_QUOTA_EXCEEDED: AppError = {
+  code: 'IMAGE_QUOTA_EXCEEDED',
+  params: { maxImages: MAX_UNUSED_IMAGES_PER_UPLOADER },
+};
 
 const imageNotFound = (pointers: readonly string[]): AppError => ({
   code: 'CONTENT_INVALID',
@@ -197,6 +206,12 @@ export class ImagesService {
       signal?: AbortSignal;
     },
   ): Promise<Result<ChapterImageDocument, AppError>> {
+    // FILE-029: the quota of the user's own uploads (the import and the migration are jobs with their own bounds).
+    // Checked first, so a refused image costs no decoding and no scan; then again atomically when the record is written.
+    const quota = options.origin === 'upload' || options.origin === 'content';
+    const db = options.db ?? this.db;
+    if (quota && (await unusedImagesOf(db, options.uploaderId)) >= MAX_UNUSED_IMAGES_PER_UPLOADER)
+      return err(IMAGE_QUOTA_EXCEEDED);
     const prepared = prepareImage(bytes, { policy: options.policy, svg: options.svg ?? false });
     if (!prepared.ok) return err(problemOf(prepared.problem));
     let scan: Awaited<ReturnType<typeof virusScanStep>>;
@@ -224,12 +239,14 @@ export class ImagesService {
       );
       return err(malware ? { code: 'MALWARE_DETECTED' } : problemOf({ code: 'FILE_TOO_LARGE' }));
     }
-    const doc = await storeImage(options.db ?? this.db, prepared.image, {
+    const meta = {
       uploaderId: options.uploaderId,
       origin: options.origin,
       ...(options.key === undefined ? {} : { key: options.key }),
-    });
-    return ok(doc);
+    };
+    if (!quota) return ok(await storeImage(db, prepared.image, meta));
+    const doc = await storeImageWithinQuota(this.mongo, db, prepared.image, meta, MAX_UNUSED_IMAGES_PER_UPLOADER);
+    return doc === null ? err(IMAGE_QUOTA_EXCEEDED) : ok(doc);
   }
 
   // ------------------------------------------------------------------------------------------- the chapter save

@@ -47,6 +47,9 @@ describe('Problem (KD-02, docs/api/common.yaml)', () => {
     ['QUIZ_NEEDS_REPAIR', 422],
     ['ANSWER_INVALID', 422],
     ['AREA_NOT_FOUND', 422],
+    ['IMAGE_QUOTA_EXCEEDED', 422],
+    ['GROUP_LIMIT_REACHED', 422],
+    ['CHAPTER_TOO_LARGE', 413],
     ['INTERNAL_ERROR', 500],
     ['SERVICE_UNAVAILABLE', 503],
   ] as const)('%s → %i', (code, status) => {

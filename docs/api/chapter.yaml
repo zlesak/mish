@@ -127,6 +127,8 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthorized'
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './common.yaml#/components/responses/ChapterTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
@@ -234,7 +236,8 @@ paths:
         vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
         čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
         jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
-        DATA-005).
+        DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+        před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.upload-image]
       parameters:
@@ -272,8 +275,9 @@ paths:
         '422':
           description: |
             Obsah není PNG, JPEG ani WebP nebo má poškozenou hlavičku (`IMAGE_INVALID`), rozměry nad limit
-            (`IMAGE_TOO_LARGE`, `params.maxWidth`, `params.maxHeight`), nebo antivir našel malware
-            (`MALWARE_DETECTED`).
+            (`IMAGE_TOO_LARGE`, `params.maxWidth`, `params.maxHeight`), antivir našel malware
+            (`MALWARE_DETECTED`), nebo nahrávající má 200 nepoužitých obrázků (`IMAGE_QUOTA_EXCEEDED`,
+            `params.maxImages`, FILE-029).
           content:
             application/problem+json:
               schema:
@@ -430,6 +434,8 @@ paths:
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
           $ref: './common.yaml#/components/responses/StaleUpdate'
+        '413':
+          $ref: './common.yaml#/components/responses/ChapterTooLarge'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
     delete:
@@ -864,7 +870,7 @@ components:
         uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
         obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
         16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
-        16 MiB kvůli data URL), větší je `413` ještě před zpracováním.
+        16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
       required: [blocks]
       properties:
         time:
@@ -979,6 +985,14 @@ components:
                 Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
                 (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
                 popisek ukáže UI.
+            userName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
+                neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil
+                nebo byl vymazán (#110); neutrální popisek ukáže UI. Seznam čte jen vlastník kapitoly a správce, kteří
+                jména uživatelů znají i z výpisů (autoři) a ze skupin (CRS-022).
             creatorId:
               type: string
               readOnly: true

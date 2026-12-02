@@ -28,10 +28,16 @@ import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import { ChaptersModule } from '../index';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from '../ports';
 import { imageCleanupTask } from './cleanup';
-import { CHAPTER_IMAGES_BUCKET, CHAPTER_IMAGES_COLLECTION, type ChapterImageDocument } from './image';
+import {
+  CHAPTER_IMAGES_BUCKET,
+  CHAPTER_IMAGES_COLLECTION,
+  CHAPTER_IMAGE_UPLOADERS_COLLECTION,
+  MAX_UNUSED_IMAGES_PER_UPLOADER,
+  type ChapterImageDocument,
+} from './image';
 import { prepareImage, readImage, storeImage } from './image-store';
 import { sanitizeSvg, storedDocumentBytes } from '@mish/content/schema';
-import { IMAGE_VIRUS_SCANNER } from './images.service';
+import { IMAGE_VIRUS_SCANNER, ImagesService } from './images.service';
 import {
   dataUrl,
   EICAR,
@@ -112,7 +118,7 @@ beforeAll(async () => {
     .overrideProvider(ModelsPublicApi)
     .useValue(fakeModels)
     .overrideProvider(OwnerDirectory)
-    .useValue({ isTeacher: async () => true })
+    .useValue({ isTeacher: async () => true, displayNames: async () => new Map() })
     .overrideProvider(IMAGE_VIRUS_SCANNER)
     .useValue(fakeScanner)
     .overrideProvider(GroupDirectory)
@@ -132,6 +138,7 @@ beforeEach(async () => {
   for (const c of [
     CHAPTERS_COLLECTION,
     CHAPTER_IMAGES_COLLECTION,
+    CHAPTER_IMAGE_UPLOADERS_COLLECTION,
     `${CHAPTER_IMAGES_BUCKET}.files`,
     `${CHAPTER_IMAGES_BUCKET}.chunks`,
   ])
@@ -205,6 +212,24 @@ async function storedPng(uploaderId: string): Promise<ChapterImageDocument> {
   const prepared = prepareImage(makePng(), { policy: 'upload' });
   if (!prepared.ok) throw new Error('fixture');
   return storeImage(t.db, prepared.image, { uploaderId, origin: 'upload' });
+}
+/** `n` image records of `uploaderId` (no bytes: only the records count for FILE-029), unused unless in `chapterIds`. */
+async function seedUnused(uploaderId: string, n: number, chapterIds: string[] = []): Promise<void> {
+  const now = new Date();
+  await images().insertMany(
+    Array.from({ length: n }, (): ChapterImageDocument => ({
+      _id: new ObjectId().toHexString(),
+      contentType: 'image/png',
+      width: 1,
+      height: 1,
+      bytes: 1,
+      sha256: '0'.repeat(64),
+      uploaderId,
+      created: now,
+      chapterIds,
+      origin: 'upload',
+    })),
+  );
 }
 async function uploaded(bytes = makePng(), who = alice): Promise<string> {
   const res = await upload(bytes, who);
@@ -327,6 +352,64 @@ describe('uploadChapterImage', () => {
     // Another user's identical key is another image (keys are per uploader).
     expect((await upload(makePng(4, 3), dana, { key: 'img-key-0001' })).body.imageId).not.toBe(first.body.imageId);
     expect(await images().countDocuments()).toBe(2);
+  });
+
+  it('FILE-029: 200 unused images → the next upload is 422 IMAGE_QUOTA_EXCEEDED before any scan; using one frees a place', async () => {
+    await seedUnused('alice', MAX_UNUSED_IMAGES_PER_UPLOADER - 1);
+    // Images in a chapter and other users' images do not count.
+    await seedUnused('alice', 3, ['ch-x']);
+    await seedUnused('dana', 5);
+    const lastId = await uploaded();
+    const scans = scanner.scans;
+    const over = await upload(makePng(5, 5));
+    expect([over.status, over.body.code, over.body.params]).toEqual([422, 'IMAGE_QUOTA_EXCEEDED', { maxImages: 200 }]);
+    expect(over.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(scanner.scans).toBe(scans);
+    expect(await images().countDocuments({ uploaderId: 'alice', chapterIds: [] })).toBe(MAX_UNUSED_IMAGES_PER_UPLOADER);
+    expect(await gridFiles().countDocuments()).toBe(1);
+    // dana is under her own quota.
+    expect((await upload(makePng(), dana)).status).toBe(201);
+    // A repeat of an earlier upload (same Idempotency-Key) is not a new image: still answered at the quota.
+    await images().deleteOne({ _id: lastId });
+    const keyed = await upload(makePng(4, 3), alice, { key: 'img-key-q001' });
+    expect(keyed.status).toBe(201);
+    const replay = await upload(makePng(4, 3), alice, { key: 'img-key-q001' });
+    expect([replay.status, replay.body.imageId]).toEqual([201, keyed.body.imageId]);
+    // Used in a chapter → no longer unused → a place is free.
+    const saved = await createChapter([imageBlock('i1', { imageId: keyed.body.imageId as string })]);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    expect((await upload(makePng(6, 6))).status).toBe(201);
+  });
+
+  it('FILE-029: a chapter save with a data URL at the quota → 422 CONTENT_INVALID IMAGE_QUOTA_EXCEEDED on the block', async () => {
+    await seedUnused('alice', MAX_UNUSED_IMAGES_PER_UPLOADER);
+    const res = await createChapter([imageBlock('i1', { url: dataUrl('image/png', makePng(3, 3)) })]);
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('CONTENT_INVALID');
+    expect(res.body.errors).toEqual([
+      { pointer: '/content/blocks/1/data/file/url', code: 'IMAGE_QUOTA_EXCEEDED', params: { maxImages: 200 } },
+    ]);
+    expect(scanner.scans).toBe(0);
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+
+  it('FILE-029: 10 parallel uploads at 195 unused store exactly 5 (no race past the quota, no record left behind)', async () => {
+    await seedUnused('alice', MAX_UNUSED_IMAGES_PER_UPLOADER - 5);
+    const results = await Promise.all(Array.from({ length: 10 }, (_, i) => upload(makePng(10 + i, 4))));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 422, 422, 422, 422, 422]);
+    expect(results.filter((r) => r.status === 422).every((r) => r.body.code === 'IMAGE_QUOTA_EXCEEDED')).toBe(true);
+    expect(await images().countDocuments({ uploaderId: 'alice', chapterIds: [] })).toBe(MAX_UNUSED_IMAGES_PER_UPLOADER);
+    // A refused upload's bytes are removed too (only the 5 stored ones have a GridFS file).
+    expect(await gridFiles().countDocuments()).toBe(5);
+  });
+
+  it('FILE-029: the Moodle import and the migration are not limited by it (jobs with their own bounds)', async () => {
+    await seedUnused('alice', MAX_UNUSED_IMAGES_PER_UPLOADER);
+    const service = app.get(ImagesService);
+    for (const origin of ['import', 'migration'] as const) {
+      const stored = await service.ingest(makePng(7, 7), { uploaderId: 'alice', policy: 'legacy', origin });
+      expect(stored.ok, origin).toBe(true);
+    }
   });
 
   it('a student cannot upload (403 ROLE_REQUIRED), nor can anyone without a token (401)', async () => {
@@ -605,6 +688,20 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
       .set(await alice())
       .send(input(blocks));
     expect(res.status).toBe(413);
+    // CH-033 (#234): the chapter's own problem, as nginx answers it, not the generic "Payload too large".
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.body).toMatchObject({
+      type: '/problems/chapter-too-large',
+      status: 413,
+      code: 'CHAPTER_TOO_LARGE',
+      params: { maxMegabytes: 2 },
+    });
+    // The same for updateChapter.
+    const put = await http()
+      .put('/api/chapters/665f1c2ab4a3e21f9c0d1e7a')
+      .set(await alice())
+      .send({ ...input(blocks), version: 1 });
+    expect([put.status, put.body.code]).toEqual([413, 'CHAPTER_TOO_LARGE']);
   });
 });
 

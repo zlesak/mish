@@ -42,6 +42,9 @@ let grantsStatus = 200;
 let deleteAnswer: (id: string) => Response;
 let postAnswer: (body: Record<string, unknown>) => Response;
 const studentQueries: string[] = [];
+const groupQueries: URLSearchParams[] = [];
+/** > 100 groups (an admin sees all of them): the first page holds 100 of this many. */
+let manyGroups: number | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -51,6 +54,27 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (key === 'POST /api/chapters/c1/access-grants') return postAnswer(JSON.parse(String(init?.body)));
   const del = /^DELETE \/api\/chapters\/c1\/access-grants\/(.+)$/.exec(key);
   if (del) return deleteAnswer(del[1]!);
+  if (key === 'GET /api/groups' && manyGroups !== null) {
+    groupQueries.push(url.searchParams);
+    const name = url.searchParams.get('name');
+    if (name)
+      return json({
+        total: 1,
+        page: 0,
+        elements: [{ id: 'g150', name: 'Seminář Z', source: 'manual', memberCount: 1 }],
+      });
+    const size = Number(url.searchParams.get('size') ?? 20);
+    return json({
+      total: manyGroups,
+      page: 0,
+      elements: Array.from({ length: Math.min(size, manyGroups) }, (_, i) => ({
+        id: `g${i}`,
+        name: `Skupina ${i}`,
+        source: 'manual',
+        memberCount: 0,
+      })),
+    });
+  }
   if (key === 'GET /api/groups')
     return json({
       total: 2,
@@ -78,6 +102,8 @@ beforeEach(() => {
   grants = [];
   grantsStatus = 200;
   studentQueries.length = 0;
+  groupQueries.length = 0;
+  manyGroups = null;
   deleteAnswer = (id) => {
     grants = grants.filter((g) => g.id !== id);
     return new Response(null, { status: 204 });
@@ -294,6 +320,34 @@ describe('adding', () => {
     await choose(user, t('add.group.label'), 'Kroužek');
     await user.click(screen.getByRole('button', { name: t('add.submit') }));
     expect(await screen.findByText(t('add.groupGone'))).toBeTruthy();
+  });
+
+  it('#234: with more than 100 groups the select gives way to a searchable picker that asks the server by name', async () => {
+    manyGroups = 150;
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    const open = await screen.findByRole('button', { name: t('add.group.button') });
+    expect(screen.queryByRole('button', { name: new RegExp(`^${t('add.group.label')}`) })).toBeNull();
+    await user.click(open);
+    const picker = await screen.findByRole('dialog', { name: t('groupPicker.title') });
+    await user.type(within(picker).getByRole('searchbox'), 'Sem');
+    await user.click(await within(picker).findByRole('button', { name: /Seminář Z/ }));
+    expect(groupQueries.some((q) => q.get('name') === 'Sem')).toBe(true);
+    await user.click(within(picker).getByRole('button', { name: t('picker.pick') }));
+    expect(await screen.findByText(t('add.group.chosen', { name: 'Seminář Z' }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    await waitFor(() => expect(calls('POST')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ target: { type: 'group', groupId: 'g150' } });
+  });
+
+  it('#234: up to 100 groups the plain select stays (everything is loaded)', async () => {
+    manyGroups = 100;
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    expect(await screen.findByRole('button', { name: new RegExp(t('add.group.label')) })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('add.group.button') })).toBeNull();
   });
 
   it('a student is searched from 3 characters on and sent by id', async () => {

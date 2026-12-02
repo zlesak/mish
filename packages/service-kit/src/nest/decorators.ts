@@ -79,6 +79,15 @@ export function kitState(request: Request): KitRequestState {
   return holder[KIT_STATE];
 }
 
+/**
+ * The `@Operation` metadata of the route the guard is authorizing (set before the role gate, so a ResourceLoader sees
+ * it): its operationId, options and audit verb. A loader that writes its own `denied` record (CRS-019) takes these from
+ * here instead of keeping a copy of the controller's routes (#234). Undefined outside an authorized route.
+ */
+export function currentOperation(request: Request): OperationMetadata | undefined {
+  return kitState(request).operation;
+}
+
 export const CurrentPrincipal = createParamDecorator((_: unknown, ctx: ExecutionContext): Principal => {
   const principal = kitState(ctx.switchToHttp().getRequest<Request>()).principal;
   if (principal === undefined) throw new Error('CurrentPrincipal used on a route without authentication');

@@ -28,6 +28,8 @@ export function boundaryProblems(source: (f: string) => string = read): string[]
       if (!inEditor && resolved.startsWith('editor')) problems.push(`${file} imports ${target} statically`);
       if (target === '@mish/ui/menu')
         problems.push(`${file} imports @mish/ui/menu statically (the toolbar menus load on the first press, M3-14)`);
+      if (target === './StudentPreview' || target === './StudentPreview.tsx')
+        problems.push(`${file} imports the student preview statically (it loads when the teacher asks for it, #234)`);
       if (target.startsWith('@tiptap/') && !file.startsWith(path.join('editor', 'content') + path.sep))
         problems.push(`${file} imports ${target} (Tiptap belongs to editor/content/ only)`);
       // `./content` itself (content/index.ts) is the lazy wrapper; any module inside content/ is the library side.
@@ -78,6 +80,16 @@ describe('the editor loads lazily', () => {
       f === toolbar ? `import { MenuButton } from '@mish/ui/menu';\n${read(f)}` : read(f);
     expect(boundaryProblems(mutated)).toEqual([
       `${toolbar} imports @mish/ui/menu statically (the toolbar menus load on the first press, M3-14)`,
+    ]);
+  });
+
+  it('#234 mutant: a static import of the student preview into the editor page is reported', () => {
+    const page = path.join('editor', 'ChapterEditor.tsx');
+    expect(read(page)).toMatch(/lazy\(\(\) => import\('\.\/StudentPreview'\)/);
+    const mutated = (f: string) =>
+      f === page ? `import { StudentPreview } from './StudentPreview';\n${read(f)}` : read(f);
+    expect(boundaryProblems(mutated)).toEqual([
+      `${page} imports the student preview statically (it loads when the teacher asks for it, #234)`,
     ]);
   });
 });

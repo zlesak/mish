@@ -1167,7 +1167,8 @@ export const ListGroupsResponse = zod
 
 /**
  * **v1.1, implementuje V11-7.** Vždy zdroj `manual`; skupiny `moodle` zakládá jen synchronizace (#121).
- * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód.
+ * Zakladatel je vlastník (`ownerId`, CRS-014). Nová skupina nemá členy ani kód. Vlastník má nejvýš 200
+ * skupin; další je `422 GROUP_LIMIT_REACHED` (`params.maxGroups`, CRS-021, #234).
  * @summary Založení ruční skupiny
  */
 export const createGroupHeaderIdempotencyKeyMin = 8;

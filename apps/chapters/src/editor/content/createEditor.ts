@@ -4,7 +4,7 @@ import { Editor, type EditorOptions } from '@tiptap/core';
 import type { ChapterContent } from '@mish/content';
 import { toEditorHtml } from './convert';
 import { chapterExtensions, type ChapterExtensionsOptions } from './extensions';
-import { cleanPastedHtml } from './paste';
+import { cleanPastedHtml, isPictureOnlyHtml } from './paste';
 
 export interface ChapterEditorOptions extends ChapterExtensionsOptions {
   element: HTMLElement;
@@ -43,8 +43,12 @@ export function createChapterEditor(options: ChapterEditorOptions): Editor {
       handlePaste: (_view, event) => {
         const data = event.clipboardData;
         const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-        if (!data || files.length === 0 || data.getData('text/html') !== '' || data.getData('text/plain') !== '')
-          return false;
+        if (!data || files.length === 0) return false;
+        const html = data.getData('text/html');
+        // "Copy image" in a browser: HTML with only the picture's address next to the file (#234). The plain text, if
+        // any, is that address.
+        const pictureOnly = html !== '' && isPictureOnlyHtml(html);
+        if (!pictureOnly && (html !== '' || data.getData('text/plain') !== '')) return false;
         options.onImageFiles?.(files);
         return true;
       },
