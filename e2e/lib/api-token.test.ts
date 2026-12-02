@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { keptToken } from './api';
+import { keptToken, keyIdOf } from './api';
 
 const jwt = (exp: number) =>
   `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.x`;
@@ -25,5 +25,16 @@ describe('the kept API token of a test user (no racing password grants, Keycloak
     expect(keptToken(kept('not-a-jwt'), now)).toBeNull();
     expect(keptToken(kept(undefined), now)).toBeNull();
     expect(keptToken(path.join(tmpdir(), 'no-such-token-file.json'), now)).toBeNull();
+  });
+});
+
+describe('which stack signed a kept token', () => {
+  const withKid = (kid: unknown) =>
+    `${Buffer.from(JSON.stringify({ alg: 'RS256', kid })).toString('base64url')}.${Buffer.from('{}').toString('base64url')}.x`;
+
+  it('reads the key id of the header, so a token of a recreated stack (new keys) can be told from one of this stack', () => {
+    expect(keyIdOf(withKid('abc'))).toBe('abc');
+    expect(keyIdOf(withKid(undefined))).toBeNull();
+    expect(keyIdOf('not-a-jwt')).toBeNull();
   });
 });
