@@ -668,6 +668,8 @@ export const ImportChapterFromMoodleResponse = zod
                 'GROUP_SYNCED',
                 'GROUP_FULL',
                 'GRANT_INHERITED',
+                'ACCESS_ALL_EXISTS',
+                'ALREADY_PUBLISHED',
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
@@ -1645,6 +1647,18 @@ export const GetChapterSummaryResponse = zod
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+ * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+ * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+ * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+ * `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+ * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+ * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+ * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+ * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+ * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const publishChapterPathChapterIdMax = 64;
@@ -1660,6 +1674,13 @@ export const PublishChapterParams = zod.object({
     .describe('ID kapitoly.'),
 });
 
+export const publishChapterBodyAccessTargetsItemUserIdMax = 64;
+
+export const publishChapterBodyAccessTargetsItemGroupIdMax = 64;
+
+export const publishChapterBodyAccessTargetsItemGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterBodyAccessTargetsMax = 50;
+
 export const PublishChapterBody = zod
   .object({
     version: zod
@@ -1668,8 +1689,53 @@ export const PublishChapterBody = zod
       .describe(
         'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
       ),
+    access: zod
+      .object({
+        audience: zod.enum(['all-authenticated', 'selected']),
+        targets: zod
+          .array(
+            zod
+              .object({
+                type: zod.enum(['user', 'group']),
+                userId: zod
+                  .string()
+                  .min(1)
+                  .max(publishChapterBodyAccessTargetsItemUserIdMax)
+                  .optional()
+                  .describe('Povinné pro `user`.'),
+                groupId: zod
+                  .string()
+                  .min(1)
+                  .max(publishChapterBodyAccessTargetsItemGroupIdMax)
+                  .regex(publishChapterBodyAccessTargetsItemGroupIdRegExp)
+                  .optional()
+                  .describe(
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  ),
+              })
+              .describe('Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.'),
+          )
+          .min(1)
+          .max(publishChapterBodyAccessTargetsMax)
+          .optional()
+          .describe('Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.'),
+        validFrom: zod.iso
+          .datetime({ offset: true })
+          .nullish()
+          .describe('Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.'),
+        validTo: zod.iso
+          .datetime({ offset: true })
+          .nullish()
+          .describe('Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).'),
+      })
+      .optional()
+      .describe(
+        'Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);\n`selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.\n',
+      ),
   })
-  .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
+  .describe(
+    'Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`\nse chová jako dřív (CRS-013).\n',
+  );
 
 export const publishChapterResponseChapterOneOneIdMax = 64;
 

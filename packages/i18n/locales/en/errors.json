@@ -15,6 +15,8 @@
   "GROUP_SYNCED": "A group synchronised from Moodle cannot be edited manually.",
   "GROUP_FULL": "{hasParams, select, no {The group is full; no more members fit.} other {The group is full: it can have at most {maxMembers} members.}}",
   "GRANT_INHERITED": "This access grant is inherited from a course. It can only be removed in the course.",
+  "ACCESS_ALL_EXISTS": "The chapter is already available to all signed-in users. To publish it for selected readers only, first remove “All signed-in users” in the Access panel.",
+  "ALREADY_PUBLISHED": "The chapter is already published. Change who can read it in the Access panel on the chapter page.",
   "JOIN_CODE_INVALID": "The join code is not valid. Check that you typed it correctly, or ask your teacher for a new one.",
   "TOO_MANY_ATTEMPTS": "{hasParams, select, no {Too many failed attempts. Please try again later.} other {Too many failed attempts. Try again in {retryAfterSeconds, plural, one {# second} other {# seconds}}.}}",
   "IDEMPOTENCY_KEY_MISMATCH": "The request could not be processed because it differs from the previous submission. Reload the page and try again.",

@@ -161,7 +161,8 @@ When('ji v editoru publikuje přes dialog s upozorněními', async ({ page, edit
   await page.getByRole('link', { name: texts.chapters.reader.edit }).click();
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: t.actions.publish }).click();
-  const dialog = page.getByRole('alertdialog', { name: t.publishDialog.title });
+  // A draft's publish dialog is a form (#248: who reads it; all signed-in stays chosen), with the warnings on top.
+  const dialog = page.getByRole('dialog', { name: t.publishDialog.title });
   // Subchapters 1 and 3 have no own model: a warning, not an error.
   await expect(dialog).toContainText('Distální konec');
   await dialog.getByRole('button', { name: t.publishDialog.confirm }).click();

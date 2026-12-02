@@ -308,7 +308,9 @@
       "published": "⟦Šťůůďěňťíí ůvííďí žměěňý hňěěď pó ůůlóžěěňí.⟧",
       "back": "⟦Žpěěť k úpřáávám⟧",
       "confirm": "⟦Přěěšťó půůblíkóóváť⟧",
-      "close": "⟦Žáávříť⟧"
+      "close": "⟦Žáávříť⟧",
+      "titlePlain": "⟦Půůblíkóóváť káápíťóólů⟧",
+      "confirmPlain": "⟦Půůblíkóóváť⟧"
     },
     "conflict": {
       "title": "⟦Káápíťóólá šěě měžííťím žměěňíláá⟧",

@@ -307,7 +307,9 @@ objects:
           teacher: { effect: allow, when: [owner] }
         note: >-
           Platí i pro zrušení publikování. Přechod do published založí zpřístupnění „všem
-          přihlášeným“, pokud ho kapitola nemá (D5).
+          přihlášeným“, pokud ho kapitola nemá (D5); s volbou „vybraným“ (#248, CRS-023) místo něj
+          zpřístupnění zvoleným skupinám a studentům týmž zápisem. Buňky se nemění: kdo smí publikovat
+          (vlastník učitel, správce), smí i spravovat zpřístupnění (access-grant.manage).
       publish-others:
         operations: [publishChapter, unpublishChapter]
         basis: ['#47', '#45', CRS-013]

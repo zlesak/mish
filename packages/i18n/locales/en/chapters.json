@@ -308,7 +308,9 @@
       "published": "Students will see the changes as soon as they are saved.",
       "back": "Back to editing",
       "confirm": "Publish anyway",
-      "close": "Close"
+      "close": "Close",
+      "titlePlain": "Publish the chapter",
+      "confirmPlain": "Publish"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",

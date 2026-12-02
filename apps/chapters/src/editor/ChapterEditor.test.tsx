@@ -79,6 +79,9 @@ let calls: Call[];
 let stored: Record<string, unknown> | null;
 let updateStatus: number;
 let publishStatus: number;
+let grants: unknown[];
+let publishCode: string;
+let publishErrors: unknown[] | undefined;
 const json = (body: unknown, status = 200) =>
   new Response(status === 204 ? null : JSON.stringify(body), {
     status,
@@ -101,13 +104,34 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === '/api/chapters/c1/publish')
     return publishStatus === 200
       ? json({ chapter: stored, warnings: [] })
-      : problem(publishStatus, 'MODEL_NOT_PUBLISHED');
-  if (url.pathname === '/api/chapters/new1/publish') return json({ chapter: {}, warnings: [] });
+      : problem(publishStatus, publishCode, publishErrors);
+  if (url.pathname === '/api/chapters/new1/publish')
+    return publishStatus === 200
+      ? json({ chapter: {}, warnings: [] })
+      : problem(publishStatus, publishCode, publishErrors);
+  if (url.pathname === '/api/chapters/new1' && method === 'GET')
+    return json({
+      id: 'new1',
+      name: 'Nová',
+      description: null,
+      version: 1,
+      state: 'draft',
+      ownerId: 'alice-sub',
+      mainModelId: 'femur',
+      modelIds: ['femur'],
+      subchapterModels: [],
+      content: { blocks: [p('p1', 'Text.')] },
+    });
+  if (url.pathname === '/api/chapters/new1/access-grants') return json([]);
   if (url.pathname === '/api/chapters/c1' && method === 'PUT')
     return updateStatus === 200
       ? json({ ...stored, version: 4 })
       : problem(updateStatus, updateStatus === 413 ? 'FILE_TOO_LARGE' : 'VERSION_CONFLICT');
   if (url.pathname === '/api/chapters/c1' && method === 'DELETE') return json(null, 204);
+  if (url.pathname === '/api/chapters/c1/access-grants') return json(grants);
+  if (url.pathname === '/api/groups')
+    return json({ elements: [{ id: 'g1', name: '1. ročník' }], total: 1, page: 0, size: 20 });
+  if (url.pathname === '/api/users/students') return json([{ id: 'erik-sub', name: 'Erik Student', login: 'erik' }]);
   if (url.pathname === '/api/chapters/c1' && stored) return json(stored);
   return problem(404, 'NOT_FOUND');
 });
@@ -122,7 +146,7 @@ beforeAll(async () => {
   i18n = await loadI18n();
   await import('./ChapterEditorPage');
   // The dialogs are lazy chunks; loaded here once, so the tests' waits measure the page, not the module import.
-  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog'), import('../access/PublishAccess')]);
   vi.stubGlobal('fetch', fetchSpy);
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
 });
@@ -131,6 +155,9 @@ beforeEach(() => {
   stored = null;
   updateStatus = 200;
   publishStatus = 200;
+  grants = [];
+  publishCode = 'MODEL_NOT_PUBLISHED';
+  publishErrors = undefined;
   editor.current = { blocks: [] };
   editor.inserted = [];
   editor.focused = [];
@@ -291,14 +318,18 @@ describe('creating a chapter (#25, #50)', () => {
     await type(threeSubchapters());
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
     expect(
       within(dialog).getByText(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' })),
     ).toBeTruthy();
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(1));
-    expect(sent('POST', '/api/chapters/new1/publish')[0]!.body).toEqual({ version: 1 });
+    // #248: the default choice of who reads (all signed-in, CRS-013).
+    expect(sent('POST', '/api/chapters/new1/publish')[0]!.body).toEqual({
+      version: 1,
+      access: { audience: 'all-authenticated' },
+    });
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
 });
@@ -317,11 +348,14 @@ describe('editing a chapter', () => {
     const warning = t('editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title: 'Diafýza', model: 'Holenní kost' });
     await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
     await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
-    const dialog = await screen.findByRole('alertdialog');
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
     await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
     expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 3, subchapterModels: [] });
-    expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({ version: 4 });
+    expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
+      version: 4,
+      access: { audience: 'all-authenticated' },
+    });
   });
 
   it('#234: "Náhled pro studenty" loads the preview on first use and shows the unsaved text the way a student gets it', async () => {
@@ -504,5 +538,208 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await user().click(within(dialog).getByRole('button', { name: t('editor.leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
     expect(drafts.store!.data.size).toBe(0);
+  });
+});
+
+// #248, CRS-023: publishing a draft asks who reads it; all signed-in is the default, groups and students are optional.
+describe('publishing a draft: who reads it (#248)', () => {
+  // The pickers' dialogs schedule a frame and cancel it from inside its own callback: the file's synchronous stub
+  // (cb runs before the id exists) would throw there, so these tests give frames a real (macrotask) turn.
+  beforeEach(() => {
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number,
+    );
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  });
+  afterEach(() => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  });
+  const ta = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
+  async function openDialog() {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    const fine = { blocks: [p('p1', 'Text upravený.')] };
+    await type(fine);
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    return screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+  }
+  const chooseSelected = async (dialog: HTMLElement) => {
+    const u = user();
+    await u.click(await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audience')) }));
+    await u.click(await screen.findByRole('option', { name: ta('publish.audiences.selected') }));
+  };
+
+  it('CRS-023: a draft without warnings is published through the dialog; it explains that quizzes follow the chapter', async () => {
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(ta('publish.quizzes'))).toBeTruthy();
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
+    expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
+      version: 4,
+      access: { audience: 'all-authenticated' },
+    });
+  });
+
+  it('CRS-023: selected group and student → publishChapter with exactly these targets, nothing for all signed-in', async () => {
+    const u = user();
+    const dialog = await openDialog();
+    await chooseSelected(dialog);
+    await u.click(within(dialog).getByRole('button', { name: ta('publish.addGroup') }));
+    const groupPicker = await screen.findByRole('dialog', { name: ta('groupPicker.title') });
+    await u.click(await within(groupPicker).findByRole('button', { name: /1\. ročník/ }));
+    await u.click(within(groupPicker).getByRole('button', { name: ta('picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: ta('groupPicker.title') })).toBeNull());
+    await u.click(within(dialog).getByRole('button', { name: ta('publish.addStudent') }));
+    const studentPicker = await screen.findByRole('dialog', { name: ta('picker.title') });
+    await u.type(within(studentPicker).getByRole('searchbox'), 'eri');
+    await u.click(await within(studentPicker).findByRole('button', { name: /Erik Student/ }));
+    await u.click(within(studentPicker).getByRole('button', { name: ta('picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: ta('picker.title') })).toBeNull());
+    const chosen = within(dialog).getByRole('list', { name: ta('publish.chosen') });
+    expect(within(chosen).getByText(ta('target.group', { name: '1. ročník' }))).toBeTruthy();
+    expect(within(chosen).getByText(ta('target.user', { name: 'Erik Student' }))).toBeTruthy();
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
+    expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
+      version: 4,
+      access: {
+        audience: 'selected',
+        targets: [
+          { type: 'group', groupId: 'g1' },
+          { type: 'user', userId: 'erik-sub' },
+        ],
+      },
+    });
+  });
+
+  it('CRS-023: "selected" with nobody chosen says so and sends nothing (not even the save)', async () => {
+    const u = user();
+    const dialog = await openDialog();
+    await chooseSelected(dialog);
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', ta('publish.required'));
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+    expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(0);
+  });
+
+  it('CRS-023: a draft that already has a direct "all signed-in" grant warns when "selected" is chosen (409 otherwise)', async () => {
+    grants = [
+      {
+        id: 'a1',
+        chapterId: 'c1',
+        target: { type: 'all-authenticated' },
+        validFrom: null,
+        validTo: null,
+        origin: { type: 'direct' },
+        active: true,
+      },
+    ];
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(ta('publish.existing', { count: 1 }))).toBeTruthy();
+    expect(within(dialog).queryByText(ta('publish.allExists.title'))).toBeNull();
+    await chooseSelected(dialog);
+    expect(await within(dialog).findByText(ta('publish.allExists.title'))).toBeTruthy();
+  });
+
+  const allGrant = {
+    id: 'a1',
+    chapterId: 'c1',
+    target: { type: 'all-authenticated' },
+    validFrom: null,
+    validTo: null,
+    origin: { type: 'direct' },
+    active: true,
+  };
+  const pickGroup = async (dialog: HTMLElement) => {
+    const u = user();
+    await u.click(within(dialog).getByRole('button', { name: ta('publish.addGroup') }));
+    const picker = await screen.findByRole('dialog', { name: ta('groupPicker.title') });
+    await u.click(await within(picker).findByRole('button', { name: /1\. ročník/ }));
+    await u.click(within(picker).getByRole('button', { name: ta('picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: ta('groupPicker.title') })).toBeNull());
+  };
+
+  it('DEVCR MAJOR-2: a refused publish (409 ACCESS_ALL_EXISTS) shows the problem’s own text and keeps the choice', async () => {
+    publishStatus = 409;
+    publishCode = 'ACCESS_ALL_EXISTS';
+    const dialog = await openDialog();
+    await chooseSelected(dialog);
+    await pickGroup(dialog);
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
+    const reason = i18n.t('errors:ACCESS_ALL_EXISTS');
+    // On the page: the reason, not "Zkontrolujte chyby".
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.queryByText(t('editor.publishFailed.text'))).toBeNull();
+    // Publishing again: the dialog still says "selected" with the group, and repeats the reason.
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const again = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    expect(
+      await within(again).findByRole('button', { name: new RegExp(ta('publish.audiences.selected')) }),
+    ).toBeTruthy();
+    expect(within(again).getByText(ta('target.group', { name: '1. ročník' }))).toBeTruthy();
+    expect(within(again).getByRole('alert').textContent).toContain(reason);
+  });
+
+  it('DEVCR MAJOR-2: a new chapter refused on publish lands on its edit page with the same choice (not "all signed-in")', async () => {
+    publishStatus = 409;
+    publishCode = 'ACCESS_ALL_EXISTS';
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Nová');
+    await type({ blocks: [p('p1', 'Text.')] });
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await chooseSelected(dialog);
+    await pickGroup(dialog);
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/upravit'));
+    await screen.findByText(i18n.t('errors:ACCESS_ALL_EXISTS'));
+    await waitFor(() => expect(editor.props).toBeDefined());
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const again = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    expect(await within(again).findByText(ta('target.group', { name: '1. ročník' }))).toBeTruthy();
+  });
+
+  it('DEVCR MAJOR-2: a refused publish for a group deleted meanwhile (422 GROUP_NOT_FOUND) shows that problem', async () => {
+    publishStatus = 422;
+    publishCode = 'VALIDATION_FAILED';
+    publishErrors = [{ pointer: '/access/targets/0/groupId', code: 'GROUP_NOT_FOUND' }];
+    const dialog = await openDialog();
+    await chooseSelected(dialog);
+    await pickGroup(dialog);
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
+    // The field error's own text (the group cannot be used), not the generic "fill in the marked fields".
+    expect(await screen.findByText(ta('add.groupGone'))).toBeTruthy();
+  });
+
+  it('DEVCR MAJOR-2: "selected" while a direct "all signed-in" grant exists cannot be confirmed (it would be refused)', async () => {
+    grants = [allGrant];
+    const dialog = await openDialog();
+    await within(dialog).findByText(ta('publish.existing', { count: 1 }));
+    const confirm = within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') });
+    expect(confirm.hasAttribute('disabled') || confirm.getAttribute('aria-disabled') === 'true').toBe(false);
+    await chooseSelected(dialog);
+    await within(dialog).findByText(ta('publish.allExists.title'));
+    await waitFor(() =>
+      expect(confirm.hasAttribute('disabled') || confirm.getAttribute('aria-disabled') === 'true').toBe(true),
+    );
+  });
+
+  it('a published chapter is saved without the question who reads it (its grants do not change)', async () => {
+    await openStored({
+      state: 'published',
+      subchapterModels: [],
+      modelIds: ['femur'],
+      content: { blocks: [p('p1', 'Text.')] },
+    });
+    await type({ blocks: [p('p1', 'Text upravený.')] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(screen.queryByText(ta('publish.title'))).toBeNull();
+    expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(0);
   });
 });
