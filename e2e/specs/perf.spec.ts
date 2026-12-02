@@ -85,7 +85,7 @@ async function measureRoutes(browser: Browser, baseURL: string, routes: string[]
     // Diagnostics for a route close to the limit: which elements moved in the worst load (CI runners differ from
     // local machines, so the log is the only place to see it).
     const worst = samples.reduce((a, b) => (b.cls > a.cls ? b : a));
-    if (worst.cls > CLS_LIMIT / 2)
+    if (worst.cls > CLS_LIMIT / 10)
       for (const shift of [...(worst.shifts ?? [])].sort((a, b) => b.value - a.value).slice(0, 5))
         console.log(
           `  shift ${shift.value.toFixed(3)} at ${shift.at} ms: ` +

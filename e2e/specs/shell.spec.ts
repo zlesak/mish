@@ -136,13 +136,27 @@ test(
     await page.goto('/');
     await expect(h1(page)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    // The faces the home page renders (h1 in the display face, body text in the sans face) are loaded from the release.
+    // The faces the home page renders (h1 in the display face, body text in the sans face) are loaded from the release;
+    // the "<family> Fallback" faces are system fonts (local(), src/fonts.css) and not files of the release.
     const loaded = await page.evaluate(() =>
-      [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family.replaceAll('"', '')),
+      [...document.fonts]
+        .filter((face) => face.status === 'loaded')
+        .map((face) => face.family.replaceAll('"', ''))
+        .filter((family) => !family.endsWith(' Fallback')),
     );
     expect(new Set(loaded)).toEqual(new Set(['Plus Jakarta Sans', 'Source Sans 3']));
     expect(fonts.length).toBeGreaterThan(0);
     for (const url of fonts) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
+    // The interface fonts are preloaded from the HTML with the build's hashed URLs (rsbuild.config.ts, no layout shift
+    // when they arrive): each one is a font request of the page, so the preload was used, not fetched twice.
+    const preloaded = await page
+      .locator('link[rel="preload"][as="font"]')
+      .evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).href));
+    expect(preloaded.length).toBe(4);
+    for (const url of preloaded) {
+      expect(url).toMatch(/\/static\/font\/.+-latin-\d+-normal\.[\da-f]+\.woff2$/);
+      expect(fonts.filter((requested) => requested === url)).toHaveLength(1);
+    }
     expect(errors).toEqual([]);
   },
 );

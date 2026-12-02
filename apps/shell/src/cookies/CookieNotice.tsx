@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from '@mish/i18n';
 import actions from '../layout/actions.module.css';
 import { infoHref } from '../paths';
@@ -6,27 +6,6 @@ import { COOKIES_KEY, createStore, readPref, writePref } from '../prefs/storage'
 import styles from './CookieNotice.module.css';
 
 const seen = createStore<boolean>(() => readPref(COOKIES_KEY) === '1');
-
-/** Longest the bar waits for the web fonts before it shows anyway. */
-const FONTS_WAIT_MS = 3000;
-
-/**
- * True once the web fonts are loaded (or after FONTS_WAIT_MS, or where there is no font loading API). The bar is a
- * fixed element in the viewport: shown earlier, its text would re-wrap when the fonts swap in and the bar would grow
- * upwards (a layout shift, CLS). It is not in the pre-rendered page, so it appears after hydration either way.
- */
-function useFontsReady(): boolean {
-  const fonts = typeof document === 'undefined' ? undefined : document.fonts;
-  const [ready, setReady] = useState(() => !fonts || fonts.status === 'loaded');
-  useEffect(() => {
-    if (ready || !fonts) return undefined;
-    const done = () => setReady(true);
-    void fonts.ready.then(done, done);
-    const timer = setTimeout(done, FONTS_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [ready, fonts]);
-  return ready;
-}
 
 const HEIGHT_VAR = '--mish-cookie-bar-height';
 
@@ -61,9 +40,7 @@ function useReserveSpace(ref: React.RefObject<HTMLElement | null>, active: boole
  */
 export function CookieNotice() {
   const { t } = useTranslation('shell');
-  const acknowledged = useSyncExternalStore(seen.subscribe, seen.get, () => true);
-  const fontsReady = useFontsReady();
-  const hidden = acknowledged || !fontsReady;
+  const hidden = useSyncExternalStore(seen.subscribe, seen.get, () => true);
   const ref = useRef<HTMLElement>(null);
   useReserveSpace(ref, !hidden);
   if (hidden) return null;

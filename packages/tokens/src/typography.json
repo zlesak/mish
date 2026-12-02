@@ -3,15 +3,15 @@
     "family": {
       "$type": "fontFamily",
       "display": {
-        "$value": "\"Plus Jakarta Sans\", \"Segoe UI\", system-ui, sans-serif",
+        "$value": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", \"Segoe UI\", system-ui, sans-serif",
         "$description": "Headings h1–h3; display only on the home page."
       },
       "sans": {
-        "$value": "\"Source Sans 3\", \"Segoe UI\", system-ui, sans-serif",
+        "$value": "\"Source Sans 3\", \"Source Sans 3 Fallback\", \"Segoe UI\", system-ui, sans-serif",
         "$description": "The whole interface."
       },
       "serif": {
-        "$value": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
+        "$value": "\"Source Serif 4\", \"Source Serif 4 Fallback\", Georgia, \"Times New Roman\", serif",
         "$description": "Study text of chapters, image captions."
       },
       "mono": {
