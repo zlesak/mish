@@ -76,6 +76,107 @@
       }
     },
     {
+      "id": "h9",
+      "type": "header",
+      "data": {
+        "text": "Obrázky a vložený obsah",
+        "level": 2
+      }
+    },
+    {
+      "id": "s10",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Zvolte v liště <b>Vložit → Obrázek</b> a vyberte soubor (PNG, JPEG nebo WebP). Velký obrázek se před nahráním zmenší na nejvýš 2560 px a metadata fotky se zahodí; průběh nahrávání vidíte v dialogu. Obrázek větší než 5 MB i po zmenšení nejde nahrát.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Vyplňte <b>Popis pro odečítač</b> a případně <b>Popisek pod obrázkem</b> a zvolte <b>Vložit</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Snímek obrazovky vložíte i ze schránky (Ctrl+V) a soubor přetažením do textu; otevře se stejný dialog.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i11",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-edit-image.webp"
+        },
+        "alt": "Dialog Vložit obrázek s polem Soubor obrázku, Popis pro odečítač a Popisek pod obrázkem",
+        "caption": "Vložení obrázku",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p12",
+      "type": "paragraph",
+      "data": {
+        "text": "Text vložený z Wordu, Google Docs nebo webu se převede na nadpisy, odstavce, seznamy a tabulky editoru; styly a prázdné odstavce se zahodí a obrázek z cizí adresy se nevloží (vložte ho jako soubor). Obrázek studentovi ukáže jen kapitola, kterou smí číst."
+      }
+    },
+    {
+      "id": "h13",
+      "type": "header",
+      "data": {
+        "text": "Odkaz na kapitolu, model nebo kvíz",
+        "level": 2
+      }
+    },
+    {
+      "id": "s14",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Označte text a zvolte v liště <b>Odkaz</b>. V dialogu přepněte na <b>V aplikaci</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Vyberte <b>Cíl odkazu</b> (kapitola, model nebo kvíz), najděte ho podle názvu a zvolte <b>Použít</b>. Studentům se odkaz otevře přímo v aplikaci.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Když cíl později někdo smaže, panel <b>Kontrola</b> odkaz označí, abyste ho opravili.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i15",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-edit-link.webp"
+        },
+        "alt": "Dialog Odkaz se záložkou V aplikaci, výběrem cíle Kapitola a seznamem kapitol",
+        "caption": "Odkaz na kapitolu v aplikaci",
+        "withBorder": true
+      }
+    },
+    {
       "id": "h6",
       "type": "header",
       "data": {
@@ -110,7 +211,7 @@
       "id": "p8",
       "type": "paragraph",
       "data": {
-        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se vás vždy zeptá."
+        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech."
       }
     }
   ]

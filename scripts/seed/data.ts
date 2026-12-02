@@ -1,6 +1,7 @@
 // The seed content of the staging-like stack (D8, M2-14): three synthetic models, two chapters over them and two
 // quizzes of the first chapter (M3-12: one with all six question types, the texture question over a seed model, and
-// one with a 1-minute limit for the expiry of exit-m3). Guides
+// one with a 1-minute limit for the expiry of exit-m3), and (V11-11, ADR 0007 R60–R62) alice's group „1. ročník
+// (ukázka)“ with bart and a third chapter readable only by that group (erik, in no group, gets 404). Guides
 // are part of the release (apps/shell/public/docs, M2-13), so they need no seeding; seed.ts only checks they answer.
 // Names end in "(ukázka)" so seeded content is recognisable on a shared stack and found again by name (idempotent).
 import {
@@ -67,8 +68,10 @@ export const SEED_MODELS: readonly SeedModel[] = [
 ];
 
 /**
- * The chapter picture: a small schematic drawing as a PNG data URL (v1 keeps images inside the document, #49). Its
- * `alt` is required content, not decoration: the e2e sweep fails a content image without a text (M2-14 mutant).
+ * The chapter picture: a small schematic drawing sent as a PNG data URL. Since v1.1 the server stores it as a file of
+ * the saver and the block carries only its `imageId` (CH-033, R58: the conversion for clients other than the editor),
+ * and seed.ts checks that the stored chapter has no data URL left (V11-11 Done-list mutant). Its `alt` is required
+ * content, not decoration: the e2e sweep fails a content image without a text (M2-14 mutant).
  */
 export const SEED_IMAGE = {
   url: pngDataUrl(
@@ -94,10 +97,30 @@ const areaLink = (model: SeededModelRef, colour: string, text: string) =>
   `<mark class="texture-link" data-model-id="${model.id}" data-texture-id="${model.areasTextureId}" ` +
   `data-color="${colour}">${text}</mark>`;
 
+export interface SeedGroup {
+  key: 'rocnik';
+  name: string;
+  description: string;
+  /** Logins of the test realm's students; each must be known to the API (signed in once) before it is added (R61). */
+  members: readonly string[];
+}
+
+/** alice's manual group (CRS-014) with bart; erik stays outside every group (R68), as the e2e and exit-v11 expect. */
+export const SEED_GROUPS: readonly SeedGroup[] = [
+  {
+    key: 'rocnik',
+    name: '1. ročník (ukázka)',
+    description: 'Ukázková skupina seed dat: student bart. Kapitola „Kapitola pro skupinu (ukázka)“ je jen pro ni.',
+    members: ['bart'],
+  },
+];
+
 export interface SeedChapter {
-  key: 'tvary' | 'anuloid';
+  key: 'tvary' | 'anuloid' | 'skupina';
   name: string;
   input: (models: Record<SeedModel['key'], SeededModelRef>) => Record<string, unknown>;
+  /** Readable only by this group: after publishing, its grants are exactly one grant to the group (CRS-016). */
+  onlyForGroup?: SeedGroup['key'];
 }
 
 export const SEED_CHAPTERS: readonly SeedChapter[] = [
@@ -153,6 +176,22 @@ export const SEED_CHAPTERS: readonly SeedChapter[] = [
       },
     }),
   },
+  {
+    key: 'skupina',
+    name: 'Kapitola pro skupinu (ukázka)',
+    onlyForGroup: 'rocnik',
+    input: (m) => ({
+      name: 'Kapitola pro skupinu (ukázka)',
+      description: 'Kapitola zpřístupněná jen skupině „1. ročník (ukázka)“: člen ji čte, student mimo skupinu ne.',
+      mainModelId: m.valec.id,
+      content: {
+        blocks: [
+          header('s', 1, 'Válec pro skupinu'),
+          paragraph('s1', `Tuto kapitolu vidí jen členové skupiny. Válec má ${areaLink(m.valec, '#00ff00', 'střed')}.`),
+        ],
+      },
+    }),
+  },
 ];
 
 const choice = (itemId: string, text: string) => ({ itemId, text });
@@ -162,7 +201,7 @@ export interface SeedQuiz {
   name: string;
   input: (
     models: Record<SeedModel['key'], SeededModelRef>,
-    chapters: Record<SeedChapter['key'], { id: string }>,
+    chapters: Record<'tvary', { id: string }>,
   ) => Record<string, unknown>;
 }
 

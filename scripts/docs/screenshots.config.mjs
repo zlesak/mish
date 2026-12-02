@@ -11,6 +11,7 @@
 //          | { waitForText: 'text' } | { waitForSelector: 'css' } | { waitForCount: { text, count } } (at least)
 //          | { upload: { files: ['repo/path', …], inline: [{ name, text }] } } (into the page's first file input)
 //          | { selectText: 'text' } (in the chapter editor) | { scrollTo: 'css' } (centre it) | { wait: ms }
+//          | { signInAs: 'bart' } (another persona from here on, V11-11) | { offline: true|false } (the network, V11-11)
 // region:  { selector } = shoot that element instead of the viewport
 //
 // Names are matched as regular expressions (Czech texts are in packages/i18n/locales/cs).
@@ -106,6 +107,16 @@ export const guides = {
           { wait: 1500 },
         ],
       },
+      {
+        // V11-11 (#88): the bar after reading the first subchapter to its end and moving to the second.
+        name: 'progress',
+        steps: [
+          ...openTvary,
+          { click: { role: 'button', name: '^2\\. Válec' } },
+          { waitForText: '^Přečteno 1 z 2$' },
+          { wait: 500 },
+        ],
+      },
     ],
   },
   'model-view': {
@@ -169,6 +180,18 @@ export const guides = {
         name: 'form',
         steps: [...openKoule, { click: { role: 'link', name: '^Upravit model$' } }, { waitForText: 'Nahradit soubory' }],
       },
+      {
+        // V11-9: the seed quiz asks about the sphere's texture, so replacing its files shows the impact dialog (not saved).
+        name: 'impact',
+        steps: [
+          { upload: { files: MODEL_FILES } },
+          { waitForCount: { text: '^bez virů$', count: 4 } },
+          { click: { role: 'button', name: '^Uložit změny$' } },
+          { waitForText: 'Uložit změny modelu\\?' },
+          { wait: 500 },
+        ],
+        region: { selector: '[role="alertdialog"]' },
+      },
     ],
   },
   'model-delete': {
@@ -221,6 +244,28 @@ export const guides = {
       {
         name: 'preview',
         steps: [...editTvary, { click: { role: 'button', name: 'Náhled pro studenty' } }, { wait: 1500 }],
+      },
+      {
+        name: 'image',
+        steps: [
+          ...editTvary,
+          { click: { role: 'button', name: '^Vložit$' } },
+          { click: { role: 'menuitem', name: '^Obrázek' } },
+          { waitForText: 'Velký obrázek se před nahráním zmenší' },
+        ],
+        region: { selector: '[role="dialog"]' },
+      },
+      {
+        name: 'link',
+        steps: [
+          ...editTvary,
+          { selectText: 'dva póly' },
+          { click: { role: 'button', name: '^Odkaz$' } },
+          { click: { role: 'tab', name: '^V aplikaci$' } },
+          { waitForText: 'Základní tvary \\(ukázka\\)' },
+          { wait: 500 },
+        ],
+        region: { selector: '[role="dialog"]' },
       },
     ],
   },
@@ -293,8 +338,24 @@ export const guides = {
         region: { selector: 'main' },
       },
       {
+        // V11-3 (#137): the network drops, the open answer is typed anyway; back online it is saved before the summary.
+        name: 'offline',
+        steps: [
+          { offline: true },
+          goToQuestion(3),
+          { fill: { label: '^Vaše odpověď', text: 'rovník' } },
+          { waitForText: 'Spojení se serverem se přerušilo' },
+          { wait: 2500 },
+        ],
+      },
+      {
         name: 'summary',
-        steps: [{ click: { role: 'button', name: '^Shrnutí před odesláním$' } }, { waitForText: 'Zbývá zodpovědět' }],
+        steps: [
+          { offline: false },
+          { waitForText: '^Uloženo$' },
+          { click: { role: 'button', name: '^Shrnutí před odesláním$' } },
+          { waitForText: 'Zbývá zodpovědět' },
+        ],
       },
       {
         name: 'result',
@@ -393,6 +454,75 @@ export const guides = {
           { waitForText: 'Úspěšnost po otázkách' },
           { wait: 500 },
         ],
+      },
+    ],
+  },
+  // V11-11: the guides of v1.1 over the staging seed (group „1. ročník (ukázka)“ with bart, its chapter).
+  dashboard: {
+    user: 'bart',
+    themes: ['light'],
+    shots: [
+      { name: 'student', steps: [{ goto: '/prehled' }, { waitForText: '^Pokračovat ve čtení$' }, { wait: 1500 }] },
+      {
+        name: 'teacher',
+        steps: [{ signInAs: 'alice' }, { goto: '/prehled' }, { waitForText: '^Nově odevzdané kvízy$' }, { wait: 1500 }],
+      },
+    ],
+  },
+  groups: {
+    user: 'alice',
+    themes: ['light'],
+    shots: [
+      { name: 'list', steps: [{ goto: '/chapters/skupiny' }, { waitForText: '1\\. ročník \\(ukázka\\)' }] },
+      {
+        name: 'detail',
+        steps: [
+          { click: { role: 'link', name: '1\\. ročník \\(ukázka\\)' } },
+          { waitForText: 'login bart' },
+          { wait: 500 },
+        ],
+      },
+      {
+        name: 'code',
+        steps: [{ click: { role: 'button', name: '^Vygenerovat nový kód$' } }, { waitForText: '^Nový kód pro zápis$' }],
+        region: { selector: 'section:has(h2:text-is("Kód pro zápis"))' },
+      },
+    ],
+  },
+  'group-join': {
+    user: 'erik',
+    themes: ['light'],
+    shots: [
+      {
+        name: 'form',
+        steps: [{ goto: '/chapters/zapis' }, { fill: { label: '^Kód pro zápis', text: 'k7mp-3qxa' } }, { wait: 300 }],
+      },
+    ],
+  },
+  'chapter-access': {
+    user: 'alice',
+    themes: ['light'],
+    shots: [
+      {
+        name: 'panel',
+        steps: [
+          { goto: '/chapters?hledat=Kapitola pro skupinu' },
+          { click: { role: 'link', name: 'Kapitola pro skupinu \\(ukázka\\)' } },
+          { waitForText: 'Skupina 1\\. ročník \\(ukázka\\)' },
+          { scrollTo: 'section[aria-labelledby]:has(h2:text-is("Zpřístupnění"))' },
+          { wait: 300 },
+        ],
+        region: { selector: 'section[aria-labelledby]:has(h2:text-is("Zpřístupnění"))' },
+      },
+      {
+        name: 'add',
+        steps: [
+          { click: { role: 'button', name: '^Přidat zpřístupnění$' } },
+          { click: { role: 'button', name: 'Komu' } },
+          { click: { role: 'option', name: '^Skupině$' } },
+          { wait: 500 },
+        ],
+        region: { selector: 'section[aria-labelledby]:has(h2:text-is("Zpřístupnění"))' },
       },
     ],
   },

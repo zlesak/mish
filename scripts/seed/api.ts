@@ -86,7 +86,7 @@ export class SeedApi {
    * (DEVCR-M3-3 NIT-5), bounded by `maxPages` so a stack with thousands of look-alikes fails loudly instead of looping.
    */
   async findByName(
-    listing: '/api/models' | '/api/chapters' | '/api/quizzes',
+    listing: '/api/models' | '/api/chapters' | '/api/quizzes' | '/api/groups',
     name: string,
     maxPages = FIND_MAX_PAGES,
   ): Promise<string | null> {

@@ -1,7 +1,8 @@
 // Groups on the e2e stack (V11-7, ADR 0007 R60–R62): the `seed:group` fixture and the API steps the group specs share.
 // The fixture is alice's manual group „Skupina (e2e)“ with bart as its member; erik (the second student, R68) is in no
-// group and joins by code where a test needs it. V11-11 registers `groupSeeder` in lib/seeding.ts (seed kind `group`,
-// listing /api/groups); until then the specs call `seedGroup` themselves. Plain API calls, no Playwright UI.
+// group and joins by code where a test needs it. `groupSeeder` is registered in lib/seeding.ts (seed kind `group`,
+// listing /api/groups, V11-8); the staging seed has its own group „1. ročník (ukázka)“ (scripts/seed, V11-11). Plain
+// API calls, no Playwright UI.
 import type { APIRequestContext } from '@playwright/test';
 
 export const SEED_GROUP_NAME = 'Skupina (e2e)';
@@ -72,7 +73,7 @@ export async function grantOnlyToGroup(api: APIRequestContext, chapterId: string
 }
 
 /**
- * The `seed:group` seeder (shape of lib/seeding.ts `Seeder`, registered there by V11-11): alice's group with bart.
+ * The `seed:group` seeder (shape of lib/seeding.ts `Seeder`, registered there): alice's group with bart.
  * `create` takes the members' ids (the realm generates them): the warm-up signs bart in once and finds him with
  * `studentId`.
  */

@@ -194,11 +194,13 @@ test(
       }
       await context.close();
     }
-    // Sixteen written guides: chapters (4 + chapter-find), models (4), the profile and the owner change, and the five
-    // quiz guides of M3-13 (quiz-view, quiz-create, quiz-edit, quiz-delete, quiz-results).
-    expect([...opened].sort()).toHaveLength(16);
+    // Twenty written guides: chapters (4 + chapter-find), models (4), the profile and the owner change, the five
+    // quiz guides of M3-13 (quiz-view, quiz-create, quiz-edit, quiz-delete, quiz-results) and the four of v1.1
+    // (V11-11: dashboard, groups, group-join, chapter-access).
+    expect([...opened].sort()).toHaveLength(20);
     for (const id of ['quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results'])
       expect(opened).toContain(id);
+    for (const id of ['dashboard', 'groups', 'group-join', 'chapter-access']) expect(opened).toContain(id);
   },
 );
 

@@ -36,7 +36,7 @@
             "items": []
           },
           {
-            "content": "Obrázek vložte tlačítkem <b>Obrázek</b> (PNG, JPEG nebo WebP, nejvýš 2 MB) a vyplňte <b>Popis pro odečítač</b>: co je na obrázku vidět, pro nevidomé studenty. Bez popisu obrázek vložit nejde.",
+            "content": "Obrázek vložte v liště <b>Vložit → Obrázek</b>, přetažením souboru nebo vložením snímku obrazovky (PNG, JPEG nebo WebP). Velký obrázek se před nahráním zmenší na nejvýš 2560 px a metadata fotky (třeba poloha z telefonu) se zahodí. Vyplňte <b>Popis pro odečítač</b>: co je na obrázku vidět, pro nevidomé studenty. Bez popisu obrázek vložit nejde (návod <i>Upravit kapitolu</i>).",
             "meta": {},
             "items": []
           }

@@ -1,11 +1,14 @@
-// Seed data of the staging-like stack (D8, M2-14, M3-12): three synthetic models (scripts/seed/data.ts), two chapters
-// over them and two quizzes of the first chapter, created through the public API as a teacher of the test realm and
-// published. Idempotent: an item found by its
-// exact name is reused (published again if someone unpublished it), so a second run changes nothing.
+// Seed data of the staging-like stack (D8, M2-14, M3-12, V11-11): three synthetic models (scripts/seed/data.ts), a
+// group of the teacher with a student, three chapters (one readable only by the group) and two quizzes of the first
+// chapter, created through the public API as a teacher of the test realm and published. Idempotent: an item found by
+// its exact name is reused (published again if someone unpublished it, members and grants put back), so a second run
+// changes nothing.
 // Runbook: docs/runbooks/deploy.md ("Seed data").
 //
 //   node scripts/seed/seed.ts [--base-url https://localhost:9543] [--user alice]
 //   SEED_PASSWORD=…   the user's password; default: read from the test realm (infra/keycloak/realm-mish.json)
+//   SEED_STUDENT_PASSWORDS=bart:…   passwords of the group's students (they sign in once so the API knows them, R61);
+//                     default: read from the test realm
 //
 // Exit codes: 0 seeded (or already there), 1 failed, 2 usage.
 import { readFileSync } from 'node:fs';
@@ -14,21 +17,25 @@ import { parseArgs } from 'node:util';
 import { SeedApi } from './api.ts';
 import {
   SEED_CHAPTERS,
+  SEED_GROUPS,
   SEED_MODELS,
   SEED_QUIZZES,
-  type SeedChapter,
+  type SeedGroup,
   type SeedModel,
   type SeededModelRef,
 } from './data.ts';
 
 export interface SeedResult {
   models: Record<SeedModel['key'], SeededModelRef & { reused: boolean }>;
+  groups: Record<string, { id: string; reused: boolean }>;
   chapters: Record<string, { id: string; reused: boolean }>;
   quizzes: Record<string, { id: string; reused: boolean }>;
   guides: number;
 }
 
 type Log = (line: string) => void;
+/** Makes a student of the test realm known to the API (one request of theirs, R32), so a teacher can find and add them. */
+export type KnowStudent = (login: string) => Promise<void>;
 
 interface Versioned {
   id: string;
@@ -75,23 +82,96 @@ async function seedModel(api: SeedApi, model: SeedModel, log: Log) {
   return { id, areasTextureId, reused };
 }
 
-/** Seeds everything in order (chapters need the models); throws on the first failure. */
-export async function seed(api: SeedApi, log: Log = console.info): Promise<SeedResult> {
+/** The id (`sub`) of a known student, found as a teacher finds them (searchStudents, AUTH-026). */
+async function studentSub(api: SeedApi, login: string): Promise<string> {
+  const found = await api.call<{ id: string; login: string | null }[]>(
+    'GET',
+    `/api/users/students?q=${encodeURIComponent(login)}`,
+  );
+  const hit = found.find((s) => s.login === login);
+  if (!hit) throw new Error(`group member ${login}: not found among students (has the user signed in once?)`);
+  return hit.id;
+}
+
+/** The teacher's group (found by name or created) with every member of the seed in it (missing ones added). */
+async function seedGroup(api: SeedApi, group: SeedGroup, knowStudent: KnowStudent, log: Log) {
+  let id = await api.findByName('/api/groups', group.name);
+  const reused = id !== null;
+  if (!id)
+    id = (await api.call<{ id: string }>('POST', '/api/groups', { name: group.name, description: group.description }))
+      .id;
+  const detail = await api.call<{ memberIds?: string[] }>('GET', `/api/groups/${id}`);
+  const missing: string[] = [];
+  for (const login of group.members) {
+    await knowStudent(login);
+    const sub = await studentSub(api, login);
+    if (!(detail.memberIds ?? []).includes(sub)) missing.push(sub);
+  }
+  if (missing.length > 0) await api.call('POST', `/api/groups/${id}/members`, { userIds: missing });
+  log(`group ${group.name} ${id} ${reused ? 'reused' : 'created'}, ${missing.length} member(s) added`);
+  return { id, reused };
+}
+
+interface Grant {
+  id: string;
+  target: { type: string; groupId?: string };
+}
+
+/** After publishing (which grants "all signed-in users"), the chapter's only grant is the one to the group. */
+async function grantOnlyToGroup(api: SeedApi, chapterId: string, groupId: string): Promise<void> {
+  const grants = await api.call<Grant[]>('GET', `/api/chapters/${chapterId}/access-grants`);
+  const isOurs = (g: Grant) => g.target.type === 'group' && g.target.groupId === groupId;
+  for (const g of grants.filter((g) => !isOurs(g)))
+    await api.call('DELETE', `/api/chapters/${chapterId}/access-grants/${g.id}`, undefined, [200, 204]);
+  if (!grants.some(isOurs))
+    await api.call(
+      'POST',
+      `/api/chapters/${chapterId}/access-grants`,
+      { target: { type: 'group', groupId } },
+      [200, 201],
+    );
+}
+
+/**
+ * v1.1 stores a chapter picture as a file (CH-033, R58): the data URL the seed sends becomes an `imageId`. A data URL
+ * left in a stored chapter means the release lost that conversion (or the migration DATA-005) – fail the seed loudly.
+ */
+async function checkImagesAreFiles(api: SeedApi, chapterId: string, name: string): Promise<void> {
+  const chapter = await api.call<{ content: { blocks: { type: string; data: { file?: Record<string, unknown> } }[] } }>(
+    'GET',
+    `/api/chapters/${chapterId}`,
+  );
+  const images = chapter.content.blocks.filter((b) => b.type === 'image');
+  const left = images.filter((b) => typeof b.data.file?.['imageId'] !== 'string');
+  if (left.length > 0 || JSON.stringify(chapter.content).includes('data:image'))
+    throw new Error(`chapter ${name}: ${left.length} of ${images.length} pictures are not stored files (CH-033)`);
+}
+
+/** Seeds everything in order (chapters need the models and the group); throws on the first failure. */
+export async function seed(
+  api: SeedApi,
+  log: Log = console.info,
+  knowStudent: KnowStudent = async () => {},
+): Promise<SeedResult> {
   const models = {} as SeedResult['models'];
   for (const model of SEED_MODELS) models[model.key] = await seedModel(api, model, log);
+  const groups: SeedResult['groups'] = {};
+  for (const group of SEED_GROUPS) groups[group.key] = await seedGroup(api, group, knowStudent, log);
   const chapters: SeedResult['chapters'] = {};
   for (const chapter of SEED_CHAPTERS) {
     let id = await api.findByName('/api/chapters', chapter.name);
     const reused = id !== null;
     if (!id) id = (await api.call<{ id: string }>('POST', '/api/chapters', chapter.input(models))).id;
     await publishIfNeeded(api, 'chapters', id);
+    if (chapter.onlyForGroup) await grantOnlyToGroup(api, id, groups[chapter.onlyForGroup]!.id);
+    await checkImagesAreFiles(api, id, chapter.name);
     chapters[chapter.key] = { id, reused };
     log(`chapter ${chapter.name} ${id} ${reused ? 'reused' : 'created'}`);
   }
   // Quizzes need the chapter (chapterId) and the sphere's areas texture (texture question); publishing checks both
   // (QZ-034), so they come last.
   const quizzes: SeedResult['quizzes'] = {};
-  const chapterIds = chapters as Record<SeedChapter['key'], { id: string }>;
+  const chapterIds = chapters as Record<'tvary', { id: string }>;
   for (const quiz of SEED_QUIZZES) {
     let id = await api.findByName('/api/quizzes', quiz.name);
     const reused = id !== null;
@@ -108,7 +188,7 @@ export async function seed(api: SeedApi, log: Log = console.info): Promise<SeedR
   const guides = Array.isArray(listed) ? listed.length : 0;
   if (guides === 0) throw new Error('guides: /docs/index.json lists none');
   log(`guides: /docs/index.json lists ${guides}`);
-  return { models, chapters, quizzes, guides };
+  return { models, groups, chapters, quizzes, guides };
 }
 
 /** Password of a test-realm user (the staging-like stack imports the test realm, infra/staging.env.example). */
@@ -140,11 +220,22 @@ async function main(): Promise<number> {
   if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
   const user = values.user;
   const api = await SeedApi.signIn(baseUrl, user, process.env['SEED_PASSWORD'] ?? testRealmPassword(user));
+  const studentPasswords = new Map(
+    (process.env['SEED_STUDENT_PASSWORDS'] ?? '')
+      .split(',')
+      .filter((pair) => pair.includes(':'))
+      .map((pair) => [pair.slice(0, pair.indexOf(':')), pair.slice(pair.indexOf(':') + 1)] as const),
+  );
+  const knowStudent: KnowStudent = async (login) => {
+    const student = await SeedApi.signIn(baseUrl, login, studentPasswords.get(login) ?? testRealmPassword(login));
+    await student.call('GET', '/api/chapters?size=1');
+  };
   const started = Date.now();
-  const result = await seed(api);
+  const result = await seed(api, console.info, knowStudent);
   console.info(
     `seeded ${baseUrl} in ${Math.round((Date.now() - started) / 1000)} s: ` +
-      `${Object.keys(result.models).length} models, ${Object.keys(result.chapters).length} chapters, ` +
+      `${Object.keys(result.models).length} models, ${Object.keys(result.groups).length} group, ` +
+      `${Object.keys(result.chapters).length} chapters, ` +
       `${Object.keys(result.quizzes).length} quizzes, ${result.guides} guides`,
   );
   return 0;

@@ -138,17 +138,22 @@ describe('schema check', () => {
   });
 });
 
+/** The role guides added in v1.1 (V11-11): the overview, groups, joining a group by code, access to a chapter. */
+const V11_GUIDES = ['dashboard', 'groups', 'group-join', 'chapter-access'];
+
 describe('the shipped documentation', () => {
   const manifest = readJson<DocsEntry[]>('docs/index.json');
   const store = readStore<DocsEntry[]>('index.json');
 
-  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation and the quiz results', () => {
+  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation, the quiz results and the v1.1 guides', () => {
     expect(manifestProblems(manifest)).toEqual([]);
     expect(manifestProblems(store)).toEqual([]);
     expect(manifestProblems([...manifest, ...store])).toEqual([]); // no id in both
     // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store, next to
-    // the admin guide `owner-change` (M2-14c) and the teacher guide `quiz-results` (M3-13, new in M3).
-    expect(store.filter((e) => !['owner-change', 'quiz-results'].includes(e.id))).toHaveLength(12);
+    // the admin guide `owner-change` (M2-14c), the teacher guide `quiz-results` (M3-13, new in M3) and the four
+    // guides of v1.1 (V11-11).
+    const added = ['owner-change', 'quiz-results', ...V11_GUIDES];
+    expect(store.filter((e) => !added.includes(e.id))).toHaveLength(12);
     expect(manifest.filter((e) => e.status === 'ready').length).toBeGreaterThan(0);
   });
 
@@ -156,7 +161,7 @@ describe('the shipped documentation', () => {
     const status = Object.fromEntries([...manifest, ...store].map((e) => [e.id, e.status]));
     const written = ['chapter-find', 'chapter-view', 'chapter-create', 'chapter-edit', 'chapter-delete'];
     written.push('model-view', 'model-create', 'model-edit', 'model-delete', 'profile-roles', 'owner-change');
-    written.push('quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results');
+    written.push('quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results', ...V11_GUIDES);
     for (const id of written) expect(status[id], id).toBe('ready');
     expect([...manifest, ...store].filter((e) => e.status !== 'ready').map((e) => e.id)).toEqual([]);
   });
@@ -173,6 +178,23 @@ describe('the shipped documentation', () => {
     }
     expect(visibleEntries(store, ['student']).map((e) => e.id)).toContain('quiz-view');
     expect(visibleEntries(store, ['teacher']).map((e) => e.id)).toContain('quiz-results');
+  });
+
+  it('V11-11: the v1.1 guides are for the roles that can do what they describe', () => {
+    const role = (id: string) => store.find((e) => e.id === id)?.roles;
+    expect(role('dashboard')).toEqual(['student', 'teacher', 'admin']);
+    expect(role('group-join')).toEqual(['student']);
+    for (const id of ['groups', 'chapter-access']) {
+      expect(role(id), id).toEqual(['teacher', 'admin']);
+      expect(
+        visibleEntries(store, ['student']).map((e) => e.id),
+        id,
+      ).not.toContain(id);
+    }
+    expect(visibleEntries(store, ['student']).map((e) => e.id)).toEqual(
+      expect.arrayContaining(['dashboard', 'group-join']),
+    );
+    expect(visibleEntries(store, ['teacher']).map((e) => e.id)).not.toContain('group-join');
   });
 
   it('M2-14c: account guides: the profile is public, the owner change only for administrators', () => {

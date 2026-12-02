@@ -1,5 +1,13 @@
 [
   {
+    "id": "dashboard",
+    "title": "Přehled po přihlášení",
+    "area": "account",
+    "roles": ["student", "teacher", "admin"],
+    "summary": "Co ukazuje Přehled studentovi (rozečtené kapitoly, kvízy, výsledky) a učiteli (koncepty, odevzdané kvízy, co opravit).",
+    "status": "ready"
+  },
+  {
     "id": "chapter-view",
     "title": "Zobrazit kapitolu",
     "area": "chapter",
@@ -20,7 +28,7 @@
     "title": "Upravit kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Úprava kapitoly, náhled pro studenty, publikování a zrušení publikování.",
+    "summary": "Úprava kapitoly, obrázky, vložený obsah, odkazy v aplikaci, náhled, rozepsaná verze a publikování.",
     "status": "ready"
   },
   {
@@ -29,6 +37,30 @@
     "area": "chapter",
     "roles": ["teacher", "admin"],
     "summary": "Smazání kapitoly z editoru a co se s ní stane.",
+    "status": "ready"
+  },
+  {
+    "id": "group-join",
+    "title": "Zapsat se do skupiny kódem",
+    "area": "chapter",
+    "roles": ["student"],
+    "summary": "Zápis do skupiny kódem od vyučujícího, po kterém uvidíte kapitoly skupiny.",
+    "status": "ready"
+  },
+  {
+    "id": "groups",
+    "title": "Skupiny studentů",
+    "area": "chapter",
+    "roles": ["teacher", "admin"],
+    "summary": "Založení skupiny, přidání a odebrání členů a kód, kterým se studenti zapíší sami.",
+    "status": "ready"
+  },
+  {
+    "id": "chapter-access",
+    "title": "Zpřístupnit kapitolu",
+    "area": "chapter",
+    "roles": ["teacher", "admin"],
+    "summary": "Kdo smí kapitolu číst: všichni přihlášení, skupina nebo jeden student, i jen v určitém období.",
     "status": "ready"
   },
   {
@@ -52,7 +84,7 @@
     "title": "Upravit model",
     "area": "model",
     "roles": ["teacher", "admin"],
-    "summary": "Změna souborů a údajů modelu, publikování a zrušení publikování.",
+    "summary": "Změna souborů a údajů modelu, dopady na kvízy a kapitoly, publikování a zrušení publikování.",
     "status": "ready"
   },
   {
@@ -68,7 +100,7 @@
     "title": "Vykonat kvíz",
     "area": "quiz",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Najít a spustit kvíz, odpovídat po jedné otázce, časový limit, ukládání, pokračování a výsledek.",
+    "summary": "Najít a spustit kvíz, odpovídat po jedné otázce i bez připojení, časový limit, pokračování a výsledek.",
     "status": "ready"
   },
   {

@@ -1,0 +1,139 @@
+{
+  "id": "dashboard",
+  "title": "Přehled po přihlášení",
+  "area": "account",
+  "roles": ["student", "teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Po přihlášení se otevře <b>Přehled</b> (v hlavní nabídce vlevo nahoře): na jednom místě rozdělaná práce a čerstvé výsledky. Každý blok se načítá zvlášť; když jeden selže, ostatní fungují a blok nabídne <b>Zkusit znovu</b>."
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Přihlaste se (<b>Přihlásit se</b> vpravo nahoře). Přehled se otevře sám; jindy ho otevřete odkazem <b>Přehled</b> v hlavní nabídce nebo kliknutím na logo.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "U položky zvolte akci bloku (<b>Pokračovat</b>, <b>Dokončit</b>, <b>Upravit</b>, <b>Opravit</b>, <b>Výsledky</b>); odkaz pod blokem otevře celý výpis.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Student",
+        "level": 2
+      }
+    },
+    {
+      "id": "u3",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Pokračovat ve čtení</b>: kapitoly, které jste začali číst, s postupem „Přečteno X z Y“. <b>Pokračovat</b> otevře podkapitolu, kde jste skončili, i na jiném počítači nebo telefonu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Kvízy k vyplnění</b>: rozepsané kvízy se zbývajícím časem (<b>Dokončit</b> naváže na stejný pokus) a publikované kvízy, které jste ještě nevyplnili.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Poslední výsledky</b> a <b>Nově publikováno</b> (nové kapitoly a kvízy).",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/dashboard-student.webp"
+        },
+        "alt": "Přehled studenta s bloky Pokračovat ve čtení, Kvízy k vyplnění, Poslední výsledky a Nově publikováno",
+        "caption": "Přehled studenta",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h5",
+      "type": "header",
+      "data": {
+        "text": "Učitel",
+        "level": 2
+      }
+    },
+    {
+      "id": "u6",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Rychlé akce</b>: vytvořit kapitolu, nahrát model, vytvořit kvíz.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Nově odevzdané kvízy</b>: vaše kvízy, které studenti nedávno odevzdali, s počtem odevzdání, průměrem a nejhorší otázkou; <b>Výsledky</b> otevře výsledky kvízu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Vyžaduje pozornost</b>: vaše kvízy s nálezem v Kontrole (například otázka na model, který se změnil); <b>Opravit</b> otevře editor kvízu.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i7",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/dashboard-teacher.webp"
+        },
+        "alt": "Přehled učitelky s bloky Rychlé akce, Moje koncepty, Nově odevzdané kvízy a Vyžaduje pozornost",
+        "caption": "Přehled učitele",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p8",
+      "type": "paragraph",
+      "data": {
+        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Úvodní stránka na adrese / zůstává veřejná."
+      }
+    }
+  ]
+}

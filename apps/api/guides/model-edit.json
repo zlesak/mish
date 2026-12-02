@@ -81,6 +81,55 @@
       }
     },
     {
+      "id": "h8",
+      "type": "header",
+      "data": {
+        "text": "Model, který používá kvíz",
+        "level": 2
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Když nahrazujete soubory modelu, který používá kvíz, nebo měníte jeho soubor oblastí, formulář před uložením zjistí dopady a ukáže dialog <i>Uložit změny modelu?</i> s otázkami kvízů a odkazy v kapitolách, které by přišly o texturu nebo oblast.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Zpět k úpravám</b>, nebo <b>Uložit i tak</b>. Dotčené otázky pak ukáže Kontrola kvízu a přehled v bloku <b>Vyžaduje pozornost</b>; opravíte je v editoru kvízu.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i10",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-edit-impact.webp"
+        },
+        "alt": "Dialog Uložit změny modelu? s kvízem a čísly otázek, které by nové soubory rozbily",
+        "caption": "Dopady náhrady souborů",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Běžící pokusy doběhnou se starou verzí modelu a výsledky studentů ukazují dál scénu verze, se kterou kvíz psali: staré soubory modelu, který používá kvíz, se při náhradě nemažou."
+      }
+    },
+    {
       "id": "h6",
       "type": "header",
       "data": {

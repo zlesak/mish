@@ -1,0 +1,61 @@
+{
+  "id": "group-join",
+  "title": "Zapsat se do skupiny kódem",
+  "area": "chapter",
+  "roles": ["student"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Vyučující vám může dát kód pro zápis do skupiny. Po zápisu uvidíte kapitoly, které vyučující skupině zpřístupnil."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Ve výpisu kapitol zvolte <b>Zapsat se kódem</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Do pole <b>Kód pro zápis</b> napište kód od vyučujícího. Velká a malá písmena ani pomlčka nehrají roli.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Zapsat se</b>. Stránka potvrdí, do které skupiny jste zapsáni; tlačítko <b>Přejít na kapitoly</b> vás vrátí do výpisu, kde už kapitoly skupiny najdete.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i3",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/group-join-form.webp"
+        },
+        "alt": "Stránka Zapsat se kódem s polem Kód pro zápis a tlačítkem Zapsat se",
+        "caption": "Zápis do skupiny kódem",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p4",
+      "type": "paragraph",
+      "data": {
+        "text": "Když kód neplatí (vypršel nebo ho vyučující vypnul), stránka to řekne; požádejte o nový. Po deseti chybných pokusech za hodinu je potřeba chvíli počkat, stránka ukáže jak dlouho."
+      }
+    }
+  ]
+}

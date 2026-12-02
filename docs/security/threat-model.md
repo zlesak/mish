@@ -3,13 +3,16 @@
 - **Stav:** první verze, 2026-11-28 (#94, M1); aktualizace M2 2026-11-30 (M2-14: nahrávání, převod, obsah kapitoly
   a import, souhrn zbytkových rizik v [Zbytková rizika M2](#zbytková-rizika-m2-nahrávání-převod-obsah-import));
   aktualizace M3 2026-12-01 (M3-12: nová hranice [B8 – pokus o kvíz](#b8--pokus-o-kvíz-student--assessment), rozšířená
-  T-X-06, [zbytková rizika M3](#zbytková-rizika-m3-kvízy)). Aktualizuje se s každou změnou hranic důvěry
+  T-X-06, [zbytková rizika M3](#zbytková-rizika-m3-kvízy)); aktualizace v1.1 2026-12-02 (V11-11: obrázky kapitol jako
+  soubory, nové hranice B9 skupiny a B10 data v prohlížeči, starší soubory modelu –
+  [v1.1](#v11--obrázky-skupiny-data-v-prohlížeči-a-starší-soubory-modelu),
+  [zbytková rizika v1.1](#zbytková-rizika-v11); T-M2-R10 uzavřené pro obrázky kapitol). Aktualizuje se s každou změnou hranic důvěry
   (nová komponenta, nový externí systém, nový druh vstupu) a před penetračním testem (M5).
 - **Rozsah:** podoba v1 podle [ADR 0001](../adr/0001-stack-v1.md) a [0002](../adr/0002-hosting.md):
   šest komponent v docker compose na jednom VM. Kafka, služby a k8s z původního textu #94 ve v1
   nejsou a analýza je nepokrývá (plán M1, §1).
 - **Navazuje na:** [ADR 0004](../adr/0004-nastroje-platformy-v1.md) (R9 audit, R16 tokeny,
-  R17 fronta, R23 RUM), [matice oprávnění](permissions.yaml), [registr rizik](../risks.md),
+  R17 fronta, R23 RUM), [ADR 0007](../adr/0007-rozsireni-v11.md) (v1.1: R56–R65), [matice oprávnění](permissions.yaml), [registr rizik](../risks.md),
   [ASVS L2 checklist](asvs-l2.md), [vývojové zásady](../development-guidelines.md).
 
 ## Proč a jak
@@ -62,11 +65,13 @@ flowchart LR
 | **B1** prohlížeč ↔ nginx | statický frontend, `/api/**` s bearer tokenem, SSE, nahrávání (multipart až 150 MB), RUM | kdokoli na internetu, i přihlášený student |
 | **B2** nginx ↔ app | požadavky `/api` po ukončení TLS, hlavičky `X-Forwarded-*`, `X-Request-Id` | nginx (konfigurace) a vše, co propustí z B1 |
 | **B3** app ↔ Mongo (vč. outboxu a fronty) | dokumenty modulů, GridFS, outbox, úlohy fronty, dead-letter | data zapsaná podle vstupu uživatele |
-| **B4** nahrávání + clamd | soubory modelu, textury, CSV; volání clamd v kroku `VIRUS_SCAN` | obsah souboru od učitele (i kompromitovaného účtu) |
+| **B4** nahrávání + clamd | soubory modelu, textury, CSV; volání clamd v kroku `VIRUS_SCAN`; od v1.1 obrázky kapitol (`POST /chapters/images`, clamd synchronně) a starší stromy souborů modelu (`previousTrees`) | obsah souboru od učitele (i kompromitovaného účtu) |
 | **B5** app / prohlížeč ↔ Keycloak | přihlášení (Authorization Code + PKCE), tokeny, JWKS, odhlášení | prohlížeč, útočník s ukradeným tokenem nebo heslem |
 | **B6** načítání remotů (MF) | `remoteEntry.js`, chunky remotů a sdílené singletony z adresáře vydání | kdokoli, kdo může změnit soubory vydání nebo jejich doručení |
-| **B7** obsah kapitoly (M2) | dokument Editor.js s inline HTML, odkazy, odkazy na oblasti a obrázky (data URL), který napíše nebo importuje učitel a čtou všichni studenti | autor obsahu: učitel (i kompromitovaný účet), soubor z Moodlu, klient, který obejde editor a volá API přímo |
+| **B7** obsah kapitoly (M2) | dokument Editor.js s inline HTML, odkazy, odkazy na oblasti a obrázky (od v1.1 soubory `imageId`, data URL jen při importu a přechodném převodu), interní odkazy, vložený obsah z Wordu/webu, který napíše nebo importuje učitel a čtou všichni studenti | autor obsahu: učitel (i kompromitovaný účet), soubor z Moodlu, klient, který obejde editor a volá API přímo |
 | **B8** pokus o kvíz (M3) | start pokusu, otázky ve studentském tvaru, zápisy odpovědí, odevzdání, výsledek; čas pokusu | student (i ten, kdo volá API přímo, posouvá hodiny, opakuje požadavky, sdílí odpovědi) |
+| **B9** skupiny a zpřístupnění (v1.1) | skupiny učitele, členství, kód pro zápis, zpřístupnění kapitoly skupině, hledání studentů, postup čtení | student (hádá kód, zkouší id cizích skupin a kapitol), jiný učitel (cizí skupiny), bývalý člen skupiny |
+| **B10** data v prohlížeči (v1.1) | IndexedDB `mish-attempts` (neuložené odpovědi pokusu, R65) a `mish-drafts` (rozepsaná verze editoru, R57) na zařízení uživatele | další uživatel téhož prohlížeče (sdílené PC v učebně), skript na stránce, klient s upravenou frontou |
 
 Mimo hranice v1 (pokryje se, až vzniknou): Moodle / LTI (#121, #52, po v1), univerzitní IdP (#100,
 M4), monitoring mimo VM (#96), úložiště záloh (#93, M4).
@@ -184,7 +189,7 @@ M2-5 (uložení obsahu), M2-11 (import, SVG), M2-12 (převod, CSP) v `runs-m2/` 
 | T-M2-R7 | B7 obsah (T-B7-01) | Celá ochrana proti uloženému XSS stojí na jednom whitelistu v `@mish/content`; chyba v něm by zasáhla všechny čtenáře. | Dvě nezávislé vrstvy (kanonický výstup při uložení + renderer bez `dangerouslySetInnerHTML`), korpus 70 vzorků s mutanty, CSP `script-src 'self'` bez `unsafe-inline` jako druhá linie; tokeny jen v paměti (R16). | každá změna whitelistu (nová značka, atribut) = nový řádek korpusu + recenze RISKY | přijaté |
 | T-M2-R8 | B7 obsah (T-B7-02) | SVG v kapitole kontroluje do hloubky jen server (`sanitizeSvg`); prohlížeč ověřuje jen velikost a kanonický začátek a spoléhá na sandbox `<img>`. | SVG se nikdy nevkládá do stránky, `<img>` v prohlížeči skript ani načítání nespustí; uložit jde jen kanonický výstup whitelistu. | SVG mimo `<img>` (např. inline ikony z obsahu) | přijaté |
 | T-M2-R9 | B7 obsah (T-B7-04) | Učitel nebo správce smí poslat 16 MiB dokument, který app parsuje (~0,3–0,6 s smyčky událostí, ~200 MB haldy); kdokoli s libovolnou hlavičkou `Authorization` donutí nginx bufferovat až 16 MiB. | Zóna `api` 100 r/s na adresu; anonym a student bez parsování (`401`/`403`). | měření k6 a omezení souběhu velkých těl: #130 (M3) | přijaté do M3 |
-| T-M2-R10 | B7 obsah (nové) | **Metadata obrázků**: obrázek vložený do kapitoly (data URL) i textura modelu se ukládají bajt po bajtu, včetně EXIF (např. GPS z fotky telefonem); student je může přečíst. | Obsah tvoří učitel vědomě pro studenty; v M2 nic nestripuje. Doporučení: při vložení obrázku v editoru přeuložit přes canvas (zahodí metadata), u textur upozornit v kontrole. | obrázky jako soubory (#51, v1.1), nebo dřív při první fotce s polohou | otevřené (vlastník #51) |
+| T-M2-R10 | B7 obsah (nové) | **Metadata obrázků**: obrázek vložený do kapitoly (data URL) i textura modelu se ukládají bajt po bajtu, včetně EXIF (např. GPS z fotky telefonem); student je může přečíst. | **Obrázky kapitol uzavřeno ve v1.1** (T-B7-09): editor překóduje přes canvas a server vyřízne metadata kromě orientace i pro API klienty a migraci. **Textury modelů** se dál ukládají bajt po bajtu (učitel je vytváří pro model, ne fotkou). | textury: první fotka s polohou jako textura | uzavřené pro obrázky kapitol (V11-5, V11-6); textury otevřené (vlastník #44) |
 | T-M2-R11 | B7 import (T-B7-06) | clamd rozbaluje archiv sám (parser clamd je cizí nativní kód); import čte až 64 MiB na archiv a běží jeden naráz na proces, takže řada importů zdrží ostatní. | clamd běží v samostatném kontejneru a app s ním mluví jen protokolem INSTREAM, fail-closed; import mají jen učitelé, limity čtečky ZIP a převodu (60 s) jsou testované s mutanty. | CVE v clamd (trivy, T-X-03); import pro studenty | přijaté |
 | T-M2-R12 | B5 seed (M2-14) | Seed dat staging-like stacku (`scripts/seed`) se přihlašuje heslem testovacího uživatele přes klienta `mish-e2e` (password grant). | Klient i uživatelé jsou jen v testovacím realmu; produkční realm je nemá (T-B5-05, R-23), takže seed proti produkci selže na přihlášení; `deploy.sh` ho spustí jen s `SEED=1`. Ověření certifikátu vypíná jen pro `localhost`. | produkční realm s e2e klientem (zakázáno) | přijaté |
 
@@ -220,6 +225,54 @@ Hranice proto leží mezi daty pokusu, které vidí student, a snímkem kvízu s
 | T-M3-R6 | B3 (T-B3-09) | Úložiště idempotence drží 24 h odpověď `createQuiz` s klíčem pro jejího autora, i po změně vlastníka. | Přehrát jde jen se stejným `sub`, klíčem i tělem; tělo samo klíč nese. | idempotence s delší dobou | přijaté |
 | T-M3-R7 | B6/B4 (prohlížeč) | GLB, které server nepřevedl (deklarované obří accessory nebo výstup Meshopt nad jeho rozpočtem → `unchanged`), se servíruje jako originál; pár set bajtů by v kartě studenta vyžádalo 0,6–2 GB. | Viewer před GLTFLoaderem i dekodérem Meshopt sečte z JSON jen **skutečné alokace**: accessory bez `bufferView` (pole nul), řídké accessory (plné výstupní pole + indexy a hodnoty) a bufferView s `EXT_`/`KHR_meshopt_compression` (`count × byteStride` dvakrát – výstup a kopie ve wasm dekodéru); hustý accessor nad bufferView je pohled do souboru a omezuje ho limit nahrání 150 MB. Nad **256 MiB** (halda převodu na serveru, takže každý převedený model se vejde; pod ~1–2 GB, kdy mobil kartu zabije, s rezervou na kopii v GPU) model nenačte a ukáže chybový stav (M3-12 kolo 2, `glbBudget.ts`, sondy DEVCR 92 B / 600 MB nul a 500 B / 1,6 GB Meshopt v testech, mutanty). **Zbytek:** obrázky uvnitř GLB (dekompresní bomba PNG/JPEG) se nepočítají – dekóduje je prohlížeč mimo náš kód. | reálný model nad mezí; nový formát nebo rozšíření s alokací podle JSON; podnět k obrázkům | přijaté |
 | T-M3-R8 | B2 (výkon), R29 | p95 obsluhy během převodu modelu 95,6 ms (strop 100 ms, M3-11) – blízko spouštěče R29. | Rozhodnutí uživatele 1. 12. (kritérium absolutní p95 ≤ 100 ms); převod jde vypnout příznakem. | další převod nad 100 ms p95 → worker pro kontrolu souboru (R29 b) | přijaté |
+
+### v1.1 – obrázky, skupiny, data v prohlížeči a starší soubory modelu
+
+Rozšíření v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md)) přináší nový druh vstupu (soubory obrázků kapitol), přístup
+podle členství ve skupině s kódem, který koluje mimo aplikaci, data studenta a učitele uložená v prohlížeči a stažení
+souborů, které už nejsou aktuální verzí modelu. Hrozby PLAN-V11 §4 S1–S12; testy ke každé jsou v
+[acceptance-v11.md](../acceptance-v11.md#bezpečnost-plan-v11-4--testy).
+
+**B7 / B4 – obrázky kapitol (#51, R58)**
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B7-07 | I | Obrázek kapitoly čte někdo bez přístupu ke kapitole: id obrázku v URL, sdílený odkaz, obrázek konceptu nebo kapitoly jen pro skupinu (S1). | `GET /chapters/images/{id}` ověří, že obrázek používá kapitola, kterou volající smí číst (stejný `readFilter` jako detail kapitoly, se skupinami), nebo že ho nahrál a zatím ho žádná kapitola nepoužívá; jinak `404` (D7, FILE-026, buňky `image-chapter-access`); uložení kapitoly ověří přístup ke každému `imageId` (CH-033, jinak `422`); čtečka stahuje s tokenem do `blob:` (R16). `Cache-Control: private` (zbytek T-V11-R5). | V11-5, V11-6 | hotovo (integrační + e2e `chapter-images.spec.ts`, exit-v11) |
+| T-B7-08 | T, E, D | Škodlivý soubor jako obrázek: polyglot (HTML/JS s hlavičkou obrázku), SVG se skriptem, dekompresní bomba, malware (S2). | Typ z magických bajtů, ne z přípony ani `Content-Type`; nahrání jen PNG/JPEG/WebP ≤ 5 MB, rozměry ≤ 8192² z hlavičky **před** dekódováním (bomba 60000² odmítnutá rychle, `ciMs`); clamd synchronně (nedostupný → `503 Retry-After`, malware → `422` + audit `virus-scan/failure`); odpověď s `Content-Type` uloženého typu, `nosniff`, rastr `inline`, SVG (jen import/migrace, `sanitizeSvg`) `attachment` + CSP `default-src 'none'; sandbox`; nginx location nahrávání 6m, zóny `api` + `upload`, bez tokenu `401`. | V11-5 | hotovo |
+| T-B7-09 | I | EXIF/GPS a jiná metadata v obrázku prozradí polohu nebo autora (S3, T-M2-R10). | Editor obrázek zmenší (≤ 2560 px) a překóduje canvasem; server bez dekódování vyřízne JPEG APP1–15 kromě ICC/Adobe, PNG ancillary mimo allowlist (i C2PA `caBX`), WebP EXIF/XMP, data za koncem obrázku; Orientation zůstává v minimálním bloku (FILE-025). Platí i pro API klienty, převod data URL a migraci. | V11-5, V11-6 | hotovo (e2e exit-v11: PNG s polohou v `tEXt`) |
+| T-B7-10 | T, E | Vložený obsah z Wordu/webu nebo interní odkaz jako cesta pro XSS či přesměrování (`javascript:`, `//host`, `/\host`). | Server zůstává bránou: dokument projde `parseContent`/`safeHref` jako každé uložení (T-B7-01/02); čistič vložení v prohlížeči jen zjednodušuje; interní odkaz = relativní cesta `/chapters|models|quizzes/{id}`, směrovaná jen při levém kliknutí, `//` a `/\` vyloučené; obrázek z cizí URL se nevloží (CH-034). Kontrola hlásí odkaz na neexistující cíl (`INTERNAL_LINK_MISSING`, nejvýš 25 dotazů). | V11-6 | hotovo (sonda DEVCR-V11-6 bez průniku) |
+| T-B7-11 | D | Velké tělo uložení kapitoly (dřív 16 MiB, T-B7-04, T-M2-R9). | Limit požadavku uložení 2 MiB v app i nginx (`2m`, problem+json `413`), uložený dokument ≤ 2 MiB, ≤ 20 data URL na uložení (V11-5/V11-6); obrázky jsou soubory. T-M2-R9 se tím zmenšuje na 2 MiB. | V11-5, V11-6 | hotovo (`tools/ci` `chapter-body-limit.test.ts`) |
+| T-B4-12 | I, E | Stažení souboru staršího stromu modelu (`previousTrees`, R64) kýmkoli podle `fileId` (S8). | Starší soubor stáhne učitel/správce s přístupem k modelu, nebo uživatel, jehož pokus nebo výsledek má ve snímku právě tento soubor (port `AttemptSnapshotFiles`, jen boolean); jinak `404` a audit `download/denied FILE_NOT_IN_SNAPSHOT` (FILE-028); IDOR napříč modely testovaný. Starší stromy se mažou se smazáním modelu (MOD-021). | V11-9 | hotovo (e2e `models-impact.spec.ts`, exit-v11) |
+
+### B9 – skupiny a zpřístupnění (učitel ↔ student)
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B9-01 | I, E | Učitel čte nebo mění cizí skupinu, vidí její členy nebo jí zpřístupní kapitolu (S4, Q14). | Učitel vidí jen své skupiny (R61 a): cizí skupina je v loaderu jako neexistující (`404`, zpřístupnění `422 GROUP_NOT_FOUND`), výpis ji vynechá i z `total`; pokus zapisuje audit `denied` s id, bez názvu (CRS-019, AUD-005); v seznamu zpřístupnění kapitoly je cizí skupina bez názvu (`groupName: null`, „Skupina jiného učitele“). | V11-7, V11-8 | hotovo |
+| T-B9-02 | S, E | Hádání kódu pro zápis (S5). | 8 znaků bez zaměnitelných (≈ 40 bitů, CSPRNG), platnost od–do ≤ 366 dní, nový kód zneplatní starý; server drží jen HMAC-SHA-256 se serverovým tajemstvím `GROUP_CODE_KEY` (produkce povinné, ≥ 32 znaků, vývojový klíč odmítnut) s unikátním indexem; kód se ukáže jen při vygenerování a nikdy není v logu ani auditu (test prohledá DB, logy, audit); 10 neúspěšných pokusů za 60 min na uživatele → `429 Retry-After` i se správným kódem, pokus se rezervuje atomicky před vyhodnocením (CRS-017, CRS-018); kód dá jen členství ve skupině, kterou učitel vědomě zpřístupnil. | V11-7 | hotovo (falešné hodiny, mutanty `<`/`<=`) |
+| T-B9-03 | E | Přístup přes skupinu po odchodu, odebrání nebo smazání skupiny; detail a výpis se rozejdou (S6). | Členství se čte při každém požadavku (žádná cache mezi požadavky); `grantApplies` a `accessGrantFilter` ze stejné definice v `access.ts`, test „obě formy se shodují“ se skupinami; obrázky, postup čtení a kvízy kapitoly ze stejného filtru; smazání skupiny → `GroupDeleted` → granty pryč (idempotentně, náhrobek, vynucený write conflict proti souběhu N9) (CRS-016, CRS-020). | V11-7 | hotovo (exit-v11: odebraný člen hned `404`; Done-list mutant „skupina bez kontroly v detailu“) |
+| T-B9-04 | I | Výčet studentů hledáním (S7). | Samostatná operace `searchStudents` jen pro učitele a správce: ≥ 3 znaky měřené po normalizaci (kombinující znaky neobejdou), ≤ 100 znaků, ≤ 20 výsledků, jen role `student` bez `teacher`/`admin`, vrací `{id, name, login}` bez e-mailu a rolí; do skupiny jde přidat jen tato populace, bez orákula role (AUTH-026). | V11-7 | hotovo |
+| T-B9-05 | I | Postup čtení prozradí existenci skryté kapitoly nebo cizí postup (S12). | Klíč jen z `principal.sub`, žádná routa nebere id uživatele; nepřístupná kapitola `404` pro GET i PUT, výpis rozečtených filtrovaný přístupem (CH-032). | V11-4 | hotovo |
+
+### B10 – data v prohlížeči (sdílené zařízení)
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B10-01 | I | Další uživatel sdíleného PC uvidí cizí neodeslané odpovědi nebo rozepsanou kapitolu (S9, S11). | Klíč záznamu `sub` + `attemptId` (fronta) a `sub` + entita (koncept), cizí záznamy se nikdy nevrátí ani nenabídnou; odhlášení smaže obě databáze (`clearLocalData`, max 500 ms, i když přístup k `indexedDB` vyhodí výjimku, `signOut` na smazání čeká); fronta se smaže po odevzdání, uzavření (`409`) a po `deadline + 15 s` / 24 h, koncept po uložení a po 7 dnech (ASM-064, NAV-007). Zbytek T-V11-R2, T-V11-R3. | V11-2, V11-3 | hotovo (e2e odhlášení v `kvizy-offline.feature`) |
+| T-B10-02 | I | Token, klíč odpovědí nebo výsledek v úložišti prohlížeče. | Tokeny jen v paměti (R16); fronta drží jen vlastní odpovědi studenta (klíč ani výsledek klient nemá, T-B8-01); chyby úložiště se logují jen jménem chyby, nikdy obsahem. | V11-2, V11-3 | hotovo |
+| T-B10-03 | T | Podvržená pozdní odpověď z upravené fronty (posunuté hodiny klienta, ruční zápis do IndexedDB) (S10). | Server beze změny: odpověď po `deadline + 15 s` se nepřijme (ASM-047), zápis bere jen vyšší `clientSeq` (ASM-054); přehrávač studentovi řekne, které odpovědi se nezapočítaly (ASM-063). Klient nic nerozhoduje. | V11-3 | hotovo (e2e skutečný minutový limit) |
+
+### Zbytková rizika v1.1
+
+| ID | Kde | Riziko | Proč přijatelné / zmírnění | Spouštěč přehodnocení | Stav |
+|---|---|---|---|---|---|
+| T-V11-R1 | B9 (T-B9-02) | Tajemství `GROUP_CODE_KEY` z `infra/staging.env.example` je veřejné (repo je public); kdo ho zná, může z uniklé DB spočítat kódy hrubou silou offline. | Platí jen pro staging-like stack s testovacím realmem; produkce klíč povinně nastavuje a vývojový odmítá; rotace zneplatní vydané kódy (runbook). Kód dává jen členství. | nasazení mimo testovací realm (M4) | přijaté |
+| T-V11-R2 | B10 | Do konce pokusu (nejvýš 24 h) leží neodeslané odpovědi studenta v IndexedDB sdíleného PC, pokud se neodhlásí. | Odpovědi jsou jeho vlastní, ne klíč; stejné riziko jako otevřená karta (R48 přijal uživatel); návod `quiz-view` radí odhlásit se. | incident ve sdílené učebně | přijaté |
+| T-V11-R3 | B10 | Přehrávač otevřený v jiné kartě může po odhlášení v první kartě záznam fronty vytvořit znovu; dvě karty jednoho pokusu přepisují jeden záznam. | Záznam pořád jen `sub` + `attemptId` odhlášeného; po termínu se smaže. | pilot (DEVCR-V11-3 NIT-1, NIT-6) | přijaté (follow-up) |
+| T-V11-R4 | B4 (T-B7-08) | Kvóta obrázků na uživatele chybí: učitel nahraje mnoho obrázků po 5 MB; nepoužité smaže úklid po 24 h. Migrace a import neprocházejí clamd; GIF z importu nemá vyříznutá metadata a omezené snímky. | Nahrávají jen učitelé, zóna `upload`; disk hlídá monitoring (#96). Migrace převádí obsah, který už v DB byl. ASVS 12.1.3 zůstává mezera (T-M2-R2). | disk > 70 %; import GIF s polohou | otevřené (follow-up kvóta) |
+| T-V11-R5 | B7 (T-B7-07) | Obrázek kapitoly má `Cache-Control: private, max-age=31536000, immutable`: na sdíleném PC zůstane v cache prohlížeče i po odebrání přístupu. | Stahuje se jen s tokenem do `blob:`; cache je per profil prohlížeče; obsah je učební materiál. | obrázky s osobními údaji | přijaté |
+| T-V11-R6 | B4 (T-B4-12) | `previousTrees` modelu roste bez stropu (zlomyslný vlastník ~15 náhrad → dokument 16 MiB, pak model nejde uložit); náhled dopadů nemá vlastní limit (~64 MiB čtení na volání). | Jen vlastník svého modelu, zóna `api`; follow-up 8 (úklid po smazání posledního kvízu). | velikost `previousTrees` > 10 % úložiště | přijaté (follow-up) |
+| T-V11-R7 | B10 / klient | Čistič vloženého obsahu v prohlížeči nemá strop CPU (hluboce vnořený HTML zamrazí kartu autora). | Dopad jen na autora, který obsah vkládá; server je brána. | podnět od učitele | přijaté (follow-up) |
 
 ### Napříč hranicemi
 
@@ -269,10 +322,20 @@ Hranice proto leží mezi daty pokusu, které vidí student, a snímkem kvízu s
   sdílené balíčky a dynamické importy, strop GLB ve vieweru (T-M3-R7), `conversionWarning` jen učiteli a správci
   i v API, [ASVS](asvs-l2.md) V4 a V11 podle stavu po M3.
 
+## Co z analýzy plyne pro v1.1
+
+- **V11-5, V11-6 (#51):** T-B7-07 až T-B7-11 (obrázky jako soubory, metadata, interní odkazy, limit 2 MiB) — uzavírá
+  T-M2-R10 pro obrázky kapitol; zbytky T-V11-R4, T-V11-R5, T-V11-R7.
+- **V11-7, V11-8 (#120):** T-B9-01 až T-B9-04 (skupiny, kód, přístup přes skupinu, hledání) — zbytek T-V11-R1.
+- **V11-4 (#88):** T-B9-05. **V11-9 (#42):** T-B4-12 — zbytek T-V11-R6.
+- **V11-2, V11-3 (#67, #137):** T-B10-01 až T-B10-03 — zbytky T-V11-R2, T-V11-R3.
+- **V11-11:** testy ke každé hrozbě v [acceptance-v11.md](../acceptance-v11.md), [ASVS](asvs-l2.md) řádky „(v1.1)“,
+  exit-v11 na nasazeném image (skupina, obrázek bez metadat, starší strom modelu, offline fronta).
+
 ## Kdy analýzu aktualizovat
 
 - nová komponenta nebo externí systém (Moodle / LTI, univerzitní IdP, monitoring mimo VM, úložiště
   záloh, Kafka po v1);
-- nový druh vstupu od uživatele (obrázky v kapitole #51, import z Moodlu #52);
+- nový druh vstupu od uživatele (obrázky v kapitole #51 – hotovo ve v1.1, import z Moodlu #52);
 - nezávisle vydávané remoty (B6 přestane platit „stejná důvěra“);
 - před penetračním testem (M5) a po každém bezpečnostním incidentu.

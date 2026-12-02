@@ -108,8 +108,10 @@ test(
       );
       await expect(dialog).toContainText(texts.models.form.impact.textureIds);
       // The dialog has no serious or critical axe violation, light and dark (DEVCR-V11-9 NIT-4).
+      // Reduced motion makes the colour transitions of the theme switch instant (global.css): axe read the dialog
+      // mid-transition and reported a false dark-mode contrast in 2 of 3 runs (V11-11 exit run).
       for (const scheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
         const axe = await new AxeBuilder({ page })
           .include('[role="alertdialog"]')
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])

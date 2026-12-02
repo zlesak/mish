@@ -106,6 +106,11 @@ describe('docs screenshots', () => {
     expect(stepProblems({ select: { label: 'Typ' } })).toEqual([expect.stringContaining('select')]);
     expect(stepProblems({ select: { label: 'Typ', option: 'Přiřazování' } })).toEqual([]);
     expect(stepProblems({ goto: '/chapters' })).toEqual([]);
+    // V11-11: another persona and the network.
+    expect(stepProblems({ signInAs: 'bart' })).toEqual([]);
+    expect(stepProblems({ signInAs: '../x' })).toEqual([expect.stringContaining('signInAs')]);
+    expect(stepProblems({ offline: true })).toEqual([]);
+    expect(stepProblems({ offline: 'yes' })).toEqual([expect.stringContaining('offline')]);
   });
 
   it('M2-14c: an upload step gives the page repository files and inline text files with their types', async () => {
