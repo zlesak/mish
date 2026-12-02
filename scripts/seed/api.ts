@@ -80,6 +80,15 @@ export class SeedApi {
     return done.result.uploadId;
   }
 
+  /** One picture for chapter content (`uploadChapterImage`, all of the upload's checks); returns its `imageId`. */
+  async uploadImage(file: SeedFile): Promise<string> {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+    const image = await this.call<{ imageId?: string }>('POST', '/api/chapters/images', form);
+    if (!image?.imageId) throw new Error(`chapter image ${file.name}: no imageId`);
+    return image.imageId;
+  }
+
   /**
    * The id of the item named exactly `name` in a listing, or null. The listing filter is a substring match, so on a
    * polluted stack the exact name can sit past the first page: pages of 100 are read until the exact name or the end

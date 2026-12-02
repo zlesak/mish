@@ -662,10 +662,11 @@ export type QuickChapter = EntityBase & {
  * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
  * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
  * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
- * přes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor
- * ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno
- * uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
- * obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
+ * přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+ * `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
+ * `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
+ * obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
+ * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
  */

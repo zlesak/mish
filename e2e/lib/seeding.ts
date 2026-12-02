@@ -1,7 +1,9 @@
 // Seeding the stack (lib/seed.ts): one item per kind through the API, in one serial step of the warm-up, reused
 // within a run when its recorded id still answers (idempotent). A failure throws: on a stack the suite never falls
 // back to a stand-in id. `chapter` (M2-8) comes after `model`, which it uses; `quiz` (M3-7) after `chapter`.
+import { randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
+import { SEED_IMAGE } from '../../scripts/seed/data.ts';
 import { apiAs, createModelViaApi } from './api';
 import { groupSeeder, seedGroup, signInViaApi, studentId } from './groups';
 import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
@@ -94,9 +96,19 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   if (!areasTextureId) throw new Error('seed chapter: the seeded model has no areas texture');
   const second = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.second, publish: true });
   const draft = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.draft, publish: true });
+  // The picture is uploaded first: a chapter save refuses a data URL (CH-033, #234 T4).
+  const { imageId } = await ok<{ imageId: string }>(
+    await api.post('/api/chapters/images', {
+      headers: { 'Idempotency-Key': randomUUID() },
+      multipart: {
+        file: { name: SEED_IMAGE.file.name, mimeType: SEED_IMAGE.file.type, buffer: SEED_IMAGE.file.bytes },
+      },
+    }),
+    'upload seed chapter image',
+  );
   const created = await ok<{ id: string; version: number }>(
     await api.post('/api/chapters', {
-      data: seedChapterInput({ main: { id: mainId, areasTextureId }, second, draft }),
+      data: seedChapterInput({ main: { id: mainId, areasTextureId }, second, draft, imageId }),
     }),
     'create seed chapter',
   );
