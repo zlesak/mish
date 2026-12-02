@@ -69,9 +69,12 @@ paths:
           required: false
           description: |
             Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
-            v dialogu). Přesná shoda id, na rozdíl od `modelName`.
+            v dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem
+            (`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
+          style: form
+          explode: true
           schema:
-            $ref: './common.yaml#/components/schemas/Id'
+            $ref: './common.yaml#/components/schemas/IdFilter'
         - name: modelName
           in: query
           required: false

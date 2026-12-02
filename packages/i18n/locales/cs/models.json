@@ -30,16 +30,12 @@
     },
     "panel": "Filtry",
     "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
-    "apply": "{count, plural, one {Zobrazit # model} few {Zobrazit # modely} other {Zobrazit # modelů}}",
-    "clearPanel": "Zrušit filtry v panelu",
     "clearAll": "Zrušit vše",
     "remove": "Odebrat filtr {label}",
     "state": {
-      "label": "Stav",
-      "any": "Všechny stavy"
+      "label": "Stav"
     },
     "author": "Autor",
-    "anyAuthor": "Všichni autoři",
     "usage": {
       "label": "Použití",
       "any": "Všechny modely",

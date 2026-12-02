@@ -60,9 +60,13 @@ paths:
         - name: chapterId
           in: query
           required: false
-          description: Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46).
+          description: |
+            Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). Více kapitol opakovaným parametrem
+            (`chapterId=a&chapterId=b`): kvízy kterékoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
+          style: form
+          explode: true
           schema:
-            $ref: './common.yaml#/components/schemas/Id'
+            $ref: './common.yaml#/components/schemas/IdFilter'
         - name: hasIssues
           in: query
           required: false

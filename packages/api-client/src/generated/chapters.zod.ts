@@ -34,9 +34,19 @@ export const listChaptersQuerySizeMax = 100;
 
 export const listChaptersQuerySortByDefault = `name`;
 export const listChaptersQuerySortDirDefault = `asc`;
-export const listChaptersQueryModelIdMax = 64;
+export const listChaptersQueryCreatorIdOneMax = 64;
 
-export const listChaptersQueryModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChaptersQueryCreatorIdTwoItemMax = 64;
+
+export const listChaptersQueryCreatorIdTwoMax = 20;
+
+export const listChaptersQueryModelIdOneMax = 64;
+
+export const listChaptersQueryModelIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChaptersQueryModelIdTwoItemMax = 64;
+
+export const listChaptersQueryModelIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChaptersQueryModelIdTwoMax = 20;
 
 export const ListChaptersQueryParams = zod.object({
   page: zod
@@ -62,7 +72,15 @@ export const ListChaptersQueryParams = zod.object({
     .describe(
       'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
     ),
-  creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
+  creatorId: zod
+    .union([
+      zod.string().max(listChaptersQueryCreatorIdOneMax),
+      zod.array(zod.string().max(listChaptersQueryCreatorIdTwoItemMax)).max(listChaptersQueryCreatorIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+    ),
   creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
   createdFrom: zod.iso
     .datetime({ offset: true })
@@ -92,13 +110,31 @@ export const ListChaptersQueryParams = zod.object({
     ),
   ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   modelId: zod
-    .string()
-    .min(1)
-    .max(listChaptersQueryModelIdMax)
-    .regex(listChaptersQueryModelIdRegExp)
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listChaptersQueryModelIdOneMax)
+        .regex(listChaptersQueryModelIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listChaptersQueryModelIdTwoItemMax)
+            .regex(listChaptersQueryModelIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listChaptersQueryModelIdTwoMax),
+    ])
     .optional()
     .describe(
-      'Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu\nv dialogu). Přesná shoda id, na rozdíl od `modelName`.\n',
+      'Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu\nv dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem\n(`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).\n',
     ),
   modelName: zod.string().optional().describe('Část názvu modelu, který kapitola musí obsahovat.'),
 });

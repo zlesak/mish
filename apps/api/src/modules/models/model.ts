@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import { queryText } from '../../shared/query-text';
 import type { DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
+import { queryValues } from '../../shared/query-values';
 
 /**
  * Collections of the `models` module (AR-02: the module name is the prefix). Binary files live in the GridFS bucket
@@ -226,7 +227,8 @@ export const listQuerySchema = z.object({
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),
-  creatorId: z.string().max(64).optional(),
+  /** SRC-021: one author or several (repeated parameter). */
+  creatorId: queryValues(z.string().max(64)),
   creatorName: queryText(200).optional(),
   createdFrom: z.iso.datetime({ offset: true }).optional(),
   createdTo: z.iso.datetime({ offset: true }).optional(),

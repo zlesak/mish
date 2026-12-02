@@ -67,18 +67,13 @@
       },
       "panel": "Filters",
       "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
-      "apply": "Show {count, plural, one {# quiz} other {# quizzes}}",
-      "clearPanel": "Clear filters in the panel",
       "clearAll": "Clear all filters",
       "remove": "Remove filter {label}",
       "state": {
-        "label": "State",
-        "any": "All states"
+        "label": "State"
       },
       "author": "Author",
-      "anyAuthor": "All authors",
       "chapter": "Chapter",
-      "anyChapter": "Any chapter",
       "updatedFrom": "Updated from",
       "updatedTo": "Updated to",
       "sort": {

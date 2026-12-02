@@ -18,12 +18,12 @@ export const filterSchema = {
   hledat: { kind: 'text' },
   /** Vše / Moje / Moje koncepty: teachers only (#57). */
   rozsah: { kind: 'enum', values: scopes, defaultValue: 'all' },
-  /** Stav: teachers only (a student sees published chapters only, D7). */
-  stav: { kind: 'enum', values: ['', 'draft', 'published'], defaultValue: '' },
-  /** Autor: the author's `sub` (creatorId). */
-  autor: { kind: 'value' },
-  /** Obsahuje model: the model's id (`modelId`, exact). */
-  model: { kind: 'value' },
+  /** Stav: teachers only (a student sees published chapters only, D7); both ticked = no filter (#253). */
+  stav: { kind: 'values' },
+  /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
+  autor: { kind: 'values' },
+  /** Obsahuje model: the models' ids (`modelId`, exact), several at once = any of them (#253, SRC-021). */
+  model: { kind: 'values' },
   od: { kind: 'day' },
   do: { kind: 'day' },
   razeni: { kind: 'enum', values: sorts, defaultValue: 'name' },
@@ -35,8 +35,19 @@ export type ChapterFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
 export const panelKeys = ['stav', 'autor', 'model', 'od', 'do'] as const;
-/** The panel criteria a student has (no Stav, D7). */
-export const studentPanelKeys = ['autor', 'model', 'od', 'do'] as const;
+/**
+ * The panel criteria a student has (#253, compact): Autor and Obsahuje model. No Stav (D7) and no Upraveno od–do: a
+ * student reads published chapters, when a teacher last edited one is the teacher's concern.
+ */
+export const studentPanelKeys = ['autor', 'model'] as const;
+
+export const states = ['published', 'draft'] as const;
+
+/** One state from the Stav ticks: none or both ticked (or values from an edited URL) = no state filter. */
+export function stateOf(values: readonly string[]): (typeof states)[number] | undefined {
+  const known = states.filter((s) => values.includes(s));
+  return known.length === 1 ? known[0] : undefined;
+}
 
 /** 1-based page number from the URL; anything else is page 1. */
 export function pageOf(values: Pick<ChapterFilters, 'strana'>): number {
@@ -46,7 +57,8 @@ export function pageOf(values: Pick<ChapterFilters, 'strana'>): number {
 
 /**
  * The `listChapters` query for the URL state. A student's request never carries the teacher-only filters (scope,
- * state): a draft filter would only show them an empty list (D7), and "Moje" means nothing for a reader.
+ * state, dates): a draft filter would only show them an empty list (D7), and "Moje" means nothing for a reader.
+ * Several authors or models are a repeated parameter, an OR within the filter (SRC-021).
  */
 export function listParams(
   values: ChapterFilters,
@@ -58,15 +70,15 @@ export function listParams(
   else Object.assign(params, { sortBy: values.razeni, sortDir: 'desc' });
   const search = values.hledat.trim();
   if (search) params.searchText = search;
-  if (values.autor) params.creatorId = values.autor;
-  if (values.model) params.modelId = values.model;
-  const range = toUtcDayRange(values.od, values.do, timeZone);
-  if (range.from) params.updatedFrom = range.from;
-  if (range.to) params.updatedTo = range.to;
+  if (values.autor.length > 0) params.creatorId = [...values.autor];
+  if (values.model.length > 0) params.modelId = [...values.model];
   if (viewer.isTeacher) {
+    const range = toUtcDayRange(values.od, values.do, timeZone);
+    if (range.from) params.updatedFrom = range.from;
+    if (range.to) params.updatedTo = range.to;
     if (values.rozsah !== 'all' && viewer.userId) params.ownerId = viewer.userId;
-    if (values.rozsah === 'mine-drafts') params.state = 'draft';
-    else if (values.stav) params.state = values.stav;
+    const state = values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
+    if (state) params.state = state;
   }
   return params;
 }

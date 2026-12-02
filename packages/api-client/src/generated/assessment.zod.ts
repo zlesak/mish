@@ -2507,13 +2507,27 @@ export const listQuizResultsQuerySizeMax = 100;
 
 export const listQuizResultsQuerySortByDefault = `created`;
 export const listQuizResultsQuerySortDirDefault = `desc`;
-export const listQuizResultsQueryQuizIdMax = 64;
+export const listQuizResultsQueryQuizIdOneMax = 64;
 
-export const listQuizResultsQueryQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listQuizResultsQueryChapterIdMax = 64;
+export const listQuizResultsQueryQuizIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryQuizIdTwoItemMax = 64;
 
-export const listQuizResultsQueryChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listQuizResultsQueryUserIdMax = 64;
+export const listQuizResultsQueryQuizIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryQuizIdTwoMax = 20;
+
+export const listQuizResultsQueryChapterIdOneMax = 64;
+
+export const listQuizResultsQueryChapterIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryChapterIdTwoItemMax = 64;
+
+export const listQuizResultsQueryChapterIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryChapterIdTwoMax = 20;
+
+export const listQuizResultsQueryUserIdOneMax = 64;
+
+export const listQuizResultsQueryUserIdTwoItemMax = 64;
+
+export const listQuizResultsQueryUserIdTwoMax = 20;
 
 export const listQuizResultsQueryLatestPerQuizDefault = false;
 
@@ -2546,24 +2560,68 @@ export const ListQuizResultsQueryParams = zod.object({
     .optional()
     .describe('Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11).'),
   quizId: zod
-    .string()
-    .min(1)
-    .max(listQuizResultsQueryQuizIdMax)
-    .regex(listQuizResultsQueryQuizIdRegExp)
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listQuizResultsQueryQuizIdOneMax)
+        .regex(listQuizResultsQueryQuizIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listQuizResultsQueryQuizIdTwoItemMax)
+            .regex(listQuizResultsQueryQuizIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listQuizResultsQueryQuizIdTwoMax),
+    ])
     .optional()
-    .describe('Jen výsledky daného kvízu.'),
+    .describe(
+      'Jen výsledky daného kvízu; více kvízů opakovaným parametrem (`quizId=a&quizId=b`, NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+    ),
   chapterId: zod
-    .string()
-    .min(1)
-    .max(listQuizResultsQueryChapterIdMax)
-    .regex(listQuizResultsQueryChapterIdRegExp)
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listQuizResultsQueryChapterIdOneMax)
+        .regex(listQuizResultsQueryChapterIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listQuizResultsQueryChapterIdTwoItemMax)
+            .regex(listQuizResultsQueryChapterIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listQuizResultsQueryChapterIdTwoMax),
+    ])
     .optional()
-    .describe('Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46,'),
+    .describe(
+      'Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78); více kapitol opakovaným\nparametrem (NEBO, nejvýš 20, SRC-021).\n',
+    ),
   userId: zod
-    .string()
-    .max(listQuizResultsQueryUserIdMax)
+    .union([
+      zod.string().max(listQuizResultsQueryUserIdOneMax),
+      zod.array(zod.string().max(listQuizResultsQueryUserIdTwoItemMax)).max(listQuizResultsQueryUserIdTwoMax),
+    ])
     .optional()
-    .describe('Jen výsledky jednoho uživatele (`sub`); student s cizím `userId` dostane prázdný výpis.'),
+    .describe(
+      'Jen výsledky jednoho uživatele (`sub`), více uživatelů opakovaným parametrem (NEBO, nejvýš 20, SRC-021);\nstudent s cizím `userId` dostane jen své výsledky, nebo prázdný výpis (filtr, R49).\n',
+    ),
   latestPerQuiz: zod
     .boolean()
     .default(listQuizResultsQueryLatestPerQuizDefault)

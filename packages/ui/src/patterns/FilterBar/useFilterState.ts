@@ -5,6 +5,7 @@ import {
   parseFilters,
   writeFilters,
   type FilterSchema,
+  type FilterValue,
   type FilterValues,
 } from './filterState';
 
@@ -73,7 +74,7 @@ export function useFilterState<S extends FilterSchema>(schema: S, adapter: Searc
 
   const clear = useCallback<FilterState<S>['clear']>(
     (keys) => {
-      const patch: Record<string, string> = {};
+      const patch: Record<string, FilterValue> = {};
       for (const key of keys ?? Object.keys(schema)) patch[key] = emptyValue(schema[key]!);
       update(patch as Partial<FilterValues<S>>);
     },

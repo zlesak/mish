@@ -30,16 +30,12 @@
     },
     "panel": "⟦Fíílťřý⟧",
     "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
-    "apply": "⟦{count,plural,one{Žóóbřážííť # móóďěl} few{Žóóbřážííť # móóďělýý} other{Žóóbřážííť # móóďělůů}}⟧",
-    "clearPanel": "⟦Žřůůšíť fíílťřý v pááňělůů⟧",
     "clearAll": "⟦Žřůůšíť všěě⟧",
     "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
     "state": {
-      "label": "⟦Šťááv⟧",
-      "any": "⟦Všěěčhňý šťáávý⟧"
+      "label": "⟦Šťááv⟧"
     },
     "author": "⟦ÁÁůťóóř⟧",
-    "anyAuthor": "⟦Všííčhňí ááůťóóří⟧",
     "usage": {
       "label": "⟦Póóůžííťí⟧",
       "any": "⟦Všěěčhňý móóďělýý⟧",

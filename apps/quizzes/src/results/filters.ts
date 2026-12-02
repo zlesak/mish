@@ -15,12 +15,12 @@ export type Sort = (typeof sorts)[number];
 export const filterSchema = {
   /** Part of the quiz name (`name`, case-insensitive). */
   hledat: { kind: 'text' },
-  /** Quiz: its id (`quizId`). */
-  kviz: { kind: 'value' },
-  /** Chapter of the quiz at the time of the attempt: its id (`chapterId`, R46). */
-  kapitola: { kind: 'value' },
-  /** Student (`userId`, the `sub`): teachers only. */
-  student: { kind: 'value' },
+  /** Quizzes: their ids (`quizId`), several at once (#253, SRC-021). */
+  kviz: { kind: 'values' },
+  /** Chapters of the quiz at the time of the attempt: their ids (`chapterId`, R46), several at once (#253). */
+  kapitola: { kind: 'values' },
+  /** Students (`userId`, the `sub`), several at once: teachers only (#253). */
+  student: { kind: 'values' },
   od: { kind: 'day' },
   do: { kind: 'day' },
   razeni: { kind: 'enum', values: sorts, defaultValue: 'created' },
@@ -56,9 +56,9 @@ export function listParams(
   params.sortDir = sort === 'name' || sort === 'userName' ? 'asc' : 'desc';
   const search = values.hledat.trim();
   if (search) params.name = search;
-  if (values.kviz) params.quizId = values.kviz;
-  if (values.kapitola) params.chapterId = values.kapitola;
-  if (viewer.isTeacher && values.student) params.userId = values.student;
+  if (values.kviz.length > 0) params.quizId = [...values.kviz];
+  if (values.kapitola.length > 0) params.chapterId = [...values.kapitola];
+  if (viewer.isTeacher && values.student.length > 0) params.userId = [...values.student];
   const range = toUtcDayRange(values.od, values.do, timeZone);
   if (range.from) params.createdFrom = range.from;
   if (range.to) params.createdTo = range.to;

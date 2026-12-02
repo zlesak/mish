@@ -42,6 +42,28 @@ components:
       pattern: '^[A-Za-z0-9_-]+$'
       minLength: 1
       maxLength: 64
+    IdFilter:
+      description: |
+        Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+        (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+        filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+        `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+      oneOf:
+        - $ref: '#/components/schemas/Id'
+        - type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Id'
+    SubFilter:
+      description: Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+      oneOf:
+        - type: string
+          maxLength: 64
+        - type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 64
       examples:
         - 665f1c2ab4a3e21f9c0d1e7a
 
@@ -593,10 +615,14 @@ components:
     CreatorId:
       name: creatorId
       in: query
-      description: Přesná identita autora (`sub`).
+      description: |
+        Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
+        SRC-021, zlesak/mish#253).
       required: false
+      style: form
+      explode: true
       schema:
-        type: string
+        $ref: '#/components/schemas/SubFilter'
     CreatorName:
       name: creatorName
       in: query

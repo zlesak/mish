@@ -1,6 +1,7 @@
 /* Boards Filtry / FiltryUkazka (.fbar …): one row of controls (wide search with an icon, the Vše/Moje segment,
    the Filtry button with a count, sorting at the end), the panel in the page flow, and the summary with the count
-   and chips. Under 40rem of its own width the row wraps: search, segment, then Filtry + sorting. */
+   and chips. Under 40rem of its own width the row restacks (#255): search, segment, then Filtry and sorting in two
+   equal columns, the sort label above its select (it no longer dangles beside a squeezed select). */
 .bar {
   container-type: inline-size;
   display: grid;
@@ -226,6 +227,54 @@
   background: var(--mish-color-navy-strong);
 }
 
+/* #253: several values of one filter, native checkboxes; a long list scrolls inside the field (5 rows visible). */
+.multi {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.multiLegend {
+  padding: 0;
+  margin-block-end: var(--mish-space-1);
+}
+
+.multiCount {
+  color: var(--mish-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.multiList {
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(var(--mish-size-target-min) * 5.5);
+  margin: 0;
+  padding: 0 var(--mish-space-2);
+  overflow-y: auto;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.multiOption {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  cursor: pointer;
+}
+
+.multiCheck {
+  flex: none;
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+  margin: 0;
+  accent-color: var(--mish-color-navy);
+  cursor: pointer;
+}
+
 .summary {
   display: flex;
   flex-wrap: wrap;
@@ -271,13 +320,24 @@
     flex: 1 1 auto;
   }
 
-  .end,
+  /* #255: Filtry | Řadit in two equal columns under the search; the sort label sits above its select. */
+  .end {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    align-items: end;
+  }
+
+  .panelButton {
+    justify-content: center;
+  }
+
   .sort {
-    flex: 1 1 auto;
+    display: grid;
+    gap: var(--mish-space-1);
   }
 
   .sortSelect {
-    flex: 1 1 auto;
-    min-inline-size: 0;
+    inline-size: 100%;
   }
 }

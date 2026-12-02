@@ -118,10 +118,9 @@ describe('quizzes listing for a teacher (#91)', () => {
     render(remote(i18n, '/quizzes'));
     await screen.findByRole('link', { name: 'Pánev' });
     await user.click(screen.getByRole('button', { name: new RegExp(t('list.filters.panel')) }));
-    expect(await screen.findByLabelText(t('list.filters.state.label'), undefined, { timeout: 10_000 })).toBeTruthy();
-    const chapter = await screen.findByLabelText(t('list.filters.chapter'));
-    await screen.findByRole('option', { name: 'Dolní končetina' });
-    await user.selectOptions(chapter, 'c1');
+    expect(await screen.findByRole('group', { name: t('list.filters.state.label') }, { timeout: 10_000 })).toBeTruthy();
+    const chapter = await screen.findByRole('group', { name: t('list.filters.chapter') });
+    await user.click(await within(chapter).findByRole('checkbox', { name: 'Dolní končetina' }));
     expect(currentLocation()).toContain('kapitola=c1');
   });
 

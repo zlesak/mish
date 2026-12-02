@@ -3,7 +3,13 @@
 // foreign parameters) is ignored when reading and left untouched when writing.
 import { dayRangeToUtc, type DayRange } from '@mish/i18n';
 
-/** One query parameter of a listing. Values are strings; '' means "not set". */
+/**
+ * Most values one multi-value field keeps (SRC-021): the API refuses more than this per filter, so a longer list from
+ * an edited URL is cut here instead of turning the listing into an error.
+ */
+export const MAX_FILTER_VALUES = 20;
+
+/** One query parameter of a listing. Values are strings ('' = not set), a multi-value field a list ([] = not set). */
 export type FilterFieldSpec =
   /** Free text typed by the user (search). Typing replaces the history entry instead of adding one per key. */
   | { kind: 'text' }
@@ -12,13 +18,25 @@ export type FilterFieldSpec =
   /** One of fixed values; the default is not written to the URL. */
   | { kind: 'enum'; values: readonly string[]; defaultValue: string }
   /** A local calendar day, YYYY-MM-DD (date filters, R11). Anything else in the URL is ignored. */
-  | { kind: 'day' };
+  | { kind: 'day' }
+  /**
+   * Several ids picked from a list (authors, models, chapters, students; #253, SRC-021): a repeated parameter
+   * (`autor=a&autor=b`), one chip per value, an OR within the filter. Blank and repeated values are dropped.
+   */
+  | { kind: 'values' };
 
 export type FilterSchema = Readonly<Record<string, FilterFieldSpec>>;
 
 export type FilterValues<S extends FilterSchema> = {
-  [K in keyof S]: S[K] extends { kind: 'enum'; values: readonly (infer V)[] } ? V : string;
+  [K in keyof S]: S[K] extends { kind: 'enum'; values: readonly (infer V)[] }
+    ? V
+    : S[K] extends { kind: 'values' }
+      ? readonly string[]
+      : string;
 };
+
+/** The value of one field: a string, or the list of a multi-value field. */
+export type FilterValue = string | readonly string[];
 
 const isoDay = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -28,13 +46,27 @@ function isCalendarDay(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+const NO_VALUES: readonly string[] = Object.freeze([]);
+
 /** The value a field has when its parameter is absent. */
-export function emptyValue(spec: FilterFieldSpec): string {
-  return spec.kind === 'enum' ? spec.defaultValue : '';
+export function emptyValue(spec: FilterFieldSpec): FilterValue {
+  return spec.kind === 'enum' ? spec.defaultValue : spec.kind === 'values' ? NO_VALUES : '';
+}
+
+/** Whether `value` is the field's "not set" value (nothing written to the URL, nothing counted). */
+export function isEmptyValue(spec: FilterFieldSpec, value: FilterValue | undefined): boolean {
+  if (value === undefined) return true;
+  if (spec.kind === 'values') return typeof value === 'string' ? value === '' : value.length === 0;
+  return value === '' || value === emptyValue(spec);
+}
+
+function readValues(raw: readonly string[]): readonly string[] {
+  const values = [...new Set(raw.filter((v) => v.trim() !== ''))].slice(0, MAX_FILTER_VALUES);
+  return values.length === 0 ? NO_VALUES : values;
 }
 
 function readField(spec: FilterFieldSpec, raw: string | null): string {
-  if (raw === null) return emptyValue(spec);
+  if (raw === null) return emptyValue(spec) as string;
   switch (spec.kind) {
     case 'enum':
       return spec.values.includes(raw) ? raw : spec.defaultValue;
@@ -47,8 +79,9 @@ function readField(spec: FilterFieldSpec, raw: string | null): string {
 
 /** URL → filter values. Parameters outside the schema and invalid values are ignored. */
 export function parseFilters<S extends FilterSchema>(schema: S, params: URLSearchParams): FilterValues<S> {
-  const values: Record<string, string> = {};
-  for (const [key, spec] of Object.entries(schema)) values[key] = readField(spec, params.get(key));
+  const values: Record<string, FilterValue> = {};
+  for (const [key, spec] of Object.entries(schema))
+    values[key] = spec.kind === 'values' ? readValues(params.getAll(key)) : readField(spec, params.get(key));
   return values as FilterValues<S>;
 }
 
@@ -62,11 +95,15 @@ export function writeFilters<S extends FilterSchema>(
   current: URLSearchParams,
 ): URLSearchParams {
   const next = new URLSearchParams(current);
-  for (const [key, value] of Object.entries(values) as [string, string | undefined][]) {
+  for (const [key, value] of Object.entries(values) as [string, FilterValue | undefined][]) {
     const spec = schema[key];
     if (!spec || value === undefined) continue;
-    if (value === '' || value === emptyValue(spec)) next.delete(key);
-    else next.set(key, value);
+    if (isEmptyValue(spec, value)) next.delete(key);
+    else if (spec.kind !== 'values') next.set(key, value as string);
+    else {
+      next.delete(key);
+      for (const v of readValues(typeof value === 'string' ? [value] : value)) next.append(key, v);
+    }
   }
   return next;
 }
@@ -79,7 +116,7 @@ export function countActive<S extends FilterSchema>(
 ): number {
   return keys.filter((key) => {
     const spec = schema[key];
-    return spec !== undefined && values[key] !== emptyValue(spec);
+    return spec !== undefined && !isEmptyValue(spec, values[key] as FilterValue);
   }).length;
 }
 

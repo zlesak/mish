@@ -30,16 +30,12 @@
     },
     "panel": "Filters",
     "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
-    "apply": "{count, plural, one {Show # model} other {Show # models}}",
-    "clearPanel": "Clear the panel filters",
     "clearAll": "Clear all",
     "remove": "Remove filter {label}",
     "state": {
-      "label": "State",
-      "any": "All states"
+      "label": "State"
     },
     "author": "Author",
-    "anyAuthor": "All authors",
     "usage": {
       "label": "Usage",
       "any": "All models",
