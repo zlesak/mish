@@ -668,6 +668,49 @@ export type QuizResultsOverviewDistributionItem = {
   count: number;
 };
 
+export type WrongAnswerKind = (typeof WrongAnswerKind)[keyof typeof WrongAnswerKind];
+
+export const WrongAnswerKind = {
+  item: 'item',
+  text: 'text',
+} as const;
+
+/**
+ * Jedna častá špatná odpověď (AN-022, implementuje AN-4).
+ */
+export interface WrongAnswer {
+  kind: WrongAnswerKind;
+  itemId?: ItemId;
+  /**
+   * Normalizovaný text otevřené odpovědi; jen když ho dali aspoň 2 různí studenti.
+   * @maxLength 100
+   */
+  text?: string;
+  /**
+   * Počet výsledků s touto odpovědí (u textu počet různých studentů ≥ 2).
+   * @minimum 1
+   */
+  count: number;
+}
+
+/**
+ * Vybraná oblast u otázky na texturu (AN-023, implementuje AN-4); jen pro vlastníka kvízu a správce.
+ */
+export interface AreaConfusion {
+  /**
+   * Barva vybrané oblasti (klíč matice záměn, R43); správnou oblast učitel zná z klíče kvízu.
+   * @pattern ^#[0-9a-f]{6}$
+   */
+  chosenColor: string;
+  /**
+   * Název z aktuální verze modelu; `null` = oblast už v modelu není.
+   * @nullable
+   */
+  areaName: string | null;
+  /** @minimum 1 */
+  count: number;
+}
+
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
   /** Znění ze snímku nejnovějšího výsledku, který otázku obsahuje. */
@@ -686,11 +729,62 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   correctShare: number;
   /**
+   * Podíl výsledků s `outcome` `unanswered`.
    * @minimum 0
    * @maximum 1
    */
   unansweredShare: number;
+  /**
+   * **Fáze 3, implementuje AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů
+   * podle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10
+   * studentech (prvních pokusech) kvízu („Zatím málo dat“).
+   * @minimum -1
+   * @maximum 1
+   * @nullable
+   */
+  discrimination?: number | null;
+  /**
+   * **Fáze 3, implementuje AN-4** (AN-021). „Došel čas“: podíl prvních výsledků studentů s `completion`
+   * `expired`, kde otázka zůstala `unanswered`, ze všech prvních výsledků, které otázku obsahují (základ
+   * `analysisBasis`, ne `resultCount`). Uvádí se i pod 5 studenty (jen podíl, žádný detail).
+   * @minimum 0
+   * @maximum 1
+   */
+  timedOutShare?: number;
+  /**
+   * **Fáze 3, implementuje AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`
+   * (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:
+   * `itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při
+   * hledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků
+   * (`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz
+   * `areaConfusion`).
+   * @maxItems 5
+   */
+  wrongAnswers?: WrongAnswer[];
+  /**
+   * **Fáze 3, implementuje AN-4** (AN-023). Jen u `TEXTURE_CLICK` (jinak `null`). Při méně než 5 prvních
+   * pokusech kvízu `[]`. Jinak kolikrát studenti v prvním pokusu vybrali kterou oblast (písmeno odpovědi
+   * přes snímek otázky → barva), jen barvy s aspoň jednou odpovědí. Názvy z aktuální verze modelu
+   * (`ModelsPublicApi.getAreas`); `areaName: null` = oblast už v modelu není (#231). Součet `count` = počet
+   * zodpovězených prvních výsledků otázky.
+   * @maxItems 256
+   * @nullable
+   */
+  areaConfusion?: AreaConfusion[] | null;
 };
+
+/**
+ * **Fáze 3, implementuje AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
+ * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
+ * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako
+ * dnes (ASM-060 beze změny).
+ */
+export type QuizResultsOverviewAnalysisBasis =
+  (typeof QuizResultsOverviewAnalysisBasis)[keyof typeof QuizResultsOverviewAnalysisBasis];
+
+export const QuizResultsOverviewAnalysisBasis = {
+  'first-attempt': 'first-attempt',
+} as const;
 
 /**
  * Přehled výsledků kvízu (#56, ASM-060).
@@ -723,6 +817,13 @@ export interface QuizResultsOverview {
   distribution: QuizResultsOverviewDistributionItem[];
   /** Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu. */
   questions: QuizResultsOverviewQuestionsItem[];
+  /**
+   * **Fáze 3, implementuje AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
+   * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
+   * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako
+   * dnes (ASM-060 beze změny).
+   */
+  analysisBasis?: QuizResultsOverviewAnalysisBasis;
 }
 
 /**
@@ -821,7 +922,9 @@ export interface AccessGrantInput {
 /**
  * Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
  * souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
- * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
+ * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export
+ * učebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,
+ * `x-mish-status: planned`, implementuje AN-9).
  */
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
@@ -831,6 +934,7 @@ export const OperationKind = {
   'chapter-import-moodle': 'chapter-import-moodle',
   'search-reindex': 'search-reindex',
   'personal-data-erasure': 'personal-data-erasure',
+  'analytics-export': 'analytics-export',
 } as const;
 
 /**
@@ -870,7 +974,8 @@ export type OperationProgress = {
 } | null;
 
 /**
- * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).
+ * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
+ * = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
  */
 export type OperationResourceType = (typeof OperationResourceType)[keyof typeof OperationResourceType];
 
@@ -880,6 +985,7 @@ export const OperationResourceType = {
   chapter: 'chapter',
   'search-index': 'search-index',
   user: 'user',
+  'learning-export': 'learning-export',
 } as const;
 
 /**
@@ -887,7 +993,10 @@ export const OperationResourceType = {
  * @nullable
  */
 export type OperationResource = {
-  /** `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30). */
+  /**
+   * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
+   * = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
+   */
   type?: OperationResourceType;
   id?: string;
   /** URL zdroje; platí až po `succeeded`. */
@@ -1010,6 +1119,17 @@ export interface ModelConversionWarning {
 export interface ModelProcessingResult {
   /** @maxItems 10 */
   warnings: ModelConversionWarning[];
+}
+
+/**
+ * Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):
+ * kolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor
+ * (`downloadLearningExport`).
+ */
+export interface LearningExportResult {
+  /** @minimum 0 */
+  statementCount: number;
+  expiresAt: string;
 }
 
 /**
@@ -1167,9 +1287,10 @@ export interface Operation {
   /**
    * Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
    * `chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`
-   * (upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.
+   * (upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy
+   * výsledek nemají (`null`), výsledný zdroj je v `resource`.
    */
-  result?: FileCheckResult | MoodleImportSummary | ModelProcessingResult | null;
+  result?: FileCheckResult | MoodleImportSummary | ModelProcessingResult | LearningExportResult | null;
   /** U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`). */
   error?: Problem | null;
   /** Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`). */
@@ -1711,6 +1832,10 @@ export const getStartQuizAttemptUrl = () => {
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72; ASM-066):** při zapnutém sběru
+ * založení nového pokusu (`201`, ne obnovení) vydá ve stejné transakci učební událost `attempted` (pořadí pokusu,
+ * ne `attemptId`); jen pro studenta bez `teacher` a `admin` (AN-012). Odpověď se nemění.
  * @summary Spuštění (nebo obnovení) pokusu o kvíz
  */
 export const startQuizAttempt = async (
@@ -1774,6 +1899,10 @@ export type StartQuizAttemptMutationVariables = { data: AttemptStart };
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72; ASM-066):** při zapnutém sběru
+ * založení nového pokusu (`201`, ne obnovení) vydá ve stejné transakci učební událost `attempted` (pořadí pokusu,
+ * ne `attemptId`); jen pro studenta bez `teacher` a `admin` (AN-012). Odpověď se nemění.
  * @summary Spuštění (nebo obnovení) pokusu o kvíz
  */
 export const useStartQuizAttempt = <TError = Problem, TContext = unknown>(
@@ -2374,6 +2503,11 @@ export const getSubmitQuizAttemptUrl = (attemptId: string) => {
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
  * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
+ * (ručním odevzdáním, líným i úlohou uzavřeným pokusem) vydá ve stejné transakci právě jednu učební událost
+ * `completed` na pokus s výsledky otázek v uzavřeném formátu (bez textu otevřené odpovědi, AN-013, AN-014).
+ * Odpověď se nemění.
  * @summary Odevzdání a ohodnocení pokusu
  */
 export const submitQuizAttempt = async (
@@ -2439,6 +2573,11 @@ export type SubmitQuizAttemptMutationVariables = { attemptId: string; data: Atte
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
  * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
+ * (ručním odevzdáním, líným i úlohou uzavřeným pokusem) vydá ve stejné transakci právě jednu učební událost
+ * `completed` na pokus s výsledky otázek v uzavřeném formátu (bez textu otevřené odpovědi, AN-013, AN-014).
+ * Odpověď se nemění.
  * @summary Odevzdání a ohodnocení pokusu
  */
 export const useSubmitQuizAttempt = <TError = Problem, TContext = unknown>(
@@ -2637,6 +2776,11 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
+ * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
+ * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export const getQuizResultsOverview = async (
@@ -2684,6 +2828,11 @@ export type GetQuizResultsOverviewQueryError = Problem;
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
+ * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
+ * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2706,6 +2855,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
+ * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
+ * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2728,6 +2882,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
+ * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
+ * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2742,6 +2901,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
+ * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
+ * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(

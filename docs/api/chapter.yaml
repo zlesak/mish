@@ -672,6 +672,13 @@ paths:
         10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
         VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
         přihlášený číst nesmí, je `404` (S12).
+
+        **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R71, R72; CH-036):** při zapnutém
+        sběru (`analytics.collect`) vydá zápis ve stejné transakci učební událost `LearningEventRecorded` – otevření
+        kapitoly (`experienced`) nejvýš jednou za 30 min na studenta a kapitolu (AN-010) a dočtení podkapitoly
+        (`completed`) jen tehdy, když ji `$addToSet` opravdu přidal (AN-011); jen pro přihlášeného s rolí `student`
+        bez `teacher` a `admin` (AN-012). Odpověď ani chování operace se nemění. Postup čtení sám zůstává provozní
+        data, analytika ho nečte (dodatek ADR 0007 R56).
       x-mish-roles: []
       x-mish-permission: [chapter.reading-progress, chapter.reading-progress-hidden]
       requestBody:

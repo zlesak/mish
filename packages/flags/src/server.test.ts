@@ -36,6 +36,6 @@ describe('server flags (OpenFeature server SDK, provider from configuration)', (
 
   it('webValues are the configured values of web flags only', async () => {
     const flags = await createServerFlags(parseFlagConfig('{"rum":false}'), capture().logger, 'test-web');
-    expect(flags.webValues()).toEqual({ rum: false, 'chapters.moodle-import': true });
+    expect(flags.webValues()).toEqual({ rum: false, 'chapters.moodle-import': true, 'analytics.client': false });
   });
 });
