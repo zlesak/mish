@@ -1,3 +1,4 @@
+import type { AppError } from '@mish/service-kit';
 import { CONTENT_LIMITS } from '@mish/content/schema';
 
 /**
@@ -20,3 +21,11 @@ export const CHAPTER_BODY_LIMIT_PATH = '/api/chapters';
  * role gate (teacher, admin), so nobody else can make the app read 2 MiB (DEVCR-M2-5 MAJOR-1).
  */
 export const CHAPTER_WRITE_OPERATIONS = ['createChapter', 'updateChapter'] as const;
+/**
+ * The answer to a chapter write over the limit (CH-033, #234): what nginx answers for its own 413 too (`@chapter_too_large`
+ * in the gateway template, tools/ci/src/chapter-body-limit.test.ts), so a client never sees the generic file text.
+ */
+export const CHAPTER_TOO_LARGE: AppError = {
+  code: 'CHAPTER_TOO_LARGE',
+  params: { maxMegabytes: CHAPTER_BODY_LIMIT_BYTES / (1024 * 1024) },
+};

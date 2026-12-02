@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { GridFSBucket, ObjectId, type ClientSession, type Db } from 'mongodb';
+import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { MAX_SVG_BYTES, sanitizeSvg } from '@mish/content/schema';
 import {
+  CHAPTER_IMAGE_UPLOADERS_COLLECTION,
   CHAPTER_IMAGES_BUCKET,
   CHAPTER_IMAGES_COLLECTION,
   MAX_UPLOAD_BYTES,
@@ -84,8 +85,9 @@ export function prepareImage(
     throw e;
   }
   // The display size (MAJOR-4): orientations 5–8 turn the stored pixels by 90°, so width and height swap; the reader
-  // reserves this box (CLS) and the browser rotates by the kept orientation.
-  const turned = exifOrientation(sniffed.type, data) >= 5;
+  // reserves this box (CLS) and the browser rotates by the kept orientation. Only for JPEG and PNG: Chromium does not
+  // apply the orientation of a WebP (DEVCR-V11-5 R3-1), so a swapped box would have the wrong aspect ratio (#234).
+  const turned = sniffed.type !== 'image/webp' && exifOrientation(sniffed.type, data) >= 5;
   const [width, height] = turned ? [sniffed.height, sniffed.width] : [sniffed.width, sniffed.height];
   return { ok: true, image: { contentType: sniffed.type, width, height, data } };
 }
@@ -128,6 +130,56 @@ export async function storeImage(
   image: PreparedImage,
   meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
 ): Promise<ChapterImageDocument> {
+  return (await store(db, image, meta, (doc) =>
+    imagesCollection(db)
+      .insertOne(doc)
+      .then(() => true),
+  ))!;
+}
+
+/** The uploader's unused images (FILE-027: no chapter uses them), the FILE-029 count; served by the chapter_ids index. */
+export const unusedImagesOf = (db: Db, uploaderId: string, session?: ClientSession): Promise<number> =>
+  imagesCollection(db).countDocuments({ uploaderId, chapterIds: [] }, session === undefined ? {} : { session });
+
+/**
+ * `storeImage` within the FILE-029 quota: the record is written only if the uploader has fewer than `max` unused
+ * images, in one transaction that first writes the uploader's document (CHAPTER_IMAGE_UPLOADERS_COLLECTION), so
+ * concurrent stores of one uploader are serialized and never pass the quota together. Over the quota: null, and the
+ * GridFS file written before is removed again (no record ever pointed to it).
+ */
+export async function storeImageWithinQuota(
+  client: MongoClient,
+  db: Db,
+  image: PreparedImage,
+  meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
+  max: number,
+): Promise<ChapterImageDocument | null> {
+  const uploaders = db.collection<{ _id: string; stores: number }>(CHAPTER_IMAGE_UPLOADERS_COLLECTION);
+  return store(db, image, meta, async (doc) => {
+    const session = client.startSession();
+    let inserted = false;
+    try {
+      await session.withTransaction(async () => {
+        inserted = false;
+        await uploaders.updateOne({ _id: meta.uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
+        if ((await unusedImagesOf(db, meta.uploaderId, session)) >= max) return;
+        await imagesCollection(db).insertOne(doc, { session });
+        inserted = true;
+      });
+    } finally {
+      await session.endSession();
+    }
+    return inserted;
+  });
+}
+
+/** The GridFS file, then the record by `insert` (false = not written: the file goes again, null). */
+async function store(
+  db: Db,
+  image: PreparedImage,
+  meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
+  insert: (doc: ChapterImageDocument) => Promise<boolean>,
+): Promise<ChapterImageDocument | null> {
   const id = new ObjectId();
   const sha256 = createHash('sha256').update(image.data).digest('hex');
   await pipeline(Readable.from([image.data]), imagesBucket(db).openUploadStreamWithId(id, id.toHexString()));
@@ -144,11 +196,16 @@ export async function storeImage(
     origin: meta.origin,
     ...(meta.key === undefined ? {} : { key: meta.key }),
   };
+  let inserted: boolean;
   try {
-    await imagesCollection(db).insertOne(doc);
+    inserted = await insert(doc);
   } catch (e) {
     await deleteImageFile(db, id.toHexString());
     throw e;
+  }
+  if (!inserted) {
+    await deleteImageFile(db, id.toHexString());
+    return null;
   }
   return doc;
 }

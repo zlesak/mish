@@ -55,8 +55,9 @@ export class ReadingService {
   /**
    * updateChapterReadingProgress: a union, not a replacement. ONE conditional pipeline update (upsert), nothing else is
    * called (R56): `subchapterId` becomes the last one; with `read` it is added to the read ones unless it is there or 500
-   * are stored (then the answer is still 200 and nothing is added). Atomic per document, so concurrent writes of
-   * different subchapters never lose one (`$addToSet` semantics).
+   * are stored (then the answer is still 200 and nothing is added); at the limit, ids no longer in the content are
+   * dropped first.
+   * Atomic per document, so concurrent writes of different subchapters never lose one (`$addToSet` semantics).
    */
   async put(
     doc: ChapterDocument,
@@ -68,7 +69,18 @@ export class ReadingService {
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/subchapterId', code: 'SUBCHAPTER_NOT_FOUND' }] });
     }
     const sub = { $literal: body.subchapterId };
-    const current = { $ifNull: ['$readSubchapterIds', []] };
+    // CH-030 (#234): only subchapters of the current content count toward the 500. Once 500 are stored, the ids of
+    // subchapters deleted since (ignored on output anyway, CH-032) are dropped before the limit is checked, so they can
+    // never fill it. Only then: below the limit they cost nothing, and the intersection is a hash set operation, linear
+    // in the stored ids plus the content's subchapters (bounded by the 2 MiB document), not their product.
+    const saved = { $ifNull: ['$readSubchapterIds', []] };
+    const current = {
+      $cond: [
+        { $gte: [{ $size: saved }, MAX_READ_SUBCHAPTERS] },
+        { $setIntersection: [saved, { $literal: existing }] },
+        saved,
+      ],
+    };
     const readSubchapterIds = body.read
       ? {
           $let: {

@@ -25,7 +25,7 @@ import { ReadingService } from './reading/reading.service';
 // because `search` imports this module (one-way dependency).
 @Module({
   // ModelsPublicApi (R25, #49): published models and areas for publishing and the chapter check.
-  // UsersPublicApi (R32): known teachers for changeChapterOwner.
+  // UsersPublicApi (R32): known teachers for changeChapterOwner; display names of user grants (#234).
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
   // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted.
   imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule],
@@ -52,7 +52,10 @@ import { ReadingService } from './reading/reading.service';
     {
       provide: OwnerDirectory,
       inject: [UsersPublicApi],
-      useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
+      useFactory: (users: UsersPublicApi): OwnerDirectory => ({
+        isTeacher: (sub) => users.isTeacher(sub),
+        displayNames: (ids) => users.displayNames(ids),
+      }),
     },
     {
       provide: GroupDirectory,
