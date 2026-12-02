@@ -71,6 +71,20 @@ describe('offline queue of answers (R65)', () => {
     expect(notCounted(local, server)).toEqual(['q1', 'q3']);
   });
 
+  it('ASM-063 (#250, DEVCR NIT-2): a cleared local answer is never "not counted" – the result is unanswered either way', () => {
+    const cleared = (questionId: string) => ({
+      questionId,
+      answer: { type: 'MULTIPLE_CHOICE', itemIds: [] } as StudentAnswer,
+    });
+    const local = [cleared('q1'), cleared('q2'), cleared('q3'), { questionId: 'q4', answer: single('a') }];
+    const server = [
+      { questionId: 'q1', answer: null }, // a result item of an empty answer: answer null
+      { questionId: 'q2', answer: { type: 'OPEN_TEXT', text: ' ' } as StudentAnswer }, // empty too (saved answers)
+      { questionId: 'q4', answer: null },
+    ]; // q3: nothing on the server
+    expect(notCounted(local, server)).toEqual(['q4']);
+  });
+
   it('sameAnswer compares values, not key order, and keeps array order (ordering answers)', () => {
     expect(sameAnswer({ type: 'ORDERING', order: ['a', 'b'] }, { order: ['a', 'b'], type: 'ORDERING' })).toBe(true);
     expect(sameAnswer({ type: 'ORDERING', order: ['a', 'b'] }, { type: 'ORDERING', order: ['b', 'a'] })).toBe(false);

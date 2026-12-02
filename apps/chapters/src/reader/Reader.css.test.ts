@@ -1,0 +1,67 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { WIDE_QUERY } from './useFloatingNav';
+
+// jsdom has no layout: the layout rules of #247/#249/#255 are checked in the stylesheets.
+const read = (file: string) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const reader = read('Reader.module.css');
+const editor = read('../editor/Editor.module.css');
+const declarations = (css: string, selector: string): Record<string, string> => {
+  const start = css.indexOf(`${selector} {`);
+  expect(start, selector).toBeGreaterThanOrEqual(0);
+  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+  return Object.fromEntries(
+    body
+      .split(';')
+      .map((d) =>
+        d
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .split(':')
+          .map((x) => x.trim()),
+      )
+      .filter((p): p is [string, string] => p.length >= 2 && p[0] !== ''),
+  );
+};
+
+describe('reader layout', () => {
+  it('#249 CLS: floating changes nothing of the bar’s box (only position, offset, layer and paint)', () => {
+    const floating = Object.keys(declarations(reader, '.nextPrev[data-floating]'));
+    expect(floating.sort()).toEqual([
+      'background',
+      'border-color',
+      'box-shadow',
+      'inset-block-end',
+      'position',
+      'z-index',
+    ]);
+    const base = declarations(reader, '.nextPrev');
+    expect(base['padding']).toBeDefined();
+    expect(base['border']).toMatch(/transparent$/);
+    expect(floating).toContain('position');
+    expect(declarations(reader, '.nextPrev[data-floating]')['position']).toBe('sticky');
+  });
+
+  it('#255: previous and next are two equal columns on every width, "Další" in the second', () => {
+    expect(declarations(reader, '.nextPrev')['grid-template-columns']).toBe('repeat(2, minmax(0, 1fr))');
+    expect(declarations(reader, '.next')['grid-column']).toBe('2');
+    expect(reader).not.toMatch(/\.nextPrev\s*\{[^}]*flex-wrap/);
+  });
+
+  it('#247: two columns (text at reading width, model sticky) from the width useFloatingNav calls wide', () => {
+    const media = WIDE_QUERY.slice(1, -1);
+    const at = reader.indexOf(`@media (${media})`);
+    expect(at, WIDE_QUERY).toBeGreaterThan(0);
+    const wide = reader.slice(at);
+    expect(declarations(wide, '.body')['grid-template-columns']).toBe(
+      'minmax(0, var(--mish-size-measure)) minmax(0, 1fr)',
+    );
+    expect(declarations(wide, '.model')['position']).toBe('sticky');
+  });
+
+  it('#247: the editor’s sticky action bar is above what scrolls under it', () => {
+    const bar = declarations(editor, '.actionBar');
+    expect(bar['position']).toBe('sticky');
+    expect(bar['z-index']).toBe('var(--mish-z-header)');
+  });
+});

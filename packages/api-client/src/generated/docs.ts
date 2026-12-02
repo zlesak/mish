@@ -471,6 +471,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -662,10 +664,11 @@ export type QuickChapter = EntityBase & {
  * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
  * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
  * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
- * přes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor
- * ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno
- * uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
- * obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
+ * přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+ * `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
+ * `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
+ * obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
+ * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
  */
@@ -715,6 +718,67 @@ export interface ContentFinding {
   code: string;
   blockId?: string;
   params?: ContentFindingParams;
+}
+
+export type PublishAccessAudience = (typeof PublishAccessAudience)[keyof typeof PublishAccessAudience];
+
+export const PublishAccessAudience = {
+  'all-authenticated': 'all-authenticated',
+  selected: 'selected',
+} as const;
+
+export type PublishTargetType = (typeof PublishTargetType)[keyof typeof PublishTargetType];
+
+export const PublishTargetType = {
+  user: 'user',
+  group: 'group',
+} as const;
+
+/**
+ * Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.
+ */
+export interface PublishTarget {
+  type: PublishTargetType;
+  /**
+   * Povinné pro `user`.
+   * @minLength 1
+   * @maxLength 64
+   */
+  userId?: string;
+  groupId?: Id;
+}
+
+/**
+ * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+ * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+ */
+export interface PublishAccess {
+  audience: PublishAccessAudience;
+  /**
+   * Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.
+   * @minItems 1
+   * @maxItems 50
+   */
+  targets?: PublishTarget[];
+  /**
+   * Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.
+   * @nullable
+   */
+  validFrom?: string | null;
+  /**
+   * Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).
+   * @nullable
+   */
+  validTo?: string | null;
+}
+
+/**
+ * Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
+ * se chová jako dřív (CRS-013).
+ */
+export interface PublishChapterInput {
+  version: ExpectedVersion;
+  access?: PublishAccess;
 }
 
 /**

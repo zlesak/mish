@@ -10,7 +10,7 @@ import type { RasterType } from './sniff';
  * - PNG: `tEXt`, `zTXt`, `iTXt`, `eXIf`, `tIME` and every other ancillary chunk not needed to render; nothing after
  *   IEND.
  * - WebP: `EXIF` and `XMP ` chunks, their VP8X flags cleared, the RIFF size rewritten; nothing after the RIFF.
- * - GIF (import and migration only): unchanged.
+ * - GIF (import only): unchanged.
  *
  * The pixel data (scans, IDAT, VP8/VP8L) is copied byte for byte. Input is the sniffed buffer (≤ 5 MB); every loop
  * advances by at least one byte, so the cost is linear. A structure that does not parse throws `MalformedImageError`

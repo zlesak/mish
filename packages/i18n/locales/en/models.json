@@ -208,9 +208,6 @@
     "description": "Description for students",
     "descriptionHint": "A text alternative of the model for screen readers and for students who cannot see it. At most 2000 characters.",
     "filesTitle": "Files",
-    "replaceFiles": "Replace files",
-    "replaceHint": "The model has these files now. New files replace all of them, so add the model file too.",
-    "storedFiles": "Current files of the model",
     "drop": {
       "title": "Drop all files here at once",
       "text": "The model (.obj or .glb), textures (.jpg or .png) and areas (.csv). Each file goes to its group by itself.",
@@ -260,6 +257,14 @@
     "publishFailed": {
       "title": "The model is saved as a draft; publishing failed",
       "text": "Try to publish it again with Publish. The files and details are saved; there is no need to upload them again."
+    },
+    "editFilesHint": "The model keeps its current files. A new file joins its group; a file of the same role (a second model file, a file of the same name) is replaced only when you say so. Remove a file with its Remove button.",
+    "preview": {
+      "title": "Model preview",
+      "show": "Show preview",
+      "hide": "Hide preview",
+      "loading": "Loading the preview…",
+      "notYet": "The preview is available once every file has passed the checks without errors."
     }
   },
   "file": {
@@ -279,7 +284,17 @@
     "progressAnnounce": "{name}: {percent} % uploaded",
     "retry": "Try again",
     "remove": "Remove",
-    "textureName": "Name of texture {name} for students"
+    "textureName": "Name of texture {name} for students",
+    "stored": "stored file",
+    "isMain": "main texture",
+    "mainChoice": "Main texture",
+    "removeModel": {
+      "title": "Remove the model file {name}?",
+      "text": "The model cannot be saved without a model file; add a new one then. Stored files are deleted only after the changes are saved.",
+      "keep": "Keep",
+      "remove": "Remove"
+    },
+    "background": "background image"
   },
   "check": {
     "title": "Check",

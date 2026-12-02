@@ -143,6 +143,8 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | model používaný kapitolami nebo kvízy nejde smazat (dnes `Validation`) | 409 | `/problems/model-in-use` | `MODEL_IN_USE` | `chapters`, `quizzes` (`{ id, name }`) |
 | (nové) ruční změna skupiny se zdrojem `moodle` | 409 | `/problems/group-synced` | `GROUP_SYNCED` | – |
 | (nové) zrušení zděděného zpřístupnění u kapitoly | 409 | `/problems/grant-inherited` | `GRANT_INHERITED` | `courseId` |
+| (nové, #248) publikování jen pro vybrané u kapitoly, která už má přímé zpřístupnění „všem přihlášeným“ (CRS-023) | 409 | `/problems/access-all-exists` | `ACCESS_ALL_EXISTS` | – |
+| (nové, #248) volba „jen vybraným“ u už publikované kapitoly bez přímého zpřístupnění „všem přihlášeným“ (CRS-023; s ním `ACCESS_ALL_EXISTS`) | 409 | `/problems/already-published` | `ALREADY_PUBLISHED` | – |
 | (nové, v1.1 R62) zápis do skupiny neplatným, prošlým, vypnutým nebo neexistujícím kódem | 422 | `/problems/join-code-invalid` | `JOIN_CODE_INVALID` | – |
 | (nové, v1.1 R61, R62) skupina by měla víc než 2000 členů (`addGroupMembers`, `joinGroup`) | 422 | `/problems/group-full` | `GROUP_FULL` | `maxMembers` |
 | (nové, v1.1 R62) víc než 10 neúspěšných pokusů o zápis kódem za hodinu (hlavička `Retry-After`) | 429 | `/problems/too-many-attempts` | `TOO_MANY_ATTEMPTS` | `retryAfterSeconds` |
@@ -158,7 +160,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
 | (nové, v1.1 R58) obrázek kapitoly není podle obsahu PNG, JPEG ani WebP, nebo má poškozenou hlavičku | 422 | `/problems/image-invalid` | `IMAGE_INVALID` | – |
 | (nové, v1.1 R58) obrázek kapitoly má podle hlavičky rozměry nad 8192 × 8192 (velikost nad 5 MB je `FILE_TOO_LARGE`) | 422 | `/problems/image-too-large` | `IMAGE_TOO_LARGE` | `maxWidth`, `maxHeight` |
-| (nové, #234) nahrání obrázku kapitoly (`uploadChapterImage`, i data URL při uložení kapitoly jiným klientem), když nahrávající už má 200 nepoužitých obrázků (FILE-029) | 422 | `/problems/image-quota-exceeded` | `IMAGE_QUOTA_EXCEEDED` | `maxImages` |
+| (nové, #234) nahrání obrázku kapitoly (`uploadChapterImage`), když nahrávající už má 200 nepoužitých obrázků (FILE-029) | 422 | `/problems/image-quota-exceeded` | `IMAGE_QUOTA_EXCEEDED` | `maxImages` |
 | (nové, #234) vytvoření skupiny, když vlastník už má 200 skupin (CRS-021) | 422 | `/problems/group-limit-reached` | `GROUP_LIMIT_REACHED` | `maxGroups` |
 | (nové, #234) požadavek uložení kapitoly (`createChapter`, `updateChapter`) nad 2 MiB; odpoví nginx i aplikace | 413 | `/problems/chapter-too-large` | `CHAPTER_TOO_LARGE` | `maxMegabytes` |
 | (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |

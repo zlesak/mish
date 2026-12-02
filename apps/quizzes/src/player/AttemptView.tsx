@@ -32,7 +32,7 @@ import {
 } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock, remainingText } from './countdown';
 import { useProblemText } from './problem';
-import { QuestionInput } from './questions';
+import { QuestionInput, shownOrder } from './questions';
 import { AnswerSaver, isTransient, retryDelay, type SaveStatus } from './saves';
 import { notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
@@ -79,6 +79,8 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
   const [attempt, setAttempt] = useState(initial);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [step, setStep] = useState(0);
+  /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
+  const stepRef = useRef(0);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
   const focusStepRef = useRef(false);
   useEffect(() => {
@@ -201,9 +203,34 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
     if (queued) saver.restore(queued);
   }, [saver, queued]);
 
+  /**
+   * ASM-026 (#250): an ordering question is answered when the student has opened it and leaves it (another question,
+   * the summary, the submission – automatic too): the order shown is saved as the answer then, unless it is the answer
+   * already. A question never opened stays unanswered. Leaving by the submission keeps it as a draft (`send` false):
+   * the submission carries it, and a save of its own could reach the server after the submission closed the attempt
+   * and show "submitted elsewhere" (DEVCR-quiz-empty NIT-1).
+   */
+  const leaveStep = useCallback(
+    (send = true) => {
+      const q = initial.questions[stepRef.current];
+      if (q?.type !== 'ORDERING' || finishedRef.current) return;
+      const answer = saver.answer(q.questionId);
+      const order = shownOrder(q, answer);
+      const same =
+        answer?.type === 'ORDERING' &&
+        answer.order.length === order.length &&
+        answer.order.every((id, i) => id === order[i]);
+      if (same) return;
+      if (send) saver.set(q.questionId, { type: 'ORDERING', order });
+      else saver.draft(q.questionId, { type: 'ORDERING', order });
+    },
+    [initial.questions, saver],
+  );
+
   const submit = useCallback(
     async (auto: boolean) => {
       if (finishedRef.current) return;
+      leaveStep(false);
       finishedRef.current = true;
       setSending(true);
       setSubmitError(null);
@@ -261,14 +288,17 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
             retryNowRef.current = again;
             return;
           }
-          // ASM-022: nothing is lost, the player is enabled again and the student sends again.
+          // ASM-022: nothing is lost, the player is enabled again and the student sends again; a draft kept for the
+          // submission (the ordering step left by it, NIT-1) is saved now.
           finishedRef.current = false;
+          const left = initial.questions[stepRef.current];
+          if (left) saver.flush(left.questionId);
           setSending(false);
         }
       };
       await send(0);
     },
-    [initial.attemptId, saver, countdown, queue, closeWith, numbersOf],
+    [initial.attemptId, initial.questions, saver, countdown, queue, closeWith, numbersOf, leaveStep],
   );
   useEffect(
     () => () => {
@@ -390,6 +420,8 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
   };
 
   const goTo = (index: number) => {
+    if (index !== stepRef.current) leaveStep();
+    stepRef.current = index;
     focusStepRef.current = true;
     setStep(index);
   };

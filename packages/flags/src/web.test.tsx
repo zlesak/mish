@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FlagName } from './flags.js';
+import type { WebFlagName } from './web-flags.js';
 import { flagValue, initWebFlags, useFlag } from './web.js';
 
 function capture() {
@@ -12,7 +12,7 @@ function capture() {
   };
 }
 
-function Probe({ name, domain = 'test' }: { name: FlagName; domain?: string }) {
+function Probe({ name, domain = 'test' }: { name: WebFlagName; domain?: string }) {
   return <output data-testid="flag">{String(useFlag(name, domain))}</output>;
 }
 
@@ -61,7 +61,7 @@ describe('web flags (OpenFeature web SDK, values from GET /api/flags)', () => {
   it('an unknown flag renders the default (false) and logs a warning naming it', async () => {
     const log = capture();
     await act(() => initWebFlags({ fetch: json({ rum: true }), logger: log.logger, domain: 'test' }));
-    render(<Probe name={'no-such-flag' as FlagName} />);
+    render(<Probe name={'no-such-flag' as WebFlagName} />);
     expect(screen.getByTestId('flag').textContent).toBe('false');
     expect(log.warnings).toContainEqual({
       fields: expect.objectContaining({ 'mish.flag': 'no-such-flag', 'error.code': 'FLAG_NOT_FOUND' }),

@@ -72,10 +72,12 @@ describe('synthetic files', () => {
     expect(SEED_CHAPTERS.filter((c) => c.onlyForGroup).map((c) => c.key)).toEqual(['skupina']);
     expect(SEED_IMAGE.alt.trim().length).toBeGreaterThan(10);
     const ref = { id: 'm', areasTextureId: 't' };
-    const input = SEED_CHAPTERS[0]!.input({ koule: ref, valec: ref, anuloid: ref }) as {
-      content: { blocks: { type: string; data: { alt?: string } }[] };
+    const input = SEED_CHAPTERS[0]!.input({ koule: ref, valec: ref, anuloid: ref }, 'img-1') as {
+      content: { blocks: { type: string; data: { alt?: string; file?: unknown } }[] };
     };
     expect(input.content.blocks.filter((b) => b.type === 'image').map((b) => b.data.alt)).toEqual([SEED_IMAGE.alt]);
+    // The picture is an uploaded file's id, never a data URL (the server refuses one, #234 T4).
+    expect(input.content.blocks.find((b) => b.type === 'image')!.data.file).toEqual({ imageId: 'img-1' });
   });
 });
 
@@ -161,9 +163,9 @@ describe('SeedApi.findByName (DEVCR-M3-3 NIT-5: the exact name past the first 50
 });
 
 /**
- * An in-memory API with the calls the seed makes; counts what it created. Like the server it turns a data-URL picture
- * into a stored file id (CH-033) unless `keepDataUrls` (the Done-list mutant), and publishing a chapter grants it to
- * every signed-in user.
+ * An in-memory API with the calls the seed makes; counts what it created. `uploadImage` answers a stored file id
+ * (CH-033); `keepDataUrls` (the Done-list mutant) makes the stored chapter carry a data URL instead of the id it was
+ * given, and publishing a chapter grants it to every signed-in user.
  */
 function fakeApi({ keepDataUrls = false } = {}) {
   type Item = { name: string; state: string; version: number; content?: unknown; memberIds?: string[] };
@@ -178,11 +180,11 @@ function fakeApi({ keepDataUrls = false } = {}) {
   const students = new Map([['bart', 'sub-bart']]);
   const known = new Set<string>();
   let next = 0;
-  const created = { models: 0, chapters: 0, quizzes: 0, groups: 0, uploads: 0 };
+  const created = { models: 0, chapters: 0, quizzes: 0, groups: 0, uploads: 0, images: 0 };
   const toFiles = (content: unknown) =>
     JSON.parse(JSON.stringify(content), (key, value: unknown) =>
-      key === 'file' && !keepDataUrls && typeof (value as { url?: unknown }).url === 'string'
-        ? { imageId: `img-${next++}` }
+      key === 'file' && keepDataUrls && typeof (value as { imageId?: unknown }).imageId === 'string'
+        ? { url: 'data:image/png;base64,AAAA' }
         : value,
     ) as unknown;
   const api = {
@@ -190,6 +192,10 @@ function fakeApi({ keepDataUrls = false } = {}) {
     async upload() {
       created.uploads++;
       return `u${next++}`;
+    },
+    async uploadImage() {
+      created.images++;
+      return `img-${next++}`;
     },
     async settle(operation: unknown) {
       return operation;
@@ -278,7 +284,7 @@ describe('seed', () => {
     const fake = fakeApi();
     await withGuides(fake, async () => {
       const first = await seed(fake.api, () => {}, fake.knowStudent);
-      expect(fake.created).toEqual({ models: 3, chapters: 3, quizzes: 2, groups: 1, uploads: 12 });
+      expect(fake.created).toEqual({ models: 3, chapters: 3, quizzes: 2, groups: 1, uploads: 12, images: 1 });
       expect(
         [...fake.items.models.values(), ...fake.items.chapters.values(), ...fake.items.quizzes.values()].every(
           (i) => i.state === 'published',
@@ -291,7 +297,7 @@ describe('seed', () => {
       const timed = fake.items.quizzes.get(first.quizzes['na-cas']!.id)!;
       timed.state = 'draft';
       const second = await seed(fake.api, () => {}, fake.knowStudent);
-      expect(fake.created).toEqual({ models: 3, chapters: 3, quizzes: 2, groups: 1, uploads: 12 });
+      expect(fake.created).toEqual({ models: 3, chapters: 3, quizzes: 2, groups: 1, uploads: 12, images: 1 });
       expect(Object.values(second.models).every((m) => m.reused)).toBe(true);
       expect(Object.values(second.groups).every((g) => g.reused)).toBe(true);
       expect(Object.values(second.chapters).every((c) => c.reused)).toBe(true);
@@ -321,7 +327,7 @@ describe('seed', () => {
     });
   });
 
-  it('V11-11 Done-list mutant: a chapter picture still stored as a data URL fails the seed (CH-033, DATA-005)', async () => {
+  it('V11-11 Done-list mutant: a chapter picture still stored as a data URL fails the seed (CH-033)', async () => {
     const fake = fakeApi({ keepDataUrls: true });
     await withGuides(fake, async () => {
       await expect(seed(fake.api, () => {}, fake.knowStudent)).rejects.toThrow(

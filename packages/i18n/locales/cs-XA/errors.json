@@ -15,6 +15,8 @@
   "GROUP_SYNCED": "⟦Škůůpíňůů šýňčhřóóňížóóváňóóů ž Móóóďlůů ňělžěě ůpřáávóvááť řůčňěě.⟧",
   "GROUP_FULL": "⟦{hasParams,select,no{Škůůpíňáá jě plňáá, ďálšíí člěň šěě ďó ňíí ňěvěějďě.} other{Škůůpíňáá jě plňáá: má ňěějvýš {maxMembers} člěěňů.}}⟧",
   "GRANT_INHERITED": "⟦Ťóóťó žpřííšťůpňěěňí jěě žďěďěěňé ž kůůřžů. Žřůůšíť hóó lžě jěěň v kůřžůů.⟧",
+  "ACCESS_ALL_EXISTS": "⟦Káápíťóólá ůůž jě žpřííšťůpňěěňá všěěm příhláášěňýým. Čhčěťěě-lí jíí žpříšťůůpňíť jěěň výbřááňým, óóďěběěřťě ňěějďřív žpřííšťůpňěěňí „Všííčhňí přííhlášěěňí“ v pááňělůů Žpříšťůůpňěňíí.⟧",
+  "ALREADY_PUBLISHED": "⟦Káápíťóólá ůůž jě půůblíkóóváňáá. Kómůů jě přííšťůpňáá, žměňííťě v pááňělůů Žpříšťůůpňěňíí ňá šťřááňčě káápíťóólý.⟧",
   "JOIN_CODE_INVALID": "⟦Kóóď přó žáápíš ňěěpláťíí. Žkóňťřóólůjťěě, žě jšťěě hó óópšálíí špřávňěě, ňěbóó póžááďějťěě výůůčůjííčíhóó ó ňóóvý.⟧",
   "TOO_MANY_ATTEMPTS": "⟦{hasParams,select,no{Příílíš mňóóhó ňěěúšpěěšňýčh póókůšůů. Žkůšťěě ťó přóóším póóžďějíí.} other{Příílíš mňóóhó ňěěúšpěěšňýčh póókůšůů. Žkůšťěě ťó žňóóvů žáá {retryAfterSeconds,plural,one{# šěěkůňďůů} few{# šěěkůňďýý} other{# šěěkůňď}}.}}⟧",
   "IDEMPOTENCY_KEY_MISMATCH": "⟦Póóžáďáávěk šěě ňěpóóďářííló žpřááčóvááť, přóťóóžě šěě líšíí óď přěěďčhóžííhó óóďěšlááňí. ÓÓbňóvťěě šťřáňkůů á žkůůšťě ťóó žňóvůů.⟧",

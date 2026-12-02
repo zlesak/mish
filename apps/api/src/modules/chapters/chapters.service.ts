@@ -38,6 +38,7 @@ import {
   type AccessGrantDocument,
   type AccessGrantInput,
   type AccessGrantView,
+  type PublishAccess,
   type ChapterDocument,
   type ChapterInput,
   type ChapterView,
@@ -202,7 +203,7 @@ export class ChaptersService {
     const ownerId = actor.sub;
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
-    // CH-033, R58: image blocks by id the saver may use; a transitional data URL becomes a stored file first.
+    // CH-033, R58: image blocks by id the saver may use; a data URL is refused (422), never converted.
     const images = await this.images.resolveContent(prepared.value.content, actor, id);
     if (!images.ok) return images;
     const now = new Date();
@@ -287,8 +288,19 @@ export class ChaptersService {
    * publishChapter (#47): content check (errors → CONTENT_INVALID, warnings returned for the dialog), every model of the
    * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published and the grant "all signed-in users" if
    * the chapter has none (D5, CRS-013). An already published chapter stays as it is.
+   *
+   * #248, CRS-023: with `access.audience = 'selected'` the chosen groups and students get their grants instead, in the
+   * same conditional update that publishes (one document write: there is no moment where the chapter is published
+   * with the automatic grant or without the chosen ones). Groups are checked as in createGrant (CRS-019) and their
+   * guard documents are written in this transaction (CRS-020); a direct "all signed-in" grant already on the chapter
+   * refuses the choice (409 ACCESS_ALL_EXISTS: nothing is deleted silently).
    */
-  async publish(current: ChapterDocument, version: number): Promise<Result<ChapterPublication, AppError>> {
+  async publish(
+    current: ChapterDocument,
+    version: number,
+    principal: Principal,
+    access?: PublishAccess,
+  ): Promise<Result<ChapterPublication, AppError>> {
     // The checks below run on `current` (the loader's read); the transaction publishes only that same version, so a
     // chapter changed in between (even to the version the client sends) is never published unchecked (DEVCR-M2-5
     // MINOR-1).
@@ -306,6 +318,17 @@ export class ChaptersService {
     const published = await this.requirePublished(current.modelIds, missing);
     if (!published.ok) return published;
     const warnings = toContentFindings(findings.filter((f) => f.severity === 'warning'));
+    let chosen: AccessGrantDocument[] | null = null;
+    const selected = access?.audience === 'selected';
+    // CRS-023 (DEVCR MAJOR-1): a choice of readers for an already published chapter is refused, never ignored (its
+    // readers change in the access panel). The loaded state is the one written: the write is conditional on this
+    // version and every state change raises it.
+    if (selected && current.state === 'published') return err(refusedChoice(current));
+    if (access?.audience === 'selected') {
+      const prepared = await this.chosenGrants(access, principal);
+      if (!prepared.ok) return prepared;
+      chosen = prepared.value;
+    }
 
     let changed = false;
     const result = await this.write(current._id, version, async (session, before) => {
@@ -314,13 +337,16 @@ export class ChaptersService {
       const hasAll = before.accessGrants.some(
         (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated',
       );
-      if (!hasAll && before.accessGrants.length >= MAX_ACCESS_GRANTS) throw new Abort(grantLimit());
-      const after = await this.conditionalSet(
-        session,
-        before,
-        { state: 'published' },
-        hasAll ? undefined : allAuthenticatedGrant(before.ownerId ?? before.creatorId),
-      );
+      let grants: AccessGrantDocument[];
+      if (chosen === null) {
+        grants = hasAll ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
+      } else {
+        if (hasAll) throw new Abort({ code: 'ACCESS_ALL_EXISTS' });
+        await this.guardGroups(session, chosen, access);
+        grants = chosen;
+      }
+      if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new Abort(grantLimit());
+      const after = await this.conditionalSet(session, before, { state: 'published' }, grants);
       await this.emit(session, 'ChapterUpdated', after, changeData(after));
       await this.emit(session, 'ChapterPublished', after, {
         chapterId: after._id,
@@ -331,8 +357,84 @@ export class ChaptersService {
       return after;
     });
     if (!result.ok) return result;
-    if (changed) this.audited('publish', result.value);
+    if (changed) {
+      this.audited('publish', result.value);
+      for (const grant of chosen ?? [])
+        this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
+    }
     return ok({ chapter: toView(result.value), warnings });
+  }
+
+  /**
+   * CRS-023: the grants of a `selected` choice, validated before the transaction as createGrant validates one grant:
+   * a group the caller may grant (own; an admin: any, CRS-019) else GROUP_NOT_FOUND at its pointer, to after from.
+   * A target named twice is granted once.
+   */
+  private async chosenGrants(
+    access: Extract<PublishAccess, { audience: 'selected' }>,
+    principal: Principal,
+  ): Promise<Result<AccessGrantDocument[], AppError>> {
+    const errors: { pointer: string; code: string }[] = [];
+    const validFrom = access.validFrom ? new Date(access.validFrom) : null;
+    const validTo = access.validTo ? new Date(access.validTo) : null;
+    const seen = new Set<string>();
+    const grants: AccessGrantDocument[] = [];
+    for (const [index, target] of access.targets.entries()) {
+      const key = target.type === 'user' ? `user:${target.userId}` : `group:${target.groupId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let resolved: AccessGrantDocument['target'];
+      if (target.type === 'group') {
+        const group = await this.groups.grantableGroup(principal, target.groupId);
+        if (group === null) {
+          errors.push({ pointer: `/access/targets/${index}/groupId`, code: 'GROUP_NOT_FOUND' });
+          continue;
+        }
+        resolved = { type: 'group', groupId: group.id };
+      } else resolved = { type: 'user', userId: target.userId };
+      grants.push({
+        id: new ObjectId().toHexString(),
+        target: resolved,
+        validFrom,
+        validTo,
+        origin: { type: 'direct' },
+        creatorId: principal.sub,
+        created: new Date(),
+      });
+    }
+    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+      errors.push({ pointer: '/access/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
+    }
+    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
+    return ok(grants);
+  }
+
+  /**
+   * CRS-020 for publishing (#248): the guard document of every chosen group is written in the publishing transaction,
+   * as createGrant does; a group deleted meanwhile (its tombstone) refuses the whole publication.
+   */
+  private async guardGroups(
+    session: ClientSession,
+    grants: readonly AccessGrantDocument[],
+    access: PublishAccess | undefined,
+  ): Promise<void> {
+    const targets = access?.audience === 'selected' ? access.targets : [];
+    for (const grant of grants) {
+      const groupId = grant.target.groupId;
+      if (grant.target.type !== 'group' || groupId === undefined) continue;
+      const guard = await this.guards.findOneAndUpdate(
+        { _id: groupId },
+        { $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) }, $setOnInsert: { deletedAtVersion: null } },
+        { upsert: true, returnDocument: 'after', session },
+      );
+      if (guard !== null && guard.deletedAtVersion !== null) {
+        const index = targets.findIndex((t) => t.type === 'group' && t.groupId === groupId);
+        throw new Abort({
+          code: 'VALIDATION_FAILED',
+          errors: [{ pointer: `/access/targets/${index}/groupId`, code: 'GROUP_NOT_FOUND' }],
+        });
+      }
+    }
   }
 
   /** unpublishChapter: published → draft; grants stay (they apply again after publishing). */
@@ -595,14 +697,10 @@ export class ChaptersService {
     session: ClientSession,
     before: ChapterDocument,
     set: Partial<ChapterDocument>,
-    pushGrant?: AccessGrantDocument,
+    pushGrants: readonly AccessGrantDocument[] = [],
   ): Promise<ChapterDocument> {
     // DEVCR-M2-5 MINOR-2: the stored document must fit Mongo's BSON limit; check the document this write would leave.
-    const projected = {
-      ...before,
-      ...set,
-      accessGrants: pushGrant === undefined ? before.accessGrants : [...before.accessGrants, pushGrant],
-    };
+    const projected = { ...before, ...set, accessGrants: [...before.accessGrants, ...pushGrants] };
     const budget = set.content === undefined ? OTHER_WRITE_BSON_BUDGET : CONTENT_WRITE_BSON_BUDGET;
     if (BSON.calculateObjectSize(projected) > budget) throw new Abort(DOCUMENT_TOO_LARGE);
     const after = await this.collection.findOneAndUpdate(
@@ -610,7 +708,7 @@ export class ChaptersService {
       {
         $set: { ...set, updated: new Date() },
         $inc: { version: 1 },
-        ...(pushGrant === undefined ? {} : { $push: { accessGrants: pushGrant } }),
+        ...(pushGrants.length === 0 ? {} : { $push: { accessGrants: { $each: [...pushGrants] } } }),
       },
       { session, returnDocument: 'after' },
     );
@@ -664,6 +762,13 @@ const CHAPTER_DOCUMENT_TOO_LARGE: AppError = {
   code: 'VALIDATION_FAILED',
   errors: [{ pointer: '', code: 'CHAPTER_DOCUMENT_TOO_LARGE' }],
 };
+/** CRS-023: "selected" for a published chapter: 409 ACCESS_ALL_EXISTS with a direct "all" grant, else ALREADY_PUBLISHED. */
+const refusedChoice = (doc: Pick<ChapterDocument, 'accessGrants'>): AppError => ({
+  code: doc.accessGrants.some((g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated')
+    ? 'ACCESS_ALL_EXISTS'
+    : 'ALREADY_PUBLISHED',
+});
+
 const grantLimit = (): AppError => ({
   code: 'VALIDATION_FAILED',
   errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_ACCESS_GRANTS } }],

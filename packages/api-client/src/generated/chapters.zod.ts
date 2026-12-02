@@ -293,7 +293,7 @@ export const CreateChapterBody = zod
           .max(createChapterBodyContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
       ),
     mainModelId: zod
       .string()
@@ -668,6 +668,8 @@ export const ImportChapterFromMoodleResponse = zod
                 'GROUP_SYNCED',
                 'GROUP_FULL',
                 'GRANT_INHERITED',
+                'ACCESS_ALL_EXISTS',
+                'ALREADY_PUBLISHED',
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
@@ -966,8 +968,7 @@ export const ListChapterReadingProgressResponse = zod
  * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
- * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
- * DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+ * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
  * před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
  * @summary Nahrání obrázku do obsahu kapitoly
  */
@@ -1028,7 +1029,7 @@ export const UploadChapterImageResponse = zod
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
  * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
  * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
@@ -1189,7 +1190,7 @@ export const GetChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
         ),
       subchapterModels: zod
         .array(
@@ -1299,7 +1300,7 @@ export const UpdateChapterBody = zod
           .max(updateChapterBodyOneContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
       ),
     mainModelId: zod
       .string()
@@ -1469,7 +1470,7 @@ export const UpdateChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
         ),
       subchapterModels: zod
         .array(
@@ -1645,6 +1646,18 @@ export const GetChapterSummaryResponse = zod
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+ * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+ * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+ * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+ * `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+ * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+ * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+ * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+ * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+ * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const publishChapterPathChapterIdMax = 64;
@@ -1660,6 +1673,13 @@ export const PublishChapterParams = zod.object({
     .describe('ID kapitoly.'),
 });
 
+export const publishChapterBodyAccessTargetsItemUserIdMax = 64;
+
+export const publishChapterBodyAccessTargetsItemGroupIdMax = 64;
+
+export const publishChapterBodyAccessTargetsItemGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterBodyAccessTargetsMax = 50;
+
 export const PublishChapterBody = zod
   .object({
     version: zod
@@ -1668,8 +1688,53 @@ export const PublishChapterBody = zod
       .describe(
         'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
       ),
+    access: zod
+      .object({
+        audience: zod.enum(['all-authenticated', 'selected']),
+        targets: zod
+          .array(
+            zod
+              .object({
+                type: zod.enum(['user', 'group']),
+                userId: zod
+                  .string()
+                  .min(1)
+                  .max(publishChapterBodyAccessTargetsItemUserIdMax)
+                  .optional()
+                  .describe('Povinné pro `user`.'),
+                groupId: zod
+                  .string()
+                  .min(1)
+                  .max(publishChapterBodyAccessTargetsItemGroupIdMax)
+                  .regex(publishChapterBodyAccessTargetsItemGroupIdRegExp)
+                  .optional()
+                  .describe(
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  ),
+              })
+              .describe('Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.'),
+          )
+          .min(1)
+          .max(publishChapterBodyAccessTargetsMax)
+          .optional()
+          .describe('Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.'),
+        validFrom: zod.iso
+          .datetime({ offset: true })
+          .nullish()
+          .describe('Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.'),
+        validTo: zod.iso
+          .datetime({ offset: true })
+          .nullish()
+          .describe('Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).'),
+      })
+      .optional()
+      .describe(
+        'Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);\n`selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.\n',
+      ),
   })
-  .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
+  .describe(
+    'Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`\nse chová jako dřív (CRS-013).\n',
+  );
 
 export const publishChapterResponseChapterOneOneIdMax = 64;
 
@@ -1796,7 +1861,7 @@ export const PublishChapterResponse = zod
             })
             .optional()
             .describe(
-              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
             ),
           subchapterModels: zod
             .array(
@@ -1995,7 +2060,7 @@ export const UnpublishChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
         ),
       subchapterModels: zod
         .array(
@@ -2187,7 +2252,7 @@ export const ChangeChapterOwnerResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor\nukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno\nuložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého\nobrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
         ),
       subchapterModels: zod
         .array(

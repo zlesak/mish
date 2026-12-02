@@ -243,6 +243,16 @@
   background: var(--mish-color-surface-tint);
 }
 
+/* The native radio / checkbox inside its card (the card is the label, #250): box size and colour as @mish/ui Checkbox. */
+.box {
+  flex: none;
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+  margin: 0;
+  accent-color: var(--mish-color-navy);
+  cursor: pointer;
+}
+
 .openField {
   display: grid;
   gap: var(--mish-space-1);
@@ -343,18 +353,6 @@
   background: var(--mish-color-surface);
   color: var(--mish-color-ink);
   font: inherit;
-  cursor: pointer;
-}
-
-.secondaryButton {
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-navy);
-  border-radius: var(--mish-radius-sm);
-  background: var(--mish-color-surface);
-  color: var(--mish-color-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
   cursor: pointer;
 }
 
@@ -549,7 +547,6 @@
 /* Focus rings last (they win over the states above). */
 .step:focus-visible,
 .iconButton:focus-visible,
-.secondaryButton:focus-visible,
 .select:focus-visible,
 .input:focus-visible,
 .linkButton:focus-visible,

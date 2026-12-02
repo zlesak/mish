@@ -179,7 +179,7 @@ export const StartQuizAttemptResponse = zod
       answeredCount: zod
         .int()
         .min(startQuizAttemptResponseOneTwoAnsweredCountMin)
-        .describe('Počet otázek s uloženou odpovědí (ASM-023).'),
+        .describe('Počet otázek s uloženou neprázdnou odpovědí (ASM-023; smazaná odpověď se nepočítá,'),
       resultId: zod
         .union([
           zod
@@ -619,7 +619,7 @@ export const StartQuizAttemptResponse = zod
                 }),
               ])
               .describe(
-                'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená\na špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):\notázka bez odpovědi je `unanswered`.\n',
+                'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
               ),
           }),
         )
@@ -737,7 +737,7 @@ export const GetQuizAttemptStateResponse = zod
             answeredCount: zod
               .int()
               .min(getQuizAttemptStateResponseRunningOneTwoAnsweredCountMin)
-              .describe('Počet otázek s uloženou odpovědí (ASM-023).'),
+              .describe('Počet otázek s uloženou neprázdnou odpovědí (ASM-023; smazaná odpověď se nepočítá,'),
             resultId: zod
               .union([
                 zod
@@ -842,7 +842,7 @@ export const ListMyAttemptsResponseItem = zod
       answeredCount: zod
         .int()
         .min(listMyAttemptsResponseOneTwoAnsweredCountMin)
-        .describe('Počet otázek s uloženou odpovědí (ASM-023).'),
+        .describe('Počet otázek s uloženou neprázdnou odpovědí (ASM-023; smazaná odpověď se nepočítá,'),
       resultId: zod
         .union([
           zod
@@ -1016,7 +1016,7 @@ export const GetQuizAttemptResponse = zod
       answeredCount: zod
         .int()
         .min(getQuizAttemptResponseOneTwoAnsweredCountMin)
-        .describe('Počet otázek s uloženou odpovědí (ASM-023).'),
+        .describe('Počet otázek s uloženou neprázdnou odpovědí (ASM-023; smazaná odpověď se nepočítá,'),
       resultId: zod
         .union([
           zod
@@ -1454,7 +1454,7 @@ export const GetQuizAttemptResponse = zod
                 }),
               ])
               .describe(
-                'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená\na špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):\notázka bez odpovědi je `unanswered`.\n',
+                'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
               ),
           }),
         )
@@ -1479,6 +1479,8 @@ export const GetQuizAttemptResponse = zod
  * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
  * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
  * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
+ * Smazání odpovědi (prázdná odpověď, viz `StudentAnswer`) je běžný zápis s dalším `clientSeq`: uložená
+ * odpověď se nemaže, aby starší zápis z offline fronty nevrátil smazanou odpověď (ASM-052, ASM-062, #250).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const saveAttemptAnswerPathAttemptIdMax = 64;
@@ -1586,7 +1588,7 @@ export const SaveAttemptAnswerBody = zod
         }),
       ])
       .describe(
-        'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená\na špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):\notázka bez odpovědi je `unanswered`.\n',
+        'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
       ),
   })
   .describe('Průběžně ukládaná odpověď (R48).');
@@ -1759,7 +1761,7 @@ export const SubmitQuizAttemptBody = zod
               }),
             ])
             .describe(
-              'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená\na špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):\notázka bez odpovědi je `unanswered`.\n',
+              'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
             ),
         }),
       )
@@ -1974,7 +1976,7 @@ export const SubmitQuizAttemptResponse = zod
             outcome: zod
               .enum(['correct', 'incorrect', 'unanswered'])
               .describe(
-                'Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.\nJe to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu\n`scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).\n',
+                'Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,\nnebo je uložená odpověď prázdná (smazaná, #250).\nJe to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu\n`scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).\n',
               ),
             points: zod
               .int()
@@ -2390,7 +2392,7 @@ export const SubmitQuizAttemptResponse = zod
                     }),
                   ])
                   .describe(
-                    'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená\na špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):\notázka bez odpovědi je `unanswered`.\n',
+                    'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
                   ),
                 zod.null(),
               ])
@@ -3028,7 +3030,7 @@ export const GetQuizResultResponse = zod
             outcome: zod
               .enum(['correct', 'incorrect', 'unanswered'])
               .describe(
-                'Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.\nJe to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu\n`scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).\n',
+                'Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,\nnebo je uložená odpověď prázdná (smazaná, #250).\nJe to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu\n`scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).\n',
               ),
             points: zod
               .int()
@@ -3440,7 +3442,7 @@ export const GetQuizResultResponse = zod
                     }),
                   ])
                   .describe(
-                    'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená\na špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):\notázka bez odpovědi je `unanswered`.\n',
+                    'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
                   ),
                 zod.null(),
               ])

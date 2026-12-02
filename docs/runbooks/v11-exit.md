@@ -10,8 +10,7 @@ vidí své koncepty, nově odevzdané kvízy s průměrem a nejhorší otázkou 
 editor kapitoly bez uložení, po návratu jí aplikace nabídne obnovení rozepsané verze; dialog odchodu má „Uložit jako
 koncept“. Během kvízu vypadne síť, student odpovídá dál – po návratu sítě se odpovědi uloží a nic se neztratí.
 `alice` založí skupinu, přidá `bart`, vygeneruje kód; `erik` se zapíše kódem; kapitola zpřístupněná jen skupině je pro
-člena vidět a pro studenta mimo skupinu `404`. Obrázek se v editoru nahraje jako soubor (zmenšený, bez metadat), staré
-base64 obrázky převede migrace. Učitel nahradí model používaný kvízem: před uložením vidí dialog dopadů; starý výsledek
+člena vidět a pro studenta mimo skupinu `404`. Obrázek se v editoru nahraje jako soubor (zmenšený, bez metadat). Učitel nahradí model používaný kvízem: před uložením vidí dialog dopadů; starý výsledek
 a běžící pokus dál ukazují scénu původní verze.
 
 **Limit R65:** úplně offline **obnovení stránky** aplikaci nenačte (není service worker). Exit proto ověřuje to, co v1.1
@@ -24,7 +23,7 @@ slibuje: okno se zavře bez sítě a otevře po jejím návratu, odpovědi z Ind
 - Pokrytí: [acceptance-v11.md](../acceptance-v11.md) – každé issue a každé pravidlo v1.1 s testem.
 - Zbytková rizika v1.1 projitá ([threat model](../security/threat-model.md#zbytková-rizika-v11)).
 - Produkční nasazení navíc potřebuje tajemství `GROUP_CODE_KEY` (≥ 32 znaků; staging-like ho má v
-  `infra/staging.env.example`) a před rollbackem přes v1.1 krok `down()` migrace obrázků ([deploy.md](deploy.md)).
+  `infra/staging.env.example`).
 
 ## 2. Staging-like stack se seed daty
 
@@ -32,6 +31,7 @@ slibuje: okno se zavře bez sítě a otevře po jejím návratu, odpovědi z Ind
 git checkout main && git pull
 infra/deploy/build-images.sh                       # čistý strom; za proxy EXTRA_CA_FILE=…
 cp -n infra/staging.env.example infra/staging.env
+infra/deploy/ensure-keys.sh                        # ANALYTICS_LEARNER_KEY, jen když chybí (od fáze 3)
 SEED=1 infra/deploy/deploy.sh <verze>              # nasazení + verify.sh + seed
 ```
 
@@ -101,7 +101,7 @@ stackem před exitem (přehled `/prehled` má vlastní perf test).
 **exit-v11 dva běhy po sobě 12/12, 48 s a 47 s** (včetně warm-upu); exit-m3 zelený 1 min 43 s, exit-m2 36 s. Perf a rozpočty v
 [acceptance-v11.md](../acceptance-v11.md#výkon-a-rozpočty-nad-seedem-v11-11).
 
-**Done-list mutanty (nasazený image):** (1) převod data URL obrázku při uložení vypnutý → seed skončí chybou
+**Done-list mutanty (nasazený image):** (1) seed ukládá obrázek jako data URL (nahrání obrázku vynecháno; od #234 T4 by ho server odmítl) → seed skončí chybou
 „… pictures are not stored files“ a exit-v11 „Seed v1.1…“ je červený; (2) `grantApplies` bez kontroly členství
 (`target.type === 'group'`) → exit-v11 červený (erik čte kapitolu skupiny). Výsledky v acceptance-v11.
 

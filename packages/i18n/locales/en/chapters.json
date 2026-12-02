@@ -237,6 +237,7 @@
       "CHAPTER_TOO_MANY_MODELS": "A chapter can have at most {max, number} different models.",
       "MODEL_NOT_FOUND": "The chosen model no longer exists. Choose another one.",
       "CONTENT_INVALID": "This block cannot be saved. Change it or delete it.",
+      "IMAGE_DATA_URL": "The image is not uploaded, it is only embedded as data in the text. Upload it again with the Image button.",
       "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}."
     },
     "blocked": {
@@ -308,7 +309,9 @@
       "published": "Students will see the changes as soon as they are saved.",
       "back": "Back to editing",
       "confirm": "Publish anyway",
-      "close": "Close"
+      "close": "Close",
+      "titlePlain": "Publish the chapter",
+      "confirmPlain": "Publish"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",

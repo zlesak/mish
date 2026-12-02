@@ -46,13 +46,17 @@ export async function readCsvs(
 /** The stored tree (`ModelDocument.files`) of an input tree over its uploads. */
 export function storedTree(
   tree: InputFileDesc,
-  files: ReadonlyMap<string, { readonly fileName: string }>,
+  files: ReadonlyMap<string, { readonly fileName: string; readonly size?: number }>,
 ): ModelFileNode {
-  const stored = (n: InputFileDesc): ModelFileNode => ({
-    id: n.uploadId,
-    name: n.name ?? files.get(n.uploadId)?.fileName ?? null,
-    senseType: n.fileSenseType,
-    relatedFiles: (n.relatedFiles ?? []).map(stored),
-  });
+  const stored = (n: InputFileDesc): ModelFileNode => {
+    const size = files.get(n.uploadId)?.size;
+    return {
+      id: n.uploadId,
+      name: n.name ?? files.get(n.uploadId)?.fileName ?? null,
+      senseType: n.fileSenseType,
+      relatedFiles: (n.relatedFiles ?? []).map(stored),
+      ...(size === undefined ? {} : { size }),
+    };
+  };
   return stored(tree);
 }

@@ -235,8 +235,7 @@ paths:
         FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
         vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
         čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
-        jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
-        DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+        jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
         před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.upload-image]
@@ -307,7 +306,7 @@ paths:
         kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
         (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
         `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
-        nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+        nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
         `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
         default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
       x-mish-roles: []
@@ -506,6 +505,18 @@ paths:
         otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
         přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
         publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+
+        **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+        CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+        (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+        kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+        `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+        `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+        Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+        nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+        bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+        kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+        beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.publish-own, chapter.publish-others]
       requestBody:
@@ -513,7 +524,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: './common.yaml#/components/schemas/VersionInput'
+              $ref: '#/components/schemas/PublishChapterInput'
       responses:
         '200':
           description: Kapitola je publikovaná; `warnings` jsou nálezy, které publikování nebrání.
@@ -530,7 +541,14 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
         '409':
-          $ref: './common.yaml#/components/responses/StaleUpdate'
+          description: |
+            `VERSION_CONFLICT` (zastaralá verze, `params.currentVersion`), `ACCESS_ALL_EXISTS` (volba `selected`
+            u kapitoly s přímým zpřístupněním „všem přihlášeným“) nebo `ALREADY_PUBLISHED` (volba `selected` u už
+            publikované kapitoly bez něj), CRS-023. Nic se nezměnilo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
@@ -858,10 +876,11 @@ components:
         kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
         už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
         (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
-        přes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor
-        ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno
-        uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
-        obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
+        přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+        `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
+        `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
+        obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
+        obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
         16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
         16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
       required: [blocks]
@@ -930,6 +949,62 @@ components:
         params:
           type: object
           additionalProperties: true
+
+    PublishChapterInput:
+      type: object
+      description: |
+        Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
+        se chová jako dřív (CRS-013).
+      required: [version]
+      properties:
+        version:
+          $ref: './common.yaml#/components/schemas/ExpectedVersion'
+        access:
+          $ref: '#/components/schemas/PublishAccess'
+
+    PublishAccess:
+      type: object
+      description: |
+        Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+        `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+      required: [audience]
+      properties:
+        audience:
+          type: string
+          enum: [all-authenticated, selected]
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.
+          items:
+            $ref: '#/components/schemas/PublishTarget'
+        validFrom:
+          type: [string, 'null']
+          format: date-time
+          description: Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.
+        validTo:
+          type: [string, 'null']
+          format: date-time
+          description: Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).
+      additionalProperties: false
+
+    PublishTarget:
+      type: object
+      description: Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [user, group]
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Povinné pro `user`.
+        groupId:
+          $ref: './common.yaml#/components/schemas/Id'
+      additionalProperties: false
 
     ChapterPublication:
       type: object

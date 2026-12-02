@@ -187,6 +187,25 @@ describe('FileList', () => {
   });
 });
 
+describe('#241 FileRow anchor and highlight ("Přejít na soubor")', () => {
+  it('a row with an id takes the focus programmatically only and can be marked; without one it stays plain', () => {
+    render(
+      <FileList label="Soubory">
+        <FileRow id="row-1" highlighted name="femur.obj" typeLabel="OBJ" size="1 MB" />
+        <FileRow name="a.jpg" typeLabel="JPG" size="1 MB" />
+      </FileList>,
+    );
+    const [marked, plain] = within(screen.getByRole('list', { name: 'Soubory' })).getAllByRole('listitem');
+    expect(marked!.id).toBe('row-1');
+    expect(marked!.tabIndex).toBe(-1);
+    expect(marked!.hasAttribute('data-highlighted')).toBe(true);
+    marked!.focus();
+    expect(document.activeElement).toBe(marked);
+    expect(plain!.hasAttribute('tabindex')).toBe(false);
+    expect(plain!.hasAttribute('data-highlighted')).toBe(false);
+  });
+});
+
 describe('FileRow and the progress announcements (#44, DEVCR M2-3-2)', () => {
   it('the progress live region of an uploading row is not inside aria-busy; a checking row is busy', () => {
     render(

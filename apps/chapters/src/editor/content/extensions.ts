@@ -172,7 +172,7 @@ export const Caption = Node.create<CaptionOptions>({
 
 /**
  * An image with its alt text and caption: a stored chapter image by id (R58, `data-image-id`, shown through a `blob:`
- * URL or not at all while it loads), or a data URL the teacher just added (the server stores it as a file on save).
+ * URL or not at all while it loads), or a data URL while it is being uploaded (the server refuses a data URL on save, #234 T4).
  */
 export const ChapterImage = Image.extend({
   addAttributes() {
