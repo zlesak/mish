@@ -42,7 +42,11 @@ import { COURSES_CLOCK } from './join-limit';
 
 const repoRoot = path.resolve(__dirname, '../../../../..');
 const matrix = loadMatrix();
-const T0 = new Date('2026-12-01T10:00:00.000Z');
+// The fake app clock starts at a whole hour a day *after* the real time (FIX-crs018): stores keyed by time in Mongo (the
+// TTL index of courses_join_attempts) are swept by the server's real clock, which must never be ahead of the app's
+// fake one, or a TTL pass in the middle of a test drops records the app still counts (the CI flake on PR #226).
+const HOUR = 3_600_000;
+const T0 = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 24 * HOUR);
 const clock = { now: T0 };
 const at = (minutes: number, seconds = 0) => new Date(T0.getTime() + minutes * 60_000 + seconds * 1000);
 const textHits = { ids: [] as string[] };
@@ -784,6 +788,23 @@ describe('CRS-018: at most 10 failed join attempts per user per hour (fake clock
     expect([right.status, right.body.code]).toEqual([429, 'TOO_MANY_ATTEMPTS']);
     // Another user is not affected.
     expect((await join(code, bart)).status).toBe(200);
+  });
+
+  it('CRS-018: Mongo’s TTL monitor (server clock) never drops attempts the hour still counts, even 59 min ahead of the app clock', async () => {
+    for (let i = 0; i < 10; i++) {
+      clock.now = at(i);
+      expect((await join('ZZZZZZZZ')).status).toBe(422);
+    }
+    clock.now = at(31);
+    // What the TTL monitor does every 60 s: remove documents whose expiresAt is before the *server's* time. The real
+    // time (CI flake on PR #226: the fake app clock lay a day behind it) and a server clock 59 min ahead of the app's.
+    const sweep = (serverNow: Date) =>
+      t.db.collection(JOIN_ATTEMPTS_COLLECTION).deleteMany({ expiresAt: { $lt: serverNow } });
+    await sweep(new Date());
+    await sweep(new Date(clock.now.getTime() + 59 * 60_000));
+    expect((await join('ZZZZZZZZ')).status).toBe(429);
+    const blocked = await join(code);
+    expect([blocked.status, blocked.body.code]).toEqual([429, 'TOO_MANY_ATTEMPTS']);
   });
 
   it('CRS-018: at 10:59:59 still 429 (Retry-After 1); at 11:00:00 the oldest attempt has left the hour → the code works', async () => {
