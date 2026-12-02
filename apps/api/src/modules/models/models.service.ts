@@ -480,8 +480,9 @@ export class ModelsService implements OnModuleInit {
     const uploads = this.uploads(ctx.db);
     const model = await models.findOne({ _id: oid });
     if (model === null || model.pending === null || model.pending.operationId !== ctx.operationId) {
-      // Deleted meanwhile: give the reserved files back to the staging area.
-      await uploads.updateMany({ modelId }, { $set: { modelId: null } });
+      // Another attempt of this operation already switched or compensated (a retry after a crash, a lost lease or an
+      // error after the switch), or the model was deleted meanwhile (#262).
+      await this.releaseIfDeleted(ctx.db, modelId);
       throw new OperationFailedError({ code: 'NOT_FOUND' });
     }
     const tree = model.pending.files;
@@ -596,13 +597,12 @@ export class ModelsService implements OnModuleInit {
       return { after, retain };
     }, ctx.client);
     if (switched === null) {
-      await uploads.updateMany(
-        { modelId, _id: { $nin: keptIds(model).map((i) => new ObjectId(i)) } },
-        { $set: { modelId: null } },
-      );
+      await this.releaseIfDeleted(ctx.db, modelId);
       throw new OperationFailedError({ code: 'NOT_FOUND' });
     }
-    if (!switched.retain) await this.deleteReleased(ctx.db, releasable);
+    // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
+    // stays released is removed by the cleanup (released uploads have expired, AS-06).
+    if (!switched.retain) await this.deleteReleased(ctx.db, releasable).catch(() => undefined);
     // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
     return {
       resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },
@@ -622,6 +622,17 @@ export class ModelsService implements OnModuleInit {
       const gone = await this.uploads(db).findOneAndDelete({ _id: oid, modelId: null, state: 'released' });
       if (gone !== null) await deleteFiles(db, [id]);
     }
+  }
+
+  /**
+   * An attempt that finds the model gone or no longer pending with its operation (#262). Only a deleted model's uploads
+   * go back to the staging area. While the model exists, every upload reserved for it is its current tree, an older
+   * tree (MOD-020) or a newer replacement's, and this attempt's own reservations were already switched in or handed
+   * back by the attempt that cleared `pending`: releasing them would let the cleanup delete the files of a live model.
+   */
+  private async releaseIfDeleted(db: Db, modelId: string): Promise<void> {
+    if ((await this.models(db).countDocuments({ _id: new ObjectId(modelId) }, { limit: 1 })) > 0) return;
+    await this.uploads(db).updateMany({ modelId }, { $set: { modelId: null } });
   }
 
   /** Compensation of a failed processing (OPS-004): a new model disappears, a replacement keeps the old files. */
