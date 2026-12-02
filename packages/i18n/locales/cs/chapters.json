@@ -220,7 +220,7 @@
       "AREA_LINK_MISSING": "Odkaz „{text}“ míří na oblast, která v modelu není.",
       "CHAPTER_MAIN_MODEL_MISSING": "Kapitola nemá výchozí model. Vyberte ho v Modelech podkapitol.",
       "BLOCK_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
-      "DOCUMENT_TOO_LARGE": "Kapitola je příliš velká (nejvýš 16 MB). Zmenšete nebo odeberte obrázky.",
+      "DOCUMENT_TOO_LARGE": "Kapitola je příliš velká: text a tabulky mohou mít nejvýš 2 MB, vložené obrázky dohromady nejvýš 16 MB. Zkraťte text, rozdělte kapitolu nebo zmenšete obrázky.",
       "LINK_TEXT_NOT_DESCRIPTIVE": "Odkaz bez popisného textu („{text}“). Pojmenujte ho podle toho, kam vede.",
       "IMAGE_ALT_MISSING": "Obrázek nemá popis pro odečítač.",
       "SUBCHAPTER_WITHOUT_MODEL": "Podkapitola „{title}“ nemá přiřazený model; zobrazí se výchozí model kapitoly.",

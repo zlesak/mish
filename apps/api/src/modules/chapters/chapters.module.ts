@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { ChapterLoader } from './chapter.loader';
+import { IMAGE_PROVIDERS, ImagesController } from './images';
 import { ChaptersController } from './chapters.controller';
 import { ChaptersService } from './chapters.service';
 import { ModelsModule } from '../models';
@@ -28,8 +29,9 @@ import { ReadingService } from './reading/reading.service';
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
   // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted.
   imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule],
-  // ReadingController first: `GET /chapters/reading-progress` must not be taken for `GET /chapters/:chapterId` (V11-4, R56).
-  controllers: [ReadingController, ChaptersController, MoodleImportController],
+  // ImagesController and ReadingController first: their static paths (/chapters/images, R58, V11-5;
+  // /chapters/reading-progress, R56, V11-4) must not be taken for /chapters/:chapterId.
+  controllers: [ImagesController, ReadingController, ChaptersController, MoodleImportController],
   providers: [
     ChaptersService,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
@@ -43,6 +45,7 @@ import { ReadingService } from './reading/reading.service';
     MoodleImportService,
     ImportCleanup,
     ChapterLoader,
+    ...IMAGE_PROVIDERS,
     ReadingService,
     ReadingLoader,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },

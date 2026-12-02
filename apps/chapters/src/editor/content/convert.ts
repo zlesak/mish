@@ -42,7 +42,11 @@ function itemsHtml(items: readonly ListItem[], tag: 'ul' | 'ol'): string {
 const cell = (tag: 'th' | 'td', html: string) => `<${tag}><p>${html}</p></${tag}>`;
 
 /** Block JSON -> Tiptap HTML. */
-export function toEditorHtml(content: ChapterContent): string {
+/**
+ * `imageUrls`: imageId → `blob:` URL of the stored images already loaded (useChapterImages); an image by id keeps its id
+ * in `data-image-id` either way, so it is saved as an id again (R58).
+ */
+export function toEditorHtml(content: ChapterContent, imageUrls: ReadonlyMap<string, string> = new Map()): string {
   return content.blocks
     .map((block) => {
       const bid = attrs({ 'data-bid': block.id });
@@ -75,8 +79,10 @@ export function toEditorHtml(content: ChapterContent): string {
           const { withBorder, withBackground, stretched } = block.data;
           const meta = { withBorder, withBackground, stretched };
           const hasMeta = Object.values(meta).some((v) => v !== undefined);
+          const file = block.data.file;
           return `<img${bid}${attrs({
-            src: block.data.file.url,
+            src: 'url' in file ? file.url : (imageUrls.get(file.imageId) ?? ''),
+            'data-image-id': 'imageId' in file ? file.imageId : undefined,
             alt: block.data.alt,
             'data-caption': block.data.caption,
             'data-meta': hasMeta ? json(meta) : undefined,
@@ -191,7 +197,10 @@ export function fromEditorHtml(html: string): ChapterContent {
       draft = {
         type: 'image',
         data: {
-          file: { url: el.getAttribute('src') ?? '' },
+          // R58: a stored image is saved by its id (its blob: URL is only this page's view of it).
+          file: el.hasAttribute('data-image-id')
+            ? { imageId: el.getAttribute('data-image-id')! }
+            : { url: el.getAttribute('src') ?? '' },
           alt: el.getAttribute('alt') ?? '',
           caption: sanitizeInline(el.getAttribute('data-caption') ?? ''),
           ...imageMeta,

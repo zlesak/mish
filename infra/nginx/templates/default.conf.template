@@ -66,6 +66,7 @@ map "$request_method $uri" $upload_limit_key {
     "~^POST /api/models/uploads/?$"            $binary_remote_addr;
     "~^PUT /api/models/[^/]+/?$"               $binary_remote_addr;
     "~^POST /api/chapters/imports/moodle/?$"   $binary_remote_addr;
+    "~^POST /api/chapters/images/?$"           $binary_remote_addr;
     default                                    "";
 }
 limit_req_zone $upload_limit_key zone=upload:10m rate=30r/m;
@@ -351,8 +352,31 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
+    # Chapter image upload (uploadChapterImage, ADR 0007 R58, V11-5): one PNG/JPEG/WebP of up to 5 MB plus the multipart
+    # framing; the app cuts anything larger (413 FILE_TOO_LARGE) and reads it whole into memory, so nginx buffers it
+    # (no streaming needed at 6 MiB). Teacher-only write that costs a clamd scan: the `upload` zone, like model files.
+    # Before the chapter location below (whose pattern /api/chapters/{id} would match it with 16m): first regex wins.
+    # GET /api/chapters/images/{id} is two levels down and takes the general /api/ location (no body).
+    # tools/ci/src/chapter-body-limit.test.ts pins it.
+    location ~ ^/api/chapters/images/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=upload burst=40 nodelay;
+        default_type application/problem+json;
+        if ($http_authorization = "") {
+            return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';
+        }
+        client_max_body_size 6m;
+        error_page 413 = @upload_too_large;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
     # Chapter writes (M2-5, T-B7-04): createChapter (POST /api/chapters) and updateChapter (PUT /api/chapters/{id}) carry
-    # the whole Editor.js document, up to CONTENT_LIMITS.documentBytes = 16 MiB with base64 images (@mish/content); the
+    # the whole Editor.js document: a request of up to CONTENT_LIMITS.requestBytes = 16 MiB (@mish/content), because until
+    # V11-6 the editor still sends pasted images as data URLs that the app turns into files; the stored document has 2 MiB
+    # (checked by the app after the conversion, R58, DEVCR-V11-5 MAJOR-1). V11-6 lowers this to 2m. The
     # app's Nest limit for /api/chapters is the same (apps/api configure-app.ts, CHAPTER_BODY_LIMIT). Only the chapter
     # itself and its sub-resources one level down match; the Moodle import (/api/chapters/imports/moodle, a ZIP up to
     # 150 MB) is not matched here: it has its own location above (M2-11).

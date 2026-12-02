@@ -8,6 +8,8 @@ import { chapterExtensions, type ChapterExtensionsOptions } from './extensions';
 export interface ChapterEditorOptions extends ChapterExtensionsOptions {
   element: HTMLElement;
   content: ChapterContent;
+  /** imageId → `blob:` URL of the stored images (R58); see toEditorHtml. */
+  imageUrls?: ReadonlyMap<string, string>;
   label: string;
   onUpdate?: EditorOptions['onUpdate'];
   onTransaction?: EditorOptions['onTransaction'];
@@ -19,7 +21,7 @@ export function createChapterEditor(options: ChapterEditorOptions): Editor {
     // No runtime <style> (the strict CSP has no 'unsafe-inline'): the editor's styles are in our CSS module.
     injectCSS: false,
     extensions: chapterExtensions(options),
-    content: toEditorHtml(options.content),
+    content: toEditorHtml(options.content, options.imageUrls),
     // Spaces after a <br> and around inline marks are content (the Moodle import has them): ProseMirror would collapse
     // them while parsing, which is not a lossless round trip (SPIKE-editor.md).
     parseOptions: { preserveWhitespace: 'full' },

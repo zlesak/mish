@@ -32,6 +32,7 @@ import type { ContentEditorHandle } from './adapter';
 import { AreaLinkDialog } from './AreaLinkDialog';
 import { areaCatalog } from './areas';
 import { ContentEditor } from './content';
+import { useChapterImages } from '../common/useChapterImages';
 import { findingText } from './findingText';
 import {
   checkEditor,
@@ -115,6 +116,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const storedContent = useMemo(() => (chapter?.content as ChapterContent | undefined) ?? EMPTY, [chapter]);
   // A restored draft is unsaved work: the form starts from it and counts as changed.
   const initialContent = restored?.content ?? storedContent;
+  const initialImages = useChapterImages(initialContent);
   const [name, setName] = useState(restored?.name ?? chapter?.name ?? '');
   const [description, setDescription] = useState(restored?.description ?? chapter?.description ?? '');
   const [mainModelId, setMainModelId] = useState<string | null>(
@@ -542,14 +544,20 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
               </Notification>
             ) : (
               <Suspense fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}>
-                <ContentEditor
-                  ref={editorRef}
-                  initial={initialContent}
-                  label={t('editor.content.label')}
-                  onChange={onContentChange}
-                  onAreaLinkRequest={onAreaLinkRequest}
-                  onError={onEditorError}
-                />
+                {/* R58: the editor starts once the stored images are loaded (it reads its start once). */}
+                {initialImages.ready ? (
+                  <ContentEditor
+                    ref={editorRef}
+                    initial={initialContent}
+                    imageUrls={initialImages.urls}
+                    label={t('editor.content.label')}
+                    onChange={onContentChange}
+                    onAreaLinkRequest={onAreaLinkRequest}
+                    onError={onEditorError}
+                  />
+                ) : (
+                  <Skeleton label={t('editor.content.loading')} rows={6} variant="text" />
+                )}
               </Suspense>
             )}
           </section>

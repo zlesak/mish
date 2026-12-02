@@ -17,6 +17,9 @@ import {
   type DocsGuide,
 } from './guide';
 
+/** Role guides always reference their images by URL (v1.1 image blocks may also carry an id, R58). */
+const urlOf = (file: { url: string } | { imageId: string }): string => ('url' in file ? file.url : '');
+
 const publicDir = path.resolve(import.meta.dirname, '../../public');
 const readJson = <T>(file: string) => JSON.parse(readFileSync(path.join(publicDir, file), 'utf8')) as T;
 /** The role guides' store in the app image (M2-14a): the API serves it after the role check. */
@@ -163,7 +166,10 @@ describe('the shipped documentation', () => {
     expect(role('quiz-view')).toEqual(['student', 'teacher', 'admin']);
     for (const id of ['quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results']) {
       expect(role(id), id).toEqual(['teacher', 'admin']);
-      expect(visibleEntries(store, ['student']).map((e) => e.id), id).not.toContain(id);
+      expect(
+        visibleEntries(store, ['student']).map((e) => e.id),
+        id,
+      ).not.toContain(id);
     }
     expect(visibleEntries(store, ['student']).map((e) => e.id)).toContain('quiz-view');
     expect(visibleEntries(store, ['teacher']).map((e) => e.id)).toContain('quiz-results');
@@ -186,7 +192,8 @@ describe('the shipped documentation', () => {
       const ordered = g.blocks.filter((b) => b.type === 'list' && b.data.style === 'ordered');
       expect(ordered.length, `${g.id}: numbered steps`).toBeGreaterThan(0);
       for (const b of g.blocks)
-        if (b.type === 'image') expect(b.data.caption?.trim(), `${g.id}: caption of ${b.data.file.url}`).toBeTruthy();
+        if (b.type === 'image')
+          expect(b.data.caption?.trim(), `${g.id}: caption of ${urlOf(b.data.file)}`).toBeTruthy();
     }
   });
 
@@ -202,7 +209,7 @@ describe('the shipped documentation', () => {
     const shown = new Set(
       ready
         .flatMap((e) => readJson<DocsGuide>(`docs/${e.id}.json`).blocks)
-        .flatMap((b) => (b.type === 'image' ? [b.data.file.url.replace('/docs/img/', '')] : [])),
+        .flatMap((b) => (b.type === 'image' ? [urlOf(b.data.file).replace('/docs/img/', '')] : [])),
     );
     const docsDir = path.join(publicDir, 'docs');
     const files = readdirSync(docsDir).filter((f) => f !== 'img');
@@ -222,12 +229,21 @@ describe('the shipped documentation', () => {
         expect(guideProblems(g, isImage), e.id).toEqual([]);
         expect([g.id, g.title, g.area, g.roles]).toEqual([e.id, e.title, e.area, e.roles]);
         for (const block of g.blocks)
-          if (block.type === 'image') expect(existsSync(file(block.data.file.url)), block.data.file.url).toBe(true);
+          if (block.type === 'image')
+            expect(existsSync(file(urlOf(block.data.file))), urlOf(block.data.file)).toBe(true);
       }
     };
-    check(manifest, (f) => readJson<DocsGuide>(`docs/${f}`), isDocsImage, (url) => path.join(publicDir, url));
-    check(store, (f) => readStore<DocsGuide>(f), isRoleDocsImage, (url) =>
-      path.join(storeDir, 'img', url.replace('/api/docs/images/', '')),
+    check(
+      manifest,
+      (f) => readJson<DocsGuide>(`docs/${f}`),
+      isDocsImage,
+      (url) => path.join(publicDir, url),
+    );
+    check(
+      store,
+      (f) => readStore<DocsGuide>(f),
+      isRoleDocsImage,
+      (url) => path.join(storeDir, 'img', url.replace('/api/docs/images/', '')),
     );
   });
 

@@ -126,6 +126,9 @@ export function serverFindings(
   content: ChapterContent,
 ): EditorFinding[] {
   return (errors ?? []).map((error) => {
+    // The stored-size refusal (2 MiB once images are ids, R58) is the document's, not a block's (DEVCR-V11-5 R2-1).
+    if (error.params?.['reason'] === 'document-too-large')
+      return { severity: 'error' as const, code: 'DOCUMENT_TOO_LARGE' };
     const index = /^\/content\/blocks\/(\d+)/.exec(error.pointer ?? '')?.[1];
     const blockId = index === undefined ? undefined : content.blocks[Number(index)]?.id;
     const params = Object.fromEntries(
