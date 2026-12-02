@@ -9,7 +9,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
   cellCases,
@@ -43,6 +43,7 @@ import {
 } from './model';
 import { contentDisposition } from './models.controller';
 import { ModelsService } from './models.service';
+import { ModelConversion } from './processing/convert/conversion';
 import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER } from './options';
 import {
   AttemptSnapshotFiles,
@@ -2927,5 +2928,113 @@ describe('MOD-022: a replacement may keep files of the current tree (#244)', () 
     expect(sizes).toHaveLength(4);
     const upload = await uploads().findOne({ _id: new ObjectId(doc.files!.id) });
     expect(detail.body.model.size).toBe(upload!.size);
+  });
+});
+
+// ---------------------------------------------------------------- MOD-023 no second conversion of a kept model file (#262)
+
+describe('MOD-023: a kept model file is not converted again (#262)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const convert = () =>
+    vi.spyOn(app.get(ModelConversion), 'convert').mockResolvedValue({ viewerFileId: null, warning: null });
+  const tree = (u: { m: string; main: string; detail: string; csv: string }, extra: unknown[]) => ({
+    uploadId: u.m,
+    fileSenseType: 'MODEL',
+    relatedFiles: [
+      { uploadId: u.main, fileSenseType: 'MAIN_TEXTURE' },
+      {
+        uploadId: u.detail,
+        fileSenseType: 'OTHER_TEXTURE',
+        relatedFiles: [{ uploadId: u.csv, fileSenseType: 'CSV_FILE' }],
+      },
+      ...extra,
+    ],
+  });
+  /** The model gets a converted GLB of its model file, as a finished conversion leaves it. */
+  const withViewer = async (id: string) => {
+    const viewer = await cleanUpload('alice-sub', 'viewer.glb', glb(55));
+    await uploads().updateOne({ _id: new ObjectId(viewer) }, { $set: { modelId: id, state: 'derived' } });
+    await models().updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { viewerFileId: viewer, conversionWarning: null }, $push: { fileIds: viewer } },
+    );
+    return viewer;
+  };
+
+  it('MOD-023: a texture added to a model with a converted GLB keeps that GLB and does not convert', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const viewer = await withViewer(id);
+    await usedByQuiz(id);
+    const spy = convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    // The detail texture and its CSV are dropped, so the quiz-used model retains an older tree (MOD-020).
+    const next = {
+      uploadId: u.m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: u.main, fileSenseType: 'MAIN_TEXTURE' },
+        { uploadId: added, fileSenseType: 'OTHER_TEXTURE' },
+      ],
+    };
+    const op = await replace(id, next, 1);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    expect(spy).not.toHaveBeenCalled();
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.viewerFileId).toBe(viewer);
+    expect(after.fileIds).toContain(viewer);
+    // The older tree holds the one GLB, not a second one; no second derived file exists.
+    expect(after.previousTrees).toHaveLength(1);
+    expect(after.previousTrees?.[0]?.fileIds.filter((f) => f === viewer)).toHaveLength(1);
+    expect(await uploads().countDocuments({ modelId: id, state: 'derived' })).toBe(1);
+    expect(await gridFiles().findOne({ _id: new ObjectId(viewer) })).not.toBeNull();
+  });
+
+  it('MOD-023: a model whose last conversion changed nothing and warned of nothing is not converted again', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    await models().updateOne({ _id: doc._id }, { $set: { viewerFileId: null, conversionWarning: null } });
+    const spy = convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    expect((await replace(id, tree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]), 1)).state).toBe(
+      'succeeded',
+    );
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('MOD-023: a failed earlier conversion (warning, no GLB) is tried again for a kept model file', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const warning = { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'TIMEOUT', fileName: 'organ.glb' } } as const;
+    await models().updateOne({ _id: doc._id }, { $set: { viewerFileId: null, conversionWarning: warning } });
+    const spy = convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    expect((await replace(id, tree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]), 1)).state).toBe(
+      'succeeded',
+    );
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await models().findOne({ _id: doc._id }))!.conversionWarning).toBeNull();
+  });
+
+  it('MOD-023: a replaced model file is converted again and the old GLB is released', async () => {
+    const { id, doc } = await createModel();
+    const viewer = await withViewer(id);
+    const spy = convert();
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    expect(spy).toHaveBeenCalledTimes(1);
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.viewerFileId).toBeNull();
+    expect(after.fileIds).not.toContain(viewer);
+    expect(await gridFiles().findOne({ _id: new ObjectId(viewer) })).toBeNull();
+  });
+
+  it('MOD-023: the kept GLB survives and the warning of a kept model file stays (no warning invented)', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const viewer = await withViewer(id);
+    convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    expect((await replace(id, tree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]), 1)).state).toBe(
+      'succeeded',
+    );
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.conversionWarning ?? null).toBeNull();
+    expect((await download(id, viewer, 'alice-sub', ['teacher'])).status).toBe(200);
   });
 });

@@ -17,6 +17,8 @@
 #  9. (ADR 0006) a question's `key` must hold a marked key schema: OrderingQuestionWithKey.key becomes a bare object.
 # 10. (R47, DEVCR-M3-1 NIT 1) the reveal lets through only CorrectAnswer: correctAnswer pointing at QuizWithAnswers.
 # 11. (ADR 0007) x-mish-status marks a contract described ahead and has only the value planned: a typo `plannned`.
+# 12. (ADR 0008 R76, DEVCR-AN-1 M3) an area name the student should have picked is the key in his terms: WeakSpot gains
+#     an `areaHint` holding LearningArea without the R47 reveal, which getMyLearningSummary then returns.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -218,3 +220,8 @@ mutant 'a reveal holding the whole quiz key' assessment.yaml \
 mutant 'an unknown x-mish-status' course.yaml \
   's/(operationId: listCourses\n(?:.*\n)*?      x-mish-status: )planned/$1plannned/' \
   mish-status-known 'listCourses|x-mish-status'
+
+# --- 12: the phase 3 contract (ADR 0008) --------------------------------------------------------------------------
+mutant 'an area name outside the R47 reveal' analytics.yaml \
+  's/(\n    WeakSpot:\n(?:.*\n)*?      properties:\n)/$1        areaHint:\n          \$ref: \x27#\/components\/schemas\/LearningArea\x27\n/' \
+  mish-student-no-answer-key 'getMyLearningSummary.*schema marked x-mish-answer-key'

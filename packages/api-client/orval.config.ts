@@ -14,6 +14,7 @@ export const contracts = {
   operations: 'operations.yaml',
   users: 'users.yaml',
   docs: 'docs.yaml',
+  analytics: 'analytics.yaml',
   summary: 'summary.yaml',
 } as const;
 

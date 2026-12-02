@@ -36,12 +36,14 @@ import {
   formFindings,
   isBackground,
   mainKeyFor,
+  modelEntry,
   sameAsStored,
   storedEntries,
   storedMode,
   toApiTree,
   type FileEntry,
   type FormFinding,
+  type GlbTextureMode,
 } from './files';
 import { findingText } from './findingText';
 import { useUploads, type PendingConflict } from './useUploads';
@@ -140,12 +142,17 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
   const initial = useMemo(() => storedEntries(model?.model, storedAreas(model)), [model]);
   const uploads = useUploads(undefined, initial, storedMode(model?.model));
-  const { entries, mode } = uploads;
+  const { entries } = uploads;
+  // The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1).
+  // #262: judged by the current model file, like files.ts buildTree: `additional` set for a GLB means nothing once the
+  // GLB is replaced by an OBJ (it has no own texture), so the main texture is chosen again.
+  const glbOwn =
+    uploads.mode === 'additional' &&
+    modelEntry(entries.filter((e) => e.status === 'clean' && e.uploadId && e.check.type))?.check.type === 'glb';
+  const mode: GlbTextureMode = uploads.mode === 'additional' && !glbOwn ? 'undecided' : uploads.mode;
   // #241: the texture the teacher chose as the main one; until then the stored main texture or the first image.
   const [mainChoice, setMainChoice] = useState<string | null>(null);
   const mainKey = mainKeyFor(entries, mainChoice, mode);
-  /** The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1). */
-  const glbOwn = mode === 'additional';
   const [confirmRemove, setConfirmRemove] = useState<FileEntry | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

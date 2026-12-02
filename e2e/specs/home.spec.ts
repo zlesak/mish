@@ -6,18 +6,16 @@
 // network are in perf.spec.ts (the route list has `/`).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { observeVitals, readVitals } from '../lib/vitals';
 import { texts } from '../lib/release';
 
 const shell = texts.shell;
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
 const counts = { models: 12, chapters: 1234, quizzes: 3 };
 
-async function answerSummary(page: Page, answer: 'ok' | 'error' | 'html' | 'slow') {
+async function answerSummary(page: Page, answer: 'ok' | 'error' | 'html') {
   await page.route('**/api/summary', async (route) => {
     if (answer === 'error') return route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{}' });
     if (answer === 'html') return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' });
-    if (answer === 'slow') await new Promise((resolve) => setTimeout(resolve, 1200));
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(counts) });
   });
 }
@@ -96,19 +94,32 @@ for (const answer of ['error', 'html'] as const) {
   });
 }
 
-test('the counts block keeps its space while the summary loads: no layout shift when the numbers arrive', async ({
+test('the counts block keeps its space while the summary loads: nothing below it moves when the numbers arrive', async ({
   page,
 }) => {
-  // 393 px wide and tall enough to hold the whole page: the counts sit below the text, so their reserved height is
-  // what keeps the footer in place (a shift below the viewport would not be reported).
+  // Geometry instead of CLS: the CLS sum also counts a web-font swap, which depends on the machine's fallback fonts. The
+  // summary is held until the page (fonts included) has settled, then the block and the footer must not move.
   await page.setViewportSize({ width: 393, height: 4000 });
-  await answerSummary(page, 'slow');
-  await page.addInitScript(observeVitals);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/summary', async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(counts) });
+  });
   await page.goto('/');
+  await expect(coop(page)).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const measure = async () => ({
+    block: await coop(page).boundingBox(),
+    footer: await page.getByRole('contentinfo').boundingBox(),
+  });
+  const before = await measure();
+  release();
   await expect(coop(page).getByRole('definition')).toHaveCount(3);
-  await page.waitForLoadState('networkidle');
-  const { cls } = await readVitals(page);
-  expect(cls).toBeLessThanOrEqual(0.01);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const after = await measure();
+  expect(Math.abs(after.block!.height - before.block!.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.footer!.y - before.footer!.y)).toBeLessThanOrEqual(1);
 });
 
 test('header: the MISH icon before the name is decorative, loads, has its size reserved; the link is still "MISH"', async ({

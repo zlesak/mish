@@ -1,7 +1,7 @@
 # 0007 – Rozšíření v1.1
 
 - **Stav:** přijato
-- **Datum:** 2026-12-01
+- **Datum:** 2026-12-01, dodatek 2026-12-02 z [ADR 0008](0008-analytika-uceni.md)
 - **Issue:** milník v1.1 „Rozšíření nad paritu“: #63, #67, #88, #51, #42, #120, #137, #160, #135 (epic #22);
   rozhodnutí uživatele 1. 12. 2026 v plánu v1.1 (R54–R68, všechna doporučení, varianta a)
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, outbox), [0003](0003-kurzy-a-pristup.md)
@@ -312,3 +312,14 @@ identita: přidání studentů do skupiny před prvním přihlášením, skupiny
 - Issues: #22, #42, #51, #62, #63, #67, #88, #110, #114, #119, #120, #121, #133, #135, #137, #160.
 - [Kontrakty](../api/README.md), [matice](../security/README.md), [katalog pravidel](../domain-rules.md),
   [katalog událostí](../events.md), [slovník](../glossary.md).
+
+## Dodatek fáze 3 ([ADR 0008](0008-analytika-uceni.md))
+
+Text výše se nemění; fáze 3 ho upřesňuje takto:
+
+- **R56 – postup čtení zůstává provozní data:** `chapter_reading` dál drží jen poslední stav a analytika ho **nečte**
+  (učitel postup jednotlivce nevidí, CH-032 platí). „Otevřít znovu, když analytika chce historii → outbox událost“ se
+  naplnilo: zápis postupu navíc vydá ve stejné transakci učební událost `LearningEventRecorded` (otevření kapitoly
+  nejvýš 1× za 30 min, první dočtení podkapitoly; CH-036, AN-010, AN-011), jen pro studenta a jen při zapnutém
+  `analytics.collect`. Moje studium (R76) čte rozečtené a dočtené kapitoly přes veřejné API `chapters` jako vlastník
+  dat, ne kolekci.

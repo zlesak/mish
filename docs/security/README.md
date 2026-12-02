@@ -30,6 +30,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 | [ADR 0005](../adr/0005-obsah-v1.md) (R27, R30, R32, R35, R36) – obsah v1 | `chapter.read-others` pro učitele `allow` (R35, Q10 u kapitol), `?version=` u `DELETE` (R36, Q8), `model.upload-file` (R30), `model.read-usage` (R27), `user.read-teachers` (R32). |
 | [ADR 0006](../adr/0006-kvizy-v1.md) (R41, R44, R47, R48, R49) – kvízy v1 | `quiz.read-questions` (otázky jen učitel a správce, R41), `quiz.read-others` pro učitele `allow` (Q10 A), Q11 A v podmínce `chapter-access`, Q16 `deny`, objekt `attempt` (vlastní pokus, cizí 404), `result.*` s `quiz-owner`, správce čte výsledky s auditem (Q4). |
 | [ADR 0007](../adr/0007-rozsireni-v11.md) (R55, R56, R58, R61–R64) – rozšíření v1.1 | `chapter.reading-progress` (jen vlastní postup, nepřístupná kapitola 404), `chapter.upload-image` a `chapter.read-image` (přístup přes kapitolu), Q14 B (`group.read-others` učitel `deny` 404), `group.join-by-code` (kód kontroluje modul), `user.read-students` (samostatná operace `searchStudents`), `attempt.list-own`, `quiz.list-issues`, `model.preview-impact`, `model.read-previous-tree` (od V11-9 u `downloadModelFile`); nové akce u obsluhovaných operací mají do implementace `operations: []` (fail closed). |
+| [ADR 0008](../adr/0008-analytika-uceni.md) (R74, R76–R78, R80) – analytika učení | `chapter.read-reach`, `model.read-problem-areas` (učitel `owner`), `quiz.read-study-impact` (učitel `quiz-owner`), správce vše; `analytics.read-own` a `analytics.preferences-own` (`self` = pseudonym z tokenu, žádná operace nebere id uživatele); `learning-event.ingest` s tokenem (ne veřejné jako RUM); `analytics.export` jen správce, stažení jen iniciátor (`analytics.export-download`; jiný správce `403`, protože cizí operaci vidí). Cizí obsah i export je `403`, ne `404` (výklad „jako dnes“ v ADR 0008 R77). Všechny operace `x-mish-status: planned`, žádná nová akce u obsluhované operace. |
 | [D6](../adr/README.md#rozhodnutí-m0) (#113) – samostatné `ownerId`, `creatorId` je historický autor | Podmínka `owner` = `ownerId`; změna vlastníka mění jen `ownerId`. |
 | [D7](../adr/README.md#rozhodnutí-m0) (#119) – koncept a nezpřístupněný obsah jsou pro studenta 404 | `denyAs: 404` u `*.read-others` / `*.read-draft`. |
 | #117 / #123 – dlouhé operace jako `202` + `/operations/{id}` | Objekt `operation`: číst a zrušit smí ten, kdo operaci spustil, a správce; `search.reindex` a `personal-data.erase` jen správce. |
@@ -178,6 +179,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.upload-image` | `uploadChapterImage` | ne | **ano** | **ano** | Nové ve v1.1 – dřív data URL v obsahu kapitoly. |
 | `chapter.read-image` | `getChapterImage` | **ano** – čte kapitolu s obrázkem | **ano** – čte kapitolu s obrázkem | **ano** – čte kapitolu s obrázkem | Nové ve v1.1. |
 | `chapter.read-image-hidden` | `getChapterImage` | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem |  |
+| `chapter.read-reach` | `getChapterReach` (planned, AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `model.read-published` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | **ano** – publikované | **ano** | **ano** |  |
 | `model.read-draft` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | ne (404) | **ano** – koncept | **ano** – koncept | Nové – starý systém koncepty nemá. |
 | `model.create` | `createModel` | ne | **ano** | ne |  |
@@ -192,6 +194,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `model.read-usage` | `getModelUsage` | ne | **ano** | **ano** | Nové – starý systém výčet ukazuje jen v hlášce odmítnutého smazání. |
 | `model.preview-impact` | `previewModelImpact` | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
 | `model.read-previous-tree` | `downloadModelFile` | **ano** – snímek pokusu | **ano** – snímek pokusu | **ano** – snímek pokusu | Nové ve v1.1 – dřív náhrada souborů běžícímu pokusu i výsledku scénu vzala. |
+| `model.read-problem-areas` | `getModelProblemAreas` (planned, AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `quiz.read-granted` | `listQuizzes`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes vidí každý kvíz každý přihlášený. |
 | `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
 | `quiz.read-others` | `listQuizzes`, `getQuizSummary` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
@@ -208,6 +211,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `quiz.change-owner` | `changeQuizOwner` | ne | ne | **ano** | Nové. |
 | `quiz.take` | `startQuizAttempt` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly. |
 | `quiz.list-issues` | – (V11-10 připojí `listQuizzes`) | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
+| `quiz.read-study-impact` | `getQuizStudyImpact` (planned, AN-5) | ne | **ano** – vlastník kvízu | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `attempt.take` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje. |
 | `attempt.access-others` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | ne (404) | ne (404) | ne (404) |  |
 | `attempt.list-own` | `listMyAttempts` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve v1.1. |
@@ -245,6 +249,11 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `documentation.read` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | **ano** – role návodu | **ano** – role návodu | **ano** – role návodu | Starý systém filtruje návody na serveru podle rolí; M2-13 je měl jako statické soubory. |
 | `documentation.read-other-roles` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | ne (404) – návod jiné role | ne (404) – návod jiné role | ne (404) – návod jiné role |  |
 | `documentation.edit` | – (mimo API) | nikdo | nikdo | nikdo |  |
+| `learning-event.ingest` | `ingestLearningEvents` (planned, AN-7) | **ano** | **ano** (záznam zahozen, AN-012) | **ano** (záznam zahozen) | Nové ve fázi 3 (ADR 0008). |
+| `analytics.read-own` | `getMyLearningSummary`, `getMyLearningData` (planned, AN-6, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
+| `analytics.preferences-own` | `updateMyLearningPreferences` (planned, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
+| `analytics.export` | `startLearningExport` (planned, AN-9) | ne | ne | **ano** | Nové ve fázi 3. |
+| `analytics.export-download` | `downloadLearningExport` (planned, AN-9) | ne | ne | **ano** – spustil ji (jinak 403) | Nové ve fázi 3. |
 | `audit.read` | – (mimo API) | ne | ne | **? Q5** |  |
 | `personal-data.erase` | `requestPersonalDataErasure` | ne | ne | **ano** |  |
 | `personal-data.export-own` | – (mimo API) | nikdo | nikdo | nikdo |  |
@@ -254,7 +263,8 @@ do kontraktu přidá s nimi (validace F05). Operace modelů a kapitol z M2 (#46,
 ([ADR 0005](../adr/0005-obsah-v1.md)), operace kvízů, pokusů a výsledků z M3 (#56, #58, #113) položka M3-1
 ([ADR 0006](../adr/0006-kvizy-v1.md)), operace v1.1 (postup čtení, obrázky, skupiny s kódem, hledání studentů,
 vlastní pokusy, náhled dopadů) položka V11-1 ([ADR 0007](../adr/0007-rozsireni-v11.md)); dokud je položky vlny 2–4
-neimplementují, nesou v kontraktu `x-mish-status: planned`.
+neimplementují, nesou v kontraktu `x-mish-status: planned`. Operace analytiky učení (fáze 3) doplnila položka AN-1 ([ADR 0008](../adr/0008-analytika-uceni.md)); nesou
+`x-mish-status: planned` a jmenují položku AN-5…AN-9, která je implementuje.
 
 ## Otevřené otázky
 

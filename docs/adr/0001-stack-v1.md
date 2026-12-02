@@ -1,6 +1,6 @@
 # 0001 – Stack a architektura v1
 
-- **Stav:** přijato; frontend změněn 27. 11., antivirus upřesněn 28. 11., frontend ověřen prototypem 28. 11. (viz [Historie změn](#historie-změn))
+- **Stav:** přijato; frontend změněn 27. 11., antivirus upřesněn 28. 11., frontend ověřen prototypem 28. 11.; **analytiku učení nahrazuje [0008](0008-analytika-uceni.md)** (2. 12.) (viz [Historie změn](#historie-změn))
 - **Datum:** 2026-11-27
 - **Issue:** #5 (validace stacku), rozhodnutí zapsané v jeho těle v sekci „Rozhodnutí“
 - **Navazuje na:** epic #1, návrh služeb #2, Kafka #3, analytika #4, hosting [0002](0002-hosting.md),
@@ -335,3 +335,4 @@ nepokrývá.
 | 2026-11-27 | **Frontend změněn** (rozhodnutí uživatele v #5): místo jedné SPA **Module Federation hned** — shell + remote za řez, sdílené singletony, stavěné a nasazované společně, jedna verze. Původní varianta je teď A2. Backend beze změny. | ověřit architekturu MF už ve v1 bez režie nezávislých verzí |
 | 2026-11-28 | **Antivirus upřesněn** (rozhodnutí uživatele [D3](README.md#rozhodnutí-m0)): clamd přímým voláním jako krok `VIRUS_SCAN` asynchronní operace zpracování modelu, ne uvnitř HTTP požadavku nahrání. Původní znění je varianta E2. | jeden vzor pro dlouhé operace (#123, #117); 150MB soubor nesmí držet HTTP požadavek |
 | 2026-11-28 | **Výsledek prototypu MF** doplněn: nástroj Rsbuild + `@module-federation/enhanced`, Three.js a React se stahují jednou, rozpočty LCP, CLS a velikostí rout drženy, `remoteEntry` 14,2 kB nad rozpočtem 10 kB (návrh 15 kB); rozhodnutí platí. | prototyp v `prototypes/mf/` (#5) |
+| 2026-12-02 | **Analytiku učení nahrazuje [ADR 0008](0008-analytika-uceni.md)** (rozhodnutí uživatele R69, fáze 3): řádek „Analytika učení: učební události se ve v1 nesbírají“ (F04), přijaté riziko „data z pilotu a prvního semestru se nezachytí“ a spouštěč Kafky „začne se sbírat analytika učení“ už neplatí; analytika je modul v monolitu nad stávajícím outboxem (R70), spouštěče Kafky a ClickHouse jsou v ADR 0008 R82. Text výše se nepřepisuje. | aplikace nemá data (D8), analytika má sbírat od prvního dne pilotu |

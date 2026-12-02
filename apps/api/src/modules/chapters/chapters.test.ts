@@ -1399,16 +1399,24 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
   it('covers every cell of chapter.* (without import/search, M2-11/M2-9) and access-grant.manage', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     // Actions not served yet (ADR 0007 „Kontrakty dopředu“): no operations (contractGap) or only operations marked
-    // x-mish-status: planned in the contract; the implementing item adds their routes and cases here.
-    const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/chapter.yaml'), 'utf8')) as {
-      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
-    };
+    // x-mish-status: planned in the contract; the implementing item adds their routes and cases here. Every contract
+    // file counts: an action of this object may cover an operation of another module (ADR 0008: chapter.read-reach
+    // and quiz.read-study-impact are served by analytics.yaml).
+    const apiDir = path.join(repoRoot, 'docs/api');
     const planned = new Set(
-      Object.values(contract.paths).flatMap((p) =>
-        Object.values(p)
-          .filter((o) => o['x-mish-status'] === 'planned')
-          .map((o) => o.operationId),
-      ),
+      fs
+        .readdirSync(apiDir)
+        .filter((f) => f.endsWith('.yaml'))
+        .flatMap((f) => {
+          const contract = parse(fs.readFileSync(path.join(apiDir, f), 'utf8')) as {
+            paths?: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
+          };
+          return Object.values(contract.paths ?? {}).flatMap((p) =>
+            Object.values(p)
+              .filter((o) => o['x-mish-status'] === 'planned')
+              .map((o) => o.operationId),
+          );
+        }),
     );
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
