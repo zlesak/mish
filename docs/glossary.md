@@ -38,6 +38,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003); ve v1.1 jen skupiny, obrazovky v remotu `chapters` ([ADR 0007](adr/0007-rozsireni-v11.md) R60) |
 | `operations` | `/operations` | — (UI ve shellu) | společný zdroj pro dlouhé operace (stav, SSE); frontu úloh pod ním dává `@mish/service-kit` |
 | `users` | `/users` | — (UI ve shellu, #113) | známí uživatelé pro výběr vlastníka ([ADR 0005](adr/0005-obsah-v1.md) R32) |
+| `analytics` | `/analytics`, `/learning-events` | — (UI v remotech `quizzes`, `chapters`, `models` a ve shellu) | analytika učení, kolekce `analytics_statements`, `analytics_preferences`, `analytics_rollups` ([ADR 0008](adr/0008-analytika-uceni.md) R70, R75); samostatný remote nevzniká |
 
 ## Obecné
 
@@ -188,7 +189,7 @@ Typy otázek (`QuestionType`):
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
 | operace | operation | dlouhá operace se stavem (`Operation`, `/operations/{id}`) | — |
-| druh operace | operation kind | `file-check`, `model-processing`, `chapter-import-moodle`, `search-reindex`, `personal-data-erasure` | — |
+| druh operace | operation kind | `file-check`, `model-processing`, `chapter-import-moodle`, `search-reindex`, `personal-data-erasure`, `analytics-export` (fáze 3) | — |
 | stav operace | operation state | `queued`, `running`, `succeeded`, `failed`, `cancelled` | — |
 | krok | step | kód aktuálního kroku operace (`VIRUS_SCAN`, `TEXTURES`, `INDEXING`) | — |
 | úloha | job | položka fronty úloh v Mongu, která operaci vykonává | — |
@@ -198,6 +199,21 @@ Typy otázek (`QuestionType`):
 | auditní stopa | audit trail | záznam změn a neúspěchů (AUD) | — |
 | reindex | reindex | přepočet indexu hledání z primárních dat | — |
 | příznak funkce | feature flag | přepínač nehotové nebo postupně zapínané funkce přes systém příznaků (OpenFeature, [D4](adr/README.md#rozhodnutí-m0), #101) | — |
+
+## Analytika učení
+
+[ADR 0008](adr/0008-analytika-uceni.md), [`analytics.md`](analytics.md).
+
+| cs | en | Význam | Nesoulad |
+|---|---|---|---|
+| učební událost (záznam) | learning event, learning statement (`LearningEventRecorded`, `LearningStatement`) | jedna věc, kterou student udělal (otevřel kapitolu, dočetl podkapitolu, dokončil pokus, četl, prohlížel model), ve tvaru podmnožiny xAPI se slovesem ADL; ukládá se v `analytics_statements` | #30 „xAPI statement“ |
+| pseudonym studenta | learner key (`learnerKey`, v záznamu `k`) | prvních 16 bajtů HMAC-SHA-256 ze `sub` s tajným klíčem `ANALYTICS_LEARNER_KEY` v base64url (128 bitů); jediná identita studenta v analytice (R73) | — |
+| vrstva T0 / T1 / T2 | tier T0 / T1 / T2 | T0 = přehled z existujících výsledků (nic se nesbírá), T1 = události ze serveru, T2 = události z prohlížeče (R71) | — |
+| námitka | objection (`objection`) | student nesouhlasí se sběrem (čl. 21 GDPR): T2 se přestane posílat i přijímat a student se vynechá z agregací (R74) | — |
+| dosah kapitoly | chapter reach | kolik studentů otevřelo a dočetlo podkapitoly, jen při ≥ 5 studentech (R75) | — |
+| slabé místo | weak spot | kvíz, jehož poslední výsledek studenta je pod 60 % (R76) | — |
+| rozlišovací schopnost | discrimination | rozdíl úspěšnosti otázky u horních a dolních 27 % studentů (R75) | — |
+| matice záměn oblastí | area confusion | kolikrát studenti u otázky na texturu vybrali kterou oblast (R75) | — |
 
 ## Nesoulady
 

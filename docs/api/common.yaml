@@ -166,13 +166,16 @@ components:
       description: |
         Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
         souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
-        zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
+        zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export
+        učebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,
+        `x-mish-status: planned`, implementuje AN-9).
       enum:
         - file-check
         - model-processing
         - chapter-import-moodle
         - search-reindex
         - personal-data-erasure
+        - analytics-export
 
     OperationState:
       type: string
@@ -217,8 +220,10 @@ components:
           properties:
             type:
               type: string
-              enum: [model, model-upload, chapter, search-index, user]
-              description: '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'
+              enum: [model, model-upload, chapter, search-index, user, learning-export]
+              description: |
+                `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
+                = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
             id:
               type: string
             location:
@@ -229,11 +234,13 @@ components:
           description: |
             Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
             `chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`
-            (upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.
+            (upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy
+            výsledek nemají (`null`), výsledný zdroj je v `resource`.
           anyOf:
             - $ref: '#/components/schemas/FileCheckResult'
             - $ref: '#/components/schemas/MoodleImportSummary'
             - $ref: '#/components/schemas/ModelProcessingResult'
+            - $ref: '#/components/schemas/LearningExportResult'
             - type: 'null'
         error:
           description: U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`).
@@ -325,6 +332,23 @@ components:
           type: string
           format: date-time
           description: Kdy úklid soubor smaže, pokud ho do té doby nepoužije žádný model.
+
+    LearningExportResult:
+      type: object
+      x-mish-status: planned
+      description: |
+        Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):
+        kolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor
+        (`downloadLearningExport`).
+      required: [statementCount, expiresAt]
+      additionalProperties: false
+      properties:
+        statementCount:
+          type: integer
+          minimum: 0
+        expiresAt:
+          type: string
+          format: date-time
 
     UploadedFileType:
       type: string

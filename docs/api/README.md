@@ -18,6 +18,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
 | [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users`, `/users/students` (v1.1) |
 | [`docs.yaml`](docs.yaml) | `docs` (návody dokumentace pro role, M2-14a) | `/docs/**` |
+| [`analytics.yaml`](analytics.yaml) | `analytics` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md)) | `/learning-events`, `/analytics/**` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
 Označení D1–D8 v textu jsou rozhodnutí M0 zapsaná v issues, přehled v
@@ -70,7 +71,7 @@ do existující #52 po v1). Generovaný klient je smí vystavit, implementace ne
 
 **Kontrakty dopředu (`x-mish-status: planned`, v1.1).** Operace, parametr nebo vlastnost, kterou kontrakt popisuje
 dřív, než ji aplikace implementuje, nese `x-mish-status: planned` a popis jmenuje položku, která ji implementuje
-(např. „**v1.1, implementuje V11-4**“), nebo „po v1.1“ (kurzy). Aplikace pro plánovanou operaci nemá route (`404`),
+(např. „**v1.1, implementuje V11-4**“, ve fázi 3 „**Fáze 3, implementuje AN-7**“), nebo „po v1.1“ (kurzy). Aplikace pro plánovanou operaci nemá route (`404`),
 generovaný klient ji vystavit smí. Nová akce matice u operace, kterou aplikace už obsluhuje, má do implementace
 `operations: []` a `contractGap` (matice by jinak platila nad starým kódem). Implementující položka značku odstraní.
 Jediná povolená hodnota hlídá Spectral (`mish-status-known`); důvod v [ADR 0007](../adr/0007-rozsireni-v11.md)
@@ -240,7 +241,10 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 `getModelUsage`), chapter 3 (`publishChapter`, `unpublishChapter`, `changeChapterOwner`), users 1 (`listUsers`)
 = **65**; docs 3 (M2-14a) = **68**; v M3 ([ADR 0006](../adr/0006-kvizy-v1.md)) quiz 3 (`publishQuiz`, `unpublishQuiz`,
 `changeQuizOwner`), assessment 4 (`getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`,
-`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`.
+`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`. Ve fázi 3 přibylo v
+`analytics.yaml` 9 plánovaných operací (`ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
+`updateMyLearningPreferences`, `getChapterReach`, `getModelProblemAreas`, `getQuizStudyImpact`, `startLearningExport`,
+`downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)).
 
 ### Schémata
 
@@ -365,6 +369,18 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
     stav kódu (`JoinCodeState`), aby kód nebyl v dalších odpovědích, logu ani cache.
 34. **Obrázky kapitol jako soubory pod kapitolami** (`/chapters/images`, v1.1 R58): stažení s tokenem jako soubory
     modelu (rozhodnutí 23), přístup přes kapitolu, která obrázek používá; blok `image` nese `file.imageId`.
+35. **Učební události z prohlížeče s tokenem, ne veřejně** (`ingestLearningEvents`, `POST /learning-events`, fáze 3
+    [ADR 0008](../adr/0008-analytika-uceni.md) R78): na rozdíl od RUM (R23, `sendBeacon` bez tokenu) jsou to osobní
+    údaje, proto `fetch` s `keepalive` a `Authorization`; identitu klient neposílá, server ji vezme z tokenu a zapíše
+    jen pseudonym. Vypnutý sběr je `404` jako každá route za příznakem, `413`/`429` jako u RUM s kódem
+    `REQUEST_INVALID`: nový `ProblemCode` analytika nepotřebuje.
+36. **Analytika studenta bez id uživatele** (`/analytics/me/*`, R76, R77): student vidí jen sebe a žádná operace
+    analytiky nebere id ani pseudonym uživatele, takže cizí data nejde ani adresovat. Agregace pro učitele jsou pod
+    objektem, ke kterému patří (`/analytics/chapters/{id}`, `/models/{id}`, `/quizzes/{id}`), a oprávnění k nim má akce
+    toho objektu (`chapter.read-reach`, `model.read-problem-areas`, `quiz.read-study-impact`).
+37. **Export jako asynchronní operace se souborem jen pro iniciátora** (`startLearningExport` → `analytics-export`,
+    `downloadLearningExport`, R80): soubor má vlastní adresu pod analytikou, protože jde o NDJSON ke stažení s tokenem
+    a 24h platností; `Operation.resource` (`learning-export`) na něj míří, `Operation.result` nese jen počet a platnost.
 
 ## Otevřené otázky
 

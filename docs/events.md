@@ -5,7 +5,8 @@ Události, které si moduly monolitu posílají přes **outbox** (ADR 0001, [ADR
 frontendem a backendem: modul, který událost vydává, nesmí změnit její tvar bez nové verze, a modul, který ji čte,
 se smí spolehnout jen na to, co je tady. Rozhodnutí, která katalog zapisuje, jsou v
 [ADR 0005](adr/0005-obsah-v1.md) (R25–R27), [ADR 0006](adr/0006-kvizy-v1.md) (R27 pro kvízy, R49) a
-[ADR 0007](adr/0007-rozsireni-v11.md) (smazání skupiny, CRS-020).
+[ADR 0007](adr/0007-rozsireni-v11.md) (smazání skupiny, CRS-020) a [ADR 0008](adr/0008-analytika-uceni.md) (učební
+události, R71–R73).
 
 ## Proč události a ne volání
 
@@ -45,6 +46,11 @@ odpovědí, odpovědi studentů; T-B3-06, AUD-003).
 Outbox je mimo dosah výmazu osobních dat (#110) i retence dokumentů a po v1 se má dát přesměrovat do Kafky (#16),
 kde by obsah zůstal kopírovaný. Konzument, který obsah potřebuje (index hledání), si ho přečte přes veřejné API
 vlastníka dat, a tak vždy vidí aktuální stav, ne stav v okamžiku události.
+
+**Jediná výjimka je `LearningEventRecorded`** (fáze 3, [ADR 0008](adr/0008-analytika-uceni.md) R72, níže): nese
+pseudonym studenta `k` a výsledky otázek v uzavřeném formátu. Pseudonym je pořád osobní údaj, proto ho výmaz
+analytiky maže i z outboxu (čekající, zveřejněné i `dead` záznamy), a obsah psaný uživatelem (text otevřené odpovědi)
+ani u ní do outboxu nesmí.
 
 ### Pořadí není zaručené, ani v rámci agregátu
 
@@ -116,9 +122,11 @@ nese `ownerId`, aby projekce v `assessment` znala posledního vlastníka, i kdy�
 
 ### Pokusy a výsledky (modul `assessment`)
 
-`assessment` ve v1 **žádné události nevydává**. Data pokusu a výsledku jsou osobní údaje studenta (kdo, kdy, s jakým
-skóre) a outbox je mimo dosah výmazu (#110); události pro analytiku se ve v1 nesbírají (ADR 0001, F04). Přehled po
-kvízu (#56) se počítá z výsledků v `assessment`, ne z událostí.
+`assessment` **žádné doménové události nevydává**. Data pokusu a výsledku jsou osobní údaje studenta (kdo, kdy, s jakým
+skóre) a obecný outbox je mimo dosah výmazu (#110). Přehled po kvízu (#56) se počítá z výsledků v `assessment`, ne
+z událostí. **Od fáze 3 vydává učební události podle R72** ([ADR 0008](adr/0008-analytika-uceni.md), sekce
+[Události fáze 3](#události-fáze-3)): `LearningEventRecorded` s pseudonymem, kterou výmaz analytiky z outboxu maže.
+Dřívější „události pro analytiku se ve v1 nesbírají“ (ADR 0001, F04) nahradilo ADR 0008.
 
 ## Události v1.1
 
@@ -143,6 +151,61 @@ nálezu zápis zruší a vrátí `422 GROUP_NOT_FOUND`. Takové zpřístupnění
 každém požadavku (ADR 0003, CRS-016, S6), takže odchod ze skupiny platí hned; událost o změně členství by ve v1.1
 nikdo nečetl (pro budoucí kurzy ji přidá jejich issue).
 
+## Události fáze 3
+
+[ADR 0008](adr/0008-analytika-uceni.md) (R71–R73, R79). `version: 1`. Implementují AN-2 (`LearningEventPublisher`
+v `@mish/service-kit`, konzument, `outbox.purge`) a AN-3 (producenti).
+
+### Učební události (moduly `chapters`, `assessment` → `analytics`)
+
+| Událost | Kdy | `data` | Konzumenti |
+|---|---|---|---|
+| `LearningEventRecorded` | při zapnutém `analytics.collect` a jen pro přihlášeného s rolí `student` bez `teacher`/`admin` (AN-012): `chapters` – otevření kapitoly nejvýš 1× za 30 min na studenta a kapitolu (AN-010) a první dočtení podkapitoly (AN-011) v `updateChapterReadingProgress`; `assessment` – založení pokusu (`startQuizAttempt`, `201`) a právě jeden záznam na dokončený pokus (odevzdání, líné i úlohou uzavřené, AN-013); vždy ve stejné transakci jako zápis dat (AN-014, ASM-066, CH-036) | `LearningStatement` bez `_id` a `stored` (tvar níže) | `analytics`: zapíše záznam do `analytics_statements` s `_id` = `eventId` (duplicita = už zpracováno, AN-005); neplatný záznam do dead-letter bez logu obsahu |
+
+**Agregát** `{ type: 'learner', id: k }`. **Idempotence:** `eventId` = `statementId` = `_id` záznamu. **Pořadí nevadí:**
+záznamy jsou nezávislá fakta (nic se nepřepisuje ani nemaže podle pozdější události), takže verze agregátu ani
+náhrobek nejsou potřeba. **Výmaz** (`AnalyticsPublicApi.erase(sub)`, AN-004): z `sub` spočítá `k` a smaže záznamy,
+preference i záznamy outboxu `type = 'LearningEventRecorded'` a `data.k = k` ve všech stavech (`outbox.purge`).
+**Log:** jen `type` a `eventId`, nikdy `data`. Události z prohlížeče (T2) outbox nepoužívají: příjem
+`ingestLearningEvents` je v modulu `analytics` a zapisuje rovnou (AN-7).
+
+### Tvar záznamu `LearningStatement`
+
+Kompaktní záznam ve tvaru xAPI (pole zkrácená kvůli velikosti; export ho rozepíše na xAPI 1.0.3, AN-9). Závazný pro
+AN-2, AN-3, AN-7 a AN-9; zod schéma `learningStatementSchema` v `@mish/service-kit` (AN-2) neznámé pole odmítne.
+
+```ts
+interface LearningStatement {
+  _id: string;                 // statementId = eventId outboxu (T1) nebo UUID od serveru (T2); idempotence
+  k: string;                   // learnerKey = base64url(prvních 16 bajtů HMAC-SHA-256(sub, ANALYTICS_LEARNER_KEY)), 22 znaků (128 bitů)
+  v: 'experienced' | 'completed' | 'attempted' | 'answered' | 'interacted';
+  o: { t: 'chapter' | 'subchapter' | 'quiz' | 'model' | 'model-area'; id: string; p?: string }; // p = rodič (chapterId, modelId)
+  r?: {
+    completion?: 'submitted' | 'expired';
+    score?: number;            // 0–1 (percentage / 100)
+    durationMs?: number;       // T2: ≤ 30 min, T1 dokončení: endedAt − startedAt
+    q?: { id: string; o: 'correct' | 'incorrect' | 'unanswered'; resp?: string[]; key?: string[]; lastMs?: number; off?: true }[];
+    rot?: number; zoom?: number; tex?: number;   // T2 model: počty gest, ne proud
+    uv?: [number, number];     // T2 výběr oblasti: zaokrouhleno na 1/256
+  };
+  c: { quizId?: string; chapterId?: string; modelId?: string; modelVersion?: number; attempt?: number; src: 'server' | 'client'; rel: string };
+  ts: Date;                    // kdy se stalo (čas serveru; T2 čas přijetí, ne čas klienta)
+  stored: Date;
+}
+```
+
+- `resp`/`key` jsou **jen uzavřené formáty**: id možností (`itemId`, R41), pořadí id, páry id, barva oblasti
+  (`#rrggbb`) u textury. **Otevřená odpověď se do záznamu nedává** (volný text studenta, T-B3-06) – špatné otevřené
+  odpovědi počítá AN-4 z výsledků (AN-002).
+- **Žádné `attemptId`, `resultId`, `sub`, jméno, e-mail, IP, `User-Agent`** (AN-001, AN-002). `attemptId` by dovolil
+  spojit záznam s `assessment_attempts.userId` triviálně – proto jen pořadí pokusu `c.attempt`. Spojení přes `quizId`
+  a čas tím nezmizí: záznamy jsou pseudonymizované, ne anonymní (ADR 0008 R73).
+- `lastMs` = `answers[q].savedAt − startedAt`; `off: true`, když odpověď přišla dávkou po výpadku (R79) – do „došel
+  čas“ se nepočítá.
+- `c.rel` = verze vydání (server: verze app, klient: `release` z dávky).
+- Slovník sloves a objektů po vrstvách je v ADR 0008 R71; slovesa → IRI ADL `http://adlnet.gov/expapi/verbs/<verb>`,
+  objekty → `https://<origin>/xapi/activities/<t>/<id>` (origin z `ANALYTICS_EXPORT_ORIGIN`, AN-9).
+
 ## Projekce a co UI ukáže, než doběhnou (AS-05)
 
 | Projekce | Modul | Plní ji | Před doběhnutím konzumenta | Primární data |
@@ -151,6 +214,7 @@ nikdo nečetl (pro budoucí kurzy ji přidá jejich issue).
 | Použití modelu (R27) | `models` | `ChapterModelsChanged`, `ChapterDeleted`, `QuizModelsChanged`, `QuizDeleted` (ADR 0006) | „Kde se model používá“ může chvíli ukazovat předchozí stav. Smazání se rozhoduje proti stejné projekci **při zápisu** (W7-B), takže okno souběhu (ms) skončí buď `409 MODEL_IN_USE`, nebo smazaným modelem, který kapitola, uložená ve stejném okamžiku, ukáže jako „Model teď není dostupný“, nikdy chybou; kvíz uložený ve stejném okamžiku ukáže učiteli nález v `issues` a student dostane `422 QUIZ_NEEDS_REPAIR` (ADR 0006 R43). | model v `models` |
 | Vlastník kvízu (ADR 0006 R49) | `assessment` | `QuizChanged`, `QuizDeleted` (náhrobek s posledním vlastníkem) | Po změně vlastníka (`changeQuizOwner`) vidí výsledky kvízu nový vlastník až po doběhnutí konzumenta (obvykle do sekundy) a do té doby je vidí předchozí; UI na to neupozorňuje: okno je kratší než cesta na stránku výsledků. Výsledek kvízu, jehož `QuizChanged` ještě nedoběhl, vidí jen student a správce. Smazaný kvíz: výsledky vidí poslední vlastník. | vlastník v `quizzes` (`ownerId`) |
 | Zpřístupnění smazané skupiny (ADR 0007, CRS-020) | `chapters` | `GroupDeleted` | Panel zpřístupnění kapitoly může chvíli ukazovat zpřístupnění skupině s `groupName: null` („Smazaná skupina“). **Přístup nedává nikomu**: členství se čte synchronně z `courses` a smazaná skupina nemá členy. | skupina v `courses` |
+| Učební záznamy (ADR 0008 R72) | `analytics` | `LearningEventRecorded` (T1); příjem z prohlížeče zapisuje přímo (T2) | Přehledy analytiky (dosah, problémové oblasti, Moje studium) mohou chvíli nezahrnovat právě dokončený pokus nebo dočtenou podkapitolu; UI to neoznačuje, jde o trend, ne o výsledek (výsledek pokusu je hned v `assessment`). | výsledky v `assessment`, postup čtení v `chapters` |
 | Známí uživatelé (R32) | `users` | zápis při přihlášeném požadavku (ne událost) | Učitel, který se ještě nepřihlásil, ve výběru vlastníka není; UI to řekne. Změna role se projeví při dalším přihlášení. | Keycloak |
 
 ## Jak přidat událost

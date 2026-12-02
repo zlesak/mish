@@ -19,4 +19,10 @@ export const NOT_A_KEY = new Set([
  * into it; the service test of the condition holds the rule there (M3-5 canary test). The value is the one schema of
  * the same file the property may hold: exactly a $ref (or allOf with that single $ref) to it, nothing else inside.
  */
-export const REVEALED_KEY = new Map([['QuizResultItem.properties.correctAnswer', 'CorrectAnswer']]);
+export const REVEALED_KEY = new Map([
+  ['QuizResultItem.properties.correctAnswer', 'CorrectAnswer'],
+  // analytics.yaml (ADR 0008 R76, AN-032): the area the student should have picked, named – the key in the student's
+  // terms; the summary carries it only for a result that may show correct answers (R47).
+  ['WeakSpot.properties.areas', 'WeakSpotAreas'],
+  ['ModelAreaRecommendation.properties.area', 'LearningArea'],
+]);

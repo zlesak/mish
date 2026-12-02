@@ -43,7 +43,7 @@ rules:
     then:
       function: pattern
       functionOptions:
-        match: "^(chapter|model|quiz|attempt|result|course|group|enrollment|access-grant|operation|search|user|documentation|audit|personal-data)\\.[a-z][a-z-]*$"
+        match: "^(chapter|model|quiz|attempt|result|course|group|enrollment|access-grant|operation|search|user|documentation|audit|personal-data|learning-event|analytics)\\.[a-z][a-z-]*$"
 
   # Operace, parametr nebo vlastnost, kterou kontrakt popisuje dopředu (implementuje uvedená položka, ADR 0007
   # „Kontrakty dopředu“), nese x-mish-status: planned; jiná hodnota je překlep, který by značku tiše zneplatnil

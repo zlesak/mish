@@ -17,8 +17,14 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       rum: true,
       'models.conversion': true,
       'chapters.moodle-import': true,
+      'analytics.client': false,
     });
-    expect(parseFlagConfig('')).toEqual({ rum: true, 'models.conversion': true, 'chapters.moodle-import': true });
+    expect(parseFlagConfig('')).toEqual({
+      rum: true,
+      'models.conversion': true,
+      'chapters.moodle-import': true,
+      'analytics.client': false,
+    });
   });
 
   it('a value from the configuration overrides the default', () => {
@@ -26,17 +32,22 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       rum: false,
       'models.conversion': true,
       'chapters.moodle-import': true,
+      'analytics.client': false,
     });
     expect(parseFlagConfig('{"models.conversion":false}')).toEqual({
       rum: true,
       'models.conversion': false,
       'chapters.moodle-import': true,
+      'analytics.client': false,
     });
     expect(parseFlagConfig('{"chapters.moodle-import":false}')).toEqual({
       rum: true,
       'models.conversion': true,
       'chapters.moodle-import': false,
+      'analytics.client': false,
     });
+    // ADR 0008 R74: the browser collector is off by default (production until the DPO approves), on by configuration.
+    expect(parseFlagConfig('{"analytics.client":true}')['analytics.client']).toBe(true);
   });
 
   it.each([
@@ -50,9 +61,17 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
   });
 
   it('the web gets only flags marked web: true', () => {
-    expect(webFlagValues({ rum: false, 'models.conversion': true, 'chapters.moodle-import': true })).toEqual({
+    expect(
+      webFlagValues({
+        rum: false,
+        'models.conversion': true,
+        'chapters.moodle-import': true,
+        'analytics.client': true,
+      }),
+    ).toEqual({
       rum: false,
       'chapters.moodle-import': true,
+      'analytics.client': true,
     });
     expect(Object.keys(webFlagValues(parseFlagConfig(undefined)))).toEqual(
       Object.entries(FLAGS)

@@ -1,0 +1,900 @@
+openapi: 3.1.0
+info:
+  title: MISH – modul analytics
+  version: 0.1.0
+  summary: Učební události (xAPI, pseudonymně), přehledy analytiky pro učitele a studenta, námitka a export pro výzkum.
+  description: |
+    Nový modul fáze 3 ([ADR 0008](../adr/0008-analytika-uceni.md), R69–R83). Modul `analytics` v monolitu ukládá
+    učební události ve tvaru podmnožiny xAPI do kolekce `analytics_statements` (tvar záznamu v
+    [katalogu událostí](../events.md#události-fáze-3)) a počítá z nich přehledy na čtení (R70). Záznam nikdy nenese
+    `sub`, jméno, e-mail, IP, `User-Agent`, `attemptId` ani volný text studenta: student je jen pseudonym
+    `learnerKey` = prvních 16 bajtů HMAC-SHA-256(`sub`, `ANALYTICS_LEARNER_KEY`) v base64url (128 bitů, R73). Je to
+    **pseudonymizace, ne anonymizace**: kdo má databázi, spojí záznamy T1 s pokusy a výsledky v `assessment` (kvíz
+    a čas), takže GDPR platí v plném rozsahu; pseudonym chrání export, logy a outbox, ne přístup k DB. Účel, kategorie dat,
+    retence, kdo co vidí a námitka jsou v [`docs/analytics.md`](../analytics.md) (návrh pro pověřence, #33, #110).
+
+    **Tři vrstvy (R71).** T0 = přehled kvality otázek z existujících výsledků (`assessment`, nic nového se nesbírá,
+    rozšíření `getQuizResultsOverview`); T1 = události, které vydává server (`chapters`, `assessment`) přes outbox
+    (`LearningEventRecorded`); T2 = události z prohlížeče (`ingestLearningEvents`). Sběr T1 a příjem T2 zapíná
+    příznak `analytics.collect`, sběrač v prohlížeči `analytics.client` (R74, [příznaky](../feature-flags.md));
+    v produkci jsou oba vypnuté, dokud pověřenec neschválí (#110).
+
+    **Kdo co vidí (R77).** Student jen sám sebe (`learnerKey` z jeho tokenu – žádná operace nebere id uživatele);
+    učitel jen agregace vlastních kapitol, modelů a kvízů s **k ≥ 5** studenty (kromě toho, co už vidí ve výsledcích
+    svých kvízů), nikdy aktivitu jednotlivce; správce všechny agregace a export. Studenti s námitkou (čl. 21) se
+    z agregací vynechávají celí (AN-052).
+
+    **Kontrakt dopředu.** Všechny operace nesou `x-mish-status: planned` a v popisu položku, která je implementuje
+    (AN-5…AN-9, ADR 0007 „Kontrakty dopředu“); aplikace pro ně zatím nemá route (`404`).
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api
+    description: API gateway (nginx)
+security:
+  - keycloakJwt: []
+tags:
+  - name: analytics
+    description: Analytika učení (fáze 3, ADR 0008).
+paths:
+  /learning-events:
+    post:
+      tags: [analytics]
+      operationId: ingestLearningEvents
+      summary: Přijmout dávku učebních událostí z prohlížeče (T2)
+      description: |
+        **Fáze 3, implementuje AN-7** ([ADR 0008](../adr/0008-analytika-uceni.md) R71, R74, R78, R79, R81; AN-040…AN-046).
+        Sběrač `@mish/learning` posílá nejvýš jednu dávku za 30 s a při skrytí stránky (`fetch` s `keepalive`
+        a hlavičkou `Authorization` – ne `sendBeacon`, token nikdy v URL). **Identitu klient neposílá:** server vezme
+        `sub` z tokenu a zapíše jen pseudonym (AN-040). Klient smí jen tři druhy událostí níže, které server převede
+        na slovesa `experienced` (podkapitola) a `interacted` (model, oblast modelu); slovesa T1 (`attempted`,
+        `completed`) z prohlížeče nejdou (AN-041, S4).
+
+        Pořadí kontrol: tělo ≤ 8 kB (`413`, middleware před guardy jako u RUM) → token (`401`) → příznak
+        `analytics.collect` (vypnuto = `404 NOT_FOUND`, jako RUM) → limit 120 událostí/min na uživatele a 6 000/min na proces (`429` s `Retry-After`) → přísné
+        schéma (`400`, celá dávka odmítnutá, nic se nezapíše). Potom po událostech: student s námitkou (AN-050),
+        nebo přihlášený s rolí `teacher` či `admin` (AN-012: záznamy jen studentů) → `202` a nic se nezapíše;
+        objekt, který volající nesmí číst (kapitola, podkapitola mimo osnovu, nepublikovaný cizí model, kvíz bez
+        běžícího pokusu volajícího), se zahodí a jen započte (AN-044). Hodnoty server ořízne (AN-045): doba na
+        30 min, počty gest na 10 000, UV na násobky 1/256. Čas záznamu je čas přijetí serverem, ne čas klienta.
+        Log příjmu nese jen počty, nikdy pseudonym ani obsah události (S9).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [learning-event.ingest]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningEventBatch'
+      responses:
+        '202':
+          description: Dávka přijata (i když se z ní kvůli námitce, roli nebo nečitelnému objektu nic nezapsalo).
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          description: Sběr je vypnutý (příznak `analytics.collect`, kód `NOT_FOUND`); klient nerozliší vypnutý sběr od neexistující route.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '413':
+          description: Tělo je větší než 8 kB (`REQUEST_INVALID`, titulek `Payload too large`); dávka se zahodí.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '429':
+          description: |
+            Překročen limit (120 událostí za minutu na uživatele, 6 000 na proces; po IP `limit_req zone=learning`
+            v nginx), kód `REQUEST_INVALID`, titulek `Too many requests`, hlavička `Retry-After`. Dávka se zahodí;
+            sběrač ji po 3 neúspěších zahodí i u sebe (AN-046).
+          headers:
+            Retry-After:
+              description: Za kolik sekund jde poslat další dávku.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+  /analytics/me/summary:
+    get:
+      tags: [analytics]
+      operationId: getMyLearningSummary
+      summary: Moje studium – souhrn pro studenta
+      description: |
+        **Fáze 3, implementuje AN-6** ([ADR 0008](../adr/0008-analytika-uceni.md) R76; AN-030…AN-033). Jen data
+        přihlášeného (pseudonym z tokenu, AN-030): rozečtené a dočtené kapitoly (z postupu čtení modulu `chapters`),
+        slabá místa = kvízy, jejichž poslední výsledek je pod 60 % (AN-031), doporučení a průměry kvízů. Doporučení
+        „oblast v modelu“ a názvy oblastí u slabého místa jsou **jen u výsledku, který dovoluje zobrazit správné
+        odpovědi** (R47, AN-032), jinak by prozradily klíč. Průměr kvízu (`cohort`) jen při ≥ 5 studentech, nikdy
+        pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [analytics.read-own]
+      responses:
+        '200':
+          description: Souhrn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningSummary'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /analytics/me/data:
+    get:
+      tags: [analytics]
+      operationId: getMyLearningData
+      summary: Data o mém učení – co se o mně sbírá (transparentnost)
+      description: |
+        **Fáze 3, implementuje AN-8** ([ADR 0008](../adr/0008-analytika-uceni.md) R74; AN-051). Kategorie
+        záznamů přihlášeného s počty, nejstarší záznam, retence, stav námitky a stav sběru (příznaky). Sběrač T2 se
+        podle odpovědi rozhodne, zda se vůbec načte (`collection.client` a bez námitky, AN-046). Jen vlastní data
+        (pseudonym z tokenu); učitel ani správce data jiného studenta touto cestou nedostanou.
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [analytics.read-own]
+      responses:
+        '200':
+          description: Přehled vlastních dat.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningData'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /analytics/me/preferences:
+    put:
+      tags: [analytics]
+      operationId: updateMyLearningPreferences
+      summary: Podat nebo vzít zpět námitku proti sběru
+      description: |
+        **Fáze 3, implementuje AN-8** ([ADR 0008](../adr/0008-analytika-uceni.md) R74; AN-050, AN-052, AUD-010).
+        `objection: true` = námitka podle čl. 21 GDPR: příjem T2 od přihlášeného nic nezapíše (server ji ověří při
+        každém příjmu, ne jen klient), sběrač přestane posílat bez obnovení stránky a student se vynechá ze všech
+        agregací (celý, ne jen nové záznamy, AN-052). Námitka se ukládá podle pseudonymu (`analytics_preferences`),
+        ne v `users`. Zápis je idempotentní; změna se zapíše do auditu `analytics.objection` bez obsahu (AUD-010).
+      x-mish-status: planned
+      x-mish-roles: []
+      x-mish-permission: [analytics.preferences-own]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningPreferencesInput'
+      responses:
+        '200':
+          description: Uložený stav.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningPreferences'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /analytics/chapters/{chapterId}/reach:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    get:
+      tags: [analytics]
+      operationId: getChapterReach
+      summary: Dosah kapitoly – kolik studentů otevřelo a dočetlo podkapitoly
+      description: |
+        **Fáze 3, implementuje AN-5** ([ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 3, R77; AN-026,
+        AN-027). Jen vlastník kapitoly a správce (`chapter.read-reach`); jiný učitel `403`, student `403
+        ROLE_REQUIRED`, neexistující kapitola `404`. Počítá z T1 (otevření, dočtení) a T2 (medián doby čtení)
+        přes různé studenty bez studentů s námitkou. Při méně než 5 studentech (`sufficient: false`) vrátí jen
+        `learnerCount` a prázdné `subchapters` („Zatím málo dat“) – práh drží server, ne UI (S3). Počet u podkapitoly
+        (`opened`, `completed`) je `null`, když je na kterékoli straně méně než 5 studentů (otevřeli/neotevřeli,
+        dočetli/nedočetli): jinak by „všichni“ nebo „nikdo“ ve známé malé skupině prozradil jednotlivce (AN-026,
+        homogenita). Nikdy aktivitu jednotlivce.
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.read-reach]
+      responses:
+        '200':
+          description: Dosah.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterReach'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /analytics/models/{modelId}/problem-areas:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    get:
+      tags: [analytics]
+      operationId: getModelProblemAreas
+      summary: Problémové oblasti modelu napříč kvízy vlastníka
+      description: |
+        **Fáze 3, implementuje AN-5** ([ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 2, R77; AN-028). Jen
+        vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+        Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
+        modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
+        (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+        podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
+        jednotlivě (výjimka R77, jako přehled kvízu T0).
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.read-problem-areas]
+      responses:
+        '200':
+          description: Oblasti.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProblemAreas'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /analytics/quizzes/{quizId}/study-impact:
+    parameters:
+      - $ref: '#/components/parameters/QuizId'
+    get:
+      tags: [analytics]
+      operationId: getQuizStudyImpact
+      summary: Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
+      description: |
+        **Fáze 3, implementuje AN-5** ([ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 4, R77; AN-029). Jen
+        aktuální (po smazání poslední) vlastník kvízu a správce (`quiz.read-study-impact`, podmínka `quiz-owner`
+        jako přehled výsledků); jiný učitel `403`, student `403 ROLE_REQUIRED`. Pro **první pokus** každého studenta:
+        `readers` = ti, kdo před startem pokusu dočetli ≥ 80 % podkapitol kapitoly kvízu, `others` = ostatní.
+        **Srovnání jen když mají obě skupiny aspoň 5 studentů; jinak jsou `readers` i `others` `null`**, a průměry jen
+        v **pásmech po 5 bodech** (AN-029). Učitel vidí první pokusy jednotlivě (R49): práh velikosti brání malým
+        skupinám, ale z přesného průměru a počtu by šlo hledat podmnožinu se stejným součtem a dopočítat, kdo četl –
+        proto pásmo.
+        Kvíz bez kapitoly: `chapterId: null` a obě `null`.
+        Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+      x-mish-status: planned
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.read-study-impact]
+      responses:
+        '200':
+          description: Porovnání.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizStudyImpact'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /analytics/exports:
+    post:
+      tags: [analytics]
+      operationId: startLearningExport
+      summary: Spustit export učebních událostí (NDJSON xAPI) pro výzkum
+      description: |
+        **Fáze 3, implementuje AN-9** ([ADR 0008](../adr/0008-analytika-uceni.md) R80; AN-060…AN-063, AUD-010). Jen
+        správce (`analytics.export`). Spustí operaci `analytics-export` (`202`, AS-01): záznamy za období
+        (nejvýš 13 měsíců, `from` < `to`, jinak `422 VALIDATION_FAILED`), volitelně jen jednoho kvízu nebo kapitoly,
+        jako NDJSON podle xAPI 1.0.3. Pseudonymy jsou **překlíčované náhodným klíčem jednoho exportu**, který se
+        nikam neukládá (exporty nejdou spojit mezi sebou ani s databází, AN-061); bez jmen. Dokončení kvízu se rozepíše
+        na `completed` + `answered` po otázkách; id statementů jsou deterministická jen **uvnitř** exportu (UUID v5
+        s jmenným prostorem odvozeným z klíče exportu), mezi exporty se liší, aby je nešlo spojit (AN-062). Soubor stáhne jen ten, kdo export
+        spustil, do 24 h (`downloadLearningExport`, AN-063). Spuštění se zapíše do auditu `analytics.export`.
+      x-mish-status: planned
+      x-mish-roles: [admin]
+      x-mish-permission: [analytics.export]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearningExportInput'
+      responses:
+        '202':
+          $ref: './common.yaml#/components/responses/Accepted'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /analytics/exports/{operationId}/file:
+    parameters:
+      - $ref: '#/components/parameters/OperationId'
+    get:
+      tags: [analytics]
+      operationId: downloadLearningExport
+      summary: Stáhnout soubor exportu
+      description: |
+        **Fáze 3, implementuje AN-9** ([ADR 0008](../adr/0008-analytika-uceni.md) R80; AN-063). Jen správce, který
+        export spustil (`analytics.export-download`, podmínka `initiator`); jiný správce `403 NOT_PERMITTED` (cizí
+        operaci vidí přes `operation.read-others`, takže `404` by nic neskrylo; ADR 0008 R80), učitel a student
+        `403 ROLE_REQUIRED`.
+        Soubor je k dispozici po `succeeded` operace 24 h, pak ho úklid smaže (`404`). `Content-Disposition`
+        s názvem `mish-xapi-<rrrr-mm-dd>.ndjson`, `Cache-Control: no-store`.
+      x-mish-status: planned
+      x-mish-roles: [admin]
+      x-mish-permission: [analytics.export-download]
+      responses:
+        '200':
+          description: Jeden xAPI statement 1.0.3 na řádek (actor jen jako `account` s překlíčovaným pseudonymem).
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="mish-xapi-<rrrr-mm-dd>.ndjson"`.'
+              schema:
+                type: string
+            Cache-Control:
+              description: '`no-store`.'
+              schema:
+                type: string
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    keycloakJwt:
+      $ref: './common.yaml#/components/securitySchemes/keycloakJwt'
+
+  parameters:
+    ChapterId:
+      name: chapterId
+      in: path
+      required: true
+      description: ID kapitoly.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    ModelId:
+      name: modelId
+      in: path
+      required: true
+      description: ID modelu.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    QuizId:
+      name: quizId
+      in: path
+      required: true
+      description: ID kvízu.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+    OperationId:
+      name: operationId
+      in: path
+      required: true
+      description: ID operace `analytics-export`.
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+
+  schemas:
+    SubchapterId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+      description: Id podkapitoly = id bloku nadpisu úrovně 1 (CH-018), stejný tvar jako v postupu čtení.
+
+    DurationMs:
+      type: integer
+      minimum: 0
+      maximum: 86400000
+      description: Milisekundy; server ořízne na 30 min (1 800 000, AN-045). Víc než den je `400`.
+
+    GestureCount:
+      type: integer
+      minimum: 0
+      maximum: 1000000
+      description: Počet gest za zobrazení (ne proud událostí); server ořízne na 10 000 (AN-045).
+
+    Percentage:
+      type: number
+      format: double
+      minimum: 0
+      maximum: 100
+
+    LearningEventBatch:
+      type: object
+      additionalProperties: false
+      required: [release, events]
+      description: Dávka z prohlížeče, nejvýš 20 událostí a 8 kB (AN-042).
+      properties:
+        release:
+          type: string
+          description: Verze vydání frontendu, stejný formát jako u RUM (R21); jiný text se odmítne.
+          pattern: '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-(rc|beta|alpha)\.[0-9]{1,4})?|[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9a-f]{7}(-dirty\.[0-9]{6})?)$'
+        events:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/LearningEventIn'
+
+    LearningEventIn:
+      description: |
+        Událost z prohlížeče (T2, R71). `subchapter-dwell` → `experienced` podkapitoly s dobou čtení;
+        `model-view` → `interacted` modelu s dobou a počty gest; `area-select` → `interacted` oblasti modelu
+        (`o.t: model-area`, `id` = textura, `p` = model) se souřadnicí UV výběru (R81, heatmapa později).
+      oneOf:
+        - $ref: '#/components/schemas/SubchapterDwellEvent'
+        - $ref: '#/components/schemas/ModelViewEvent'
+        - $ref: '#/components/schemas/AreaSelectEvent'
+      discriminator:
+        propertyName: kind
+        mapping:
+          subchapter-dwell: '#/components/schemas/SubchapterDwellEvent'
+          model-view: '#/components/schemas/ModelViewEvent'
+          area-select: '#/components/schemas/AreaSelectEvent'
+
+    SubchapterDwellEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, chapterId, subchapterId, durationMs]
+      description: Doba, po kterou byla podkapitola viditelná v aktivní kartě; posílá se při opuštění podkapitoly.
+      properties:
+        kind:
+          type: string
+          const: subchapter-dwell
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        subchapterId:
+          $ref: '#/components/schemas/SubchapterId'
+        durationMs:
+          $ref: '#/components/schemas/DurationMs'
+
+    ModelViewEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, modelId, durationMs, rot, zoom, tex]
+      description: Jedno zobrazení modelu (detail modelu); posílá se při opuštění. Rotace a zoom jen jako počty (R78).
+      properties:
+        kind:
+          type: string
+          const: model-view
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        durationMs:
+          $ref: '#/components/schemas/DurationMs'
+        rot:
+          $ref: '#/components/schemas/GestureCount'
+        zoom:
+          $ref: '#/components/schemas/GestureCount'
+        tex:
+          $ref: '#/components/schemas/GestureCount'
+
+    AreaSelectEvent:
+      type: object
+      additionalProperties: false
+      required: [kind, modelId, textureId, uv, context]
+      description: |
+        Výběr oblasti na textuře v detailu modelu (`context: model`) nebo v přehrávači kvízu (`context: quiz`
+        s `quizId`, jen při běžícím pokusu volajícího). Událost `quiz` bez `quizId` nebo bez běžícího pokusu server
+        zahodí a jen započte (AN-044); schéma to nevynucuje. Nenese nic o správnosti ani
+        barvu oblasti.
+      properties:
+        kind:
+          type: string
+          const: area-select
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        textureId:
+          $ref: './common.yaml#/components/schemas/Id'
+        uv:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: Souřadnice `(u, v)` výběru v textuře, 0–1; server zaokrouhlí na násobky 1/256 (R81, AN-045).
+          items:
+            type: number
+            minimum: 0
+            maximum: 1
+        context:
+          type: string
+          enum: [model, quiz]
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+
+    LearningSummary:
+      type: object
+      additionalProperties: false
+      required: [chapters, weakSpots, recommendations, quizAverages]
+      description: Moje studium (R76). Jen vlastní data.
+      properties:
+        chapters:
+          type: object
+          additionalProperties: false
+          required: [inProgress, completed]
+          description: Počty kapitol z postupu čtení (jen kapitoly, které student teď smí číst).
+          properties:
+            inProgress:
+              type: integer
+              minimum: 0
+              description: Rozečtené (aspoň jedna podkapitola přečtená nebo otevřená, ne všechny přečtené).
+            completed:
+              type: integer
+              minimum: 0
+              description: Dočtené (všechny podkapitoly aktuálního obsahu přečtené).
+        weakSpots:
+          type: array
+          maxItems: 20
+          description: Kvízy, jejichž poslední výsledek je pod 60 % (AN-031), od nejnižšího.
+          items:
+            $ref: '#/components/schemas/WeakSpot'
+        recommendations:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/LearningRecommendation'
+        quizAverages:
+          type: array
+          maxItems: 50
+          description: Vlastní poslední výsledek a průměr kvízu; nikdy pořadí ani percentil (AN-033).
+          items:
+            $ref: '#/components/schemas/QuizAverage'
+
+    WeakSpot:
+      type: object
+      additionalProperties: false
+      required: [quizId, quizName, percentage]
+      description: |
+        Slabé místo. `chapterId` a `chapterName` jen u kapitoly, kterou student teď smí číst (jinak chybí; kapitola
+        bez zpřístupnění je pro něj `404`, D7).
+      properties:
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        quizName:
+          type: string
+        percentage:
+          $ref: '#/components/schemas/Percentage'
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        chapterName:
+          type: string
+        areas:
+          x-mish-answer-key-reveal: R47
+          description: |
+            Oblasti na texturách, kde student v posledním pokusu chyboval (= správná oblast otázky, tedy klíč
+            v pojmech studenta). **Jen když výsledek dovoluje zobrazit správné odpovědi** (R47, R76, AN-032); jinak
+            vlastnost chybí. Odhalení klíče ze seznamu `answerKeyAllowList.js`.
+          allOf:
+            - $ref: '#/components/schemas/WeakSpotAreas'
+
+    WeakSpotAreas:
+      type: array
+      maxItems: 10
+      items:
+        $ref: '#/components/schemas/LearningArea'
+
+    LearningArea:
+      type: object
+      additionalProperties: false
+      required: [modelId, modelName, areaName]
+      x-mish-answer-key: true
+      description: |
+        Oblast modelu jménem z aktuální verze modelu; barvu oblasti student nedostane. Název oblasti, kterou student
+        měl vybrat, je klíč odpovědi v pojmech studenta (z názvu jde dohledat barvu v oblastech modelu), proto je
+        schéma označené jako klíč (AUTH-025): do odpovědi pro studenta smí jen přes odhalení `x-mish-answer-key-reveal:
+        R47` (`WeakSpot.areas`, `ModelAreaRecommendation.area`).
+      properties:
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        modelName:
+          type: string
+        areaName:
+          type: string
+
+    LearningRecommendation:
+      description: Doporučení podle pravidel (R76); `model-area` jen za podmínky AN-032.
+      oneOf:
+        - $ref: '#/components/schemas/ChapterRecommendation'
+        - $ref: '#/components/schemas/ModelAreaRecommendation'
+      discriminator:
+        propertyName: kind
+        mapping:
+          chapter: '#/components/schemas/ChapterRecommendation'
+          model-area: '#/components/schemas/ModelAreaRecommendation'
+
+    ChapterRecommendation:
+      type: object
+      additionalProperties: false
+      required: [kind, quizId, chapterId, chapterName]
+      description: „Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7).
+      properties:
+        kind:
+          type: string
+          const: chapter
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        chapterName:
+          type: string
+
+    ModelAreaRecommendation:
+      type: object
+      additionalProperties: false
+      required: [kind, quizId, area]
+      description: „Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032).
+      properties:
+        kind:
+          type: string
+          const: model-area
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        area:
+          x-mish-answer-key-reveal: R47
+          description: Oblast (klíč v pojmech studenta); doporučení vznikne jen za podmínky R47 (AN-032).
+          allOf:
+            - $ref: '#/components/schemas/LearningArea'
+
+    QuizAverage:
+      type: object
+      additionalProperties: false
+      required: [quizId, quizName, own, cohort]
+      properties:
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        quizName:
+          type: string
+        own:
+          $ref: '#/components/schemas/Percentage'
+        cohort:
+          description: |
+            Průměr posledních výsledků všech studentů kvízu jako pásmo po 5 bodech (vedle vlastního přesného výsledku
+            se nevrací přesně); `null` při méně než 5 studentech (AN-033).
+          oneOf:
+            - $ref: '#/components/schemas/PercentBand'
+            - type: 'null'
+
+    LearningData:
+      type: object
+      additionalProperties: false
+      required: [collection, objection, retentionDays, oldestRecord, categories]
+      description: Co se o přihlášeném sbírá (R74, AN-051).
+      properties:
+        collection:
+          type: object
+          additionalProperties: false
+          required: [collect, client]
+          description: Stav příznaků `analytics.collect` (T1 a příjem) a `analytics.client` (sběrač T2).
+          properties:
+            collect:
+              type: boolean
+            client:
+              type: boolean
+        objection:
+          $ref: '#/components/schemas/LearningPreferences'
+        retentionDays:
+          type: integer
+          minimum: 1
+          description: Jak dlouho se drží surové záznamy (`ANALYTICS_RAW_RETENTION_DAYS`, výchozí 395, R73).
+        oldestRecord:
+          type: [string, 'null']
+          format: date-time
+          description: Čas nejstaršího vlastního záznamu; `null` bez záznamů.
+        categories:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/LearningDataCategory'
+
+    LearningDataCategory:
+      type: object
+      additionalProperties: false
+      required: [category, tier, count]
+      properties:
+        category:
+          type: string
+          enum: [chapter-opened, subchapter-completed, quiz-attempted, quiz-completed, subchapter-dwell, model-view, area-select]
+          description: Kategorie záznamů (slovník v `docs/analytics.md`); text skládá UI z katalogu.
+        tier:
+          type: string
+          enum: [T1, T2]
+          description: T1 = vydává server, T2 = posílá prohlížeč.
+        count:
+          type: integer
+          minimum: 0
+
+    LearningPreferencesInput:
+      type: object
+      additionalProperties: false
+      required: [objection]
+      properties:
+        objection:
+          type: boolean
+          description: '`true` = podat námitku (čl. 21), `false` = vzít ji zpět.'
+
+    LearningPreferences:
+      type: object
+      additionalProperties: false
+      required: [objection, since]
+      properties:
+        objection:
+          type: boolean
+        since:
+          type: [string, 'null']
+          format: date-time
+          description: Od kdy námitka platí; `null` bez námitky.
+
+    ChapterReach:
+      type: object
+      additionalProperties: false
+      required: [chapterId, learnerCount, sufficient, subchapters]
+      properties:
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        learnerCount:
+          type: integer
+          minimum: 0
+          description: Počet různých studentů (bez námitky), kteří kapitolu otevřeli.
+        sufficient:
+          type: boolean
+          description: '`learnerCount` ≥ 5 (AN-026); jinak je `subchapters` prázdné.'
+        subchapters:
+          type: array
+          maxItems: 500
+          description: "Podkapitoly aktuálního obsahu v pořadí osnovy; prázdné při `sufficient: false`."
+          items:
+            type: object
+            additionalProperties: false
+            required: [subchapterId, title, opened, completed, medianDwellMs]
+            properties:
+              subchapterId:
+                $ref: '#/components/schemas/SubchapterId'
+              title:
+                type: string
+              opened:
+                type: [integer, 'null']
+                minimum: 5
+                description: |
+                  Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je
+                  otevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026).
+              completed:
+                type: [integer, 'null']
+                minimum: 5
+                description: |
+                  Různí studenti, kteří podkapitolu dočetli (T1); `null`, když ji dočetlo méně než 5 nebo nedočetlo
+                  méně než 5 z `learnerCount` (AN-026).
+              medianDwellMs:
+                type: [integer, 'null']
+                minimum: 0
+                description: Medián doby čtení (T2); `null`, když dobu poslalo méně než 5 studentů.
+
+    ModelProblemAreas:
+      type: object
+      additionalProperties: false
+      required: [modelId, quizCount, areas]
+      properties:
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        quizCount:
+          type: integer
+          minimum: 0
+          description: Počet kvízů vlastníka modelu s otázkami na texturu modelu, které mají aspoň jednu odpověď.
+        areas:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [color, areaName, answerCount, errorShare]
+            properties:
+              color:
+                type: string
+                pattern: '^#[0-9a-f]{6}$'
+                description: Barva oblasti, kterou měla otázka jako správnou (R43); jen pro učitele a správce.
+              areaName:
+                type: [string, 'null']
+                description: Název z aktuální verze modelu; `null` = oblast už v modelu není (#231).
+              answerCount:
+                type: integer
+                minimum: 0
+                description: Počet odpovědí na otázky s touto oblastí jako správnou.
+              errorShare:
+                type: number
+                format: double
+                minimum: 0
+                maximum: 1
+                description: Podíl odpovědí `incorrect` nebo `unanswered`.
+
+    QuizStudyImpact:
+      type: object
+      additionalProperties: false
+      required: [quizId, chapterId, threshold, readers, others]
+      properties:
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        chapterId:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+          description: Kapitola kvízu; `null` = kvíz bez kapitoly (porovnání nejde).
+        threshold:
+          type: number
+          const: 0.8
+          description: Podíl dočtených podkapitol, od kterého student patří do `readers`.
+        readers:
+          oneOf:
+            - $ref: '#/components/schemas/StudyGroup'
+            - type: 'null'
+          description: Dočetli ≥ 80 % před prvním pokusem; `null`, když má kterákoli skupina méně než 5 studentů.
+        others:
+          oneOf:
+            - $ref: '#/components/schemas/StudyGroup'
+            - type: 'null'
+          description: Ostatní; `null`, když má kterákoli skupina méně než 5 studentů.
+
+    StudyGroup:
+      type: object
+      additionalProperties: false
+      required: [count, average]
+      properties:
+        count:
+          type: integer
+          minimum: 5
+        average:
+          $ref: '#/components/schemas/PercentBand'
+
+    PercentBand:
+      type: integer
+      minimum: 0
+      maximum: 95
+      multipleOf: 5
+      description: |
+        Průměr procent v **pásmu po 5 bodech**: dolní mez pásma (70 = 70–75 %, 95 = 95–100 %). Přesná hodnota se
+        nevrací: kdo zná jednotlivé výsledky (vlastník kvízu, R49), dopočítal by z přesného průměru podskupiny, kdo
+        do ní patří (rozdílový útok, DEVCR-AN-1 R2-M1; AN-029, AN-033).
+
+    LearningExportInput:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      description: Období exportu (nejvýš 13 měsíců) a volitelně jeden kvíz nebo jedna kapitola.
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'

@@ -39,6 +39,13 @@ export const FLAGS = {
     removeWhen:
       'The import has run on staging for a release with real Moodle exports and no archive incident (M2 exit + 1 release).',
   },
+  'analytics.client': {
+    default: false,
+    web: true,
+    description: 'Browser learning events (T2, ADR 0008 R74): off = no collector, nothing sent.',
+    issue: '#33',
+    removeWhen: 'DPO approval (#110) + one semester without incident.',
+  },
 } as const satisfies Record<string, FlagDefinition>;
 
 export type FlagName = keyof typeof FLAGS;

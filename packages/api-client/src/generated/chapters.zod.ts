@@ -485,6 +485,8 @@ export const importChapterFromMoodleResponseResultTwoImagesMin = 0;
 export const importChapterFromMoodleResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const importChapterFromMoodleResponseResultThreeWarningsMax = 10;
 
+export const importChapterFromMoodleResponseResultFourStatementCountMin = 0;
+
 export const importChapterFromMoodleResponseErrorOneTypeDefault = `about:blank`;
 export const importChapterFromMoodleResponseErrorOneStatusMin = 400;
 export const importChapterFromMoodleResponseErrorOneStatusMax = 599;
@@ -502,9 +504,16 @@ export const ImportChapterFromMoodleResponse = zod
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
       ),
     kind: zod
-      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .enum([
+        'file-check',
+        'model-processing',
+        'chapter-import-moodle',
+        'search-reindex',
+        'personal-data-erasure',
+        'analytics-export',
+      ])
       .describe(
-        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,\n`x-mish-status: planned`, implementuje AN-9).\n',
       ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
@@ -531,9 +540,11 @@ export const ImportChapterFromMoodleResponse = zod
     resource: zod
       .object({
         type: zod
-          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user', 'learning-export'])
           .optional()
-          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
+          .describe(
+            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).\n',
+          ),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
@@ -628,11 +639,19 @@ export const ImportChapterFromMoodleResponse = zod
           .describe(
             'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
           ),
+        zod
+          .object({
+            statementCount: zod.int().min(importChapterFromMoodleResponseResultFourStatementCountMin),
+            expiresAt: zod.iso.datetime({ offset: true }),
+          })
+          .describe(
+            'Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):\nkolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor\n(`downloadLearningExport`).\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy\nvýsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -2276,6 +2295,13 @@ export const GetChapterReadingProgressResponse = zod
  * 10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
  * VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
  * přihlášený číst nesmí, je `404` (S12).
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R71, R72; CH-036):** při zapnutém
+ * sběru (`analytics.collect`) vydá zápis ve stejné transakci učební událost `LearningEventRecorded` – otevření
+ * kapitoly (`experienced`) nejvýš jednou za 30 min na studenta a kapitolu (AN-010) a dočtení podkapitoly
+ * (`completed`) jen tehdy, když ji `$addToSet` opravdu přidal (AN-011); jen pro přihlášeného s rolí `student`
+ * bez `teacher` a `admin` (AN-012). Odpověď ani chování operace se nemění. Postup čtení sám zůstává provozní
+ * data, analytika ho nečte (dodatek ADR 0007 R56).
  * @summary Zapsat postup čtení
  */
 export const updateChapterReadingProgressPathChapterIdMax = 64;
