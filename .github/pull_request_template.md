@@ -5,7 +5,7 @@
 ## Definice hotovo
 
 Zaškrtni, co platí; co se PR netýká, označ „n/a“ s krátkým důvodem. Pravidla jsou v
-`docs/development-guidelines.md` (návrh ke schválení, #123).
+`docs/development-guidelines.md` (schváleno, #123).
 
 - [ ] **Testy:** doménová pravidla a opravy chyb test-first (TS-01); u nové funkce aspoň jeden **BDD scénář** (TS-02)
 - [ ] **Přístupnost:** axe bez `serious` / `critical` na dotčených stránkách

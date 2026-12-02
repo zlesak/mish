@@ -1,0 +1,53 @@
+# Přispívání do MISH
+
+Pravidla každodenní práce jsou v [`docs/development-guidelines.md`](docs/development-guidelines.md) (každé má
+identifikátor, na který se odkazuje v review; odchylka od nich = nové [ADR](docs/adr/README.md)). Tady je jen postup od
+změny po sloučení.
+
+## Lokálně
+
+```sh
+nvm use && corepack enable && pnpm install     # Node 24 podle .nvmrc
+pnpm turbo run lint typecheck test build       # totéž, co na PR spouští CI (na PR jen dotčené balíčky)
+pnpm format:check                              # Prettier; opravit: pnpm format
+```
+
+Jeden balíček: `pnpm --filter @mish/<jméno> test`. E2E a celý stack: [`e2e/README.md`](e2e/README.md) a
+[`docs/runbooks/e2e.md`](docs/runbooks/e2e.md).
+
+## Commity
+
+[Conventional Commits](https://www.conventionalcommits.org/) (PR-01): `feat:`, `fix:`, `docs:`, `chore:`, … s
+volitelným oborem, např. `fix(chapters): …`. **Hlavička má nejvýše 100 znaků**; tělo vysvětluje hlavně proč (dlouhé
+řádky těla jsou jen varování). Z commitů se generuje changelog a verze (release-please), proto commitlint běží na každém
+PR (`commitlint.config.js`).
+
+## Pull request
+
+- Větev z `main`, malý PR, nehotová funkce za příznakem funkce (PR-02, [`docs/feature-flags.md`](docs/feature-flags.md)).
+- Vyplň šablonu [`.github/pull_request_template.md`](.github/pull_request_template.md): co a proč, definice hotovo
+  (testy, přístupnost, rozpočty, texty, kontrakt, slovník, dokumentace, review) a jak ověřit.
+- Do `main` jde jen **squash merge** (ruleset `protect-main`: PR povinný, povinné kontroly, žádný force-push). Název PR
+  je tedy hlavička výsledného commitu a musí splnit pravidla výše.
+- Štítek **`full-ci`** spustí celou sadu (všechny prohlížeče, Storybooky, image, trivy, záloha a obnova); dej ho PR, který
+  mění lockfile, infrastrukturu, i18n nebo něco rizikového. Štítek **`needs-human-review`** říká, že PR smí sloučit až
+  člověk po vlastním review. Co CI na PR hlásí a proč, je v [`docs/runbooks/ci.md`](docs/runbooks/ci.md).
+
+## Testy
+
+- Doménová pravidla a opravy chyb test-first (TS-01); u nové funkce aspoň jeden BDD scénář (TS-02).
+- **TS-08:** časové limity UI testů řídí CI, ne jednotlivý test. Pod `CI` mají sady s Testing Library `asyncUtilTimeout`
+  5 s, `testTimeout` 20 s a `hookTimeout` 30 s přes `withCiTimeouts()` z `vitest.ci.ts`; absolutní časovou mez v node
+  testu piš `ciMs(ms)` z `@mish/service-kit/testing`. Neslaď pomalý test vlastním limitem ani „zahřátím“ v jednom
+  souboru; runnery GitHubu jsou pomalé, proto žádné časové závody.
+- Komponenta má story se všemi stavy, axe ve světlém i tmavém režimu a vizuální regresi (FE-04, TS-07).
+
+## Texty, kontrakty, slovník
+
+Žádné texty natvrdo ([`docs/i18n.md`](docs/i18n.md)); změna API patří do `docs/api/*.yaml` a v případě potřeby do
+[matice oprávnění](docs/security/permissions.yaml); nový doménový pojem do [`docs/glossary.md`](docs/glossary.md).
+
+## Bezpečnost
+
+Tajemství do repozitáře nepatří (gitleaks běží v CI). Bezpečnostní pravidla a analýza hrozeb:
+[`docs/security`](docs/security/README.md).

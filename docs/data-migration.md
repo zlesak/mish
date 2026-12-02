@@ -1,7 +1,7 @@
 # Migrace dat ze starého systému: rozhodnutí
 
 Záznam rozhodnutí k issue #11 (navazuje na zlesak/mishappfrontend#71). Dotýká se #35 (migrační skript),
-#36 (zkušební provoz) a #37 (přepnutí).
+#36 (zkušební provoz) a #37 (původně přepnutí; po D8 je to první spuštění „Spuštění v1“, #37 je zavřené).
 
 ## Rozhodnutí
 
@@ -28,7 +28,7 @@ z Keycloaku. To vše odpadá.
 |---|---|
 | #35 Migrační skript | **Zavřít**, nebo zúžit na nepovinné ruční znovuvytvoření obsahu (viz níže). Skript, checksumy, zkušební migrace ani kontrola počtů nejsou potřeba. |
 | #36 Zkušební provoz | Neběží „s kopií dat“, ale s obsahem vytvořeným v novém systému (testovací data, případně ručně znovuvytvořený obsah pro pilot #103). |
-| #37 Přepnutí | Žádná finální migrace dat ani okno zmrazení kvůli datům. Přesměrování starých rout (validace F12) ztrácí část smyslu: staré ID v novém systému neexistují. Rozsah přesměrování je otázka Q-2. |
+| #37 Přepnutí (dnes první spuštění „Spuštění v1“, zavřeno) | Žádná finální migrace dat ani okno zmrazení kvůli datům. Přesměrování starých rout (validace F12) ztrácí část smyslu: staré ID v novém systému neexistují. Rozsah přesměrování je otázka Q-2. |
 | Identity | **Mapování starých `sub` není potřeba.** Uživatelé vznikají nově v realmu [`infra/keycloak/realm-mish.json`](../infra/keycloak/realm-mish.json). Role se přidělují přes skupiny (#65). Starý realm ani databáze Keycloaku se nepřebírají. |
 | Vlastnictví | Každý obsah vzniká v novém systému s autorem a vlastníkem (`ownerId = creatorId`, [rozhodnutí D6](https://github.com/zlesak/mish/issues/113#issuecomment-7230037028)). Obsah bez vlastníka (AUTH-009 ve starém systému) proto nevzniká. |
 | Verze a stav | Nové entity mají `version = 1` a stav podle kontraktů (koncept / publikováno). Publikování kapitoly vytvoří zpřístupnění „všem přihlášeným“ ([rozhodnutí D5](https://github.com/zlesak/mish/issues/119#issuecomment-7230036734)). Žádné převedené entity, kterým by se stav nebo zpřístupnění nastavovaly dodatečně, nejsou. |
