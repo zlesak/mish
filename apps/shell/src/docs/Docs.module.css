@@ -51,7 +51,7 @@
   display: grid;
   align-content: start;
   gap: var(--mish-space-2);
-  padding: var(--mish-space-5);
+  padding: var(--mish-space-6);
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);

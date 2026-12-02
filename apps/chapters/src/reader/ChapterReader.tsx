@@ -23,11 +23,18 @@ import { searchQuery } from './search';
 import { readingSteps, resumeStepId, stepIndexOf, type ReadingStep } from './steps';
 import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
 import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
+import { useFloatingNav } from './useFloatingNav';
 import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
-/** Id of the subchapter text: the focus target after moving to another subchapter (URL fragment). */
+/** Id of the subchapter text: the focus target after moving to the introduction (URL fragment). */
 const TEXT_ID = 'text-kapitoly';
+
+/**
+ * #249: where the keyboard and screen reader land after moving to a step: its heading (ContentView's `content-` ids),
+ * the text for the introduction (it has no heading of its own). The shell scrolls to it only when it is off screen.
+ */
+const stepTarget = (step: ReadingStep): string => (step.id ? `content-${step.id}` : TEXT_ID);
 
 // The search field of "Obsah kapitoly" (React Aria text field) loads when the panel first opens.
 const TextField = lazy(() => import('@mish/ui/text-field').then((m) => ({ default: m.TextField })));
@@ -186,6 +193,10 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const step = steps[current]!;
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const modelRef = useRef<HTMLElement>(null);
+  // #249: "Předchozí / Další" stays at the bottom of the screen once the progress bar is scrolled away.
+  const floating = useFloatingNav(progressRef, modelRef, `${step.id ?? 'intro'}:${step.modelId ?? ''}`);
   const [tocOpen, setTocOpen] = useState(false);
   // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
   const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef });
@@ -194,18 +205,19 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   /** CH-035: a link to a chapter, model or quiz of this application opens through the router, without a page load. */
   const openInternalLink = useCallback((href: string) => void navigate(href), [navigate]);
   /**
-   * Shows step `index`: the subchapter goes into the URL (`?podkapitola=`, reload keeps it). With `focus` (or a
-   * `target` heading) the URL also names the element to move to, and the shell's focus after navigation takes the
-   * keyboard and screen reader there, as for any link to a fragment (otherwise it would go to the top of the page).
+   * Shows step `index`: the subchapter goes into the URL (`?podkapitola=`, reload keeps it). With a `target` (the
+   * step's heading, `stepTarget`) the URL also names the element to move to, and the shell's focus after navigation
+   * takes the keyboard and screen reader there, as for any link to a fragment; the shell scrolls only when it is off
+   * screen (#249).
    */
   const goTo = useCallback(
-    (index: number, options: { focus?: boolean; replace?: boolean; target?: string } = {}) => {
+    (index: number, options: { replace?: boolean; target?: string } = {}) => {
       const step = steps[index];
       if (!step) return;
       const next = new URLSearchParams(params);
       if (step.id) next.set(SUBCHAPTER_PARAM, step.id);
       else next.delete(SUBCHAPTER_PARAM);
-      const hash = options.target ?? (options.focus ? TEXT_ID : '');
+      const hash = options.target ?? '';
       void navigate(
         { search: `?${next.toString()}`, hash: hash ? `#${hash}` : '' },
         { replace: options.replace ?? false },
@@ -274,7 +286,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
       <div className={styles.reader}>
         {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
 
-        <div className={styles.progressBar}>
+        <div ref={progressRef} className={styles.progressBar}>
           {steps.length > 1 ? (
             <nav
               className={styles.progress}
@@ -290,7 +302,8 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
                       data-read={s.id !== null && reading.read.has(s.id) ? '' : undefined}
                       aria-label={stepLabel(s, index)}
                       title={stepLabel(s, index)}
-                      onClick={() => goTo(index, { focus: true })}
+                      // #249: the page stays where it is (the heading under the bar is on screen); focus goes to it.
+                      onClick={() => goTo(index, { target: stepTarget(s) })}
                     />
                   </li>
                 ))}
@@ -373,7 +386,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
                         aria-current={index === current ? 'step' : undefined}
                         onClick={() => {
                           setTocOpen(false);
-                          goTo(index, { focus: true });
+                          goTo(index, { target: stepTarget(s) });
                         }}
                       >
                         <span className={styles.tocNumber}>{index + 1}</span>
@@ -408,100 +421,115 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
           </div>
         </div>
 
-        {/* Every step is rendered (search counts in all of them), only the current one is shown. */}
-        <div
-          id={TEXT_ID}
-          ref={articleRef}
-          className={styles.article}
-          tabIndex={-1}
-          aria-label={t('reader.text', { title: step.title })}
-          role="region"
-        >
-          {steps.map((s, index) => (
-            <Fragment key={s.id ?? 'intro'}>
-              <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
-                <ContentView
-                  content={{ blocks: s.blocks }}
-                  renderImage={renderChapterImage}
-                  onNavigate={openInternalLink}
-                  isAreaAvailable={isAreaAvailable}
-                  onAreaSelect={onAreaSelect}
-                />
-              </section>
-              {/* The end of the subchapter: seen = read (CH-030). Next to the step's section, not in it, so the
-                  student preview (same section DOM as the reader) and the search never meet it. */}
-              <div
-                aria-hidden="true"
-                hidden={index !== current}
-                className={styles.stepEnd}
-                {...{ [STEP_END_ATTR]: index }}
-              />
-            </Fragment>
-          ))}
-        </div>
+        {/* #247: from 75rem text and model are two columns (the model sticky beside the text, no empty half of the
+            page); narrower, one column with the model under the text. Předchozí / Další ends the text column (wide)
+            or comes after the model (narrow, CSS order). */}
+        <div className={step.modelId ? styles.body : styles.bodyTextOnly}>
+          <div className={styles.flow}>
+            {/* Every step is rendered (search counts in all of them), only the current one is shown. */}
+            <div
+              id={TEXT_ID}
+              ref={articleRef}
+              className={styles.article}
+              tabIndex={-1}
+              aria-label={t('reader.text', { title: step.title })}
+              role="region"
+            >
+              {steps.map((s, index) => (
+                <Fragment key={s.id ?? 'intro'}>
+                  <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
+                    <ContentView
+                      content={{ blocks: s.blocks }}
+                      renderImage={renderChapterImage}
+                      onNavigate={openInternalLink}
+                      isAreaAvailable={isAreaAvailable}
+                      onAreaSelect={onAreaSelect}
+                    />
+                  </section>
+                  {/* The end of the subchapter: seen = read (CH-030). Next to the step's section, not in it, so the
+                      student preview (same section DOM as the reader) and the search never meet it. */}
+                  <div
+                    aria-hidden="true"
+                    hidden={index !== current}
+                    className={styles.stepEnd}
+                    {...{ [STEP_END_ATTR]: index }}
+                  />
+                </Fragment>
+              ))}
+            </div>
 
-        {step.modelId ? (
-          <section className={styles.model} aria-labelledby={`${tocId}-model`}>
-            <h2 id={`${tocId}-model`} className={styles.modelTitle}>
-              {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
-            </h2>
-            {models.isPending ? (
-              // The viewer's box from the start, so the page does not jump when the scene comes (CLS, nfr.md).
-              <div className={slot.slot}>
-                <p role="status">{t('reader.model.loading')}</p>
-              </div>
-            ) : models.isError && !models.data ? (
-              // The batch failed (outage, network): not "not available" (that says the model is gone), but an error
-              // the reader can retry; the text stays readable (DEVCR-M2-8 MINOR 2).
-              <div className={slot.notice}>
-                <Notification
-                  tone="danger"
-                  title={t('reader.model.error')}
-                  action={
-                    <Button variant="secondary" onPress={() => void models.refetch()}>
-                      {t('common.retry')}
-                    </Button>
-                  }
+            <nav
+              className={styles.nextPrev}
+              data-floating={floating ? '' : undefined}
+              aria-label={t('reader.nav.label')}
+            >
+              {current > 0 ? (
+                <Link
+                  className={styles.prev}
+                  to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current - 1]!.id)}#${stepTarget(steps[current - 1]!)}`}
                 >
-                  {problemText(models.error)}
-                </Notification>
-              </div>
-            ) : !models.data?.some((m) => m.id === step.modelId) ? (
-              // Left out of the batch answer: a draft for a student or deleted (#50, board KStavy). Said here, in
-              // every browser (also without WebGL), and the viewer's code is not downloaded for nothing.
-              <div className={slot.notice}>
-                <Notification tone="info" title={t('reader.model.unavailable.title')}>
-                  {t('reader.model.unavailable.text')}
-                </Notification>
-              </div>
-            ) : (
-              <Scene models={models.data ?? []} activeModelId={step.modelId} viewerRef={viewerRef} onAreas={onAreas} />
-            )}
-          </section>
-        ) : null}
-
-        <nav className={styles.nextPrev} aria-label={t('reader.nav.label')}>
-          {current > 0 ? (
-            <Link
-              className={styles.prev}
-              to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current - 1]!.id)}#${TEXT_ID}`}
-            >
-              <small>{t('reader.nav.previous')}</small>
-              <b>{steps[current - 1]!.title}</b>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {current < steps.length - 1 ? (
-            <Link
-              className={styles.next}
-              to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current + 1]!.id)}#${TEXT_ID}`}
-            >
-              <small>{t('reader.nav.next')}</small>
-              <b>{steps[current + 1]!.title}</b>
-            </Link>
+                  <small>{t('reader.nav.previous')}</small>
+                  <b>{steps[current - 1]!.title}</b>
+                </Link>
+              ) : (
+                <span />
+              )}
+              {current < steps.length - 1 ? (
+                <Link
+                  className={styles.next}
+                  to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current + 1]!.id)}#${stepTarget(steps[current + 1]!)}`}
+                >
+                  <small>{t('reader.nav.next')}</small>
+                  <b>{steps[current + 1]!.title}</b>
+                </Link>
+              ) : null}
+            </nav>
+          </div>
+          {step.modelId ? (
+            <section ref={modelRef} className={styles.model} aria-labelledby={`${tocId}-model`}>
+              <h2 id={`${tocId}-model`} className={styles.modelTitle}>
+                {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
+              </h2>
+              {models.isPending ? (
+                // The viewer's box from the start, so the page does not jump when the scene comes (CLS, nfr.md).
+                <div className={slot.slot}>
+                  <p role="status">{t('reader.model.loading')}</p>
+                </div>
+              ) : models.isError && !models.data ? (
+                // The batch failed (outage, network): not "not available" (that says the model is gone), but an error
+                // the reader can retry; the text stays readable (DEVCR-M2-8 MINOR 2).
+                <div className={slot.notice}>
+                  <Notification
+                    tone="danger"
+                    title={t('reader.model.error')}
+                    action={
+                      <Button variant="secondary" onPress={() => void models.refetch()}>
+                        {t('common.retry')}
+                      </Button>
+                    }
+                  >
+                    {problemText(models.error)}
+                  </Notification>
+                </div>
+              ) : !models.data?.some((m) => m.id === step.modelId) ? (
+                // Left out of the batch answer: a draft for a student or deleted (#50, board KStavy). Said here, in
+                // every browser (also without WebGL), and the viewer's code is not downloaded for nothing.
+                <div className={slot.notice}>
+                  <Notification tone="info" title={t('reader.model.unavailable.title')}>
+                    {t('reader.model.unavailable.text')}
+                  </Notification>
+                </div>
+              ) : (
+                <Scene
+                  models={models.data ?? []}
+                  activeModelId={step.modelId}
+                  viewerRef={viewerRef}
+                  onAreas={onAreas}
+                />
+              )}
+            </section>
           ) : null}
-        </nav>
+        </div>
         {chapter.id && chapter.state === 'published' ? (
           <Suspense fallback={null}>
             <QuizSection chapterId={chapter.id} />
