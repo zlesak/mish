@@ -70,7 +70,7 @@ Hrozby jsou v [analýze](security/threat-model.md#v11--obrázky-skupiny-data-v-p
 | S8 | stažení starého stromu modelu kýmkoli | `models.test.ts`, `models-attempts.test.ts`, `snapshot-files.test.ts` FILE-028 (IDOR napříč modely, audit `FILE_NOT_IN_SNAPSHOT`); e2e `models-impact.spec.ts`, exit-v11 (erik 404) |
 | S9 | odpovědi v IndexedDB na sdíleném PC | `localQueue.test.ts`, `local-data.test.ts`, `session.test.ts` ASM-064 (odhlášení smaže `mish-attempts` i `mish-drafts`, i když `indexedDB` vyhodí výjimku); e2e `kvizy-offline.feature` (odhlášení) |
 | S10 | podvržená pozdní odpověď | server beze změny (ASM-047, ASM-054); e2e `kvizy-offline.feature` (skutečný minutový limit → nezapočteno, UI řekne kterou) |
-| S11 | rozepsaný koncept učitele v prohlížeči | `packages/ui/src/local-draft/*.test` NAV-007 (klíč `sub`, 7 dní, cizí záznamy pryč), logout přes S9 |
+| S11 | rozepsaný koncept učitele v prohlížeči | `packages/ui/src/local-draft/*.test` NAV-007 (klíč `sub`, 7 dní; čerstvý cizí záznam se nenabídne a nemaže, #234), logout přes S9 |
 | S12 | postup čtení prozradí skrytou kapitolu | `reading.test.ts` CH-032 (404 pro GET i PUT, výpis bez ní), titulky výpisu znovu přes filtr přístupu |
 
 ## Done-list mutanty V11-11

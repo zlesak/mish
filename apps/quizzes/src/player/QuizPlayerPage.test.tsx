@@ -706,7 +706,9 @@ describe('the attempt never shows a key', () => {
 describe('offline queue (R65, #137)', () => {
   // `delay: null`: user-event leaves no idle window between its steps in which a network retry of these tests (real
   // timers) would update the page outside act (DEVCR NIT-8).
-  const KEY = queueKey('bart-sub', 'a1');
+  // The page under test is the tab `tab-2`; records of an earlier load or another tab are seeded as `tab-1` (#234).
+  const KEY = queueKey('bart-sub', 'a1', 'tab-2');
+  beforeEach(() => void vi.spyOn(queueBackend, 'tabId').mockReturnValue('tab-2'));
   const femur = { type: 'SINGLE_CHOICE', itemId: 'a1' } as const;
   const tibia = { type: 'SINGLE_CHOICE', itemId: 'a2' } as const;
   const running = (remaining: number) => ({
@@ -726,10 +728,11 @@ describe('offline queue (R65, #137)', () => {
   });
   const notRunning = { quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running: null };
   /** A record as the page writes it: the device clock anchored on the fixtures' server time. */
-  const stored = (entries: QueueRecord['entries']): QueueRecord => ({
-    key: KEY,
+  const stored = (entries: QueueRecord['entries'], tabId = 'tab-1'): QueueRecord => ({
+    key: queueKey('bart-sub', 'a1', tabId),
     userId: 'bart-sub',
     attemptId: 'a1',
+    tabId,
     quizId: 'quiz1',
     deadline: timing(900).deadline,
     skewMs: Date.parse(timing(900).serverNow) - Date.now(),
@@ -759,7 +762,7 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(store.records.get(KEY)?.entries).toEqual({ q1: { answer: femur, seq: 1 } }));
     // No token, no result, nothing but the answers and the attempt's timing.
     expect(Object.keys(store.records.get(KEY)!).sort()).toEqual(
-      ['attemptId', 'deadline', 'entries', 'key', 'quizId', 'skewMs', 'updatedAt', 'userId'].sort(),
+      ['attemptId', 'deadline', 'entries', 'key', 'quizId', 'skewMs', 'tabId', 'updatedAt', 'userId'].sort(),
     );
     const before = fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length;
     online = true;
@@ -792,6 +795,59 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
     await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+  });
+
+  it('#234: two tabs left answers offline – both are sent again, merged by the highest seq, and taken over by this tab', async () => {
+    const tibiaNew = { type: 'SINGLE_CHOICE', itemId: 'a3' } as const;
+    const store = memoryStore([
+      stored({ q1: { answer: femur, seq: 2 } }, 'tab-1'),
+      stored(
+        { q1: { answer: tibiaNew, seq: 4 }, q2: { answer: { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] }, seq: 1 } },
+        'tab-3',
+      ),
+    ]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 1, answer: tibia }] })),
+      'PUT /api/attempts/a1/answers/q1': saving(),
+      'PUT /api/attempts/a1/answers/q2': saving(),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await continueAttempt(user);
+    await question('Která kost je nejdelší?');
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q2')).toHaveLength(1));
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')[0]!.body).toEqual({ clientSeq: 4, answer: tibiaNew });
+    await waitFor(() => expect(store.records.size).toBe(0));
+  });
+
+  it('#234: answers another tab wrote after this page loaded (before "Pokračovat") are merged, not deleted', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 2 } }, 'tab-1')]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [] })),
+      'PUT /api/attempts/a1/answers/q1': saving(),
+      'PUT /api/attempts/a1/answers/q2': saving(),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const button = await screen.findByRole('button', { name: t('player.resume.continue') });
+    // The other tab (still open) records one more offline answer while this page shows the resume question.
+    await store.put(
+      stored(
+        { q1: { answer: femur, seq: 2 }, q2: { answer: { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] }, seq: 1 } },
+        'tab-1',
+      ),
+    );
+    await user.click(button);
+    await question('Která kost je nejdelší?');
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q2')).toHaveLength(1));
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
   });
 
   it('ASM-062: a queued answer the server already has (or a newer one from another tab) is not sent again', async () => {

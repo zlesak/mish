@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { parseInline, type ChapterContent, type ContentBlock } from '@mish/content';
 import { fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
-import { cleanPastedHtml } from './paste';
+import { cleanPastedHtml, isPictureOnlyHtml, MAX_PASTE_DEPTH } from './paste';
 import { checkEditor } from '../findings';
 
 const sample = (name: string) =>
@@ -187,5 +187,51 @@ describe('cleanPastedHtml', () => {
       '<p style="x" class="y" id="z" onclick="a()" data-x="1">a<svg><circle/></svg><iframe src="//e"></iframe></p>',
     );
     expect(dirty).toBe('<p>a</p>');
+  });
+});
+
+describe('#234: bounded cost on hostile nesting', () => {
+  const nested = (open: string, close: string, depth: number, inner: string) =>
+    open.repeat(depth) + inner + close.repeat(depth);
+
+  it('a paste nested deeper than MAX_PASTE_DEPTH is kept as its text, in a fraction of the time it used to take', () => {
+    const html = nested(
+      '<blockquote><ul><li>',
+      '</li></ul></blockquote>',
+      2000,
+      'střed <b>tučně</b> a <script>x()</script>konec',
+    );
+    // jsdom's own parsing of 2000 levels takes seconds: it is measured first and is not what the bound is about.
+    let started = performance.now();
+    new DOMParser().parseFromString(html, 'text/html');
+    const parsing = performance.now() - started;
+    started = performance.now();
+    const cleaned = cleanPastedHtml(html);
+    const elapsed = performance.now() - started;
+    expect(cleaned).toBe('<p>střed tučně a konec</p>'); // the script is dropped, the rest is text
+    // Without the bound the cleaning added 3 s or more on top of the parsing (4.9 s in total, DEVCR-V11-6); with it
+    // the work after the parse is a pass over the tree.
+    expect(elapsed).toBeLessThan(parsing * 2 + 500);
+  });
+
+  it('text of a too deep paste is escaped, never markup', () => {
+    const html = nested('<div>', '</div>', MAX_PASTE_DEPTH + 5, '&lt;img src=x onerror=a()&gt;');
+    expect(cleanPastedHtml(html)).toBe('<p>&lt;img src=x onerror=a()&gt;</p>');
+  });
+
+  it('a document at the limit is still cleaned as a document', () => {
+    const html = nested('<div>', '</div>', MAX_PASTE_DEPTH - 2, '<p><b>tučně</b></p>');
+    expect(cleanPastedHtml(html)).toBe('<p><b>tučně</b></p>');
+  });
+});
+
+describe('#234: isPictureOnlyHtml ("Copy image" from a web page)', () => {
+  it('one picture without text is a picture paste; text, two pictures, no picture or a big document are not', () => {
+    expect(isPictureOnlyHtml('<meta charset="utf-8"><img src="https://example.org/a.png" alt="A">')).toBe(true);
+    expect(isPictureOnlyHtml('<a href="https://example.org"><img src="https://example.org/a.png"></a>')).toBe(true);
+    expect(isPictureOnlyHtml('<p>Popisek</p><img src="https://example.org/a.png">')).toBe(false);
+    expect(isPictureOnlyHtml('<img src="a.png"><img src="b.png">')).toBe(false);
+    expect(isPictureOnlyHtml('<p>jen text</p>')).toBe(false);
+    expect(isPictureOnlyHtml(`<img src="a.png">${' '.repeat(20_000)}`)).toBe(false);
   });
 });

@@ -10,12 +10,16 @@ import { Notification } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';
 import { showToast } from '@mish/ui/toast';
+import { useGroupSearch } from '../common/group-search';
 import { useProblemText } from '../common/problem';
 import { useStudentSearch } from '../common/student-search';
 import { intervalToUtc } from '../reader/access-grants';
 import { hrefs } from '../routes';
 import links from '../common/links.module.css';
 import styles from '../reader/AccessPanel.module.css';
+
+/** Groups the select holds; with more the form offers the searchable picker instead (#234). */
+const GROUP_SELECT_LIMIT = 100;
 
 type Kind = 'all' | 'group' | 'user';
 const isKind = (key: unknown): key is Kind => key === 'all' || key === 'group' || key === 'user';
@@ -59,7 +63,12 @@ export default function AccessForm({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const groups = useListGroups({ size: 100 }, { query: { enabled: kind === 'group' } });
+  const groups = useListGroups({ size: GROUP_SELECT_LIMIT }, { query: { enabled: kind === 'group' } });
+  // #234: more groups than the select holds (an admin sees all): a picker that searches by name on the server.
+  const [pickingGroup, setPickingGroup] = useState(false);
+  const [groupQuery, setGroupQuery] = useState('');
+  const [chosenGroup, setChosenGroup] = useState<string | null>(null);
+  const groupSearch = useGroupSearch(groupQuery, pickingGroup);
   const found = useStudentSearch(query, picking);
 
   const submit = async () => {
@@ -96,6 +105,7 @@ export default function AccessForm({
       if (isGroupNotFound(error)) {
         setProblems({ group: t('add.groupGone') });
         setGroupId(null);
+        setChosenGroup(null);
         void groups.refetch();
       } else setFailure(problemText(error));
     } finally {
@@ -108,6 +118,10 @@ export default function AccessForm({
     label: s.name ?? s.login ?? s.id,
     ...(s.login && s.name ? { secondary: s.login } : {}),
   }));
+  const tooMany = (groups.data?.total ?? 0) > (groups.data?.elements.length ?? 0);
+  const groupItems = (groupSearch.data?.elements ?? []).flatMap((g) =>
+    g.id ? [{ id: g.id, label: g.name ?? '' }] : [],
+  );
   const groupOptions = (groups.data?.elements ?? []).flatMap((g) => (g.id ? [{ id: g.id, label: g.name ?? '' }] : []));
 
   return (
@@ -160,6 +174,56 @@ export default function AccessForm({
               {t('add.group.create')}
             </Link>
           </p>
+        ) : tooMany ? (
+          <div>
+            <div className={styles.student}>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setGroupQuery('');
+                  setPickingGroup(true);
+                }}
+              >
+                {chosenGroup ? t('add.group.change') : t('add.group.button')}
+              </Button>
+              <p>{chosenGroup ? t('add.group.chosen', { name: chosenGroup }) : t('add.group.none')}</p>
+            </div>
+            {problems.group ? (
+              <p role="alert" className={styles.error}>
+                {problems.group}
+              </p>
+            ) : null}
+            {pickingGroup ? (
+              <SelectDialog
+                isOpen
+                onOpenChange={(open) => !open && setPickingGroup(false)}
+                title={t('groupPicker.title')}
+                closeLabel={t('picker.close')}
+                searchLabel={t('groupPicker.search')}
+                items={groupItems}
+                onSelect={(id) => {
+                  const chosen = groupItems.find((g) => g.id === id);
+                  if (chosen) {
+                    setGroupId(chosen.id);
+                    setChosenGroup(chosen.label);
+                  }
+                  setProblems({});
+                  setPickingGroup(false);
+                }}
+                onSearchChange={setGroupQuery}
+                cancelLabel={t('picker.cancel')}
+                confirmLabel={t('picker.pick')}
+                listLabel={t('groupPicker.list')}
+                resultCount={(count) => t('groupPicker.count', { count })}
+                empty={
+                  groupSearch.isError
+                    ? { title: t('groupPicker.error'), description: problemText(groupSearch.error) }
+                    : { title: t('groupPicker.empty.title'), description: t('groupPicker.empty.text') }
+                }
+                hint={t('groupPicker.hint')}
+              />
+            ) : null}
+          </div>
         ) : (
           <Select
             label={t('add.group.label')}

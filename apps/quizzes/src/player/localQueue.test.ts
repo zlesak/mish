@@ -4,6 +4,7 @@ import {
   AttemptQueue,
   isExpired,
   loadForQuiz,
+  mergeEntries,
   MAX_AGE_MS,
   MAX_ENTRIES,
   MAX_RECORDS,
@@ -22,10 +23,12 @@ const NOW = Date.parse('2026-12-01T10:00:00Z');
 function record(over: Partial<QueueRecord> = {}): QueueRecord {
   const userId = over.userId ?? 'bart';
   const attemptId = over.attemptId ?? 'a1';
+  const tabId = over.tabId ?? 't1';
   return {
-    key: queueKey(userId, attemptId),
+    key: queueKey(userId, attemptId, tabId),
     userId,
     attemptId,
+    tabId,
     quizId: 'quiz1',
     deadline: '2026-12-01T10:10:00Z',
     skewMs: 0,
@@ -95,7 +98,7 @@ describe('offline queue of answers (R65)', () => {
     ]);
     const mine = await loadForQuiz(store, 'bart', 'quiz1', NOW);
     expect(mine.map((r) => r.attemptId)).toEqual(['a1']);
-    expect([...store.records.keys()].sort()).toEqual(['bart:a1', 'bart:a2', 'erik:a3']);
+    expect([...store.records.keys()].sort()).toEqual(['bart:a1:t1', 'bart:a2:t1', 'erik:a3:t1']);
   });
 
   it('ASM-063, ASM-064: past deadline + 15 s a record of this user and quiz is kept for the "not counted" notice, others go', async () => {
@@ -107,7 +110,7 @@ describe('offline queue of answers (R65)', () => {
     ]);
     const mine = await loadForQuiz(store, 'bart', 'quiz1', late);
     expect(mine.map((r) => r.attemptId)).toEqual(['a1']);
-    expect([...store.records.keys()]).toEqual(['bart:a1']);
+    expect([...store.records.keys()]).toEqual(['bart:a1:t1']);
     expect(await loadForQuiz(store, 'bart', 'quiz1', NOW + MAX_AGE_MS)).toEqual([]);
     expect(store.records.size).toBe(0);
   });
@@ -125,7 +128,7 @@ describe('offline queue of answers (R65)', () => {
     ]);
     const mine = await loadForQuiz(store, 'bart', 'quiz1', NOW);
     expect(mine.map((r) => r.attemptId)).toEqual(['ok']);
-    expect([...store.records.keys()]).toEqual(['bart:ok']);
+    expect([...store.records.keys()]).toEqual(['bart:ok:t1']);
   });
 
   it('ASM-064: the store is bounded – beyond MAX_RECORDS the oldest go', async () => {
@@ -135,22 +138,23 @@ describe('offline queue of answers (R65)', () => {
     const store = memoryStore(many);
     await loadForQuiz(store, 'bart', 'quiz1', NOW);
     expect(store.records.size).toBe(MAX_RECORDS);
-    expect(store.records.has('bart:a0')).toBe(true);
-    expect(store.records.has(`bart:a${MAX_RECORDS + 2}`)).toBe(false);
+    expect(store.records.has('bart:a0:t1')).toBe(true);
+    expect(store.records.has(`bart:a${MAX_RECORDS + 2}:t1`)).toBe(false);
   });
 
-  it('S9: the record key is the user and the attempt', async () => {
+  it('S9: the record key is the user, the attempt and the tab', async () => {
     const store = memoryStore();
     const queue = new AttemptQueue(store, {
       userId: 'bart',
       attemptId: 'a1',
+      tabId: 't1',
       quizId: 'quiz1',
       deadline: null,
       skewMs: 0,
     });
     queue.write({ q1: { answer: single('i1'), seq: 1 } });
     await queue.idle();
-    expect([...store.records.keys()]).toEqual(['bart:a1']);
+    expect([...store.records.keys()]).toEqual(['bart:a1:t1']);
   });
 
   it('writes in order, coalesced: the latest state wins and an empty one deletes the record', async () => {
@@ -159,6 +163,7 @@ describe('offline queue of answers (R65)', () => {
     const queue = new AttemptQueue(store, {
       userId: 'bart',
       attemptId: 'a1',
+      tabId: 't1',
       quizId: 'quiz1',
       deadline: null,
       skewMs: 0,
@@ -168,7 +173,7 @@ describe('offline queue of answers (R65)', () => {
     queue.write({ q1: { answer: single('c'), seq: 3 } });
     await queue.idle();
     expect(put).toHaveBeenCalledTimes(1);
-    expect(store.records.get('bart:a1')?.entries).toEqual({ q1: { answer: single('c'), seq: 3 } });
+    expect(store.records.get('bart:a1:t1')?.entries).toEqual({ q1: { answer: single('c'), seq: 3 } });
     queue.write({});
     await queue.idle();
     expect(store.records.size).toBe(0);
@@ -179,6 +184,7 @@ describe('offline queue of answers (R65)', () => {
     const queue = new AttemptQueue(store, {
       userId: 'bart',
       attemptId: 'a1',
+      tabId: 't1',
       quizId: 'quiz1',
       deadline: null,
       skewMs: 0,
@@ -195,6 +201,7 @@ describe('offline queue of answers (R65)', () => {
     const queue = new AttemptQueue(store, {
       userId: 'bart',
       attemptId: 'a1',
+      tabId: 't1',
       quizId: 'quiz1',
       deadline: null,
       skewMs: 0,
@@ -205,7 +212,7 @@ describe('offline queue of answers (R65)', () => {
     queue.write(lots);
     await queue.idle();
     expect(queue.healthy).toBe(true);
-    expect(Object.keys(store.records.get('bart:a1')!.entries)).toHaveLength(MAX_ENTRIES);
+    expect(Object.keys(store.records.get('bart:a1:t1')!.entries)).toHaveLength(MAX_ENTRIES);
     vi.spyOn(store, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     queue.write({ q1: { answer: single('b'), seq: 2 } });
@@ -220,12 +227,78 @@ describe('offline queue of answers (R65)', () => {
     const store = memoryStore();
     const queue = new AttemptQueue(
       store,
-      { userId: 'bart', attemptId: 'a1', quizId: 'quiz1', deadline: null, skewMs: 0 },
+      { userId: 'bart', attemptId: 'a1', tabId: 't1', quizId: 'quiz1', deadline: null, skewMs: 0 },
       () => NOW,
     );
     queue.setTiming('2026-12-01T10:10:00Z', '2026-12-01T10:00:30Z');
     queue.write({ q1: { answer: single('a'), seq: 1 } });
     await queue.idle();
-    expect(store.records.get('bart:a1')).toMatchObject({ deadline: '2026-12-01T10:10:00Z', skewMs: 30_000 });
+    expect(store.records.get('bart:a1:t1')).toMatchObject({ deadline: '2026-12-01T10:10:00Z', skewMs: 30_000 });
+  });
+});
+
+describe('two tabs of one attempt (#234)', () => {
+  const base = (tabId: string) => ({
+    userId: 'bart',
+    attemptId: 'a1',
+    tabId,
+    quizId: 'quiz1',
+    deadline: null,
+    skewMs: 0,
+  });
+
+  it('two tabs write their own records: neither overwrites the other', async () => {
+    const store = memoryStore();
+    const a = new AttemptQueue(store, base('tabA'));
+    const b = new AttemptQueue(store, base('tabB'));
+    a.write({ q1: { answer: single('a'), seq: 1 } });
+    b.write({ q2: { answer: single('b'), seq: 1 } });
+    await Promise.all([a.idle(), b.idle()]);
+    expect([...store.records.keys()].sort()).toEqual(['bart:a1:tabA', 'bart:a1:tabB']);
+    expect(store.records.get('bart:a1:tabA')?.entries).toEqual({ q1: { answer: single('a'), seq: 1 } });
+    expect(store.records.get('bart:a1:tabB')?.entries).toEqual({ q2: { answer: single('b'), seq: 1 } });
+  });
+
+  it('mergeEntries: per question the highest seq wins, answers of other questions are all kept', () => {
+    const merged = mergeEntries([
+      record({
+        tabId: 'a',
+        entries: { q1: { answer: single('old'), seq: 2 }, q2: { answer: single('only-a'), seq: 1 } },
+      }),
+      record({
+        tabId: 'b',
+        entries: { q1: { answer: single('new'), seq: 5 }, q3: { answer: single('only-b'), seq: 1 } },
+      }),
+    ]);
+    expect(merged).toEqual({
+      q1: { answer: single('new'), seq: 5 },
+      q2: { answer: single('only-a'), seq: 1 },
+      q3: { answer: single('only-b'), seq: 1 },
+    });
+  });
+
+  it("adopt: the answers are in this tab's record before the other records go, and its own record is never deleted", async () => {
+    const store = memoryStore([record({ tabId: 'old', entries: { q2: { answer: single('b'), seq: 1 } } })]);
+    const order: string[] = [];
+    const put = store.put;
+    const del = store.delete;
+    store.put = async (r) => (order.push(`put ${r.key}`), put(r));
+    store.delete = async (k) => (order.push(`delete ${k}`), del(k));
+    const queue = new AttemptQueue(store, base('new'));
+    queue.adopt({ q2: { answer: single('b'), seq: 1 } }, ['bart:a1:old', 'bart:a1:new']);
+    await queue.idle();
+    expect(order).toEqual(['put bart:a1:new', 'delete bart:a1:old']);
+    expect(store.records.get('bart:a1:new')?.entries).toEqual({ q2: { answer: single('b'), seq: 1 } });
+    expect([...store.records.keys()]).toEqual(['bart:a1:new']);
+  });
+
+  it('adopt: when this tab cannot write its record, the other records stay (nothing is lost)', async () => {
+    const store = memoryStore([record({ tabId: 'old' })]);
+    vi.spyOn(store, 'put').mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const queue = new AttemptQueue(store, base('new'));
+    queue.adopt({ q1: { answer: single('i1'), seq: 2 } }, ['bart:a1:old']);
+    await queue.idle();
+    expect(store.records.has('bart:a1:old')).toBe(true);
   });
 });

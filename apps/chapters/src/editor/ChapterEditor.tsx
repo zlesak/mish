@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
@@ -45,8 +45,11 @@ import {
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel } from './ModelsPanel';
 import { useMissingTargets } from './useLinkTargets';
-import { StudentPreview } from './StudentPreview';
 import styles from './Editor.module.css';
+
+// The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
+// with the editor (#234: @mish/content/react is shared JavaScript on the route's first load).
+const StudentPreview = lazy(() => import('./StudentPreview').then((module) => ({ default: module.StudentPreview })));
 
 const EMPTY: ChapterContent = { blocks: [] };
 const MODELS_ANCHOR = 'modely-podkapitol';
@@ -502,14 +505,16 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
 
         {mode === 'preview' ? (
           check.content ? (
-            <StudentPreview
-              name={name}
-              description={description}
-              content={check.content}
-              mainModelId={mainModelId}
-              subchapterModels={subModels}
-              models={loadedModels}
-            />
+            <Suspense fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}>
+              <StudentPreview
+                name={name}
+                description={description}
+                content={check.content}
+                mainModelId={mainModelId}
+                subchapterModels={subModels}
+                models={loadedModels}
+              />
+            </Suspense>
           ) : (
             <Notification tone="warning" title={t('editor.preview.invalid')} />
           )
