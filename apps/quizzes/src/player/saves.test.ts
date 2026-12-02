@@ -137,11 +137,65 @@ describe('saving answers (R48, ASM-054)', () => {
     expect(saver.unsaved().map((u) => u.questionId)).toEqual(['q2']);
   });
 
-  it('ASM-023: a question is answered from its first change, even when the value is cleared again', () => {
+  it('ASM-023 (#250): a question is answered while its answer is not empty; cleared again it is not answered', () => {
     const { saver } = saverWith(fakeServer().send);
-    expect(saver.isAnswered('q1')).toBe(false);
+    const cases: [StudentAnswer, StudentAnswer][] = [
+      [
+        { type: 'MULTIPLE_CHOICE', itemIds: ['a'] },
+        { type: 'MULTIPLE_CHOICE', itemIds: [] },
+      ],
+      [
+        { type: 'OPEN_TEXT', text: 'femur' },
+        { type: 'OPEN_TEXT', text: '  ' },
+      ],
+      [
+        { type: 'MATCHING', matches: { l1: 'r1' } },
+        { type: 'MATCHING', matches: {} },
+      ],
+      [
+        { type: 'ORDERING', order: ['o1'] },
+        { type: 'ORDERING', order: [] },
+      ],
+    ];
+    cases.forEach(([filled, cleared], i) => {
+      const q = `q${i + 1}`;
+      expect(saver.isAnswered(q)).toBe(false);
+      saver.set(q, filled);
+      expect(saver.isAnswered(q)).toBe(true);
+      saver.set(q, cleared);
+      expect(saver.isAnswered(q), q).toBe(false);
+    });
+    saver.draft('q2', { type: 'OPEN_TEXT', text: '' }); // a draft too (typing, not saved yet)
+    expect(saver.isAnswered('q2')).toBe(false);
+  });
+
+  it('ASM-052 (#250): clearing is a save like any other – sent with the next clientSeq, so an older replay never wins', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    server.holdNext(); // the ticked save arrives late
     saver.set('q1', { type: 'MULTIPLE_CHOICE', itemIds: ['a'] });
     saver.set('q1', { type: 'MULTIPLE_CHOICE', itemIds: [] });
+    await settle();
+    server.releaseAll();
+    await settle();
+    expect(server.send.mock.calls.map(([, b]) => [b.clientSeq, b.answer])).toEqual([
+      [1, { type: 'MULTIPLE_CHOICE', itemIds: ['a'] }],
+      [2, { type: 'MULTIPLE_CHOICE', itemIds: [] }],
+    ]);
+    expect(server.saved.get('q1')).toEqual({ seq: 2, answer: { type: 'MULTIPLE_CHOICE', itemIds: [] } });
+    expect([saver.status('q1'), saver.isAnswered('q1')]).toEqual(['saved', false]);
+  });
+
+  it('ASM-052 (#250): an empty answer the server holds is not answered after a reload, and numbering continues from its savedSeq', async () => {
+    const server = fakeServer();
+    server.saved.set('q1', { seq: 3, answer: { type: 'OPEN_TEXT', text: '' } });
+    const { saver } = saverWith(server.send, {}, [
+      { questionId: 'q1', savedSeq: 3, answer: { type: 'OPEN_TEXT', text: '' } },
+    ]);
+    expect(saver.isAnswered('q1')).toBe(false);
+    saver.set('q1', { type: 'OPEN_TEXT', text: 'femur' });
+    await settle();
+    expect(server.send.mock.calls[0]?.[1].clientSeq).toBe(4);
     expect(saver.isAnswered('q1')).toBe(true);
   });
 
@@ -307,6 +361,28 @@ describe('offline queue (R65, ASM-062)', () => {
     expect(server.saved.get('q3')?.answer).toEqual(single('server'));
     expect(saver.answer('q3')).toEqual(single('server'));
     expect(saver.pending).toBe(false);
+  });
+
+  it('ASM-062 (#250): a clearing save made offline is queued and replayed with its higher clientSeq – the ticked answer does not come back', async () => {
+    const server = flakyServer();
+    const persist = vi.fn();
+    const ticked: StudentAnswer = { type: 'MULTIPLE_CHOICE', itemIds: ['a'] };
+    const cleared: StudentAnswer = { type: 'MULTIPLE_CHOICE', itemIds: [] };
+    const { saver } = saverWith(server.send, { persist });
+    saver.set('q1', ticked);
+    await settle();
+    server.state.online = false;
+    saver.set('q1', cleared);
+    expect(persist).toHaveBeenLastCalledWith({ q1: { answer: cleared, seq: 2 } });
+    expect(saver.unsaved()).toEqual([{ questionId: 'q1', answer: cleared }]); // the submission carries the clearing
+    // reload: the server still has the ticked answer (seq 1), the queue the clearing (seq 2)
+    server.state.online = true;
+    const reopened = saverWith(server.send, {}, [{ questionId: 'q1', savedSeq: 1, answer: ticked }]).saver;
+    expect(reopened.isAnswered('q1')).toBe(true);
+    reopened.restore({ q1: { answer: cleared, seq: 2 } });
+    expect(reopened.isAnswered('q1')).toBe(false);
+    await settle();
+    expect(server.saved.get('q1')).toEqual({ seq: 2, answer: cleared });
   });
 
   it('ASM-062: a replay is idempotent – sent twice (two tabs restored, a lost response) the server keeps it once', async () => {

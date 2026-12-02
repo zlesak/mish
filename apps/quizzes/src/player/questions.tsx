@@ -5,7 +5,6 @@
 // after a pause and when the field is left (ASM-014).
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
-import { Checkbox } from '@mish/ui/checkbox';
 import type {
   AttemptQuestion,
   MatchingAttemptQuestion,
@@ -46,6 +45,7 @@ export function SingleChoiceInput({ question, answer, onChange }: QuestionInputP
         <label key={option.itemId} className={styles.option} data-on={chosen === option.itemId || undefined}>
           <input
             type="radio"
+            className={styles.box}
             name={nameId}
             checked={chosen === option.itemId}
             onChange={() => onChange({ type: 'SINGLE_CHOICE', itemId: option.itemId })}
@@ -61,23 +61,26 @@ export function MultipleChoiceInput({ question, answer, onChange }: QuestionInpu
   const chosen = new Set(answer?.type === 'MULTIPLE_CHOICE' ? answer.itemIds : []);
   return (
     <div className={styles.options}>
+      {/* The whole card is the checkbox's label (#250): a click anywhere on it toggles, as for a single choice. */}
       {question.options.map((option) => (
-        <Checkbox
-          key={option.itemId}
-          className={styles.option}
-          label={option.text}
-          checked={chosen.has(option.itemId)}
-          onChange={(checked) => {
-            const next = new Set(chosen);
-            if (checked) next.add(option.itemId);
-            else next.delete(option.itemId);
-            // In the order of the options (the order of the ids means nothing to the server).
-            onChange({
-              type: 'MULTIPLE_CHOICE',
-              itemIds: question.options.map((o) => o.itemId).filter((id) => next.has(id)),
-            });
-          }}
-        />
+        <label key={option.itemId} className={styles.option} data-on={chosen.has(option.itemId) || undefined}>
+          <input
+            type="checkbox"
+            className={styles.box}
+            checked={chosen.has(option.itemId)}
+            onChange={(event) => {
+              const next = new Set(chosen);
+              if (event.currentTarget.checked) next.add(option.itemId);
+              else next.delete(option.itemId);
+              // In the order of the options (the order of the ids means nothing to the server).
+              onChange({
+                type: 'MULTIPLE_CHOICE',
+                itemIds: question.options.map((o) => o.itemId).filter((id) => next.has(id)),
+              });
+            }}
+          />
+          <span>{option.text}</span>
+        </label>
       ))}
     </div>
   );
@@ -173,13 +176,22 @@ export function MatchingInput({ question, answer, onChange }: QuestionInputProps
   );
 }
 
+/**
+ * The order an ordering question shows (R41): the order the server shuffled for this attempt until the student moves
+ * something; the saved order after that (items it lacks follow in the shuffled order). Leaving a visited ordering
+ * question saves exactly this (ASM-026 as rewritten by #250).
+ */
+export function shownOrder(question: OrderingAttemptQuestion, answer: StudentAnswer | undefined): string[] {
+  const known = new Set(question.items.map((i) => i.itemId));
+  const saved = answer?.type === 'ORDERING' ? answer.order.filter((id) => known.has(id)) : [];
+  return [...saved, ...question.items.map((i) => i.itemId).filter((id) => !saved.includes(id))];
+}
+
 export function OrderingInput({ question, answer, onChange }: QuestionInputProps<OrderingAttemptQuestion>) {
   const { t } = useTranslation('quiz-player');
   const [announcement, setAnnouncement] = useState('');
   const byId = new Map(question.items.map((item) => [item.itemId, item]));
-  // The order the server shuffled for this attempt until the student moves something (R41); a saved order after that.
-  const saved = answer?.type === 'ORDERING' ? answer.order.filter((id) => byId.has(id)) : [];
-  const order = [...saved, ...question.items.map((i) => i.itemId).filter((id) => !saved.includes(id))];
+  const order = shownOrder(question, answer);
   const move = (index: number, by: -1 | 1) => {
     const next = [...order];
     const [id] = next.splice(index, 1);
@@ -224,20 +236,6 @@ export function OrderingInput({ question, answer, onChange }: QuestionInputProps
           );
         })}
       </ol>
-      {/* The order shown can be the answer (the shuffle may equal the key, R41): confirming saves it as it is
-          (DEVCR MAJOR-1); a move does the same. */}
-      <div className={styles.actionsRow}>
-        <button
-          type="button"
-          className={styles.secondaryButton}
-          onClick={() => {
-            onChange({ type: 'ORDERING', order });
-            setAnnouncement(t('player.ordering.confirmed'));
-          }}
-        >
-          {t('player.ordering.confirm')}
-        </button>
-      </div>
       <p role="status" className={styles.visuallyHidden}>
         {announcement}
       </p>

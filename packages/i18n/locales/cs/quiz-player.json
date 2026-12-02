@@ -86,12 +86,10 @@
       "none": "Vyberte…"
     },
     "ordering": {
-      "hint": "Seřaďte položky tlačítky Nahoru a Dolů, nebo zobrazené pořadí potvrďte. Pořadí se uloží po každém posunu.",
+      "hint": "Seřaďte položky tlačítky Nahoru a Dolů. Pořadí, které zde uvidíte, se uloží jako vaše odpověď, jakmile otázku opustíte.",
       "up": "Posunout nahoru: {item}",
       "down": "Posunout dolů: {item}",
-      "moved": "{item} je teď na pozici {position} z {total}.",
-      "confirm": "Potvrdit toto pořadí",
-      "confirmed": "Pořadí je uložené jako vaše odpověď."
+      "moved": "{item} je teď na pozici {position} z {total}."
     },
     "texture": {
       "hint": "Klikněte do modelu na oblast, kterou otázka myslí. Bez myši vyberte písmeno: oblast s tím písmenem se v modelu zvýrazní. Názvy oblastí se během kvízu nezobrazují.",

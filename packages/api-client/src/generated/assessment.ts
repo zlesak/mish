@@ -93,7 +93,7 @@ export type AttemptSummary = AttemptTiming & {
   /** @minimum 1 */
   questionCount: number;
   /**
-   * Počet otázek s uloženou odpovědí (ASM-023).
+   * Počet otázek s uloženou neprázdnou odpovědí (ASM-023; smazaná odpověď se nepočítá,
    * @minimum 0
    */
   answeredCount: number;
@@ -358,9 +358,11 @@ export interface TextureClickAnswer {
 
 /**
  * Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).
- * Prázdná odpověď (smazaný text, prázdný výběr u více možností, prázdné pořadí či dvojice) je zodpovězená
- * a špatně (ASM-023, ASM-052). U jedné možnosti a textury bez výběru odpověď není (žádná hodnota `null`):
- * otázka bez odpovědi je `unanswered`.
+ * Prázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;
+ * `isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako
+ * nezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).
+ * Částečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti
+ * a textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.
  */
 export type StudentAnswer =
   SingleChoiceAnswer | MultipleChoiceAnswer | OpenTextAnswer | MatchingAnswer | OrderingAnswer | TextureClickAnswer;
@@ -538,7 +540,8 @@ export type QuickQuizResult = EntityBase & {
 };
 
 /**
- * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.
+ * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,
+ * nebo je uložená odpověď prázdná (smazaná, #250).
  * Je to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu
  * `scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).
  */
@@ -592,7 +595,8 @@ export type CorrectAnswer =
 export interface QuizResultItem {
   questionId: QuestionId;
   /**
-   * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď.
+   * Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,
+   * nebo je uložená odpověď prázdná (smazaná, #250).
    * Je to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu
    * `scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).
    */
@@ -2239,6 +2243,8 @@ export const getSaveAttemptAnswerUrl = (attemptId: string, questionId: QuestionI
  * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
  * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
  * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
+ * Smazání odpovědi (prázdná odpověď, viz `StudentAnswer`) je běžný zápis s dalším `clientSeq`: uložená
+ * odpověď se nemaže, aby starší zápis z offline fronty nevrátil smazanou odpověď (ASM-052, ASM-062, #250).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const saveAttemptAnswer = async (
@@ -2309,6 +2315,8 @@ export type SaveAttemptAnswerMutationVariables = { attemptId: string; questionId
  * ASM-048), takže `resultId` vždy existuje. Tělo nejvýš 16 KiB. Cizí pokus `404`. Strop zápisů (R52): pokus
  * přijme nejvýš 2000 uložení; další → `422 ANSWER_INVALID` s `errors[].code` `ATTEMPT_WRITE_LIMIT` a
  * `params.max` (zopakování už uložené odpovědi projde, odevzdání strop nemá; hodnotu může upravit k6, M3-11).
+ * Smazání odpovědi (prázdná odpověď, viz `StudentAnswer`) je běžný zápis s dalším `clientSeq`: uložená
+ * odpověď se nemaže, aby starší zápis z offline fronty nevrátil smazanou odpověď (ASM-052, ASM-062, #250).
  * @summary Průběžné uložení odpovědi na jednu otázku
  */
 export const useSaveAttemptAnswer = <TError = Problem, TContext = unknown>(

@@ -86,12 +86,10 @@
       "none": "Choose…"
     },
     "ordering": {
-      "hint": "Order the items with the Up and Down buttons, or confirm the order shown. The order is saved after each move.",
+      "hint": "Order the items with the Up and Down buttons. The order shown here is saved as your answer when you leave the question.",
       "up": "Move up: {item}",
       "down": "Move down: {item}",
-      "moved": "{item} is now at position {position} of {total}.",
-      "confirm": "Confirm this order",
-      "confirmed": "The order is saved as your answer."
+      "moved": "{item} is now at position {position} of {total}."
     },
     "texture": {
       "hint": "Click the area on the model that the question means. Without a mouse, choose a letter: the area with that letter is highlighted on the model. Area names are not shown during the quiz.",

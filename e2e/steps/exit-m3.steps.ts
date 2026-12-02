@@ -305,10 +305,9 @@ When('otázku na model zodpoví jen písmenem a klávesnicí a zbylé otázky kr
       .getByRole('combobox', { name: p.player.matching.select.replace('{item}', left) })
       .selectOption({ label: right });
   await savedIn(page, matching);
+  // ASM-026 (#250): the order shown is saved when the student leaves the question (the move to question 6 below);
+  // verified at the next exit run (needs seed).
   await goToQuestion(page, 5);
-  await questionCard(page, 5).getByRole('button', { name: p.player.ordering.confirm }).click();
-  await expect(questionCard(page, 5).getByRole('status')).toHaveText(p.player.ordering.confirmed);
-  await savedIn(page, questionCard(page, 5));
   // The model question by keyboard only: focus the number, Enter, then the letters with Tab/Space and arrows (#41).
   await questionNumber(page, 6).focus();
   await page.keyboard.press('Enter');

@@ -185,6 +185,13 @@ K rozhodnutím patří tři zápisy tvaru, které plynou z D8 a R41 a nejsou sam
 - **Proč:** párování podle znění slije dvě otázky se stejným zněním a po úpravě kvízu ukáže staré výsledky jako
   „Špatně“ (otevřená otázka 3); „Nezodpovězeno“ bylo nedosažitelné (otázka 4).
 - **Otevřít znovu, když:** přijdou částečné body (pak `outcome` `partial`).
+- **Doplněk 2. 12. 2026 (rozhodnutí uživatele, zlesak/mish#250):** smazaná (prázdná) odpověď je `unanswered`, ne
+  `incorrect`: student, který zaškrtnutí zase odebral, se musí dozvědět, že mu odpověď chybí. Prázdnou odpověď
+  definuje jediná funkce `isEmptyAnswer` v `@mish/quiz-core` (přehrávač i hodnocení); server ji uloží se svým
+  `clientSeq` (nesmaže, aby starší zápis z offline fronty nevrátil smazanou odpověď), `answeredCount` ji nepočítá.
+  Body se nemění (0 jako dřív), mění se jen `outcome` a podíl nezodpovězených v přehledu. Řazení se stává
+  zodpovězeným při opuštění otevřené otázky (zobrazené pořadí), tlačítko „Potvrdit toto pořadí“ zaniklo. ASM-023,
+  ASM-026 a ASM-052 přepsané.
 
 ### R46 – Filtr podle kapitoly (#78, #48)
 

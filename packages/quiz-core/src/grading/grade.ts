@@ -1,7 +1,9 @@
 // grade (ASM-029…041 as rewritten by R40, R41, R45, R50): server only. Every question all-or-nothing; the result
-// lists every question of the attempt in its order with `outcome` correct / incorrect / unanswered (R45). Pure,
+// lists every question of the attempt in its order with `outcome` correct / incorrect / unanswered (R45; an empty
+// answer is unanswered, ASM-052 as rewritten by #250). Pure,
 // deterministic, and it never throws: answers are checked by the same function that guards saving (an invalid
 // answer is incorrect), the work is linear in the answers.
+import { isEmptyAnswer } from '../answer/empty.js';
 import { checkQuestionAnswer } from '../attempt/answer.js';
 import { lettersOf } from '../attempt/plan.js';
 import { toStudentQuestion } from '../attempt/student.js';
@@ -121,6 +123,8 @@ export function grade(snapshot: AttemptSnapshot, plan: AttemptPlan, answers: rea
     const checked = checkQuestionAnswer(q, plan, first.get(q.questionId));
     // ASM-037: an answer of another type (or otherwise invalid) is incorrect
     if (!checked.ok) return { ...base, outcome: 'incorrect', points: 0, answer: null };
+    // ASM-052 (#250): a cleared answer (stored explicitly empty to keep its clientSeq) is not an answer
+    if (isEmptyAnswer(checked.answer)) return { ...base, outcome: 'unanswered', points: 0, answer: null };
     // ASM-029: all or nothing
     const ok = isCorrect(q, plan, checked.answer);
     if (ok) totalScore += q.points;
