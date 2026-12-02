@@ -12,11 +12,21 @@ interface Attempt {
   at: Date;
 }
 
+/**
+ * The TTL index is applied by MongoDB with the *database server's* clock, the window by the app's. Keeping the record
+ * an hour longer than the window means a database clock up to an hour ahead of the app's cannot drop attempts the
+ * window still counts (which would reset the limit, CRS-018); it only keeps a stale record longer (FIX-crs018).
+ */
+export const TTL_MARGIN_MS = 60 * 60_000;
+
 export interface JoinAttemptsDocument {
   /** `sub` of the user. */
   _id: string;
   attempts: Attempt[];
-  /** TTL index: the document goes an hour after the last attempt (every attempt in it is out of the window then). */
+  /**
+   * TTL index: the document goes JOIN_WINDOW_MS + TTL_MARGIN_MS after the last attempt (every attempt in it is out of
+   * the window long before).
+   */
   expiresAt: Date;
 }
 
@@ -64,7 +74,7 @@ export class JoinLimiter {
                 '$attempts',
               ],
             },
-            expiresAt: new Date(now.getTime() + JOIN_WINDOW_MS),
+            expiresAt: new Date(now.getTime() + JOIN_WINDOW_MS + TTL_MARGIN_MS),
           },
         },
       ],
