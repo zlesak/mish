@@ -46,7 +46,7 @@ import { MAX_IMPACT_ITEMS, quizImpacts, type QuizImpact } from './impact';
 import { distinctCsvIds, MAX_PREVIEW_CSV_FILES, readCsvs, storedTree } from './tree-files';
 import { OwnerDirectory } from './options';
 import { ModelChapterAreaLinks, ModelQuizQuestions, type ChapterAreaLinkLoss } from './ports';
-import { ModelConversion } from './processing/convert/conversion';
+import { ModelConversion, type ConversionOutcome } from './processing/convert/conversion';
 
 interface ProcessingPayload {
   readonly modelId: string;
@@ -508,12 +508,17 @@ export class ModelsService implements OnModuleInit {
 
     // CONVERT (ADR 0005 R28/R29, M2-12): in a worker thread; a failure is a warning, the model keeps its original.
     await ctx.progress(70, 'CONVERT');
-    const conversion = await this.conversion.convert(
-      ctx,
-      { id: modelId, ownerId: model.ownerId ?? model.creatorId },
-      root,
-      files.get(tree.uploadId),
-    );
+    // MOD-023: a kept model file (MOD-022) is not converted again; its GLB (or its "nothing to convert") stays.
+    const keptRoot = tree.uploadId === model.files?.id;
+    const reusable = keptRoot && (model.viewerFileId != null || (model.conversionWarning ?? null) === null);
+    const conversion: ConversionOutcome = reusable
+      ? { viewerFileId: model.viewerFileId ?? null, warning: model.conversionWarning ?? null }
+      : await this.conversion.convert(
+          ctx,
+          { id: modelId, ownerId: model.ownerId ?? model.creatorId },
+          root,
+          files.get(tree.uploadId),
+        );
     // The converted file belongs to the model like the tree's files: downloads (FILE-019), release and delete.
     const fileIds = conversion.viewerFileId === null ? ids : [...ids, conversion.viewerFileId];
     const oldIds = model.fileIds.filter((id) => !fileIds.includes(id));
