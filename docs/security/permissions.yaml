@@ -257,6 +257,15 @@ public:
       - jen příznaky s web true, jen hodnoty – žádná pravidla cílení ani nic o uživateli
       - stejná odpověď pro každého volajícího (token se ignoruje), Cache-Control public, max-age=60
     note: Vypínač RUM a další příznaky platí i před přihlášením; web dostane hodnoty od app (R22).
+  getPublicSummary:
+    method: GET
+    path: /summary
+    basis: ['#254', NAV-008]
+    mitigations:
+      - jen tři čísla (publikované modely, kapitoly, kvízy) – žádný název, id ani text, nepublikovaný obsah se nepočítá
+      - stejná odpověď pro každého volajícího (token se ignoruje), Cache-Control public, max-age=60
+      - počty drží app v paměti 60 s, takže provoz bez přihlášení stojí databázi tři dotazy za minutu; po IP limit_req zone=api v nginx
+    note: Úvodní stránka `/` je veřejná a ukazuje rozsah obsahu ještě před přihlášením (#254).
 
 # Objekty a akce. operations = operationId z docs/api/*.yaml; prázdný seznam = operace v kontraktu
 # zatím není (contractGap říká proč). Buňky: allow | deny | undecided; chybějící role = deny.

@@ -26,7 +26,9 @@
     "./docs": "./src/generated/docs.ts",
     "./docs/zod": "./src/generated/docs.zod.ts",
     "./analytics": "./src/generated/analytics.ts",
-    "./analytics/zod": "./src/generated/analytics.zod.ts"
+    "./analytics/zod": "./src/generated/analytics.zod.ts",
+    "./summary": "./src/generated/summary.ts",
+    "./summary/zod": "./src/generated/summary.zod.ts"
   },
   "scripts": {
     "generate": "orval --config orval.config.ts",

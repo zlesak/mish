@@ -1,0 +1,82 @@
+openapi: 3.1.0
+info:
+  title: MISH – veřejný souhrn pro úvodní stránku
+  version: 0.1.0
+  summary: Počty publikovaných modelů, kapitol a kvízů pro úvodní stránku (zlesak/mish#254, NAV-008).
+  description: |
+    Úvodní stránka `/` je veřejná a ukazuje v bloku „Spolupráce dvou fakult“, kolik obsahu je
+    publikováno. Čísla jsou jediné, co operace vrací: žádný název, id, text ani výpis, takže nic
+    neprozradí (nepublikovaný obsah se nepočítá) a odpověď je pro každého stejná.
+
+    **Bez tokenu** (`x-mish-public: true`, seznam `public` v [matici](../security/permissions.yaml);
+    `anonymous` žádnou buňku nemá). Server drží tři počty v paměti 60 s a odpověď nese
+    `Cache-Control: public, max-age=60`, takže provoz bez přihlášení stojí databázi tři dotazy za
+    minutu. Když požadavek selže, web blok s počty skryje; zbytek stránky se nemění.
+
+    Počítá se: **model** publikovaný a se soubory (stejně jako ho vidí student), **kapitola** a
+    **kvíz** ve stavu `published`. Zpřístupnění kapitoly skupině se nezohledňuje (počet je
+    orientační údaj o rozsahu, ne seznam toho, co smí číst konkrétní čtenář).
+  contact:
+    name: MISH
+    url: https://github.com/zlesak/mish
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api
+    description: API gateway (nginx)
+tags:
+  - name: summary
+    description: Veřejný souhrn úvodní stránky (#254).
+paths:
+  /summary:
+    get:
+      tags: [summary]
+      operationId: getPublicSummary
+      summary: Počty publikovaného obsahu
+      description: |
+        Stejná odpověď pro každého volajícího (token se ignoruje). Jen tři čísla, nikdy obsah.
+      x-mish-public: true
+      security: []
+      responses:
+        '200':
+          description: Počty publikovaných modelů, kapitol a kvízů.
+          headers:
+            Cache-Control:
+              description: '`public, max-age=60` – stejně dlouho drží počty server.'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSummary'
+              examples:
+                default:
+                  value: { models: 12, chapters: 7, quizzes: 9 }
+        '500':
+          description: Počty se nepodařilo načíst (`INTERNAL_ERROR`); web blok s počty skryje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+components:
+  schemas:
+    PublicSummary:
+      type: object
+      description: Počty publikovaného obsahu. Pole jsou jen čísla, schéma další vlastnosti nepřipouští.
+      additionalProperties: false
+      required: [models, chapters, quizzes]
+      properties:
+        models:
+          type: integer
+          minimum: 0
+          description: Publikované modely se soubory.
+        chapters:
+          type: integer
+          minimum: 0
+          description: Publikované kapitoly.
+        quizzes:
+          type: integer
+          minimum: 0
+          description: Publikované kvízy.

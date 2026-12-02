@@ -1,11 +1,7 @@
-/* Public landing page (#116, design "Úvod"): overline and lead under the h1, two calls to action, three steps, the
-   cooperation of the two faculties. */
-.hero {
-  display: grid;
-  gap: var(--mish-space-6);
-  max-inline-size: var(--mish-size-measure);
-}
+/* Public landing page (#116, #254, design "Úvod"): the overline above the h1, a hero with the lead, two calls to action
+   and a decorative composition, three steps, the cooperation of the two faculties with the counts of published content. */
 
+/* A direct child of the page's main (a flex column): order -1 puts it above the h1 of the page template. */
 .overline {
   order: -1;
   color: var(--mish-color-ink-muted);
@@ -17,9 +13,79 @@
   text-transform: uppercase;
 }
 
+.hero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--mish-space-8) var(--mish-space-12);
+  align-items: center;
+}
+
+.heroText {
+  display: grid;
+  gap: var(--mish-space-6);
+  min-inline-size: 0;
+  max-inline-size: var(--mish-size-measure);
+}
+
 .lead {
   font-size: var(--mish-text-h3-size);
   line-height: var(--mish-text-h3-line-height);
+}
+
+/* Decorative composition from tokens only (no image): a dark panel with a grid of plus signs, a light and a red area.
+   Sizes in percent of one box, so it scales down to 320 px without a media query. */
+.art {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+  aspect-ratio: 6 / 5;
+}
+
+.artPanel,
+.artLight,
+.artRed,
+.artGrid {
+  position: absolute;
+}
+
+.artPanel {
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 62%;
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-navy);
+}
+
+.artLight {
+  inset-block-start: 18%;
+  inset-inline-start: 6%;
+  inline-size: 46%;
+  block-size: 52%;
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface-tint);
+}
+
+.artRed {
+  inset-block-end: 0;
+  inset-inline-start: 26%;
+  inline-size: 22%;
+  block-size: 26%;
+  background: var(--mish-color-red);
+}
+
+.artGrid {
+  inset-block: 10%;
+  inset-inline-end: 8%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: space-between;
+  justify-items: center;
+  inline-size: 42%;
+  color: var(--mish-color-on-navy);
+  font-size: var(--mish-text-h2-size);
+  font-weight: 300;
+  line-height: 1;
+  opacity: 0.8;
 }
 
 .section {
@@ -59,16 +125,88 @@
 }
 
 .coop {
-  display: grid;
-  gap: var(--mish-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-8);
   margin-block-start: var(--mish-space-12);
-  padding: var(--mish-space-8);
+  padding: var(--mish-space-4);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface-tint);
 }
 
-.coop p {
+@media (width >= 48rem) {
+  .coop {
+    padding: var(--mish-space-8);
+  }
+}
+
+.coopText {
+  display: grid;
+  flex: 1 1 20rem;
+  gap: var(--mish-space-3);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.coopText p {
   max-inline-size: 60ch;
+}
+
+.coopHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-4);
+  align-items: center;
+}
+
+/* Width and height attributes reserve the box (CLS); the border-radius matches the icon's rounded square. */
+.logo {
+  flex: none;
+  border-radius: var(--mish-radius-lg);
+}
+
+/* Reserves the height of the counts while the request runs, so they do not push the page when they arrive. */
+.counts {
+  flex: 1 1 20rem;
+  min-inline-size: 0;
+  min-block-size: 4rem;
+  align-self: center;
+}
+
+/* Without JavaScript there are no counts: no empty space either. */
+@media (scripting: none) {
+  .counts {
+    display: none;
+  }
+}
+
+.countList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mish-space-4);
+  margin: 0;
+}
+
+.countList dt {
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-body-strong-weight);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.countList dd {
+  margin: 0;
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: var(--mish-text-h2-weight);
+  line-height: var(--mish-text-h2-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width >= 48rem) {
+  .countList dd {
+    font-size: var(--mish-text-h1-size);
+    line-height: var(--mish-text-h1-line-height);
+  }
 }
 
 .video {

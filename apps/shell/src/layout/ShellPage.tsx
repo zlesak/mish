@@ -13,6 +13,9 @@ import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
 import { ThemeToggle } from './ThemeToggle';
 
+/** The MISH icon before the word mark (#254): a 64 px file for a 32 px box (sharp on 2x screens), size reserved. */
+const BRAND_LOGO = { src: '/icons/mish-logo-64.png', width: 32, height: 32 } as const;
+
 function Header() {
   const { t } = useTranslation('shell');
   const { pathname } = useLocation();
@@ -34,7 +37,7 @@ function Header() {
   return (
     <AppHeader
       // R54: after sign-in the word mark leads to the overview (#63); a visitor's leads to the landing page.
-      brand={{ label: t('app.name'), href: user ? paths.dashboard : paths.landing }}
+      brand={{ label: t('app.name'), href: user ? paths.dashboard : paths.landing, logo: BRAND_LOGO }}
       navigationLabel={t('nav.label')}
       skipLinkLabel={t('skipLink')}
       navItems={[

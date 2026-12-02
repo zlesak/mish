@@ -56,3 +56,23 @@ describe('AppHeader mobile menu (#61: on a phone everything is behind "Menu")', 
     expect(button.getAttribute('aria-expanded')).toBe('false');
   });
 });
+
+describe('AppHeader logo (#254)', () => {
+  it('without a logo the word mark is the text only', () => {
+    render(<AppHeader {...props} />);
+    expect(document.querySelector('header img')).toBeNull();
+  });
+
+  it('the logo is decorative (empty alt), keeps its size as attributes and the link is still named by the text', () => {
+    render(
+      <AppHeader {...props} brand={{ ...props.brand, logo: { src: '/icons/logo.png', width: 32, height: 32 } }} />,
+    );
+    const image = document.querySelector('header img')!;
+    expect(image.getAttribute('alt')).toBe('');
+    expect(image.getAttribute('src')).toBe('/icons/logo.png');
+    expect([image.getAttribute('width'), image.getAttribute('height')]).toEqual(['32', '32']);
+    const link = screen.getByRole('link', { name: 'MISH' });
+    expect(link.contains(image)).toBe(true);
+    expect(link.getAttribute('href')).toBe('/');
+  });
+});

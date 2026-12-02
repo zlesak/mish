@@ -14,6 +14,7 @@ import { PingModule } from './modules/ping';
 import { QuizzesModule } from './modules/quizzes';
 import { RumModule } from './modules/rum';
 import { SearchModule } from './modules/search';
+import { SummaryModule } from './modules/summary';
 import { UsersModule } from './modules/users';
 import { RELEASE_COMMIT } from './version/release-commit';
 
@@ -42,6 +43,7 @@ export class AppModule {
         CoursesModule,
         SearchModule,
         DocsModule,
+        SummaryModule,
         AssessmentModule,
         AnalyticsModule,
       ],
