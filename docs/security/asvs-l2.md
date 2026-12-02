@@ -177,7 +177,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 5.2.5 | Ochrana proti template injection | Šablony se na serveru nevykreslují (VO-06) | – | N/A |
 | 5.2.6 | Ochrana proti SSRF | App nevolá URL ze vstupu: import z Moodlu (M2-11) obrázek z cizího serveru nestahuje (`EXTERNAL_IMAGE`), odkazy dovnitř archivu zůstanou textem; převod GLB s jakoukoli URI odmítne (T-B4-11) | #115, M2-11, M2-12 | splněno |
 | 5.2.7 | SVG se skripty sanitizované nebo zakázané | SVG jako textura nebo model odmítnuto (typ podle obsahu, T-B4-05); SVG v kapitole jen kanonický výstup whitelistu `sanitizeSvg` (bez `script`, `on*`, `use`, `foreignObject`, externích `href`), vykreslené jen přes `<img>` (T-B7-02, T-B7-03, 22 škodlivých SVG v testech); zbytek T-M2-R8 | #115, M2-11 | splněno |
-| 5.2.7 (v1.1) | SVG obrázky kapitol | Nahrání jen PNG/JPEG/WebP; SVG jen z importu a migrace přes `sanitizeSvg`, servírované `attachment` + CSP `sandbox` + `nosniff` (T-B7-08) | V11-5 | splněno |
+| 5.2.7 (v1.1) | SVG obrázky kapitol | Nahrání jen PNG/JPEG/WebP; SVG jen z importu přes `sanitizeSvg`, servírované `attachment` + CSP `sandbox` + `nosniff` (T-B7-08) | V11-5 | splněno |
 | 5.2.8 | Markdown, CSS, výrazové jazyky sanitizované | CSV oblastí se parsuje jako data (FILE), ne jako výraz; žádný Markdown z uživatele ve v1 | #43 | návrh |
 | 5.3.1 | Kódování výstupu podle interpretu | React (HTML), JSON serializace, `Content-Disposition` RFC 5987 (FILE-017) | #18, #23 | návrh |
 | 5.3.2 | Kódování zachová znakovou sadu | UTF-8 všude, `charset` v `Content-Type` | #14, #17 | návrh |
@@ -271,11 +271,11 @@ Business logika ve v1 je hlavně pokus o kvíz: pořadí kroků, čas, souběh a
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
 |---|---|---|---|---|
 | 12.1.1 | Žádné velké soubory, které zaplní úložiště nebo způsobí DoS | 150 MiB na soubor (app `413 FILE_TOO_LARGE` při čtení proudu, nginx 151m jen na nahrávání a importu, bez bufferování), tělo proudem do GridFS (test růstu RSS), test 150 MB `perf/upload-150mb.ts` (M2-14, spouští se ručně) | #14, #44, M2-4 | splněno |
-| 12.1.1 (v1.1) | Velikost obrázků kapitol a těla kapitoly | Obrázek ≤ 5 MB (nginx location 6m, app `413 FILE_TOO_LARGE` bez dočtení), rozměry ≤ 8192² z hlavičky; uložení kapitoly ≤ 2 MiB (nginx `2m` s problem+json, app, schéma), ≤ 20 data URL na uložení | V11-5, V11-6 | splněno |
+| 12.1.1 (v1.1) | Velikost obrázků kapitol a těla kapitoly | Obrázek ≤ 5 MB (nginx location 6m, app `413 FILE_TOO_LARGE` bez dočtení), rozměry ≤ 8192² z hlavičky; uložení kapitoly ≤ 2 MiB (nginx `2m` s problem+json, app, schéma), data URL v uložení se odmítne (#234 T4) | V11-5, V11-6 | splněno |
 | 12.1.2 | Komprimované soubory kontrolované na bomby | Vlastní čtečka ZIP: počet položek, součet deklarovaných velikostí ≤ 512 MiB, poměr komprese ≤ 100, ≤ 64 MiB přečteno na import, skutečné bajty počítané při proudu; clamd `AlertExceedsMax` → `tooLarge` (T-B7-06; bomba 64 MiB i lživý manifest testem odmítnuty) | #115, M2-11 | splněno |
 | 12.1.3 | Kvóta velikosti a počtu souborů na uživatele | Limit počtu souborů a hloubky stromu modelu, zóna `upload` 30 r/m; **kvóta na uživatele po M2 chybí** (zbytkové riziko T-M2-R2) | #44 | mezera |
 | 12.1.3 (v1.1) | Kvóta obrázků kapitol | Nepoužité obrázky smaže úklid po 24 h, osiřelé soubory GridFS po 1 h; **kvóta na nahrávajícího chybí** (V11-5 Q4, T-V11-R4) | follow-up | mezera |
-| 12.2.1 | Typ souboru ověřený podle obsahu | Magic bytes (GLB, JPEG, PNG), OBJ a CSV jako text UTF-8 bez NUL, role ve stromu jen se svými typy (FILE-013, T-B4-05); obrázky v kapitole podle magických bajtů data URL | #44, M2-4, M2-2 | splněno |
+| 12.2.1 | Typ souboru ověřený podle obsahu | Magic bytes (GLB, JPEG, PNG), OBJ a CSV jako text UTF-8 bez NUL, role ve stromu jen se svými typy (FILE-013, T-B4-05); obrázky v kapitole podle magických bajtů souboru při nahrání (data URL v uložení se odmítne, #234 T4) | #44, M2-4, M2-2 | splněno |
 | 12.2.1 (v1.1) | Typ obrázku kapitoly podle obsahu | Magické bajty PNG/JPEG/WebP, ne přípona ani `Content-Type` (FILE-023); `Content-Type` odpovědi z uloženého typu | V11-5 | splněno |
 | 12.3.1 | Název souboru od uživatele se nepoužije jako cesta | GridFS podle ID, název jen metadata | #23 | návrh |
 | 12.3.2 | Název souboru validovaný proti LFI | Jako 12.3.1; ID podle FILE-020 | #23 | návrh |
@@ -285,7 +285,7 @@ Business logika ve v1 je hlavně pokus o kvíz: pořadí kroků, čas, souběh a
 | 12.3.6 | Nenačítá se funkčnost z nedůvěryhodných zdrojů | Bez CDN, remoty jen ze stejného originu (T-B6-01), závislosti z lockfile | #18, #13 | návrh |
 | 12.4.1 | Nahrané soubory mimo web root, omezená práva | GridFS v Mongu, ne souborový systém nginx | #23 | návrh |
 | 12.4.2 | Nahrané soubory kontrolované antivirem | clamd v kroku `VIRUS_SCAN` jako první krok `file-check` i importu archivu, fail-closed, EICAR v testech i e2e (D3, T-B4-01, T-B4-02); signaturový antivirus nechává zbytek T-M2-R1 | #86, M2-4, M2-11 | splněno |
-| 12.4.2 (v1.1) | Antivirus u obrázků kapitol | clamd synchronně při nahrání, nedostupný → `503 Retry-After` (fail-closed), malware → `422` + audit; migrace a import obrázků clamd neprocházejí (T-V11-R4) | V11-5 | splněno (`images-clamd.test.ts`, EICAR) |
+| 12.4.2 (v1.1) | Antivirus u obrázků kapitol | clamd synchronně při nahrání, nedostupný → `503 Retry-After` (fail-closed), malware → `422` + audit; import obrázků clamd neprochází (T-V11-R4) | V11-5 | splněno (`images-clamd.test.ts`, EICAR) |
 | 12.5.1 | Web servíruje jen povolené přípony | nginx servíruje jen adresář vydání (JS, CSS, HTML, fonty, obrázky); ostatní `404` | #14 | návrh |
 | 12.5.2 | Nahrané soubory se nikdy nespustí jako HTML/JS | Stahování jen přes `/api`, `attachment` + `nosniff`; CSP | #23, #14 | návrh |
 | 12.5.2 (v1.1) | Obrázek kapitoly se nespustí jako HTML/JS | Stahování jen přes `/api` s tokenem do `blob:`; `nosniff`; rastr `inline`, SVG `attachment` + CSP `default-src 'none'; sandbox`; metadata vyříznutá (FILE-025, T-B7-09) | V11-5 | splněno |

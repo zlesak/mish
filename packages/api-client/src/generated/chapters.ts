@@ -147,10 +147,11 @@ export interface ContentBlock {
  * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
  * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
  * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
- * přes `uploadChapterImage` a ukládá jen id. Pro jiné klienty server blok s data URL (typy v1) dál uloží jako soubor
- * ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry, antivir, metadata; nejvýš 20 různých na jedno
- * uložení) a nahradí ho `file.imageId`, ale jen v rámci limitu požadavku. `width`/`height` doplní server z uloženého
- * obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
+ * přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+ * `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
+ * `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
+ * obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
+ * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
  */
@@ -200,6 +201,75 @@ export interface ContentFinding {
   code: string;
   blockId?: string;
   params?: ContentFindingParams;
+}
+
+/**
+ * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
+ * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * @minimum 1
+ */
+export type ExpectedVersion = number;
+
+export type PublishAccessAudience = (typeof PublishAccessAudience)[keyof typeof PublishAccessAudience];
+
+export const PublishAccessAudience = {
+  'all-authenticated': 'all-authenticated',
+  selected: 'selected',
+} as const;
+
+export type PublishTargetType = (typeof PublishTargetType)[keyof typeof PublishTargetType];
+
+export const PublishTargetType = {
+  user: 'user',
+  group: 'group',
+} as const;
+
+/**
+ * Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.
+ */
+export interface PublishTarget {
+  type: PublishTargetType;
+  /**
+   * Povinné pro `user`.
+   * @minLength 1
+   * @maxLength 64
+   */
+  userId?: string;
+  groupId?: Id;
+}
+
+/**
+ * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+ * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+ */
+export interface PublishAccess {
+  audience: PublishAccessAudience;
+  /**
+   * Povinné a jen pro `selected`; cíl uvedený dvakrát vznikne jednou.
+   * @minItems 1
+   * @maxItems 50
+   */
+  targets?: PublishTarget[];
+  /**
+   * Jen pro `selected`. Od kdy zpřístupnění platí (včetně); `null` = hned.
+   * @nullable
+   */
+  validFrom?: string | null;
+  /**
+   * Jen pro `selected`. Do kdy platí (včetně); musí být po `validFrom` (jinak `422`).
+   * @nullable
+   */
+  validTo?: string | null;
+}
+
+/**
+ * Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
+ * se chová jako dřív (CRS-013).
+ */
+export interface PublishChapterInput {
+  version: ExpectedVersion;
+  access?: PublishAccess;
 }
 
 /**
@@ -440,14 +510,6 @@ export interface ChapterInput {
    */
   subchapterModels?: SubchapterModel[];
 }
-
-/**
- * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
- * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
- * @minimum 1
- */
-export type ExpectedVersion = number;
 
 /**
  * Úprava kapitoly s očekávanou verzí.
@@ -699,6 +761,8 @@ export const ProblemCode = {
   GROUP_SYNCED: 'GROUP_SYNCED',
   GROUP_FULL: 'GROUP_FULL',
   GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
@@ -1542,8 +1606,7 @@ export const getUploadChapterImageUrl = () => {
  * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
- * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
- * DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+ * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
  * před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
  * @summary Nahrání obrázku do obsahu kapitoly
  */
@@ -1610,8 +1673,7 @@ export type UploadChapterImageMutationVariables = { data: UploadChapterImageBody
  * FILE_TOO_LARGE`); antivir clamd (`422 MALWARE_DETECTED`, nedostupný clamd `503 SERVICE_UNAVAILABLE`);
  * vyříznutí metadat (FILE-025). Obrázek pak patří tomu, kdo ho nahrál, a dokud ho nepoužije žádná kapitola,
  * čte ho jen on (FILE-026); nepoužitý obrázek starší 24 h smaže úklid (FILE-027). Do obsahu kapitoly se vloží
- * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027, a migrace
- * DATA-005). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
+ * jako blok `image` s `file.imageId` (CH-033). SVG ani GIF tudy nejdou (jen import z Moodlu, CH-027). Kvóta: kdo má 200 nepoužitých obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě
  * před antivirem a nic se neuloží (FILE-029, #234); místo uvolní použití obrázku v kapitole nebo úklid.
  * @summary Nahrání obrázku do obsahu kapitoly
  */
@@ -1645,7 +1707,7 @@ export const getGetChapterImageUrl = (imageId: Id) => {
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
  * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
  * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
@@ -1691,7 +1753,7 @@ export type GetChapterImageQueryError = Problem;
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
  * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
  * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
@@ -1718,7 +1780,7 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
  * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
  * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
@@ -1745,7 +1807,7 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
  * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
  * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
@@ -1764,7 +1826,7 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
  * kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
  * (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
  * `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
- * nikdy odvozený z požadavku. Obrázky z importu z Moodlu a z migrace (DATA-005) mohou být i `image/gif` a
+ * nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a
  * `image/svg+xml` (SVG jen v kanonické podobě whitelistu, CH-027); SVG má navíc `Content-Security-Policy:
  * default-src 'none'; style-src 'unsafe-inline'; sandbox` (rozhodnutí orchestrátora V11-5, Q1).
  * @summary Obrázek z obsahu kapitoly
@@ -2245,18 +2307,30 @@ export const getPublishChapterUrl = (chapterId: string) => {
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+ * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+ * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+ * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+ * `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+ * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+ * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+ * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+ * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+ * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const publishChapter = async (
   chapterId: string,
-  versionInput: VersionInput,
+  publishChapterInput: PublishChapterInput,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<ChapterPublication> => {
   return apiFetch<ChapterPublication>(getPublishChapterUrl(chapterId), {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(versionInput),
+    body: JSON.stringify(publishChapterInput),
   });
 };
 
@@ -2295,9 +2369,9 @@ export const getPublishChapterMutationOptions = <TError = Problem, TContext = un
 };
 
 export type PublishChapterMutationResult = NonNullable<Awaited<ReturnType<typeof publishChapter>>>;
-export type PublishChapterMutationBody = VersionInput;
+export type PublishChapterMutationBody = PublishChapterInput;
 export type PublishChapterMutationError = Problem;
-export type PublishChapterMutationVariables = { chapterId: string; data: VersionInput };
+export type PublishChapterMutationVariables = { chapterId: string; data: PublishChapterInput };
 
 /**
  * Přechod koncept → publikováno (#47). Kdo smí: `chapter.publish-own` / `chapter.publish-others`
@@ -2308,6 +2382,18 @@ export type PublishChapterMutationVariables = { chapterId: string; data: Version
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
+ * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
+ * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
+ * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
+ * `/access/targets/{i}/groupId`, CRS-019); při jakékoli chybě zůstane kapitola konceptem bez nových zpřístupnění.
+ * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
+ * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
+ * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
+ * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
+ * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const usePublishChapter = <TError = Problem, TContext = unknown>(

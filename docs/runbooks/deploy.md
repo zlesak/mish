@@ -45,6 +45,7 @@ Keycloak realmu `mish` má pro `mish-spa` povolenou i adresu `https://localhost:
 
 ```bash
 cp infra/staging.env.example infra/staging.env
+infra/deploy/ensure-keys.sh        # vygeneruje ANALYTICS_LEARNER_KEY (šablona ho nemá, ADR 0008 R73)
 # Proxy s vlastní CA (např. firemní TLS proxy na notebooku): CA jako BuildKit secret, nikdy v repu ani v image
 EXTRA_CA_FILE=/cesta/k/ca.pem infra/deploy/build-images.sh     # vypíše verzi, např. 2026.11.28-e90639d
 infra/deploy/deploy.sh 2026.11.28-e90639d
@@ -115,40 +116,6 @@ Migrace se při rollbacku **nevracejí** (`down` se nikdy nespouští automatick
 fungovat i se starší verzí app: indexy přidávat, ne měnit význam polí; odstranění pole nebo indexu až
 ve vydání, které po předchozím vydání už nic nečte.
 
-### Rollback přes v1.1 (obrázky kapitol)
-
-**Výjimka z pravidla výše.** Migrace `20261201000500-chapter-images.cjs` (DATA-005, ADR 0007 R58, V11-5) přepíše
-obrázky v obsahu kapitol z data URL na `file.imageId` (soubory v GridFS `chapter_images`). Vydání před v1.1 `imageId`
-nezná. **Bez kroku níže** po rollbacku na takové vydání:
-
-- čtečka kapitoly s obrázkem spadne (blok bez `file.url` → `checkImageDataUrl(undefined)` vyhodí výjimku), tedy
-  každá kapitola, která měla obrázek, se nedá otevřít; kapitoly bez obrázků fungují;
-- editor takovou kapitolu neuloží (`422 CONTENT_INVALID`, blok obrázku bez data URL), obrázky v něm nejsou vidět;
-- nahrané obrázky (`/api/chapters/images`) staré vydání neobsluhuje (404); soubory zůstávají v databázi.
-
-Proto **před** `infra/deploy/rollback.sh` na vydání před v1.1, dokud běží v1.1 (jen jeho image má převodník v
-`dist/`), spusťte `down` této migrace a smažte její záznam (aby další nasazení v1.1 spustilo `up` znovu):
-
-```bash
-infra/deploy/compose.sh exec -T app node -e "
-const { MongoClient } = require('mongodb');
-(async () => {
-  const client = await MongoClient.connect(process.env.MONGO_URL);
-  const db = client.db();
-  await require('./migrations/20261201000500-chapter-images.cjs').down(db);
-  await db.collection('platform_migrations').deleteOne({ fileName: '20261201000500-chapter-images.cjs' });
-  await client.close();
-})().catch((e) => { console.error(e); process.exit(1); });"
-infra/deploy/rollback.sh
-```
-
-`down` vrátí obrázky jako data URL po jedné kapitole (výpis `chapter images restored as data URLs` s počty). Zápis je podmíněný verzí, takže uložení učitele mezi čtením a zápisem nepřepíše; kapitola, která se mění i po pěti pokusech, zůstane beze změny a je ve výpisu v `skipped` (id): příkaz spusťte znovu, než přepnete na staré vydání.
-Obrázek, který staré vydání nepřijme (nad 2 MiB, nebo by kapitola přesáhla 16 MiB), dostane `{ url: '', imageId }`:
-stará čtečka ho vynechá (nespadne), staré uložení kapitoly s ním skončí 422, dokud ho učitel neodebere; `kept` ve
-výpisu je jejich počet. Soubory obrázků se nemažou (staré vydání úklid obrázků nemá), takže další nasazení v1.1
-je převede zpět (`up` vrátí `imageId` i u bloků `{ url: '', imageId }` a převede data URL, které mezitím uložilo
-staré vydání). Rollback mezi vydáními v1.1 navzájem tento krok nepotřebuje.
-
 ## Přerušené nebo nepovedené nasazení
 
 Stav zjistíte třemi příkazy:
@@ -205,8 +172,8 @@ kapitoly „Základní tvary (ukázka)“: „Kvíz: základní tvary (ukázka)�
 oblastí „Rovník“ koule, správné odpovědi se po odeslání ukazují) a „Krátký kvíz na čas (ukázka)“ s limitem 1 minuta
 (vypršení a uzavření pokusu serverem, exit-m3). Od v1.1 (V11-11) přibývá **skupina „1. ročník (ukázka)“** učitelky
 `alice` se studentem `bart` a **třetí kapitola „Kapitola pro skupinu (ukázka)“** zpřístupněná jen té skupině (student
-`erik` ji nevidí, exit-v11). Obrázek kapitoly „Základní tvary (ukázka)“ seed posílá jako data URL a server ho uloží jako
-soubor (CH-033); seed pak ověří, že v uložené kapitole žádná data URL nezůstala, a jinak skončí chybou. Návody (dokumentace) jsou součástí
+`erik` ji nevidí, exit-v11). Obrázek kapitoly „Základní tvary (ukázka)“ seed nejdřív nahraje (`uploadChapterImage`) a kapitola nese jeho
+`imageId` (CH-033; data URL by server odmítl); seed pak ověří, že v uložené kapitole je id a žádná data URL, a jinak skončí chybou. Návody (dokumentace) jsou součástí
 vydání (`apps/shell/public/docs`), seed jen ověří, že `/docs/index.json` odpovídá. Všechny soubory jsou **syntetické**
 (generuje je `scripts/seed/synthetic.ts` v paměti: OBJ z parametrické plochy, PNG přes zlib); skutečné modely
 uživatelů do repa nepatří a seed je nikdy nepoužívá.
@@ -293,7 +260,13 @@ z brány; s certifikátem od Let's Encrypt musí soubor obsahovat celý řetěze
 Stejné soubory a skripty. Rozdíly: `staging.env` s doménou VM a porty 80/443 (na hostiteli; nginx v kontejneru
 dál poslouchá na 8080/8443 bez roota), hesla generovaná
 (`openssl rand -hex 32`; hex, protože heslo aplikace jde do URL připojení k Mongu; stejně i `GROUP_CODE_KEY`, klíč
-HMAC kódů pro zápis do skupiny – jeho změna zneplatní vydané kódy, R62), skutečný certifikát
+HMAC kódů pro zápis do skupiny – jeho změna zneplatní vydané kódy, R62, a `ANALYTICS_LEARNER_KEY`, klíč HMAC
+pseudonymu studenta v analytice učení – ADR 0008 R73: povinný, ≥ 32 znaků, vývojový klíč app odmítne; jeho změna
+začne novou řadu pseudonymů, staré záznamy doběhnou retencí 395 dní a přehled studenta o sobě je přestane vidět;
+retence surových záznamů je TTL index z migrace `20261203000000-analytics-indexes.cjs`, změna = nová migrace
+`collMod`, ne úprava té staré; vygeneruje ho `infra/deploy/ensure-keys.sh` a patří do `staging.env.sops`, veřejný ani
+krátký klíč app v produkci nepřijme), **`FEATURE_FLAGS` bez `"analytics.collect":true`, dokud sběr neschválí
+pověřenec (ADR 0008 R74, #110)**, skutečný certifikát
 ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
 `start` s produkčním realmem. Verze a changelog vydání dělá release-please (R21,
 `.github/workflows/release.yml`, jen PR a tag, nic nenasazuje); image staví (jednou za běh),

@@ -195,28 +195,28 @@ export class ModelsService implements OnModuleInit {
   // ------------------------------------------------------------------------------------------- create and update
 
   /**
-   * R30: the tree must name the caller's own checked, unused uploads. Unknown, foreign, failed or used → 422
-   * UPLOAD_UNKNOWN; still checking → 409 FILE_SCAN_PENDING. Reserves the uploads for `modelId` in the session.
+   * R30: the tree must name the caller's own checked, unused uploads – or, replacing files (MOD-022), files of the
+   * model's current tree, which stay. Unknown, foreign, failed or used → 422 UPLOAD_UNKNOWN; still checking → 409
+   * FILE_SCAN_PENDING. Reserves the new uploads for `modelId` in the session; kept files are the model's already.
    */
   private async reserveUploads(
     tree: InputFileDesc,
     owner: string,
     modelId: string,
     session: ClientSession,
+    current: ModelDocument | null = null,
   ): Promise<Result<Map<string, UploadDocument>, AppError>> {
-    const checked = await this.checkUploads(tree, owner, session);
+    const checked = await this.checkUploads(tree, owner, session, current);
     if (!checked.ok) return checked;
     const usable = checked.value;
-    const oids = uploadIdsOf(tree)
-      .map(toObjectId)
-      .filter((o): o is ObjectId => o !== null);
+    const fresh = [...usable.values()].filter((u) => u.modelId === null).map((u) => u._id);
     // Reserve: a concurrent createModel with the same uploads finds them used (conditional write).
     const reserved = await this.uploads().updateMany(
-      { _id: { $in: oids }, ownerId: owner, modelId: null, state: 'clean' },
+      { _id: { $in: fresh }, ownerId: owner, modelId: null, state: 'clean' },
       { $set: { modelId } },
       { session },
     );
-    if (reserved.modifiedCount !== usable.size)
+    if (reserved.modifiedCount !== fresh.length)
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }] });
     return ok(usable);
   }
@@ -224,20 +224,40 @@ export class ModelsService implements OnModuleInit {
   /**
    * R30 without reserving (reserveUploads, previewModelImpact): the tree names the caller's own checked, unused
    * uploads in a valid structure. Unknown, foreign, failed or used → 422 UPLOAD_UNKNOWN; checking → 409.
+   *
+   * MOD-022 (#244): with `current` (updateModel, previewModelImpact) a node may also name a file of that model's
+   * current tree, whoever uploaded it (an admin edits a teacher's model): it stays. Never the converted GLB (it is
+   * derived from the model file, not a node), a file of an older tree only (MOD-020) or of another model.
    */
   private async checkUploads(
     tree: InputFileDesc,
     owner: string,
     session?: ClientSession,
+    current: ModelDocument | null = null,
   ): Promise<Result<Map<string, UploadDocument>, AppError>> {
     const ids = uploadIdsOf(tree);
     const oids = ids.map(toObjectId).filter((o): o is ObjectId => o !== null);
+    const modelId = current?._id.toHexString() ?? null;
+    const keepable = new Set(current === null ? [] : current.fileIds.filter((f) => f !== current.viewerFileId));
     const found = await this.uploads()
-      .find({ _id: { $in: oids }, ownerId: owner }, session === undefined ? {} : { session })
+      .find(
+        modelId === null
+          ? { _id: { $in: oids }, ownerId: owner }
+          : { _id: { $in: oids }, $or: [{ ownerId: owner }, { modelId }] },
+        session === undefined ? {} : { session },
+      )
       .toArray();
+    const kept = (u: UploadDocument) =>
+      modelId !== null &&
+      u.modelId === modelId &&
+      keepable.has(u._id.toHexString()) &&
+      (u.state === 'clean' || u.state === 'retained');
     const usable = new Map(
       found
-        .filter((u) => u.modelId === null && (u.state === 'clean' || u.state === 'checking'))
+        .filter(
+          (u) =>
+            (u.ownerId === owner && u.modelId === null && (u.state === 'clean' || u.state === 'checking')) || kept(u),
+        )
         .map((u) => [u._id.toHexString(), u]),
     );
     const findings = [
@@ -357,7 +377,7 @@ export class ModelsService implements OnModuleInit {
             resource: { type: 'model', id, location: modelLocation(id) },
           });
         } else {
-          const reserved = await this.reserveUploads(input.files, principal.sub, id, session);
+          const reserved = await this.reserveUploads(input.files, principal.sub, id, session, current);
           if (!reserved.ok) throw new Abort(reserved.error);
           operation = await this.operations.start(session, {
             kind: 'model-processing',
@@ -409,7 +429,7 @@ export class ModelsService implements OnModuleInit {
         code: 'VALIDATION_FAILED',
         errors: [{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: MAX_PREVIEW_CSV_FILES } }],
       });
-    const checked = await this.checkUploads(input.files, principal.sub);
+    const checked = await this.checkUploads(input.files, principal.sub, undefined, doc);
     if (!checked.ok) return checked;
     const db = this.mongo.db();
     const csv = await readCsvs(input.files, checked.value, (id) => readAll(db, new ObjectId(id)));
@@ -497,6 +517,11 @@ export class ModelsService implements OnModuleInit {
     // The converted file belongs to the model like the tree's files: downloads (FILE-019), release and delete.
     const fileIds = conversion.viewerFileId === null ? ids : [...ids, conversion.viewerFileId];
     const oldIds = model.fileIds.filter((id) => !fileIds.includes(id));
+    // MOD-022 keeps files across a replacement, so a file dropped now may still be part of an older tree (MOD-020):
+    // it stays retained for that tree's snapshots, never released.
+    const olderIds = new Set(previousFileIds(model));
+    const stillOlder = oldIds.filter((id) => olderIds.has(id));
+    const releasable = oldIds.filter((id) => !olderIds.has(id));
 
     await ctx.progress(90, 'SAVE');
     const switched = await this.inTransaction(async (session) => {
@@ -525,11 +550,18 @@ export class ModelsService implements OnModuleInit {
       // concurrent QuizModelsChanged conflicts with the switch and one of them retries.
       const retain = oldIds.length > 0 && (after.usage.quizzes ?? []).length > 0;
       if (retain) {
+        // The whole old tree (PreviousTree.fileIds: every stored file of it), also the files the new tree keeps
+        // (MOD-022): when a later replacement drops one of them, this tree still holds it.
         await models.updateOne(
           { _id: oid },
           {
             $push: {
-              previousTrees: { version: after.version, fileIds: oldIds, files: model.files, retainedAt: new Date() },
+              previousTrees: {
+                version: after.version,
+                fileIds: [...model.fileIds],
+                files: model.files,
+                retainedAt: new Date(),
+              },
             },
           },
           { session },
@@ -539,13 +571,22 @@ export class ModelsService implements OnModuleInit {
           { $set: { modelId, state: 'retained' } },
           { session },
         );
-      } else if (oldIds.length > 0)
-        // MOD-008: otherwise the old tree is released (deleted only after the switch), the new one belongs to the model.
-        await uploads.updateMany(
-          { _id: { $in: oldIds.map((i) => new ObjectId(i)) } },
-          { $set: { modelId: null, state: 'released', expiresAt: new Date(0) } },
-          { session },
-        );
+      } else {
+        if (stillOlder.length > 0)
+          await uploads.updateMany(
+            { _id: { $in: stillOlder.map((i) => new ObjectId(i)) } },
+            { $set: { modelId, state: 'retained' } },
+            { session },
+          );
+        if (releasable.length > 0)
+          // MOD-008: otherwise the old tree is released (deleted only after the switch), the new one belongs to the
+          // model.
+          await uploads.updateMany(
+            { _id: { $in: releasable.map((i) => new ObjectId(i)) } },
+            { $set: { modelId: null, state: 'released', expiresAt: new Date(0) } },
+            { session },
+          );
+      }
       // The worker's own pool (bulkhead): the outbox write goes through the session of that client.
       await new DomainEventPublisher(ctx.db).publish(session, {
         type: 'ModelChanged',
@@ -561,7 +602,7 @@ export class ModelsService implements OnModuleInit {
     }
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
-    if (!switched.retain) await this.deleteReleased(ctx.db, oldIds).catch(() => undefined);
+    if (!switched.retain) await this.deleteReleased(ctx.db, releasable).catch(() => undefined);
     // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
     return {
       resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },

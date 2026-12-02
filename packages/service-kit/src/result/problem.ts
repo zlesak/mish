@@ -21,6 +21,8 @@ export const PROBLEM_CODES = [
   'GROUP_SYNCED',
   'GROUP_FULL',
   'GRANT_INHERITED',
+  'ACCESS_ALL_EXISTS',
+  'ALREADY_PUBLISHED',
   'JOIN_CODE_INVALID',
   'TOO_MANY_ATTEMPTS',
   'IDEMPOTENCY_KEY_MISMATCH',
@@ -103,6 +105,10 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   // v1.1 (ADR 0007 R61, R62): a group has at most 2000 members (CRS-015), for adding and for joining by code.
   GROUP_FULL: { status: 422, type: '/problems/group-full', title: 'Group full' },
   GRANT_INHERITED: { status: 409, type: '/problems/grant-inherited', title: 'Grant inherited' },
+  // #248 (CRS-023): publishing for selected readers while a direct grant "all signed-in" already exists.
+  ACCESS_ALL_EXISTS: { status: 409, type: '/problems/access-all-exists', title: 'Access for all exists' },
+  // #248 (CRS-023): readers chosen when publishing an already published chapter (they change in the access panel).
+  ALREADY_PUBLISHED: { status: 409, type: '/problems/already-published', title: 'Already published' },
   // v1.1 (ADR 0007 R62): joining a group by code; the limit of failed attempts per user (CRS-018).
   JOIN_CODE_INVALID: { status: 422, type: '/problems/join-code-invalid', title: 'Join code invalid' },
   TOO_MANY_ATTEMPTS: { status: 429, type: '/problems/too-many-attempts', title: 'Too many attempts' },

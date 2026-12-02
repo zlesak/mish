@@ -152,7 +152,7 @@ Všechny měly stejnou příčinu: GitHub runner je 2–3× pomalejší než Mac
 `perf/upload-150mb.ts` nahraje jeden syntetický OBJ o 150 MB (vygenerovaný v paměti, ~250 MB RSS) přes nginx do
 odkládací oblasti a počká na `file-check` (velikost, typ podle obsahu, clamd). Selže, když kontrola neuspěje nebo
 nahrání + kontrola trvá déle než 60 s (cíl nfr.md „Nahrání modelu“, `--limit-s`). Zatím se spouští jen ručně;
-noční workflow přijde v další fázi (lokální brána zrcadlí jen existující workflow). Lokálně, s přiděleným slotem:
+noční workflow se zatím nezakládá (CI běží na GitHub Actions, `.github/workflows/e2e.yml`, a tento test neobsahuje). Lokálně, s přiděleným slotem:
 
 ```bash
 infra/deploy/build-images.sh                      # nebo existující image

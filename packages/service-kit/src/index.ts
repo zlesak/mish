@@ -125,6 +125,28 @@ export {
   type EventConsumer,
   type OutboxRelayOptions,
 } from './outbox/relay';
+export { holdOutboxEntry, purgeOutbox, type OutboxPurgeFilter } from './outbox/purge';
+// Learning analytics (ADR 0008 R72/R73, AN-2): the pseudonym, the closed statement and the producers' publisher.
+export { DEV_ANALYTICS_LEARNER_KEY, LEARNER_KEY_PATTERN, learnerKey } from './learning/learner-key';
+export {
+  CLOSED_TOKEN,
+  LEARNING_EVENT_TYPE,
+  LEARNING_EVENT_VERSION,
+  LEARNING_OBJECT_TYPES,
+  LEARNING_VERBS,
+  learningStatementSchema,
+  MAX_QUESTIONS_PER_STATEMENT,
+  MAX_TOKENS_PER_ANSWER,
+  type LearningEventData,
+  type LearningObjectType,
+  type LearningStatement,
+  type LearningVerb,
+} from './learning/statement';
+export {
+  LearningEventPublisher,
+  type LearningEventPublisherOptions,
+  type LearningRecordInput,
+} from './learning/publisher';
 export {
   backoffMs,
   DEFAULT_JOB_OPTIONS,

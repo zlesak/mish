@@ -117,5 +117,26 @@
       "text": "Zkuste jinou část názvu."
     },
     "error": "Hledání se nepodařilo"
+  },
+  "publish": {
+    "title": "Komu kapitolu zpřístupnit",
+    "audience": "Komu",
+    "audiences": {
+      "all": "Všem přihlášeným (výchozí)",
+      "selected": "Jen vybraným skupinám a studentům"
+    },
+    "addGroup": "Přidat skupinu",
+    "addStudent": "Přidat studenta",
+    "chosen": "Vybrané skupiny a studenti",
+    "noneChosen": "Zatím nikdo není vybraný.",
+    "removeChosen": "Odebrat z výběru: {target}",
+    "required": "Vyberte aspoň jednu skupinu nebo studenta.",
+    "max": "Vybrat jde nejvýš 50 skupin a studentů.",
+    "allExists": {
+      "title": "Kapitola je už zpřístupněná všem přihlášeným",
+      "text": "Jen vybraným ji zpřístupníte, až toto zpřístupnění odeberete v panelu Zpřístupnění na stránce kapitoly. Jinak publikujte pro všechny přihlášené."
+    },
+    "existing": "{count, plural, one {Zpřístupnění, které kapitola už má, zůstane.} few {# zpřístupnění, která kapitola už má, zůstanou.} other {# zpřístupnění, která kapitola už má, zůstane.}} Změnit je můžete v panelu Zpřístupnění na stránce kapitoly.",
+    "quizzes": "Kvízy ke kapitole uvidí stejní studenti jako kapitolu."
   }
 }

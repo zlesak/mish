@@ -1,0 +1,40 @@
+# e2e
+
+Jediná e2e sada (`@mish/e2e`, Playwright + BDD): akceptační testy systému nad skutečným vydáním. Co přesně hlídá každý
+soubor, flaky testy a zátěž k6: [`docs/runbooks/e2e.md`](../docs/runbooks/e2e.md).
+
+## Obsah
+
+- `specs/*.spec.ts`: Playwright testy (routy, bezpečnostní hlavičky, výkon, rozpočty, modely, kapitoly, kvízy, skupiny).
+- `features/*.feature`: scénáře česky (Gherkin, `playwright-bdd`), TS-02; `exit-m2`, `exit-m3` a `exit-v11` jsou exit
+  scénáře na stacku se seed daty.
+- `lib/`, `fixtures/`, `setup/` (warm-up: přihlášení a seed položek přes API), `scripts/stack.sh` (jednorázový stack).
+
+## Projekty Playwrightu (`playwright.config.ts`)
+
+| Projekt | Co |
+|---|---|
+| `chromium`, `chromium-bdd` | celá sada v Chromiu (s WebGL); `-bdd` jsou české scénáře |
+| `firefox`, `webkit` (a `-bdd`) | jen testy se značkou `@cross-browser` |
+| `perf` | LCP a CLS na každé routě, běží sám po ostatních |
+| `exit` | exit scénáře (`@exit`), jen výslovně, na staging-like stacku se seed daty |
+| `warm-up-<prohlížeč>` | příprava na stacku, závislost ostatních projektů |
+
+Testy se značkou `@stack` potřebují compose stack; bez něj se přeskočí.
+
+## Spuštění
+
+```sh
+# bez stacku: server vydání nastartuje Playwright sám
+pnpm build:release && cd e2e && pnpm e2e
+
+# proti stacku jako v CI
+infra/deploy/build-images.sh
+e2e/scripts/stack.sh up <verze>
+cd e2e && pnpm exec bddgen
+BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> pnpm exec playwright test --project=chromium --project=chromium-bdd
+e2e/scripts/stack.sh down                     # vždy; smaže i svazky
+```
+
+Docker sloty, porty, proxy s vlastní CA a řešení potíží jsou v [runbooku](../docs/runbooks/e2e.md). CI: Chromium na
+každém PR, ostatní prohlížeče v noci a se štítkem `full-ci` ([`docs/runbooks/ci.md`](../docs/runbooks/ci.md)).

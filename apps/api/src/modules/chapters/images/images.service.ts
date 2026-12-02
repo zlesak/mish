@@ -29,7 +29,6 @@ import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import {
-  MAX_DATA_URL_IMAGES_PER_SAVE,
   MAX_UNUSED_IMAGES_PER_UPLOADER,
   MAX_UPLOAD_BYTES,
   type ChapterImageDocument,
@@ -37,7 +36,6 @@ import {
   type ImageOrigin,
 } from './image';
 import {
-  decodeDataUrl,
   imagesBucket,
   imagesCollection,
   linkImages,
@@ -77,14 +75,14 @@ const STORED_DOCUMENT_TOO_LARGE: AppError = {
   code: 'CONTENT_INVALID',
   errors: [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
 };
-/** An id and the largest dimensions: what a stored image block can hold at most in place of its data URL. */
-const PLACEHOLDER = { imageId: '0'.repeat(24) };
+/**
+ * The document as it will be stored: every image block resolved to an id with the largest dimensions it can get
+ * (width and height come from the stored image once resolved), so the size check needs no image read.
+ */
 const projected = (content: ChapterContent): ChapterContent => ({
   ...content,
   blocks: content.blocks.map((b) =>
-    b.type === 'image' && 'url' in b.data.file
-      ? { ...b, data: { ...b.data, file: PLACEHOLDER, width: MAX_IMAGE_DIMENSION, height: MAX_IMAGE_DIMENSION } }
-      : b,
+    b.type === 'image' ? { ...b, data: { ...b.data, width: MAX_IMAGE_DIMENSION, height: MAX_IMAGE_DIMENSION } } : b,
   ),
 });
 
@@ -93,6 +91,12 @@ const IMAGE_QUOTA_EXCEEDED: AppError = {
   code: 'IMAGE_QUOTA_EXCEEDED',
   params: { maxImages: MAX_UNUSED_IMAGES_PER_UPLOADER },
 };
+
+/** A data URL in an image block (CH-033): refused, never converted; the editor uploads and saves the id. */
+const dataUrlRefused = (pointers: readonly string[]): AppError => ({
+  code: 'CONTENT_INVALID',
+  errors: pointers.map((pointer) => ({ pointer, code: 'CONTENT_INVALID', params: { reason: 'image-data-url' } })),
+});
 
 const imageNotFound = (pointers: readonly string[]): AppError => ({
   code: 'CONTENT_INVALID',
@@ -206,9 +210,9 @@ export class ImagesService {
       signal?: AbortSignal;
     },
   ): Promise<Result<ChapterImageDocument, AppError>> {
-    // FILE-029: the quota of the user's own uploads (the import and the migration are jobs with their own bounds).
+    // FILE-029: the quota of the user's own uploads (the import is a job with its own bounds).
     // Checked first, so a refused image costs no decoding and no scan; then again atomically when the record is written.
-    const quota = options.origin === 'upload' || options.origin === 'content';
+    const quota = options.origin === 'upload';
     const db = options.db ?? this.db;
     if (quota && (await unusedImagesOf(db, options.uploaderId)) >= MAX_UNUSED_IMAGES_PER_UPLOADER)
       return err(IMAGE_QUOTA_EXCEEDED);
@@ -253,8 +257,8 @@ export class ImagesService {
 
   /**
    * The images of a chapter save, before its transaction (CH-033):
-   * - a data URL (transitional, until the editor uploads itself – V11-6) becomes a stored file of the saver, checked
-   *   like an upload with the v1 types (legacy policy) and scanned; at most MAX_DATA_URL_IMAGES_PER_SAVE distinct ones;
+   * - a data URL is refused (`422 CONTENT_INVALID`, `params.reason` `image-data-url`, pointer on the block's `file/url`):
+   *   an image is uploaded first (`uploadChapterImage`, all the upload's checks) and the block carries its id;
    * - every `imageId` must exist and be readable for the saver (FILE-026: their own unused image, or one already used
    *   in a chapter they may read), else `422 CONTENT_INVALID` `IMAGE_NOT_FOUND` with the block's pointer – a foreign
    *   unused image is as unknown as a missing one;
@@ -265,54 +269,21 @@ export class ImagesService {
     actor: ImageActor,
     chapterId?: string,
   ): Promise<Result<ResolvedImages, AppError>> {
-    // MAJOR-1 (DEVCR-V11-5): a request of 2 MiB with data URLs becomes a stored document that is not necessarily smaller (each
-    // block gains its size once resolved; since V11-6 the editor sends no data URLs, but another client may). Checked
-    // first on the document as it will be stored (each data URL as an id, the largest dimensions), so a document that
-    // could never be stored costs no scan and stores no image; then again exactly, below.
-    if (storedDocumentBytes(projected(content)) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);
     const imageBlocks = content.blocks
       .map((block, index) => ({ block, index }))
       .filter((b): b is { block: ImageBlock; index: number } => b.block.type === 'image');
     if (imageBlocks.length === 0) return ok({ content, imageIds: [] });
 
-    const dataUrls = [
-      ...new Set(imageBlocks.flatMap(({ block }) => ('url' in block.data.file ? [block.data.file.url] : []))),
-    ];
-    if (dataUrls.length > MAX_DATA_URL_IMAGES_PER_SAVE) {
-      return err({
-        code: 'CONTENT_INVALID',
-        errors: [
-          {
-            pointer: '/content',
-            code: 'CONTENT_INVALID',
-            params: { reason: 'image-data-url-limit', max: MAX_DATA_URL_IMAGES_PER_SAVE },
-          },
-        ],
-      });
-    }
-    const converted = new Map<string, ChapterImageDocument>();
-    for (const url of dataUrls) {
-      const decoded = decodeDataUrl(url);
-      const index = imageBlocks.find(({ block }) => 'url' in block.data.file && block.data.file.url === url)!.index;
-      const pointer = `/content/blocks/${index}/data/file/url`;
-      if (decoded === null) return err({ code: 'CONTENT_INVALID', errors: [{ pointer, code: 'IMAGE_INVALID' }] });
-      const stored = await this.ingest(decoded.bytes, {
-        uploaderId: actor.sub,
-        policy: 'legacy',
-        origin: 'content',
-        svg: decoded.type === 'image/svg+xml',
-      });
-      if (!stored.ok) {
-        const e = stored.error;
-        if (e.code === 'SERVICE_UNAVAILABLE') return stored;
-        // A refused image is reported on its block, like any content problem; clamd down stays a 503.
-        return err({
-          code: 'CONTENT_INVALID',
-          errors: [{ pointer, code: e.code, ...(e.params ? { params: e.params } : {}) }],
-        });
-      }
-      converted.set(url, stored.value);
-    }
+    // Before anything else: nothing is scanned or stored for a document that carries a data URL.
+    const withDataUrl = imageBlocks
+      .filter(({ block }) => 'url' in block.data.file)
+      .map(({ index }) => `/content/blocks/${index}/data/file/url`);
+    if (withDataUrl.length > 0) return err(dataUrlRefused(withDataUrl.slice(0, 20)));
+
+    // MAJOR-1 (DEVCR-V11-5): each image block gains its size once resolved, so a request of 2 MiB is not necessarily a
+    // document of 2 MiB. Checked first on the document as it will be stored (the largest dimensions), so a document
+    // that could never be stored costs no query; then again exactly, below.
+    if (storedDocumentBytes(projected(content)) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);
 
     const ids = [
       ...new Set(imageBlocks.flatMap(({ block }) => ('imageId' in block.data.file ? [block.data.file.imageId] : []))),
@@ -337,8 +308,7 @@ export class ImagesService {
 
     const blocks = content.blocks.map((block) => {
       if (block.type !== 'image') return block;
-      const doc =
-        'url' in block.data.file ? converted.get(block.data.file.url)! : readable.get(block.data.file.imageId)!;
+      const doc = readable.get((block.data.file as { imageId: string }).imageId)!;
       const { width: _w, height: _h, ...data } = block.data;
       return {
         ...block,
@@ -349,7 +319,7 @@ export class ImagesService {
         },
       } satisfies ImageBlock;
     });
-    const imageIds = [...new Set([...converted.values()].map((d) => d._id).concat([...readable.keys()]))];
+    const imageIds = [...readable.keys()];
     const resolved = { ...content, blocks };
     if (storedDocumentBytes(resolved) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);
     return ok({ content: resolved, imageIds });

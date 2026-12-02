@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEV_ANALYTICS_LEARNER_KEY } from '../learning/learner-key';
 
 /**
  * Application configuration from the environment (KD-05, 12-factor). Validated once at startup: a wrong or missing
@@ -61,11 +62,35 @@ export const configSchema = z
     SSE_MAX_STREAMS_PER_USER: z.coerce.number().int().min(1).max(50).default(5),
     /** SSE comment line that keeps proxies from timing the stream out (T-B2-04), seconds. */
     SSE_HEARTBEAT_S: z.coerce.number().int().min(1).max(300).default(15),
+    /**
+     * HMAC key of the learner pseudonym in learning analytics (ADR 0008 R73, AN-001): required in production, at least
+     * 32 characters (openssl rand -hex 32), never the development key nor a public example (`local-staging-only…`). Elsewhere the development key stands in.
+     * Rotating it starts a new series of pseudonyms (runbook).
+     */
+    ANALYTICS_LEARNER_KEY: z.string().min(32).optional(),
+    /** Origin of the activity IRIs in the xAPI export (R80, AN-9), e.g. https://mish.example.cz. */
+    ANALYTICS_EXPORT_ORIGIN: url.optional(),
   })
-  .transform((c) => ({
-    ...c,
-    OIDC_JWKS_URI: c.OIDC_JWKS_URI ?? `${c.OIDC_ISSUER.replace(/\/$/, '')}/protocol/openid-connect/certs`,
-  }));
+  .transform((c, ctx) => {
+    if (c.NODE_ENV === 'production' && c.ANALYTICS_LEARNER_KEY === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['ANALYTICS_LEARNER_KEY'], message: 'required in production' });
+      return z.NEVER;
+    }
+    if (c.NODE_ENV === 'production' && c.ANALYTICS_LEARNER_KEY === DEV_ANALYTICS_LEARNER_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['ANALYTICS_LEARNER_KEY'], message: 'the development key is not allowed' });
+      return z.NEVER;
+    }
+    // Example values in the public repo (staging template style) would let anyone recompute the pseudonyms.
+    if (c.NODE_ENV === 'production' && c.ANALYTICS_LEARNER_KEY?.includes('local-staging-only') === true) {
+      ctx.addIssue({ code: 'custom', path: ['ANALYTICS_LEARNER_KEY'], message: 'a public example key is not allowed' });
+      return z.NEVER;
+    }
+    return {
+      ...c,
+      OIDC_JWKS_URI: c.OIDC_JWKS_URI ?? `${c.OIDC_ISSUER.replace(/\/$/, '')}/protocol/openid-connect/certs`,
+      ANALYTICS_LEARNER_KEY: c.ANALYTICS_LEARNER_KEY ?? DEV_ANALYTICS_LEARNER_KEY,
+    };
+  });
 
 export type AppConfig = z.output<typeof configSchema>;
 

@@ -100,3 +100,22 @@ export async function uploadModel(
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 60_000 });
   return modelIdOf(page);
 }
+
+/**
+ * #244: the edit form keeps the model's stored files; this removes every one of them (the model file is confirmed in
+ * its dialog), so the files uploaded next replace the whole set – what a teacher does to swap all files.
+ */
+export async function removeStoredFiles(page: Page): Promise<void> {
+  const stored = page.getByRole('listitem').filter({ hasText: texts.models.file.stored });
+  for (let left = await stored.count(); left > 0; left = await stored.count()) {
+    const row = stored.first();
+    const isModel = /\.(obj|glb)\b/i.test((await row.textContent()) ?? '');
+    await row.getByRole('button', { name: new RegExp(`^${texts.models.file.remove}`) }).click();
+    if (isModel)
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: texts.models.file.removeModel.remove, exact: true })
+        .click();
+    await expect(stored).toHaveCount(left - 1);
+  }
+}

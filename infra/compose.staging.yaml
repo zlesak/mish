@@ -37,6 +37,9 @@ services:
       # HMAC key of group join codes (ADR 0007 R62, CRS-017): the database holds only the keyed hash, so a dump does not
       # reveal the codes. Required, ≥ 32 characters (openssl rand -hex 32); rotating it voids the codes issued so far.
       GROUP_CODE_KEY: ${GROUP_CODE_KEY:?set GROUP_CODE_KEY}
+      # HMAC key of the learner pseudonym (ADR 0008 R73, AN-001): learning analytics store HMAC(sub, key), never sub.
+      # Required in production, ≥ 32 characters (openssl rand -hex 32); the app refuses to start without it.
+      ANALYTICS_LEARNER_KEY: ${ANALYTICS_LEARNER_KEY:?set ANALYTICS_LEARNER_KEY}
       QUEUE_SHUTDOWN_GRACE_MS: "7000"
       SSE_HEARTBEAT_S: "15"
     depends_on:

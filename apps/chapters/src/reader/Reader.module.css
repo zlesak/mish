@@ -1,5 +1,7 @@
-/* Reading a chapter (boards KDetail, KStavy, KDetailMobil): one column over the page width – progress bar and
-   "Obsah kapitoly", the subchapter text, the model under it, Předchozí / Další podkapitola. No sticky bar (F35). */
+/* Reading a chapter (boards KDetail, KStavy, KDetailMobil): progress bar and "Obsah kapitoly" over the page width,
+   then the subchapter text and its model – from 75rem two columns, the model sticky beside the text (#247: no empty half
+   of the page next to a long text), narrower one column with the model under the text – and Předchozí / Další
+   podkapitola, which stays at the bottom of the screen once the progress bar is scrolled away (#249). */
 .reader {
   display: grid;
   gap: var(--mish-space-6);
@@ -97,7 +99,7 @@
 
 .toc {
   grid-column: 1 / -1;
-  padding: var(--mish-space-4);
+  padding: var(--mish-space-4) var(--mish-space-6);
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
@@ -136,10 +138,12 @@
   gap: var(--mish-space-2);
 }
 
+/* #247: the items' hover/current background reaches into the card's padding, so their text lines up with the search
+   field and the status above (one inner edge for everything in the card). */
 .tocList {
   display: grid;
   gap: var(--mish-space-1);
-  margin: 0;
+  margin: 0 calc(-1 * var(--mish-space-3));
   padding: 0;
   list-style: none;
 }
@@ -150,7 +154,7 @@
   align-items: center;
   inline-size: 100%;
   min-block-size: var(--mish-size-target-min);
-  padding: var(--mish-space-1) var(--mish-space-2);
+  padding: var(--mish-space-1) var(--mish-space-3);
   border: 0;
   border-radius: var(--mish-radius-sm);
   background: transparent;
@@ -189,10 +193,11 @@
   font-size: var(--mish-text-small-size);
 }
 
+/* Sections start under the subchapter's title (item padding + number + gap). */
 .sections {
   display: grid;
   margin: 0;
-  padding-inline-start: var(--mish-space-8);
+  padding-inline-start: calc(var(--mish-space-3) + 1.5rem + var(--mish-space-2));
   list-style: none;
 }
 
@@ -207,6 +212,21 @@
 .muted {
   margin: 0;
   color: var(--mish-color-ink-muted);
+}
+
+/* Text and model (#247). One column by default (narrow): the text column's wrapper is dissolved, so Předchozí / Další
+   (order 1) comes after the model; its sticky range is then the whole body (text and model). */
+.body,
+.bodyTextOnly {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-6);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.flow {
+  display: contents;
 }
 
 .article {
@@ -235,6 +255,29 @@
   min-inline-size: 0;
 }
 
+/* Wide (useFloatingNav WIDE_QUERY): the text column at reading width, the model in the rest, sticky at the top while the
+   text scrolls (taller than the screen: it scrolls itself, the text column is never covered). */
+@media (width >= 75rem) {
+  .body {
+    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(0, 1fr);
+    gap: var(--mish-space-8);
+  }
+
+  .flow {
+    display: grid;
+    gap: var(--mish-space-6);
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .model {
+    position: sticky;
+    inset-block-start: var(--mish-space-4);
+    max-block-size: calc(100dvh - 2 * var(--mish-space-4));
+    overflow-y: auto;
+  }
+}
+
 .modelTitle {
   margin: 0;
   font-family: var(--mish-text-h3-family);
@@ -244,15 +287,48 @@
   overflow-wrap: anywhere;
 }
 
+/* #249: the same box static and floating (padding and border always there, transparent when static), so switching to
+   sticky moves nothing (CLS). Floating = sticky at the bottom of the screen inside its container: the text column
+   (wide) or text + model (narrow; useFloatingNav stops floating while the model is on screen), so it never covers the
+   model or the end of the text and comes to rest in its place under them.
+   #255: previous and next side by side in two equal columns at the same height, on every width (320 px included);
+   A missing one leaves its column empty (the placeholder span), so "Další" is always on the right. */
 .nextPrev {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--mish-space-3);
-  justify-content: space-between;
+  align-items: stretch;
+  padding: var(--mish-space-2);
+  border: var(--mish-border-width) solid transparent;
+  border-radius: var(--mish-radius-lg);
+}
+
+.nextPrev[data-floating] {
+  position: sticky;
+  inset-block-end: calc(var(--mish-space-4) + env(safe-area-inset-bottom, 0rem));
+  z-index: var(--mish-z-header);
+  border-color: var(--mish-color-border);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+/* The cookie bar (#245, shell) floats at the bottom too and publishes its height: the bar rests above it. */
+
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the shell's attribute on <html> */
+:global(html[data-cookie-bar]) .nextPrev[data-floating] {
+  inset-block-end: calc(
+    2 * var(--mish-space-4) + var(--mish-cookie-bar-height, 0rem) + env(safe-area-inset-bottom, 0rem)
+  );
+}
+
+/* Narrow: after the model (the text column's wrapper is dissolved, see .flow). */
+.flow > .nextPrev {
+  order: 1;
 }
 
 .nextPrev a {
   display: grid;
+  align-content: center;
   gap: var(--mish-space-1);
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -269,7 +345,7 @@
 }
 
 .next {
-  margin-inline-start: auto;
+  grid-column: 2;
   text-align: end;
 }
 
@@ -323,5 +399,18 @@
 @media (width < 40rem) {
   .progressBar {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* #249, #255: on a phone the bar stays two lines high (it floats over the text): label and title on one line each,
+     cut with an ellipsis; the link's accessible name is still the whole text. The same at rest (no box change, CLS). */
+  .nextPrev a {
+    padding: var(--mish-space-2) var(--mish-space-3);
+  }
+
+  .nextPrev small,
+  .nextPrev b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

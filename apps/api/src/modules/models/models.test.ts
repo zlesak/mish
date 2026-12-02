@@ -2757,3 +2757,157 @@ describe('#262: a repeated or stale model-processing attempt never releases the 
     expect((await download(id, after.files!.id, 'bart-sub', ['student'])).status).toBe(200);
   });
 });
+
+// ---------------------------------------------------------------- MOD-022 kept files of the current tree (#244)
+
+describe('MOD-022: a replacement may keep files of the current tree (#244)', () => {
+  /** The current tree of `createModel` with one more other texture (no CSV); names stored ids only, plus `extra`. */
+  const keptTree = (u: { m: string; main: string; detail: string; csv: string }, extra: unknown[] = []) => ({
+    uploadId: u.m,
+    fileSenseType: 'MODEL',
+    relatedFiles: [
+      { uploadId: u.main, fileSenseType: 'MAIN_TEXTURE' },
+      {
+        uploadId: u.detail,
+        fileSenseType: 'OTHER_TEXTURE',
+        relatedFiles: [{ uploadId: u.csv, fileSenseType: 'CSV_FILE' }],
+      },
+      ...extra,
+    ],
+  });
+
+  it('MOD-022: one texture added to an existing model without uploading the model file again', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    const op = await replace(id, keptTree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE', name: 'Třetí' }]), 1);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    for (const kept of Object.values(u)) expect(after.fileIds).toContain(kept);
+    expect(after.fileIds).toContain(added);
+    expect(after.otherTextures.map((t) => t.name)).toContain('Třetí');
+    // The kept files stay stored, the model's, and download as before; nothing of them was released.
+    for (const kept of Object.values(u)) {
+      expect(await gridFiles().findOne({ _id: new ObjectId(kept) })).not.toBeNull();
+      expect(await uploads().findOne({ _id: new ObjectId(kept) })).toMatchObject({ modelId: id, state: 'clean' });
+    }
+    expect((await download(id, u.m, 'alice-sub', ['teacher'])).status).toBe(200);
+  });
+
+  it('MOD-022: the main texture can be swapped by roles alone (the kept other texture becomes the main one)', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const tree = {
+      uploadId: u.m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: u.detail, fileSenseType: 'MAIN_TEXTURE' },
+        { uploadId: u.main, fileSenseType: 'OTHER_TEXTURE' },
+      ],
+    };
+    expect((await replace(id, tree, 1)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.mainTexture?.textureFileId).toBe(u.detail);
+    // The CSV the tree no longer names is released and deleted (MOD-008), the rest stays.
+    expect(await gridFiles().findOne({ _id: new ObjectId(u.csv) })).toBeNull();
+    expect(await gridFiles().findOne({ _id: new ObjectId(u.main) })).not.toBeNull();
+  });
+
+  it('MOD-022: an admin keeps the files of a teacher model (uploaded by the owner, not by the admin)', async () => {
+    const { id, uploads: u } = await createModel();
+    const added = await cleanUpload('carol-sub', 'admin.jpg', jpeg(9));
+    const res = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('carol-sub', ['admin']))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version: 1, files: keptTree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]) });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    const op = await settle(res.body.id);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+  });
+
+  it('MOD-022: a file of another model, of an older tree only, or the converted GLB is 422 UPLOAD_UNKNOWN', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const other = await createModel('alice-sub', 'Jiný');
+    const put = async (files: unknown, version: number) =>
+      http()
+        .put(`/api/models/${id}`)
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'Lebka', version, files });
+    // Another model's current file.
+    const foreign = await put(keptTree(u, [{ uploadId: other.uploads.detail, fileSenseType: 'OTHER_TEXTURE' }]), 1);
+    expect([foreign.status, foreign.body.errors?.[0]?.code]).toEqual([422, 'UPLOAD_UNKNOWN']);
+    // The converted GLB (a derived file of the current tree, never a node).
+    const viewer = await cleanUpload('alice-sub', 'viewer.glb', glb(55));
+    await uploads().updateOne({ _id: new ObjectId(viewer) }, { $set: { modelId: id, state: 'derived' } });
+    await models().updateOne({ _id: doc._id }, { $set: { viewerFileId: viewer }, $push: { fileIds: viewer } });
+    const derived = await put({ uploadId: viewer, fileSenseType: 'MODEL' }, 1);
+    expect([derived.status, derived.body.errors?.[0]?.code]).toEqual([422, 'UPLOAD_UNKNOWN']);
+    // A file of an older tree only (MOD-020): after a retained replacement the old files are not current any more.
+    await usedByQuiz(id);
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    const older = await put(keptTree(u), 2);
+    expect([older.status, older.body.errors?.[0]?.code]).toEqual([422, 'UPLOAD_UNKNOWN']);
+    // Nothing was reserved or changed by the refused requests.
+    expect(await uploads().findOne({ _id: new ObjectId(other.uploads.detail) })).toMatchObject({ modelId: other.id });
+  });
+
+  it('MOD-022 + MOD-019: the impact preview reads kept CSVs too; an unchanged tree breaks nothing', async () => {
+    const { id, uploads: u } = await createModel();
+    const res = await http()
+      .post(`/api/models/${id}/impact`)
+      .set(await auth('alice-sub'))
+      .send({ files: keptTree(u) });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toEqual({ quizzes: [], chapters: [] });
+  });
+
+  it('MOD-022 / MOD-020 / FILE-028: a kept file dropped later stays for the older tree that names it', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    await usedByQuiz(id);
+    // 1st replacement (quiz uses it): keeps the model file and the main texture, replaces the rest.
+    const extra = await cleanUpload('alice-sub', 'extra.jpg', jpeg(11));
+    const first = {
+      uploadId: u.m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: u.main, fileSenseType: 'MAIN_TEXTURE' },
+        { uploadId: extra, fileSenseType: 'OTHER_TEXTURE' },
+      ],
+    };
+    expect((await replace(id, first, 1)).state).toBe('succeeded');
+    const mid = (await models().findOne({ _id: doc._id }))!;
+    // The older tree holds every file of its tree, the kept ones included.
+    expect(mid.previousTrees?.[0]?.fileIds).toEqual(doc.fileIds);
+    // The quiz stops using the model; the 2nd replacement drops the model file and the main texture.
+    await models().updateOne({ _id: doc._id }, { $set: { 'usage.quizzes': [] } });
+    const second = await replacementTree();
+    expect((await replace(id, second, mid.version)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    // Still stored for the older tree's snapshots, retained (not released), downloadable by the teacher.
+    for (const kept of [u.m, u.main]) {
+      expect(after.fileIds).not.toContain(kept);
+      expect(await gridFiles().findOne({ _id: new ObjectId(kept) })).not.toBeNull();
+      expect(await uploads().findOne({ _id: new ObjectId(kept) })).toMatchObject({ modelId: id, state: 'retained' });
+    }
+    expect((await download(id, u.m, 'alice-sub', ['teacher'])).status).toBe(200);
+    // The file only the 1st replacement added is released as before (no older tree names it).
+    expect(await gridFiles().findOne({ _id: new ObjectId(extra) })).toBeNull();
+  });
+
+  it('#244: the stored tree carries the size of each file (model.yaml ModelFile.size)', async () => {
+    const { id, doc } = await createModel();
+    const detail = await http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+    expect(detail.status).toBe(200);
+    const sizes: number[] = [];
+    const walk = (n: { size?: number; relatedFiles?: unknown[] }) => {
+      if (typeof n.size === 'number') sizes.push(n.size);
+      for (const c of n.relatedFiles ?? []) walk(c as typeof n);
+    };
+    walk(detail.body.model);
+    expect(sizes).toHaveLength(4);
+    const upload = await uploads().findOne({ _id: new ObjectId(doc.files!.id) });
+    expect(detail.body.model.size).toBe(upload!.size);
+  });
+});

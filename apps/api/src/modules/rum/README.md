@@ -1,7 +1,7 @@
 # Modul `rum` – příjem RUM
 
 `POST /api/rum` ([kontrakt](../../../../../docs/api/rum.yaml)) přijme dávku web-vitals a chyb z prohlížeče
-(balíček `@mish/rum`, do shellu ho zapojí W13) a zapíše každou událost jako jeden ECS řádek
+(balíček `@mish/rum`, který shell spouští v `apps/shell/src/observability/rum.ts`) a zapíše každou událost jako jeden ECS řádek
 s `event.dataset: mish.rum` (ADR 0004 R23, FE-07). Nic neukládá do databáze.
 
 ## Proč je veřejný a čím je chráněný

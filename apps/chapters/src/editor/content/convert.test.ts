@@ -257,7 +257,7 @@ describe('images by id (R58)', () => {
     expect(blocks[0]).toMatchObject({ type: 'image', data: { file: { imageId: ID }, alt: 'a' } });
   });
 
-  it('a new data-URL image (the teacher’s insert) stays a data URL; the server stores it as a file on save', () => {
+  it('a new data-URL image (the teacher’s insert) stays a data URL until it is uploaded (the server refuses it on save)', () => {
     const input = doc({ url: PNG });
     expect(roundTrip(input)).toEqual(input);
   });

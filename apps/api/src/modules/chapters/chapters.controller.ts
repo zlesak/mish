@@ -23,6 +23,7 @@ import {
   idSchema,
   listQuerySchema,
   ownerChangeSchema,
+  publishInputSchema,
   toQuickView,
   toView,
   versionInputSchema,
@@ -33,6 +34,7 @@ import {
   type ChapterUpdate,
   type ChapterView,
   type QuickChapterView,
+  type PublishInput,
 } from './chapter';
 import { ChapterLoader } from './chapter.loader';
 import { ChaptersService, type ChapterPublication } from './chapters.service';
@@ -112,9 +114,10 @@ export class ChaptersController {
   @Operation('publishChapter', { load: ChapterLoader, audit: { action: 'publish', entity: 'chapter' } })
   async publish(
     @LoadedResource() resource: ResourceFacts,
-    @Body(new ZodBody(versionInputSchema)) body: { version: number },
+    @Body(new ZodBody(publishInputSchema)) body: PublishInput,
+    @CurrentPrincipal() principal: Principal,
   ): Promise<ChapterPublication> {
-    return unwrap(await this.chapters.publish(chapterOf(resource), body.version));
+    return unwrap(await this.chapters.publish(chapterOf(resource), body.version, principal, body.access));
   }
 
   @Post(':chapterId/unpublish')

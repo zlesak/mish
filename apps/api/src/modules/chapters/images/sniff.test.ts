@@ -25,7 +25,7 @@ describe('sniffImage', () => {
     expect(sniffImage(makePng(4, 3))).toEqual({ ok: true, type: 'image/png', width: 4, height: 3 });
     expect(sniffImage(makeJpeg(16, 8))).toEqual({ ok: true, type: 'image/jpeg', width: 16, height: 8 });
     expect(sniffImage(makeWebp(5, 7))).toEqual({ ok: true, type: 'image/webp', width: 5, height: 7 });
-    // GIF only where the caller allows it (import, migration); an upload refuses it.
+    // GIF only where the caller allows it (import); an upload refuses it.
     expect(sniffImage(makeGif(2, 3))).toMatchObject({ ok: false, code: 'IMAGE_INVALID' });
     expect(sniffImage(makeGif(2, 3), { allowGif: true })).toEqual({ ok: true, type: 'image/gif', width: 2, height: 3 });
     for (const other of [

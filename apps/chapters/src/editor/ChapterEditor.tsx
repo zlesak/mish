@@ -10,6 +10,7 @@ import {
   publishChapter,
   updateChapter,
   type Chapter,
+  type PublishAccess as PublishAccessBody,
 } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
@@ -45,11 +46,20 @@ import {
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel } from './ModelsPanel';
 import { useMissingTargets } from './useLinkTargets';
+import {
+  DEFAULT_CHOICE,
+  publishAccess,
+  type ChoiceProblem,
+  type PublishChoice,
+  type PublishFailure,
+} from '../access/publish-choice';
 import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
 // with the editor (#234: @mish/content/react is shared JavaScript on the route's first load).
 const StudentPreview = lazy(() => import('./StudentPreview').then((module) => ({ default: module.StudentPreview })));
+// "Komu kapitolu zpřístupnit" (#248): the pickers and date fields load with the publish dialog of a draft.
+const PublishAccess = lazy(() => import('../access/PublishAccess'));
 
 const EMPTY: ChapterContent = { blocks: [] };
 const MODELS_ANCHOR = 'modely-podkapitol';
@@ -69,8 +79,11 @@ export interface ChapterDraftBody {
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/novy. */
   chapter?: Chapter;
-  /** Arrived after a save whose publish step failed (the draft exists; publishing is what is left). */
-  publishFailed?: boolean;
+  /**
+   * Arrived after a save whose publish step failed (the draft exists; publishing is what is left): the problem's text
+   * and the choice of readers that was refused (DEVCR MAJOR-2).
+   */
+  publishFailed?: PublishFailure;
   /** Reads the chapter again (after "Kapitola se mezitím změnila"); the page then starts from the new version. */
   reload?: () => void;
 }
@@ -137,6 +150,21 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
 
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [open, setOpen] = useState<Open>(null);
+  // #248, CRS-023: who a draft is published for (all signed-in by default), chosen in the publish dialog.
+  // A refused publish starts from the refused choice, never silently from "all signed-in" (DEVCR MAJOR-2).
+  const [choice, setChoice] = useState<PublishChoice>(publishFailed?.choice ?? DEFAULT_CHOICE);
+  const [choiceProblem, setChoiceProblem] = useState<ChoiceProblem | null>(null);
+  // Why the last publish was refused, repeated in the dialog until the choice changes.
+  const [refusal, setRefusal] = useState<string | null>(publishFailed?.problem ?? null);
+  // The same draft refused again (same version, so the form is not remounted): take the new reason (state adjusted
+  // while rendering, as the React docs describe).
+  const [seenFailure, setSeenFailure] = useState(publishFailed);
+  if (publishFailed !== seenFailure) {
+    setSeenFailure(publishFailed);
+    if (publishFailed?.problem) setRefusal(publishFailed.problem);
+  }
+  // "Selected" while a direct "all signed-in" grant exists would be refused (409): not confirmable (PublishAccess says why).
+  const [choiceBlocked, setChoiceBlocked] = useState(false);
   const [picker, setPicker] = useState<(PickerTarget & { headingId: string | null }) | null>(null);
   const [areaRequest, setAreaRequest] = useState<{ current: AreaRef | null } | undefined>(undefined);
   const [saving, setSaving] = useState<Intent | 'delete' | null>(null);
@@ -297,14 +325,17 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       return;
     }
     setBlocked(false);
-    if (intent === 'publish' && latest.findings.some((f) => f.severity === 'warning')) {
+    // A draft is published through the dialog that asks who reads it (#248); a published chapter only when it has
+    // warnings (its readers do not change by saving).
+    if (intent === 'publish' && (!published || latest.findings.some((f) => f.severity === 'warning'))) {
+      setChoiceProblem(null);
       setOpen('publish');
       return;
     }
     await save(intent, latest.content);
   }
 
-  async function save(intent: Intent, content: ChapterContent) {
+  async function save(intent: Intent, content: ChapterContent, access?: PublishAccessBody) {
     setOpen(null);
     setSaving(intent);
     const body = {
@@ -328,7 +359,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       }
       saved = true;
       // A published chapter stays published after an update (chapter.yaml updateChapter): nothing more to do.
-      if (intent === 'publish' && !published) await publishChapter(id, { version });
+      if (intent === 'publish' && !published) await publishChapter(id, { version, ...(access ? { access } : {}) });
       finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created');
     } catch (error) {
       setSaving(null);
@@ -337,7 +368,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         // the stored version and says what is left (a second save here would hit VERSION_CONFLICT or a duplicate).
         void invalidate(id);
         localDraft.clear();
-        guard.release(hrefs.edit(basePath, id), { publishFailed: true });
+        guard.release(hrefs.edit(basePath, id), {
+          publishFailed: true,
+          publishProblem: publishRefusalText(error),
+          publishChoice: access ? choice : null,
+        });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
@@ -347,6 +382,12 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       } else setSaveError(error);
     }
   }
+
+  /** The refused publish's own reason: a chosen group that cannot be used, else the problem's catalogue text. */
+  const publishRefusalText = (error: unknown): string =>
+    isApiError(error) && error.errors?.some((e) => e.code === 'GROUP_NOT_FOUND')
+      ? t('access:add.groupGone')
+      : problemText(error);
 
   const invalidate = (id: string) =>
     Promise.all([
@@ -471,7 +512,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
 
         {publishFailed ? (
           <Notification tone="warning" title={t('editor.publishFailed.title')}>
-            {t('editor.publishFailed.text')}
+            {publishFailed.problem ?? t('editor.publishFailed.text')}
           </Notification>
         ) : null}
 
@@ -620,26 +661,58 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       <LazyDialog
         isOpen={open === 'publish'}
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        role="alertdialog"
-        title={t('editor.publishDialog.title')}
+        // A draft's dialog is a form (who reads it); a published chapter's only asks about the warnings.
+        role={published ? 'alertdialog' : 'dialog'}
+        title={warnings.length > 0 ? t('editor.publishDialog.title') : t('editor.publishDialog.titlePlain')}
         closeLabel={t('editor.publishDialog.close')}
         actions={(close) => (
           <>
             <Button variant="secondary" onPress={close}>
               {t('editor.publishDialog.back')}
             </Button>
-            <Button onPress={() => check.content && void save('publish', check.content)}>
-              {t('editor.publishDialog.confirm')}
+            <Button
+              isDisabled={!published && choiceBlocked}
+              onPress={() => {
+                if (!check.content) return;
+                // A draft goes out with who reads it (#248); a published chapter keeps its grants.
+                const chosen = published ? null : publishAccess(choice);
+                if (chosen && !chosen.ok) setChoiceProblem(chosen.problem);
+                else void save('publish', check.content, chosen?.access);
+              }}
+            >
+              {warnings.length > 0 ? t('editor.publishDialog.confirm') : t('editor.publishDialog.confirmPlain')}
             </Button>
           </>
         )}
       >
-        <ul className={styles.dialogList}>
-          {warnings.map((f) => (
-            <li key={`${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`}>{sentence(f)}</li>
-          ))}
-        </ul>
+        {warnings.length > 0 ? (
+          <ul className={styles.dialogList}>
+            {warnings.map((f) => (
+              <li key={`${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`}>{sentence(f)}</li>
+            ))}
+          </ul>
+        ) : null}
         <p>{t('editor.publishDialog.published')}</p>
+        {published ? null : (
+          <Suspense fallback={<Skeleton label={t('editor.publishDialog.titlePlain')} rows={3} />}>
+            {refusal ? (
+              <p role="alert" className={styles.refusal}>
+                {refusal}
+              </p>
+            ) : null}
+            <PublishAccess
+              chapterId={chapter?.id}
+              value={choice}
+              onChange={(next) => {
+                setChoice(next);
+                setChoiceProblem(null);
+                setRefusal(null);
+              }}
+              problem={choiceProblem}
+              onBlockedChange={setChoiceBlocked}
+            />
+          </Suspense>
+        )}
       </LazyDialog>
 
       <LazyDialog
