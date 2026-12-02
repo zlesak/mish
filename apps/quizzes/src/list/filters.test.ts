@@ -27,7 +27,7 @@ describe('listQuizzes query from the URL (#91)', () => {
     expect(mine).not.toHaveProperty('state');
   });
 
-  it("a student's request never carries scope or state (D7), but author, chapter and dates", () => {
+  it("a student's request never carries scope, state or dates (D7, #253 compact), but authors and chapters", () => {
     const params = listParams(
       values('rozsah=mine&stav=draft&autor=alice-sub&kapitola=c1&od=2026-11-01'),
       student,
@@ -35,7 +35,17 @@ describe('listQuizzes query from the URL (#91)', () => {
     );
     expect(params).not.toHaveProperty('ownerId');
     expect(params).not.toHaveProperty('state');
-    expect(params).toMatchObject({ creatorId: 'alice-sub', chapterId: 'c1', updatedFrom: '2026-11-01T00:00:00.000Z' });
+    expect(params).not.toHaveProperty('updatedFrom');
+    expect(params).toMatchObject({ creatorId: ['alice-sub'], chapterId: ['c1'] });
+  });
+
+  it('SRC-021 (#253): several authors and chapters are repeated parameters; Stav with both ticks is no filter', () => {
+    expect(listParams(values('autor=a&autor=d&kapitola=c1&kapitola=c2&stav=draft'), admin)).toMatchObject({
+      creatorId: ['a', 'd'],
+      chapterId: ['c1', 'c2'],
+      state: 'draft',
+    });
+    expect(listParams(values('stav=draft&stav=published'), teacher)).not.toHaveProperty('state');
   });
 
   it('an admin may filter by state but has no Moje', () => {

@@ -1939,6 +1939,24 @@ describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part 
   });
 });
 
+describe('SRC-021 (#253): listModels?creatorId repeated', () => {
+  it('SRC-021: several authors are an OR, an unknown one adds nothing, more than 20 is 400 naming creatorId', async () => {
+    const a = (await seedModel({ name: 'A', creatorId: 'alice-sub' }))._id.toHexString();
+    const d = (await seedModel({ name: 'D', creatorId: 'dana-sub' }))._id.toHexString();
+    await seedModel({ name: 'X', creatorId: 'xena-sub' });
+    const get = async (query: string) =>
+      http()
+        .get(`/api/models?sortBy=name&${query}`)
+        .set(await auth('alice-sub'));
+    const ids = async (query: string) => ((await get(query)).body.elements as { id: string }[]).map((m) => m.id);
+    expect(await ids('creatorId=alice-sub')).toEqual([a]);
+    expect(await ids('creatorId=alice-sub&creatorId=dana-sub&creatorId=nobody')).toEqual([a, d]);
+    const refused = await get(Array.from({ length: 21 }, (_, i) => `creatorId=u${i}`).join('&'));
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors[0]).toMatchObject({ parameter: 'creatorId' });
+  });
+});
+
 describe('M3-3: listModels sorts by creatorName and finds authors without diacritics', () => {
   const idsOf = async (query: Record<string, string>) =>
     (

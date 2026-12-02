@@ -1,7 +1,7 @@
 import { useTranslation } from '@mish/i18n';
 import { useListModels } from '@mish/api-client/models';
 import { DateField } from '@mish/ui/date-field';
-import { FilterSelect, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterMultiSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
 import type { ChapterFilters } from './filters';
 
 export interface FilterFieldsProps {
@@ -14,61 +14,76 @@ export interface FilterFieldsProps {
 /** Models offered by "Obsahuje model": the published ones (a student cannot see drafts; a chapter shows only those). */
 const MODEL_OPTIONS = { state: 'published', sortBy: 'name', sortDir: 'asc', page: 0, size: 100 } as const;
 
+/** #253: a picked value that is not among the options (a shared link) stays visible and can be unticked. */
+function withPicked(options: FilterOption[], picked: readonly string[]): FilterOption[] {
+  return [...options, ...picked.filter((id) => !options.some((o) => o.id === id)).map((id) => ({ id, label: id }))];
+}
+
+/** A date criterion: shown at once, written to the URL after a pause (#253; typing a year is four changes). */
+function DayField(props: {
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (day: string) => void;
+}) {
+  const [day, setDay] = useDebouncedDraft(props.value, props.onChange, 400);
+  return <DateField label={props.label} value={day} min={props.min} max={props.max} onChange={setDay} />;
+}
+
 /**
- * Fields of the "Filtry" panel (board Filtry, #91): Stav for teachers only, Autor, Obsahuje model, Upraveno od–do. Its
- * own chunk (React.lazy in ChapterList): `date-field` and the model query load on the first open of the panel, never
- * with the listing (nfr.md listing budget, M2-3).
+ * Fields of the "Filtry" panel (board Filtry, #91, #253): every tick applies at once, several values per criterion.
+ * Teachers: Stav, Autor, Obsahuje model, Upraveno od–do; a student only Autor and Obsahuje model (compact). Its own
+ * chunk (React.lazy in ChapterList): `date-field` and the model query load on the first open of the panel, never with
+ * the listing (nfr.md listing budget, M2-3).
  */
 export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('chapters');
   const models = useListModels(MODEL_OPTIONS);
-  const authorOptions = [{ id: '', label: t('list.filters.anyAuthor') }, ...authors];
-  if (values.autor && !authors.some((a) => a.id === values.autor))
-    authorOptions.push({ id: values.autor, label: values.autor });
-  const modelOptions: FilterOption[] = [
-    { id: '', label: t('list.filters.anyModel') },
-    ...(models.data?.elements ?? []).flatMap((m) => (m.id ? [{ id: m.id, label: m.name ?? m.id }] : [])),
-  ];
-  if (values.model && !modelOptions.some((m) => m.id === values.model))
-    modelOptions.push({ id: values.model, label: values.model });
+  const modelOptions = (models.data?.elements ?? []).flatMap((m) =>
+    m.id ? [{ id: m.id, label: m.name ?? m.id }] : [],
+  );
   return (
     <>
       {teacher ? (
-        <FilterSelect
+        <FilterMultiSelect
           label={t('list.filters.state.label')}
-          value={values.stav}
-          onChange={(id) => onChange({ stav: id as ChapterFilters['stav'] })}
+          values={values.stav}
+          onChange={(stav) => onChange({ stav })}
           options={[
-            { id: '', label: t('list.filters.state.any') },
             { id: 'published', label: t('list.state.published') },
             { id: 'draft', label: t('list.state.draft') },
           ]}
         />
       ) : null}
-      <FilterSelect
+      <FilterMultiSelect
         label={t('list.filters.author')}
-        value={values.autor}
-        onChange={(id) => onChange({ autor: id })}
-        options={authorOptions}
+        values={values.autor}
+        onChange={(autor) => onChange({ autor })}
+        options={withPicked([...authors], values.autor)}
       />
-      <FilterSelect
+      <FilterMultiSelect
         label={t('list.filters.model')}
-        value={values.model}
-        onChange={(id) => onChange({ model: id })}
-        options={modelOptions}
+        values={values.model}
+        onChange={(model) => onChange({ model })}
+        options={withPicked(modelOptions, values.model)}
       />
-      <DateField
-        label={t('list.filters.updatedFrom')}
-        value={values.od}
-        max={values.do || undefined}
-        onChange={(od) => onChange({ od })}
-      />
-      <DateField
-        label={t('list.filters.updatedTo')}
-        value={values.do}
-        min={values.od || undefined}
-        onChange={(value) => onChange({ do: value })}
-      />
+      {teacher ? (
+        <>
+          <DayField
+            label={t('list.filters.updatedFrom')}
+            value={values.od}
+            max={values.do || undefined}
+            onChange={(od) => onChange({ od })}
+          />
+          <DayField
+            label={t('list.filters.updatedTo')}
+            value={values.do}
+            min={values.od || undefined}
+            onChange={(value) => onChange({ do: value })}
+          />
+        </>
+      ) : null}
     </>
   );
 }

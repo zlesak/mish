@@ -109,8 +109,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const query = useListChapters(listParams(values, { userId: viewer.user?.id, isTeacher: teacher }), {
     query: { placeholderData: keepPreviousData },
   });
-  // The name of the model in the "Obsahuje model" chip (a shared link carries only its id).
-  const chosenModel = useListModelsByIds({ ids: [values.model] }, { query: { enabled: !!values.model } });
+  // The names of the models in the "Obsahuje model" chips (a shared link carries only their ids; at most 20 = one batch).
+  const chosenModels = useListModelsByIds(
+    { ids: [...values.model] },
+    { query: { enabled: values.model.length > 0, placeholderData: keepPreviousData } },
+  );
   const page = pageOf(values);
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -145,24 +148,30 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   }
 
   const chips: FilterChip[] = [];
-  const chip = (id: keyof ChapterFilters, label: string, onRemove = () => update({ [id]: '' })) =>
+  const chip = (id: string, label: string, onRemove: () => void) =>
     chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
-  if (values.hledat) chip('hledat', t('list.filters.chip.search', { text: values.hledat }));
+  // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
+  const valueChips = (key: 'stav' | 'autor' | 'model', label: (id: string) => string) => {
+    for (const id of values[key])
+      chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
+  };
+  if (values.hledat)
+    chip('hledat', t('list.filters.chip.search', { text: values.hledat }), () => update({ hledat: '' }));
   if (teacher && values.rozsah !== 'all') chip('rozsah', scopeLabel(values.rozsah), () => setScope('all'));
-  if (teacher && values.stav)
-    chip('stav', values.stav === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published'));
-  if (values.autor)
-    chip('autor', t('list.filters.chip.author', { name: authors.map.get(values.autor) ?? values.autor }));
-  if (values.model) {
-    const name = chosenModel.data?.find((m) => m.id === values.model)?.name ?? values.model;
-    chip('model', t('list.filters.chip.model', { name }));
-  }
-  if (values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
-  if (values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+  if (teacher)
+    valueChips('stav', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
+  valueChips('autor', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
+  valueChips('model', (id) =>
+    t('list.filters.chip.model', { name: chosenModels.data?.find((m) => m.id === id)?.name ?? id }),
+  );
+  if (teacher && values.od)
+    chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }), () => update({ od: '' }));
+  if (teacher && values.do)
+    chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }), () => update({ do: '' }));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
-  // A student's hidden teacher filters (?stav, ?rozsah from a shared link) do not count: they are never applied.
+  // A student's hidden teacher filters (?stav, ?rozsah, ?od from a shared link) do not count: they are never applied.
   const filtered =
     filters.activeCount(teacher ? ['hledat', ...panelKeys, 'rozsah'] : ['hledat', ...studentPanelKeys]) > 0;
   const pageHref = (n: number) => {
@@ -257,6 +266,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           label: t('list.filters.search'),
           placeholder: t('list.filters.searchPlaceholder'),
           value: values.hledat,
+          // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
+          debounceMs: 300,
           onChange: (value) => update({ hledat: value }, true),
         }}
         {...(teacher
@@ -273,9 +284,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           buttonLabel: t('list.filters.panel'),
           activeCount: filters.activeCount(teacher ? panelKeys : studentPanelKeys),
           activeCountLabel: (count) => t('list.filters.activeCount', { count }),
-          applyLabel: t('list.filters.apply', { count: total }),
-          clearLabel: t('list.filters.clearPanel'),
-          onClear: () => filters.clear([...panelKeys, 'strana']),
           children: (
             <FilterFields
               values={values}

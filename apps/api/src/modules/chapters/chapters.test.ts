@@ -904,6 +904,31 @@ describe('listChapters filters (#91)', () => {
       ).status,
     ).toBe(400);
   });
+
+  it('SRC-021 (#253): repeated creatorId and modelId are an OR within the filter, AND across filters, at most 20', async () => {
+    const a = await createId({ name: 'A alice' });
+    const b = await createId({
+      name: 'B alice femur',
+      subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }],
+    });
+    const c = await createId({ name: 'C dana' }, dana);
+    const get = async (q: string) =>
+      http()
+        .get(`/api/chapters?sortBy=name&${q}`)
+        .set(await alice());
+    const ids = async (q: string) => ((await get(q)).body.elements as { id: string }[]).map((e) => e.id);
+    expect(await ids('creatorId=alice')).toEqual([a, b]);
+    expect(await ids('creatorId=alice&creatorId=dana')).toEqual([a, b, c]);
+    expect(await ids('creatorId=dana&creatorId=nobody')).toEqual([c]);
+    expect(await ids('modelId=m-pub&modelId=m-pub2')).toEqual([a, b, c]);
+    expect(await ids('modelId=m-pub2&creatorId=alice&creatorId=dana')).toEqual([b]);
+    expect(await ids('creatorId=')).toEqual([a, b, c]);
+    const many = Array.from({ length: 21 }, (_, i) => `creatorId=u${i}`).join('&');
+    const refused = await get(many);
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors[0]).toMatchObject({ parameter: 'creatorId' });
+    expect((await get(Array.from({ length: 20 }, (_, i) => `modelId=m${i}`).join('&'))).status).toBe(200);
+  });
 });
 
 describe('listChapters?searchText with the search index (R26, SRC-007, M2-9)', () => {

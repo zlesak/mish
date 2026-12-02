@@ -20,8 +20,8 @@ describe('models listing filters (#91)', () => {
     });
   });
 
-  it('a student never sends the teacher-only filters (scope, state, usage), even from a shared link', () => {
-    const params = listParams(values('rozsah=mine&stav=draft&pouziti=used&hledat=femur'), student);
+  it('a student never sends the teacher-only filters (scope, state, usage, dates), even from a shared link', () => {
+    const params = listParams(values('rozsah=mine&stav=draft&pouziti=used&hledat=femur&od=2026-03-01'), student);
     expect(params).toEqual({ page: 0, size: 20, sortBy: 'name', sortDir: 'asc', searchText: 'femur' });
   });
 
@@ -32,9 +32,17 @@ describe('models listing filters (#91)', () => {
       sortBy: 'updated',
       sortDir: 'desc',
       searchText: 'femur',
-      creatorId: 'dana-sub',
+      creatorId: ['dana-sub'],
       inUse: false,
     });
+  });
+
+  it('SRC-021 (#253): several authors are a repeated creatorId; Stav with both ticks is no filter', () => {
+    expect(listParams(values('autor=a&autor=d&stav=published'), teacher)).toMatchObject({
+      creatorId: ['a', 'd'],
+      state: 'published',
+    });
+    expect(listParams(values('stav=published&stav=draft'), teacher)).not.toHaveProperty('state');
   });
 
   it('Upraveno od–do: local days of Europe/Prague → inclusive UTC instants (R11)', () => {

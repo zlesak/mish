@@ -519,6 +519,19 @@ export type ChapterUpdate = ChapterInput & {
 };
 
 /**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
+
+/**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
  */
 export interface VersionInput {
@@ -925,8 +938,11 @@ export type ListChaptersParams = {
   name?: string;
   /** Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem. */
   searchText?: string;
-  /** Přesná identita autora (`sub`). */
-  creatorId?: string;
+  /**
+   * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
+   */
+  creatorId?: SubFilter;
   /** Část jména autora, bez ohledu na velikost písmen. */
   creatorName?: string;
   /**
@@ -952,9 +968,10 @@ export type ListChaptersParams = {
   ownerId?: string;
   /**
    * Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
-   * v dialogu). Přesná shoda id, na rozdíl od `modelName`.
+   * v dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem
+   * (`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
    */
-  modelId?: Id;
+  modelId?: IdFilter;
   /** Část názvu modelu, který kapitola musí obsahovat. */
   modelName?: string;
 };
@@ -1052,6 +1069,15 @@ export const getListChaptersUrl = (params?: ListChaptersParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['creatorId', 'modelId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }

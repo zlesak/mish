@@ -145,7 +145,7 @@ export class ModelsService implements OnModuleInit {
     const text = [query.name, query.searchText].filter((t): t is string => t !== undefined && t.trim() !== '');
     for (const t of text) where.push({ nameKey: { $regex: literalRegex(nameKey(t.trim())) } });
     if (query.state !== undefined) where.push({ state: query.state });
-    if (query.creatorId !== undefined) where.push({ creatorId: query.creatorId });
+    if (query.creatorId !== undefined) where.push({ creatorId: { $in: query.creatorId } });
     // model.yaml: a case- and accent-insensitive part of the author's name (`creatorNameKey`), literal like the
     // chapters filter (DEVCR-M2-9 MINOR-3).
     if (query.creatorName?.trim()) {

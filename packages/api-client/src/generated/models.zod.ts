@@ -29,6 +29,11 @@ export const listModelsQuerySizeMax = 100;
 
 export const listModelsQuerySortByDefault = `name`;
 export const listModelsQuerySortDirDefault = `asc`;
+export const listModelsQueryCreatorIdOneMax = 64;
+
+export const listModelsQueryCreatorIdTwoItemMax = 64;
+
+export const listModelsQueryCreatorIdTwoMax = 20;
 
 export const ListModelsQueryParams = zod.object({
   page: zod
@@ -56,7 +61,15 @@ export const ListModelsQueryParams = zod.object({
     .describe(
       'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
     ),
-  creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
+  creatorId: zod
+    .union([
+      zod.string().max(listModelsQueryCreatorIdOneMax),
+      zod.array(zod.string().max(listModelsQueryCreatorIdTwoItemMax)).max(listModelsQueryCreatorIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+    ),
   creatorName: zod
     .string()
     .optional()

@@ -90,6 +90,38 @@ describe('chapters listing for a teacher (#91)', () => {
     ]);
   });
 
+  it('SRC-021 (#253): two authors and two models from a link are repeated parameters, one chip each', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters?autor=alice-sub&autor=dana-sub&model=m1&model=m2'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    const list = requested().searchParams;
+    expect(list.getAll('creatorId')).toEqual(['alice-sub', 'dana-sub']);
+    expect(list.getAll('modelId')).toEqual(['m1', 'm2']);
+    const chip = (name: string) =>
+      screen.getByRole('button', { name: i18n.t('chapters:list.filters.remove', { label: name }) });
+    await screen.findByText(i18n.t('chapters:list.filters.chip.model', { name: 'Femur' }));
+    chip(i18n.t('chapters:list.filters.chip.author', { name: 'alice' }));
+    await user.click(chip(i18n.t('chapters:list.filters.chip.author', { name: 'dana' })));
+    await vi.waitFor(() => expect(requested().searchParams.getAll('creatorId')).toEqual(['alice-sub']));
+    expect(requested().searchParams.getAll('modelId')).toEqual(['m1', 'm2']);
+  });
+
+  it('#253: the panel has no "Zobrazit N" or "Zrušit filtry v panelu"; a tick in Autor applies at once', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('chapters:list.filters.panel')) }));
+    const author = await screen.findByRole(
+      'group',
+      { name: i18n.t('chapters:list.filters.author') },
+      { timeout: 10_000 },
+    );
+    expect(screen.queryByRole('button', { name: /^Zobrazit \d/ })).toBeNull();
+    await user.click(within(author).getByRole('checkbox', { name: 'dana' }));
+    await vi.waitFor(() => expect(requested().searchParams.getAll('creatorId')).toEqual(['dana-sub']));
+    expect(document.activeElement).toBe(within(author).getByRole('checkbox', { name: 'dana' }));
+  });
+
   it('the date fields and the model query are not loaded until the Filtry panel opens (listing budget)', async () => {
     render(remote(i18n, '/chapters'));
     await screen.findByRole('link', { name: 'Stehenní kost' });

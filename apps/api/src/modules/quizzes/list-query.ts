@@ -13,12 +13,12 @@ export function listConditions(query: ListQuery): Filter<QuizDocument>[] {
     const key = foldKey(text?.trim() ?? '');
     if (key !== '') and.push({ nameKey: { $regex: literalRegex(key) } });
   }
-  if (query.creatorId !== undefined) and.push({ creatorId: query.creatorId });
+  if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
   const creator = foldKey(query.creatorName?.trim() ?? '');
   if (creator !== '') and.push({ creatorNameKey: { $regex: literalRegex(creator) } });
   if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
   if (query.state !== undefined) and.push({ state: query.state });
-  if (query.chapterId !== undefined) and.push({ chapterId: query.chapterId });
+  if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
   const range = (from?: string, to?: string) => ({
     ...(from === undefined ? {} : { $gte: new Date(from) }),
     ...(to === undefined ? {} : { $lte: new Date(to) }),

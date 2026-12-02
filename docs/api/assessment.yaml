@@ -334,22 +334,33 @@ paths:
         - name: quizId
           in: query
           required: false
-          description: Jen výsledky daného kvízu.
+          description: |
+            Jen výsledky daného kvízu; více kvízů opakovaným parametrem (`quizId=a&quizId=b`, NEBO, nejvýš 20,
+            SRC-021, zlesak/mish#253).
+          style: form
+          explode: true
           schema:
-            $ref: './common.yaml#/components/schemas/Id'
+            $ref: './common.yaml#/components/schemas/IdFilter'
         - name: chapterId
           in: query
           required: false
-          description: Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78).
+          description: |
+            Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78); více kapitol opakovaným
+            parametrem (NEBO, nejvýš 20, SRC-021).
+          style: form
+          explode: true
           schema:
-            $ref: './common.yaml#/components/schemas/Id'
+            $ref: './common.yaml#/components/schemas/IdFilter'
         - name: userId
           in: query
           required: false
-          description: Jen výsledky jednoho uživatele (`sub`); student s cizím `userId` dostane prázdný výpis.
+          description: |
+            Jen výsledky jednoho uživatele (`sub`), více uživatelů opakovaným parametrem (NEBO, nejvýš 20, SRC-021);
+            student s cizím `userId` dostane jen své výsledky, nebo prázdný výpis (filtr, R49).
+          style: form
+          explode: true
           schema:
-            type: string
-            maxLength: 64
+            $ref: './common.yaml#/components/schemas/SubFilter'
         - name: latestPerQuiz
           in: query
           required: false

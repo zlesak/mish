@@ -340,6 +340,26 @@ describe('filters and sorting (R46, ASM-059, #91)', () => {
     expect((await get('/api/results?sortBy=answers', alice)).status).toBe(400);
     expect((await get('/api/results?name=%00', alice)).status).toBe(400);
   });
+
+  it('SRC-021 (#253): repeated quizId, chapterId and userId are an OR within the filter; access still applies; at most 20', async () => {
+    h.quizzes.put('quiz-2', { quiz: fullQuiz({ chapterId: 'ch-2' }) });
+    await ownerEvent('quiz-1', 'alice', 1);
+    await ownerEvent('quiz-2', 'alice', 1);
+    const a = await takeQuiz('quiz-1', bart, 1);
+    h.clock.advance(60_000);
+    const b = await takeQuiz('quiz-2', bart, 3);
+    h.clock.advance(60_000);
+    const c = await takeQuiz('quiz-1', bert, 6);
+    const sorted = (q: string, who = alice) => get(`/api/results?sortBy=created&sortDir=asc&${q}`, who);
+    expect(ids((await sorted('quizId=quiz-1&quizId=quiz-2')).body)).toEqual([a, b, c]);
+    expect(ids((await sorted('chapterId=ch-1&chapterId=ch-2&userId=bart')).body)).toEqual([a, b]);
+    expect(ids((await sorted('userId=bart&userId=bert&quizId=quiz-1')).body)).toEqual([a, c]);
+    // A student asking for someone else's results among their own still sees only their own (a filter, R49).
+    expect(ids((await sorted('userId=bart&userId=bert', bart)).body)).toEqual([a, b]);
+    const refused = await sorted(Array.from({ length: 21 }, (_, i) => `userId=u${i}`).join('&'));
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors[0]).toMatchObject({ parameter: 'userId' });
+  });
 });
 
 // ----------------------------------------------------------------------------------------------- overview (ASM-060)

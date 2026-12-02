@@ -1,4 +1,4 @@
-import { Suspense, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { filterGlyph } from '../../internal/glyphs';
 import { Icon, SvgIcon } from '../../internal/Icon';
 import { cx } from '../../internal/cx';
@@ -29,8 +29,13 @@ export interface FilterBarProps {
     label: string;
     placeholder?: string;
     value: string;
-    /** Every key; pass it to `update({ q }, { typing: true })` so typing is one history entry. */
+    /** Every key (or the text after `debounceMs`); pass it to `update({ q }, { typing: true })` (one history entry). */
     onChange: (value: string) => void;
+    /**
+     * #253: wait this long after the last key before `onChange` (the box shows every key at once; Enter sends at once).
+     * The listing then asks the API once per pause, not once per letter. Default 0: every key at once.
+     */
+    debounceMs?: number;
   };
   /** Quick switch "Vše / Moje / Moje koncepty" (teachers only). Rendered only when it has options. */
   scope?: { label: string; options: readonly FilterOption[]; value: string; onChange: (id: string) => void };
@@ -46,10 +51,14 @@ export interface FilterBarProps {
      * be `React.lazy` components loaded on the first open (keeps them out of the listing's first load, nfr.md).
      */
     children: ReactNode;
-    /** Button that closes the panel, e.g. "Zobrazit 9 modelů". */
-    applyLabel: string;
-    clearLabel: string;
-    onClear: () => void;
+    /**
+     * Button that closes the panel, e.g. "Zobrazit 9 modelů". Optional since #253: filters apply at once, so a listing
+     * leaves it out (the count stays in the live region above the list). The footer is shown only with a button.
+     */
+    applyLabel?: string;
+    /** "Zrušit filtry v panelu"; optional since #253 ("Zrušit všechny filtry" by the chips is enough). */
+    clearLabel?: string;
+    onClear?: () => void;
     /** Opened at first render (stories, a link to the open panel). */
     defaultOpen?: boolean;
   };
@@ -74,7 +83,11 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
   const searchId = `${baseId}-search`;
   const sortId = `${baseId}-sort`;
   const [open, setOpen] = useState(panel?.defaultOpen ?? false);
-  const draft = useSearchDraft(search.value);
+  const [searchText, typeSearch, flushSearch] = useDebouncedDraft(
+    search.value,
+    search.onChange,
+    search.debounceMs ?? 0,
+  );
   const toggleRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chipButtonsRef = useRef(new Map<string, HTMLButtonElement>());
@@ -101,8 +114,11 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
       role="search"
       aria-label={label}
       className={styles.bar}
-      // Enter in the search box must not reload the page; the URL is already up to date.
-      onSubmit={(event) => event.preventDefault()}
+      // Enter in the search box must not reload the page; it sends a search still waiting for its debounce.
+      onSubmit={(event) => {
+        event.preventDefault();
+        flushSearch();
+      }}
     >
       <div className={styles.row}>
         <div className={styles.search}>
@@ -116,12 +132,9 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
             type="search"
             className={styles.searchInput}
             placeholder={search.placeholder}
-            value={draft.value}
+            value={searchText}
             autoComplete="off"
-            onChange={(event) => {
-              draft.type(event.currentTarget.value);
-              search.onChange(event.currentTarget.value);
-            }}
+            onChange={(event) => typeSearch(event.currentTarget.value)}
           />
         </div>
 
@@ -208,14 +221,20 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
           {/* Fields exist only while the panel is open (their state is in the URL), so a listing can load them lazily
               (React.lazy): the date fields and selects then cost nothing until the first open. */}
           <div className={styles.panelGrid}>{open ? <Suspense fallback={null}>{panel.children}</Suspense> : null}</div>
-          <div className={styles.panelFoot}>
-            <button type="button" className={styles.quiet} onClick={panel.onClear}>
-              {panel.clearLabel}
-            </button>
-            <button type="button" className={styles.primary} onClick={closePanel}>
-              {panel.applyLabel}
-            </button>
-          </div>
+          {(panel.clearLabel && panel.onClear) || panel.applyLabel ? (
+            <div className={styles.panelFoot}>
+              {panel.clearLabel && panel.onClear ? (
+                <button type="button" className={styles.quiet} onClick={panel.onClear}>
+                  {panel.clearLabel}
+                </button>
+              ) : null}
+              {panel.applyLabel ? (
+                <button type="button" className={styles.primary} onClick={closePanel}>
+                  {panel.applyLabel}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -262,15 +281,22 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
 }
 
 /**
- * The text in the search box, kept locally and updated synchronously on every key (DEVCR M2-3-1). The URL behind
- * `value` may follow later: react-router renders navigations in a transition, and a controlled input that gets its
- * value from a transition loses the caret. `value` replaces the text only when it is not an echo of what was typed
- * (Back, a removed chip, "Zrušit vše").
+ * A text or date the user edits, kept locally and shown at once, and `commit`ted to the URL after `delayMs` without a
+ * change (#253: one listing request per pause, not one per letter or per digit of a year typed into a date field).
+ * `delayMs` 0 commits every change at once. The returned `flush` commits a waiting change now (Enter).
+ *
+ * The local copy also keeps the caret (DEVCR M2-3-1): react-router renders navigations in a transition, and a
+ * controlled input that gets its value from a transition loses the caret. `value` replaces the draft only when it is
+ * not an echo of what was committed (Back, a removed chip, "Zrušit vše"); a waiting change is then dropped.
  */
-function useSearchDraft(value: string) {
+export function useDebouncedDraft(
+  value: string,
+  commit: (value: string) => void,
+  delayMs: number,
+): readonly [draft: string, change: (next: string) => void, flush: () => void] {
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
-  // Texts sent with onChange that the URL has not shown yet, oldest first.
+  // Texts committed that `value` has not shown yet, oldest first.
   const [pending, setPending] = useState<readonly string[]>([]);
   if (value !== seen) {
     setSeen(value);
@@ -281,13 +307,37 @@ function useSearchDraft(value: string) {
       setText(value);
     }
   }
-  return {
-    value: text,
-    type: (next: string) => {
-      setText(next);
-      setPending((all) => [...all, next]);
-    },
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latestRef = useRef({ text, commit });
+  useLayoutEffect(() => {
+    latestRef.current = { text, commit };
+  });
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const send = (next: string, to: (value: string) => void) => {
+    setPending((all) => [...all, next]);
+    to(next);
   };
+  const change = (next: string) => {
+    setText(next);
+    if (delayMs <= 0) {
+      send(next, commit);
+      return;
+    }
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = undefined;
+      // An outside value replaced the draft meanwhile (a chip removed, Back): that one wins.
+      if (latestRef.current.text === next) send(next, latestRef.current.commit);
+    }, delayMs);
+  };
+  const flush = () => {
+    if (timerRef.current === undefined) return;
+    clearTimeout(timerRef.current);
+    timerRef.current = undefined;
+    send(latestRef.current.text, latestRef.current.commit);
+  };
+  return [text, change, flush] as const;
 }
 
 export interface FilterSelectProps {
@@ -329,5 +379,80 @@ export function FilterSelect({ label, options, value, onChange, description, cla
         </p>
       ) : null}
     </div>
+  );
+}
+
+export interface FilterMultiSelectProps {
+  /** The legend, e.g. "Autor". */
+  label: string;
+  options: readonly FilterOption[];
+  /** Ids picked; one chip per value in the bar (#253). */
+  values: readonly string[];
+  /** The new list, in the order of `options` (picked values missing from `options` are kept at the end). */
+  onChange: (values: string[]) => void;
+  description?: string;
+  className?: string;
+}
+
+/**
+ * Several values of one filter for the panel (#253: Autor, Model, Kapitola, Kvíz, Student, Stav): a `fieldset` of
+ * native checkboxes. Every tick applies at once and keeps the focus on the checkbox. A long list scrolls inside the
+ * field (the checkboxes are its Tab stops, so it scrolls with the keyboard too); a `<select multiple>` would need
+ * Ctrl/Cmd-click and is unusable on touch.
+ */
+export function FilterMultiSelect({
+  label,
+  options,
+  values,
+  onChange,
+  description,
+  className,
+}: FilterMultiSelectProps) {
+  const id = useId();
+  // The URL behind `values` follows in a router transition, later than the click: until it arrives the ticks show what
+  // was picked (a controlled checkbox would otherwise snap back and look as if the click did nothing). Any new
+  // `values` (the echo, Back, a removed chip) replaces the local copy.
+  const valuesKey = values.join('\n');
+  const [local, setLocal] = useState<{ from: string; values: readonly string[] } | null>(null);
+  if (local && local.from !== valuesKey) setLocal(null);
+  const shown = local?.values ?? values;
+  const picked = new Set(shown);
+  const toggle = (optionId: string, on: boolean) => {
+    const next = options.map((o) => o.id).filter((o) => (o === optionId ? on : picked.has(o)));
+    const unknown = shown.filter((v) => v !== optionId && !options.some((o) => o.id === v));
+    const all = [...next, ...unknown];
+    setLocal({ from: valuesKey, values: all });
+    onChange(all);
+  };
+  return (
+    <fieldset
+      className={cx(field.field, styles.multi, className)}
+      aria-describedby={description ? `${id}-hint` : undefined}
+    >
+      <legend className={cx(field.label, styles.multiLegend)}>
+        {label}
+        {shown.length > 0 ? <span className={styles.multiCount}> ({shown.length})</span> : null}
+      </legend>
+      <ul role="list" className={styles.multiList}>
+        {options.map((option) => (
+          <li key={option.id}>
+            <label className={styles.multiOption}>
+              <input
+                type="checkbox"
+                className={styles.multiCheck}
+                checked={picked.has(option.id)}
+                onChange={(event) => toggle(option.id, event.currentTarget.checked)}
+              />
+              <span>{option.label}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {description ? (
+        <p id={`${id}-hint`} className={field.description}>
+          {description}
+        </p>
+      ) : null}
+    </fieldset>
   );
 }

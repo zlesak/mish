@@ -26,11 +26,19 @@ describe('listChapters query from the URL (#91)', () => {
     expect(mine).not.toHaveProperty('state');
   });
 
-  it("a student's request never carries scope or state (D7), but author, model and dates", () => {
+  it("a student's request never carries scope, state or dates (D7, #253 compact), but authors and models", () => {
     const params = listParams(values('rozsah=mine&stav=draft&autor=alice-sub&model=m1&od=2026-11-01'), student, 'UTC');
     expect(params).not.toHaveProperty('ownerId');
     expect(params).not.toHaveProperty('state');
-    expect(params).toMatchObject({ creatorId: 'alice-sub', modelId: 'm1', updatedFrom: '2026-11-01T00:00:00.000Z' });
+    expect(params).not.toHaveProperty('updatedFrom');
+    expect(params).toMatchObject({ creatorId: ['alice-sub'], modelId: ['m1'] });
+  });
+
+  it('SRC-021 (#253): several authors and models are repeated parameters; Stav with both ticks is no filter', () => {
+    const params = listParams(values('autor=a&autor=d&model=m1&model=m2&stav=draft'), teacher);
+    expect(params).toMatchObject({ creatorId: ['a', 'd'], modelId: ['m1', 'm2'], state: 'draft' });
+    expect(listParams(values('stav=draft&stav=published'), teacher)).not.toHaveProperty('state');
+    expect(listParams(values('stav=bogus'), teacher)).not.toHaveProperty('state');
   });
 
   it('Upraveno od–do are the UTC bounds of the local days (R11)', () => {

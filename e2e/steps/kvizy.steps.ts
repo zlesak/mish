@@ -92,7 +92,11 @@ When('ve filtrech vybere kapitolu ukázkové kapitoly', async ({ page }) => {
   await page.goto(`/quizzes?hledat=e2e`);
   await settle(page);
   await page.getByRole('button', { name: new RegExp(`^${t('quizzes:list.filters.panel')}`) }).click();
-  await page.getByLabel(t('quizzes:list.filters.chapter')).selectOption({ label: SEED_CHAPTER_NAME });
+  // #253: Kapitola is a group of checkboxes (several chapters at once).
+  await page
+    .getByRole('group', { name: new RegExp(`^${t('quizzes:list.filters.chapter')}`) })
+    .getByRole('checkbox', { name: SEED_CHAPTER_NAME, exact: true })
+    .check();
   await expect(page).toHaveURL(new RegExp(`kapitola=${readSeed().chapter}`));
 });
 

@@ -166,7 +166,11 @@ When(
     await useSession(context, user);
     await open(page, '/quizzes/vysledky', t('quiz-results:results.title'));
     await page.getByRole('button', { name: new RegExp(`^${t('quiz-results:results.filters.panel')}`) }).click();
-    await page.getByLabel(t('quiz-results:results.filters.chapter')).selectOption({ label: results.chapter.name });
+    // #253: Kapitola is a group of checkboxes (several chapters at once).
+    await page
+      .getByRole('group', { name: new RegExp(`^${t('quiz-results:results.filters.chapter')}`) })
+      .getByRole('checkbox', { name: results.chapter.name, exact: true })
+      .check();
     await expect(
       page.getByText(t('quiz-results:results.filters.chip.chapter').replace('{name}', results.chapter.name)),
     ).toBeVisible();

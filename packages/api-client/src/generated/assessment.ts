@@ -726,6 +726,19 @@ export interface QuizResultsOverview {
 }
 
 /**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
+
+/**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
  * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
@@ -1606,15 +1619,21 @@ export type ListQuizResultsParams = {
   createdFrom?: string;
   /** Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11). */
   createdTo?: string;
-  /** Jen výsledky daného kvízu. */
-  quizId?: Id;
-  /** Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, */
-  chapterId?: Id;
   /**
-   * Jen výsledky jednoho uživatele (`sub`); student s cizím `userId` dostane prázdný výpis.
-   * @maxLength 64
+   * Jen výsledky daného kvízu; více kvízů opakovaným parametrem (`quizId=a&quizId=b`, NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
    */
-  userId?: string;
+  quizId?: IdFilter;
+  /**
+   * Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78); více kapitol opakovaným
+   * parametrem (NEBO, nejvýš 20, SRC-021).
+   */
+  chapterId?: IdFilter;
+  /**
+   * Jen výsledky jednoho uživatele (`sub`), více uživatelů opakovaným parametrem (NEBO, nejvýš 20, SRC-021);
+   * student s cizím `userId` dostane jen své výsledky, nebo prázdný výpis (filtr, R49).
+   */
+  userId?: SubFilter;
   /** Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu. */
   latestPerQuiz?: boolean;
 };
@@ -2446,6 +2465,15 @@ export const getListQuizResultsUrl = (params?: ListQuizResultsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['quizId', 'chapterId', 'userId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }

@@ -21,12 +21,12 @@ export const filterSchema = {
   hledat: { kind: 'text' },
   /** Vše / Moje / Moje koncepty: teachers only (#57). */
   rozsah: { kind: 'enum', values: scopes, defaultValue: 'all' },
-  /** Stav: teachers only (a student sees published quizzes only, D7). */
-  stav: { kind: 'enum', values: ['', 'draft', 'published'], defaultValue: '' },
-  /** Autor: the author's `sub` (creatorId). */
-  autor: { kind: 'value' },
-  /** Kapitola: the chapter's id (`chapterId`, exact, R46). */
-  kapitola: { kind: 'value' },
+  /** Stav: teachers and admins only (a student sees published quizzes only, D7); both ticked = no filter (#253). */
+  stav: { kind: 'values' },
+  /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
+  autor: { kind: 'values' },
+  /** Kapitola: the chapters' ids (`chapterId`, exact, R46), several at once = any of them (#253, SRC-021). */
+  kapitola: { kind: 'values' },
   od: { kind: 'day' },
   do: { kind: 'day' },
   razeni: { kind: 'enum', values: sorts, defaultValue: 'name' },
@@ -38,8 +38,19 @@ export type QuizFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
 export const panelKeys = ['stav', 'autor', 'kapitola', 'od', 'do'] as const;
-/** The panel criteria a student has (no Stav, D7; an admin sees drafts too, R49, and has it). */
-export const studentPanelKeys = ['autor', 'kapitola', 'od', 'do'] as const;
+/**
+ * The panel criteria a student has (#253, compact): Autor and Kapitola. No Stav (D7; an admin sees drafts too, R49,
+ * and has it) and no Upraveno od–do (when a teacher last edited a quiz is the staff's concern).
+ */
+export const studentPanelKeys = ['autor', 'kapitola'] as const;
+
+export const states = ['published', 'draft'] as const;
+
+/** One state from the Stav ticks: none or both ticked (or values from an edited URL) = no state filter. */
+export function stateOf(values: readonly string[]): (typeof states)[number] | undefined {
+  const known = states.filter((s) => values.includes(s));
+  return known.length === 1 ? known[0] : undefined;
+}
 
 /** 1-based page number from the URL; anything else is page 1. */
 export function pageOf(values: Pick<QuizFilters, 'strana'>): number {
@@ -63,16 +74,16 @@ export function listParams(
   else Object.assign(params, { sortBy: values.razeni, sortDir: 'desc' });
   const search = values.hledat.trim();
   if (search) params.searchText = search;
-  if (values.autor) params.creatorId = values.autor;
-  if (values.kapitola) params.chapterId = values.kapitola;
-  const range = toUtcDayRange(values.od, values.do, timeZone);
-  if (range.from) params.updatedFrom = range.from;
-  if (range.to) params.updatedTo = range.to;
-  // Vše / Moje / Moje koncepty is the teacher's (#57); the Stav filter is for whoever sees drafts, an admin too (R49).
+  if (values.autor.length > 0) params.creatorId = [...values.autor];
+  if (values.kapitola.length > 0) params.chapterId = [...values.kapitola];
+  // Vše / Moje / Moje koncepty is the teacher's (#57); Stav and the dates are for whoever sees drafts, an admin too (R49).
   if (viewer.isTeacher && values.rozsah !== 'all' && viewer.userId) params.ownerId = viewer.userId;
   if (viewer.isTeacher || viewer.isAdmin) {
-    if (viewer.isTeacher && values.rozsah === 'mine-drafts') params.state = 'draft';
-    else if (values.stav) params.state = values.stav;
+    const range = toUtcDayRange(values.od, values.do, timeZone);
+    if (range.from) params.updatedFrom = range.from;
+    if (range.to) params.updatedTo = range.to;
+    const state = viewer.isTeacher && values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
+    if (state) params.state = state;
   }
   return params;
 }

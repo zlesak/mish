@@ -69,9 +69,15 @@ describe('quizzes listing for a student', () => {
     render(remote(i18n, '/quizzes'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('quizzes:list.filters.panel')) }));
-    const author = await screen.findByLabelText(i18n.t('quizzes:list.filters.author'), undefined, { timeout: 10_000 });
-    expect(within(author).getByRole('option', { name: 'Alice Nováková' })).toBeTruthy();
-    expect(screen.queryByLabelText(i18n.t('quizzes:list.filters.state.label'))).toBeNull();
+    const author = await screen.findByRole(
+      'group',
+      { name: i18n.t('quizzes:list.filters.author') },
+      { timeout: 10_000 },
+    );
+    expect(within(author).getByRole('checkbox', { name: 'Alice Nováková' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: i18n.t('quizzes:list.filters.state.label') })).toBeNull();
+    // #253 compact: a student has no Upraveno od–do either.
+    expect(screen.queryByLabelText(i18n.t('quizzes:list.filters.updatedFrom'))).toBeNull();
   });
 
   it('an empty listing says the student text', async () => {
