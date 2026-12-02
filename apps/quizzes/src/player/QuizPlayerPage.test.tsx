@@ -2,7 +2,7 @@
 // The attempt page as the student `bart` uses it (#89, R44, R48), against a fake assessment API at the fetch level.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { AnswerSave, AttemptSubmit, SingleChoiceAttemptQuestion } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../test/auth';
@@ -78,6 +78,16 @@ const question = async (text: string) => {
 };
 const submitCalls = (fake: ReturnType<typeof fakeApi>) => fake.callsTo('POST', '/api/attempts/a1/submit');
 
+// React's `act` wants this flag; Testing Library sets it only when the test globals exist, which vitest does not provide.
+// Without it every update that lands while an `act` scope is open (an async fetch of the page) prints "not configured to
+// support act(...)". Testing Library still turns it off for the length of a `waitFor` and back.
+const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+beforeAll(() => {
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+});
+afterAll(() => {
+  delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+});
 beforeAll(async () => {
   i18n = await loadI18n();
   await fakeAuth(tokensFor('bart-sub', ['student'], 'Bart')).restore();

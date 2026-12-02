@@ -409,7 +409,7 @@ describe('creating a quiz (#90)', () => {
     const q = lastQuestion(2);
     await u.click(q.getByRole('button', { name: t('rows.add.item') }));
     const down = q.getByRole('button', { name: t('rows.down.item', { n: 1 }) });
-    down.focus();
+    act(() => down.focus());
     await u.keyboard('{Enter}');
     expect(document.activeElement).toBe(q.getByRole('button', { name: t('rows.down.item', { n: 2 }) }));
     await u.keyboard('{Enter}');
@@ -580,6 +580,28 @@ describe('editing a stored quiz', () => {
     // The card opened by itself, and Kontrola's "Ukázat" focuses the option's own field.
     await u.click(screen.getAllByRole('button', { name: t('check.goTo') })[0]!);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }));
+  });
+
+  it('QZ-011: the alert of a refusal takes the focus whenever it is mounted, not only when a frame comes after it', async () => {
+    // The worst order a loaded runner can produce: every frame callback runs at once, before React has committed the alert.
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    try {
+      replies.update = () =>
+        problem(422, 'VALIDATION_FAILED', [
+          { pointer: '/questions/0/options/1/text', code: 'OPTION_TEXT_TOO_LONG', params: { max: 500 } },
+        ]);
+      await openStored();
+      await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      const alert = (await screen.findByText(t('blocked.titleSave'))).closest('[tabindex="-1"]');
+      expect(alert).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(alert));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal('fetch', fetchSpy);
+    }
   });
 
   it(
