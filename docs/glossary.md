@@ -92,9 +92,9 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
-| kapitola | chapter | výukový text z Editor.js s odkazy na modely | — |
-| obsah kapitoly | content | dokument Editor.js (bloky) | — |
-| blok | block | jeden blok Editor.js (odstavec, nadpis, …) | — |
+| kapitola | chapter | výukový text (bloky ve tvaru Editor.js, upravuje se v Tiptapu) s odkazy na modely | — |
+| obsah kapitoly | content | dokument bloků ve tvaru Editor.js (`packages/content/src/types.ts`) | — |
+| blok | block | jeden blok (tvar Editor.js; odstavec, nadpis, …) | — |
 | podkapitola | subchapter | nadpis úrovně 1 uvnitř kapitoly se svým modelem (CH-018) | starý kód `SubChapterForSelect` / `HeadingForSelect` |
 | nadpis | heading | blok nadpisu; nese model podkapitoly | — |
 | hlavní model kapitoly | main model | první model kapitoly (klíč `main`) | — |

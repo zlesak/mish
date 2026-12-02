@@ -2,6 +2,9 @@
 
 Sdílené knihovny monorepa.
 
+- `service-kit/` (`@mish/service-kit`, #17): společné jádro backendu – JWT a matice oprávnění, `Result` / `Problem`,
+  ověřená konfigurace, logy ECS a audit, health, odolnost a asynchronní jádro (outbox, fronta úloh, `Idempotency-Key`,
+  krok clamd); `@mish/service-kit/testing` dává testům `ciMs` a `ciTimeouts` (TS-08). Jen pro backend.
 - `i18n/` (`@mish/i18n`, #109, #76): katalog textů (i18next + ICU, jmenné prostory po remotech načítané líně, `cs`,
   `en`, pseudo-locale `cs-XA`), texty kódů chyb `ProblemCode`, formáty čísel a dat přes `Intl` a filtry podle dne;
   kontrola `check:i18n`. Sdílený singleton MF. Návod: [`docs/i18n.md`](../docs/i18n.md).
@@ -54,15 +57,20 @@ Sdílené knihovny monorepa.
   (`FEATURE_FLAGS`, ověřená při startu) pro server (`@mish/flags/server`) a web (`@mish/flags/web`:
   `initWebFlags` načte `GET /api/flags` s časovým limitem 3 s, hook `useFlag` překreslí i po pozdním načtení,
   při chybě výchozí hodnoty). Web se načítá na každé routě, proto test hlídá velikost (≤ 9 000 B gzip, dnes
-  8 530 B). Přehled: [`docs/feature-flags.md`](../docs/feature-flags.md). Do shellu ho zapojí W13 (sdílený
-  singleton MF).
+  8 530 B). Přehled: [`docs/feature-flags.md`](../docs/feature-flags.md). Shell ho inicializuje při startu
+  (`apps/shell/src/bootstrap.tsx`) a je sdílený singleton MF.
 - `rum/` (`@mish/rum`, FE-07, R23): web-vitals a chyby z prohlížeče jako malé dávky přes `navigator.sendBeacon`
   na `POST /api/rum`, bez osobních údajů a cookies (`@mish/rum/privacy`: uzavřené formáty – šablona routy, verze
   vydání, třída chyby – a čištění textu chyby; sdílí ho i app). Načítá se na každé routě, proto test hlídá
   velikost (≤ 5 000 B gzip, dnes 4 601 B).
-  Do shellu ho zapojí W13.
-- `content/` (`@mish/content`, #25, #49, #50, #74, R33, R34): obsah kapitoly jako data – typy dokumentu Editor.js
-  pro pluginy v1, **jeden whitelist inline HTML** pro server i prohlížeč (`sanitizeInline`, `parseInline`), text pro
+  Shell ho spouští v `apps/shell/src/observability/rum.ts`; zda sbírá, řídí příznak funkce (`@mish/flags`).
+- `model-files/` (`@mish/model-files`, #23, #43, #44, #46, ADR 0005 R30): soubory modelu jako data – typ souboru podle
+  obsahu, pravidla stromu souborů (FILE-001…005, FILE-013, MOD-001), **přísný parser CSV oblastí** (FILE-010; chybné
+  řádky hlásí s číslem), přiřazení CSV k textuře (FILE-012), textury a oblasti modelu, kontrola OBJ a bezpečná jména
+  souborů. Čistý TypeScript pro prohlížeč i server; je to brána nahrávání (shovívavý parser scény v `3d-viewer` je
+  oddělený schválně).
+- `content/` (`@mish/content`, #25, #49, #50, #74, R33, R34): obsah kapitoly jako data – typy dokumentu ve tvaru Editor.js
+  (editor kapitol je Tiptap) pro bloky v1, **jeden whitelist inline HTML** pro server i prohlížeč (`sanitizeInline`, `parseInline`), text pro
   hledání (`extractText`, bez diakritiky), osnova podle id bloku (`buildOutline`), kontrola kapitoly jako čistá funkce
   (`checkChapter`, kódy nálezů s `blockId`). `@mish/content/schema`: schéma zod/mini a `parseContent` (chyby
   `CONTENT_INVALID` s ukazatelem) pro server a editor. `@mish/content/react`: renderer pro čtení bez
