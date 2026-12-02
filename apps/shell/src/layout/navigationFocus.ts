@@ -4,6 +4,8 @@ import { MAIN_CONTENT_ID } from '@mish/ui/page';
 
 /** Element id to focus after the current navigation; null when nothing is pending. */
 let pending: string | null = null;
+/** #249: the pending navigation stays on the same page (only the query or the fragment changed). */
+let samePage = false;
 
 /**
  * After a client-side navigation to another page (a link, react-router's Link or navigate(), Back/Forward), focus
@@ -18,16 +20,21 @@ let pending: string | null = null;
  * box writes the URL: such a query-only change (also Back/Forward between two filters) never takes the focus away.
  */
 export function NavigationFocusRequest(): null {
-  const { pathname, hash, key } = useLocation();
-  const previousRef = useRef<string | null>(null);
+  const location = useLocation();
+  const firstRef = useRef(true);
+  const pathRef = useRef(location.pathname);
   useLayoutEffect(() => {
-    const previous = previousRef.current;
-    previousRef.current = pathname;
-    // The first render (page load) is left to the browser.
-    if (previous === null) return;
-    if (pathname === previous && !hash) return;
-    pending = hash ? decodeURIComponent(hash.slice(1)) : MAIN_CONTENT_ID;
-  }, [pathname, hash, key]);
+    const previous = pathRef.current;
+    pathRef.current = location.pathname;
+    if (firstRef.current) {
+      firstRef.current = false;
+      return;
+    }
+    // #253: a query-only change on the same page (search, filters) never moves the focus.
+    if (previous === location.pathname && !location.hash) return;
+    pending = location.hash ? decodeURIComponent(location.hash.slice(1)) : MAIN_CONTENT_ID;
+    samePage = previous === location.pathname;
+  }, [location.key, location.hash, location.pathname]);
   return null;
 }
 
@@ -50,6 +57,15 @@ export function useFocusAfterNavigation(enabled: boolean): void {
     // A section is not focusable by itself; -1 makes it a focus target without adding it to the tab order.
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start' });
+    // #249: on the same page, a target already on screen (the reader's next subchapter heading under its progress bar)
+    // is not scrolled to: the page stays where the user clicked. A new page, or a target out of view, is brought to the
+    // top as before (a footer link to /informace#kontakt).
+    if (!(samePage && onScreen(target))) target.scrollIntoView({ block: 'start' });
   }, [enabled, key]);
+}
+
+/** The element is entirely inside the viewport (its top and bottom edge visible). */
+function onScreen(element: HTMLElement): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return top >= 0 && bottom <= window.innerHeight;
 }

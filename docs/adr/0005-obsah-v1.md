@@ -363,6 +363,6 @@ Text výše se nemění; v1.1 ho upřesňuje takto:
 
 - **R33 – obrázky jako soubory (R58):** blok `image` nese od v1.1 `file.imageId` (GridFS v modulu `chapters`) místo
   data URL; nahrání s ověřením typu, rozměrů a antivirem, přístup přes kapitolu, migrace uložených data URL, limit
-  dokumentu kapitoly 2 MiB.
+  dokumentu kapitoly 2 MiB. *(2. 12. 2026, #234 T4: migrace ani převod data URL při uložení nejsou, data URL se odmítne, viz ADR 0007 R58.)*
 - **R28 – KTX2 je po v1 (R66):** převod textur do KTX2 a zvýraznění oblastí v shaderu se ve v1.1 nedělá; spouštěč
   p75 prvního zobrazení modelu > 3 s nebo textury > 8k v pilotu.

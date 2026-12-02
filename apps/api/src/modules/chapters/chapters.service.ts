@@ -202,7 +202,7 @@ export class ChaptersService {
     const ownerId = actor.sub;
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
-    // CH-033, R58: image blocks by id the saver may use; a transitional data URL becomes a stored file first.
+    // CH-033, R58: image blocks by id the saver may use; a data URL is refused (422), never converted.
     const images = await this.images.resolveContent(prepared.value.content, actor, id);
     if (!images.ok) return images;
     const now = new Date();

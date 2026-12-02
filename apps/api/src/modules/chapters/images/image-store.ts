@@ -16,15 +16,13 @@ import { MAX_IMAGE_DIMENSION, sniffImage } from './sniff';
 import { exifOrientation, MalformedImageError, stripMetadata } from './strip-metadata';
 
 /**
- * The checks and the storage of one chapter image, without Nest: the upload, the transitional data-URL path of a
- * chapter save, the Moodle import and the migration (which loads this file from the app's `dist`, so the logic exists
- * once) all go through `prepareImage` and `storeImage`. The antivirus step is the caller's (it needs the app's clamd
- * client); the migration converts images v1 already accepted and runs without it (report V11-5).
+ * The checks and the storage of one chapter image, without Nest: the upload and the Moodle import go through
+ * `prepareImage` and `storeImage`. The antivirus step is the caller's (it needs the app's clamd client).
  */
 
 /**
  * `upload`: PNG, JPEG, WebP only (FILE-023). `legacy`: also GIF and whitelisted SVG – the types v1 stored as data URLs,
- * accepted from the Moodle import, the migration and a data URL in a chapter save (orchestrator decision Q1, V11-5).
+ * accepted from the Moodle import only (orchestrator decision Q1, V11-5).
  */
 export type ImagePolicy = 'upload' | 'legacy';
 
@@ -44,7 +42,7 @@ export interface PreparedImage {
 /**
  * Order (chapter.yaml uploadChapterImage): size, type by content and dimensions from the header (no decoding), then –
  * after the caller's antivirus step on the original bytes – `stripMetadata`. Here everything but the antivirus.
- * `svg`: the caller has an SVG in hand (a data URL or import entry declared as image/svg+xml); SVG has no magic bytes,
+ * `svg`: the caller has an SVG in hand (an import entry declared as image/svg+xml); SVG has no magic bytes,
  * so it is never guessed from content, and only the legacy policy accepts it.
  */
 export function prepareImage(
@@ -105,17 +103,6 @@ export function problemOf(problem: ImageProblem): {
     case 'IMAGE_INVALID':
       return { code: 'IMAGE_INVALID' };
   }
-}
-
-const DATA_URL = /^data:(image\/(?:png|jpeg|webp|gif|svg\+xml));base64,([A-Za-z0-9+/]*={0,2})$/;
-
-/** The bytes of a base64 data URL the schema already accepted (checkImageDataUrl); null for anything else. */
-export function decodeDataUrl(url: string): { type: string; bytes: Buffer } | null {
-  // Length first: the schema caps an image data URL at ~2.8 MB; nothing longer reaches the regular expression.
-  if (url.length > 8 * 1024 * 1024) return null;
-  const match = DATA_URL.exec(url);
-  if (!match) return null;
-  return { type: match[1]!, bytes: Buffer.from(match[2]!, 'base64') };
 }
 
 export const imagesBucket = (db: Db): GridFSBucket => new GridFSBucket(db, { bucketName: CHAPTER_IMAGES_BUCKET });
@@ -210,7 +197,7 @@ async function store(
   return doc;
 }
 
-/** The stored bytes of an image (≤ 5 MB: whole in memory is fine; the migration's down() and tests). */
+/** The stored bytes of an image (≤ 5 MB: whole in memory is fine; tests). */
 export async function readImage(db: Db, id: string): Promise<Buffer> {
   const parts: Buffer[] = [];
   for await (const chunk of imagesBucket(db).openDownloadStream(new ObjectId(id))) parts.push(chunk as Buffer);

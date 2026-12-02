@@ -232,6 +232,7 @@
       "CHAPTER_TOO_MANY_MODELS": "Kapitola může mít nejvýš {max, number} různých modelů.",
       "MODEL_NOT_FOUND": "Vybraný model už neexistuje. Vyberte jiný.",
       "CONTENT_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
+      "IMAGE_DATA_URL": "Obrázek není nahraný, vložený je jen jako data v textu. Nahrajte ho znovu přes tlačítko Obrázek.",
       "INTERNAL_LINK_MISSING": "Odkaz „{text}“ vede {kind, select, model {na model, který neexistuje nebo ho nevidíte} quiz {na kvíz, který neexistuje nebo ho nevidíte} other {na kapitolu, která neexistuje nebo ji nevidíte}}."
     },
     "blocked": {

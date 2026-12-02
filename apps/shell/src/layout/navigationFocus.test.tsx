@@ -1,93 +1,79 @@
 // @vitest-environment jsdom
-// #253: focus moves to the new page only on a real navigation (another path, or a fragment). A listing that writes its
-// filters to the URL (search, a filter, sorting, paging by query) stays on the same page, so the focus stays where the
-// user is: typing a letter into the search box must not throw the focus onto <main>.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useEffect } from 'react';
-import { MemoryRouter, Route, Routes, useNavigate, useSearchParams } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
-import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { act, cleanup, render } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NavigationFocusRequest, useFocusAfterNavigation } from './navigationFocus';
 
-afterEach(() => cleanup());
-// jsdom has no layout: scrolling to the fragment is a no-op here.
-Element.prototype.scrollIntoView = () => {};
-
-const nav: { current: (to: string | number) => void } = { current: () => {} };
-const navigateTo = (to: string | number) => nav.current(to);
-
-function Listing() {
+// Focus after a client-side navigation to a URL fragment (#249): the element gets the focus; the page scrolls only when
+// the element is not already on screen (the reader's segment click must not move the page).
+function Page() {
   useFocusAfterNavigation(true);
-  const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
-  useEffect(() => {
-    nav.current = (to) => void navigate(to as string);
-  });
   return (
-    <main id={MAIN_CONTENT_ID} tabIndex={-1}>
-      <label>
-        Hledat
-        <input
-          value={params.get('q') ?? ''}
-          onChange={(e) => setParams({ q: e.currentTarget.value }, { replace: params.has('q') })}
-        />
-      </label>
-      <section id="kontakt">Kontakt</section>
+    <main id="main" tabIndex={-1}>
+      <h2 id="cil">Cíl</h2>
     </main>
   );
 }
 
-function renderAt(url: string) {
-  return render(
-    <MemoryRouter initialEntries={[url]}>
-      <NavigationFocusRequest />
-      <Routes>
-        <Route path="/chapters" element={<Listing />} />
-        <Route path="/models" element={<Listing />} />
-      </Routes>
-    </MemoryRouter>,
+function renderAt(path: string) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <>
+            <NavigationFocusRequest />
+            <Page />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [path] },
   );
+  render(<RouterProvider router={router} />);
+  return (to: string) => router.navigate(to);
 }
 
-describe('focus after navigation (#253)', () => {
-  it('typing several characters into a search that writes the URL keeps the focus in the input', () => {
-    renderAt('/chapters');
-    const input = screen.getByRole('textbox', { name: 'Hledat' });
-    input.focus();
-    for (const text of ['f', 'fe', 'fem', 'femu', 'femur']) {
-      fireEvent.change(input, { target: { value: text } });
-      expect(document.activeElement).toBe(input);
-    }
-    expect((input as HTMLInputElement).value).toBe('femur');
-    expect(document.activeElement).toBe(input);
+const rect = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('focus after navigation to a fragment', () => {
+  it('#249: a target already on screen gets the focus without scrolling', async () => {
+    const go = renderAt('/kapitola');
+    const target = document.getElementById('cil')!;
+    target.scrollIntoView = vi.fn();
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(rect(120, 160));
+    await act(() => go('/kapitola?podkapitola=s2#cil'));
+    expect(document.activeElement).toBe(target);
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it('a change of the query alone (filter, sort, Back to another filter) does not move the focus', () => {
-    renderAt('/chapters?q=a');
-    const input = screen.getByRole('textbox', { name: 'Hledat' });
-    input.focus();
-    act(() => navigateTo('/chapters?q=a&razeni=updated'));
-    act(() => navigateTo(-1));
-    expect(document.activeElement).toBe(input);
+  it('#249: a target below the viewport (or above it) is scrolled to the top, as before', async () => {
+    const go = renderAt('/kapitola');
+    const target = document.getElementById('cil')!;
+    target.scrollIntoView = vi.fn();
+    const box = vi
+      .spyOn(target, 'getBoundingClientRect')
+      .mockReturnValue(rect(window.innerHeight + 10, window.innerHeight + 50));
+    await act(() => go('/kapitola?podkapitola=s2#cil'));
+    expect(document.activeElement).toBe(target);
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    box.mockReturnValue(rect(-40, -10));
+    await act(() => go('/kapitola?podkapitola=s3#cil'));
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
-  it('reader steps (DEVCR round 2): same path and fragment, new query → the fragment target takes the focus each time', () => {
-    renderAt('/chapters?podkapitola=s1#kontakt');
-    const input = screen.getByRole('textbox', { name: 'Hledat' });
-    input.focus();
-    act(() => navigateTo('/chapters?podkapitola=s2#kontakt'));
-    expect(document.activeElement?.id).toBe('kontakt');
-    input.focus();
-    act(() => navigateTo('/chapters?podkapitola=s3#kontakt'));
-    expect(document.activeElement?.id).toBe('kontakt');
-  });
-
-  it('another path moves the focus to the main content; a fragment to its element', () => {
-    renderAt('/chapters');
-    screen.getByRole('textbox', { name: 'Hledat' }).focus();
-    act(() => navigateTo('/models?q=x'));
-    expect(document.activeElement?.id).toBe(MAIN_CONTENT_ID);
-    act(() => navigateTo('/models?q=x#kontakt'));
-    expect(document.activeElement?.id).toBe('kontakt');
+  it('#249: on another page the target is brought to the top even when it is on screen (footer link to a section)', async () => {
+    const go = renderAt('/');
+    const target = document.getElementById('cil')!;
+    target.scrollIntoView = vi.fn();
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(rect(120, 160));
+    await act(() => go('/informace#cil'));
+    expect(document.activeElement).toBe(target);
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
   });
 });

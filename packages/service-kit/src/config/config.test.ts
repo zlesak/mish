@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { DEV_ANALYTICS_LEARNER_KEY } from '../learning/learner-key';
 import { ConfigError, loadConfig } from './config';
 
+// NODE_ENV defaults to production, which requires the learner key (AN-001).
 const valid = {
   OIDC_ISSUER: 'https://localhost:9443/auth/realms/mish',
   MONGO_URL: 'mongodb://mish:local-dev-only-mongo-app@mongo:27017/mish?replicaSet=rs0',
+  ANALYTICS_LEARNER_KEY: 'test-learner-key-0000000000000000',
 };
 
 describe('loadConfig (KD-05)', () => {
@@ -49,5 +52,42 @@ describe('loadConfig (KD-05)', () => {
     } catch (e) {
       expect(String(e)).not.toContain('s3cret-value');
     }
+  });
+
+  it('AN-001: ANALYTICS_LEARNER_KEY is required in production (≥ 32 characters, never the development key); a fixed key elsewhere', () => {
+    const { ANALYTICS_LEARNER_KEY: _key, ...withoutKey } = valid;
+    expect(() => loadConfig(withoutKey)).toThrow(/ANALYTICS_LEARNER_KEY: required in production/);
+    expect(() => loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: 'k'.repeat(31) })).toThrow(/ANALYTICS_LEARNER_KEY/);
+    expect(() => loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: DEV_ANALYTICS_LEARNER_KEY })).toThrow(
+      /ANALYTICS_LEARNER_KEY: the development key is not allowed/,
+    );
+    // A key from the public repo (the staging template's style) would let anyone re-identify learners (N4).
+    expect(() => loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: 'local-staging-only-analytics-key-0000' })).toThrow(
+      /ANALYTICS_LEARNER_KEY: a public example key is not allowed/,
+    );
+    expect(() => loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: '' })).toThrow(/ANALYTICS_LEARNER_KEY/);
+    expect(loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: 'k'.repeat(32) }).ANALYTICS_LEARNER_KEY).toBe('k'.repeat(32));
+    for (const NODE_ENV of ['development', 'test'])
+      expect(loadConfig({ ...withoutKey, NODE_ENV }).ANALYTICS_LEARNER_KEY).toBe(DEV_ANALYTICS_LEARNER_KEY);
+    expect(() => loadConfig({ ...withoutKey, NODE_ENV: 'test', ANALYTICS_LEARNER_KEY: 'short' })).toThrow(
+      /ANALYTICS_LEARNER_KEY/,
+    );
+  });
+
+  it('never echoes the learner key in a configuration error', () => {
+    try {
+      loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: 'short-secret-kanarek' });
+      expect.unreachable();
+    } catch (e) {
+      expect(String(e)).not.toContain('short-secret-kanarek');
+    }
+  });
+
+  it('ANALYTICS_EXPORT_ORIGIN is optional and must be an http(s) URL', () => {
+    expect(loadConfig(valid).ANALYTICS_EXPORT_ORIGIN).toBeUndefined();
+    expect(loadConfig({ ...valid, ANALYTICS_EXPORT_ORIGIN: 'https://mish.example.cz' }).ANALYTICS_EXPORT_ORIGIN).toBe(
+      'https://mish.example.cz',
+    );
+    expect(() => loadConfig({ ...valid, ANALYTICS_EXPORT_ORIGIN: 'mish' })).toThrow(/ANALYTICS_EXPORT_ORIGIN/);
   });
 });
