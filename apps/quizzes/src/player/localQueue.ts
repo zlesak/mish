@@ -7,6 +7,7 @@
 // at that moment, and takes them over), only the student's own answers
 // (never a token, the key or a result), deleted after the submission, the closing, the sign-out (@mish/auth
 // LOCAL_DATABASES) and at the latest after the deadline + tolerance or 24 h (ASM-064, S9). Nothing here is ever logged.
+import { isEmptyAnswer } from '@mish/quiz-core';
 import { describeError, type LOCAL_DATABASES } from '@mish/auth';
 import type { SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 
@@ -110,14 +111,21 @@ export function toReplay(entries: QueuedAnswers, saved: readonly SavedAnswer[]):
 
 /**
  * ASM-063: local answers the closed attempt does not hold – what the server has for that question (saved or submitted)
- * is not this answer. Returns question ids.
+ * is not this answer. A cleared (empty) local answer is held whenever the server has no answer or an empty one: the
+ * result is "unanswered" either way and a result item of an empty answer carries `answer: null` (#250, DEVCR NIT-2).
+ * Returns question ids.
  */
 export function notCounted(
   local: readonly { questionId: string; answer: StudentAnswer }[],
   serverAnswers: readonly { questionId: string; answer: StudentAnswer | null }[],
 ): string[] {
   const server = new Map(serverAnswers.map((s) => [s.questionId, s.answer]));
-  return local.filter((l) => !sameAnswer(l.answer, server.get(l.questionId))).map((l) => l.questionId);
+  const held = (l: { questionId: string; answer: StudentAnswer }) => {
+    const s = server.get(l.questionId);
+    if (isEmptyAnswer(l.answer)) return s === null || s === undefined || isEmptyAnswer(s);
+    return sameAnswer(l.answer, s);
+  };
+  return local.filter((l) => !held(l)).map((l) => l.questionId);
 }
 
 export const entriesList = (entries: QueuedAnswers) =>

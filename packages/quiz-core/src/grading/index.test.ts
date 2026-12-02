@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createAttemptPlan, seededRng, type AttemptPlan, type SnapshotQuestion } from '../attempt/index.js';
 import { quizArb, sampleQuiz, snap } from '../test/fixtures.js';
+import { isEmptyAnswer } from '../index.js';
 import type { Answer } from '../types/index.js';
 import { grade, isCorrect, resultView, type GradeResult } from './index.js';
 
@@ -117,8 +118,24 @@ describe('grade – rules', () => {
     expect([r.totalScore, r.maxScore]).toEqual([2, 27]);
   });
 
-  it('ASM-023 (R45): a cleared answer is answered (incorrect), not unanswered', () => {
-    expect(one('q2', { type: 'MULTIPLE_CHOICE', itemIds: [] }).outcome).toBe('incorrect');
+  it('ASM-052 (#250): a cleared answer of every type that can be cleared is unanswered, 0 points, no answer', () => {
+    const cleared: [string, Answer][] = [
+      ['q2', { type: 'MULTIPLE_CHOICE', itemIds: [] }],
+      ['q3', { type: 'MATCHING', matches: {} }],
+      ['q4', { type: 'ORDERING', order: [] }],
+      ['q5', { type: 'OPEN_TEXT', text: '   ' }],
+    ];
+    for (const [questionId, answer] of cleared)
+      expect(one(questionId, answer)).toMatchObject({ outcome: 'unanswered', points: 0, answer: null });
+    const r = grade(s, plan, [allCorrect()[0]!, ...cleared.map(([questionId, answer]) => ({ questionId, answer }))]);
+    expect([r.totalScore, r.items.filter((i) => i.outcome === 'unanswered').length]).toEqual([2, 5]);
+  });
+
+  it('ASM-052 (#250): a partial answer stays answered and incorrect (ASM-026, ASM-032)', () => {
+    expect(one('q2', { type: 'MULTIPLE_CHOICE', itemIds: ['m1'] }).outcome).toBe('incorrect');
+    expect(one('q3', { type: 'MATCHING', matches: { l1: 'r2' } }).outcome).toBe('incorrect');
+    expect(one('q4', { type: 'ORDERING', order: ['o3'] }).outcome).toBe('incorrect');
+    expect(one('q5', { type: 'OPEN_TEXT', text: 'x' }).outcome).toBe('incorrect');
   });
 
   it('ASM-039: answers to questions outside the quiz are ignored', () => {
@@ -233,6 +250,9 @@ describe('grade – generated (TS-03)', () => {
           const a = answers[k] as { order: string[]; matches: Record<string, string>; itemIds: string[] } | undefined;
           const item = r.items[k]!;
           if (a === undefined) return expect(item.outcome).toBe('unanswered');
+          // ASM-052 (#250): a cleared answer is unanswered
+          if (isEmptyAnswer(answers[k] as Answer))
+            return expect(item).toMatchObject({ outcome: 'unanswered', points: 0 });
           let expected: boolean;
           if (q.type === 'ORDERING') expected = JSON.stringify(a.order) === JSON.stringify(q.key.correctOrder);
           else if (q.type === 'MATCHING') {

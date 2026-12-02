@@ -22,6 +22,23 @@ Požadavek: Vyplnění kvízu
     A stránka nemá závažné chyby přístupnosti
     A otázka 3 výsledku je "quiz-player:result.outcome.unanswered"
 
+  Scénář: Odškrtnutá odpověď a neotevřené řazení zůstanou nezodpovězené (#250)
+    Pokud učitelka "alice" publikovala kvíz se všemi typy otázek
+    A student "bart" otevře vyplňování toho kvízu
+    Když zodpoví otázky 1, 3 a 4
+    A u otázky 2 zaškrtne a zase odškrtne možnost kliknutím na její text
+    Pak otázka 2 je nezodpovězená ve stavu, v číslech i v postupu "Zodpovězeno 3 z 6"
+    A stránka nemá závažné chyby přístupnosti
+    Když přejde na shrnutí
+    Pak shrnutí vypisuje k doplnění otázky "2, 5, 6"
+    Když otevře otázku 5 a bez posunu přejde na další otázku
+    A otázku na model zodpoví jen klávesnicí písmenem "B"
+    A přejde na shrnutí
+    Pak shrnutí vypisuje k doplnění jen otázku 2
+    Když kvíz opravdu odešle
+    Pak vidí výsledek kvízu a hlášku "quiz-player:result.hiddenTitle"
+    A otázka 2 výsledku je "quiz-player:result.outcome.unanswered"
+
   Scénář: Po zavření okna student pokračuje se stejnými odpověďmi a čas běží dál
     Pokud učitelka "alice" publikovala kvíz se všemi typy otázek
     A student "bart" otevře vyplňování toho kvízu
