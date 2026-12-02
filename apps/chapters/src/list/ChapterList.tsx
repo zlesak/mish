@@ -67,8 +67,27 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         {t('list.create')}
       </Link>
       {moodleImport ? <ImportAction basePath={basePath} /> : null}
+      <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+        {t('list.groups')}
+      </Link>
     </span>
   );
+  // V11-8 (#120): the admin manages groups too (reads all of them); a student, or anyone else, joins with a code.
+  const manageGroups = (
+    <span className={styles.actions}>
+      <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+        {t('list.groups')}
+      </Link>
+    </span>
+  );
+  const joinLink = (
+    <span className={styles.actions}>
+      <Link className={links.quietLink} to={hrefs.join(basePath)}>
+        {t('list.joinByCode')}
+      </Link>
+    </span>
+  );
+  const pageActions = teacher ? createLink : viewer.isAdmin ? manageGroups : joinLink;
 
   // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
   // a scope in its URL, replacing the history entry (Back must not land on the unfiltered listing).
@@ -225,7 +244,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   }
 
   return (
-    <Page title={t('page.title')} {...(teacher ? { actions: createLink } : {})}>
+    <Page title={t('page.title')} actions={pageActions}>
       <FilterBar
         label={t('list.filters.label')}
         search={{

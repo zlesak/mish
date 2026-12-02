@@ -2352,7 +2352,7 @@ export const getPreviewModelImpactUrl = (modelId: string) => {
 };
 
 /**
- * **v1.1, implementuje V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
+ * **v1.1, V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
  * náhrady souborů (`updateModel` s `files`) formulář modelu zjistí, co by náhrada rozbila: porovná textury
  * a oblasti (barvy z CSV) **současné** verze s navrženým stromem `files` (stejný tvar jako v `updateModel`,
  * soubory z odkládací oblasti po `file-check`) a vyjmenuje otázky kvízů na texturu, jejichž textura nebo
@@ -2361,7 +2361,14 @@ export const getPreviewModelImpactUrl = (modelId: string) => {
  * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
  * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
  * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
- * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`).
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`); CSV s chybnými řádky → `422 CSV_INVALID`; víc než 64 různých souborů CSV ve stromu → `422` (`CSV_FILE_COUNT`, `params.max`) bez čtení souborů. Každý soubor se čte jednou, i když ho strom jmenuje vícekrát.
+ *
+ * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
+ * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
+ * na zpracování náhrady se nečeká. Id textury je id jejího souboru a náhrada vždy nahrává nové soubory, proto
+ * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
+ * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
+ * nefungovaly.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const previewModelImpact = async (
@@ -2421,7 +2428,7 @@ export type PreviewModelImpactMutationError = Problem | ScanPendingResponse;
 export type PreviewModelImpactMutationVariables = { modelId: string; data: ModelImpactInput };
 
 /**
- * **v1.1, implementuje V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
+ * **v1.1, V11-9** ([ADR 0007](../adr/0007-rozsireni-v11.md) R63, MOD-019). Před uložením
  * náhrady souborů (`updateModel` s `files`) formulář modelu zjistí, co by náhrada rozbila: porovná textury
  * a oblasti (barvy z CSV) **současné** verze s navrženým stromem `files` (stejný tvar jako v `updateModel`,
  * soubory z odkládací oblasti po `file-check`) a vyjmenuje otázky kvízů na texturu, jejichž textura nebo
@@ -2430,7 +2437,14 @@ export type PreviewModelImpactMutationVariables = { modelId: string; data: Model
  * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
  * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
  * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
- * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`).
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`); CSV s chybnými řádky → `422 CSV_INVALID`; víc než 64 různých souborů CSV ve stromu → `422` (`CSV_FILE_COUNT`, `params.max`) bez čtení souborů. Každý soubor se čte jednou, i když ho strom jmenuje vícekrát.
+ *
+ * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
+ * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
+ * na zpracování náhrady se nečeká. Id textury je id jejího souboru a náhrada vždy nahrává nové soubory, proto
+ * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
+ * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
+ * nefungovaly.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const usePreviewModelImpact = <TError = Problem | ScanPendingResponse, TContext = unknown>(
@@ -2470,12 +2484,12 @@ export const getDownloadModelFileUrl = (modelId: string, fileId: Id) => {
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
- * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * **Starší verze souborů (v1.1, V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
  * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
  * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
- * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
- * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
- * platí jen aktuální strom.
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`). Komukoli
+ * jinému je soubor `404` + audit `download` / `denied`, jako dnes. Strom modelu, který kvíz nepoužívá, se při
+ * náhradě uvolní jako dřív (MOD-008); starší stromy se smažou se smazáním modelu (MOD-021).
  *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
  * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
@@ -2542,12 +2556,12 @@ export type DownloadModelFileQueryError = Problem;
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
- * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * **Starší verze souborů (v1.1, V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
  * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
  * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
- * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
- * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
- * platí jen aktuální strom.
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`). Komukoli
+ * jinému je soubor `404` + audit `download` / `denied`, jako dnes. Strom modelu, který kvíz nepoužívá, se při
+ * náhradě uvolní jako dřív (MOD-008); starší stromy se smažou se smazáním modelu (MOD-021).
  *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
  * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
@@ -2585,12 +2599,12 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
- * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * **Starší verze souborů (v1.1, V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
  * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
  * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
- * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
- * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
- * platí jen aktuální strom.
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`). Komukoli
+ * jinému je soubor `404` + audit `download` / `denied`, jako dnes. Strom modelu, který kvíz nepoužívá, se při
+ * náhradě uvolní jako dřív (MOD-008); starší stromy se smažou se smazáním modelu (MOD-021).
  *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
  * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
@@ -2628,12 +2642,12 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
- * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * **Starší verze souborů (v1.1, V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
  * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
  * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
- * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
- * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
- * platí jen aktuální strom.
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`). Komukoli
+ * jinému je soubor `404` + audit `download` / `denied`, jako dnes. Strom modelu, který kvíz nepoužívá, se při
+ * náhradě uvolní jako dřív (MOD-008); starší stromy se smažou se smazáním modelu (MOD-021).
  *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
  * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem
@@ -2663,12 +2677,12 @@ export function useDownloadModelFile<TData = Awaited<ReturnType<typeof downloadM
  * nepoužívají. Platnost tokenu se ověřuje na začátku požadavku, dlouhé stahování po vypršení
  * tokenu doběhne.
  *
- * **Starší verze souborů (v1.1, implementuje V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
+ * **Starší verze souborů (v1.1, V11-9, [ADR 0007](../adr/0007-rozsireni-v11.md) R64, FILE-028):**
  * strom souborů, který při náhradě používal kvíz, se neuvolní, ale přesune do starších verzí modelu. Soubor
  * z takového stromu stáhne učitel nebo správce, který model smí číst, a uživatel, jehož pokus nebo výsledek má
- * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`, kterou V11-9
- * připojí k této operaci). Komukoli jinému je soubor `404` + audit `download` / `denied`, jako dnes. Do V11-9
- * platí jen aktuální strom.
+ * ve snímku právě tento `fileId` (podmínka `attempt-snapshot`, akce `model.read-previous-tree`). Komukoli
+ * jinému je soubor `404` + audit `download` / `denied`, jako dnes. Strom modelu, který kvíz nepoužívá, se při
+ * náhradě uvolní jako dřív (MOD-008); starší stromy se smažou se smazáním modelu (MOD-021).
  *
  * **Cache:** adresa je neměnná podle obsahu. `fileId` označuje jeden obsah; náhrada souborů
  * modelu vytvoří nové `fileId` a stará adresa vrátí `404` (od v1.1 kromě starších verzí podle odstavce výše). Odpověď `200` nese `ETag` s hashem

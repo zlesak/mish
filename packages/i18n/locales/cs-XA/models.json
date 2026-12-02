@@ -235,6 +235,21 @@
       "back": "⟦Žpěěť k úpřáávám⟧",
       "publish": "⟦Přěěšťó půůblíkóóváť⟧"
     },
+    "impact": {
+      "title": "⟦ŮŮlóžííť žměňýý móďěělů?⟧",
+      "checking": "⟦Žjííšťůjíí ďópááďý úúpřáv…⟧",
+      "questions": "⟦Ňóóvé šóóůbóóřý býý řóžbíílý {count,plural,one{# óóťážkůů} few{# óóťážkýý} other{# óóťážěěk}} {quizzes,plural,one{v # kvíížů} few{věě # kvíížěčh} other{v # kvíížěčh}}.⟧",
+      "links": "⟦{chapters,plural,one{V # káápíťóólě} few{V # káápíťóóláčh} other{V # káápíťóóláčh}} býý {count,plural,one{# óóďkáž ňáá óbláášť žťřáťííl číl} few{# óóďkážýý ňá óóblášť žťřááťílýý číl} other{# óóďkážůů ňá óóblášť žťřááťílóó číl}}.⟧",
+      "quiz": "⟦Kvííž⟧",
+      "chapter": "⟦Káápíťóólá⟧",
+      "questionNumbers": "⟦{count,plural,one{óóťážkáá} few{óóťážkýý} other{óóťážkýý}} {numbers}⟧",
+      "linkCount": "⟦{count,plural,one{# óóďkáž} few{# óóďkážýý} other{# óóďkážůů}}⟧",
+      "newWindow": "⟦(óóťěvřěě šě v ňóóvém óókňě)⟧",
+      "textureIds": "⟦Ňááhřáďáá šóůůbóřůů ďá ťěěxťůřáám ňóváá óžňááčěňíí, přóťóó šě óóťážkýý ňá ťěěxťůřůů pó ůůlóžěěňí můůší v ěěďíťóóřů kvíížů žňóóvů přóópójííť š ťěxťůůřóůů á óóblášťíí, í kďýýž šě ťěěxťůřáá áňíí óbláášťí ňěěžměňíílý.⟧",
+      "after": "⟦ÓÓťážkýý pó ůůlóžěěňí ňěěpůjďěě žóďpóóvěďěěť, ďókůůď jě ňěěópřáávíťěě; ůkáážě jěě Kóňťřóólá kvíížů. Přóóbíháájíčíí pókůůšý ďóóběhňóóů šěě šťářóóů věěřží, šťáářé výýšlěďkýý šě ňěěžměňíí.⟧",
+      "back": "⟦Žpěěť k úpřáávám⟧",
+      "save": "⟦ŮŮlóžííť í ťáák⟧"
+    },
     "leave": {
       "title": "⟦ÓÓďějííť žě šťřááňký?⟧",
       "text": "⟦Žměěňý móóďělůů ňějšóóů ůůlóžěěňé. Póó óďčhóóďů šěě žťřáťíí.⟧",

@@ -1,0 +1,334 @@
+// @vitest-environment jsdom
+// "Zpřístupnění" in the chapter detail (V11-8, #120; CRS-016…019): the list the server sends, the warning for a published
+// chapter nobody can read, removing with the warning dialog, adding for everyone / a group / a student, and the refusals.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nextProvider, type I18n } from '@mish/i18n';
+import type { Chapter } from '@mish/api-client/chapters';
+import AccessPanel from './AccessPanel';
+import { loadI18n, remote, testQueryClient } from '../test/render';
+import { fakeAuth, tokensFor } from '../test/auth';
+
+const chapter: Chapter = { id: 'c1', name: 'Stehenní kost', version: 5, state: 'published', ownerId: 'alice-sub' };
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+  json({ type: 'about:blank', title: code, status, code, ...extra }, status);
+
+interface Grant {
+  id: string;
+  chapterId: string;
+  target: { type: string; userId?: string; groupId?: string };
+  origin: { type: string; courseId?: string };
+  active: boolean;
+  groupName?: string | null;
+  validFrom?: string | null;
+  validTo?: string | null;
+}
+const grant = (id: string, patch: Partial<Grant> = {}): Grant => ({
+  id,
+  chapterId: 'c1',
+  target: { type: 'all-authenticated' },
+  origin: { type: 'direct' },
+  active: true,
+  ...patch,
+});
+
+let grants: Grant[];
+let grantsStatus = 200;
+let deleteAnswer: (id: string) => Response;
+let postAnswer: (body: Record<string, unknown>) => Response;
+const studentQueries: string[] = [];
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  const key = `${method} ${url.pathname}`;
+  if (key === 'GET /api/chapters/c1/access-grants')
+    return grantsStatus === 200 ? json(grants) : problem(grantsStatus, 'INTERNAL_ERROR');
+  if (key === 'POST /api/chapters/c1/access-grants') return postAnswer(JSON.parse(String(init?.body)));
+  const del = /^DELETE \/api\/chapters\/c1\/access-grants\/(.+)$/.exec(key);
+  if (del) return deleteAnswer(del[1]!);
+  if (key === 'GET /api/groups')
+    return json({
+      total: 2,
+      page: 0,
+      elements: [
+        { id: 'g1', name: 'Anatomie 1. ročník', source: 'manual', memberCount: 3 },
+        { id: 'g2', name: 'Kroužek', source: 'manual', memberCount: 0 },
+      ],
+    });
+  if (key === 'GET /api/users/students') {
+    studentQueries.push(url.searchParams.get('q') ?? '');
+    return json([{ id: 'bart-sub', name: 'Bart Novák', login: 'bart' }]);
+  }
+  return problem(404, 'NOT_FOUND');
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog'), import('@mish/ui/date-field')]);
+  vi.stubGlobal('fetch', fetchSpy);
+}, 60_000);
+beforeEach(() => {
+  grants = [];
+  grantsStatus = 200;
+  studentQueries.length = 0;
+  deleteAnswer = (id) => {
+    grants = grants.filter((g) => g.id !== id);
+    return new Response(null, { status: 204 });
+  };
+  postAnswer = (body) => {
+    const created = grant('new', { target: body['target'] as Grant['target'] });
+    grants = [...grants, created];
+    return json(created, 201);
+  };
+  fetchSpy.mockClear();
+});
+afterEach(() => cleanup());
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
+
+function panel(c: Chapter = chapter) {
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={testQueryClient()}>
+        <MemoryRouter>
+          <AccessPanel chapter={c} basePath="/chapters" />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+const calls = (method: string) => fetchSpy.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
+
+describe('the list', () => {
+  it('names who may read: everyone, a group by name, a group the caller does not see neutrally, a student by id tail', async () => {
+    grants = [
+      grant('a'),
+      grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Anatomie 1. ročník' }),
+      grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: null }),
+      grant('d', { target: { type: 'user', userId: 'user-abcdef123456' }, active: false }),
+    ];
+    panel();
+    const list = await screen.findByRole('list', { name: t('list') });
+    const text = list.textContent ?? '';
+    expect(text).toContain(t('target.all'));
+    expect(text).toContain(t('target.group', { name: 'Anatomie 1. ročník' }));
+    expect(text).toContain(t('target.groupHidden'));
+    expect(text).toContain(t('target.userUnknown', { tail: '123456' }));
+    expect(within(list).getAllByText(t('status.active'))).toHaveLength(3);
+    expect(within(list).getAllByText(t('status.inactive'))).toHaveLength(1);
+    expect(screen.queryByText(t('warning.title'))).toBeNull();
+  });
+
+  it('warns that a published chapter without an active grant is read by nobody', async () => {
+    grants = [grant('a', { active: false })];
+    panel();
+    expect(await screen.findByText(t('warning.title'))).toBeTruthy();
+  });
+
+  it('says so when there is no grant at all, and has no warning for a draft', async () => {
+    panel({ ...chapter, state: 'draft' });
+    expect(await screen.findByText(t('empty.text'))).toBeTruthy();
+    expect(screen.queryByText(t('warning.title'))).toBeNull();
+  });
+
+  it('shows an error with a retry when the list cannot be loaded', async () => {
+    grantsStatus = 500;
+    const user = userEvent.setup();
+    panel();
+    expect(await screen.findByText(t('error'))).toBeTruthy();
+    grantsStatus = 200;
+    grants = [grant('a')];
+    await user.click(screen.getByRole('button', { name: t('retry') }));
+    expect(await screen.findByText(t('target.all'))).toBeTruthy();
+  });
+
+  it('offers no removal of an inherited grant (it is removed in the course)', async () => {
+    grants = [grant('a'), grant('b', { origin: { type: 'course', courseId: 'k1' } })];
+    panel();
+    await screen.findByRole('list', { name: t('list') });
+    expect(screen.getAllByRole('button', { name: new RegExp(`^${t('remove.button')}`) })).toHaveLength(1);
+    expect(screen.getByText(t('origin.course'))).toBeTruthy();
+  });
+});
+
+describe('removing', () => {
+  it('asks with the warning first, and sends the DELETE only after the confirmation', async () => {
+    grants = [grant('a'), grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Kroužek' })];
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: t('remove.label', { target: t('target.all') }) }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('remove.title') });
+    expect(within(dialog).getByText(t('remove.text'))).toBeTruthy();
+    expect(calls('DELETE')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: t('remove.confirm') }));
+    await waitFor(() => expect(calls('DELETE')).toHaveLength(1));
+    expect(String(calls('DELETE')[0]![0])).toBe('/api/chapters/c1/access-grants/a');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(t('target.all'))).toBeNull());
+    // The row and its button are gone: the keyboard goes to the panel's heading.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: t('title') })));
+  });
+
+  it('cancelling sends nothing', async () => {
+    grants = [grant('a')];
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('remove.button')}`) }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t('remove.cancel') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls('DELETE')).toHaveLength(0);
+  });
+
+  it('a 409 GRANT_INHERITED from the server (stale list) is explained in the dialog and nothing is lost', async () => {
+    grants = [grant('a')];
+    deleteAnswer = () => problem(409, 'GRANT_INHERITED', { params: { courseId: 'k1' } });
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('remove.button')}`) }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t('remove.confirm') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('remove.inherited'));
+    expect(screen.getAllByText(t('target.all')).length).toBeGreaterThan(0);
+  });
+
+  it('a 404 (already removed elsewhere) reloads the list and says so', async () => {
+    grants = [grant('a')];
+    deleteAnswer = (id) => {
+      grants = grants.filter((g) => g.id !== id);
+      return problem(404, 'NOT_FOUND');
+    };
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('remove.button')}`) }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t('remove.confirm') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('remove.gone'));
+  });
+});
+
+describe('adding', () => {
+  async function openForm(user: ReturnType<typeof userEvent.setup>) {
+    panel();
+    await screen.findByText(t('empty.text'));
+    await user.click(screen.getByRole('button', { name: t('add.title') }));
+    return screen.findByRole('group', { hidden: true }).catch(() => null);
+  }
+  const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
+    await user.click(await screen.findByRole('button', { name: new RegExp(label) }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  };
+
+  it('to all signed-in users, without dates: a POST with that target and no interval', async () => {
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.all'));
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    await waitFor(() => expect(calls('POST')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ target: { type: 'all-authenticated' } });
+    expect(await screen.findByText(t('target.all'))).toBeTruthy();
+    // The form closed under the keyboard: it is back on the button that opened it.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('add.title') })));
+  });
+
+  it('to one of the teacher\'s groups, with a day "do": the group id and the end of that day', async () => {
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    await choose(user, t('add.group.label'), 'Kroužek');
+    await user.type(await screen.findByLabelText(t('add.to')), '2030-06-15');
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    await waitFor(() => expect(calls('POST')).toHaveLength(1));
+    const body = JSON.parse(String(calls('POST')[0]![1]?.body)) as {
+      target: unknown;
+      validTo: string;
+      validFrom?: string;
+    };
+    expect(body.target).toEqual({ type: 'group', groupId: 'g2' });
+    expect(new Date(body.validTo).getTime()).toBeGreaterThan(new Date('2030-06-15T12:00:00Z').getTime() - 36e5 * 12);
+    expect(body.validFrom).toBeUndefined();
+  });
+
+  it('refuses "do" before "od" without asking the server', async () => {
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.all'));
+    await user.type(screen.getByLabelText(t('add.from')), '2030-06-15');
+    await user.type(screen.getByLabelText(t('add.to')), '2030-06-01');
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    expect(await screen.findByText(t('add.order'))).toBeTruthy();
+    expect(calls('POST')).toHaveLength(0);
+  });
+
+  it('asks for a group before sending', async () => {
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    await screen.findByText(t('add.group.placeholder'));
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    expect(await screen.findByText(t('add.group.required'))).toBeTruthy();
+    expect(calls('POST')).toHaveLength(0);
+  });
+
+  it('a group the server does not accept (422 GROUP_NOT_FOUND) is said so and the choice is cleared', async () => {
+    postAnswer = () =>
+      json(
+        {
+          type: 'about:blank',
+          title: 'x',
+          status: 422,
+          code: 'VALIDATION_FAILED',
+          errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
+        },
+        422,
+      );
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    await choose(user, t('add.group.label'), 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    expect(await screen.findByText(t('add.groupGone'))).toBeTruthy();
+  });
+
+  it('a student is searched from 3 characters on and sent by id', async () => {
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.user'));
+    await user.click(screen.getByRole('button', { name: t('add.student.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('picker.title') });
+    const search = within(picker).getByRole('searchbox');
+    await user.type(search, 'ba');
+    expect(within(picker).getByText(t('picker.short.title'))).toBeTruthy();
+    await user.type(search, 'r');
+    await user.click(await within(picker).findByRole('button', { name: /Bart Novák/ }));
+    expect(studentQueries.every((q) => q.length >= 3)).toBe(true);
+    expect(studentQueries).toContain('bar');
+    await user.click(within(picker).getByRole('button', { name: t('picker.pick') }));
+    expect(await screen.findByText(t('add.student.chosen', { name: 'Bart Novák' }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    await waitFor(() => expect(calls('POST')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ target: { type: 'user', userId: 'bart-sub' } });
+    expect(await screen.findByText(t('target.user', { name: 'Bart Novák' }))).toBeTruthy();
+  });
+});
+
+describe('the detail of a chapter', () => {
+  it('shows the panel to the owner teacher', async () => {
+    const detail = { ...chapter, content: { blocks: [] }, modelIds: [] };
+    const original = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/c1' && (init?.method ?? 'GET') === 'GET') return json(detail);
+      return original(input, init);
+    });
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByRole('heading', { name: t('title') })).toBeTruthy();
+    fetchSpy.mockImplementation(original);
+  });
+});

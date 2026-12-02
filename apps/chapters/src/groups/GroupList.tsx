@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router';
+import { createGroup, getListGroupsQueryKey, useListGroups } from '@mish/api-client/courses';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { EmptyState } from '@mish/ui/empty-state';
+import { Notification } from '@mish/ui/notification';
+import { Pagination } from '@mish/ui/pagination';
+import { Skeleton } from '@mish/ui/skeleton';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { TextField } from '@mish/ui/text-field';
+import { showToast } from '@mish/ui/toast';
+import { useProblemText } from '../common/problem';
+import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import links from '../common/links.module.css';
+import styles from './groups.module.css';
+
+const PAGE_SIZE = 20;
+
+/** `/chapters/skupiny`: the teacher's groups (the admin sees all, Q14 B); the base of "Zpřístupnění" (V11-8, #120). */
+export function GroupListPage(props: RemoteAppProps) {
+  const { t } = useTranslation('groups');
+  return (
+    <SignedIn Page={props.Page} title={t('list.title')}>
+      <Listing {...props} />
+    </SignedIn>
+  );
+}
+
+function Listing({ Page, basePath }: RemoteAppProps) {
+  const { t } = useTranslation('groups');
+  const problemText = useProblemText();
+  const viewer = useViewer();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [page, setPage] = useState(1);
+  const groups = useListGroups({ page: page - 1, size: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
+  const canCreate = viewer.isTeacher;
+  const create = async () => {
+    const trimmed = name.trim();
+    setNameError('');
+    setFailure('');
+    if (!trimmed) return setNameError(t('list.create.required'));
+    setBusy(true);
+    try {
+      const group = await createGroup({
+        name: trimmed,
+        ...(description.trim() ? { description: description.trim() } : {}),
+      });
+      showToast({ tone: 'success', title: t('list.create.done') });
+      await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+      void navigate(hrefs.group(basePath, group.id ?? ''));
+    } catch (error) {
+      setFailure(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createForm = creating ? (
+    <form
+      className={styles.form}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void create();
+      }}
+    >
+      <h2 className={styles.cardTitle}>{t('list.create.title')}</h2>
+      <TextField
+        label={t('list.create.name')}
+        value={name}
+        onChange={setName}
+        isRequired
+        maxLength={200}
+        autoFocus
+        {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+      />
+      <TextField label={t('list.create.description')} value={description} onChange={setDescription} maxLength={2000} />
+      {failure ? (
+        <p role="alert" className={styles.error}>
+          {failure}
+        </p>
+      ) : null}
+      <div className={styles.actions}>
+        <Button type="submit" isPending={busy} pendingLabel={t('list.create.pending')}>
+          {t('list.create.submit')}
+        </Button>
+        <Button variant="secondary" onPress={() => setCreating(false)}>
+          {t('list.create.cancel')}
+        </Button>
+      </div>
+    </form>
+  ) : null;
+
+  const openCreate =
+    canCreate && !creating ? <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> : null;
+
+  const total = groups.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const from = (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(total, page * PAGE_SIZE);
+
+  return (
+    <Page title={t('list.title')} {...(openCreate ? { actions: openCreate } : {})}>
+      <div className={styles.page}>
+        <p className={styles.intro}>
+          {t('list.intro')} {viewer.isAdmin ? t('list.introAdmin') : ''}
+        </p>
+        {createForm}
+        {groups.isPending ? (
+          <Skeleton label={t('list.loading')} rows={3} />
+        ) : groups.isError ? (
+          <Notification
+            tone="danger"
+            title={t('list.error')}
+            action={
+              <Button variant="secondary" onPress={() => void groups.refetch()}>
+                {t('list.retry')}
+              </Button>
+            }
+          >
+            {problemText(groups.error)}
+          </Notification>
+        ) : groups.data.elements.length === 0 ? (
+          <EmptyState
+            title={t('list.empty.title')}
+            description={t('list.empty.text')}
+            {...(canCreate && !creating
+              ? { action: <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> }
+              : {})}
+          />
+        ) : (
+          <>
+            <ul className={styles.rows} aria-label={t('list.listLabel')}>
+              {groups.data.elements.map((group) => (
+                <li key={group.id} className={styles.row}>
+                  <div className={styles.main}>
+                    <h2 className={styles.title}>
+                      <Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>
+                    </h2>
+                    <p className={styles.meta}>
+                      <span>{t('list.members', { count: group.memberCount ?? 0 })}</span>
+                      <StatusBadge
+                        tone={group.source === 'moodle' ? 'info' : 'neutral'}
+                        label={group.source === 'moodle' ? t('list.source.moodle') : t('list.source.manual')}
+                      />
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className={styles.pager}>
+              <p className={styles.range}>{t('list.range', { from, to, total })}</p>
+              {pageCount > 1 ? (
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  onPageChange={setPage}
+                  labels={{
+                    navigation: t('list.pagination.label'),
+                    previous: t('list.pagination.previous'),
+                    next: t('list.pagination.next'),
+                    page: (n) => t('list.pagination.page', { page: n }),
+                  }}
+                />
+              ) : null}
+            </div>
+          </>
+        )}
+        <p className={styles.back}>
+          <Link className={links.quietLink} to={hrefs.list(basePath)}>
+            {t('list.back')}
+          </Link>
+        </p>
+      </div>
+    </Page>
+  );
+}

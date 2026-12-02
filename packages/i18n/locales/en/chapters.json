@@ -90,7 +90,9 @@
         "to": "Updated to {date}"
       }
     },
-    "create": "Create a chapter"
+    "create": "Create a chapter",
+    "groups": "Groups",
+    "joinByCode": "Join with a code"
   },
   "reader": {
     "title": "Chapter",

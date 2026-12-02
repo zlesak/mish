@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { InputFileDesc } from '@mish/model-files';
+import { MAX_PREVIEW_CSV_FILES, distinctCsvIds, readCsvs } from './tree-files';
+
+// DEVCR-V11-9 MAJOR-1: the same CSV upload may appear under many textures (FILE-002), and a node may have 64 children,
+// so a 64 × 64 tree names one CSV 4096 times. Each distinct upload is read and parsed once, so the cost of the preview
+// (and of model-processing) is O(distinct files), not O(nodes).
+
+const CSV = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const tree = (textures: number, csvsPerTexture: number, csvId = (_t: number, _c: number) => CSV): InputFileDesc => ({
+  uploadId: 'model',
+  fileSenseType: 'MODEL',
+  relatedFiles: Array.from({ length: textures }, (_, t) => ({
+    uploadId: `tex${t}`,
+    fileSenseType: 'OTHER_TEXTURE' as const,
+    relatedFiles: Array.from({ length: csvsPerTexture }, (__, c) => ({
+      uploadId: csvId(t, c),
+      fileSenseType: 'CSV_FILE' as const,
+    })),
+  })),
+});
+
+describe('readCsvs (MOD-002, MOD-019 bound)', () => {
+  it('MOD-019: a 64 × 64 tree naming one CSV reads and parses it once', async () => {
+    const reads: string[] = [];
+    const result = await readCsvs(tree(64, 64), new Map(), async (id) => {
+      reads.push(id);
+      return Buffer.from('#a1b2c3;Oblast\n');
+    });
+    expect(reads).toEqual([CSV]);
+    expect(result.ok && [...result.value.keys()]).toEqual([CSV]);
+  });
+
+  it('MOD-002: a bad CSV is CSV_INVALID with its line numbers and the file name, read once', async () => {
+    const reads: string[] = [];
+    const files = new Map([[CSV, { fileName: 'oblasti.csv' }]]) as never;
+    const result = await readCsvs(tree(3, 2), files, async (id) => {
+      reads.push(id);
+      return Buffer.from('#a1b2c3;Oblast\nspatne\n');
+    });
+    expect(reads).toHaveLength(1);
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'CSV_INVALID', params: { fileName: 'oblasti.csv', lines: [2] } },
+    });
+  });
+
+  it('MOD-019: distinct CSV uploads of a tree are counted once each', () => {
+    expect(distinctCsvIds(tree(64, 64))).toEqual([CSV]);
+    expect(distinctCsvIds(tree(2, 33, (t, c) => `csv-${t}-${c}`))).toHaveLength(66);
+    expect(MAX_PREVIEW_CSV_FILES).toBe(64);
+  });
+});

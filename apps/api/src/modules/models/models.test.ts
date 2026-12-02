@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http_ from 'node:http';
 import { Readable } from 'node:stream';
-import type { INestApplication } from '@nestjs/common';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -44,7 +44,17 @@ import {
 import { contentDisposition } from './models.controller';
 import { ModelsService } from './models.service';
 import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER } from './options';
-import { MODEL_NAME_SEARCH_LIMIT, ModelsModule, ModelsPublicApi } from './index';
+import {
+  AttemptSnapshotFiles,
+  MODEL_NAME_SEARCH_LIMIT,
+  ModelChapterAreaLinks,
+  ModelQuizQuestions,
+  ModelsModule,
+  ModelsPublicApi,
+  type ChapterAreaLinkLoss,
+  type ModelAreas,
+  type ModelQuizUse,
+} from './index';
 import { uploadDeadlineMs, UploadsService } from './uploads.service';
 import { UsageConsumer } from './usage.consumer';
 
@@ -91,6 +101,44 @@ class FakeOwners extends OwnerDirectory {
   }
 }
 
+/** The ports of `quizzes`, `chapters` and `assessment` (ports.ts), as fakes the tests fill (V11-9). */
+class FakeSnapshots extends AttemptSnapshotFiles {
+  /** `${sub} ${modelId} ${fileId}` an attempt or result of sub names. */
+  readonly files = new Set<string>();
+  readonly calls: string[] = [];
+  override async hasSnapshotFile(sub: string, modelId: string, fileId: string): Promise<boolean> {
+    this.calls.push(`${sub} ${modelId} ${fileId}`);
+    return this.files.has(`${sub} ${modelId} ${fileId}`);
+  }
+}
+class FakeQuizQuestions extends ModelQuizQuestions {
+  readonly uses = new Map<string, ModelQuizUse[]>();
+  override async textureQuestionsUsing(modelId: string): Promise<readonly ModelQuizUse[]> {
+    return this.uses.get(modelId) ?? [];
+  }
+}
+class FakeChapterLinks extends ModelChapterAreaLinks {
+  readonly seen: { modelId: string; before: ModelAreas; after: ModelAreas }[] = [];
+  losses: ChapterAreaLinkLoss[] = [];
+  override async areaLinksLost(modelId: string, before: ModelAreas, after: ModelAreas) {
+    this.seen.push({ modelId, before, after });
+    return this.losses;
+  }
+}
+const snapshots = new FakeSnapshots();
+const quizQuestions = new FakeQuizQuestions();
+const chapterLinks = new FakeChapterLinks();
+@Global()
+@Module({
+  providers: [
+    { provide: AttemptSnapshotFiles, useValue: snapshots },
+    { provide: ModelQuizQuestions, useValue: quizQuestions },
+    { provide: ModelChapterAreaLinks, useValue: chapterLinks },
+  ],
+  exports: [AttemptSnapshotFiles, ModelQuizQuestions, ModelChapterAreaLinks],
+})
+class FakePortsModule {}
+
 // Small limit in this file (above the 1 MiB CSV limit, K2); the 150 MB edge is in models-clamd.test.ts.
 const MAX_BYTES = 2 * 1024 * 1024;
 let t: TestDatabase;
@@ -119,6 +167,7 @@ beforeAll(async () => {
         keys: issuer.keys,
       }),
       OperationsModule,
+      FakePortsModule,
       ModelsModule,
     ],
   })
@@ -139,6 +188,11 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   scanner.mode = 'clean';
+  snapshots.files.clear();
+  snapshots.calls.length = 0;
+  quizQuestions.uses.clear();
+  chapterLinks.seen.length = 0;
+  chapterLinks.losses = [];
   for (const c of [
     MODELS_COLLECTION,
     UPLOADS_COLLECTION,
@@ -1453,10 +1507,45 @@ const MODEL_OPS = [
   'uploadModelFile',
   'listModels',
   'listModelsByIds',
+  'previewModelImpact',
 ];
 const cases = MODEL_OPS.flatMap((op) =>
   cellCases(matrix, op, { complementary: [['published', 'draft']], writeStepConditions: ['not-in-use'] }),
 );
+
+/** Adds an older tree with one stored file to the model (as MOD-020 leaves it); returns the file id. */
+async function retainedFile(modelId: string, fileName = 'old.glb'): Promise<string> {
+  const stored = await storeStream(t.db, Readable.from([glb(72)]), { ownerId: 'x', fileName }, MAX_BYTES);
+  const fileId = stored.id.toHexString();
+  await uploads().insertOne({
+    _id: stored.id,
+    ownerId: 'alice-sub',
+    key: `seed-${fileId}`,
+    fileName,
+    size: stored.size,
+    sha256: stored.sha256,
+    fileType: 'glb',
+    state: 'retained',
+    operationId: 'seed',
+    created: new Date(),
+    expiresAt: new Date(0),
+    modelId,
+  });
+  await models().updateOne(
+    { _id: new ObjectId(modelId) },
+    {
+      $push: {
+        previousTrees: {
+          version: 1,
+          fileIds: [fileId],
+          files: { id: fileId, name: fileName, senseType: 'MODEL', relatedFiles: [] },
+          retainedAt: new Date(),
+        },
+      },
+    },
+  );
+  return fileId;
+}
 
 async function callCase(c: CellCase) {
   const sub = `${c.role}-sub`;
@@ -1474,8 +1563,23 @@ async function callCase(c: CellCase) {
       return { m, res: await http().get(`/api/models/${id}`).set(headers) };
     case 'getModelSummary':
       return { m, res: await http().get(`/api/models/${id}/summary`).set(headers) };
-    case 'downloadModelFile':
-      return { m, res: await http().get(`/api/models/${id}/files/${m.fileIds[0]}`).set(headers) };
+    case 'downloadModelFile': {
+      if (cond['attempt-snapshot'] !== true)
+        return { m, res: await http().get(`/api/models/${id}/files/${m.fileIds[0]}`).set(headers) };
+      // FILE-028: a file of an older tree that the caller's attempt snapshot names (model.read-previous-tree).
+      const older = await retainedFile(id);
+      snapshots.files.add(`${sub} ${id} ${older}`);
+      return { m, res: await http().get(`/api/models/${id}/files/${older}`).set(headers) };
+    }
+    case 'previewModelImpact': {
+      const fileId = m.fileIds[0]!;
+      await uploads().updateOne({ _id: new ObjectId(fileId) }, { $set: { ownerId: sub, modelId: null } });
+      const res = await http()
+        .post(`/api/models/${id}/impact`)
+        .set(headers)
+        .send({ files: { uploadId: fileId, fileSenseType: 'MODEL' } });
+      return { m, res };
+    }
     case 'getModelUsage':
       return { m, res: await http().get(`/api/models/${id}/usage`).set(headers) };
     case 'updateModel':
@@ -1569,6 +1673,7 @@ describe('models: every matrix cell over HTTP (generated; student / teacher / da
       ['put', `/api/models/${id}/owner`],
       ['get', `/api/models/${id}/usage`],
       ['get', `/api/models/${id}/files/${id}`],
+      ['post', `/api/models/${id}/impact`],
     ] as const)
       expect((await http()[method](url)).status, `${method} ${url}`).toBe(401);
   });
@@ -2155,5 +2260,339 @@ describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)'
   it('the deadline timer is clamped: a duration over the timer range never fires at once', () => {
     expect(uploadDeadlineMs(3600)).toBe(3_600_000);
     expect(uploadDeadlineMs(10 ** 9)).toBe(2 ** 31 - 1);
+  });
+});
+
+// ------------------------------------------------------------------------------- V11-9 older trees and impact (#42)
+
+const IMPACT = 'model.yaml#/components/schemas/ModelImpact';
+
+/** Uploads a full replacement tree (new.glb → [main.jpg, detail.jpg → csv]) of `sub`; returns the input tree. */
+async function replacementTree(sub = 'alice-sub', csv: Buffer = Buffer.from('#00ff00;Krk\n#123456;Nová\n')) {
+  const [m, main, detail, areas] = [
+    await cleanUpload(sub, 'new.glb', glb(96)),
+    await cleanUpload(sub, 'main2.jpg', jpeg(3)),
+    await cleanUpload(sub, 'detail2.jpg', jpeg(4)),
+    await cleanUpload(sub, 'detail2.csv', csv),
+  ];
+  return {
+    uploadId: m,
+    fileSenseType: 'MODEL',
+    relatedFiles: [
+      { uploadId: main, fileSenseType: 'MAIN_TEXTURE' },
+      {
+        uploadId: detail,
+        fileSenseType: 'OTHER_TEXTURE',
+        relatedFiles: [{ uploadId: areas, fileSenseType: 'CSV_FILE' }],
+      },
+    ],
+  };
+}
+
+/** PUT with files and waits for model-processing; returns the operation. */
+async function replace(id: string, files: unknown, version: number, sub = 'alice-sub') {
+  const res = await http()
+    .put(`/api/models/${id}`)
+    .set(await auth(sub))
+    .set('Idempotency-Key', key())
+    .send({ name: 'Lebka', version, files });
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  return settle(res.body.id);
+}
+
+/** Publishes the model (version 1 → 2). */
+async function setPublished(id: string) {
+  const res = await http()
+    .post(`/api/models/${id}/publish`)
+    .set(await auth('alice-sub'))
+    .send({ version: 1 });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+}
+
+const usedByQuiz = (id: string) =>
+  models().updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { 'usage.quizzes': [{ id: 'qz-1', name: 'Lebka', state: 'published' }] } },
+  );
+
+const download = async (id: string, fileId: string, sub: string, roles: string[]) =>
+  http()
+    .get(`/api/models/${id}/files/${fileId}`)
+    .set(await auth(sub, roles));
+
+describe('V11-9: older trees of a model a quiz uses (MOD-020, MOD-021, FILE-028, R64)', () => {
+  it('MOD-020: replacing the files of a model a quiz uses keeps the old tree in previousTrees, its uploads retained', async () => {
+    const { id, doc } = await createModel();
+    await usedByQuiz(id);
+    const op = await replace(id, await replacementTree(), 1);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.fileIds.some((f) => doc.fileIds.includes(f))).toBe(false);
+    expect(after.previousTrees).toHaveLength(1);
+    expect(after.previousTrees![0]).toMatchObject({ version: 2, fileIds: doc.fileIds, files: doc.files });
+    // The files stay stored and reserved for the model, never released (expiresAt is not the cleanup's business).
+    expect(await gridFiles().countDocuments({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })).toBe(4);
+    const kept = await uploads()
+      .find({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })
+      .toArray();
+    expect(kept.map((u) => [u.state, u.modelId])).toEqual(doc.fileIds.map(() => ['retained', id]));
+    // The response never names the older tree.
+    const detail = await http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+    expect(JSON.stringify(detail.body)).not.toContain('previousTrees');
+    for (const f of doc.fileIds) expect(JSON.stringify(detail.body)).not.toContain(f);
+  });
+
+  it('MOD-020: a model no quiz uses (a chapter only, or nothing) releases its old tree as before (MOD-008)', async () => {
+    const { id, doc } = await createModel();
+    await models().updateOne(
+      { _id: doc._id },
+      { $set: { 'usage.chapters': [{ id: 'ch-1', name: 'Mozek', state: 'draft' }] } },
+    );
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.previousTrees ?? []).toEqual([]);
+    expect(await gridFiles().countDocuments({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })).toBe(0);
+    expect(await uploads().countDocuments({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })).toBe(0);
+  });
+
+  it('MOD-020: a later replacement that fails keeps the older trees; a second retained replacement adds a second tree', async () => {
+    const { id, doc } = await createModel();
+    await usedByQuiz(id);
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    const failed = await replace(id, await replacementTree('alice-sub', Buffer.from('#ff0000;Head\ninvalid-row\n')), 2);
+    expect(failed.state).toBe('failed');
+    expect(failed.error?.code).toBe('CSV_INVALID');
+    const kept = await uploads()
+      .find({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })
+      .toArray();
+    expect(kept.every((u) => u.modelId === id && u.state === 'retained')).toBe(true);
+    const second = (await models().findOne({ _id: doc._id }))!;
+    expect((await replace(id, await replacementTree(), second.version)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.previousTrees?.map((t) => t.fileIds)).toEqual([doc.fileIds, second.fileIds]);
+  });
+
+  it('FILE-028: bart, whose snapshot names the old file, downloads it after the replacement; erik gets 404 + audit', async () => {
+    const { id, doc } = await createModel();
+    await setPublished(id);
+    await usedByQuiz(id);
+    const old = doc.viewerFileId ?? doc.files!.id;
+    snapshots.files.add(`bart-sub ${id} ${old}`);
+    expect((await replace(id, await replacementTree(), 2)).state).toBe('succeeded');
+    const ok = await download(id, old, 'bart-sub', ['student']);
+    expect(ok.status).toBe(200);
+    expect(ok.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+    expect(ok.headers['content-disposition']).toContain('organ.glb');
+    const before = log.lines().length;
+    expect((await download(id, old, 'erik-sub', ['student'])).status).toBe(404);
+    expect(
+      log
+        .lines()
+        .slice(before)
+        .find((l) => l['event.action'] === 'download'),
+    ).toMatchObject({ 'event.outcome': 'denied', 'mish.reason': 'FILE_NOT_IN_SNAPSHOT', 'user.id': 'erik-sub' });
+    // The snapshot names one file, not the tree: another old file is 404 to bart too.
+    const other = doc.fileIds.find((f) => f !== old)!;
+    expect((await download(id, other, 'bart-sub', ['student'])).status).toBe(404);
+  });
+
+  it('FILE-028: a teacher (dana, not the owner) and an admin (carol, no teacher) download an older file without a snapshot', async () => {
+    const { id } = await createModel();
+    const older = await retainedFile(id);
+    expect((await download(id, older, 'dana-sub', ['teacher'])).status).toBe(200);
+    expect((await download(id, older, 'carol-sub', ['admin'])).status).toBe(200);
+    expect(snapshots.calls.filter((c) => c.startsWith('dana-sub') || c.startsWith('carol-sub'))).toHaveLength(2);
+  });
+
+  it('FILE-028 (DEVCR NIT-1): a teacher or an admin gets 404 for a foreign file id through a model they may read', async () => {
+    const mine = await seedModel({ state: 'published' });
+    const other = await seedModel({ state: 'published', name: 'Cizí', ownerId: 'dana-sub' });
+    const otherOlder = await retainedFile(other._id.toHexString());
+    const staging = await cleanUpload('dana-sub', 'cizi-staging.glb', glb(91));
+    const id = mine._id.toHexString();
+    for (const [sub, roles] of [
+      ['dana-sub', ['teacher']],
+      ['carol-sub', ['admin']],
+    ] as const)
+      for (const foreign of [other.fileIds[0]!, otherOlder, staging])
+        expect((await download(id, foreign, sub, [...roles])).status, `${sub} ${foreign}`).toBe(404);
+  });
+
+  it('FILE-028 (IDOR): a snapshot of model A opens the old file only through A; never through B, never a current file of B', async () => {
+    const a = await seedModel({ state: 'published' });
+    const b = await seedModel({ state: 'published', name: 'B' });
+    const [aId, bId] = [a._id.toHexString(), b._id.toHexString()];
+    const olderA = await retainedFile(aId);
+    snapshots.files.add(`bart-sub ${aId} ${olderA}`);
+    // Even a snapshot recorded for B does not make A's file B's.
+    snapshots.files.add(`bart-sub ${bId} ${olderA}`);
+    expect((await download(bId, olderA, 'bart-sub', ['student'])).status).toBe(404);
+    expect((await download(aId, olderA, 'bart-sub', ['student'])).status).toBe(200);
+    // The snapshot port is asked only for an older file of the model in the path.
+    expect(snapshots.calls).toEqual([`bart-sub ${aId} ${olderA}`]);
+    // A current file never consults it.
+    expect((await download(bId, b.fileIds[0]!, 'bart-sub', ['student'])).status).toBe(200);
+    expect(snapshots.calls).toHaveLength(1);
+  });
+
+  it('FILE-028 (D7): a student with a snapshot keeps the older file when the model goes back to draft; without one 404', async () => {
+    const m = await seedModel({ state: 'draft' });
+    const id = m._id.toHexString();
+    const older = await retainedFile(id);
+    snapshots.files.add(`bart-sub ${id} ${older}`);
+    expect((await download(id, older, 'bart-sub', ['student'])).status).toBe(200);
+    expect((await download(id, older, 'erik-sub', ['student'])).status).toBe(404);
+    // The current file of the draft stays hidden from both (D7).
+    expect((await download(id, m.fileIds[0]!, 'bart-sub', ['student'])).status).toBe(404);
+  });
+
+  it('MOD-021: the orphan cleanup never takes a retained older tree; deleting the model deletes every older tree', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const trees = [await retainedFile(id, 'v1.glb'), await retainedFile(id, 'v2.glb')];
+    expect(await orphanCleanupTask().run({ db: t.db, signal: new AbortController().signal })).toBe(0);
+    expect(await gridFiles().countDocuments({ _id: { $in: trees.map((f) => new ObjectId(f)) } })).toBe(2);
+    const res = await http()
+      .delete(`/api/models/${id}?version=1`)
+      .set(await auth('alice-sub'));
+    expect(res.status).toBe(204);
+    expect(await gridFiles().countDocuments({ _id: { $in: trees.map((f) => new ObjectId(f)) } })).toBe(0);
+    expect(await uploads().countDocuments({ _id: { $in: trees.map((f) => new ObjectId(f)) } })).toBe(0);
+  });
+
+  it('MOD-021: a retained file whose upload lost its model reference is still deleted with the model', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const older = await retainedFile(id);
+    await uploads().updateOne({ _id: new ObjectId(older) }, { $set: { modelId: 'someone-else' } });
+    expect(
+      (
+        await http()
+          .delete(`/api/models/${id}?version=1`)
+          .set(await auth('alice-sub'))
+      ).status,
+    ).toBe(204);
+    expect(await gridFiles().countDocuments({ _id: new ObjectId(older) })).toBe(0);
+  });
+});
+
+describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
+  const impact = async (id: string, files: unknown, sub = 'alice-sub', roles = ['teacher']) =>
+    http()
+      .post(`/api/models/${id}/impact`)
+      .set(await auth(sub, roles))
+      .send({ files });
+
+  it('MOD-019: names the questions that lose their texture, by number and reason only; writes nothing', async () => {
+    const { id, doc, uploads: current } = await createModel();
+    quizQuestions.uses.set(id, [
+      {
+        quizId: 'qz-1',
+        name: 'Lebka',
+        questions: [
+          { questionId: 'q-1', number: 1, textureId: current.detail, areaColor: '#aabbcc' },
+          // Broken already (its texture is not in the model): not this replacement's doing.
+          { questionId: 'q-2', number: 2, textureId: 'gone', areaColor: '#aabbcc' },
+        ],
+      },
+      { quizId: 'qz-2', name: 'Bez dopadu', questions: [] },
+    ]);
+    chapterLinks.losses = [
+      { chapterId: 'ch-1', name: null, links: 3 },
+      { chapterId: 'ch-2', name: 'Nic', links: 0 },
+    ];
+    const files = await replacementTree();
+    const res = await impact(id, files);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expectShape(IMPACT, res.body);
+    // Texture ids are upload ids: a replacement uploads new files, so the texture itself goes (R63 follow-up).
+    expect(res.body).toEqual({
+      quizzes: [
+        { quizId: 'qz-1', name: 'Lebka', questions: [{ questionId: 'q-1', number: 1, reason: 'TEXTURE_REMOVED' }] },
+      ],
+      chapters: [{ chapterId: 'ch-1', name: null, links: 3 }],
+    });
+    expect(JSON.stringify(res.body)).not.toMatch(/aabbcc/i);
+    // The chapters port compares the current areas with the proposed ones (read from the uploads, not processed).
+    expect(chapterLinks.seen).toEqual([
+      {
+        modelId: id,
+        before: { [current.detail]: ['#aabbcc', '#00ff00'] },
+        after: { [files.relatedFiles[1]!.uploadId]: ['#00ff00', '#123456'] },
+      },
+    ]);
+    // Nothing reserved, no operation, no new version.
+    expect(await uploads().countDocuments({ _id: new ObjectId(files.uploadId), modelId: null })).toBe(1);
+    expect((await models().findOne({ _id: doc._id }))?.version).toBe(1);
+    expect(await ops().countDocuments({ kind: 'model-processing', 'resource.id': id })).toBe(1);
+  });
+
+  it('MOD-019: a replacement of a model no quiz or chapter uses gives empty lists', async () => {
+    const { id } = await createModel();
+    const res = await impact(id, await replacementTree());
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ quizzes: [], chapters: [] });
+  });
+
+  it('MOD-019 (DEVCR MAJOR-1): one 1 MiB CSV under 64 × 64 nodes is read once; more than 64 distinct CSVs is 422', async () => {
+    const { id } = await createModel();
+    const big = await cleanUpload('alice-sub', 'big.csv', Buffer.from('#a1b2c3;Oblast\n'.repeat(69_000)));
+    const m = await cleanUpload('alice-sub', 'n.glb', glb(77));
+    const textures = await Promise.all(
+      Array.from({ length: 2 }, (_, i) => cleanUpload('alice-sub', `t${i}.jpg`, jpeg(10 + i))),
+    );
+    const node = (uploadId: string) => ({ uploadId, fileSenseType: 'CSV_FILE' });
+    const tree = (csv: (t: number, c: number) => string, perTexture: number, count = 64) => ({
+      uploadId: m,
+      fileSenseType: 'MODEL',
+      relatedFiles: Array.from({ length: count }, (_, t) => ({
+        uploadId: textures[t % 2]!,
+        fileSenseType: 'OTHER_TEXTURE',
+        relatedFiles: Array.from({ length: perTexture }, (__, c) => node(csv(t, c))),
+      })),
+    });
+    const started = Date.now();
+    const res = await impact(
+      id,
+      tree(() => big, 64),
+    );
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+    // 4096 nodes of 1 MiB each were ~70 s before; one read is well under a second even on a slow runner.
+    expect(Date.now() - started).toBeLessThan(ciMs(5_000));
+    // The work is bounded by distinct files: 65 distinct CSV ids are refused before any of them is read.
+    const tooMany = await impact(
+      id,
+      tree(() => new ObjectId().toHexString(), 2),
+    );
+    expect(tooMany.status).toBe(422);
+    expect(tooMany.body.errors).toEqual([{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: 64 } }]);
+  });
+
+  it('MOD-019: a file still checking is 409 FILE_SCAN_PENDING, a foreign upload 422 UPLOAD_UNKNOWN, a bad CSV 422 CSV_INVALID', async () => {
+    const { id } = await createModel();
+    const checking = await cleanUpload('alice-sub', 'late.glb', glb(88));
+    await uploads().updateOne({ _id: new ObjectId(checking) }, { $set: { state: 'checking' } });
+    const pending = await impact(id, { uploadId: checking, fileSenseType: 'MODEL' });
+    expect([pending.status, pending.body.code]).toEqual([409, 'FILE_SCAN_PENDING']);
+    const foreign = await cleanUpload('dana-sub', 'cizi.glb', glb(90));
+    const unknown = await impact(id, { uploadId: foreign, fileSenseType: 'MODEL' });
+    expect(unknown.status).toBe(422);
+    expect(unknown.body.errors[0].code).toBe('UPLOAD_UNKNOWN');
+    const bad = await impact(id, await replacementTree('alice-sub', Buffer.from('#ff0000;Head\ninvalid-row\n')));
+    expect([bad.status, bad.body.code]).toEqual([422, 'CSV_INVALID']);
+    expect(bad.body.params).toEqual({ fileName: 'detail2.csv', lines: [2] });
+    expectShape(PROBLEM, bad.body);
+  });
+
+  it('MOD-019: dana (another teacher) 403, bart 403 ROLE_REQUIRED, carol (admin) may preview with her own uploads', async () => {
+    const { id } = await createModel();
+    const tree = { uploadId: await cleanUpload('dana-sub', 'd.glb', glb(70)), fileSenseType: 'MODEL' };
+    expect((await impact(id, tree, 'dana-sub')).status).toBe(403);
+    const student = await impact(id, tree, 'bart-sub', ['student']);
+    expect([student.status, student.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+    const admin = { uploadId: await cleanUpload('carol-sub', 'c.glb', glb(71)), fileSenseType: 'MODEL' };
+    expect((await impact(id, admin, 'carol-sub', ['admin'])).status).toBe(200);
   });
 });

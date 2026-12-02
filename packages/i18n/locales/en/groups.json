@@ -1,0 +1,140 @@
+{
+  "list": {
+    "title": "Groups",
+    "intro": "Groups of students you can grant chapters to. You only see your own groups.",
+    "introAdmin": "As an administrator you see every group.",
+    "loading": "Loading groups",
+    "error": "The groups could not be loaded",
+    "retry": "Try again",
+    "listLabel": "Groups",
+    "members": "{count, plural, =0 {No members} one {# member} other {# members}}",
+    "source": {
+      "manual": "Manual",
+      "moodle": "From Moodle"
+    },
+    "empty": {
+      "title": "You have no group yet",
+      "text": "Create a group, add students or give them a join code, then grant a chapter to the group."
+    },
+    "create": {
+      "open": "New group",
+      "title": "New group",
+      "name": "Group name",
+      "description": "Description (optional)",
+      "submit": "Create group",
+      "pending": "Creating",
+      "cancel": "Cancel",
+      "required": "Enter a group name.",
+      "done": "The group is created."
+    },
+    "range": "Showing {from, number}–{to, number} of {total, number}",
+    "pagination": {
+      "label": "Group pages",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page, number}"
+    },
+    "back": "Back to chapters"
+  },
+  "detail": {
+    "title": "Group",
+    "loading": "Loading the group",
+    "missing": "We could not find this group. It may have been deleted or belong to another teacher.",
+    "errorTitle": "The group could not be loaded",
+    "backToList": "Back to groups",
+    "retry": "Try again",
+    "synced": "The group is synchronised from Moodle and cannot be changed by hand.",
+    "edit": {
+      "title": "Name and description",
+      "name": "Group name",
+      "description": "Description (optional)",
+      "submit": "Save",
+      "pending": "Saving",
+      "required": "Enter a group name.",
+      "done": "The group is saved.",
+      "conflict": "Someone changed the group meanwhile. We reloaded it, check the changes and save again."
+    },
+    "delete": {
+      "button": "Delete group",
+      "title": "Delete the group?",
+      "text": "The group {name} is deleted together with its join code. Students who had access to chapters only through this group will no longer see them. Results stay.",
+      "confirm": "Delete group",
+      "cancel": "Keep it",
+      "close": "Close",
+      "pending": "Deleting",
+      "done": "The group is deleted."
+    },
+    "members": {
+      "title": "Members",
+      "count": "{count, plural, =0 {The group has no members} one {# member} other {# members}}",
+      "list": "Group members",
+      "empty": "The group has no members yet. Add them by search, or give them a join code.",
+      "unnamed": "Deleted user",
+      "login": "login {login}",
+      "remove": "Remove",
+      "removeLabel": "Remove from the group: {name}",
+      "removed": "The member is removed.",
+      "removeTitle": "Remove the member?",
+      "removeText": "{name} will lose access to chapters they had only through this group. Their results stay.",
+      "removeConfirm": "Remove member",
+      "removeCancel": "Keep them",
+      "removeClose": "Close",
+      "removePending": "Removing"
+    },
+    "add": {
+      "title": "Add students",
+      "label": "Search a student by name or login",
+      "help": "Search starts at 3 characters and finds only students who have signed in at least once. Others join with the code.",
+      "short": "Enter at least 3 characters.",
+      "searching": "Searching",
+      "none": "Nobody found. The student must have signed in at least once, otherwise they join with the code.",
+      "error": "The search failed",
+      "results": "Students found",
+      "count": "{count, plural, =0 {Nobody found} one {# student found} other {# students found}}",
+      "add": "Add",
+      "addLabel": "Add to the group: {name}",
+      "already": "Already a member",
+      "done": "The member is added.",
+      "pending": "Adding",
+      "unknown": "This student is no longer a known user. Ask them to join with the code."
+    },
+    "code": {
+      "title": "Join code",
+      "intro": "A student joins the group with the code by themselves. The code gives no access to chapters, only membership of the group. A new code replaces the previous one.",
+      "none": "The group has no code now.",
+      "active": "The code is valid until {to}.",
+      "activeFrom": "The code is valid from {from} until {to}.",
+      "expired": "The code is no longer valid (it was valid until {to}).",
+      "notYet": "The code is not valid yet (valid from {from} until {to}).",
+      "from": "Valid from (optional)",
+      "to": "Valid until",
+      "toHelp": "The last day of validity, at most a year from today.",
+      "toRequired": "Enter until when the code is valid.",
+      "order": "The \"until\" day must be after the \"from\" day.",
+      "invalid": "Enter a valid date.",
+      "generate": "Generate a new code",
+      "generatePending": "Generating",
+      "disable": "Turn the code off",
+      "disableDone": "The code is turned off.",
+      "issuedTitle": "New join code",
+      "issuedText": "Write it down or copy it now, it will not be shown again.",
+      "issuedLabel": "Generated code",
+      "copy": "Copy the code",
+      "copied": "The code is copied.",
+      "copyFailed": "The code could not be copied, write it down by hand."
+    }
+  },
+  "join": {
+    "title": "Join with a code",
+    "intro": "Your teacher gave you the code. It adds you to a group whose students your teacher grants chapters to.",
+    "label": "Join code",
+    "help": "Upper or lower case and hyphens do not matter.",
+    "required": "Enter the code.",
+    "submit": "Join",
+    "pending": "Joining",
+    "done": "Joined the group {name}",
+    "doneText": "The chapters your teacher granted to this group are among the chapters.",
+    "toChapters": "Go to chapters",
+    "another": "Join with another code"
+  }
+}

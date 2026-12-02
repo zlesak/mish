@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { joinGroup, type GroupJoinResult } from '@mish/api-client/courses';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
+import { TextField } from '@mish/ui/text-field';
+import { useProblemText } from '../common/problem';
+import { SignedIn } from '../common/SignedIn';
+import { hrefs } from '../routes';
+import links from '../common/links.module.css';
+import styles from './groups.module.css';
+
+/**
+ * `/chapters/zapis`: "Zapsat se kódem" (R62, student and teacher alike). The code the teacher gave is sent as typed (the
+ * server ignores case, spaces and hyphens). Wrong, off, expired: one text that tells nothing about the group
+ * (JOIN_CODE_INVALID); after 10 failures an hour the server answers 429, shown with its own wait (TOO_MANY_ATTEMPTS).
+ * Joining gives membership only: what the group may read is the teacher's grant.
+ */
+export function JoinPage(props: RemoteAppProps) {
+  const { t } = useTranslation('groups');
+  return (
+    <SignedIn Page={props.Page} title={t('join.title')}>
+      <Join {...props} />
+    </SignedIn>
+  );
+}
+
+function Join({ Page, basePath }: RemoteAppProps) {
+  const { t } = useTranslation('groups');
+  const problemText = useProblemText();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [joined, setJoined] = useState<GroupJoinResult | null>(null);
+  // The form is replaced by the result: the keyboard goes to it, so it is read and the next action is one Tab away.
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (joined) resultRef.current?.focus();
+  }, [joined]);
+
+  const submit = async () => {
+    setError('');
+    if (!code.trim()) return setError(t('join.required'));
+    setBusy(true);
+    try {
+      setJoined(await joinGroup({ code: code.trim() }));
+      setCode('');
+    } catch (failure) {
+      setError(problemText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page title={t('join.title')}>
+      <div className={styles.page}>
+        {joined ? (
+          <div ref={resultRef} tabIndex={-1} className={styles.page}>
+            <Notification tone="success" title={t('join.done', { name: joined.name })}>
+              {t('join.doneText')}
+            </Notification>
+            <div className={styles.actions}>
+              <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+                {t('join.toChapters')}
+              </Link>
+              <Button variant="secondary" onPress={() => setJoined(null)}>
+                {t('join.another')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className={styles.form}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <p className={styles.intro}>{t('join.intro')}</p>
+            <TextField
+              label={t('join.label')}
+              description={t('join.help')}
+              value={code}
+              onChange={setCode}
+              isRequired
+              maxLength={32}
+              autoComplete="off"
+              {...(error ? { errorMessage: error, isInvalid: true } : {})}
+            />
+            <div>
+              <Button type="submit" isPending={busy} pendingLabel={t('join.pending')}>
+                {t('join.submit')}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Page>
+  );
+}

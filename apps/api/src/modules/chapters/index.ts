@@ -2,5 +2,6 @@
 export { ChaptersModule } from './chapters.module';
 export { CHAPTER_NAMES_LIMIT, ChaptersPublicApi, type ChapterForIndex } from './public-api';
 export { ChapterTextSearch } from './ports';
+export { ModelChapterAreaLinksModule } from './model-area-links';
 export type { QuickChapterView } from './chapter';
 export { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_WRITE_OPERATIONS } from './body-limit';
