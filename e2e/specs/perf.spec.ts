@@ -20,6 +20,7 @@ import { expectTexturedModel, MODEL_RENDERED } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import {
+  CLS_LIMIT,
   FIRST_MODEL_LIMIT_MS,
   MODEL_NETWORK,
   observeVitals,
@@ -81,6 +82,15 @@ async function measureRoutes(browser: Browser, baseURL: string, routes: string[]
     const label = user ? `${route} (${user})` : route;
     const lcp = samples.map((s) => (s.lcp === null ? '–' : Math.round(s.lcp))).join(' / ');
     console.log(`${label}: LCP ${lcp} ms, CLS ${samples.map((s) => s.cls.toFixed(3)).join(' / ')}`);
+    // Diagnostics for a route close to the limit: which elements moved in the worst load (CI runners differ from
+    // local machines, so the log is the only place to see it).
+    const worst = samples.reduce((a, b) => (b.cls > a.cls ? b : a));
+    if (worst.cls > CLS_LIMIT / 2)
+      for (const shift of [...(worst.shifts ?? [])].sort((a, b) => b.value - a.value).slice(0, 5))
+        console.log(
+          `  shift ${shift.value.toFixed(3)} at ${shift.at} ms: ` +
+            shift.sources.map((src) => `${src.node} ${src.from} → ${src.to}`).join('; '),
+        );
     const name = (route === '/' ? 'home' : route.slice(1).replaceAll('/', '_')) + (user ? `.${user}` : '');
     writeFileSync(
       path.join(VITALS_DIR, `${name}.json`),
