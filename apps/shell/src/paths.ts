@@ -12,6 +12,8 @@ export const paths = {
   landing: '/',
   info: '/informace',
   signIn: '/prihlaseni',
+  /** The overview after sign-in (#63, R54): a lazy shell page; the landing page `/` stays public. */
+  dashboard: '/prehled',
   profile: '/profil',
   docs: '/dokumentace',
   docsGuide: '/dokumentace/:guideId',
@@ -30,7 +32,7 @@ export const legacyPaths = { administration: '/administration/*' } as const;
  * Shell pages behind sign-in and the realm role they need (RequireRole in App.tsx; the e2e sweep visits them only as a
  * signed-in persona). Every signed-in user has `student` (the realm's default role, D1).
  */
-export const pathRoles = { [paths.profile]: 'student' } as const satisfies Record<
+export const pathRoles = { [paths.profile]: 'student', [paths.dashboard]: 'student' } as const satisfies Record<
   string,
   'student' | 'teacher' | 'admin'
 >;

@@ -388,6 +388,7 @@ describe('results and attempts cannot be changed (ASM-061, S10)', () => {
 const OPS = [
   'startQuizAttempt',
   'getQuizAttemptState',
+  'listMyAttempts',
   'getQuizAttempt',
   'saveAttemptAnswer',
   'submitQuizAttempt',
@@ -470,6 +471,8 @@ async function callCase(c: CellCase) {
       return h.http().post('/api/attempts').set(headers).send({ quizId: 'quiz-1' });
     case 'getQuizAttemptState':
       return h.http().get('/api/attempts?quizId=quiz-1').set(headers);
+    case 'listMyAttempts':
+      return h.http().get('/api/attempts/mine?state=in-progress').set(headers);
     case 'getQuizAttempt':
       return h.http().get('/api/attempts/att-1').set(headers);
     case 'saveAttemptAnswer':
@@ -503,6 +506,12 @@ describe('assessment: every matrix cell over HTTP (generated)', () => {
     if (c.operationId === 'listQuizResults') {
       expect(res.status).toBe(200);
       expect(ids(res.body).includes('res-1')).toBe(c.expected.allowed);
+      return;
+    }
+    if (c.operationId === 'listMyAttempts') {
+      // ASM-065: a filter of own attempts like the state: allowed lists att-1, denied an empty list (never 403/404).
+      expect(res.status).toBe(200);
+      expect((res.body as { attemptId: string }[]).some((a) => a.attemptId === 'att-1')).toBe(c.expected.allowed);
       return;
     }
     if (c.operationId === 'getQuizAttemptState') {

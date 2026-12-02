@@ -105,6 +105,11 @@ export type AttemptSubmit = z.infer<typeof attemptSubmitSchema>;
 
 export const stateQuerySchema = z.object({ quizId: idSchema });
 export const overviewQuerySchema = z.object({ quizId: idSchema });
+/** listMyAttempts (ASM-065): the state is required and only `in-progress` exists in v1.1; at most 20 attempts. */
+export const myAttemptsQuerySchema = z.object({
+  state: z.literal('in-progress'),
+  size: z.coerce.number().int().min(1).max(20).default(10),
+});
 
 // ---------------------------------------------------------------------------------------------------- response shapes
 
@@ -185,6 +190,11 @@ export function toSummary(doc: AttemptDocument, now: Date) {
     answeredCount: doc.snapshot.questions.filter((q) => Object.hasOwn(doc.answers, q.questionId)).length,
     resultId: doc.resultId,
   };
+}
+
+/** listMyAttempts row (ASM-065): the summary plus the quiz name of the snapshot; no assignment, no answers. */
+export function toMyAttempt(doc: AttemptDocument, now: Date) {
+  return { ...toSummary(doc, now), quizName: doc.quizName };
 }
 
 /** Saved answers in question order, as the contract's SavedAnswer (a checked copy was stored, re-copied here). */

@@ -18,7 +18,10 @@ import { remoteList, remotes } from './remotes';
 
 // The documentation is its own chunk, never part of the shell's entry (R37, 80 kB).
 const DocsRoutes = lazy(() => import('./docs/DocsRoutes'));
+// So is the overview after sign-in (R54): its chunk (the API client of three modules) loads only for signed-in users.
+const DashboardPage = lazy(() => import('./dashboard/DashboardPage'));
 
+/** Placeholder of a lazy shell page while its chunk loads (the real page takes the focus, not this one). */
 function DocsLoading() {
   const { t } = useTranslation('shell');
   return (
@@ -59,6 +62,16 @@ export function App() {
           element={
             <RequireRole role={pathRoles[paths.profile]}>
               <ProfilePage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path={paths.dashboard}
+          element={
+            <RequireRole role={pathRoles[paths.dashboard]}>
+              <Suspense fallback={<DocsLoading />}>
+                <DashboardPage />
+              </Suspense>
             </RequireRole>
           }
         />

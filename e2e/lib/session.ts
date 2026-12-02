@@ -12,11 +12,14 @@ import { settle } from './routes';
 export const stateFile = (user: TestUser, engine: string) =>
   path.resolve(import.meta.dirname, `../.auth/${engine}-${user}.json`);
 
-/** Starts the shell's sign-in from `returnTo` and signs `user` in on the Keycloak form; ends back on `returnTo`. */
+/**
+ * Starts the shell's sign-in from `returnTo` and signs `user` in on the Keycloak form; ends back on `returnTo`. Signing
+ * in from the landing page (`/`) ends on the overview `/prehled` (R54, #63), not back on the landing page.
+ */
 export async function signInFromShell(page: Page, user: TestUser, returnTo = '/'): Promise<void> {
   await page.goto(`/prihlaseni?navrat=${encodeURIComponent(returnTo)}`);
   await signIn(page, user);
-  await expect.poll(() => new URL(page.url()).pathname).toBe(returnTo);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(returnTo === '/' ? '/prehled' : returnTo);
   await expectSignedIn(page, user);
 }
 

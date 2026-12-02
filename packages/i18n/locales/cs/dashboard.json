@@ -1,0 +1,85 @@
+{
+  "greeting": "Dobrý den, {name}",
+  "lead": {
+    "student": "Tady navážete tam, kde jste skončili.",
+    "teacher": "Vaše rozpracovaná práce a čerstvé výsledky studentů."
+  },
+  "loading": "Načítám blok „{title}“",
+  "error": {
+    "title": "Blok „{title}“ se nepodařilo načíst",
+    "text": "Ostatní části přehledu fungují.",
+    "retry": "Zkusit znovu"
+  },
+  "reading": {
+    "title": "Pokračovat ve čtení",
+    "empty": "Zatím nemáte rozečtenou žádnou kapitolu.",
+    "emptyAction": "Vybrat kapitolu",
+    "progress": "Přečteno {read} z {count}",
+    "last": "Naposledy {when}",
+    "continue": "Pokračovat",
+    "barLabel": "Postup kapitolou „{name}“"
+  },
+  "todo": {
+    "title": "Kvízy k vyplnění",
+    "empty": "Nic k vyplnění: nemáte rozepsaný kvíz a všechny dostupné kvízy už máte za sebou.",
+    "running": "Rozepsaný · {answered} z {total, plural, one {# otázky} few {# otázek} other {# otázek}}",
+    "remaining": "zbývá {minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
+    "noLimit": "bez časového limitu",
+    "meta": "{questions, plural, one {# otázka} few {# otázky} other {# otázek}}",
+    "metaTime": "{minutes} min",
+    "chapter": "Ke kapitole {name}",
+    "finish": "Dokončit",
+    "open": "Otevřít",
+    "all": "Všechny kvízy"
+  },
+  "results": {
+    "title": "Poslední výsledky",
+    "empty": "Zatím jste žádný kvíz neodevzdali.",
+    "detail": "Detail",
+    "all": "Všechny výsledky",
+    "label": "{name} · {percentage}"
+  },
+  "news": {
+    "title": "Nově publikováno",
+    "empty": "Zatím tu není nic nového.",
+    "chapter": "Kapitola: {name}",
+    "quiz": "Kvíz: {name}",
+    "updated": "Změněno {when}",
+    "readChapter": "Číst",
+    "openQuiz": "Otevřít"
+  },
+  "actions": {
+    "title": "Rychlé akce",
+    "chapter": "Vytvořit kapitolu",
+    "model": "Nahrát model",
+    "quiz": "Vytvořit kvíz"
+  },
+  "drafts": {
+    "title": "Moje koncepty",
+    "empty": "Nemáte žádný koncept.",
+    "chapter": "Kapitola: {name}",
+    "quiz": "Kvíz: {name}",
+    "badge": "Koncept",
+    "updated": "upraveno {when}",
+    "edit": "Upravit",
+    "allChapters": "Všechny kapitoly",
+    "allQuizzes": "Všechny kvízy"
+  },
+  "submitted": {
+    "title": "Nově odevzdané kvízy",
+    "empty": "Studenti zatím žádný z vašich kvízů neodevzdali.",
+    "count": "{name} · {count} odevzdání",
+    "average": "Průměr {percentage}",
+    "worst": "nejhorší otázka {number} ({percentage})",
+    "last": "poslední {when}",
+    "results": "Výsledky"
+  },
+  "attention": {
+    "title": "Vyžaduje pozornost",
+    "empty": "Všechny vaše kvízy jsou v pořádku.",
+    "item": "Kvíz „{name}“ má {count, plural, one {# nález} few {# nálezy} other {# nálezů}} ke kontrole",
+    "hint": "Otázka odkazuje na model nebo oblast, která se změnila nebo už neexistuje.",
+    "fix": "Opravit"
+  },
+  "linkLabel": "{action}: {name}"
+}

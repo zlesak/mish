@@ -143,7 +143,7 @@ export const PublicationState = {
  */
 export type QuickQuiz = EntityBase & {
   /**
-   * Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
+   * Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
    * @minimum 1
    */
   readonly issueCount?: number;
@@ -1039,12 +1039,13 @@ export type ListQuizzesParams = {
   /** Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). */
   chapterId?: Id;
   /**
-   * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele
-   * „Vyžaduje pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako
-   * `getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`, kterou
-   * V11-10 připojí k této operaci (do té doby `operations: []` v matici a aplikace parametr ignoruje – výpis je stejný jako bez něj).
-   * Student s `hasIssues=true` dostane prázdnou stránku. Řádky pak nesou `issueCount`. Velikost stránky
-   * nejvýš 20.
+   * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele „Vyžaduje
+   * pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako
+   * `getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`.
+   * Student s `hasIssues=true` dostane prázdnou stránku (200). Řádky pak nesou `issueCount`. Velikost
+   * stránky nejvýš 20 (větší se sníží); server zkontroluje nejvýš 200 kvízů volajícího s modely podle
+   * zvoleného řazení, `total` počítá nalezené mezi nimi. `false` je běžný výpis; jiná hodnota je `400`.
+   * Ostatní filtry (`state`, `name`, …) platí dál.
    */
   hasIssues?: boolean;
 };

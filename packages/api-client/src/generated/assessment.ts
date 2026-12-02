@@ -1166,7 +1166,7 @@ export interface Operation {
  */
 export type QuickQuiz = EntityBase & {
   /**
-   * Jen ve výpisu s `hasIssues=true` (v1.1, V11-10, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
+   * Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
    * @minimum 1
    */
   readonly issueCount?: number;
@@ -1940,7 +1940,7 @@ export const getListMyAttemptsUrl = (params: ListMyAttemptsParams) => {
 };
 
 /**
- * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
  * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
@@ -1989,7 +1989,7 @@ export type ListMyAttemptsQueryResult = NonNullable<Awaited<ReturnType<typeof li
 export type ListMyAttemptsQueryError = Problem;
 
 /**
- * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
  * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
@@ -2016,7 +2016,7 @@ export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttemp
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
  * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
@@ -2043,7 +2043,7 @@ export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttemp
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
  * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student
@@ -2062,7 +2062,7 @@ export function useListMyAttempts<TData = Awaited<ReturnType<typeof listMyAttemp
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * **v1.1, implementuje V11-10** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
+ * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
  * nevrátí); jako `getQuizAttemptState` bez ohledu na dnešní viditelnost kvízu (ASM-058), aby student

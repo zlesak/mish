@@ -1,0 +1,65 @@
+import { useAuth } from '@mish/auth';
+import { useListChapterReadingProgress, useListChapters } from '@mish/api-client/chapters';
+import { useGetQuizResultsOverview, useListMyAttempts, useListQuizResults } from '@mish/api-client/assessment';
+import { useListQuizzes } from '@mish/api-client/quizzes';
+
+/**
+ * What the overview asks the API (R55): existing listings only, each block its own query, a fixed number of calls –
+ * student 5, teacher 2 + 1 + at most 3 + 1 = 7, never above 8 (the limit that keeps LCP < 2.5 s). The access rules are
+ * the listings' own (NAV-005): a student gets published content of chapters they may read, the teacher's drafts are
+ * asked with an explicit `ownerId` because a teacher sees every quiz (Q10 A).
+ *
+ * A failed request is shown as that block's error with a retry, so a query does not retry on its own (`retry: false`).
+ */
+const query = { retry: false } as const;
+const newest = { sortBy: 'updated', sortDir: 'desc' } as const;
+
+/** Rows a list shows, and how much the page reads to fill them. */
+export const limits = {
+  reading: 3,
+  attempts: 5,
+  /** Published quizzes read to find five the student has not taken (the done ones are subtracted). */
+  quizzesScan: 20,
+  /** `latestPerQuiz` results: the newest five are shown, all of them tell which quizzes are done. */
+  resultsScan: 100,
+  shown: 5,
+  /** Quizzes of the teacher that get an overview (average, worst question) – one request each. */
+  overviews: 3,
+  /** Results read to find five distinct quizzes of other users. */
+  submittedScan: 30,
+} as const;
+
+export function useStudentData() {
+  return {
+    reading: useListChapterReadingProgress({ size: limits.reading }, { query }),
+    attempts: useListMyAttempts({ state: 'in-progress', size: limits.attempts }, { query }),
+    quizzes: useListQuizzes({ state: 'published', ...newest, size: limits.quizzesScan }, { query }),
+    results: useListQuizResults(
+      { latestPerQuiz: true, sortBy: 'created', sortDir: 'desc', size: limits.resultsScan },
+      { query },
+    ),
+    chapters: useListChapters({ state: 'published', ...newest, size: limits.shown }, { query }),
+  };
+}
+
+export function useTeacherData() {
+  const { user } = useAuth();
+  const ownerId = user?.id ?? '';
+  return {
+    userId: ownerId,
+    draftChapters: useListChapters(
+      { state: 'draft', ownerId, ...newest, size: limits.shown },
+      { query: { ...query, enabled: ownerId !== '' } },
+    ),
+    draftQuizzes: useListQuizzes(
+      { state: 'draft', ownerId, ...newest, size: limits.shown },
+      { query: { ...query, enabled: ownerId !== '' } },
+    ),
+    results: useListQuizResults({ sortBy: 'created', sortDir: 'desc', size: limits.submittedScan }, { query }),
+    issues: useListQuizzes({ hasIssues: true, ...newest, size: limits.shown }, { query }),
+  };
+}
+
+/** One quiz's overview (average, worst question): a row of "Nově odevzdané kvízy" asks for its own. */
+export const useQuizOverview = (quizId: string, enabled: boolean) =>
+  useGetQuizResultsOverview({ quizId }, { query: { ...query, enabled } });

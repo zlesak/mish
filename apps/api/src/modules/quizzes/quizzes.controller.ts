@@ -29,6 +29,7 @@ import {
   type QuizInputShape,
   type QuizUpdateShape,
 } from './quiz';
+import { IssuesListing } from './issues-listing';
 import { QuizLoader } from './quiz.loader';
 import { QuizzesService } from './quizzes.service';
 
@@ -51,7 +52,10 @@ const quizOf = (resource: ResourceFacts) => resource.entity as QuizDocument;
  */
 @Controller('quizzes')
 export class QuizzesController {
-  constructor(private readonly quizzes: QuizzesService) {}
+  constructor(
+    private readonly quizzes: QuizzesService,
+    private readonly issuesListing: IssuesListing,
+  ) {}
 
   @Get()
   @Operation('listQuizzes', { filter: true })
@@ -60,7 +64,11 @@ export class QuizzesController {
     @ListFilter() filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
   ): Promise<{ total: number; page: number; elements: QuickQuizView[] }> {
-    return this.quizzes.list(parseQuery(listQuerySchema, raw), filter, principal);
+    const query = parseQuery(listQuerySchema, raw);
+    // QZ-047: `hasIssues=true` is the list of quizzes to repair, decided by quiz.list-issues alone.
+    return query.hasIssues === true
+      ? this.issuesListing.list(query, principal)
+      : this.quizzes.list(query, filter, principal);
   }
 
   @Post()

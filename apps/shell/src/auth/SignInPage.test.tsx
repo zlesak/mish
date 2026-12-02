@@ -48,12 +48,42 @@ describe('SignInPage (/prihlaseni?navrat=)', () => {
     expect((await screen.findByTestId('where')).textContent).toBe('/models/novy?x=1');
   });
 
+  // R54: "home" of a signed-in user is the overview; a foreign target never reaches the router (and no error page).
   it.each(['/a/..//evil.example/x', '//evil.example/x', 'https://evil.example/x', '/%2F%2Fevil.example'])(
-    'a foreign or protocol-relative return path (%s) goes home, no error page',
+    'a foreign or protocol-relative return path (%s) goes to the overview, no error page',
     async (navrat) => {
       const { environment } = await renderSignIn(navrat);
-      expect((await screen.findByTestId('where')).textContent).toBe('/');
+      expect((await screen.findByTestId('where')).textContent).toBe('/prehled');
       expect(environment.navigate).not.toHaveBeenCalled();
     },
   );
+
+  it('R54: signing in from the landing page (`/`) or without a target lands on the overview, any other page stays', async () => {
+    await renderSignIn('/');
+    expect((await screen.findByTestId('where')).textContent).toBe('/prehled');
+    cleanup();
+    await renderSignIn('');
+    expect((await screen.findByTestId('where')).textContent).toBe('/prehled');
+    cleanup();
+    await renderSignIn('/chapters/c1?podkapitola=x');
+    expect((await screen.findByTestId('where')).textContent).toBe('/chapters/c1?podkapitola=x');
+  });
+
+  it('R54: an anonymous visitor who came from the landing page is sent to Keycloak with the overview as the way back', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const setup = await freshAuth(null);
+    const { SignInPage } = await import('./SignInPage');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/prihlaseni?navrat=%2F']}>
+          <Routes>
+            <Route path="/prihlaseni" element={<SignInPage />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await act(() => setup.client.restore());
+    await vi.waitFor(() => expect(setup.environment.navigate).toHaveBeenCalled());
+    expect(setup.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/prehled', mode: 'redirect' });
+  });
 });

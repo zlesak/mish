@@ -1,0 +1,23 @@
+import { useAuth } from '@mish/auth';
+import { useTranslation } from '@mish/i18n';
+import { ShellPage } from '../layout/ShellPage';
+import { StudentDashboard } from './StudentDashboard';
+import { TeacherDashboard } from './TeacherDashboard';
+import styles from './Dashboard.module.css';
+
+/**
+ * Přehled po přihlášení (/prehled, #63, R54): a lazy chunk of the shell, composed by the UI from existing listings
+ * (R55). A teacher gets the teacher's blocks, everybody else (every signed-in user is a student, D1) the student's.
+ * Every block has its own query, skeleton, empty state and error, so one failing request never breaks the page.
+ */
+export default function DashboardPage() {
+  const { t } = useTranslation('dashboard');
+  const { user, hasRole } = useAuth();
+  const teacher = hasRole('teacher');
+  return (
+    <ShellPage title={t('greeting', { name: user?.name ?? '' })}>
+      <p className={styles.lead}>{teacher ? t('lead.teacher') : t('lead.student')}</p>
+      {teacher ? <TeacherDashboard /> : <StudentDashboard />}
+    </ShellPage>
+  );
+}

@@ -20,18 +20,32 @@ function Header() {
   const current = (basePath: string) => pathname === basePath || pathname.startsWith(`${basePath}/`);
   const label = { chapters: t('nav.chapters'), models: t('nav.models'), quizzes: t('nav.quizzes') };
   const order = ['chapters', 'models', 'quizzes'] as const satisfies readonly (typeof remoteList)[number][];
+  // R54: "Přehled" first, for signed-in users only (a visitor has no overview; `/` is the public landing page).
+  const overview = user
+    ? [
+        {
+          id: 'dashboard',
+          label: t('nav.dashboard'),
+          href: paths.dashboard,
+          isCurrent: pathname === paths.dashboard,
+        },
+      ]
+    : [];
   return (
     <AppHeader
-      // #61/#116 (PLAN §1): after sign-in the word mark leads to the chapter listing (the overview is v1.1).
-      brand={{ label: t('app.name'), href: user ? remotes.chapters.basePath : paths.landing }}
+      // R54: after sign-in the word mark leads to the overview (#63); a visitor's leads to the landing page.
+      brand={{ label: t('app.name'), href: user ? paths.dashboard : paths.landing }}
       navigationLabel={t('nav.label')}
       skipLinkLabel={t('skipLink')}
-      navItems={order.map((name) => ({
-        id: name,
-        label: label[name],
-        href: remotes[name].basePath,
-        isCurrent: current(remotes[name].basePath),
-      }))}
+      navItems={[
+        ...overview,
+        ...order.map((name) => ({
+          id: name,
+          label: label[name],
+          href: remotes[name].basePath,
+          isCurrent: current(remotes[name].basePath),
+        })),
+      ]}
       actions={
         <>
           <DocsLink />

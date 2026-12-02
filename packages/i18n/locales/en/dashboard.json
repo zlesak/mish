@@ -1,0 +1,85 @@
+{
+  "greeting": "Hello, {name}",
+  "lead": {
+    "student": "Pick up where you left off.",
+    "teacher": "Your work in progress and the latest results of your students."
+  },
+  "loading": "Loading “{title}”",
+  "error": {
+    "title": "“{title}” could not be loaded",
+    "text": "The rest of the overview works.",
+    "retry": "Try again"
+  },
+  "reading": {
+    "title": "Continue reading",
+    "empty": "You have not started reading any chapter yet.",
+    "emptyAction": "Choose a chapter",
+    "progress": "Read {read} of {count}",
+    "last": "Last read {when}",
+    "continue": "Continue",
+    "barLabel": "Progress through “{name}”"
+  },
+  "todo": {
+    "title": "Quizzes to complete",
+    "empty": "Nothing to complete: no quiz in progress and you have taken every available quiz.",
+    "running": "In progress · {answered} of {total, plural, one {# question} other {# questions}}",
+    "remaining": "{minutes, plural, one {# minute} other {# minutes}} left",
+    "noLimit": "no time limit",
+    "meta": "{questions, plural, one {# question} other {# questions}}",
+    "metaTime": "{minutes} min",
+    "chapter": "For chapter {name}",
+    "finish": "Finish",
+    "open": "Open",
+    "all": "All quizzes"
+  },
+  "results": {
+    "title": "Latest results",
+    "empty": "You have not submitted any quiz yet.",
+    "detail": "Details",
+    "all": "All results",
+    "label": "{name} · {percentage}"
+  },
+  "news": {
+    "title": "Newly published",
+    "empty": "Nothing new yet.",
+    "chapter": "Chapter: {name}",
+    "quiz": "Quiz: {name}",
+    "updated": "Changed {when}",
+    "readChapter": "Read",
+    "openQuiz": "Open"
+  },
+  "actions": {
+    "title": "Quick actions",
+    "chapter": "Create a chapter",
+    "model": "Upload a model",
+    "quiz": "Create a quiz"
+  },
+  "drafts": {
+    "title": "My drafts",
+    "empty": "You have no drafts.",
+    "chapter": "Chapter: {name}",
+    "quiz": "Quiz: {name}",
+    "badge": "Draft",
+    "updated": "edited {when}",
+    "edit": "Edit",
+    "allChapters": "All chapters",
+    "allQuizzes": "All quizzes"
+  },
+  "submitted": {
+    "title": "Newly submitted quizzes",
+    "empty": "No student has submitted any of your quizzes yet.",
+    "count": "{name} · {count, plural, one {# submission} other {# submissions}}",
+    "average": "Average {percentage}",
+    "worst": "worst question {number} ({percentage})",
+    "last": "latest {when}",
+    "results": "Results"
+  },
+  "attention": {
+    "title": "Needs attention",
+    "empty": "All your quizzes are fine.",
+    "item": "Quiz “{name}” has {count, plural, one {# finding} other {# findings}} to check",
+    "hint": "A question refers to a model or an area that changed or no longer exists.",
+    "fix": "Fix"
+  },
+  "linkLabel": "{action}: {name}"
+}

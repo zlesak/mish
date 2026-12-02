@@ -61,6 +61,13 @@ describe('shell', () => {
     expect(html).not.toContain('role="menu"');
   });
 
+  it('R54: /prehled is a guarded page of the shell (pending until the session is known), not a 404; `/` stays the public landing page', () => {
+    const html = render('/prehled');
+    expect(html).toContain(i18n.t('auth.checking', { ns: 'shell' }));
+    expect(html).not.toContain(i18n.t('notFound.title', { ns: 'shell' }));
+    expect(render('/')).toContain(i18n.t('landing.start', { ns: 'shell' }));
+  });
+
   it('renders a 404 page for an unknown path', () => {
     expect(render('/nope')).toContain(i18n.t('notFound.title', { ns: 'shell' }));
   });

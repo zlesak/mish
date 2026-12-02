@@ -1,0 +1,294 @@
+// @vitest-environment jsdom
+import type { ComponentType } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { freshAuth, tokensFor } from '../test/auth';
+import { attempt, chapter, fakeApi, json, page, problem, quiz, reading, result, type Handler } from './fake-api';
+
+// NAV-005, R55: the student's overview (#63). One persona per file (@mish/auth is one module graph per page).
+let i18n: I18n;
+let Dashboard: ComponentType;
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`dashboard:${key}`, values);
+
+type Answers = Partial<Record<'progress' | 'attempts' | 'quizzes' | 'results' | 'chapters' | 'other', Handler>>;
+let answers: Answers;
+const empty = () => json(page([]));
+const defaults = (): Answers => ({
+  progress: empty,
+  attempts: () => json([]),
+  quizzes: empty,
+  results: empty,
+  chapters: empty,
+});
+const api = fakeApi({
+  '/api/chapters/reading-progress': (u) => (answers.progress ?? empty)(u),
+  '/api/attempts/mine': (u) => (answers.attempts ?? (() => json([])))(u),
+  '/api/quizzes': (u) => (answers.quizzes ?? empty)(u),
+  '/api/results': (u) => (answers.results ?? empty)(u),
+  '/api/chapters': (u) => (answers.chapters ?? empty)(u),
+  '/api/results/overview': (u) => (answers.other ?? empty)(u),
+});
+
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell', 'dashboard'] });
+  const setup = await freshAuth(tokensFor('bart-sub', ['student'], 'Bart'));
+  vi.stubGlobal('fetch', api.spy);
+  ({ default: Dashboard } = await import('./DashboardPage'));
+  await act(() => setup.client.restore());
+});
+beforeEach(() => {
+  answers = defaults();
+});
+afterEach(() => {
+  cleanup();
+  api.spy.mockClear();
+});
+
+function renderDashboard() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/prehled']}>
+          <Dashboard />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+const block = (title: string) => screen.getByRole('region', { name: t(title) });
+const settled = async () => {
+  await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
+};
+
+describe('student overview: blocks (NAV-005)', () => {
+  it('greets the student with one h1 and lists the four blocks of the design', async () => {
+    renderDashboard();
+    expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Bart' }) })).toBeTruthy();
+    for (const key of ['reading', 'todo', 'results', 'news']) expect(block(`${key}.title`)).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByText(t('lead.student'))).toBeTruthy();
+  });
+
+  it('"Pokračovat ve čtení": chapter, "Přečteno 14 z 32", last visit and a link to the last subchapter', async () => {
+    answers.progress = () => json(page([reading('c1', 'Kosti dolní končetiny'), reading('c2', 'Svaly')]));
+    renderDashboard();
+    const reading1 = block('reading.title');
+    const link = await within(reading1).findByRole('link', { name: /Kosti dolní končetiny/ });
+    expect(link.getAttribute('href')).toBe('/chapters/c1?podkapitola=sub-3');
+    expect(within(reading1).getAllByText(new RegExp(t('reading.progress', { read: 14, count: 32 })))).toHaveLength(2);
+    const bar = within(reading1).getAllByRole('progressbar')[0]!;
+    expect(bar.getAttribute('aria-valuenow')).toBe('44');
+    expect(bar.getAttribute('aria-label')).toBe(t('reading.barLabel', { name: 'Kosti dolní končetiny' }));
+    expect(within(reading1).getAllByRole('listitem')).toHaveLength(2);
+    expect(api.requests('/api/chapters/reading-progress')[0]!.searchParams.get('size')).toBe('3');
+  });
+
+  it('a chapter without a remembered subchapter opens at its start', async () => {
+    answers.progress = () =>
+      json(
+        page([
+          reading('c1', 'Kapitola', {
+            progress: { chapterId: 'c1', lastSubchapterId: null, readSubchapterIds: [], lastVisited: null },
+          }),
+        ]),
+      );
+    renderDashboard();
+    const link = await screen.findByRole('link', { name: /Kapitola/ });
+    expect(link.getAttribute('href')).toBe('/chapters/c1');
+  });
+
+  it('"Kvízy k vyplnění": running attempts first with the remaining time, then published quizzes without a result (max 5)', async () => {
+    answers.attempts = () => json([attempt('a1', 'q2', 'Svaly kyčle')]);
+    answers.quizzes = () =>
+      json(
+        page([
+          quiz('q1', 'Kosti stehna', { chapterName: 'Kosti dolní končetiny', questionCount: 10, timeLimit: 15 }),
+          quiz('q2', 'Svaly kyčle'),
+          quiz('q3', 'Lebka'),
+          ...[4, 5, 6, 7, 8].map((i) => quiz(`q${i}`, `Další ${i}`, { timeLimit: 0 })),
+        ]),
+      );
+    answers.results = () => json(page([result('r3', 'q3', 'Lebka')]));
+    renderDashboard();
+    const todo = block('todo.title');
+    await within(todo).findByRole('link', { name: /Svaly kyčle/ });
+    const items = within(todo).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    // The running one first: "Rozepsaný · 4 z 8 otázek", 12 minutes left, continues the attempt.
+    expect(items[0]!.textContent).toContain(t('todo.running', { answered: 4, total: 8 }));
+    expect(items[0]!.textContent).toContain(t('todo.remaining', { minutes: 12 }));
+    expect(
+      within(items[0]!)
+        .getByRole('link', { name: /Svaly kyčle/ })
+        .getAttribute('href'),
+    ).toBe('/quizzes/q2/pokus');
+    expect(within(items[0]!).getByText(t('todo.finish'))).toBeTruthy();
+    // Then not yet taken quizzes: q1 (opens the detail), not q2 (running, listed once) and not q3 (has a result).
+    expect(
+      within(items[1]!)
+        .getByRole('link', { name: /Kosti stehna/ })
+        .getAttribute('href'),
+    ).toBe('/quizzes/q1');
+    expect(items[1]!.textContent).toContain(t('todo.chapter', { name: 'Kosti dolní končetiny' }));
+    expect(within(todo).queryByText(/Lebka/)).toBeNull();
+    expect(within(todo).getAllByText(/Svaly kyčle/)).toHaveLength(1);
+    expect(
+      within(todo)
+        .getByRole('link', { name: t('todo.all') })
+        .getAttribute('href'),
+    ).toBe('/quizzes');
+    // The listing is the newest published quizzes (the page needs 20 to subtract the done ones).
+    const q = api.requests('/api/quizzes')[0]!.searchParams;
+    expect([q.get('state'), q.get('sortBy'), q.get('sortDir'), q.get('size')]).toEqual([
+      'published',
+      'updated',
+      'desc',
+      '20',
+    ]);
+  });
+
+  it('"Poslední výsledky": the latest result of each quiz, 5 newest, with the percentage and a link to the result', async () => {
+    answers.results = () =>
+      json(
+        page([
+          result('r1', 'q1', 'Kosti pánve', { percentage: 80, created: '2026-11-12T10:00:00Z' }),
+          result('r2', 'q2', 'Lebka', { percentage: 60, created: '2026-11-03T10:00:00Z' }),
+          ...[3, 4, 5, 6, 7].map((i) => result(`r${i}`, `q${i}`, `Starší ${i}`, { created: '2026-10-01T10:00:00Z' })),
+        ]),
+      );
+    renderDashboard();
+    const results = block('results.title');
+    const first = await within(results).findByRole('link', { name: /Kosti pánve/ });
+    expect(first.getAttribute('href')).toBe('/quizzes/vysledky/r1');
+    expect(within(results).getAllByRole('listitem')).toHaveLength(5);
+    expect(first.closest('li')!.textContent).toMatch(/80\s?%/);
+    expect(within(results).getAllByText(/Starší/)).toHaveLength(3);
+    expect(
+      within(results)
+        .getByRole('link', { name: t('results.all') })
+        .getAttribute('href'),
+    ).toBe('/quizzes/vysledky');
+    const q = api.requests('/api/results')[0]!.searchParams;
+    expect([q.get('latestPerQuiz'), q.get('sortBy'), q.get('sortDir'), q.get('size')]).toEqual([
+      'true',
+      'created',
+      'desc',
+      '100',
+    ]);
+  });
+
+  it('"Nově publikováno": chapters and quizzes together, newest change first, 5 of them', async () => {
+    answers.chapters = () =>
+      json(
+        page([
+          chapter('c1', 'Kloub kolenní', { updated: '2026-11-25T10:00:00Z' }),
+          chapter('c2', 'Starší kapitola', { updated: '2026-10-01T10:00:00Z' }),
+        ]),
+      );
+    answers.quizzes = () =>
+      json(
+        page([
+          quiz('q1', 'Nejnovější kvíz', { updated: '2026-11-26T10:00:00Z' }),
+          quiz('q2', 'Prostřední kvíz', { updated: '2026-11-20T10:00:00Z' }),
+          quiz('q3', 'Kvíz A', { updated: '2026-11-10T10:00:00Z' }),
+          quiz('q4', 'Kvíz B', { updated: '2026-11-09T10:00:00Z' }),
+        ]),
+      );
+    renderDashboard();
+    const news = block('news.title');
+    await within(news).findByRole('link', { name: /Kloub kolenní/ });
+    const items = within(news).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(items[0]!.textContent).toContain(t('news.quiz', { name: 'Nejnovější kvíz' }));
+    expect(items[1]!.textContent).toContain(t('news.chapter', { name: 'Kloub kolenní' }));
+    expect(
+      within(items[1]!)
+        .getByRole('link', { name: /Kloub kolenní/ })
+        .getAttribute('href'),
+    ).toBe('/chapters/c1');
+    expect(within(news).queryByText(/Starší kapitola/)).toBeNull();
+    const q = api.requests('/api/chapters')[0]!.searchParams;
+    expect([q.get('state'), q.get('sortBy'), q.get('sortDir'), q.get('size')]).toEqual([
+      'published',
+      'updated',
+      'desc',
+      '5',
+    ]);
+  });
+});
+
+describe('student overview: empty states, loading, errors, calls (NAV-005, R55)', () => {
+  it('every block has its own empty state when there is nothing', async () => {
+    renderDashboard();
+    await settled();
+    for (const key of ['reading', 'todo', 'results', 'news'])
+      expect(within(block(`${key}.title`)).getByText(t(`${key}.empty`))).toBeTruthy();
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+  });
+
+  it('each block shows its own skeleton while its data is on the way', async () => {
+    const gate: { open: () => void } = { open: () => undefined };
+    const wait = new Promise<void>((resolve) => (gate.open = resolve));
+    answers.progress = async () => {
+      await wait;
+      return json(page([reading('c1', 'Pozdní kapitola')]));
+    };
+    renderDashboard();
+    // The other blocks are done at once; only "Pokračovat ve čtení" is still loading.
+    await within(block('todo.title')).findByText(t('todo.empty'));
+    expect(within(block('reading.title')).getByText(t('loading', { title: t('reading.title') }))).toBeTruthy();
+    expect(within(block('reading.title')).queryByText(t('reading.empty'))).toBeNull();
+    gate.open();
+    expect(await within(block('reading.title')).findByRole('link', { name: /Pozdní kapitola/ })).toBeTruthy();
+  });
+
+  it('a failing block shows its own error with a retry; the other blocks and the page stay', async () => {
+    answers.results = () => problem(500);
+    answers.chapters = () => json(page([chapter('c1', 'Kloub kolenní')]));
+    renderDashboard();
+    const results = block('results.title');
+    const alert = await within(results).findByRole('alert');
+    expect(alert.textContent).toContain(t('error.title', { title: t('results.title') }));
+    expect(within(block('news.title')).getByRole('link', { name: /Kloub kolenní/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: t('greeting', { name: 'Bart' }) })).toBeTruthy();
+    // Retry asks again and the block recovers.
+    answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
+    fireEvent.click(within(results).getByRole('button', { name: t('error.retry') }));
+    expect(await within(results).findByRole('link', { name: /Kosti pánve/ })).toBeTruthy();
+  });
+
+  it('the to-do block fails as a whole when a list it needs fails (it would show done quizzes as open)', async () => {
+    answers.quizzes = () => json(page([quiz('q1', 'Kosti stehna')]));
+    answers.results = () => problem(500);
+    renderDashboard();
+    const todo = block('todo.title');
+    expect((await within(todo).findByRole('alert')).textContent).toContain(
+      t('error.title', { title: t('todo.title') }),
+    );
+    expect(within(todo).queryByText(/Kosti stehna/)).toBeNull();
+  });
+
+  it('R55: five calls, all reads of what a student may read; none of the teacher’s (drafts, hasIssues, overview)', async () => {
+    renderDashboard();
+    await settled();
+    const paths = api
+      .all()
+      .map((u) => u.pathname)
+      .sort();
+    expect(paths).toEqual(
+      ['/api/attempts/mine', '/api/chapters', '/api/chapters/reading-progress', '/api/quizzes', '/api/results'].sort(),
+    );
+    expect(api.all().length).toBeLessThanOrEqual(8);
+    for (const u of api.all()) {
+      expect(u.searchParams.has('ownerId')).toBe(false);
+      expect(u.searchParams.has('hasIssues')).toBe(false);
+      expect(u.searchParams.get('state')).not.toBe('draft');
+    }
+    expect(api.requests('/api/attempts/mine')[0]!.searchParams.get('state')).toBe('in-progress');
+  });
+});
