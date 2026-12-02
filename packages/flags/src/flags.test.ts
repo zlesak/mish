@@ -13,18 +13,15 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
   });
 
   it('no FEATURE_FLAGS = the typed defaults', () => {
-    expect(parseFlagConfig(undefined)).toEqual({
+    const defaults = {
       rum: true,
       'models.conversion': true,
       'chapters.moodle-import': true,
+      'analytics.collect': false,
       'analytics.client': false,
-    });
-    expect(parseFlagConfig('')).toEqual({
-      rum: true,
-      'models.conversion': true,
-      'chapters.moodle-import': true,
-      'analytics.client': false,
-    });
+    };
+    expect(parseFlagConfig(undefined)).toEqual(defaults);
+    expect(parseFlagConfig('')).toEqual(defaults);
   });
 
   it('a value from the configuration overrides the default', () => {
@@ -32,22 +29,32 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       rum: false,
       'models.conversion': true,
       'chapters.moodle-import': true,
+      'analytics.collect': false,
       'analytics.client': false,
     });
     expect(parseFlagConfig('{"models.conversion":false}')).toEqual({
       rum: true,
       'models.conversion': false,
       'chapters.moodle-import': true,
+      'analytics.collect': false,
       'analytics.client': false,
     });
     expect(parseFlagConfig('{"chapters.moodle-import":false}')).toEqual({
       rum: true,
       'models.conversion': true,
       'chapters.moodle-import': false,
+      'analytics.collect': false,
       'analytics.client': false,
     });
+    expect(parseFlagConfig('{"analytics.collect":true}')['analytics.collect']).toBe(true);
     // ADR 0008 R74: the browser collector is off by default (production until the DPO approves), on by configuration.
     expect(parseFlagConfig('{"analytics.client":true}')['analytics.client']).toBe(true);
+  });
+
+  it('AN-007: analytics.collect is off by default (production until the DPO approves) and never sent to the web', () => {
+    expect(FLAGS['analytics.collect'].default).toBe(false);
+    expect(FLAGS['analytics.collect'].web).toBe(false);
+    expect(webFlagValues(parseFlagConfig('{"analytics.collect":true}'))).not.toHaveProperty('analytics.collect');
   });
 
   it.each([
@@ -66,6 +73,7 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
         rum: false,
         'models.conversion': true,
         'chapters.moodle-import': true,
+        'analytics.collect': true,
         'analytics.client': true,
       }),
     ).toEqual({
@@ -74,6 +82,17 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       'analytics.client': true,
     });
     expect(Object.keys(webFlagValues(parseFlagConfig(undefined)))).toEqual(
+      Object.entries(FLAGS)
+        .filter(([, d]) => d.web)
+        .map(([n]) => n),
+    );
+  });
+});
+
+describe('web flags in their own module (size of @mish/flags/web)', () => {
+  it('WEB_FLAGS are exactly the flags with web: true (the bundle content is pinned in size.test.ts)', async () => {
+    const { WEB_FLAGS } = await import('./web-flags.js');
+    expect(Object.keys(WEB_FLAGS)).toEqual(
       Object.entries(FLAGS)
         .filter(([, d]) => d.web)
         .map(([n]) => n),

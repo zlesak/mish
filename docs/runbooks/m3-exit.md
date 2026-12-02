@@ -22,6 +22,7 @@ jiný učitel ne; model v kvízu nejde smazat; výsledek zůstane čitelný po s
 git checkout main && git pull
 infra/deploy/build-images.sh                       # čistý strom; za proxy EXTRA_CA_FILE=…
 cp -n infra/staging.env.example infra/staging.env
+infra/deploy/ensure-keys.sh                        # ANALYTICS_LEARNER_KEY, jen když chybí (od fáze 3)
 SEED=1 infra/deploy/deploy.sh <verze>              # nasazení + verify.sh + seed
 ```
 

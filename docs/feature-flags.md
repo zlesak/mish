@@ -32,11 +32,11 @@ tato tabulka ho opisuje a mění se ve stejném PR.
   (seznam `public` v [matici](security/permissions.yaml)), protože vypínač RUM platí i před přihlášením;
   odpověď je pro každého stejná, bez pravidel cílení a bez čehokoli o uživateli, s
   `Cache-Control: public, max-age=60`. `@mish/flags/web`: `initWebFlags()` načte hodnoty jednou při startu
-  shellu (zapojí W13; na výsledek se před prvním vykreslením čekat nemusí), `useFlag('<příznak>')` je hook pro
+  shellu (`apps/shell/src/bootstrap.tsx`; na výsledek se před prvním vykreslením čekat nemusí), `useFlag('<příznak>')` je hook pro
   React: do načtení vrací výchozí hodnotu a po načtení komponentu překreslí. Když požadavek selže nebo do 3 s
   neodpoví (`timeoutMs`), platí výchozí hodnoty ze seznamu a do konzole jde jedno varování. `@mish/flags/web`
   má 8 530 B gzip -9 (s OpenFeature web SDK, React mimo); test hlídá ≤ 9 000 B. Shell a remoty ho musí sdílet
-  jako singleton Module Federation (W13), jinak remote nedostane hodnoty načtené shellem.
+  jako singleton Module Federation, jinak remote nedostane hodnoty načtené shellem.
 - **Neznámý příznak** v kódu (typy ho nepustí, ale řetězec z venku ano) vrátí výchozí hodnotu volajícího
   (`false`) a zapíše varování (`event.dataset: mish.flags`, `mish.flag`, `error.code: FLAG_NOT_FOUND`).
 

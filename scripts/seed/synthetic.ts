@@ -37,8 +37,6 @@ export function png(width: number, height: number, pixel: (x: number, y: number)
   ]);
 }
 
-export const pngDataUrl = (bytes: Buffer) => `data:image/png;base64,${bytes.toString('base64')}`;
-
 /**
  * Main texture: a colour gradient tinted by `hue` (0–1) with a darker grid, so a drawn model shows many colours (the
  * e2e scene check counts at least 50, e2e/lib/scene.ts) and the models look different from each other.

@@ -31,6 +31,8 @@ export function seedChapterInput(models: {
   main: { id: string; areasTextureId: string };
   second: string;
   draft: string;
+  /** Id of the uploaded SEED_IMAGE (lib/seeding.ts uploads it first). */
+  imageId: string;
 }) {
   const link =
     `<mark class="texture-link" data-model-id="${models.main.id}" data-texture-id="${models.main.areasTextureId}" ` +
@@ -57,7 +59,7 @@ export function seedChapterInput(models: {
         {
           id: 'img2',
           type: 'image',
-          data: { file: { url: SEED_IMAGE.url }, alt: SEED_IMAGE.alt, caption: SEED_IMAGE.caption },
+          data: { file: { imageId: models.imageId }, alt: SEED_IMAGE.alt, caption: SEED_IMAGE.caption },
         },
         header(s3, 1, SEED_SUBCHAPTERS[2]),
         paragraph('p3', 'Mediálně a dorzálně je malý Chocholík, tělo je mírně prohnuté.'),

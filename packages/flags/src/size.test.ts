@@ -2,6 +2,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
+import { FLAGS } from './flags.js';
 
 /**
  * The shell loads @mish/flags/web (with the OpenFeature web SDK) on every route, so it counts against the shared-JS
@@ -25,5 +26,14 @@ describe('size of @mish/flags/web (shared JS of every route)', () => {
     const size = gzipSync(result.outputFiles[0]!.contents, { level: 9 }).length;
     console.info(`@mish/flags/web: ${size} B gzip -9`);
     expect(size).toBeLessThanOrEqual(FLAGS_WEB_GZIP_BUDGET);
+    // Server-only flags (web: false) and their texts never reach the shared JS of every route (web-flags.ts).
+    const code = result.outputFiles[0]!.text;
+    for (const [name, def] of Object.entries(FLAGS)) {
+      if (def.web) expect(code).toContain(name);
+      else {
+        expect(code).not.toContain(name);
+        expect(code).not.toContain(def.description);
+      }
+    }
   });
 });

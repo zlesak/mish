@@ -31,8 +31,10 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   v URL), `version` a oblasti z CSV ostatních textur (FILE-010, FILE-011). Model bez id nebo bez souboru modelu → `null`.
   Typ vstupu je strukturální (žádná běhová závislost na `@mish/api-client`); test ověřuje, že generovaný `Model` sedí.
 - **`parseAreasCsv`** čte CSV oblastí jen pro zobrazení, shovívavě (neplatný řádek přeskočí – server soubor už
-  zkontroloval). Nikdy ho nepoužívat k ničemu bezpečnostnímu. Až bude v `main` `@mish/model-files` (M2-4), nahradí ho
-  jeho parser.
+  zkontroloval). Nikdy ho nepoužívat k ničemu bezpečnostnímu. `@mish/model-files` je v `main` a jeho přísný
+  `parseAreasCsv` je brána (nahrání, `model-processing`, kontrola kapitoly); shovívavý parser scény zůstává oddělený
+  schválně (komentář v `src/adapter/areasCsv.ts`): scéna jen vykresluje, co brána už pustila, netáhne do svého balíku
+  pravidla nahrávání a starší uložené CSV prohlížeč nerozbije.
 - **Nová verze modelu pod stejným id** (`version` v `models`) se načte znovu i s texturami, znovu se zobrazí a znovu se
   použije zvýraznění oblasti – i když se URL nezměnily.
 - **„Model teď není dostupný“ (#50):** odpověď 404/410 na soubor modelu – na soubor modelu nebo kteroukoli jeho texturu
@@ -52,11 +54,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 Převod při nahrání (M2-12) dělá z OBJ GLB s geometrií komprimovanou Meshopt. Dekodér (`meshoptimizer/decoder`, tentýž
 build jako `three/addons/libs/meshopt_decoder.module.js`, wasm) se stahuje **líně jako vlastní chunk** jen pro GLB,
 které má v `extensionsUsed` `EXT_meshopt_compression` nebo `KHR_meshopt_compression`; scéna s obyčejným GLB nebo OBJ ho
-nestáhne ani nespustí. Dekodér kompiluje WebAssembly, takže produkční CSP potřebuje `'wasm-unsafe-eval'` – přidá ho
-M2-12 spolu s prvními převedenými modely. Dokud chybí, model s Meshopt skončí ve stavu chyby, nic nespadne (test);
-„Zkusit znovu“ pomůže jen při chybě stažení chunku, ne při zablokování CSP (prohlížeč drží vyhodnocený modul se
+nestáhne ani nespustí. Dekodér kompiluje WebAssembly, takže produkční CSP potřebuje `'wasm-unsafe-eval'`; nasazená je
+(`infra/nginx/snippets/headers-document.conf`, jen pro dokument, ne pro ostatní odpovědi). Kdyby chyběla, model
+s Meshopt skončí ve stavu chyby a nic nespadne (test); „Zkusit znovu“ pomůže jen při chybě stažení chunku, ne při zablokování CSP (prohlížeč drží vyhodnocený modul se
 zamítnutým `ready`, pomůže až nové načtení stránky). Draco ani KTX2 se nepoužívají: textury
-zůstávají bezeztrátové (JPG/PNG), protože zvýraznění oblastí čte jejich pixely na CPU (KTX2 až ve v1.1).
+zůstávají bezeztrátové (JPG/PNG), protože zvýraznění oblastí čte jejich pixely na CPU (KTX2 je odložené do „Po v1“ se spouštěčem, [#160](https://github.com/zlesak/mish/issues/160), [ADR 0007 R66](../../docs/adr/0007-rozsireni-v11.md#r66--ktx2-a-zvýraznění-v-shaderu-160)).
 
 ## Fixtury a Storybook
 
@@ -72,5 +74,4 @@ pnpm build-storybook && node scripts/serve.mjs 6009 & pnpm test-storybook
 
 ## Rozpočet
 
-`@mish/3d-viewer` + `three` + dekodér ≤ 250 kB gzip (docs/nfr.md, řádek scény). Čísla posledního měření jsou v reportu
-M2-6.
+`@mish/3d-viewer` + `three` + dekodér ≤ 250 kB gzip (docs/nfr.md, řádek scény). Rozpočty rout hlídá `e2e/specs/budgets.spec.ts` (MF-05).

@@ -76,7 +76,9 @@ export function serverFieldText(
     case 'MODEL_NOT_FOUND':
       return t('chapters:editor.findings.MODEL_NOT_FOUND');
     case 'CONTENT_INVALID':
-      return t('chapters:editor.findings.CONTENT_INVALID');
+      return params?.['reason'] === 'image-data-url'
+        ? t('chapters:editor.findings.IMAGE_DATA_URL')
+        : t('chapters:editor.findings.CONTENT_INVALID');
     default:
       return t('chapters:editor.findings.BLOCK_INVALID');
   }

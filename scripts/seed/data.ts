@@ -11,7 +11,6 @@ import {
   gradientTexture,
   parametricObj,
   png,
-  pngDataUrl,
   sphere,
   torus,
   type Rgb,
@@ -68,19 +67,21 @@ export const SEED_MODELS: readonly SeedModel[] = [
 ];
 
 /**
- * The chapter picture: a small schematic drawing sent as a PNG data URL. Since v1.1 the server stores it as a file of
- * the saver and the block carries only its `imageId` (CH-033, R58: the conversion for clients other than the editor),
- * and seed.ts checks that the stored chapter has no data URL left (V11-11 Done-list mutant). Its `alt` is required
+ * The chapter picture: a small schematic drawing as a PNG file. The seed uploads it (`uploadChapterImage`) and the
+ * chapter block carries the returned `imageId` (CH-033, R58; a data URL in a chapter save is refused, #234 T4).
+ * seed.ts checks that the stored chapter has an id and no data URL (V11-11 Done-list mutant). Its `alt` is required
  * content, not decoration: the e2e sweep fails a content image without a text (M2-14 mutant).
  */
 export const SEED_IMAGE = {
-  url: pngDataUrl(
-    png(96, 64, (x, y) => {
+  file: {
+    name: 'schema-koule.png',
+    type: 'image/png',
+    bytes: png(96, 64, (x, y) => {
       const dx = (x - 48) / 40;
       const dy = (y - 32) / 26;
       return dx * dx + dy * dy <= 1 ? [200, 120 + Math.round(y * 1.5), 90] : [245, 245, 240];
     }),
-  ),
+  } satisfies SeedFile,
   alt: 'Schéma koule: oválný průřez s vyznačeným rovníkem',
   caption: 'Průřez koulí (schéma)',
 };
@@ -118,7 +119,10 @@ export const SEED_GROUPS: readonly SeedGroup[] = [
 export interface SeedChapter {
   key: 'tvary' | 'anuloid' | 'skupina';
   name: string;
-  input: (models: Record<SeedModel['key'], SeededModelRef>) => Record<string, unknown>;
+  /** `imageId` is the id of the uploaded SEED_IMAGE (only chapters with `withImage` get a real one). */
+  input: (models: Record<SeedModel['key'], SeededModelRef>, imageId: string) => Record<string, unknown>;
+  /** The seed uploads SEED_IMAGE before it creates the chapter. */
+  withImage?: true;
   /** Readable only by this group: after publishing, its grants are exactly one grant to the group (CRS-016). */
   onlyForGroup?: SeedGroup['key'];
 }
@@ -127,7 +131,8 @@ export const SEED_CHAPTERS: readonly SeedChapter[] = [
   {
     key: 'tvary',
     name: 'Základní tvary (ukázka)',
-    input: (m) => ({
+    withImage: true,
+    input: (m, imageId) => ({
       name: 'Základní tvary (ukázka)',
       description: 'Ukázková kapitola seed dat: koule a válec, odkaz na oblast a obrázek.',
       mainModelId: m.koule.id,
@@ -139,7 +144,7 @@ export const SEED_CHAPTERS: readonly SeedChapter[] = [
           {
             id: 'obrazek',
             type: 'image',
-            data: { file: { url: SEED_IMAGE.url }, alt: SEED_IMAGE.alt, caption: SEED_IMAGE.caption },
+            data: { file: { imageId }, alt: SEED_IMAGE.alt, caption: SEED_IMAGE.caption },
           },
           header('valec', 1, 'Válec'),
           paragraph('v1', 'Válec připomíná tělo dlouhé kosti: dva konce a střed.'),

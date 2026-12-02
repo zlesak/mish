@@ -109,6 +109,12 @@ operace](#hledání-studentů-jako-samostatná-operace) a [smazání skupiny př
   kapitola nepoužívá, čte jen ten, kdo ho nahrál (editor před uložením). Nové kódy `IMAGE_INVALID`,
   `IMAGE_TOO_LARGE` (rozměry); velikost nad 5 MB je dosavadní `FILE_TOO_LARGE`. Pravidla FILE-023 až FILE-027,
   CH-033, DATA-005.
+
+  **Dodatek 2. 12. 2026 (#234 T4, rozhodl uživatel):** aplikace nikdy neběžela a nemá data (D8), downgrade se nikdy
+  nebude dělat, proto migrace base64 → soubory (DATA-005, včetně `down()` a kroku v runbooku) i serverový převod data
+  URL při uložení kapitoly (přechodná cesta do V11-6) zmizely. Blok `image` s data URL server odmítne
+  (`422 CONTENT_INVALID`, `params.reason` `image-data-url`); obrázek se vždy nejdřív nahraje (`uploadChapterImage`).
+  Text výše zůstává jako historie rozhodnutí.
 - **Proč:** zmenšení v prohlížeči se vyhne nativní závislosti (`sharp`/libvips) v obrazu app i nálezům trivy;
   server bez dekódování ověří hlavičku a vyřízne metadata (JPEG APPn, PNG `tEXt`/`eXIf`, WebP `EXIF`/`XMP`) – uzavírá
   T-M2-R10 pro obrázky kapitol. Čtečka stahuje obrázek s tokenem a ukáže ho jako `blob:` (CSP to už dovoluje).
@@ -284,7 +290,7 @@ U každého R výše (varianty b, c). Napříč: jedno ADR na milník (jako 0005
 - Katalog pravidel: CH-030…035, FILE-023…028, CRS-014…020, AUTH-026, ASM-062…065, QZ-047, MOD-019…021,
   NAV-005…007, DATA-005.
 - Rollback obrazu přes migraci obrázků (DATA-005) není dopředu kompatibilní: starší kód `imageId` nezná, návrat jen
-  se zálohou (runbook deploy, V11-5).
+  se zálohou (runbook deploy, V11-5). *(2. 12. 2026, #234 T4: migrace zrušena, důsledek odpadá.)*
 
 ## Kdy rozhodnutí otevřít znovu
 
