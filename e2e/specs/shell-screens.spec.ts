@@ -10,6 +10,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { passwordOf } from '../lib/keycloak';
 import { measure, recordJs, texts, uiEntriesIn } from '../lib/release';
+import { useSession } from '../lib/session';
+import { settle } from '../lib/routes';
 
 const shell = texts.shell;
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -88,9 +90,14 @@ test('axe: no serious or critical violation on the new routes, light and dark, 1
   for (const [, title] of titles) expect(title).toMatch(/ – MISH$/);
 });
 
-test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-expanded (#61)', async ({ page }) => {
+test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-expanded (#61)', async ({
+  page,
+  context,
+}) => {
+  await useSession(context, 'bart'); // #246: the navigation is for signed-in users
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/informace');
+  await settle(page); // the account button is inside the closed panel at 320 px
   const menu = page.getByRole('button', { name: shell.nav.menuLabel });
   const nav = page.getByRole('navigation', { name: shell.nav.label });
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
@@ -241,7 +248,7 @@ test(
     await page.goto('/profil');
     await expect(h1(page)).toHaveText(shell.profile.title);
     await page.getByRole('link', { name: shell.app.name }).click();
-    await expect(page).toHaveURL(/\/prehled$/); // R54: the word mark of a signed-in user leads to the overview
+    await expect(page).toHaveURL(/\/$/); // #246: the word mark always leads to the home page, the overview is "Přehled"
     await page.goto('/tohle-neexistuje');
     await expect(h1(page)).toHaveText(shell.notFound.title);
     await expect(page.getByRole('banner')).toBeVisible();

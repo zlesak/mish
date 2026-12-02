@@ -1,13 +1,32 @@
-/* Cookie information bar (#68, design AppStavy "Informace o cookies"): navy, at the bottom of the page, one button.
-   In the flow after the footer, not fixed: it never covers a focused element (WCAG 2.4.11) and, appearing after the
-   first render below everything else, shifts nothing (CLS). */
+/* Cookie information bar (#68, design AppStavy "Informace o cookies"): navy, floating fixed at the bottom of the
+   viewport, one button (#245). It takes no space in the flow, so appearing after hydration shifts nothing (CLS);
+   while it is shown the page reserves its height (html[data-cookie-bar], set with --mish-cookie-bar-height by the
+   component) so content and footer stay reachable, and scroll-padding keeps a focused element clear of the bar
+   (WCAG 2.4.11). */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the rule targets <html> */
+:global(html[data-cookie-bar]) {
+  padding-block-end: calc(
+    var(--mish-cookie-bar-height, 0rem) + 2 * var(--mish-space-4) + env(safe-area-inset-bottom, 0rem)
+  );
+  scroll-padding-block-end: calc(
+    var(--mish-cookie-bar-height, 0rem) + 2 * var(--mish-space-4) + env(safe-area-inset-bottom, 0rem)
+  );
+}
+
 .bar {
+  position: fixed;
+  inset-block-end: calc(var(--mish-space-4) + env(safe-area-inset-bottom, 0rem));
+  inset-inline: var(--mish-space-4);
+  z-index: var(--mish-z-header);
+  box-sizing: border-box;
+  max-block-size: 60vh;
+  overflow-y: auto;
+  box-shadow: var(--mish-shadow-raised);
   display: flex;
   flex-wrap: wrap;
   gap: var(--mish-space-4);
   align-items: center;
   justify-content: space-between;
-  margin: var(--mish-space-4);
   padding: var(--mish-space-4) var(--mish-space-6);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-navy);

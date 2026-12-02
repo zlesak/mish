@@ -20,8 +20,11 @@ function Header() {
   const current = (basePath: string) => pathname === basePath || pathname.startsWith(`${basePath}/`);
   const label = { chapters: t('nav.chapters'), models: t('nav.models'), quizzes: t('nav.quizzes') };
   const order = ['chapters', 'models', 'quizzes'] as const satisfies readonly (typeof remoteList)[number][];
-  // R54: "Přehled" first, for signed-in users only (a visitor has no overview; `/` is the public landing page).
-  const overview = user
+  // #246: chapters, models and quizzes are for signed-in users, so only they get the main navigation (R54: "Přehled"
+  // first). A visitor (and the header during the silent restore, ~0.3 s) has the word mark, the documentation, the
+  // theme and "Přihlásit"; the navigation appears after the restore without moving anything (the actions are
+  // right-aligned, the header height is fixed by the word mark).
+  const navItems = user
     ? [
         {
           id: 'dashboard',
@@ -29,23 +32,21 @@ function Header() {
           href: paths.dashboard,
           isCurrent: pathname === paths.dashboard,
         },
-      ]
-    : [];
-  return (
-    <AppHeader
-      // R54: after sign-in the word mark leads to the overview (#63); a visitor's leads to the landing page.
-      brand={{ label: t('app.name'), href: user ? paths.dashboard : paths.landing }}
-      navigationLabel={t('nav.label')}
-      skipLinkLabel={t('skipLink')}
-      navItems={[
-        ...overview,
         ...order.map((name) => ({
           id: name,
           label: label[name],
           href: remotes[name].basePath,
           isCurrent: current(remotes[name].basePath),
         })),
-      ]}
+      ]
+    : [];
+  return (
+    <AppHeader
+      // #246: the word mark always leads to the home page; the overview is the "Přehled" item.
+      brand={{ label: t('app.name'), href: paths.landing }}
+      navigationLabel={t('nav.label')}
+      skipLinkLabel={t('skipLink')}
+      navItems={navItems}
       actions={
         <>
           <DocsLink />

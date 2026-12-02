@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { reactAriaStyleHashes } from '../../tools/guards/src/react-aria-styles';
 import { apps, recordJs, texts, uiEntriesIn } from '../lib/release';
+import { expectSignedIn, useSession } from '../lib/session';
 
 /** Collects CSP violations and page errors from the first byte. */
 function watchErrors(page: Page): string[] {
@@ -22,8 +23,11 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
 test(
   'header navigation switches remotes without reloading the shell; focus moves to the new main',
   { tag: ['@shell', '@cross-browser'] },
-  async ({ page }) => {
+  async ({ page, context }) => {
+    // #246: the main navigation is for signed-in users.
+    await useSession(context, 'bart');
     await page.goto('/');
+    await expectSignedIn(page, 'bart');
     const marker = await page.evaluate(() => ((window as unknown as { shellLoad: number }).shellLoad = Math.random()));
     const nav = page.getByRole('navigation', { name: texts.shell.nav.label });
     await nav.getByRole('link', { name: texts.shell.nav.models }).click();
@@ -41,7 +45,8 @@ test(
 test(
   'MF-06: an unreachable remoteEntry shows the catalog message, the other remote keeps working',
   { tag: ['@shell', '@cross-browser', '@platform'] },
-  async ({ page }) => {
+  async ({ page, context }) => {
+    await useSession(context, 'bart');
     await page.route('**/remotes/chapters/remoteEntry.js', (route) => route.abort());
     await page.goto('/chapters');
     await expect(page.getByRole('alert')).toHaveText(texts.shell.remote.failed, { timeout: 30_000 });
@@ -56,36 +61,41 @@ test(
 );
 
 test(
-  'the account menu loads @mish/ui/menu on first open and works with the keyboard',
+  'a visitor has no main navigation, only "Přihlásit" that returns to the page (#246); the account menu of a signed-in user loads @mish/ui/menu on first open and works with the keyboard',
   { tag: ['@shell', '@cross-browser'] },
-  async ({ page }) => {
+  async ({ page, context }) => {
     const requested = recordJs(page);
-    await page.goto('/');
-    const trigger = page.getByRole('button', { name: texts.shell.account.menu });
-    await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await page.goto('/informace');
+    const banner = page.getByRole('banner');
+    await expect(page.getByRole('navigation', { name: texts.shell.nav.label })).toHaveCount(0);
+    await expect(banner.getByRole('button', { name: texts.shell.account.menu })).toHaveCount(0);
+    const signIn = banner.getByRole('link', { name: texts.shell.account.signIn });
+    await expect(signIn).toHaveAttribute('href', '/prihlaseni?navrat=%2Finformace');
     await page.waitForLoadState('networkidle');
     expect(uiEntriesIn(requested).has('menu')).toBe(false);
-
-    await trigger.click();
-    const menu = page.getByRole('menu');
-    await expect(menu.getByRole('menuitem', { name: texts.shell.account.signIn })).toBeVisible();
-    expect(uiEntriesIn(requested).has('menu')).toBe(true);
-    await expect(menu.getByRole('menuitem', { name: texts.shell.account.signIn })).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
-    await expect(page.getByRole('button', { name: texts.shell.account.menu })).toBeFocused();
-
-    await page.getByRole('button', { name: texts.shell.account.menu }).press('Enter');
-    await page.getByRole('menuitem', { name: texts.shell.account.signIn }).press('Enter');
+    await signIn.click();
     // Sign-in returns to the page it started from: on the stack it goes on to Keycloak's login form (e2e/auth.spec.ts
     // signs in); on the local release server there is no Keycloak and the page says the service is unavailable.
     if (process.env['BASE_URL']) {
       await page.waitForURL(/\/auth\/realms\/mish\/protocol\/openid-connect\/auth\?/);
-      return;
+    } else {
+      await expect(page).toHaveURL('/prihlaseni?navrat=%2Finformace');
+      await expect(h1(page)).toHaveText(texts.shell.signIn.title);
+      await expect(page.getByRole('alert')).toHaveText(texts.errors.SERVICE_UNAVAILABLE);
     }
-    await expect(page).toHaveURL('/prihlaseni?navrat=%2F');
-    await expect(h1(page)).toHaveText(texts.shell.signIn.title);
-    await expect(page.getByRole('alert')).toHaveText(texts.errors.SERVICE_UNAVAILABLE);
+
+    await useSession(context, 'bart');
+    const signedIn = await context.newPage();
+    await signedIn.goto('/');
+    await expectSignedIn(signedIn, 'bart');
+    const trigger = signedIn.getByRole('button', { name: /bart/i });
+    await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await trigger.press('Enter');
+    const menu = signedIn.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: texts.shell.account.profile })).toBeFocused();
+    await signedIn.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(signedIn.getByRole('button', { name: /bart/i })).toBeFocused();
   },
 );
 

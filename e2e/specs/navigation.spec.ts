@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { apps, texts } from '../lib/release';
+import { expectSignedIn, useSession } from '../lib/session';
 
 const shell = apps.find((a) => a.name === 'shell')!;
 /** Shell files that contain @mish/ui/menu (from the release's chunk map). */
@@ -13,12 +14,13 @@ const menuFiles = Object.entries(shell.chunkMap)
 test(
   'MAJOR 1: a failed load of the account menu keeps the shell usable and tells the user',
   { tag: ['@shell'] },
-  async ({ page }) => {
+  async ({ page, context }) => {
     expect(menuFiles.length).toBeGreaterThan(0);
+    await useSession(context, 'bart'); // #246: a visitor has "Přihlásit", not the menu
     for (const file of menuFiles) await page.route(`**${file}`, (route) => route.abort());
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.home.title);
-    const trigger = page.getByRole('button', { name: texts.shell.account.menu });
+    await expectSignedIn(page, 'bart');
+    const trigger = page.getByRole('button', { name: /bart/i });
     await trigger.click();
     await expect(page.getByRole('region', { name: texts.shell.toast.region })).toContainText(
       texts.shell.account.menuFailed,

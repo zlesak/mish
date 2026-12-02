@@ -7,6 +7,9 @@ import { limits, useStudentData } from './data';
 import styles from './Dashboard.module.css';
 import { links } from './links';
 
+/** In progress = not every subchapter read yet; a subchapter added later makes a finished chapter in progress again. */
+export const inProgress = (entry: ReadingChapter) => entry.progress.readSubchapterIds.length < entry.subchapterCount;
+
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
 /** "Pokračovat ve čtení" (from the reading progress, V11-4): the chapter, how far, and a link to the last subchapter. */
@@ -101,7 +104,9 @@ export function StudentDashboard() {
   const format = useFormat();
   const q = useStudentData();
 
-  const reading = blockState([q.reading], () => q.reading.data?.elements ?? []);
+  const reading = blockState([q.reading], () =>
+    (q.reading.data?.elements ?? []).filter(inProgress).slice(0, limits.reading),
+  );
 
   const todo = blockState([q.attempts, q.quizzes, q.results], () => {
     const running = q.attempts.data ?? [];

@@ -56,7 +56,7 @@ for (const persona of personas) {
     async ({ page, context }) => {
       test.setTimeout(300_000);
       const errors = watchErrors(page);
-      const accountButton = persona.user ? new RegExp(persona.user, 'i') : texts.shell.account.menu;
+      const accountButton = persona.user ? new RegExp(persona.user, 'i') : texts.shell.account.signIn;
       if (persona.user) {
         await useSession(context, persona.user);
         // DEVCR-V5 N3: the persona really is signed in (an expired warm-up session would sweep as a visitor).
@@ -127,7 +127,9 @@ for (const persona of personas) {
       // What the account menu links to (its items exist only while it is open), from the home page.
       await page.goto('/');
       await settle(page);
-      for (const link of await accountMenuLinks(page, accountButton)) follow(link);
+      // A visitor has no menu but "Přihlásit" (a plain link, crawled with the page, #246) and no main navigation.
+      if (persona.user) for (const link of await accountMenuLinks(page, accountButton)) follow(link);
+      else await expect(page.getByRole('navigation', { name: texts.shell.nav.label })).toHaveCount(0);
 
       for (let i = 0; i < queue.length; i++) {
         if (queue.length > MAX_ROUTES) throw new Error(`more than ${MAX_ROUTES} routes: ${queue.join(', ')}`);

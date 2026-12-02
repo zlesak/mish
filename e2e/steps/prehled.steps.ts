@@ -120,6 +120,11 @@ Then(
   },
 );
 
+Then('v bloku „Pokračovat ve čtení“ není jeho dočtená kapitola', async ({ page, student }) => {
+  await expect(block(page, 'reading').getByRole('listitem').filter({ hasText: student.chapter.name })).toBeVisible();
+  await expect(block(page, 'reading').getByText(student.finished.name)).toHaveCount(0);
+});
+
 Then('v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz', async ({ page, student }) => {
   const row = block(page, 'todo').getByRole('listitem').filter({ hasText: student.quiz.name });
   await expect(row).toBeVisible();

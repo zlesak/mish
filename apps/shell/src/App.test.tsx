@@ -60,8 +60,9 @@ describe('shell', () => {
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('href="/models"');
     expect(html).toContain('href="/chapters"');
-    expect(html).toContain('href="/quizzes"');
-    expect(html).toContain(i18n.t('nav.quizzes', { ns: 'shell' }));
+    // #246: no main navigation for a visitor (nor in the pre-rendered landing, the restore is not known yet).
+    expect(html).not.toContain(`aria-label="${i18n.t('nav.label', { ns: 'shell' })}"`);
+    expect(html).not.toContain('href="/quizzes"');
     expect(html).toContain(i18n.t('skipLink', { ns: 'shell' }));
   });
 

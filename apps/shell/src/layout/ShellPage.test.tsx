@@ -32,7 +32,7 @@ const nav = () => screen.getByRole('navigation', { name: i18n.t('nav.label', { n
 const label = (key: string, options: { ns: string }) => i18n.t(key, options);
 
 describe('header navigation (R54)', () => {
-  it('a signed-in user has "Přehled" first, marked as the current page on /prehled, and the word mark leads there', async () => {
+  it('a signed-in user has "Přehled" first, marked as the current page on /prehled; the word mark leads to the home page (#246)', async () => {
     await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/prehled');
     const links = within(nav()).getAllByRole('link');
     expect(links[0]!.textContent).toBe(label('nav.dashboard', { ns: 'shell' }));
@@ -40,7 +40,7 @@ describe('header navigation (R54)', () => {
     expect(links[0]!.getAttribute('aria-current')).toBe('page');
     expect(links.slice(1).map((l) => l.getAttribute('href'))).toEqual(['/chapters', '/models', '/quizzes']);
     for (const l of links.slice(1)) expect(l.getAttribute('aria-current')).toBeNull();
-    expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/prehled']);
+    expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
   });
 
   it('on another page "Přehled" is a plain link', async () => {
@@ -49,14 +49,18 @@ describe('header navigation (R54)', () => {
     expect(overview.getAttribute('aria-current')).toBeNull();
   });
 
-  it('a visitor has no overview link and the word mark leads to the landing page', async () => {
+  it('a visitor has no main navigation (chapters, models and quizzes are for signed-in users, #246), the word mark leads home and "Přihlásit" is offered', async () => {
     await renderPage(null, '/informace');
-    expect(within(nav()).queryByRole('link', { name: label('nav.dashboard', { ns: 'shell' }) })).toBeNull();
-    expect(
-      within(nav())
-        .getAllByRole('link')
-        .map((l) => l.getAttribute('href')),
-    ).toEqual(['/chapters', '/models', '/quizzes']);
+    expect(screen.queryByRole('navigation', { name: i18n.t('nav.label', { ns: 'shell' }) })).toBeNull();
+    for (const href of ['/prehled', '/chapters', '/models', '/quizzes'])
+      expect(document.querySelector(`header a[href="${href}"]`)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
+    const signIn = within(screen.getByRole('banner')).getByRole('link', {
+      name: i18n.t('account.signIn', { ns: 'shell' }),
+    });
+    expect(signIn.getAttribute('href')).toBe('/prihlaseni?navrat=%2Finformace');
+    expect(
+      within(screen.getByRole('banner')).queryByRole('button', { name: i18n.t('account.menu', { ns: 'shell' }) }),
+    ).toBeNull();
   });
 });

@@ -72,21 +72,23 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
         ) : null}
         {/* display: contents on a wide header (no box of its own); the collapsible panel on a narrow one. */}
         <div id={panelId} className={styles.panel} data-open={open} onClick={onClick}>
-          <nav aria-label={navigationLabel} className={styles.nav}>
-            <ul className={styles.navList}>
-              {navItems.map((item) => (
-                <li key={item.id}>
-                  <a
-                    href={item.href}
-                    aria-current={item.isCurrent ? 'page' : undefined}
-                    className={cx(styles.navLink, item.isCurrent && styles.current)}
-                  >
-                    {item.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {navItems.length > 0 ? (
+            <nav aria-label={navigationLabel} className={styles.nav}>
+              <ul className={styles.navList}>
+                {navItems.map((item) => (
+                  <li key={item.id}>
+                    <a
+                      href={item.href}
+                      aria-current={item.isCurrent ? 'page' : undefined}
+                      className={cx(styles.navLink, item.isCurrent && styles.current)}
+                    >
+                      {item.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
           {actions ? <div className={styles.actions}>{actions}</div> : null}
         </div>
       </div>

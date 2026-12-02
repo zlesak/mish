@@ -17,6 +17,8 @@ const newest = { sortBy: 'updated', sortDir: 'desc' } as const;
 /** Rows a list shows, and how much the page reads to fill them. */
 export const limits = {
   reading: 3,
+  /** Reading-progress rows read to find three chapters still in progress (the fully read ones are dropped, #252). */
+  readingScan: 20,
   attempts: 5,
   /** Published quizzes read to find five the student has not taken (the done ones are subtracted). */
   quizzesScan: 20,
@@ -31,7 +33,7 @@ export const limits = {
 
 export function useStudentData() {
   return {
-    reading: useListChapterReadingProgress({ size: limits.reading }, { query }),
+    reading: useListChapterReadingProgress({ size: limits.readingScan }, { query }),
     attempts: useListMyAttempts({ state: 'in-progress', size: limits.attempts }, { query }),
     quizzes: useListQuizzes({ state: 'published', ...newest, size: limits.quizzesScan }, { query }),
     results: useListQuizResults(

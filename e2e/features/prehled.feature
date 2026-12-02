@@ -18,6 +18,7 @@ Požadavek: Přehled po přihlášení
     Když uživatel "carol" otevře přehled
     Pak vidí čtyři bloky přehledu studenta a žádný blok učitele
     A v bloku „Pokračovat ve čtení“ je jeho kapitola s postupem 2 z 3
+    A v bloku „Pokračovat ve čtení“ není jeho dočtená kapitola
     A v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz
     A přehled nehlásí žádnou chybu bloku
     A stránka přehledu nemá závažné porušení přístupnosti

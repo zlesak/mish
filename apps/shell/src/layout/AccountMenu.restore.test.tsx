@@ -35,6 +35,8 @@ describe('account menu during the silent session restore', () => {
     const pending = client.restore();
     const trigger = screen.getByRole('button', { name: i18n.t('account.menu', { ns: 'shell' }) });
     expect((trigger as HTMLButtonElement).disabled).toBe(true);
+    expect(trigger.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('link', { name: i18n.t('account.signIn', { ns: 'shell' }) })).toBeNull();
     fireEvent.click(trigger);
     expect(screen.queryByRole('menuitem')).toBeNull();
     await act(async () => {
