@@ -55,6 +55,9 @@ const chapter = {
   },
 };
 
+const IMAGE_OK = '665f1c2ab4a3e21f9c0d1e7a';
+const IMAGE_GONE = '665f1c2ab4a3e21f9c0d1e7b';
+
 // Reading progress (#88): what the server answers to GET, and every PUT the reader sent.
 interface ProgressState {
   lastSubchapterId: string | null;
@@ -79,6 +82,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : json({ type: 'about:blank', title: 'Down', status: batchStatus, code: 'SERVICE_UNAVAILABLE' }, batchStatus);
   // "Ověřte si znalosti" (M3-10) asks for the quizzes of the chapter: none here, so no section (QuizSection.test.tsx).
   if (url.pathname === '/api/quizzes') return json({ elements: [], total: 0, page: 0, size: 20 });
+  // R58: a stored image (only IMAGE_OK exists here); getChapterImage needs the token, the reader shows a blob: URL.
+  if (url.pathname === `/api/chapters/images/${IMAGE_OK}`)
+    return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { 'Content-Type': 'image/png' } });
   if (url.pathname === '/api/chapters/c1/reading-progress') {
     if (progressStatus !== 200)
       return json(
@@ -520,5 +526,46 @@ describe('a chapter that cannot be read', () => {
       await screen.findByRole('heading', { level: 1, name: t('reader.error.title') }, { timeout: 8000 }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: t('common.retry') })).toBeTruthy();
+  });
+});
+
+describe('images by id (R58, V11-5)', () => {
+  it('an image stored by id is fetched with the token and shown as a blob: URL; one that cannot load is skipped', async () => {
+    const blocks = chapter.content.blocks;
+    const image = (id: string, imageId: string, alt: string) => ({
+      id,
+      type: 'image',
+      data: { file: { imageId }, width: 40, height: 30, alt, caption: '' },
+    });
+    // The reading-progress fixture (#217) serves `chapterContent`; afterEach resets it.
+    chapterContent = {
+      blocks: [
+        blocks[0]!,
+        image('i1', IMAGE_OK, 'Hlavice zepředu'),
+        image('i2', IMAGE_GONE, 'Chybí'),
+        ...blocks.slice(1),
+      ],
+    };
+    const created: string[] = [];
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      // A real Blob, as the browser requires (a string here was the bug the stack run found).
+      if (!(blob instanceof Blob)) throw new TypeError('not a Blob');
+      created.push('blob:x');
+      return 'blob:https://app/img-1';
+    };
+    URL.revokeObjectURL = () => undefined;
+    try {
+      open();
+      const img = await screen.findByRole('img', { name: 'Hlavice zepředu' });
+      expect(img.getAttribute('src')).toBe('blob:https://app/img-1');
+      expect(img.getAttribute('width')).toBe('40');
+      expect(screen.queryByRole('img', { name: 'Chybí' })).toBeNull();
+      const asked = fetchSpy.mock.calls.map(([input]) => new URL(String(input), 'https://app').pathname);
+      expect(asked).toContain(`/api/chapters/images/${IMAGE_OK}`);
+      expect(created).toHaveLength(1);
+    } finally {
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+    }
   });
 });

@@ -218,7 +218,7 @@
       "AREA_LINK_MISSING": "The link “{text}” points to an area that is not in the model.",
       "CHAPTER_MAIN_MODEL_MISSING": "The chapter has no main model. Choose it under Subchapter models.",
       "BLOCK_INVALID": "This block cannot be saved. Change it or delete it.",
-      "DOCUMENT_TOO_LARGE": "The chapter is too large (at most 16 MB). Make images smaller or remove some.",
+      "DOCUMENT_TOO_LARGE": "The chapter is too large: its text and tables may have at most 2 MB, pasted images at most 16 MB together. Shorten the text, split the chapter or make the images smaller.",
       "LINK_TEXT_NOT_DESCRIPTIVE": "A link without descriptive text (“{text}”). Name it after where it leads.",
       "IMAGE_ALT_MISSING": "An image has no description for screen readers.",
       "SUBCHAPTER_WITHOUT_MODEL": "The subchapter “{title}” has no model; the chapter's main model is shown.",

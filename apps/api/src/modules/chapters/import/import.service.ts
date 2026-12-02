@@ -28,6 +28,7 @@ import {
 import { ModelsPublicApi } from '../../models';
 import { chapterLocation, idSchema } from '../chapter';
 import { ChaptersService } from '../chapters.service';
+import { prepareImage, storeImage } from '../images/image-store';
 import {
   ArchiveTooLargeError,
   deleteArchive,
@@ -342,6 +343,14 @@ export class MoodleImportService implements OnModuleInit {
     try {
       imported = await importMoodleArchive(gridFsSource(ctx.db, id, doc.size), {
         fileName,
+        // R58 (V11-5): images become chapter image files of the owner, metadata removed (FILE-025). They come from the
+        // archive scanned above (D3), so no second scan; a retried job leaves its first copies unused (FILE-027).
+        storeImage: async (bytes, mime) => {
+          const prepared = prepareImage(bytes, { policy: 'legacy', svg: mime === 'image/svg+xml' });
+          if (!prepared.ok) return { skip: { code: prepared.problem.code } };
+          const stored = await storeImage(ctx.db, prepared.image, { uploaderId: doc.ownerId, origin: 'import' });
+          return { imageId: stored._id };
+        },
         signal: AbortSignal.any([ctx.signal, deadline]),
       });
     } catch (e) {

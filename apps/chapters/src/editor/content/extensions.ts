@@ -8,6 +8,9 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { StarterKit } from '@tiptap/starter-kit';
 import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/content';
+
+/** The id of a stored chapter image (@mish/content/schema IMAGE_ID; not imported: zod stays off this chunk). */
+const IMAGE_ID = /^[0-9a-f]{24}$/;
 import { newBlockId } from './convert';
 
 /** Node types that are blocks of the document (one `data-bid` each). */
@@ -166,7 +169,10 @@ export const Caption = Node.create<CaptionOptions>({
   },
 });
 
-/** An image kept inside the document (data URL, R33) with its alt text and caption. */
+/**
+ * An image with its alt text and caption: a stored chapter image by id (R58, `data-image-id`, shown through a `blob:`
+ * URL or not at all while it loads), or a data URL the teacher just added (the server stores it as a file on save).
+ */
 export const ChapterImage = Image.extend({
   addAttributes() {
     return {
@@ -176,6 +182,7 @@ export const ChapterImage = Image.extend({
         parseHTML: (el: HTMLElement) => el.getAttribute('data-caption') ?? '',
         renderHTML: (attrs: Record<string, unknown>) => ({ 'data-caption': attrs['caption'] ?? '' }),
       },
+      imageId: htmlAttr('imageId', 'data-image-id'),
     };
   },
   // DEVCR-M2-10 MINOR 2: only an image kept in the document (a checked data URL, R33) is parsed; a pasted image from
@@ -185,11 +192,18 @@ export const ChapterImage = Image.extend({
     return [
       {
         tag: 'img[src]',
-        getAttrs: (el: HTMLElement) => (isAllowedImageUrl(el.getAttribute('src') ?? '') ? null : false),
+        getAttrs: (el: HTMLElement) =>
+          isAllowedImageUrl(el.getAttribute('src') ?? '') || isStoredImage(el) ? null : false,
       },
     ];
   },
 }).configure({ inline: false, allowBase64: true });
+
+/** A stored image (R58): a valid id, shown through this page's `blob:` URL or not yet (empty `src`); nothing else loads. */
+function isStoredImage(el: HTMLElement): boolean {
+  const src = el.getAttribute('src') ?? '';
+  return IMAGE_ID.test(el.getAttribute('data-image-id') ?? '') && (src === '' || src.startsWith('blob:'));
+}
 
 /** A piece of a Moodle import that could not be converted (M2-11): shown read-only, kept as it was. */
 export const Unconverted = Node.create({

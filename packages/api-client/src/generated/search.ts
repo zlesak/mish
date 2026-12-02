@@ -593,8 +593,12 @@ export interface ContentBlock {
  * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
  * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
  * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
- * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok), stejně jako nový zápis data URL. Uložené data URL převede migrace (DATA-005). Celý dokument má nejvýš 2 MiB
- * (dříve 16 MiB).
+ * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Přechodně (do V11-6, rozhodnutí orchestrátora) server
+ * blok s data URL (typy v1) uloží jako soubor ukládajícího se stejnými kontrolami jako nahrání (typ, rozměry,
+ * antivir, metadata; nejvýš 20 různých na jedno uložení) a nahradí ho `file.imageId`; uloží se vždy jen id.
+ * `width`/`height` doplní server z uloženého obrázku. Uložené data URL převede migrace (DATA-005). Uložený dokument (obrázky jako id) má nejvýš
+ * 2 MiB (dříve 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; požadavek uložení smí do V11-6 mít až
+ * 16 MiB, protože nese vložené obrázky jako data URL.
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */

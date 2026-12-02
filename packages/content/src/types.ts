@@ -64,15 +64,22 @@ export interface CodeBlock {
   data: { code: string };
 }
 
+/** The image of an image block: an uploaded file by id, or a URL (see ImageBlock). */
+export type ImageFile = { imageId: string } | { url: string };
+
 export interface ImageBlock {
   id: string;
   type: 'image';
   /**
-   * v1 keeps images inside the document as data URLs (PNG, JPEG, WebP, size limit; files come with #51 in v1.1).
+   * v1.1 (ADR 0007 R58, CH-033): a chapter stores an uploaded image by id (`{ imageId }`, read with
+   * `getChapterImage`); `{ url }` is a static or `blob:` URL (role guides, a resolved image) or, on its way to the
+   * server only, a data URL the server turns into a file. `width`/`height` are the stored image's (set by the server).
    * `alt` is required: the text for a screen reader (#49); an empty string is allowed and reported by the check.
    */
   data: {
-    file: { url: string };
+    file: ImageFile;
+    width?: number;
+    height?: number;
     alt: string;
     caption: InlineHtml;
     withBorder?: boolean;

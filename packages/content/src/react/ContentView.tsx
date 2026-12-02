@@ -218,15 +218,20 @@ function Block({
         </pre>
       );
     case 'image': {
-      // The renderer checks the source again: a document that bypassed the schema cannot load anything else.
-      if (!isImageAllowed(block.data.file.url)) return null;
+      // The renderer checks the source again: a document that bypassed the schema cannot load anything else. An image
+      // by id (R58) is shown once the caller has resolved it to an allowed `blob:` URL (useChapterImages); until then
+      // or when it cannot load, the block is skipped like any image that is not allowed.
+      const url = 'url' in block.data.file ? block.data.file.url : undefined;
+      if (url === undefined || !isImageAllowed(url)) return null;
       return (
         <figure className={styles['figure']}>
           <img
             className={[styles['image'], block.data.withBorder ? styles['bordered'] : undefined]
               .filter(Boolean)
               .join(' ')}
-            src={block.data.file.url}
+            src={url}
+            width={block.data.width}
+            height={block.data.height}
             alt={block.data.alt ?? ''}
             loading="lazy"
             decoding="async"

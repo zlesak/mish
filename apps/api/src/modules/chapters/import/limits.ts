@@ -46,13 +46,14 @@ export const IMPORT_LIMITS = Object.freeze({
   imageBytes: MAX_IMAGE_BYTES,
   svgBytes: MAX_SVG_BYTES,
   /**
-   * Base64 of all images in the new chapter. Leaves 4 MiB of the 16 MiB document (CONTENT_LIMITS.documentBytes) for
-   * text; images past it are skipped (CONTENT_LIMIT), never a document the save would refuse.
+   * Bytes (as base64) of the distinct images of one import. Since v1.1 (R58) images are stored as files and the
+   * document holds only ids, so this bounds the work and storage of one import, not the document; images past it are
+   * skipped (CONTENT_LIMIT). Without `storeImage` (the pure pipeline) it bounds the data URLs as before.
    */
   imagesInDocumentBytes: 12 * MiB,
   /**
-   * UTF-8 JSON of the whole new document: CONTENT_LIMITS.documentBytes minus 64 KiB for the chapter envelope, so the
-   * save never refuses an import; pages past it are skipped (CONTENT_LIMIT `document`).
+   * UTF-8 JSON of the whole new document as stored (images as ids): CONTENT_LIMITS.documentBytes (2 MiB) minus 64 KiB
+   * for the chapter envelope, so the save never refuses an import; pages past it are skipped (CONTENT_LIMIT `document`).
    */
   documentBytes: CONTENT_LIMITS.documentBytes - 64 * KiB,
   /** Blocks of the new chapter (CONTENT_LIMITS.blocks); later ones are skipped (CONTENT_LIMIT). */

@@ -23,11 +23,19 @@ export {
 
 export const CONTENT_LIMITS = Object.freeze({
   /**
-   * The whole document as UTF-8 JSON (DEVCR-M2-2 MINOR-3). The largest document of the old system (documentation
-   * "Zobrazit model", base64 images) has 8.4 MB; 16 MiB leaves room for a few 2 MiB images (2.8 MB of base64 each).
-   * M2-5 sets the body limit of chapter save and import (Nest `bodyLimits` and an nginx location) to this value.
+   * The stored document as UTF-8 JSON (DEVCR-M2-2 MINOR-3). Images are files since v1.1 (ADR 0007 R58, CH-033): a
+   * stored block carries only `file.imageId`, so 2 MiB is text and tables. The server checks it on the document it is
+   * about to store, after data URLs became ids (`storedDocumentBytes`). v1 had 16 MiB for base64 images; stored v1
+   * documents are converted by the migration (DATA-005).
    */
-  documentBytes: 16 * 1024 * 1024,
+  documentBytes: 2 * 1024 * 1024,
+  /**
+   * What one save request (and `parseContent`) may carry: until the editor uploads images itself (V11-6), it still
+   * sends pasted images as data URLs (each up to MAX_IMAGE_BYTES), which the server turns into files; so the request
+   * keeps v1's 16 MiB (DEVCR-V11-5 MAJOR-1, orchestrator option a). The body limits of chapter save (Nest `bodyLimits`,
+   * the nginx location) follow this value. V11-6 lowers it to documentBytes once the editor uploads directly.
+   */
+  requestBytes: 16 * 1024 * 1024,
   blocks: 2000,
   /** Characters of one inline-HTML field before sanitizing. */
   inline: 20_000,
@@ -38,6 +46,11 @@ export const CONTENT_LIMITS = Object.freeze({
   tableColumns: 20,
   alt: 1000,
 });
+
+/** An image id (`uploadChapterImage`): the server's ObjectId as 24 lowercase hex characters. */
+export const IMAGE_ID = /^[0-9a-f]{24}$/;
+/** The largest width and height of a chapter image (FILE-024). */
+export const MAX_IMAGE_DIMENSION = 8192;
 
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -63,6 +76,29 @@ const imageUrl = z.string().check(
     if (problem) ctx.addIssue({ code: 'custom', message: `image ${problem}`, params: { reason: `image-${problem}` } });
   }),
 );
+
+/**
+ * The image of a block (CH-033, ADR 0007 R58): `{ imageId }` of an uploaded image, or – transitional, until the editor
+ * uploads files itself (V11-6) – `{ url }` with a data URL that the server stores as a file on save and replaces by
+ * `{ imageId }` (orchestrator decision, V11-5), so nothing but an id is ever stored. Exactly one of the two.
+ */
+const imageFile = z.pipe(
+  z
+    .object({
+      imageId: z.optional(z.string().check(z.regex(IMAGE_ID))),
+      url: z.optional(imageUrl),
+    })
+    .check(
+      z.superRefine((file, ctx) => {
+        if ((file.imageId === undefined) === (file.url === undefined))
+          ctx.addIssue({ code: 'custom', message: 'image file', params: { reason: 'image-file' } });
+      }),
+    ),
+  z.transform((file): { imageId: string } | { url: string } =>
+    file.imageId !== undefined ? { imageId: file.imageId } : { url: file.url! },
+  ),
+);
+const dimension = z.optional(z.int().check(z.gte(1), z.lte(MAX_IMAGE_DIMENSION)));
 
 const block = z.discriminatedUnion('type', [
   z.object({ id: blockId, type: z.literal('paragraph'), data: z.object({ text: inline }) }),
@@ -106,7 +142,10 @@ const block = z.discriminatedUnion('type', [
     id: blockId,
     type: z.literal('image'),
     data: z.object({
-      file: z.object({ url: imageUrl }),
+      file: imageFile,
+      /** Filled by the server from the stored image (reserving space, CLS); a client's value is replaced. */
+      width: dimension,
+      height: dimension,
       alt: text(CONTENT_LIMITS.alt),
       caption: inline,
       withBorder: z.optional(z.boolean()),
@@ -169,6 +208,14 @@ function reasonOf(issue: z.core.$ZodIssue): string {
   return issue.code.replace(/_/g, '-');
 }
 
+/**
+ * The size of a document as stored (UTF-8 JSON), checked against CONTENT_LIMITS.documentBytes once its images are
+ * ids (the server, before it stores a chapter).
+ */
+export function storedDocumentBytes(content: unknown): number {
+  return utf8Length(JSON.stringify(content));
+}
+
 /** UTF-8 length of a string without encoding it. */
 export function utf8Length(text: string): number {
   let bytes = 0;
@@ -198,7 +245,7 @@ export function parseContent(input: unknown): ParseContentResult {
   } catch {
     json = undefined; // cyclic or BigInt: not JSON at all, the schema reports where
   }
-  if (json !== undefined && utf8Length(json) > CONTENT_LIMITS.documentBytes) return tooLarge;
+  if (json !== undefined && utf8Length(json) > CONTENT_LIMITS.requestBytes) return tooLarge;
   const result = chapterContentSchema.safeParse(input);
   if (result.success) return { ok: true, content: result.data };
   return {
@@ -213,7 +260,7 @@ export function parseContent(input: unknown): ParseContentResult {
 
 /** `parseContent` for the JSON text the API carries today (`ChapterInput.content`); invalid JSON points at the root. */
 export function parseContentJson(text: string): ParseContentResult {
-  if (utf8Length(text) > CONTENT_LIMITS.documentBytes) return tooLarge;
+  if (utf8Length(text) > CONTENT_LIMITS.requestBytes) return tooLarge;
   let input: unknown;
   try {
     input = JSON.parse(text);
