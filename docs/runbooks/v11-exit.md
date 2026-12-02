@@ -32,6 +32,7 @@ slibuje: okno se zavře bez sítě a otevře po jejím návratu, odpovědi z Ind
 git checkout main && git pull
 infra/deploy/build-images.sh                       # čistý strom; za proxy EXTRA_CA_FILE=…
 cp -n infra/staging.env.example infra/staging.env
+infra/deploy/ensure-keys.sh                        # ANALYTICS_LEARNER_KEY, jen když chybí (od fáze 3)
 SEED=1 infra/deploy/deploy.sh <verze>              # nasazení + verify.sh + seed
 ```
 

@@ -22,6 +22,7 @@ v `e2e.yml` (dnes lokální gate, [e2e.md](e2e.md#doba-běhu-lokální-gate-mís
 git checkout main && git pull
 infra/deploy/build-images.sh                       # čistý strom; za proxy EXTRA_CA_FILE=…
 cp -n infra/staging.env.example infra/staging.env
+infra/deploy/ensure-keys.sh                        # ANALYTICS_LEARNER_KEY, jen když chybí (od fáze 3)
 SEED=1 infra/deploy/deploy.sh <verze>              # nasazení + verify.sh + seed (3 modely, 2 kapitoly)
 ```
 
