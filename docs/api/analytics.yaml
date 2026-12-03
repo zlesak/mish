@@ -24,8 +24,9 @@ info:
     svých kvízů), nikdy aktivitu jednotlivce; správce všechny agregace a export. Studenti s námitkou (čl. 21) se
     z agregací vynechávají celí (AN-052).
 
-    **Kontrakt dopředu.** Všechny operace nesou `x-mish-status: planned` a v popisu položku, která je implementuje
-    (AN-5…AN-9, ADR 0007 „Kontrakty dopředu“); aplikace pro ně zatím nemá route (`404`).
+    **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
+    `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
+    `ingestLearningEvents` (AN-7); ostatní čekají na AN-5, AN-6, AN-8 a AN-9.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -62,7 +63,6 @@ paths:
         běžícího pokusu volajícího), se zahodí a jen započte (AN-044). Hodnoty server ořízne (AN-045): doba na
         30 min, počty gest na 10 000, UV na násobky 1/256. Čas záznamu je čas přijetí serverem, ne čas klienta.
         Log příjmu nese jen počty, nikdy pseudonym ani obsah události (S9).
-      x-mish-status: planned
       x-mish-roles: []
       x-mish-permission: [learning-event.ingest]
       requestBody:

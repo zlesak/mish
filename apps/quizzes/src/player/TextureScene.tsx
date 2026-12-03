@@ -3,7 +3,8 @@
 // files and the letters only (`fromQuizModel`: no CSV, no names), in letters mode, so nothing but a letter can show.
 // Its own area list stays hidden: the player's radios and the result's text are the one control and the one answer.
 import { getAccessToken } from '@mish/auth';
-import { fromQuizModel, ModelViewer, type ViewerArea } from '@mish/3d-viewer';
+import { fromQuizModel, ModelViewer, type AreaPick, type ViewerArea } from '@mish/3d-viewer';
+import { useLearningCollector } from '@mish/learning';
 import type { AttemptModel, TextureClickAttemptQuestionLettersItem } from '@mish/api-client/assessment';
 
 export interface TextureSceneProps {
@@ -16,6 +17,8 @@ export interface TextureSceneProps {
   onSelectLetter?: (letter: string) => void;
   /** The correct letter of a result, only when the API sent the answer (R47): outlined on the model. */
   correctLetter?: string | null;
+  /** The quiz of the running attempt: a click on the model goes to T2 as an `area-select` in it (AN-7, R81). */
+  quizId?: string;
 }
 
 export default function TextureScene({
@@ -25,7 +28,9 @@ export default function TextureScene({
   selectedLetter,
   onSelectLetter,
   correctLetter,
+  quizId,
 }: TextureSceneProps) {
+  const learning = useLearningCollector();
   const input = fromQuizModel(model, { textureId, letters });
   const areas = input?.areas ?? [];
   const highlighted = areas.find((a) => a.letter === selectedLetter) ?? null;
@@ -45,8 +50,19 @@ export default function TextureScene({
       // words, so the viewer's own area list would be a second control of the same choice (M3-9 follow-up).
       areaList="hidden"
       highlightedArea={highlighted}
-      onAreaSelect={(area: ViewerArea | null) => {
+      onAreaSelect={(area: ViewerArea | null, pick?: AreaPick) => {
         if (area?.letter && onSelectLetter) onSelectLetter(area.letter);
+        // T2 (R81): where on the texture the student clicked, only while answering (not a result) and only a click
+        // on the model itself (a pick with UV), never the letter radios. The server keeps it only during the attempt.
+        if (learning && onSelectLetter && quizId && pick?.uv && pick.textureId !== null)
+          learning.push({
+            kind: 'area-select',
+            modelId: model.modelId,
+            textureId: pick.textureId,
+            uv: pick.uv,
+            context: 'quiz',
+            quizId,
+          });
       }}
       {...(correct ? { correctArea: { textureId: correct.textureId, color: correct.color } } : {})}
       getToken={getAccessToken}

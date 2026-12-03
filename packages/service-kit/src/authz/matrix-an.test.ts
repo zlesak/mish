@@ -45,11 +45,14 @@ const AN_OPERATIONS = {
   downloadLearningExport: ['analytics.export-download'],
 } as const;
 
+/** Operations whose item has landed (the route exists, `x-mish-status: planned` dropped with it). */
+const IMPLEMENTED = new Set<string>(['ingestLearningEvents']);
+
 describe('phase 3 matrix and contract (ADR 0008)', () => {
-  it('every analytics operation is described ahead (planned), names its AN item and maps to its actions', () => {
+  it('every analytics operation is described ahead (planned until its item lands), names its AN item and maps to its actions', () => {
     expect(ops.map((o) => o.operationId).sort()).toEqual(Object.keys(AN_OPERATIONS).sort());
     for (const op of ops) {
-      expect(op['x-mish-status'], op.operationId).toBe('planned');
+      expect(op['x-mish-status'], op.operationId).toBe(IMPLEMENTED.has(op.operationId) ? undefined : 'planned');
       expect(/implementuje AN-\d+/.test(op.description ?? ''), op.operationId).toBe(true);
       expect(matrix.operations.get(op.operationId), op.operationId).toEqual(
         AN_OPERATIONS[op.operationId as keyof typeof AN_OPERATIONS],
@@ -57,7 +60,7 @@ describe('phase 3 matrix and contract (ADR 0008)', () => {
     }
   });
 
-  it('fail closed: no new action covers an operation the app serves today (all AN actions list only planned ones)', () => {
+  it('fail closed: a new action covers only analytics operations (planned ones, or those whose item has landed)', () => {
     const planned = new Set(ops.map((o) => o.operationId));
     const anActions = new Set(Object.values(AN_OPERATIONS).flat());
     for (const id of anActions) {

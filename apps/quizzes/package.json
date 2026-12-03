@@ -17,6 +17,7 @@
     "@mish/content": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
+    "@mish/learning": "workspace:*",
     "@mish/model-files": "workspace:*",
     "@mish/quiz-core": "workspace:*",
     "@mish/ui": "workspace:*",

@@ -306,7 +306,7 @@ describe('collection stays off in production (R74)', () => {
     expect(active.filter((l) => l.startsWith('ANALYTICS_LEARNER_KEY'))).toEqual(['ANALYTICS_LEARNER_KEY=']);
     // Only e2e stacks switch collection on, and they get a random key.
     const stack = fs.readFileSync(path.join(repo, 'e2e/scripts/stack.sh'), 'utf8');
-    expect(stack).toContain(`echo 'FEATURE_FLAGS={"analytics.collect":true}' >>"$ENV_FILE"`);
+    expect(stack).toContain(`echo 'FEATURE_FLAGS={"analytics.collect":true,"analytics.client":true}' >>"$ENV_FILE"`);
     expect(stack).toContain('infra/deploy/ensure-keys.sh" "$ENV_FILE"');
   });
 });
@@ -459,15 +459,17 @@ describe('monthly rollup (R70, R73)', () => {
 });
 
 describe('module boundaries (AR-03, R72)', () => {
-  it('nobody but app.module imports `analytics`; producers use the kit’s LearningEventPublisher', () => {
+  it('nobody but the app’s composition (app.module, configure-app) imports `analytics`; producers use the kit’s LearningEventPublisher', () => {
     const src = path.resolve(__dirname, '../..');
+    // configure-app sets the 8 kB body limit of the browser ingest (AN-7), like the limits of the other modules.
+    const composition = [path.join(src, 'app.module.ts'), path.join(src, 'configure-app.ts')];
     const offenders: string[] = [];
     const walk = (dir: string) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
           if (full !== __dirname) walk(full);
-        } else if (/\.tsx?$/.test(entry.name) && full !== path.join(src, 'app.module.ts')) {
+        } else if (/\.tsx?$/.test(entry.name) && !composition.includes(full)) {
           const text = fs.readFileSync(full, 'utf8');
           if (/from\s+['"][^'"]*(modules\/analytics|\.\.\/analytics)(\/[^'"]*)?['"]/.test(text)) offenders.push(full);
         }

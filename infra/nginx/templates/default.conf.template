@@ -56,6 +56,12 @@ limit_req_zone $binary_remote_addr zone=login:10m rate=30r/s;
 # volume (W12). 1 r/s per address would have blinded RUM exactly under classroom load (DEVCR-V4).
 limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 
+# Learning events from the browser (POST /api/learning-events, AN-7, ADR 0008 R79): one batch per student every 30 s
+# at most, plus one when a page is hidden. A class of 300 behind one university NAT address sends ~10 batches a second
+# (nfr.md), so 20 r/s with a burst of 40 per address leaves it room and still stops one address from flooding. The app
+# limits per user (120 events a minute) and per process (6 000) behind it (AN-043); k6 learning.js checks it (AN-10).
+limit_req_zone $binary_remote_addr zone=learning:10m rate=20r/s;
+
 # Model uploads and the Moodle import: teacher-only writes that start work (antivirus, processing, import).
 # Since ADR 0005 R30 a model is uploaded file by file: a model with 10 textures and their CSVs is ~22 uploads plus
 # one createModel, sent in a few seconds, and several teachers may share one university NAT address (nfr.md: 2
@@ -273,6 +279,20 @@ server {
     location ~* ^/api/rum/?$ {
         limit_req zone=api burst=500 nodelay;
         limit_req zone=rum burst=100 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    # Learning events (AN-7): personal, with a token, so not a RUM-like public beacon, but just as chatty. Its own zone
+    # on top of the API floor; a regex like RUM's, so /api/learning-events/ or another letter case cannot step around
+    # it (the app routes strictly and answers 404 there). The 8 kB body limit is the app's (413 problem+json before the
+    # guards); 16 KiB here stops anything far larger at the gateway, as for answer saves.
+    location ~* ^/api/learning-events/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=learning burst=40 nodelay;
+        client_max_body_size 16k;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;

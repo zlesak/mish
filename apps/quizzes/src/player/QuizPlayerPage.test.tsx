@@ -29,15 +29,22 @@ vi.mock('@mish/3d-viewer', () => ({
   }),
   ModelViewer: (props: Record<string, unknown>) => {
     viewerProps.last = props;
-    const areas = props['areas'] as { letter: string }[];
-    const select = props['onAreaSelect'] as (a: unknown) => void;
+    const areas = props['areas'] as { letter: string; textureId: string }[];
+    const select = props['onAreaSelect'] as (a: unknown, pick: unknown) => void;
     return (
       <div
         data-testid="viewer"
         data-highlighted={(props['highlightedArea'] as { letter?: string } | null)?.letter ?? ''}
       >
         {areas.map((a) => (
-          <button key={a.letter} type="button" onClick={() => select(a)}>
+          <button
+            key={a.letter}
+            type="button"
+            // A click on the model: the viewer's pick carries the texture and the UV of the hit (AN-7).
+            onClick={() =>
+              select(a, { modelId: 'm1', textureId: a.textureId, color: '#000000', questionId: null, uv: [0.123, 0.5] })
+            }
+          >
             {`model-${a.letter}`}
           </button>
         ))}
@@ -45,6 +52,12 @@ vi.mock('@mish/3d-viewer', () => ({
     );
   },
 }));
+// T2 (AN-7): the page's learning collector, null (flag off) unless a test sets one.
+const learning = vi.hoisted(() => ({
+  collector: null as null | { push: (e: unknown) => void },
+  pushed: [] as unknown[],
+}));
+vi.mock('@mish/learning', () => ({ useLearningCollector: () => learning.collector }));
 // The lazy model chunk resolves from the module cache (CONTEXT: preload lazy chunks in component tests).
 await import('./TextureScene');
 await import('./EndingDialog');
@@ -100,6 +113,7 @@ beforeAll(async () => {
 const savers = new Set<AnswerSaver>();
 beforeEach(() => {
   viewerProps.last = null;
+  learning.collector = null;
   const setEvents = AnswerSaver.prototype.setEvents;
   vi.spyOn(AnswerSaver.prototype, 'setEvents').mockImplementation(function (this: AnswerSaver, events) {
     savers.add(this);
@@ -801,6 +815,30 @@ describe('answering and saving (R48)', () => {
       (within(q6).getByRole('radio', { name: t('player.texture.letter', { letter: 'C' }) }) as HTMLInputElement)
         .checked,
     ).toBe(true);
+  });
+
+  it('AN-7 (R81): a click on the model goes to T2 as an area-select of this quiz; a letter radio does not', async () => {
+    learning.pushed = [];
+    learning.collector = { push: (e) => void learning.pushed.push(e) };
+    const fake = api({ 'PUT /api/attempts/a1/answers/q6': saving() });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
+    const q6 = await question('Označte oblast.');
+    await user.click(await within(q6).findByRole('button', { name: 'model-C' }));
+    await user.click(within(q6).getByRole('radio', { name: t('player.texture.letter', { letter: 'A' }) }));
+    expect(learning.pushed).toEqual([
+      {
+        kind: 'area-select',
+        modelId: 'm1',
+        textureId: 't-oblasti',
+        uv: [0.123, 0.5],
+        context: 'quiz',
+        quizId: 'quiz1',
+      },
+    ]);
   });
 
   it('R48: without connection the save is kept and retried, with a banner', async () => {

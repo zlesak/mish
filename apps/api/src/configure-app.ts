@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } from '@mish/service-kit';
 import express, { type Express } from 'express';
+import { LEARNING_EVENTS_BODY_LIMIT, LEARNING_EVENTS_PATH } from './modules/analytics';
 import { ATTEMPT_ANSWER_BODY_LIMIT, ATTEMPT_ANSWER_BODY_LIMIT_PATH } from './modules/assessment';
 import {
   CHAPTER_BODY_LIMIT,
@@ -62,6 +63,8 @@ export function configureApp<T extends INestApplication>(app: T): T {
   applyServiceKit(app, {
     bodyLimits: {
       [`/${API_PREFIX}/rum`]: RUM_BODY_LIMIT,
+      // Learning events from the browser (AN-042): at most 20 small events, 8 kB like RUM, 413 before the guards.
+      [LEARNING_EVENTS_PATH]: LEARNING_EVENTS_BODY_LIMIT,
       [CHAPTER_BODY_LIMIT_PATH]: {
         limit: CHAPTER_BODY_LIMIT,
         roles: rolesOf(CHAPTER_WRITE_OPERATIONS),

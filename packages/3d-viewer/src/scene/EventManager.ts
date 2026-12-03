@@ -111,6 +111,7 @@ export class EventManager {
         textureId: lastSelectedTextureId,
         color,
         questionId: currentModel.question,
+        uv: [hit.uv.x, hit.uv.y],
       });
     };
   }

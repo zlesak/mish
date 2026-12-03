@@ -22,8 +22,9 @@
  * svých kvízů), nikdy aktivitu jednotlivce; správce všechny agregace a export. Studenti s námitkou (čl. 21) se
  * z agregací vynechávají celí (AN-052).
  *
- * **Kontrakt dopředu.** Všechny operace nesou `x-mish-status: planned` a v popisu položku, která je implementuje
- * (AN-5…AN-9, ADR 0007 „Kontrakty dopředu“); aplikace pro ně zatím nemá route (`404`).
+ * **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
+ * `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
+ * `ingestLearningEvents` (AN-7); ostatní čekají na AN-5, AN-6, AN-8 a AN-9.
  *
  * OpenAPI spec version: 0.1.0
  */

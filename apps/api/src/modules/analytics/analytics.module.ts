@@ -12,8 +12,9 @@ import { ANALYTICS_CLOCK, RollupScheduler, type Clock } from './rollup.scheduler
  * `analytics_*` collections, the consumer of `LearningEventRecorded`, the monthly rollup and the erasure port. Global,
  * because it provides the kit's LearningEventPublisher bound to its key and to the flag `analytics.collect` (R74,
  * AN-007): producers (`chapters`, `assessment`) inject that class from @mish/service-kit and never import this module
- * (only app.module does; a test pins it). No HTTP routes yet: the analytics operations of docs/api stay planned until
- * their items (AN-5…AN-9) add them.
+ * (only app.module does; a test pins it). No HTTP routes here: the browser ingest (AN-7) is its own module
+ * `ingest/` (LearningIngestModule, registered by app.module: it needs the chapters, models and assessment modules, which
+ * this module, used by their producers, must not import); the other operations stay planned until AN-5…AN-9.
  */
 @Global()
 @Module({
