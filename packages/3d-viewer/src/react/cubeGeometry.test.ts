@@ -1,7 +1,23 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CAMERA_POSITION, DEFAULT_TARGET, PRESET_DIRECTIONS, VIEW_PRESETS } from '../scene/CameraActions';
-import { CUBE_FACES, cubeMatrix, cubeTransform, DEFAULT_CAMERA_TURN, faceTransform } from './cubeGeometry';
+import {
+  DEFAULT_CAMERA_POSITION,
+  DEFAULT_TARGET,
+  PRESET_DIRECTIONS,
+  VIEW_PRESETS,
+  viewDirection,
+  type ViewPreset,
+} from '../scene/CameraActions';
+import {
+  CUBE_DIRECTIONS,
+  CUBE_FACES,
+  cubeMatrix,
+  cubeNavigation,
+  cubeTransform,
+  DEFAULT_CAMERA_TURN,
+  faceTransform,
+  viewTurn,
+} from './cubeGeometry';
 
 // VUI: the view cube is CSS 3D. Its transform turns the model's axes the way the camera sees them; each face lies on
 // its axis. Checked here with the matrices themselves (jsdom draws nothing): the face of the axis the camera looks
@@ -78,5 +94,107 @@ describe('VUI view cube geometry', () => {
     expect(faceTransform(plusX)).toBe(
       'matrix3d(0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1) translateZ(var(--cube-half))',
     );
+  });
+});
+
+// #280: looking straight at a face, the other faces are hidden behind it. The cube's arrows and the edges of the face
+// in front go to the neighbouring faces: the one whose side of the cube lies in that direction on the screen.
+describe('#280 neighbours of the view (cubeNavigation)', () => {
+  type Neighbours = Record<'left' | 'right' | 'up' | 'down', ViewPreset>;
+  // What a person sees: from +Z (the front of a model facing +z) +X is on the right and +Y on top; from above (+Y,
+  // the +z side at the top of the screen, CameraActions PRESET_DIRECTIONS) +X is on the left.
+  const NEIGHBOURS: Record<ViewPreset, Neighbours> = {
+    '+z': { left: '-x', right: '+x', up: '+y', down: '-y' },
+    '-z': { left: '+x', right: '-x', up: '+y', down: '-y' },
+    '+x': { left: '+z', right: '-z', up: '+y', down: '-y' },
+    '-x': { left: '-z', right: '+z', up: '+y', down: '-y' },
+    '+y': { left: '+x', right: '-x', up: '+z', down: '-z' },
+    '-y': { left: '-x', right: '+x', up: '+z', down: '-z' },
+  };
+
+  it.each(VIEW_PRESETS)('#280 seen from %s: that face is in front, face-on, with its four neighbours', (preset) => {
+    const nav = cubeNavigation(cameraFrom(PRESET_DIRECTIONS[preset]));
+    expect(nav.front).toBe(preset);
+    expect(nav.faceOn).toBe(true);
+    const { left, right, up, down } = nav;
+    expect({ left, right, up, down }).toEqual(NEIGHBOURS[preset]);
+    // The same thing the cube draws: the face beyond the right edge is the one whose normal is this face's right.
+    const face = CUBE_FACES.find((f) => f.preset === preset)!;
+    expect(CUBE_FACES.find((f) => f.preset === right)!.normal).toEqual(face.right);
+    expect(CUBE_FACES.find((f) => f.preset === down)!.normal).toEqual(face.down);
+  });
+
+  // DEVCR M1: over the poles. A step up or down from a side face arrives with that face on the side of the screen it
+  // left by, so the opposite arrow goes back and the same arrow goes on to the face behind.
+  const OPPOSITE: Record<string, ViewPreset> = { '+z': '-z', '-z': '+z', '+x': '-x', '-x': '+x' };
+  it.each(['+z', '-z', '+x', '-x'] as ViewPreset[])(
+    '#280 from %s: up then down, and down then up, return to it; twice the same way reaches the opposite face',
+    (side) => {
+      const start = cubeNavigation(viewTurn(side));
+      const above = cubeNavigation(viewTurn(start.up, side));
+      expect(above).toMatchObject({ front: '+y', faceOn: true, down: side, up: OPPOSITE[side] });
+      const below = cubeNavigation(viewTurn(start.down, side));
+      expect(below).toMatchObject({ front: '-y', faceOn: true, up: side, down: OPPOSITE[side] });
+      // A pure pitch: what was to the left and right of the side face still is.
+      for (const pole of [above, below]) {
+        expect(pole.left).toBe(start.left);
+        expect(pole.right).toBe(start.right);
+      }
+    },
+  );
+
+  it('#280 viewTurn is the orientation the camera arrives with: the scene’s own direction, up +y', () => {
+    for (const preset of VIEW_PRESETS) {
+      const same = (a: readonly number[], b: readonly number[]) =>
+        expect(Math.abs(a.reduce((sum, n, i) => sum + n * b[i]!, 0))).toBeCloseTo(1, 12);
+      same(viewTurn(preset), cameraFrom(viewDirection(preset)));
+      same(viewTurn(preset, '+x'), cameraFrom(viewDirection(preset, '+x')));
+    }
+    // The face click keeps the fixed top view (+z side at the top of the screen).
+    expect(cubeNavigation(viewTurn('+y'))).toMatchObject({ up: '+z', down: '-z', left: '+x', right: '-x' });
+  });
+
+  it('#280 an oblique view steps from its nearest face (the default 3/4 view: from +Z), and is not face-on', () => {
+    const nav = cubeNavigation(DEFAULT_CAMERA_TURN);
+    expect(nav).toEqual({ front: '+z', faceOn: false, ...NEIGHBOURS['+z'] });
+    // Past 45° the nearest face is the next one.
+    expect(cubeNavigation(cameraFrom([-1, 0, 0.9])).front).toBe('-x');
+    expect(cubeNavigation(cameraFrom([0.2, 1, 0.3])).front).toBe('+y');
+  });
+
+  it('#280 face-on holds for one keyboard turn (7.5°) and ends with the second; a face turned in its plane is not face-on', () => {
+    const yaw = (degrees: number) => {
+      const a = THREE.MathUtils.degToRad(degrees);
+      return cameraFrom([Math.sin(a), 0, Math.cos(a)]);
+    };
+    expect(cubeNavigation(yaw(7.5)).faceOn).toBe(true);
+    expect(cubeNavigation(yaw(15)).faceOn).toBe(false);
+    // The same upwards (↑ pressed once, twice): the sides stay level with the screen, the face tilts away.
+    const pitch = (degrees: number) => {
+      const a = THREE.MathUtils.degToRad(degrees);
+      return cameraFrom([0, Math.sin(a), Math.cos(a)]);
+    };
+    expect(cubeNavigation(pitch(7.5)).faceOn).toBe(true);
+    expect(cubeNavigation(pitch(15)).faceOn).toBe(false);
+    // From above, turned 45° around the pole: +Y fills the view, but as a diamond – its edges are not left/right/up/down.
+    const diamond = cubeNavigation(cameraFrom([0.007, 1, -0.007]));
+    expect(diamond.front).toBe('+y');
+    expect(diamond.faceOn).toBe(false);
+  });
+
+  it('#280 from any view the four directions are four different faces, none the front or its opposite', () => {
+    const axis = (preset: ViewPreset) => preset[1];
+    for (let i = 0; i < 200; i++) {
+      // Deterministic spread of directions over the sphere (golden-angle spiral), poles excluded as in the orbit.
+      const y = 0.98 - (1.96 * i) / 199;
+      const a = i * 2.399963;
+      const r = Math.sqrt(1 - y * y);
+      const nav = cubeNavigation(cameraFrom([r * Math.cos(a), y, r * Math.sin(a)]));
+      const targets = CUBE_DIRECTIONS.map((direction) => nav[direction]);
+      expect(new Set(targets).size).toBe(4);
+      expect(targets.map(axis)).not.toContain(axis(nav.front));
+      expect(axis(nav.left)).toBe(axis(nav.right));
+      expect(axis(nav.up)).toBe(axis(nav.down));
+    }
   });
 });

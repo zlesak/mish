@@ -15,8 +15,7 @@
     "zoomIn": "Přiblížit",
     "zoomOut": "Oddálit",
     "reset": "Výchozí pohled",
-    "rotatePad": "Otáčení a přiblížení",
-    "panPad": "Posun",
+    "panMode": "Posun místo otáčení",
     "panUp": "Posunout nahoru",
     "panDown": "Posunout dolů",
     "panLeft": "Posunout vlevo",
@@ -24,6 +23,18 @@
     "focusArea": "Zaměřit oblast",
     "viewCube": "Pohledy z os X, Y a Z",
     "viewFrom": "Pohled z {axis}",
+    "neighbour": {
+      "up": "Nahoru: pohled z {axis}",
+      "left": "Vlevo: pohled z {axis}",
+      "right": "Vpravo: pohled z {axis}",
+      "down": "Dolů: pohled z {axis}"
+    },
+    "edge": {
+      "up": "Horní hrana: pohled z {axis}",
+      "left": "Levá hrana: pohled z {axis}",
+      "right": "Pravá hrana: pohled z {axis}",
+      "down": "Dolní hrana: pohled z {axis}"
+    },
     "fullscreen": "Celá obrazovka",
     "exitFullscreen": "Ukončit celou obrazovku",
     "shortcut": "{label} ({key})"
@@ -37,9 +48,7 @@
     "background": "Pozadí",
     "backgroundDefault": "Výchozí",
     "backgroundColor": "Barva",
-    "backgroundImage": "Obrázek",
-    "color": "Barva pozadí",
-    "image": "Obrázek pozadí"
+    "color": "Barva pozadí"
   },
   "progress": {
     "label": "Průběh načítání modelu",

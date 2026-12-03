@@ -75,6 +75,8 @@ const VIEWPORTS: Record<string, { width: number; height: number }> = {
   'viewport-393': PHONE,
   'viewport-640': { width: 640, height: 450 },
   'viewport-320': { width: 320, height: 568 },
+  /** #280: a low window, where a fullscreen stage is at its smallest height. */
+  'viewport-low': { width: 800, height: 320 },
 };
 let defaultViewport: { width: number; height: number } | null = null;
 

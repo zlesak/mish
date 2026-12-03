@@ -18,8 +18,8 @@ export const SceneSetup = {
 
   /**
    * Scene without a background: the renderer is transparent, so the container's background (a design token, light or
-   * dark mode) shows through. The old default was a 4.5 MB BMP skybox; a cube map stays available through
-   * `ThreeJSScene.setBackground`.
+   * dark mode) shows through. The old default was a 4.5 MB BMP skybox; a host can only set a colour
+   * (`ThreeJSScene.setBackground`).
    */
   createScene(): THREE.Scene {
     return new THREE.Scene();

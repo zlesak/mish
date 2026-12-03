@@ -60,7 +60,6 @@ describe('VUI appearance panel', () => {
     const select = screen.getByLabelText('Pozadí');
 
     expect(screen.queryByLabelText('Barva pozadí')).toBeNull();
-    expect(screen.queryByLabelText('Obrázek pozadí')).toBeNull();
 
     await userEvent.selectOptions(select, 'color');
     expect(onBackgroundChange).toHaveBeenLastCalledWith({ type: 'color', value: '#000000' });
@@ -69,22 +68,21 @@ describe('VUI appearance panel', () => {
 
     await userEvent.selectOptions(select, 'default');
     expect(onBackgroundChange).toHaveBeenLastCalledWith(null);
-
-    await userEvent.selectOptions(select, 'image');
-    expect(screen.getByLabelText('Obrázek pozadí')).toBeTruthy();
+    expect(screen.queryByLabelText('Barva pozadí')).toBeNull();
   });
 
-  it('reads a background image upload as a data URL', async () => {
+  it('#280 the background is the default or a colour: no image choice and no file field', async () => {
     const { onBackgroundChange, toggle } = await setup();
     await userEvent.click(toggle);
-    await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'image');
-    await userEvent.upload(screen.getByLabelText('Obrázek pozadí'), new File(['x'], 'bg.png', { type: 'image/png' }));
-    await vi.waitFor(() =>
-      expect(onBackgroundChange).toHaveBeenLastCalledWith({
-        type: 'image',
-        value: expect.stringMatching(/^data:image\/png;base64,/),
-      }),
-    );
+    const select = screen.getByLabelText<HTMLSelectElement>('Pozadí');
+    expect([...select.options].map((option) => [option.value, option.textContent])).toEqual([
+      ['default', 'Výchozí'],
+      ['color', 'Barva'],
+    ]);
+    await userEvent.selectOptions(select, 'color');
+    const panel = screen.getByRole('group', { name: 'Vzhled scény' });
+    expect(panel.querySelector('input[type="file"]')).toBeNull();
+    expect(onBackgroundChange.mock.calls.every(([spec]) => spec === null || spec.type === 'color')).toBe(true);
   });
 
   it('every field is attached to its own label', async () => {
@@ -94,7 +92,5 @@ describe('VUI appearance panel', () => {
     expect(screen.getByLabelText('Pozadí').tagName).toBe('SELECT');
     await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'color');
     expect(screen.getByLabelText('Barva pozadí').getAttribute('type')).toBe('color');
-    await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'image');
-    expect(screen.getByLabelText('Obrázek pozadí').getAttribute('type')).toBe('file');
   });
 });

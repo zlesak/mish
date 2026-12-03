@@ -4,7 +4,7 @@ import type { CameraActions } from '../scene/CameraActions';
 import { ViewerControls } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
-// The control panel of the viewer (#268) on its own, inside the viewer's stage, without WebGL: a placeholder stands in
+// The control panel of the viewer (#268; compact and closed by default since #280) on its own, inside the viewer's stage, without WebGL: a placeholder stands in
 // for the canvas, the camera operations are spies. The test-runner runs axe in light and dark mode, checks 320 px and
 // every tooltip; stories tagged `viewport-393` are rendered at the width of an iPhone 16 (393 px) from the start.
 
@@ -48,16 +48,55 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Desktop: the panel open over the bottom-right corner of the stage, an area selected ("Zaměřit oblast" enabled). */
+/** #280: closed from the start on every screen – the toggle (a controller icon) and fullscreen, nothing else. */
+export const Closed: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const toggle = page.getByRole('button', { name: 'Zobrazit ovládání modelu' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Celá obrazovka' })).toBeVisible();
+    await expect(page.queryByRole('button', { name: 'Přiblížit' })).toBeNull();
+    // One column of two 44 px buttons in the corner.
+    await expect(page.getByRole('group', { name: 'Ovládání modelu' }).getBoundingClientRect().width).toBeLessThan(72);
+  },
+};
+
+/** Opens the panel and leaves the toggle, so the runner sees its tooltip like every other (#255). */
+async function openPanel(canvasElement: HTMLElement) {
+  const toggle = within(canvasElement).getByRole('button', { name: 'Zobrazit ovládání modelu' });
+  await userEvent.click(toggle);
+  toggle.blur();
+}
+
+/**
+ * Desktop, opened: one pad over the bottom-right corner of the stage (#280: about 208 px wide; the two pads side by
+ * side were about 356 px), an area selected ("Zaměřit oblast" enabled).
+ */
 export const Desktop: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement);
+    await openPanel(canvasElement);
+    await expect(page.getByRole('group', { name: 'Ovládání modelu' }).getBoundingClientRect().width).toBeLessThan(220);
     await userEvent.click(page.getByRole('button', { name: 'Otočit vlevo' }));
     await expect(args.actions?.rotateLeft).toHaveBeenCalled();
-    await userEvent.click(page.getByRole('button', { name: 'Posunout vlevo' }));
-    await expect(args.actions?.panLeft).toHaveBeenCalled();
     await userEvent.click(page.getByRole('button', { name: 'Zaměřit oblast' }));
     await expect(args.onFocusArea).toHaveBeenCalledTimes(1);
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/** The pad's switch on: the same four buttons pan (straight arrows, "Posunout …"), the switch is filled. */
+export const PanMode: Story = {
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement);
+    await openPanel(canvasElement);
+    const mode = page.getByRole('button', { name: 'Posun místo otáčení' });
+    await userEvent.click(mode);
+    await expect(mode).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(page.getByRole('button', { name: 'Posunout vlevo' }));
+    await expect(args.actions?.panLeft).toHaveBeenCalled();
+    await expect(page.queryByRole('button', { name: 'Otočit vlevo' })).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
   },
 };
 
@@ -65,11 +104,12 @@ export const Desktop: Story = {
 export const NoAreaSelected: Story = {
   args: { canFocusArea: false },
   play: async ({ canvasElement }) => {
+    await openPanel(canvasElement);
     await expect(within(canvasElement).getByRole('button', { name: 'Zaměřit oblast' })).toBeDisabled();
   },
 };
 
-/** In fullscreen the bar's button leaves it. */
+/** In fullscreen the bar's button leaves it (reachable with the panel closed). */
 export const InFullscreen: Story = {
   args: { fullscreen: { active: true, onToggle: fn() } },
   play: async ({ canvasElement }) => {
@@ -91,7 +131,7 @@ export const Mobile: Story = {
     const bar = page.getByRole('group', { name: 'Ovládání modelu' });
     await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     await userEvent.click(toggle);
-    await expect(page.getByRole('group', { name: 'Posun' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Posun místo otáčení' })).toBeVisible();
     await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     // The pressed toggle hides its tooltip until focus moves (#255); leave the focus so the runner sees every tooltip.
     toggle.blur();

@@ -96,10 +96,12 @@ export interface SceneCallbacks {
 }
 
 /**
- * Scene background: a colour (CSS colour or number) or an image URL (downloaded with `fetch` and the token, R16). The
- * old cube-map skybox is gone: Three.js loads cube faces through `<img>`, which cannot send `Authorization`.
+ * Scene background: a colour (CSS colour or number); without one the stage's token colour shows through. The image
+ * background is gone (#280): the picked file reached the scene as a `data:` URL fetched with the token, which the
+ * release's CSP (`connect-src 'self' blob:`) refuses, so it never showed. The cube-map skybox went earlier: Three.js
+ * loads cube faces through `<img>`, which cannot send `Authorization`.
  */
-export type BackgroundSpec = { type: 'color'; value: string | number } | { type: 'image'; value: string };
+export type BackgroundSpec = { type: 'color'; value: string | number };
 
 /**
  * Which texture an area highlight is drawn on: `main` (default) – the area colour blended over the main texture (models

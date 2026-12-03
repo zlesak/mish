@@ -301,8 +301,11 @@ for (const [width, colorScheme] of [
       // #268: folded, the controls are one bar – the toggle and fullscreen.
       await expect(page.getByRole('button', { name: texts.viewer.controls.fullscreen })).toBeVisible();
       await toggle.click();
+      // #280: one pad – the four directions rotate, and pan once its middle switch is on.
       await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toBeVisible();
+      await page.getByRole('button', { name: texts.viewer.controls.panMode }).click();
       await expect(page.getByRole('button', { name: texts.viewer.controls.panUp })).toBeVisible();
+      await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toHaveCount(0);
       // VUI: the comboboxes sit above the model, not over it.
       const texture = (await page.getByRole('combobox', { name: texts.viewer.textures.label }).boundingBox())!;
       expect(texture.y + texture.height).toBeLessThanOrEqual(canvas.y + 1);
@@ -364,7 +367,7 @@ const settledShot = async (page: Page) => {
 };
 
 // #268 keyboard only on the seeded model: from the area combobox Tab walks the rest of the stage (appearance, the view
-// cube's faces, the panel) and leaves it, Shift+Tab comes back to the canvas (no trap either way), the canvas keys pan
+// cube's faces and arrows, the panel – closed by default since #280, opened here from the keyboard) and leaves it, Shift+Tab comes back to the canvas (no trap either way), the canvas keys pan
 // and pick preset views (VUI: Shift + B too), O and the panel's "Zaměřit oblast" fly to the selected area (the viewer's
 // mark counts the arrivals), F enters and leaves fullscreen.
 test(
@@ -388,6 +391,20 @@ test(
     // Choosing the area flew the camera there (one arrival; reduced motion: at once).
     await expect.poll(async () => (await areaFocusArrivals(page)).length, { timeout: 15_000 }).toBe(1);
 
+    // #280: the camera panel starts closed on a wide screen too, with fullscreen reachable beside its toggle; Enter
+    // on the toggle opens it. Focus then goes back to the area combobox, where the walk starts.
+    const panelToggle = page.getByRole('button', { name: texts.viewer.controls.show });
+    await expect(panelToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: texts.viewer.controls.fullscreen })).toBeVisible();
+    await expect(page.getByRole('button', { name: texts.viewer.controls.focusArea })).toBeHidden();
+    await panelToggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: texts.viewer.controls.hide })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await areaCombobox(page, texts.viewer.areas.label).focus();
+
     // Tab from the combobox walks the rest of the stage and leaves it; nothing is visited twice.
     const here = () =>
       page.evaluate(() => {
@@ -408,6 +425,12 @@ test(
     for (const axis of ['+X', '−X', '+Y', '−Y', '+Z', '−Z']) {
       expect(visited).toContain(`BUTTON:${texts.viewer.controls.viewFrom.replace('{axis}', axis)}`);
     }
+    // #280: the cube's four arrows, each named by the view it leads to ("Vlevo: pohled z …").
+    for (const arrow of Object.values(texts.viewer.controls.neighbour)) {
+      const prefix = `BUTTON:${arrow.slice(0, arrow.indexOf('{axis}'))}`;
+      expect(visited.filter((name) => name.startsWith(prefix))).toHaveLength(1);
+    }
+    expect(visited).toContain(`BUTTON:${texts.viewer.controls.panMode}`);
     expect(visited).toContain(`BUTTON:${texts.viewer.controls.focusArea}`);
     // Shift+Tab comes back through the stage to the canvas.
     for (let i = 0; i < 60 && !(await sceneCanvas(page).evaluate((el) => el === document.activeElement)); i++) {
@@ -457,7 +480,8 @@ test(
 );
 
 // VUI: the view cube in the scene's top right corner turns with the camera; a press on a face shows the model from
-// that axis, and then that face is the one in front (the middle of the cube belongs to it).
+// that axis, and then that face is the one in front (the middle of the cube belongs to it). #280: looking straight at
+// a face the others are behind it – its edges (mouse) and the arrows around the cube (mouse, keyboard) lead on.
 test(
   'the view cube: a face shows the model from its axis and then faces the viewer',
   // In every engine (DEVCR m6): the faces are CSS 3D (preserve-3d, backface-visibility), hit-tested by each browser.
@@ -487,7 +511,8 @@ test(
     // The −X face is visible on the left in the default view: press it where it is drawn – and that point must be
     // the face itself, not the canvas, another face or an overlay (a face that looks pressable but is not).
     await showCube();
-    const minusX = (await cube.getByRole('button', { name: name('−X') }).boundingBox())!;
+    // Exact: the left arrow is named after the same view ("Vlevo: pohled z −X", #280).
+    const minusX = (await cube.getByRole('button', { name: name('−X'), exact: true }).boundingBox())!;
     const press = { x: minusX.x + minusX.width / 3, y: minusX.y + minusX.height / 2 };
     const hit = await page.evaluate(({ x, y }) => {
       const element = document.elementFromPoint(x, y);
@@ -497,6 +522,41 @@ test(
     await page.mouse.click(press.x, press.y);
     await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
     await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
+    // #280: straight at −X no other face can be pressed. The right edge of the face in front leads to +Z…
+    // The edges are pointer targets only (hidden from assistive technology: the arrows are the same commands).
+    const edge = async (side: 'up' | 'left' | 'right' | 'down', axis: string) => {
+      const strip = cube.locator(`[data-edge="${side}"]`);
+      await expect(strip).toHaveAttribute('aria-label', texts.viewer.controls.edge[side].replace('{axis}', axis));
+      await expect(strip).toHaveAttribute('aria-hidden', 'true');
+      return strip;
+    };
+    const arrow = (side: 'up' | 'left' | 'right' | 'down', axis: string) =>
+      cube.getByRole('button', { name: texts.viewer.controls.neighbour[side].replace('{axis}', axis), exact: true });
+    await showCube();
+    await (await edge('right', '+Z')).click();
+    await expect.poll(frontFace, { message: 'the right edge of −X did not lead to +Z' }).toBe(name('+Z'));
+    // …and from +Z every neighbour is one step away, by mouse (arrow) and by keyboard (Enter on an arrow), each time
+    // back through the edge or arrow that the new view offers.
+    await showCube();
+    await arrow('up', '+Y').click();
+    await expect.poll(frontFace, { message: 'the up arrow of +Z did not lead to +Y' }).toBe(name('+Y'));
+    await showCube();
+    // Over the top and back: up from +Z arrives with +Z below (not the fixed top view), so the bottom edge returns.
+    await (await edge('down', '+Z')).click();
+    await expect.poll(frontFace, { message: 'the bottom edge of +Y did not lead back to +Z' }).toBe(name('+Z'));
+    await arrow('left', '−X').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(frontFace, { message: 'Enter on the left arrow of +Z did not lead to −X' }).toBe(name('−X'));
+    await expect(arrow('left', '−Z')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(frontFace, { message: 'Enter on the left arrow of −X did not lead to −Z' }).toBe(name('−Z'));
+    // Under the model and back up, by keyboard: the up arrow of −Y then names the face it came from.
+    await arrow('down', '−Y').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(frontFace, { message: 'Enter on the down arrow of −Z did not lead to −Y' }).toBe(name('−Y'));
+    await arrow('up', '−Z').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(frontFace, { message: 'Enter on the up arrow of −Y did not lead back to −Z' }).toBe(name('−Z'));
     // A drag beside the cube (not on a face) still turns the model.
     const moved = await settledShot(page);
     await showCube();

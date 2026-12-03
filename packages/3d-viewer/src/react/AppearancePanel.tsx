@@ -12,10 +12,11 @@ export interface AppearancePanelProps {
   onBackgroundChange: (spec: BackgroundSpec | null) => void;
 }
 
-type BackgroundKind = 'default' | 'color' | 'image';
+type BackgroundKind = 'default' | 'color';
 
 /**
- * "Vzhled" (VUI): highlight transparency and the scene background, in its own panel on the left edge of the stage,
+ * "Vzhled" (VUI): highlight transparency and the scene background (the default or a colour; #280 removed the image
+ * choice, which never worked on the release and was not wanted), in its own panel on the left edge of the stage,
  * folded by default to one icon button (it is set rarely; the camera panel keeps the room). The toggle says whether it
  * is open (`aria-expanded`) and which panel it opens (`aria-controls`).
  */
@@ -32,7 +33,6 @@ export function AppearancePanel({ maskOpacity, onMaskOpacityChange, onBackground
     opacity: `${id}-opacity`,
     background: `${id}-background`,
     color: `${id}-color`,
-    image: `${id}-image`,
   };
 
   const changeBackground = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -40,16 +40,6 @@ export function AppearancePanel({ maskOpacity, onMaskOpacityChange, onBackground
     setBackground(kind);
     if (kind === 'default') onBackgroundChange(null);
     if (kind === 'color') onBackgroundChange({ type: 'color', value: color });
-  };
-
-  const changeImage = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onBackgroundChange({ type: 'image', value: reader.result });
-    };
-    reader.readAsDataURL(file);
   };
 
   return (
@@ -92,7 +82,6 @@ export function AppearancePanel({ maskOpacity, onMaskOpacityChange, onBackground
         <select id={ids.background} className={styles.field} value={background} onChange={changeBackground}>
           <option value="default">{t('appearance.backgroundDefault')}</option>
           <option value="color">{t('appearance.backgroundColor')}</option>
-          <option value="image">{t('appearance.backgroundImage')}</option>
         </select>
 
         {background === 'color' ? (
@@ -110,15 +99,6 @@ export function AppearancePanel({ maskOpacity, onMaskOpacityChange, onBackground
                 onBackgroundChange({ type: 'color', value: e.target.value });
               }}
             />
-          </>
-        ) : null}
-
-        {background === 'image' ? (
-          <>
-            <label htmlFor={ids.image} className={styles.label}>
-              {t('appearance.image')}
-            </label>
-            <input id={ids.image} type="file" accept="image/*" className={styles.field} onChange={changeImage} />
           </>
         ) : null}
       </div>

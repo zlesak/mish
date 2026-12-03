@@ -111,9 +111,10 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   kolik místa zbývá pod polem ve scéně (scéna ořezává, `--combo-room`). Kvíz (`areaList="hidden"`) nemá žádný.
   Bez WebGL 2 jsou obě pole obyčejné prvky pod hlášením. Na telefonu jsou pole nad modelem (překryla by třetinu
   čtverce).
-- **Vzhled** (průhlednost zvýraznění, pozadí) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
+- **Vzhled** (průhlednost zvýraznění a pozadí: výchozí, nebo barva) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
   s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje. Kde se levý
-  sloupec a otevřený panel ovládání nevejdou vedle sebe (640–700 px, tj. i 1280 px při 200 % zoomu), sloupec končí nad
+  sloupec a otevřený panel ovládání nevejdou vedle sebe (úzká scéna v širokém okně; od #280 je panel užší, na 640 px
+  už se vejdou), sloupec končí nad
   panelem ovládání (`--rail-room`, `src/react/railRoom.ts`) a vzhled se v něm posouvá; je navíc vykreslený nad
   panelem, takže ho nic nezakryje. Na telefonu je otevřený vzhled široký jako model, pod kostkou (popisek stěny zůstává nad
   ním), a končí nad lištou ovládání i na celé obrazovce s otevřeným panelem ovládání (bez minimální výšky, posouvá se). Příběhy `AppearanceBesideCameraPanel` (640 px) a `AppearancePhone320` (320 px a celá
@@ -127,6 +128,41 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   méně než 4rem/√3 ≈ 37 px. Šikmo viděná stěna může být jen proužek (ve výchozím pohledu +Y, asi 94 × 16 px): přijatá
   výjimka WCAG 2.5.8 (rovnocenný ovládací prvek) – každá stěna je v Tabu a má klávesu (P, B, H, Z, Shift + B,
   Shift + H).
+- **Sousední stěny (#280).** Při pohledu přesně na jednu stěnu jsou ostatní za ní a nedalo se na ně kliknout. Na
+  sousedy vedou dvě cesty, obě pojmenované podle cíle („Vlevo: pohled z −X“):
+  - čtyři **šipky kolem kostky** (24 × 44 px, v Tabu za stěnami, popisek jako u stěn). Počítá je
+    `cubeNavigation(turn)`: stěna nejblíž k divákovi a čtyři stěny za jejími stranami tak, jak jsou na obrazovce.
+    Ze šikmého pohledu se krokuje **od nejbližší stěny** (ne „nejdřív zarovnat“), takže každý stisk změní pohled.
+  - čtyři **hrany přední stěny** jako tlačítka, jen když je pohled čelní (do 11° od osy a strany rovně – víc než
+    jeden krok klávesnice 7,5°, méně než dva; jinak jsou sousední stěny vidět a kliká se na ně). Pruh 24 × 40 px přes
+    hranu, bez rohů (tam by se dva pruhy překrývaly). Jsou jen pro ukazatel (`tabIndex=-1`: šipky jsou tytéž příkazy,
+    Tab by stavěl dvakrát), stisk nebere fokus; hrana, která fokus přesto má, ho předá své šipce, protože s koncem
+    čelního pohledu zmizí. Během letu přes jinou stěnu se hrany na okamžik ukážou.
+  - **Přes póly (±Y)**: krok šipkou nebo hranou říká, ze které stěny jde (`view(preset, from)`, `viewDirection`).
+    Nahoru nebo dolů z boční stěny se kamera k pólu přiblíží o vlásek směrem k té stěně, takže stěna, ze které jste
+    přišli, je po „nahoru“ dole a po „dolů“ nahoře: opačná šipka vrátí zpět, tatáž šipka podruhé pokračuje na
+    protější stěnu a let je čisté naklonění (bez otočení o 180°). Vlevo a vpravo na pólu vede tam, kam z původní
+    stěny. Klik na stěnu ±Y a klávesy H / Shift + H mají dál jednu pevnou orientaci (+z nahoře, #268). Let z pólu na
+    protější stěnu se při pevném „nahoru“ kamery o 180° otočit musí.
+  - **Stisk během letu** vychází z cíle letu (po dobu letu, `FLIGHT_MS`; dokud se kamera od cíle nevzdaluje – pak ji
+    převzal uživatel): dva rychlé stisky „Vpravo“ jsou dva kroky. Cílem je i stěna, na kterou se kliklo.
+  - Hrany jsou navíc `aria-hidden` (opakují šipky, s pohledem mizí). Popisek hrany, která zmizela pod ukazatelem,
+    se s koncem čelního pohledu zapomene. V nízké scéně (celá obrazovka v okně pod 360 px výšky, od 480 px šířky)
+    je popisek kostky vlevo od ní, aby nezakryl tlačítka otevřeného panelu.
+  Kostka se šipkami má 136 px (`--cube-block`); levý sloupec jí nechává šířku a úzký otevřený vzhled začíná pod ní.
+  S otevřeným panelem ovládání (172 px) se vejde i do nejnižší scény (20rem). React se překreslí jen při změně
+  sousedů, natočení jde dál rovnou do `transform`.
+- **Panel ovládání (#280)** je na každé šířce **sbalený** do dvou tlačítek vpravo dole (na telefonu lišta pod
+  modelem): přepínač s ikonou ovladače (`aria-expanded`/`aria-controls`, tooltip; na telefonu u sbalené lišty i text)
+  a celá obrazovka, která je tak dostupná bez otevření. Otevřený má **jednu mřížku 3 × 3** místo dvou vedle sebe
+  (asi 208 px místo 356): čtyři směry, v horních rozích oddálit/přiblížit, v dolních výchozí pohled a zaměření
+  oblasti, uprostřed přepínač **Posun místo otáčení** (`aria-pressed`) – tatáž čtyři tlačítka pak posouvají (rovné
+  šipky, „Posunout …“, klávesa v tooltipu). Klávesy se nemění (šipky otáčejí, Shift + šipky posouvají). Na telefonu
+  stojí otevřená lišta vedle mřížky jako sloupec (o 52 px nižší), aby na 320 × 568 v celé obrazovce zbylo místo na
+  model i otevřený vzhled.
+- **Pozadí obrázkem je pryč (#280).** Vybraný soubor šel do scény jako `data:` URL stahované přes `fetch`
+  s tokenem, což CSP vydání (`connect-src 'self' blob:`) odmítne – nikdy se nezobrazil. `BackgroundSpec` je jen
+  barva; jiný typ scéna odmítne s varováním.
 - Scéna nikdy neroluje (oříznutý obsah by se při fokusu posunul) a má jeden sloupec široký jako ona (plátno po zúžení
   okna jinak na chvíli rozšířilo sloupec a vytlačilo kostku ven).
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
-import { bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
+import { FLIGHT_MS, bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
 import { DisposalManager } from './DisposalManager';
 import { linkSignals } from './download';
 import { EventManager } from './EventManager';
@@ -113,7 +113,7 @@ export class ThreeJSScene {
   private cameraAnimation: CameraAnimation = {
     active: false,
     start: null,
-    duration: 1500,
+    duration: FLIGHT_MS,
     startPos: null,
     targetPos: null,
     controlsStartTarget: null,
@@ -121,7 +121,6 @@ export class ThreeJSScene {
     onArrive: null,
   };
 
-  private currentBackgroundTexture: THREE.Texture | null = null;
   private currentBackgroundSpec: BackgroundSpec | null = null;
   private pendingBackgroundSpec: BackgroundSpec | null = null;
 
@@ -775,7 +774,7 @@ export class ThreeJSScene {
     this.startAnimation();
   }
 
-  /** Background: colour or image (downloaded with the token); applied after init if called before. */
+  /** Background colour (#280: the only kind left); applied after init if called before. */
   async setBackground(bgSpec: BackgroundSpec): Promise<void> {
     const normalized = normalizeBackgroundSpec(bgSpec);
     if (!normalized) {
@@ -788,26 +787,7 @@ export class ThreeJSScene {
       return;
     }
 
-    this.disposeCurrentBackgroundTexture();
-    switch (normalized.type) {
-      case 'color':
-        this.scene.background = new THREE.Color(normalized.value);
-        break;
-      case 'image':
-        try {
-          const texture = await this.textureManager.loadTextureWithAuth(
-            normalized.value,
-            await this.getAuthHeaders(),
-            undefined,
-            this.abort.signal,
-          );
-          this.scene.background = texture;
-          this.currentBackgroundTexture = texture;
-        } catch (e) {
-          console.error('setBackground image error', e);
-        }
-        break;
-    }
+    this.scene.background = new THREE.Color(normalized.value);
     this.pendingBackgroundSpec = null;
     this.render();
   }
@@ -817,23 +797,12 @@ export class ThreeJSScene {
     this.currentBackgroundSpec = null;
     this.pendingBackgroundSpec = null;
     if (!this.scene) return;
-    this.disposeCurrentBackgroundTexture();
     this.scene.background = null;
     this.render();
   }
 
   getBackgroundSpec(): BackgroundSpec | null {
     return cloneSpec(this.currentBackgroundSpec);
-  }
-
-  private disposeCurrentBackgroundTexture(): void {
-    if (!this.currentBackgroundTexture) return;
-    try {
-      this.currentBackgroundTexture.dispose();
-    } catch (e) {
-      console.warn('Background texture dispose issue:', e);
-    }
-    this.currentBackgroundTexture = null;
   }
 
   /** Runs `operation` with the scene's signal linked to the operation's own one; the link is released afterwards. */
@@ -880,21 +849,12 @@ export class ThreeJSScene {
 }
 
 function normalizeBackgroundSpec(bgSpec: BackgroundSpec | null | undefined): BackgroundSpec | null {
-  if (!bgSpec || typeof bgSpec !== 'object') return null;
-  switch (bgSpec.type) {
-    case 'color': {
-      const { value } = bgSpec;
-      if (typeof value === 'number' && Number.isFinite(value)) return { type: 'color', value };
-      if (typeof value === 'string' && value.trim()) return { type: 'color', value: value.trim() };
-      return { type: 'color', value: 0x000000 };
-    }
-    case 'image':
-      return typeof bgSpec.value === 'string' && bgSpec.value.trim()
-        ? { type: 'image', value: bgSpec.value.trim() }
-        : null;
-    default:
-      return null;
-  }
+  // Checked at run time too: a host written in plain JS, or an old spec ('image', 'cube'), is refused, not drawn.
+  if (!bgSpec || typeof bgSpec !== 'object' || bgSpec.type !== 'color') return null;
+  const { value } = bgSpec;
+  if (typeof value === 'number' && Number.isFinite(value)) return { type: 'color', value };
+  if (typeof value === 'string' && value.trim()) return { type: 'color', value: value.trim() };
+  return { type: 'color', value: 0x000000 };
 }
 
 function cloneSpec(spec: BackgroundSpec | null): BackgroundSpec | null {

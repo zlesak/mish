@@ -15,8 +15,7 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "reset": "Default view",
-    "rotatePad": "Rotate and zoom",
-    "panPad": "Pan",
+    "panMode": "Pan instead of rotate",
     "panUp": "Pan up",
     "panDown": "Pan down",
     "panLeft": "Pan left",
@@ -24,6 +23,18 @@
     "focusArea": "Focus area",
     "viewCube": "Views from the X, Y and Z axes",
     "viewFrom": "View from {axis}",
+    "neighbour": {
+      "up": "Up: view from {axis}",
+      "left": "Left: view from {axis}",
+      "right": "Right: view from {axis}",
+      "down": "Down: view from {axis}"
+    },
+    "edge": {
+      "up": "Top edge: view from {axis}",
+      "left": "Left edge: view from {axis}",
+      "right": "Right edge: view from {axis}",
+      "down": "Bottom edge: view from {axis}"
+    },
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
     "shortcut": "{label} ({key})"
@@ -37,9 +48,7 @@
     "background": "Background",
     "backgroundDefault": "Default",
     "backgroundColor": "Colour",
-    "backgroundImage": "Image",
-    "color": "Background colour",
-    "image": "Background image"
+    "color": "Background colour"
   },
   "progress": {
     "label": "Model loading progress",

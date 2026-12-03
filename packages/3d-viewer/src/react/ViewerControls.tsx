@@ -9,9 +9,11 @@ import {
   ChevronRight,
   ChevronUp,
   Crosshair,
+  Gamepad2,
   Maximize,
   Minimize,
   Minus,
+  Move,
   Palette,
   Plus,
   RotateCcw,
@@ -31,10 +33,8 @@ type PadIconName =
   | 'zoomIn'
   | 'zoomOut'
   | 'reset'
-  | 'collapse'
-  | 'expand'
-  | 'foldUp'
-  | 'foldDown'
+  | 'controls'
+  | 'panMode'
   | 'panUp'
   | 'panDown'
   | 'panLeft'
@@ -53,11 +53,10 @@ const icons: Record<PadIconName, LucideIcon> = {
   zoomIn: Plus,
   zoomOut: Minus,
   reset: RotateCcw,
-  collapse: ChevronRight,
-  expand: ChevronLeft,
-  // Phones: the panel opens below the bar, so the toggle folds it up / unfolds it down.
-  foldUp: ChevronUp,
-  foldDown: ChevronDown,
+  // #280: the panel's toggle – a controller, for "steer the camera" (the palette is "Vzhled").
+  controls: Gamepad2,
+  // The pad's switch from rotating to panning: the four-way move arrows.
+  panMode: Move,
   // Pan: straight arrows, so they do not read as the rotation chevrons.
   panUp: ArrowUp,
   panDown: ArrowDown,
@@ -70,25 +69,10 @@ const icons: Record<PadIconName, LucideIcon> = {
 };
 
 /** Decorative glyph; the button's accessible name comes from `aria-label` (a glyph is not a name). */
-export function PadIcon({ name, narrow = false }: { name: PadIconName; narrow?: boolean }) {
+export function PadIcon({ name }: { name: PadIconName }) {
   const Glyph = icons[name];
-  return (
-    <Glyph
-      className={styles.padIcon}
-      strokeWidth={1.75}
-      aria-hidden="true"
-      focusable="false"
-      data-narrow-icon={narrow ? '' : undefined}
-    />
-  );
+  return <Glyph className={styles.padIcon} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
 }
-
-/** The viewer's narrow layout (ModelViewer.module.css `@media (width < 40rem)`). */
-export const NARROW_QUERY = '(width < 40rem)';
-
-/** The screen is narrow now; false where it cannot be told (server, old jsdom). */
-const isNarrowScreen = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW_QUERY).matches;
 
 /** First repeat of a held button after this delay, then every {@link REPEAT_MS}. */
 const REPEAT_DELAY_MS = 300;
@@ -275,22 +259,69 @@ export interface ViewerControlsProps {
   fullscreen?: { active: boolean; onToggle: () => void };
 }
 
+/** The four directions of the pad, in its visual (and tab) order between the other buttons. */
+const DIRECTIONS = ['Up', 'Left', 'Right', 'Down'] as const;
+type Direction = (typeof DIRECTIONS)[number];
+const AREAS: Record<Direction, 'up' | 'left' | 'right' | 'down'> = {
+  Up: 'up',
+  Left: 'left',
+  Right: 'right',
+  Down: 'down',
+};
+
 /**
- * Model controls (port of the old GUIManager panel, extended in #268): a bar with the panel toggle and fullscreen, and
- * the panel – the rotate/zoom pad with "Výchozí pohled" in its middle and the pan pad with "Zaměřit oblast" in its
- * middle (level with it). The preset views are the view cube's faces and the appearance has its own panel on the left
- * (VUI: `ViewCube`, `AppearancePanel`). Every button names its canvas shortcut in its tooltip; the keyboard hint lives
- * with the canvas. Texts from the `viewer` namespace.
+ * Model controls (port of the old GUIManager panel, extended in #268, made compact in #280): a bar with the panel
+ * toggle and fullscreen, and the panel – one 3 × 3 pad.
+ *
+ * #280: the panel was two pads side by side (about 356 px wide) and open from the start on a wide screen. Now it is
+ * closed on every screen until its toggle (a controller icon; `aria-expanded`, `aria-controls`, a tooltip) opens it,
+ * and holds one pad (about 208 px with the bar): the four directions with zoom out and in in the top corners, "Výchozí
+ * pohled" and "Zaměřit oblast" in the bottom corners, and in the middle a switch that turns the four directions from
+ * rotating to panning (`aria-pressed`; the same four buttons, renamed, with straight arrows instead of chevrons). The
+ * keyboard needs no switch: arrows rotate, Shift + arrows pan. Fullscreen stays in the bar, so it is reachable with
+ * the panel closed.
+ *
+ * The preset views are the view cube's faces and the appearance has its own panel on the left (VUI: `ViewCube`,
+ * `AppearancePanel`). Every button names its canvas shortcut in its tooltip; the keyboard hint lives with the canvas.
+ * Texts from the `viewer` namespace.
  */
 export function ViewerControls({ actions, onFocusArea, canFocusArea = false, fullscreen }: ViewerControlsProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
-  // #255: on a phone the panel starts folded – the model gets the width and height, touch rotates it anyway.
-  const [open, setOpen] = useState(() => !isNarrowScreen());
+  const [open, setOpen] = useState(false);
+  const [panning, setPanning] = useState(false);
 
   const ids = { panel: `${id}-panel` };
 
   const act = (name: Exclude<keyof CameraActions, 'view'>) => () => actions?.[name]();
+
+  // Each key written out (not built from the command): the i18n check finds the texts in use by their keys.
+  const labels = {
+    rotateUp: t('controls.rotateUp'),
+    rotateDown: t('controls.rotateDown'),
+    rotateLeft: t('controls.rotateLeft'),
+    rotateRight: t('controls.rotateRight'),
+    panUp: t('controls.panUp'),
+    panDown: t('controls.panDown'),
+    panLeft: t('controls.panLeft'),
+    panRight: t('controls.panRight'),
+  };
+
+  /** One of the four directions: rotates or pans, by the pad's switch. The element stays, so a focus on it does too. */
+  const direction = (to: Direction) => {
+    const command = `${panning ? 'pan' : 'rotate'}${to}` as const;
+    return (
+      <PadButton
+        icon={panning ? `pan${to}` : AREAS[to]}
+        area={AREAS[to]}
+        shortcut={command}
+        label={labels[command]}
+        action={act(command)}
+      />
+    );
+  };
+
+  const [up, left, right, down] = DIRECTIONS.map(direction);
 
   return (
     <div
@@ -310,14 +341,8 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
           dismissOnPress
           onPress={() => setOpen((v) => !v)}
         >
-          {/* The arrow says where the panel goes: sideways on a wide stage, up/down on a phone (CSS picks one). */}
-          <span className={styles.wideIcon}>
-            <PadIcon name={open ? 'collapse' : 'expand'} />
-          </span>
-          <span className={styles.narrowIcon}>
-            <PadIcon name={open ? 'foldUp' : 'foldDown'} narrow />
-          </span>
-          {/* #255: on a touch phone there is no hover tooltip – the toggle says in words what it does. */}
+          <PadIcon name="controls" />
+          {/* #255: on a touch phone there is no hover tooltip – the toggle says in words what it does (CSS). */}
           <span className={styles.collapseText} aria-hidden="true">
             {open ? t('controls.hide') : t('controls.show')}
           </span>
@@ -336,93 +361,53 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
       </div>
 
       <div id={ids.panel} className={styles.panel} hidden={!open}>
-        <div className={styles.pads}>
-          <div className={styles.pad} role="group" aria-label={t('controls.rotatePad')} data-testid="camera-pad">
-            {/* DOM order = visual order (WCAG 2.4.3): the grid rows left to right. */}
-            <PadButton
-              icon="zoomOut"
-              area="zoomOut"
-              shortcut="zoomOut"
-              label={t('controls.zoomOut')}
-              action={act('zoomOut')}
-            />
-            <PadButton
-              icon="up"
-              area="up"
-              shortcut="rotateUp"
-              label={t('controls.rotateUp')}
-              action={act('rotateUp')}
-            />
-            <PadButton
-              icon="zoomIn"
-              area="zoomIn"
-              shortcut="zoomIn"
-              label={t('controls.zoomIn')}
-              action={act('zoomIn')}
-            />
-            <PadButton
-              icon="left"
-              area="left"
-              shortcut="rotateLeft"
-              label={t('controls.rotateLeft')}
-              action={act('rotateLeft')}
-            />
-            <PadButton
-              icon="reset"
-              area="reset"
-              shortcut="reset"
-              label={t('controls.reset')}
-              action={act('reset')}
-              repeat={false}
-            />
-            <PadButton
-              icon="right"
-              area="right"
-              shortcut="rotateRight"
-              label={t('controls.rotateRight')}
-              action={act('rotateRight')}
-            />
-            <PadButton
-              icon="down"
-              area="down"
-              shortcut="rotateDown"
-              label={t('controls.rotateDown')}
-              action={act('rotateDown')}
-            />
-          </div>
-          <div className={styles.panPad} role="group" aria-label={t('controls.panPad')} data-testid="pan-pad">
-            <PadButton icon="panUp" area="panUp" shortcut="panUp" label={t('controls.panUp')} action={act('panUp')} />
-            <PadButton
-              icon="panLeft"
-              area="panLeft"
-              shortcut="panLeft"
-              label={t('controls.panLeft')}
-              action={act('panLeft')}
-            />
-            <PadButton
-              icon="focus"
-              area="focus"
-              shortcut="focusArea"
-              label={t('controls.focusArea')}
-              action={() => onFocusArea?.()}
-              repeat={false}
-              isDisabled={!onFocusArea || !canFocusArea}
-            />
-            <PadButton
-              icon="panRight"
-              area="panRight"
-              shortcut="panRight"
-              label={t('controls.panRight')}
-              action={act('panRight')}
-            />
-            <PadButton
-              icon="panDown"
-              area="panDown"
-              shortcut="panDown"
-              label={t('controls.panDown')}
-              action={act('panDown')}
-            />
-          </div>
+        <div className={styles.pad} data-testid="camera-pad" data-mode={panning ? 'pan' : 'rotate'}>
+          {/* DOM order = visual order (WCAG 2.4.3): the grid rows left to right. */}
+          <PadButton
+            icon="zoomOut"
+            area="zoomOut"
+            shortcut="zoomOut"
+            label={t('controls.zoomOut')}
+            action={act('zoomOut')}
+          />
+          {up}
+          <PadButton
+            icon="zoomIn"
+            area="zoomIn"
+            shortcut="zoomIn"
+            label={t('controls.zoomIn')}
+            action={act('zoomIn')}
+          />
+          {left}
+          <span className={styles.padCell} data-area="mode">
+            <IconButton
+              label={t('controls.panMode')}
+              className={styles.padButton}
+              aria-pressed={panning}
+              onPress={() => setPanning((v) => !v)}
+            >
+              <PadIcon name="panMode" />
+            </IconButton>
+          </span>
+          {right}
+          <PadButton
+            icon="reset"
+            area="reset"
+            shortcut="reset"
+            label={t('controls.reset')}
+            action={act('reset')}
+            repeat={false}
+          />
+          {down}
+          <PadButton
+            icon="focus"
+            area="focus"
+            shortcut="focusArea"
+            label={t('controls.focusArea')}
+            action={() => onFocusArea?.()}
+            repeat={false}
+            isDisabled={!onFocusArea || !canFocusArea}
+          />
         </div>
       </div>
     </div>
