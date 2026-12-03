@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
-import { FilterMultiSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterComboBox, useDebouncedValue, useFilterComboTexts } from '@mish/ui/filter-combo-box';
 import type { ResultFilters } from './filters';
 
 export interface FilterFieldsProps {
@@ -13,7 +15,7 @@ export interface FilterFieldsProps {
   onChange: (patch: Partial<ResultFilters>) => void;
 }
 
-/** What the lists offer: the first hundred by name; the API shows each user the quizzes and chapters they may read. */
+/** What the lists offer: the first hundred by name (or by the typed text, #283); the API shows each user the quizzes and chapters they may read. */
 const OPTIONS = { sortBy: 'name', sortDir: 'asc', page: 0, size: 100 } as const;
 
 /** A date criterion: shown at once, written to the URL after a pause (#253; typing a year is four changes). */
@@ -28,10 +30,8 @@ function DayField(props: {
   return <DateField label={props.label} value={day} min={props.min} max={props.max} onChange={setDay} />;
 }
 
-/** Options from `items`; a shared link's choice stays visible even when it is not among the first hundred. */
-function options(items: readonly { id?: string; name?: string | null }[], picked: readonly string[]): FilterOption[] {
-  const list = items.flatMap((item) => (item.id ? [{ id: item.id, label: item.name ?? item.id }] : []));
-  return [...list, ...picked.filter((id) => !list.some((o) => o.id === id)).map((id) => ({ id, label: id }))];
+function options(items: readonly { id?: string; name?: string | null }[]): FilterOption[] {
+  return items.flatMap((item) => (item.id ? [{ id: item.id, label: item.name ?? item.id }] : []));
 }
 
 /**
@@ -42,31 +42,40 @@ function options(items: readonly { id?: string; name?: string | null }[], picked
  */
 export default function FilterFields({ values, teacher, students, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('quiz-results');
-  const quizzes = useListQuizzes(OPTIONS);
-  const chapters = useListChapters(OPTIONS);
+  // #283: quizzes and chapters are searched on the server as the user types (one request per pause), not loaded whole.
+  const [quizText, setQuizText] = useState('');
+  const [chapterText, setChapterText] = useState('');
+  const quizSearch = useDebouncedValue(quizText.trim(), 250);
+  const chapterSearch = useDebouncedValue(chapterText.trim(), 250);
+  const quizzes = useListQuizzes({ ...OPTIONS, ...(quizSearch ? { searchText: quizSearch } : {}) });
+  const chapters = useListChapters({ ...OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
+  const quizTexts = useFilterComboTexts(t('results.filters.quiz'));
+  const chapterTexts = useFilterComboTexts(t('results.filters.chapter'));
+  const studentTexts = useFilterComboTexts(t('results.filters.student'));
   return (
     <>
-      <FilterMultiSelect
-        label={t('results.filters.quiz')}
+      <FilterComboBox
+        {...quizTexts}
         values={values.kviz}
         onChange={(kviz) => onChange({ kviz })}
-        options={options(quizzes.data?.elements ?? [], values.kviz)}
+        options={options(quizzes.data?.elements ?? [])}
+        onSearch={setQuizText}
+        isLoading={quizzes.isFetching}
       />
-      <FilterMultiSelect
-        label={t('results.filters.chapter')}
+      <FilterComboBox
+        {...chapterTexts}
         values={values.kapitola}
         onChange={(kapitola) => onChange({ kapitola })}
-        options={options(chapters.data?.elements ?? [], values.kapitola)}
+        options={options(chapters.data?.elements ?? [])}
+        onSearch={setChapterText}
+        isLoading={chapters.isFetching}
       />
       {teacher ? (
-        <FilterMultiSelect
-          label={t('results.filters.student')}
+        <FilterComboBox
+          {...studentTexts}
           values={values.student}
           onChange={(student) => onChange({ student })}
-          options={[
-            ...students,
-            ...values.student.filter((id) => !students.some((s) => s.id === id)).map((id) => ({ id, label: id })),
-          ]}
+          options={students}
         />
       ) : null}
       <DayField

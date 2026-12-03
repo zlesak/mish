@@ -39,8 +39,6 @@
     },
     "timed": "{minutes, number} min",
     "lastResult": "Last time {percent}",
-    "open": "Open",
-    "edit": "Edit",
     "meta": {
       "chapter": "Chapter:",
       "noChapter": "Not linked to a chapter",

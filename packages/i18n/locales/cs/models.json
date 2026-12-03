@@ -68,8 +68,6 @@
     "range": "Zobrazeno {from}–{to} z {total}",
     "loading": "Načítám modely",
     "error": "Modely se nepodařilo načíst",
-    "edit": "Upravit",
-    "editModel": "Upravit model {name}",
     "meta": {
       "textures": "Textury:",
       "author": "Autor:",

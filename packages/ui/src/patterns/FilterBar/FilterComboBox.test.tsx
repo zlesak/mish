@@ -1,0 +1,198 @@
+// #283: the multi-value filter field with search: typing filters the options (ignoring case and diacritics), picking and
+// removing keep the other values, the keyboard works, and a value the options do not know (a shared link) is kept.
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FilterComboBox, type FilterComboBoxProps } from './FilterComboBox';
+
+const authors = [
+  { id: 'u1', label: 'Alžběta Černá' },
+  { id: 'u2', label: 'Dana Nováková' },
+  { id: 'u3', label: 'Erik Šimek' },
+];
+
+const texts = {
+  label: 'Autor',
+  placeholder: 'Hledat…',
+  emptyLabel: 'Nic nenalezeno',
+  selectedCount: (count: number) => `Vybráno: ${count}`,
+};
+
+afterEach(cleanup);
+
+/** The field the way a listing uses it: `values` is the owner's state, `onChange` is spied. */
+function Harness(props: Partial<FilterComboBoxProps> & { initial?: string[]; spy?: (values: string[]) => void }) {
+  const { initial = [], spy, ...rest } = props;
+  const [values, setValues] = useState(initial);
+  return (
+    <FilterComboBox
+      {...texts}
+      options={authors}
+      values={values}
+      onChange={(next) => {
+        setValues(next);
+        spy?.(next);
+      }}
+      {...rest}
+    />
+  );
+}
+
+const input = () => screen.getByRole('combobox', { name: texts.label });
+const placeholder = () => input().getAttribute('placeholder');
+/** The options of the open list in their order (not picked first, picked after them). */
+const listed = async () => (await screen.findAllByRole('option')).map((o) => o.textContent);
+
+describe('FilterComboBox', () => {
+  it('is a combobox with a listbox of all options on focus, and the placeholder', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    expect(input().getAttribute('placeholder')).toBe('Hledat…');
+    await user.click(input());
+    const list = await screen.findByRole('listbox');
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(authors.map((a) => a.label));
+  });
+
+  it.each([
+    ['cerna', ['Alžběta Černá']],
+    ['ŠIMEK', ['Erik Šimek']],
+    ['nova', ['Dana Nováková']],
+    ['  dana   nov  ', ['Dana Nováková']],
+  ])('typing "%s" filters the options ignoring case and diacritics', async (typed, expected) => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(input(), typed);
+    const list = await screen.findByRole('listbox');
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(expected);
+  });
+
+  it('says "Nic nenalezeno" when nothing matches', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(input(), 'zzz');
+    expect(await screen.findByText(texts.emptyLabel)).toBeTruthy();
+    // React Aria renders the empty state as the one (disabled) row of the list: nothing of the options is in it.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([texts.emptyLabel]);
+  });
+
+  it('picks with the mouse: the box is cleared and shows the count, onChange gets the list', async () => {
+    const user = userEvent.setup();
+    const spy = vi.fn();
+    render(<Harness spy={spy} />);
+    await user.type(input(), 'erik');
+    await user.click(await screen.findByRole('option', { name: 'Erik Šimek' }));
+    expect(spy).toHaveBeenLastCalledWith(['u3']);
+    // The list closes after a pick, so the count is reachable (an open list hides the rest of the page).
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect((input() as HTMLInputElement).value).toBe('');
+    await user.click(input());
+    await user.click(await screen.findByRole('option', { name: 'Alžběta Černá' }));
+    expect(spy).toHaveBeenLastCalledWith(['u3', 'u1']);
+    expect(placeholder()).toBe('Vybráno: 2');
+    expect(screen.getByRole('status').textContent).toBe('Vybráno: 2');
+  });
+
+  it('picking a picked option again removes it', async () => {
+    const user = userEvent.setup();
+    const spy = vi.fn();
+    render(<Harness initial={['u1', 'u2']} spy={spy} />);
+    await user.click(input());
+    await user.click(await screen.findByRole('option', { name: 'Alžběta Černá' }));
+    expect(spy).toHaveBeenLastCalledWith(['u2']);
+    expect(placeholder()).toBe('Vybráno: 1');
+  });
+
+  it('lists the not picked options first and the picked ones after them', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={['u1', 'u2']} />);
+    await user.click(input());
+    expect(await listed()).toEqual(['Erik Šimek', 'Alžběta Černá', 'Dana Nováková']);
+  });
+
+  it('keyboard: arrows and Enter pick, Escape closes the list', async () => {
+    const user = userEvent.setup();
+    const spy = vi.fn();
+    render(<Harness spy={spy} />);
+    await user.tab();
+    expect(document.activeElement).toBe(input());
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(spy).toHaveBeenLastCalledWith(['u2']);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.queryByRole('listbox')).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('a value the options do not know is kept and counted', async () => {
+    const user = userEvent.setup();
+    const spy = vi.fn();
+    render(<Harness initial={['gone', 'u1']} spy={spy} />);
+    expect(placeholder()).toBe('Vybráno: 2');
+    await user.click(input());
+    await user.click(await screen.findByRole('option', { name: 'Dana Nováková' }));
+    expect(spy).toHaveBeenLastCalledWith(['gone', 'u1', 'u2']);
+  });
+
+  it('a new `values` from outside (Back, a removed chip in the bar) replaces what the field shows', () => {
+    const { rerender } = render(
+      <FilterComboBox {...texts} options={authors} values={['u1']} onChange={() => undefined} />,
+    );
+    expect(placeholder()).toBe('Vybráno: 1');
+    rerender(<FilterComboBox {...texts} options={authors} values={[]} onChange={() => undefined} />);
+    expect(placeholder()).toBe('Hledat…');
+  });
+
+  it('server search: every change of the text is reported, the options are shown as they are, a picked name survives a new answer', async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    const { rerender } = render(
+      <FilterComboBox {...texts} options={authors} values={[]} onChange={() => undefined} onSearch={onSearch} />,
+    );
+    await user.type(input(), 'ab');
+    expect(onSearch.mock.calls.map(([text]) => text)).toEqual(['a', 'ab']);
+    // Not filtered here: the three options of the "answer" are all shown although none contains "ab".
+    expect(within(await screen.findByRole('listbox')).getAllByRole('option')).toHaveLength(3);
+    rerender(
+      <FilterComboBox {...texts} options={authors} values={['u2']} onChange={() => undefined} onSearch={onSearch} />,
+    );
+    expect(placeholder()).toBe('Vybráno: 1');
+    rerender(
+      <FilterComboBox
+        {...texts}
+        options={[authors[0]!]}
+        values={['u2']}
+        onChange={() => undefined}
+        onSearch={onSearch}
+      />,
+    );
+    expect(placeholder()).toBe('Vybráno: 1');
+  });
+
+  it('shows the loading text instead of "Nic nenalezeno" while the server answers', async () => {
+    const user = userEvent.setup();
+    render(
+      <FilterComboBox
+        {...texts}
+        options={[]}
+        values={[]}
+        onChange={() => undefined}
+        onSearch={() => undefined}
+        isLoading
+        loadingLabel="Hledám…"
+      />,
+    );
+    await user.click(input());
+    expect(await screen.findByText('Hledám…')).toBeTruthy();
+    expect(screen.queryByText(texts.emptyLabel)).toBeNull();
+  });
+});

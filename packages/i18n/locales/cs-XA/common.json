@@ -1,3 +1,9 @@
 {
-  "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧"
+  "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧",
+  "filterCombo": {
+    "placeholder": "⟦Hlěěďáť…⟧",
+    "empty": "⟦Ňííč ňěňáálěžěěňó⟧",
+    "loading": "⟦Hlěěďám…⟧",
+    "count": "⟦{count,plural,one{Výýbřáňáá # hóóďňóťáá} few{Výýbřáňýý # hóóďňóťýý} other{Výýbřáňóó # hóóďňóť}}⟧"
+  }
 }

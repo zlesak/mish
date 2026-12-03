@@ -111,15 +111,17 @@ describe('chapters listing for a teacher (#91)', () => {
     render(remote(i18n, '/chapters'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('chapters:list.filters.panel')) }));
+    // #283: Autor is a combobox with search; the pick applies at once and the focus stays in the box.
     const author = await screen.findByRole(
-      'group',
+      'combobox',
       { name: i18n.t('chapters:list.filters.author') },
       { timeout: 10_000 },
     );
     expect(screen.queryByRole('button', { name: /^Zobrazit \d/ })).toBeNull();
-    await user.click(within(author).getByRole('checkbox', { name: 'dana' }));
+    await user.click(author);
+    await user.click(await screen.findByRole('option', { name: 'dana' }));
     await vi.waitFor(() => expect(requested().searchParams.getAll('creatorId')).toEqual(['dana-sub']));
-    expect(document.activeElement).toBe(within(author).getByRole('checkbox', { name: 'dana' }));
+    expect(document.activeElement).toBe(author);
   });
 
   it('the date fields and the model query are not loaded until the Filtry panel opens (listing budget)', async () => {

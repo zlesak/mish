@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { filterGlyph } from '../../internal/glyphs';
 import { Icon, SvgIcon } from '../../internal/Icon';
 import { cx } from '../../internal/cx';
@@ -76,7 +76,33 @@ export interface FilterBarProps {
  * panel, sorting; under it the result count (live region) and the active filters as removable chips. Native
  * controls only (no popover: the panel opens in the page flow), so it costs little in every listing route.
  * State lives in the URL through `useFilterState`; the bar only renders it.
+ *
+ * Which field for a panel criterion (#283): a few fixed values (Stav, Použití) are `FilterSelect` or, for several at once,
+ * `FilterMultiSelect` (checkboxes); a criterion with many values (Autor, Model, Kapitola, Kvíz, Student) is a
+ * `FilterComboBox` from `@mish/ui/filter-combo-box`: type to narrow the list, picked values are removable tags, the
+ * panel keeps its height. Same `values` / `onChange` as `FilterMultiSelect`, so the URL parameters do not change.
  */
+/**
+ * Whether the bar is narrower than 40 rem (the same breakpoint as the container query in the CSS): there the quick
+ * switch and the sorting move into the panel, so the row keeps only the search and the filter button. Measured before
+ * the first paint; without ResizeObserver (tests) the bar counts as wide.
+ */
+function useNarrow(ref: RefObject<HTMLElement | null>) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => setNarrow(element.getBoundingClientRect().width < NARROW_PX);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return narrow;
+}
+
+const NARROW_PX = 640;
+
 export function FilterBar({ label, search, scope, panel, sort, resultCount, chips = [], clearAll }: FilterBarProps) {
   const baseId = useId();
   const panelId = `${baseId}-panel`;
@@ -88,6 +114,8 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
     search.onChange,
     search.debounceMs ?? 0,
   );
+  const barRef = useRef<HTMLFormElement>(null);
+  const narrow = useNarrow(barRef) && !!panel;
   const toggleRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chipButtonsRef = useRef(new Map<string, HTMLButtonElement>());
@@ -104,6 +132,43 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
     (next ? chipButtonsRef.current.get(next.id) : searchInputRef.current)?.focus();
   }, [chipIds, chips]);
 
+  // The quick switch and the sorting: in the row, or – on a narrow bar – on top of the open panel.
+  const scopeField =
+    scope && scope.options.length > 0 ? (
+      <div role="group" aria-label={scope.label} className={styles.segment}>
+        {scope.options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={option.id === scope.value}
+            className={styles.segmentButton}
+            onClick={() => scope.onChange(option.id)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  const sortField = sort ? (
+    <div className={styles.sort}>
+      <label htmlFor={sortId} className={styles.sortLabel}>
+        {sort.label}
+      </label>
+      <select
+        id={sortId}
+        className={styles.sortSelect}
+        value={sort.value}
+        onChange={(event) => sort.onChange(event.currentTarget.value)}
+      >
+        {sort.options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  ) : null;
+
   const closePanel = () => {
     setOpen(false);
     toggleRef.current?.focus();
@@ -111,6 +176,7 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
 
   return (
     <form
+      ref={barRef}
       role="search"
       aria-label={label}
       className={styles.bar}
@@ -138,21 +204,7 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
           />
         </div>
 
-        {scope && scope.options.length > 0 ? (
-          <div role="group" aria-label={scope.label} className={styles.segment}>
-            {scope.options.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={option.id === scope.value}
-                className={styles.segmentButton}
-                onClick={() => scope.onChange(option.id)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {narrow ? null : scopeField}
 
         <div className={styles.end}>
           {panel ? (
@@ -162,7 +214,7 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
               type="button"
               aria-expanded={open}
               aria-controls={panelId}
-              className={styles.panelButton}
+              className={cx(styles.panelButton, narrow && styles.panelButtonIcon)}
               onClick={() => setOpen(!open)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && open) {
@@ -172,7 +224,8 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
               }}
             >
               <SvgIcon>{filterGlyph}</SvgIcon>
-              {panel.buttonLabel}{' '}
+              {/* Narrow: the icon alone (with its count); the name stays for assistive technology. */}
+              <span className={narrow ? hidden.visuallyHidden : undefined}>{panel.buttonLabel}</span>{' '}
               {panel.activeCount > 0 ? (
                 <span className={styles.count}>
                   <span aria-hidden="true">{panel.activeCount}</span>
@@ -182,25 +235,7 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
             </button>
           ) : null}
 
-          {sort ? (
-            <div className={styles.sort}>
-              <label htmlFor={sortId} className={styles.sortLabel}>
-                {sort.label}
-              </label>
-              <select
-                id={sortId}
-                className={styles.sortSelect}
-                value={sort.value}
-                onChange={(event) => sort.onChange(event.currentTarget.value)}
-              >
-                {sort.options.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
+          {narrow ? null : sortField}
         </div>
       </div>
 
@@ -220,6 +255,12 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
         >
           {/* Fields exist only while the panel is open (their state is in the URL), so a listing can load them lazily
               (React.lazy): the date fields and selects then cost nothing until the first open. */}
+          {narrow && (scopeField || sortField) ? (
+            <div className={styles.panelTop}>
+              {scopeField}
+              {sortField}
+            </div>
+          ) : null}
           <div className={styles.panelGrid}>{open ? <Suspense fallback={null}>{panel.children}</Suspense> : null}</div>
           {(panel.clearLabel && panel.onClear) || panel.applyLabel ? (
             <div className={styles.panelFoot}>
@@ -395,8 +436,8 @@ export interface FilterMultiSelectProps {
 }
 
 /**
- * Several values of one filter for the panel (#253: Autor, Model, Kapitola, Kvíz, Student, Stav): a `fieldset` of
- * native checkboxes. Every tick applies at once and keeps the focus on the checkbox. A long list scrolls inside the
+ * Several values of one filter with a few fixed values for the panel (#253: Stav; the filters with many values
+ * are `FilterComboBox` since #283): a `fieldset` of native checkboxes. Every tick applies at once and keeps the focus on the checkbox. A long list scrolls inside the
  * field (the checkboxes are its Tab stops, so it scrolls with the keyboard too); a `<select multiple>` would need
  * Ctrl/Cmd-click and is unusable on touch.
  */

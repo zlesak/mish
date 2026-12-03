@@ -1,6 +1,7 @@
 import { useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
-import { FilterMultiSelect, FilterSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterComboBox, useFilterComboTexts } from '@mish/ui/filter-combo-box';
 import type { ModelFilters } from './filters';
 
 export interface FilterFieldsProps {
@@ -29,16 +30,13 @@ function DayField(props: {
  */
 export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('models');
-  // A picked author not among the rows seen so far (a shared link) stays visible and can be unticked.
-  const authorOptions = [
-    ...authors,
-    ...values.autor.filter((id) => !authors.some((a) => a.id === id)).map((id) => ({ id, label: id })),
-  ];
+  const authorTexts = useFilterComboTexts(t('filters.author'));
+  const stateTexts = useFilterComboTexts(t('filters.state.label'));
   return (
     <>
       {teacher ? (
-        <FilterMultiSelect
-          label={t('filters.state.label')}
+        <FilterComboBox
+          {...stateTexts}
           values={values.stav}
           onChange={(stav) => onChange({ stav })}
           options={[
@@ -47,11 +45,11 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
           ]}
         />
       ) : null}
-      <FilterMultiSelect
-        label={t('filters.author')}
+      <FilterComboBox
+        {...authorTexts}
         values={values.autor}
         onChange={(autor) => onChange({ autor })}
-        options={authorOptions}
+        options={authors}
       />
       {teacher ? (
         <>

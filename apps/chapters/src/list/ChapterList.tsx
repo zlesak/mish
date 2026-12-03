@@ -320,15 +320,17 @@ function ChapterRow({ chapter, basePath, teacher }: { chapter: QuickChapter; bas
   return (
     <li className={styles.row}>
       <div className={styles.main}>
-        <h2 className={styles.title}>
-          <Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>
-        </h2>
-        {teacher ? (
-          <StatusBadge
-            tone={chapter.state === 'published' ? 'success' : 'neutral'}
-            label={chapter.state === 'published' ? t('list.state.published') : t('list.state.draft')}
-          />
-        ) : null}
+        <div className={styles.titleRow}>
+          <h2 className={styles.title}>
+            <Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>
+          </h2>
+          {teacher ? (
+            <StatusBadge
+              tone={chapter.state === 'published' ? 'success' : 'neutral'}
+              label={chapter.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+            />
+          ) : null}
+        </div>
         {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
         <dl className={styles.meta}>
           <div>

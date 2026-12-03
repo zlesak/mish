@@ -21,8 +21,18 @@
 
 .main {
   display: grid;
+  flex: 1 1 20rem;
   gap: var(--mish-space-1);
   min-width: 0;
+}
+
+/* The title and the state badge on one line: the title at the start, the badge at the end of the row. */
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  justify-content: space-between;
 }
 
 .title {

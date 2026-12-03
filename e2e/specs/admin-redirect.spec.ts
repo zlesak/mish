@@ -29,7 +29,6 @@ test(
     await useSession(context, 'bart');
     const teacherActions = [
       catalogText('models:list.upload'),
-      catalogText('models:list.edit'),
       catalogText('models:detail.edit'),
       catalogText('models:detail.delete'),
       catalogText('models:detail.publish'),

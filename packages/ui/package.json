@@ -25,6 +25,7 @@
     "./page": "./src/entries/page.ts",
     "./landing-art": "./src/entries/landing-art.ts",
     "./filter-bar": "./src/entries/filter-bar.ts",
+    "./filter-combo-box": "./src/entries/filter-combo-box.ts",
     "./date-field": "./src/entries/date-field.ts",
     "./checkbox": "./src/entries/checkbox.ts",
     "./chip": "./src/entries/chip.ts",

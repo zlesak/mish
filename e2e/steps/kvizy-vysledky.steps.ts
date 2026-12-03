@@ -204,11 +204,11 @@ When(
     await useSession(context, user);
     await open(page, '/quizzes/vysledky', t('quiz-results:results.title'));
     await page.getByRole('button', { name: new RegExp(`^${t('quiz-results:results.filters.panel')}`) }).click();
-    // #253: Kapitola is a group of checkboxes (several chapters at once).
+    // #283: Kapitola is a combobox with search (several chapters at once).
     await page
-      .getByRole('group', { name: new RegExp(`^${t('quiz-results:results.filters.chapter')}`) })
-      .getByRole('checkbox', { name: results.chapter.name, exact: true })
-      .check();
+      .getByRole('combobox', { name: new RegExp(`^${t('quiz-results:results.filters.chapter')}`) })
+      .fill(results.chapter.name);
+    await page.getByRole('option', { name: results.chapter.name, exact: true }).click();
     await expect(
       page.getByText(t('quiz-results:results.filters.chip.chapter').replace('{name}', results.chapter.name)),
     ).toBeVisible();

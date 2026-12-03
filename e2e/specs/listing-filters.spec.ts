@@ -1,7 +1,8 @@
 // The shared filter bar of the four listings on the compose stack (zlesak/mish#253, #255): typing, a filter or sorting
 // never moves the focus (only a real navigation does), a programmatic focus target draws no ring, every tick applies at
 // once (no "Zobrazit N" button) with one chip per value as a repeated URL parameter that Back restores, and at 320 and
-// 393 px the bar restacks without horizontal scrolling and without serious or critical axe violations.
+// 393 px the row keeps only the search and the filter icon (#283: the quick switch and the sorting are in the panel),
+// without horizontal scrolling and without serious or critical axe violations.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { TestUser } from '../lib/keycloak';
@@ -19,6 +20,8 @@ interface Listing {
   group: string;
   param: string;
   sort: string;
+  /** The quick switch "Vše / Moje / Moje koncepty" (teachers in chapters and models only). */
+  scope?: string;
 }
 
 const listings: Listing[] = [
@@ -32,6 +35,7 @@ const listings: Listing[] = [
     group: texts.chapters.list.filters.state.label,
     param: 'stav',
     sort: texts.chapters.list.filters.sort.label,
+    scope: texts.chapters.list.filters.scope.label,
   },
   {
     name: 'models (teacher)',
@@ -43,6 +47,7 @@ const listings: Listing[] = [
     group: texts.models.filters.state.label,
     param: 'stav',
     sort: texts.models.filters.sort.label,
+    scope: texts.models.filters.scope.label,
   },
   {
     name: 'quizzes (student)',
@@ -68,6 +73,7 @@ const listings: Listing[] = [
   },
 ];
 
+const fieldOf = (page: Page, listing: Listing) => page.getByRole('combobox', { name: new RegExp(`^${listing.group}`) });
 const params = (page: Page, key: string) => new URL(page.url()).searchParams.getAll(key);
 const activeLabel = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id ?? '');
@@ -140,21 +146,26 @@ for (const listing of listings) {
     );
 
     test(
-      '#253: ticks apply at once, one chip per value, repeated in the URL; Back restores; no apply button',
+      '#253: picks apply at once, one chip per value, repeated in the URL; Back restores; no apply button',
       { tag: ['@listing-filters', '@stack'] },
       async ({ page }) => {
         await open(page, listing);
         await page.getByRole('button', { name: new RegExp(`^${listing.panel}`) }).click();
-        const group = page.getByRole('group', { name: new RegExp(`^${listing.group}`) });
+        const group = fieldOf(page, listing);
         await expect(group).toBeVisible();
         await expect(page.getByRole('button', { name: /^Zobrazit \d/ })).toHaveCount(0);
-        const boxes = group.getByRole('checkbox');
-        await expect(boxes.first()).toBeVisible();
-        const ticks = Math.min(2, await boxes.count());
+        // #283: every multi-value field is a combobox; pick two different options one after the other, the focus stays.
+        // The list puts the options not picked yet first and the picked ones after them, so the first option is always
+        // a new one (with only two options, as in Stav, the second one after a pick is the picked one: a click unpicks).
+        await group.click();
+        const options = page.getByRole('option');
+        await expect(options.first()).toBeVisible();
+        const ticks = Math.min(2, await options.count());
         for (let i = 0; i < ticks; i++) {
-          await boxes.nth(i).check();
+          if (i > 0) await group.click();
+          await page.getByRole('option').first().click();
           await expect.poll(() => params(page, listing.param)).toHaveLength(i + 1);
-          await expect(boxes.nth(i)).toBeFocused();
+          await expect(group).toBeFocused();
         }
         const chipButtons = page.getByRole('search').getByRole('list').getByRole('button');
         await expect(chipButtons).toHaveCount(ticks);
@@ -170,16 +181,26 @@ for (const listing of listings) {
         async ({ page }) => {
           await page.setViewportSize({ width, height: 800 });
           await open(page, listing);
-          const search = page.getByRole('searchbox', { name: listing.search });
-          const panel = page.getByRole('button', { name: new RegExp(`^${listing.panel}`) });
-          const sort = page.getByRole('combobox', { name: listing.sort });
-          const [s, p, o] = await Promise.all([search.boundingBox(), panel.boundingBox(), sort.boundingBox()]);
-          // Search on its own row; Filtry and the sort select side by side below it, aligned at the bottom.
-          expect(p!.y).toBeGreaterThan(s!.y + s!.height - 1);
-          expect(Math.abs(p!.y + p!.height - (o!.y + o!.height))).toBeLessThan(2);
-          expect(o!.x).toBeGreaterThan(p!.x);
+          const bar = page.getByRole('search');
+          const search = bar.getByRole('searchbox', { name: listing.search });
+          const panel = bar.getByRole('button', { name: new RegExp(`^${listing.panel}`) });
+          const sort = bar.getByRole('combobox', { name: listing.sort });
+          // #283: a bar narrower than 40rem keeps only the search and the filter icon in its row; the sorting and the
+          // quick switch are not there (they move into the panel, hidden while it is closed).
+          await expect(panel).toBeVisible();
+          await expect(sort).toHaveCount(0);
+          if (listing.scope) await expect(bar.getByRole('group', { name: listing.scope })).toHaveCount(0);
+          const [s, p] = await Promise.all([search.boundingBox(), panel.boundingBox()]);
+          // One row: the icon button right of the search box, overlapping it vertically.
+          expect(p!.x).toBeGreaterThanOrEqual(s!.x + s!.width - 1);
+          expect(p!.y).toBeLessThan(s!.y + s!.height);
+          expect(p!.y + p!.height).toBeGreaterThan(s!.y);
           await panel.click();
-          await expect(page.getByRole('group', { name: new RegExp(`^${listing.group}`) })).toBeVisible();
+          await expect(fieldOf(page, listing)).toBeVisible();
+          // Open, the panel starts with the quick switch and the sorting.
+          const panelGroup = bar.getByRole('group', { name: new RegExp(`^${listing.panel}`) });
+          await expect(panelGroup.getByRole('combobox', { name: listing.sort })).toBeVisible();
+          if (listing.scope) await expect(panelGroup.getByRole('group', { name: listing.scope })).toBeVisible();
           expect(await horizontalOverflow(page)).toBe(0);
           const { violations } = await new AxeBuilder({ page })
             .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

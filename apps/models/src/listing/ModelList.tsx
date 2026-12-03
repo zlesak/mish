@@ -266,22 +266,23 @@ function Listing({ Page, basePath }: RemoteAppProps) {
 function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: string; teacher: boolean }) {
   const { t } = useTranslation('models');
   const format = useFormat();
-  const viewer = useViewer();
   const textures = (model.mainTexture ? 1 : 0) + (model.otherTextures?.length ?? 0);
   const name = model.name ?? t('common.unnamed');
   const id = model.id ?? '';
   return (
     <li className={styles.row}>
       <div className={styles.main}>
-        <h2 className={styles.title}>
-          <Link to={hrefs.detail(basePath, id)}>{name}</Link>
-        </h2>
-        {teacher ? (
-          <StatusBadge
-            tone={model.state === 'published' ? 'success' : 'neutral'}
-            label={model.state === 'published' ? t('state.published') : t('state.draft')}
-          />
-        ) : null}
+        <div className={styles.titleRow}>
+          <h2 className={styles.title}>
+            <Link to={hrefs.detail(basePath, id)}>{name}</Link>
+          </h2>
+          {teacher ? (
+            <StatusBadge
+              tone={model.state === 'published' ? 'success' : 'neutral'}
+              label={model.state === 'published' ? t('state.published') : t('state.draft')}
+            />
+          ) : null}
+        </div>
         <dl className={styles.meta}>
           <div>
             <dt>{t('list.meta.textures')}</dt>
@@ -301,11 +302,6 @@ function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: s
           ) : null}
         </dl>
       </div>
-      {viewer.canManage(model) ? (
-        <Link className={links.quietLink} to={hrefs.edit(basePath, id)} aria-label={t('list.editModel', { name })}>
-          {t('list.edit')}
-        </Link>
-      ) : null}
     </li>
   );
 }

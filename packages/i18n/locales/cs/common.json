@@ -1,3 +1,9 @@
 {
-  "points": "{count, plural, one {# bod} few {# body} other {# bodů}}"
+  "points": "{count, plural, one {# bod} few {# body} other {# bodů}}",
+  "filterCombo": {
+    "placeholder": "Hledat…",
+    "empty": "Nic nenalezeno",
+    "loading": "Hledám…",
+    "count": "{count, plural, one {Vybrána # hodnota} few {Vybrány # hodnoty} other {Vybráno # hodnot}}"
+  }
 }

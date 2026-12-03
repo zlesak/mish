@@ -54,17 +54,15 @@ afterEach(() => {
 const requested = () => new URL(String(fetchSpy.mock.calls.at(-1)![0]), 'https://app');
 
 describe('models listing for a teacher (#91)', () => {
-  it('rows with state, the count right away, Upravit only on own models', async () => {
+  it('rows with state, the count right away, no Upravit in a row', async () => {
     render(remote(i18n, '/models'));
     expect(await screen.findByRole('link', { name: 'Stehenní kost' })).toBeTruthy();
     expect(screen.getByRole('status', { name: '' }).textContent).toBe(i18n.t('models:list.count', { count: 2 }));
     const rows = screen.getAllByRole('listitem').filter((li) => li.querySelector('h2'));
     expect(within(rows[0]!).getByText(i18n.t('models:state.published'))).toBeTruthy();
     expect(within(rows[1]!).getByText(i18n.t('models:state.draft'))).toBeTruthy();
-    expect(
-      within(rows[0]!).queryByRole('link', { name: i18n.t('models:list.editModel', { name: 'Stehenní kost' }) }),
-    ).toBeTruthy();
-    expect(within(rows[1]!).queryByRole('link', { name: /Upravit/ })).toBeNull();
+    // The rows have no Upravit: editing is offered in the model's own page.
+    for (const row of rows) expect(within(row).queryByRole('link', { name: /Upravit/ })).toBeNull();
     expect(requested().pathname).toBe('/api/models');
     expect(fetchSpy.mock.calls.at(-1)![0]).not.toContain('token');
   });

@@ -76,13 +76,9 @@ describe('quizzes listing for a teacher (#91)', () => {
     expect(within(first!).getByRole('link', { name: 'Dolní končetina' }).getAttribute('href')).toBe('/chapters/c1');
     expect(within(second!).getByText(i18n.t('quizzes:list.state.draft'))).toBeTruthy();
     expect(within(second!).getByText(i18n.t('quizzes:list.meta.noChapter'))).toBeTruthy();
-    // Edit only on the teacher's own quiz.
-    expect(
-      within(first!)
-        .getByRole('link', { name: i18n.t('quizzes:list.edit') })
-        .getAttribute('href'),
-    ).toBe('/quizzes/q1/upravit');
-    expect(within(second!).queryByRole('link', { name: i18n.t('quizzes:list.edit') })).toBeNull();
+    // No Upravit / Otevřít in a row: the title opens the quiz, which offers the actions.
+    for (const row of [first!, second!])
+      expect(within(row).queryByRole('link', { name: /Upravit|Otevřít/ })).toBeNull();
     // Only one request for the page: no results query for staff, no chapter query until the panel opens.
     expect(fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname)).toEqual(['/api/quizzes']);
   });
@@ -118,9 +114,13 @@ describe('quizzes listing for a teacher (#91)', () => {
     render(remote(i18n, '/quizzes'));
     await screen.findByRole('link', { name: 'Pánev' });
     await user.click(screen.getByRole('button', { name: new RegExp(t('list.filters.panel')) }));
-    expect(await screen.findByRole('group', { name: t('list.filters.state.label') }, { timeout: 10_000 })).toBeTruthy();
-    const chapter = await screen.findByRole('group', { name: t('list.filters.chapter') });
-    await user.click(await within(chapter).findByRole('checkbox', { name: 'Dolní končetina' }));
+    // #283: Stav is a combobox too.
+    await user.click(await screen.findByRole('combobox', { name: t('list.filters.state.label') }, { timeout: 10_000 }));
+    await user.click(await screen.findByRole('option', { name: t('list.state.draft') }));
+    expect(currentLocation()).toContain('stav=draft');
+    // #283: Kapitola is a combobox with search.
+    await user.click(await screen.findByRole('combobox', { name: t('list.filters.chapter') }));
+    await user.click(await screen.findByRole('option', { name: 'Dolní končetina' }));
     expect(currentLocation()).toContain('kapitola=c1');
   });
 
