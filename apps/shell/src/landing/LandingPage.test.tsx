@@ -61,10 +61,11 @@ describe('NAV-008: hero (#254)', () => {
     expect(href(t('landing.models'))).toBe('/models');
   });
 
-  it('the decorative composition is hidden from assistive technology and holds no text but the plus signs', async () => {
+  it('the model drawing is hidden from assistive technology and holds no image file', async () => {
     await renderLanding(null);
-    const art = document.querySelector('[aria-hidden="true"]:has(> div)')!;
-    expect(art.textContent).toBe('+'.repeat(20));
+    const art = document.querySelector('[aria-hidden="true"]:has(> svg)')!;
+    expect(art.textContent).toContain('Caput femoris');
+    expect(art.textContent).toContain(t('landing.previewHint'));
     expect(art.querySelector('img')).toBeNull();
   });
 

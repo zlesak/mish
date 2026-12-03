@@ -14,6 +14,7 @@ export interface ShowcaseVideo {
   readonly captions?: `/${string}`;
 }
 
+/** The loop of the hero (`hero`: the viewer turning a specimen) and one loop per study step of the landing page: `id` is `step1` (chapter), `step2` (model viewer) or `step3` (quiz). */
 export const showcaseVideos: readonly ShowcaseVideo[] = [];
 
 /** Every file a showcase video refers to. */

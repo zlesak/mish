@@ -25,6 +25,11 @@
   justify-content: space-between;
 }
 
+.centered {
+  justify-content: center;
+  text-align: center;
+}
+
 .title {
   overflow-wrap: anywhere;
 }
