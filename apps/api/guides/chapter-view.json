@@ -73,12 +73,12 @@
         },
         "items": [
           {
-            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu pod textem zvýrazní a pod modelem se vypíše její název.",
+            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu pod textem zvýrazní, pole <b>Oblasti modelu</b> vlevo nahoře ve scéně ji ukáže a pod modelem se vypíše její název.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Model otáčíte myší nebo šipkami, posouváte klávesami Shift + šipky a přibližujete kolečkem nebo klávesami + a −; tlačítko <b>Zaměřit oblast</b> (klávesa O) vrátí pohled na zvýrazněnou oblast. Víc v návodu <i>Zobrazit model</i>.",
+            "content": "Model otáčíte myší nebo šipkami, posouváte klávesami Shift + šipky a přibližujete kolečkem nebo klávesami + a −; tlačítko <b>Zaměřit oblast</b> (klávesa O) vrátí pohled na zvýrazněnou oblast a kostka os vpravo nahoře ukáže model ve směru zvolené osy. Víc v návodu <i>Zobrazit model</i>.",
             "meta": {},
             "items": []
           }

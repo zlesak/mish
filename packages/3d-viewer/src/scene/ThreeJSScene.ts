@@ -105,6 +105,8 @@ export class ThreeJSScene {
   private viewGeneration = 0;
   /** How the running flight moves: straight (model load, area) or around the target (preset and default views, #268). */
   private flightPath: 'line' | 'orbit' = 'line';
+  /** The camera orientation last reported through `onCameraTurn` (VUI); `null` = none yet. */
+  private reportedTurn: THREE.Quaternion | null = null;
   private abort = new AbortController();
   private disposed = false;
 
@@ -245,10 +247,21 @@ export class ThreeJSScene {
       }
     }
     this.controls?.update();
+    this.reportCameraTurn();
     this.updateDynamicCameraClipping();
     this.render();
     this.animationId = requestAnimationFrame(this.animate);
   };
+
+  /** Tells the host the camera's orientation (the view cube, VUI) when it changed since the last report. */
+  private reportCameraTurn(): void {
+    const report = this.callbacks.onCameraTurn;
+    if (!report || !this.camera) return;
+    const turn = this.camera.quaternion;
+    if (this.reportedTurn?.equals(turn)) return;
+    (this.reportedTurn ??= new THREE.Quaternion()).copy(turn);
+    report([turn.x, turn.y, turn.z, turn.w]);
+  }
 
   private startAnimation(): void {
     if (this.isAnimating) return;

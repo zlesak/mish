@@ -114,11 +114,15 @@ describe('orbitPoint (#268 flights around the target)', () => {
     // P, then ↑ a few times: the camera is raised straight above the front (azimuth exactly 0).
     const raisedFront = v(0, Math.sin(1.2), Math.cos(1.2)).multiplyScalar(3);
     for (const [from, to] of [
-      [preset('front'), preset('top')],
-      [preset('top'), preset('front')],
-      [raisedFront, preset('back')],
-      [preset('top'), preset('back')],
-      [preset('side'), preset('top')],
+      [preset('+z'), preset('+y')],
+      [preset('+y'), preset('+z')],
+      [raisedFront, preset('-z')],
+      [preset('+y'), preset('-z')],
+      [preset('+x'), preset('+y')],
+      // VUI: the view cube adds −Y and −X.
+      [preset('+z'), preset('-y')],
+      [preset('-y'), preset('-x')],
+      [preset('+y'), preset('-y')],
     ] as const) {
       expect(largestRoll(ends(from, to)), `${from.toArray()} → ${to.toArray()}`).toBeLessThan(10);
       expect(closest(ends(from, to))).toBeGreaterThan(3 * 0.999);
@@ -140,7 +144,7 @@ describe('orbitPoint (#268 flights around the target)', () => {
   it('#268 the azimuth turns the shorter way round (default 3/4 front-left → back passes the left side)', () => {
     const start = v(-1.8, 0.6, 2.9).normalize().multiplyScalar(3);
     const position = new THREE.Vector3();
-    orbitPoint(ends(start, preset('back')), 0.5, position, new THREE.Vector3());
+    orbitPoint(ends(start, preset('-z')), 0.5, position, new THREE.Vector3());
     expect(position.x).toBeLessThan(-2);
   });
 

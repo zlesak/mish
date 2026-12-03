@@ -2,7 +2,7 @@
   "scene": {
     "label": "Interaktivní 3D scéna",
     "labelWithName": "Interaktivní 3D scéna: {name}",
-    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model zepředu, zboku, shora a zezadu, F přepne celou obrazovku."
+    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku."
   },
   "controls": {
     "group": "Ovládání modelu",
@@ -22,11 +22,8 @@
     "panLeft": "Posunout vlevo",
     "panRight": "Posunout vpravo",
     "focusArea": "Zaměřit oblast",
-    "views": "Předvolené pohledy",
-    "viewFront": "Zepředu",
-    "viewSide": "Zboku",
-    "viewTop": "Shora",
-    "viewBack": "Zezadu",
+    "viewCube": "Pohledy z os X, Y a Z",
+    "viewFrom": "Pohled z {axis}",
     "fullscreen": "Celá obrazovka",
     "exitFullscreen": "Ukončit celou obrazovku",
     "shortcut": "{label} ({key})"
@@ -34,6 +31,7 @@
   "appearance": {
     "show": "Zobrazit vzhled",
     "hide": "Skrýt vzhled",
+    "group": "Vzhled scény",
     "opacity": "Průhlednost zvýraznění",
     "opacityValue": "{value, number} %",
     "background": "Pozadí",
@@ -69,6 +67,13 @@
   "fallback": {
     "title": "3D scénu nelze zobrazit",
     "body": "Váš prohlížeč nepodporuje WebGL 2, které 3D scéna potřebuje. Použijte aktuální Chrome, Edge, Firefox nebo Safari. Oblasti modelu můžete vybírat v seznamu."
+  },
+  "textures": {
+    "label": "Textura modelu",
+    "placeholder": "Hledat texturu…",
+    "open": "Zobrazit textury",
+    "results": "{count, plural, =0 {Žádná textura} one {# textura} few {# textury} other {# textur}}",
+    "none": "Hledání neodpovídá žádná textura."
   },
   "areas": {
     "label": "Oblasti modelu",

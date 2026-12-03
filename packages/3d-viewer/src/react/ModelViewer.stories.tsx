@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { ViewerArea } from './areas';
 import { ModelViewer } from './ModelViewer';
 
@@ -158,5 +159,88 @@ export const QuizCorrectArea: Story = {
     highlightedArea: letterAreas[0],
     correctArea: { textureId: 'areas', color: '#2da84a' },
     modelName: undefined,
+  },
+};
+
+// VUI: the comboboxes (texture, then areas) and the appearance panel on the left edge of the stage, the view cube in
+// its top right corner. The test-runner runs axe on each of them in both modes, checks 320 px and the cube's caption.
+
+const textures = [
+  { id: null, label: 'Povrch' },
+  { id: 'areas', label: 'Oblasti' },
+];
+
+/** A host with a texture switch (models detail): the viewer's texture combobox, controlled by the host's state. */
+function WithTextureSwitch(args: React.ComponentProps<typeof ModelViewer>) {
+  const [active, setActive] = useState<string | null>(null);
+  return <ModelViewer {...args} textures={textures} activeTextureId={active} onTextureChange={setActive} />;
+}
+
+/** The texture combobox open over the model; choosing "Oblasti" offers that texture's areas. */
+export const TextureCombobox: Story = {
+  tags: ['webgl-render'],
+  render: (args) => <WithTextureSwitch {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const box = page.getByRole('combobox', { name: 'Textura modelu' });
+    await expect(page.queryByRole('combobox', { name: 'Oblasti modelu' })).toBeNull();
+    await userEvent.click(box);
+    await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
+    await expect(box).toHaveValue('Oblasti');
+    await userEvent.click(page.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Horní polokoule',
+      'Rovník',
+      'Dolní polokoule',
+    ]);
+    // The open list stays inside the stage (which clips).
+    const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
+    await expect(page.getByRole('listbox').getBoundingClientRect().bottom).toBeLessThanOrEqual(stage.bottom);
+  },
+};
+
+/** "Vzhled" opened from its own toggle on the left, below the comboboxes – never over them. */
+export const AppearanceOpen: Story = {
+  tags: ['webgl-render'],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
+    const panel = page.getByRole('group', { name: 'Vzhled scény' });
+    await expect(panel).toBeVisible();
+    const combo = page.getByRole('combobox', { name: 'Oblasti modelu' }).getBoundingClientRect();
+    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(combo.bottom);
+    // Leave the focus, so the runner sees the toggle's tooltip like every other.
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/** The view cube turns with the camera: a face flies the camera to look from that axis. */
+export const ViewCube: Story = {
+  tags: ['webgl-render'],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    // The faces drive the scene's camera operations, which exist once the model is on screen.
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const cube = page.getByTestId('view-cube');
+    const before = cube.style.transform;
+    page.getByRole('button', { name: 'Pohled z +Y' }).click();
+    await waitFor(() => expect(cube.style.transform).not.toBe(before), { timeout: 5000 });
+  },
+};
+
+/** Phone (393 px): the comboboxes above the model, the cube and the appearance toggle over its top corners. */
+export const Phone: Story = {
+  tags: ['webgl-render', 'viewport-393'],
+  render: (args) => <WithTextureSwitch {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const model = (await page.findByRole('application')).getBoundingClientRect();
+    const pickers = page.getByTestId('scene-pickers').getBoundingClientRect();
+    await expect(pickers.bottom).toBeLessThanOrEqual(model.top + 1);
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).getBoundingClientRect();
+    await expect(cube.top).toBeGreaterThanOrEqual(model.top - 1);
+    await expect(cube.right).toBeLessThanOrEqual(model.right + 1);
   },
 };

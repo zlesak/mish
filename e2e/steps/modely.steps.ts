@@ -73,7 +73,7 @@ Then('nevidí, kde se model používá', async ({ page }) => {
 });
 
 Then('přepne na texturu {string}', async ({ page }, name: string) => {
-  await showTexture(page, new RegExp(name), texts.models.detail.textures);
+  await showTexture(page, new RegExp(name), texts.viewer.textures.label);
 });
 
 Then('vybere oblast {string}', async ({ page }, area: string) => {

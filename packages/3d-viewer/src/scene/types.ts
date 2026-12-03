@@ -88,6 +88,11 @@ export interface SceneCallbacks {
   onModelRendered?: (modelId: string) => void;
   /** The camera started towards a highlighted area (#268), with what hides it, if anything. */
   onAreaFocus?: (focus: AreaFocusInfo) => void;
+  /**
+   * The camera turned (VUI, the view cube follows it): its world orientation as a quaternion `[x, y, z, w]`. Reported
+   * by the render loop on the first frame and then only when the orientation changed.
+   */
+  onCameraTurn?: (rotation: readonly [number, number, number, number]) => void;
 }
 
 /**

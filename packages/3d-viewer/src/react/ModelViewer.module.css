@@ -14,6 +14,11 @@
   position: relative;
   display: grid;
   grid-template-areas: 'stack';
+
+  /* One column as wide as the stage: the canvas keeps its drawing-buffer width until the scene's resize handler has
+     run, and as a min-content it widened the column past the stage after a viewport shrink, pushing the right-hand
+     overlays (view cube, panel) outside (VUI, seen at 1100 → 320 px). */
+  grid-template-columns: minmax(0, 1fr);
   min-block-size: 20rem;
   aspect-ratio: 4 / 3;
   overflow: hidden;
@@ -129,7 +134,9 @@
 .progress {
   display: grid;
   gap: var(--mish-space-2);
-  place-self: start stretch;
+
+  /* Centred, so it never covers the comboboxes in the top left corner or the view cube (VUI). */
+  place-self: center stretch;
   margin: var(--mish-space-3);
   padding: var(--mish-space-3);
   border-radius: var(--mish-radius-md);
@@ -287,24 +294,6 @@
   block-size: 100%;
 }
 
-/* Preset views (#268): four equal text buttons under the pads, as wide as the pads together. */
-.views {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--mish-space-1);
-  inline-size: 100%;
-}
-
-.views > .tipAnchor {
-  min-inline-size: 0;
-}
-
-.views .viewButton {
-  inline-size: 100%;
-  min-inline-size: 0;
-  padding-inline: var(--mish-space-1);
-}
-
 .tooltip {
   position: absolute;
   inset-block-end: calc(100% + var(--mish-space-1));
@@ -333,14 +322,143 @@
   block-size: var(--mish-size-icon);
 }
 
-.wide {
+/* The left rail over the model (VUI): the comboboxes, then the appearance panel, in one column – so the appearance
+   never covers the comboboxes – as tall as the stage at most (the appearance scrolls inside). It leaves the right side
+   to the view cube and the camera panel, and takes pointer input only on its own controls: a drag beside them turns
+   the model. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  place-self: stretch start;
+  gap: var(--mish-space-2);
+  inline-size: min(18rem, calc(100% - 8rem));
+  min-block-size: 0;
+  margin: var(--mish-space-2);
+  pointer-events: none;
+}
+
+.pickers {
+  pointer-events: auto;
+  display: grid;
+  gap: var(--mish-space-2);
+  flex: none;
   inline-size: 100%;
+  padding: var(--mish-space-2);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+/* Only the toggle and the open panel take pointer input; the rest of the row lets drags through to the model. */
+.appearanceDock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mish-space-2);
+  inline-size: 100%;
+  min-block-size: 0;
+}
+
+.appearanceToggle {
+  pointer-events: auto;
 }
 
 .appearance {
+  pointer-events: auto;
   display: grid;
   gap: var(--mish-space-2);
   inline-size: 100%;
+  min-block-size: 0;
+  padding: var(--mish-space-2);
+  overflow: auto;
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+/* View cube (VUI): the model's axes as a CSS 3D cube, top right, turned with the camera (ViewCube, cubeGeometry.ts). Its
+   faces are buttons; faces turned away are hidden and take no clicks, the rest of its box lets drags through. The size
+   follows the target token: a face seen head-on is 1.25 targets, and the face nearest the viewer is never smaller than
+   1.25 / √3 of it (above 24 px, WCAG 2.5.8). No transitions: it follows the camera, which already respects reduced
+   motion. */
+.viewCube {
+  --cube-face: calc(var(--mish-size-target-min) * 1.25);
+  --cube-half: calc(var(--cube-face) / 2);
+
+  position: relative;
+  place-self: start end;
+  margin: var(--mish-space-2);
+  pointer-events: none;
+}
+
+.cubeSpace {
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--cube-face) * 1.5);
+  block-size: calc(var(--cube-face) * 1.5);
+  border-radius: var(--mish-radius-md);
+}
+
+/* Focus may sit on a face turned away: the whole cube shows the ring, the caption names the face. */
+.viewCube:has(:focus-visible) .cubeSpace {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.cube {
+  position: relative;
+  inline-size: var(--cube-face);
+  block-size: var(--cube-face);
+  transform-style: preserve-3d;
+}
+
+.cubeFace {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  background: var(--mish-color-surface);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  backface-visibility: hidden;
+}
+
+.cubeFace:hover {
+  background: var(--mish-color-info-bg);
+}
+
+.cubeFace:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+/* Below the cube, right-aligned with it, so it stays inside the stage (which clips). */
+.cubeCaption {
+  position: absolute;
+  inset-block-start: calc(100% + var(--mish-space-1));
+  inset-inline-end: 0;
+  padding-block: var(--mish-space-1);
+  padding-inline: var(--mish-space-2);
+  border-radius: var(--mish-radius-sm);
+  color: var(--mish-color-on-navy);
+  background: var(--mish-color-navy);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cubeCaption[hidden] {
+  display: none;
 }
 
 .label {
@@ -384,7 +502,7 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-.areas {
+.picker {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-1);
@@ -392,7 +510,7 @@
   max-inline-size: 28rem;
 }
 
-/* Area combobox (#243): text box with the swatch of the selection, clear and open buttons, the list below it. Styled
+/* Combobox (#243 areas, VUI textures): text box with the swatch of the selection, clear and open buttons, the list below it. Styled
    like the @mish/ui Select (field border, raised list, tinted active option, info background for the selection). */
 .combo {
   position: relative;
@@ -460,7 +578,9 @@
   z-index: var(--mish-z-overlay);
   inset-block-start: calc(100% + var(--mish-space-1));
   inset-inline: 0;
-  max-block-size: 16rem;
+
+  /* Inside the stage (it clips) no taller than the room below the box (SearchCombobox measures --combo-room). */
+  max-block-size: min(16rem, var(--combo-room, 16rem));
   margin: 0;
   padding: var(--mish-space-1);
   overflow: auto;
@@ -524,10 +644,11 @@
 
 /* Narrow screens (WCAG 1.4.10 at 320 px, #255 phones): the model is a full-width square (at most 70 % of the screen
    height) and the control panel goes below it instead of covering it; the panel starts folded to one bar
-   (ViewerControls) and, opened, wraps below the bar at full width: the two pads side by side, then the views. */
+   (ViewerControls) and, opened, wraps below the bar at full width: the two pads side by side. */
 @media (width < 40rem) {
   .stage {
     grid-template-areas:
+      'top'
       'stack'
       'below';
     aspect-ratio: auto;
@@ -538,6 +659,27 @@
     block-size: auto;
     aspect-ratio: 1;
     max-block-size: 70vh;
+  }
+
+  /* The comboboxes above the model (they would cover a third of a phone's square), the appearance toggle over its top
+     left corner, opposite the view cube. */
+  .rail {
+    display: contents;
+  }
+
+  .pickers {
+    grid-area: top;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .appearanceDock {
+    grid-area: stack;
+    place-self: start start;
+    inline-size: min(18rem, calc(100% - 8rem));
+    max-block-size: 100%;
+    margin: var(--mish-space-2);
   }
 
   .controls {
@@ -579,7 +721,7 @@
 
   /* Fullscreen on a phone: the model takes what the bar below leaves, not a square. */
   .stage[data-fullscreen] {
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
   .stage[data-fullscreen] .canvas {

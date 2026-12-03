@@ -50,7 +50,10 @@ test(
     await expect(page.getByRole('button', { name: t.form.preview.show })).toBeVisible();
     await page.getByRole('button', { name: t.form.preview.show }).click();
     await modelRendered(page);
-    await expect(page.getByRole('group', { name: t.detail.textures }).getByRole('button')).toHaveCount(3);
+    // The viewer's texture combobox (VUI) offers the main texture and the two others.
+    await page.getByRole('combobox', { name: texts.viewer.textures.label }).click();
+    await expect(page.getByRole('option')).toHaveCount(3);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: t.form.saveDraft }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
     const modelId = modelIdOf(page);

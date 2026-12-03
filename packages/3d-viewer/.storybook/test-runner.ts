@@ -15,11 +15,15 @@ const MIN_DISTINCT_COLOURS = 50;
 /** Distinct colours in a screenshot of the canvas, decoded in the page (no PNG decoder in the repo). */
 async function canvasColours(page: Page): Promise<number> {
   // Only the middle of the canvas, where the fitted model is: the control panel overlaps the bottom-right corner
-  // and would add colours of its own.
+  // and would add colours of its own. The overlays at the top (comboboxes, appearance, view cube, VUI) may reach into
+  // the middle on a narrow stage: hidden for the shot, so only the model's own colours count.
   const box = await page.locator('canvas[role="application"]').boundingBox();
   if (!box) return 0;
   const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
+  const overlays = page.locator('[data-scene-overlay]');
+  await overlays.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.visibility = 'hidden')));
   const png = (await page.screenshot({ clip })).toString('base64');
+  await overlays.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.visibility = '')));
   return page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
