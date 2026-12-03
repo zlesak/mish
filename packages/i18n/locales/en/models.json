@@ -68,8 +68,6 @@
     "range": "Showing {from}–{to} of {total}",
     "loading": "Loading models",
     "error": "The models could not be loaded",
-    "edit": "Edit",
-    "editModel": "Edit model {name}",
     "meta": {
       "textures": "Textures:",
       "author": "Author:",

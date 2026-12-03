@@ -75,8 +75,10 @@ describe('results listing for a teacher', () => {
     render(remote(i18n, '/quizzes/vysledky'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     await user.click(screen.getByRole('button', { name: new RegExp(t('results.filters.panel')) }));
-    const group = await screen.findByRole('group', { name: t('results.filters.student') }, { timeout: 10_000 });
-    await user.click(within(group).getByRole('checkbox', { name: 'Bart Student' }));
+    // #283: Student is a combobox with search (diacritics and case ignored).
+    const student = await screen.findByRole('combobox', { name: t('results.filters.student') }, { timeout: 10_000 });
+    await user.type(student, 'bart');
+    await user.click(await screen.findByRole('option', { name: 'Bart Student' }));
     expect(currentLocation()).toContain('student=bart-sub');
   });
 });

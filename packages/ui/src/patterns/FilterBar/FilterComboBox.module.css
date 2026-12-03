@@ -1,0 +1,33 @@
+/* #283: a combobox; the picked values are the chips of the filter bar, so the field has one fixed height. */
+.combo {
+  min-inline-size: 0;
+}
+
+.inputBox {
+  position: relative;
+}
+
+.input {
+  padding-inline-end: calc(var(--mish-size-target-min) - var(--mish-space-2));
+}
+
+/* The chevron is a decoration of the box (the input opens the list on focus); it must not take a Tab stop or a tap. */
+.toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mish-color-ink);
+  pointer-events: none;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--mish-space-3);
+  color: var(--mish-color-ink-muted);
+}

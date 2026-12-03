@@ -39,8 +39,6 @@
     },
     "timed": "{minutes, number} min",
     "lastResult": "Naposledy {percent}",
-    "open": "Otevřít",
-    "edit": "Upravit",
     "meta": {
       "chapter": "Kapitola:",
       "noChapter": "Není vázáno na kapitolu",

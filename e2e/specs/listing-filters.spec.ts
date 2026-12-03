@@ -68,6 +68,7 @@ const listings: Listing[] = [
   },
 ];
 
+const fieldOf = (page: Page, listing: Listing) => page.getByRole('combobox', { name: new RegExp(`^${listing.group}`) });
 const params = (page: Page, key: string) => new URL(page.url()).searchParams.getAll(key);
 const activeLabel = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id ?? '');
@@ -140,21 +141,24 @@ for (const listing of listings) {
     );
 
     test(
-      '#253: ticks apply at once, one chip per value, repeated in the URL; Back restores; no apply button',
+      '#253: picks apply at once, one chip per value, repeated in the URL; Back restores; no apply button',
       { tag: ['@listing-filters', '@stack'] },
       async ({ page }) => {
         await open(page, listing);
         await page.getByRole('button', { name: new RegExp(`^${listing.panel}`) }).click();
-        const group = page.getByRole('group', { name: new RegExp(`^${listing.group}`) });
+        const group = fieldOf(page, listing);
         await expect(group).toBeVisible();
         await expect(page.getByRole('button', { name: /^Zobrazit \d/ })).toHaveCount(0);
-        const boxes = group.getByRole('checkbox');
-        await expect(boxes.first()).toBeVisible();
-        const ticks = Math.min(2, await boxes.count());
+        // #283: every multi-value field is a combobox; pick two different options one after the other, the focus stays.
+        await group.click();
+        const options = page.getByRole('option');
+        await expect(options.first()).toBeVisible();
+        const ticks = Math.min(2, await options.count());
         for (let i = 0; i < ticks; i++) {
-          await boxes.nth(i).check();
+          if (i > 0) await group.click();
+          await page.getByRole('option').nth(i).click();
           await expect.poll(() => params(page, listing.param)).toHaveLength(i + 1);
-          await expect(boxes.nth(i)).toBeFocused();
+          await expect(group).toBeFocused();
         }
         const chipButtons = page.getByRole('search').getByRole('list').getByRole('button');
         await expect(chipButtons).toHaveCount(ticks);
@@ -179,7 +183,7 @@ for (const listing of listings) {
           expect(Math.abs(p!.y + p!.height - (o!.y + o!.height))).toBeLessThan(2);
           expect(o!.x).toBeGreaterThan(p!.x);
           await panel.click();
-          await expect(page.getByRole('group', { name: new RegExp(`^${listing.group}`) })).toBeVisible();
+          await expect(fieldOf(page, listing)).toBeVisible();
           expect(await horizontalOverflow(page)).toBe(0);
           const { violations } = await new AxeBuilder({ page })
             .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])

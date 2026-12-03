@@ -1,0 +1,185 @@
+import { useContext, useEffect, useId, useRef, useState, type ContextType, type RefObject } from 'react';
+import {
+  Button,
+  ComboBox,
+  ComboBoxStateContext,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  Popover,
+  Text,
+  type Key,
+} from 'react-aria-components';
+import { Icon } from '../../internal/Icon';
+import { cx } from '../../internal/cx';
+import { normalizeText } from '../../internal/normalize';
+import hidden from '../../internal/a11y.module.css';
+import field from '../../primitives/Field/Field.module.css';
+import select from '../../primitives/Select/Select.module.css';
+import styles from './FilterComboBox.module.css';
+import type { FilterOption } from './FilterBar';
+
+type ComboState = NonNullable<ContextType<typeof ComboBoxStateContext>>;
+
+/** Hands the combobox state to its owner: a pick closes the list, a click on the focused box opens it. */
+function StateHandle({ stateRef }: { stateRef: RefObject<ComboState | null> }) {
+  const state = useContext(ComboBoxStateContext);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state, stateRef]);
+  return null;
+}
+
+export interface FilterComboBoxProps {
+  /** The label, e.g. "Autor". */
+  label: string;
+  /** What can be picked. With `onSearch` these are the server's answer to the typed text and are shown as they are. */
+  options: readonly FilterOption[];
+  /** Ids picked; one chip per value in the bar. Values missing from `options` (a shared link) stay and can be removed. */
+  values: readonly string[];
+  onChange: (values: string[]) => void;
+  /** "Hledat…". */
+  placeholder: string;
+  /** "Nic nenalezeno": the list when no option matches. */
+  emptyLabel: string;
+  /** Shown in the box instead of the placeholder while something is picked, and spoken after a change, e.g. (n) => `Vybráno: ${n}`. */
+  selectedCount: (count: number) => string;
+  /**
+   * The options come from the server: called on every change of the typed text (the caller debounces and asks); the
+   * list is the answer plus the options seen before that match the text. Without it the loaded `options` are filtered
+   * here, ignoring case and diacritics.
+   */
+  onSearch?: (text: string) => void;
+  /** The server is answering; shown by `loadingLabel` in the empty list instead of `emptyLabel`. */
+  isLoading?: boolean;
+  /** "Hledám…". */
+  loadingLabel?: string;
+  description?: string;
+  className?: string;
+}
+
+/**
+ * Several values of one filter with many possible values (#283: Autor, Obsahuje model, Kvíz, Kapitola, Student): a
+ * combobox you type into and a list filtered as you type (ignoring case and diacritics, like the search in titles).
+ * Not picked options come first, the picked ones (with a check) after them. The picked values are shown by the chips of
+ * the filter bar under the panel, not here, so the field keeps its height whatever the number of options or picks. Keys:
+ * arrows and Enter pick or unpick, Escape closes the list. React Aria announces the number of options found. It loads on demand with the panel's fields (React.lazy), so it stays out of a listing's first
+ * load: the shared chunk with React Aria's ComboBox and Popover is about 20 kB gzip (measured 3. 12. 2026).
+ */
+export function FilterComboBox({
+  label,
+  options,
+  values,
+  onChange,
+  placeholder,
+  emptyLabel,
+  selectedCount,
+  onSearch,
+  isLoading = false,
+  loadingLabel,
+  description,
+  className,
+}: FilterComboBoxProps) {
+  const id = useId();
+  const [text, setText] = useState('');
+  const stateRef = useRef<ComboState | null>(null);
+  // Labels seen so far: a picked option keeps its name when the server's next answer does not contain it any more.
+  const [known] = useState(() => new Map<string, string>());
+  for (const option of options) known.set(option.id, option.label);
+  // The URL behind `values` follows in a router transition, later than the pick: until it arrives the list shows what
+  // was picked. Any new `values` (the echo, Back, a removed chip) replaces the local copy.
+  const valuesKey = values.join('\n');
+  const [local, setLocal] = useState<{ from: string; values: readonly string[] } | null>(null);
+  if (local && local.from !== valuesKey) setLocal(null);
+  const shown = local?.values ?? values;
+
+  const apply = (next: string[]) => {
+    setLocal({ from: valuesKey, values: next });
+    onChange(next);
+  };
+  const toggle = (optionId: string) =>
+    apply(shown.includes(optionId) ? shown.filter((v) => v !== optionId) : [...shown, optionId]);
+  const search = (next: string) => {
+    setText(next);
+    onSearch?.(next);
+  };
+
+  const needle = normalizeText(text);
+  const matches = (option: FilterOption) => normalizeText(option.label).includes(needle);
+  // With a server search the answer is shown as it is, plus what was loaded before and matches the text here: the
+  // server may not ignore diacritics ("cerna" for "Černá"), the options already known can.
+  const visible = !needle
+    ? options
+    : onSearch
+      ? [
+          ...options,
+          ...[...known]
+            .map(([knownId, knownLabel]) => ({ id: knownId, label: knownLabel }))
+            .filter((o) => matches(o) && !options.some((own) => own.id === o.id)),
+        ]
+      : options.filter(matches);
+  // Not picked first, picked after them (each group in its own order).
+  const ordered = [...visible.filter((o) => !shown.includes(o.id)), ...visible.filter((o) => shown.includes(o.id))];
+
+  return (
+    <div className={cx(field.field, styles.combo, className)}>
+      <ComboBox
+        className={field.field}
+        aria-describedby={description ? `${id}-hint` : undefined}
+        items={ordered}
+        inputValue={text}
+        onInputChange={search}
+        selectedKey={null}
+        onSelectionChange={(key: Key | null) => {
+          if (key === null) return;
+          toggle(String(key));
+          search('');
+          stateRef.current?.close();
+        }}
+        menuTrigger="focus"
+        allowsEmptyCollection
+        formValue="key"
+      >
+        <StateHandle stateRef={stateRef} />
+        <Label className={field.label}>{label}</Label>
+        <div className={styles.inputBox}>
+          <Input
+            className={cx(field.control, styles.input)}
+            placeholder={shown.length > 0 ? selectedCount(shown.length) : placeholder}
+            autoComplete="off"
+            // The list opens on focus; a click into the box that is already focused (after a pick) opens it again.
+            onClick={() => stateRef.current?.open(null, 'manual')}
+          />
+          <Button className={styles.toggle} aria-hidden="true" excludeFromTabOrder>
+            <span className={select.chevron} aria-hidden="true" />
+          </Button>
+        </div>
+        <Popover className={select.popover}>
+          <ListBox
+            items={ordered}
+            className={select.listbox}
+            renderEmptyState={() => (
+              <p className={styles.empty}>{isLoading && loadingLabel ? loadingLabel : emptyLabel}</p>
+            )}
+          >
+            {(option) => (
+              <ListBoxItem id={option.id} textValue={option.label} className={select.option}>
+                {option.label}
+                {shown.includes(option.id) ? <Icon name="success" /> : null}
+              </ListBoxItem>
+            )}
+          </ListBox>
+        </Popover>
+      </ComboBox>
+      <span role="status" aria-live="polite" className={hidden.visuallyHidden}>
+        {shown.length > 0 ? selectedCount(shown.length) : ''}
+      </span>
+      {description ? (
+        <Text id={`${id}-hint`} className={field.description}>
+          {description}
+        </Text>
+      ) : null}
+    </div>
+  );
+}

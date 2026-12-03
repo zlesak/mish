@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { useListModels } from '@mish/api-client/models';
 import { DateField } from '@mish/ui/date-field';
-import { FilterMultiSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterComboBox, useDebouncedValue, useFilterComboTexts } from '@mish/ui/filter-combo-box';
 import type { ChapterFilters } from './filters';
 
 export interface FilterFieldsProps {
@@ -13,11 +15,6 @@ export interface FilterFieldsProps {
 
 /** Models offered by "Obsahuje model": the published ones (a student cannot see drafts; a chapter shows only those). */
 const MODEL_OPTIONS = { state: 'published', sortBy: 'name', sortDir: 'asc', page: 0, size: 100 } as const;
-
-/** #253: a picked value that is not among the options (a shared link) stays visible and can be unticked. */
-function withPicked(options: FilterOption[], picked: readonly string[]): FilterOption[] {
-  return [...options, ...picked.filter((id) => !options.some((o) => o.id === id)).map((id) => ({ id, label: id }))];
-}
 
 /** A date criterion: shown at once, written to the URL after a pause (#253; typing a year is four changes). */
 function DayField(props: {
@@ -39,15 +36,21 @@ function DayField(props: {
  */
 export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('chapters');
-  const models = useListModels(MODEL_OPTIONS);
+  // #283: the model options are searched on the server as the user types (one request per pause), not loaded whole.
+  const [modelText, setModelText] = useState('');
+  const modelSearch = useDebouncedValue(modelText.trim(), 250);
+  const models = useListModels({ ...MODEL_OPTIONS, ...(modelSearch ? { searchText: modelSearch } : {}) });
+  const authorTexts = useFilterComboTexts(t('list.filters.author'));
+  const stateTexts = useFilterComboTexts(t('list.filters.state.label'));
+  const modelTexts = useFilterComboTexts(t('list.filters.model'));
   const modelOptions = (models.data?.elements ?? []).flatMap((m) =>
     m.id ? [{ id: m.id, label: m.name ?? m.id }] : [],
   );
   return (
     <>
       {teacher ? (
-        <FilterMultiSelect
-          label={t('list.filters.state.label')}
+        <FilterComboBox
+          {...stateTexts}
           values={values.stav}
           onChange={(stav) => onChange({ stav })}
           options={[
@@ -56,17 +59,19 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
           ]}
         />
       ) : null}
-      <FilterMultiSelect
-        label={t('list.filters.author')}
+      <FilterComboBox
+        {...authorTexts}
         values={values.autor}
         onChange={(autor) => onChange({ autor })}
-        options={withPicked([...authors], values.autor)}
+        options={authors}
       />
-      <FilterMultiSelect
-        label={t('list.filters.model')}
+      <FilterComboBox
+        {...modelTexts}
         values={values.model}
         onChange={(model) => onChange({ model })}
-        options={withPicked(modelOptions, values.model)}
+        options={modelOptions}
+        onSearch={setModelText}
+        isLoading={models.isFetching}
       />
       {teacher ? (
         <>

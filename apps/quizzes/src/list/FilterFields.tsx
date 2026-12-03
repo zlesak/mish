@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
-import { FilterMultiSelect, useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
+import { FilterComboBox, useDebouncedValue, useFilterComboTexts } from '@mish/ui/filter-combo-box';
 import { CHAPTER_OPTIONS, type QuizFilters } from './filters';
 
 export interface FilterFieldsProps {
@@ -34,12 +36,13 @@ function DayField(props: {
  */
 export default function FilterFields({ values, staff, authors, chapterName, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('quizzes');
-  const chapters = useListChapters(CHAPTER_OPTIONS);
-  // A picked value not among the options (a shared link) stays visible and can be unticked.
-  const authorOptions = [
-    ...authors,
-    ...values.autor.filter((id) => !authors.some((a) => a.id === id)).map((id) => ({ id, label: id })),
-  ];
+  // #283: the chapter options are searched on the server as the user types (one request per pause), not loaded whole.
+  const [chapterText, setChapterText] = useState('');
+  const chapterSearch = useDebouncedValue(chapterText.trim(), 250);
+  const chapters = useListChapters({ ...CHAPTER_OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
+  const authorTexts = useFilterComboTexts(t('list.filters.author'));
+  const stateTexts = useFilterComboTexts(t('list.filters.state.label'));
+  const chapterTexts = useFilterComboTexts(t('list.filters.chapter'));
   const chapterOptions: FilterOption[] = (chapters.data?.elements ?? []).flatMap((c) =>
     c.id ? [{ id: c.id, label: c.name ?? c.id }] : [],
   );
@@ -48,8 +51,8 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
   return (
     <>
       {staff ? (
-        <FilterMultiSelect
-          label={t('list.filters.state.label')}
+        <FilterComboBox
+          {...stateTexts}
           values={values.stav}
           onChange={(stav) => onChange({ stav })}
           options={[
@@ -58,17 +61,19 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
           ]}
         />
       ) : null}
-      <FilterMultiSelect
-        label={t('list.filters.author')}
+      <FilterComboBox
+        {...authorTexts}
         values={values.autor}
         onChange={(autor) => onChange({ autor })}
-        options={authorOptions}
+        options={authors}
       />
-      <FilterMultiSelect
-        label={t('list.filters.chapter')}
+      <FilterComboBox
+        {...chapterTexts}
         values={values.kapitola}
         onChange={(kapitola) => onChange({ kapitola })}
         options={chapterOptions}
+        onSearch={setChapterText}
+        isLoading={chapters.isFetching}
       />
       {staff ? (
         <>

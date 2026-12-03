@@ -310,26 +310,39 @@
   cursor: pointer;
 }
 
+/* The quick switch and the sorting on top of the open panel of a narrow bar (FilterBar moves them there). */
+.panelTop {
+  display: grid;
+  gap: var(--mish-space-3);
+  padding-block-end: var(--mish-space-3);
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+}
+
 @container (width < 40rem) {
-  .search,
+  /* Narrow: one row, the search and the filter icon beside it; the rest is in the panel. */
+  .row {
+    flex-wrap: nowrap;
+  }
+
+  .search {
+    flex: 1 1 0;
+  }
+
+  .panelButtonIcon {
+    justify-content: center;
+    padding-inline: var(--mish-space-3);
+  }
+
   .segment {
-    flex: 1 1 100%;
+    display: flex;
   }
 
   .segmentButton {
     flex: 1 1 auto;
   }
 
-  /* #255: Filtry | Řadit in two equal columns under the search; the sort label sits above its select. */
   .end {
-    display: grid;
-    flex: 1 1 100%;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-    align-items: end;
-  }
-
-  .panelButton {
-    justify-content: center;
+    flex: none;
   }
 
   .sort {

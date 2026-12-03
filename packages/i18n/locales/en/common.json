@@ -1,3 +1,9 @@
 {
-  "points": "{count, plural, one {# point} other {# points}}"
+  "points": "{count, plural, one {# point} other {# points}}",
+  "filterCombo": {
+    "placeholder": "Search…",
+    "empty": "No results",
+    "loading": "Searching…",
+    "count": "{count, plural, one {# value selected} other {# values selected}}"
+  }
 }

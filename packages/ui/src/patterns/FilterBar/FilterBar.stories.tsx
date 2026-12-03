@@ -3,11 +3,12 @@ import { useCallback, useMemo, useState } from 'react';
 import { expect, userEvent, within } from 'storybook/test';
 import { pseudoProps } from '../../../.storybook/pseudo';
 import { DateField } from '../../primitives/DateField/DateField';
-import { FilterBar, FilterMultiSelect, FilterSelect } from './FilterBar';
+import { FilterBar, FilterSelect } from './FilterBar';
+import { FilterComboBox } from './FilterComboBox';
 import { useFilterState, type SearchParamsAdapter } from './useFilterState';
 
 // Boards Filtry / FiltryUkazka: the models listing of a teacher (quick switch, panel with Stav, Autor – several at once
-// since #253, Použití, Upraveno od–do; every change applies at once, no "Zobrazit N" button) and the quiz results of a student (no quick switch). State through useFilterState over an
+// since #253, a combobox with search since #283, Použití, Upraveno od–do; every change applies at once, no "Zobrazit N" button) and the quiz results of a student (no quick switch). State through useFilterState over an
 // in-memory URL, so every story starts the same (the app passes react-router's useSearchParams()).
 // Rule for listings (nfr.md 245 kB): never import `@mish/ui/date-field` eagerly there. The stories do, a listing
 // loads the panel fields with React.lazy (FilterBar renders them only while the panel is open); listing e2e tests
@@ -41,6 +42,9 @@ const texts = {
   states: { all: 'Vše', published: 'Publikované', draft: 'Koncepty' },
   author: 'Autor',
   authors: { alice: 'alice', dana: 'dana', erik: 'erik' },
+  comboPlaceholder: 'Hledat…',
+  comboEmpty: 'Nic nenalezeno',
+  comboCount: 'Vybráno:',
   usage: 'Použití',
   usages: { any: 'Kdekoli', chapter: 'V kapitole', unused: 'Nikde nepoužité' },
   from: 'Upraveno od',
@@ -122,11 +126,14 @@ function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
                     value={values.state}
                     onChange={(state) => update({ state: state as typeof values.state })}
                   />
-                  <FilterMultiSelect
+                  <FilterComboBox
                     label={t.author}
                     options={options(t.authors)}
                     values={values.author}
                     onChange={(author) => update({ author })}
+                    placeholder={t.comboPlaceholder}
+                    emptyLabel={t.comboEmpty}
+                    selectedCount={(n) => `${t.comboCount} ${n}`}
                   />
                   <FilterSelect
                     label={t.usage}

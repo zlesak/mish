@@ -220,7 +220,6 @@ function Listing({ Page, basePath }: PageProps) {
               quiz={quiz}
               basePath={basePath}
               staff={staff}
-              canEdit={viewer.canManage(quiz)}
               lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
             />
           ))}
@@ -304,13 +303,11 @@ function QuizRow({
   quiz,
   basePath,
   staff,
-  canEdit,
   lastPercent,
 }: {
   quiz: QuickQuiz;
   basePath: string;
   staff: boolean;
-  canEdit: boolean;
   lastPercent: number | undefined;
 }) {
   const { t } = useTranslation('quizzes');
@@ -325,19 +322,23 @@ function QuizRow({
           <span className={styles.title}>
             <Link to={hrefs.detail(basePath, id)}>{name}</Link>
           </span>
-          {staff ? (
-            <StatusBadge
-              tone={quiz.state === 'published' ? 'success' : 'neutral'}
-              label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
-            />
-          ) : null}
-          {quiz.timeLimit > 0 ? <StatusBadge tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} /> : null}
-          {!staff && lastPercent !== undefined ? (
-            <StatusBadge
-              tone="success"
-              label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
-            />
-          ) : null}
+          <span className={styles.badges}>
+            {staff ? (
+              <StatusBadge
+                tone={quiz.state === 'published' ? 'success' : 'neutral'}
+                label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+              />
+            ) : null}
+            {quiz.timeLimit > 0 ? (
+              <StatusBadge tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
+            ) : null}
+            {!staff && lastPercent !== undefined ? (
+              <StatusBadge
+                tone="success"
+                label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
+              />
+            ) : null}
+          </span>
         </h2>
         <dl className={styles.meta}>
           <div>
@@ -373,16 +374,6 @@ function QuizRow({
             </div>
           ) : null}
         </dl>
-      </div>
-      <div className={styles.rowActions}>
-        {canEdit ? (
-          <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
-            {t('list.edit')}
-          </Link>
-        ) : null}
-        <Link className={links.quietLink} to={hrefs.detail(basePath, id)} aria-label={`${t('list.open')}: ${name}`}>
-          {t('list.open')}
-        </Link>
       </div>
     </li>
   );

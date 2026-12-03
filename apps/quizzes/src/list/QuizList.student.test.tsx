@@ -52,7 +52,7 @@ describe('quizzes listing for a student', () => {
     expect(screen.queryByRole('link', { name: i18n.t('quizzes:list.create') })).toBeNull();
     expect(screen.queryByText(i18n.t('quizzes:list.filters.scope.mineDrafts'))).toBeNull();
     expect(within(row).queryByText(i18n.t('quizzes:list.state.published'))).toBeNull();
-    expect(within(row).queryByRole('link', { name: i18n.t('quizzes:list.edit') })).toBeNull();
+    expect(within(row).queryByRole('link', { name: /Upravit|Otevřít/ })).toBeNull();
     // Teacher-only parameters from a shared link are never sent (D7).
     const p = listCalls().at(-1)!.searchParams;
     expect([p.get('state'), p.get('ownerId')]).toEqual([null, null]);
@@ -69,12 +69,15 @@ describe('quizzes listing for a student', () => {
     render(remote(i18n, '/quizzes'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('quizzes:list.filters.panel')) }));
+    // #283: Autor is a combobox; its list offers the authors of the rows.
     const author = await screen.findByRole(
-      'group',
+      'combobox',
       { name: i18n.t('quizzes:list.filters.author') },
       { timeout: 10_000 },
     );
-    expect(within(author).getByRole('checkbox', { name: 'Alice Nováková' })).toBeTruthy();
+    await user.click(author);
+    expect(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Alice Nováková' })).toBeTruthy();
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('group', { name: i18n.t('quizzes:list.filters.state.label') })).toBeNull();
     // #253 compact: a student has no Upraveno od–do either.
     expect(screen.queryByLabelText(i18n.t('quizzes:list.filters.updatedFrom'))).toBeNull();

@@ -21,6 +21,7 @@
 
 .main {
   display: grid;
+  flex: 1 1 20rem;
   gap: var(--mish-space-1);
   min-width: 0;
 }
@@ -89,12 +90,13 @@
   flex-wrap: wrap;
   gap: var(--mish-space-2);
   align-items: center;
+  justify-content: space-between;
 }
 
-/* Open / Edit at the end of the row. */
-.rowActions {
+/* The badges (state, time limit, last result) at the end of the title's line. */
+.badges {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--mish-space-2);
-  align-items: center;
+  margin-inline-start: auto;
 }
