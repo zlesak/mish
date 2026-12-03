@@ -31,6 +31,8 @@ export const STUDENT = 'carol' as const;
 
 export interface StudentOverview {
   chapter: OwnChapter;
+  /** A second chapter of alice's that the student has read to the end (#252: not offered by "Pokračovat ve čtení"). */
+  finished: OwnChapter;
   /** The subchapter the student read last (the link of "Pokračovat" points to it). */
   lastSubchapterId: string;
   quiz: QuizFixture;
@@ -44,6 +46,7 @@ export interface StudentOverview {
  */
 export async function studentOverviewFixture(): Promise<StudentOverview> {
   const chapter = await ownChapterFixture();
+  const finished = await ownChapterFixture();
   const alice = await apiAs('alice');
   const bart = await apiAs(STUDENT);
   let quiz: QuizFixture | undefined;
@@ -54,9 +57,15 @@ export async function studentOverviewFixture(): Promise<StudentOverview> {
       await alice.dispose();
       await bart.dispose();
       await disposeOwnChapter(chapter);
+      await disposeOwnChapter(finished);
     }
   };
   try {
+    for (const subchapterId of finished.subchapterIds)
+      await ok(
+        await bart.put(`/api/chapters/${finished.id}/reading-progress`, { data: { subchapterId, read: true } }),
+        `reading progress ${subchapterId}`,
+      );
     for (const subchapterId of chapter.subchapterIds.slice(0, 2))
       await ok(
         await bart.put(`/api/chapters/${chapter.id}/reading-progress`, { data: { subchapterId, read: true } }),
@@ -67,7 +76,14 @@ export async function studentOverviewFixture(): Promise<StudentOverview> {
       await bart.post('/api/attempts', { data: { quizId: quiz.id } }),
       'start attempt',
     );
-    return { chapter, lastSubchapterId: chapter.subchapterIds[1]!, quiz, attemptId: attempt.attemptId, cleanup };
+    return {
+      chapter,
+      finished,
+      lastSubchapterId: chapter.subchapterIds[1]!,
+      quiz,
+      attemptId: attempt.attemptId,
+      cleanup,
+    };
   } catch (error) {
     await cleanup();
     throw error;

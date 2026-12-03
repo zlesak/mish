@@ -29,7 +29,15 @@ export default defineConfig({
   // Every shared fallback is one self-contained chunk (prototype finding, zlesak/mish#5), except the React Aria code
   // common to several @mish/ui entries (hostChunkSplit): with plain all-in-one every @mish/ui entry would carry its own
   // copy of React Aria (W6 mutant M7: 132.8 kB instead of 76.3 kB on a listing route).
-  performance: { chunkSplit: hostChunkSplit },
+  performance: {
+    chunkSplit: hostChunkSplit,
+    // The interface fonts (body 400/600, headings 600/700, latin subset) are fetched with the HTML, not only once the CSS
+    // is parsed and a text uses them (CLS, src/fonts.css). The hrefs are the build's own hashed asset URLs.
+    preload: {
+      type: 'all-assets',
+      include: /(?:source-sans-3-latin-(?:400|600)|plus-jakarta-sans-latin-(?:600|700))-normal\.[\da-f]+\.woff2$/,
+    },
+  },
   output: { assetPrefix: '/', distPath: { root: 'dist' } },
   // chunk-map.json: which file holds which package (MF-01 / MF-05 checks, @mish/mf-config/checks).
   tools: { rspack: { plugins: [new ChunkMapPlugin()] } },

@@ -22,8 +22,8 @@ function LoadedMenu({ module, ...props }: MenuButtonProps & { module: MenuModule
 }
 
 /**
- * Account menu in the header: sign-in (back to this page) for a visitor; the profile (#62) and sign-out for a signed-in
- * user (@mish/auth).
+ * Account menu in the header: a "Přihlásit" link (back to this page, #246) for a visitor; the profile (#62) and
+ * sign-out menu for a signed-in user (@mish/auth).
  * The menu code is loaded by hand, not with React.lazy: a failed load (a tab still open after a release switch asks
  * for a chunk that is gone, or a flaky network) must not throw during render. It shows a toast from the catalog that
  * asks for a reload (Module Federation caches the failed shared-module load) and keeps the stand-in trigger. A render
@@ -39,6 +39,7 @@ export function AccountMenu() {
   const restoring = state.status === 'restoring';
   const { pathname, search, hash } = useLocation();
   const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
+  const signInHref = `/prihlaseni?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`;
   const items = user
     ? [
         { id: 'profile', label: t('account.profile'), href: paths.profile },
@@ -46,13 +47,7 @@ export function AccountMenu() {
         { id: 'my-results', label: t('account.myResults'), href: `${remotes.quizzes.basePath}/vysledky` },
         { id: 'sign-out', label: t('account.signOut') },
       ]
-    : [
-        {
-          id: 'sign-in',
-          label: t('account.signIn'),
-          href: `/prihlaseni?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`,
-        },
-      ];
+    : [];
   const open = () => {
     if (loading || restoring) return;
     setLoading(true);
@@ -87,6 +82,15 @@ export function AccountMenu() {
       <span className={styles.chevron} aria-hidden="true" />
     </button>
   );
+  // #246: a visitor gets a plain "Přihlásit" link (sign-in with the way back to this page), not a menu of one item.
+  // While the silent restore runs the stand-in trigger stays (disabled, aria-busy) so the header does not flip twice.
+  if (!user && !restoring) {
+    return (
+      <a className={styles.trigger} href={signInHref}>
+        {t('account.signIn')}
+      </a>
+    );
+  }
   if (!menuModule) return trigger;
   return (
     <ErrorBoundary name="account menu" fallback={trigger}>

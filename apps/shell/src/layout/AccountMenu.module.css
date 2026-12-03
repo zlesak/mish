@@ -1,12 +1,15 @@
 /* Stand-in trigger of the account menu until @mish/ui/menu is loaded: looks like MenuButton on navy (secondary
    variant with the onNavy override), so swapping it for the real one does not shift the header. */
 .trigger {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--mish-space-2);
   min-block-size: var(--mish-size-target-min);
-  min-inline-size: var(--mish-size-target-min);
+
+  /* Wide enough for "Přihlásit", so the pre-rendered / restoring "Účet" and the sign-in link are the same box. */
+  min-inline-size: 7rem;
   padding-block: var(--mish-space-2);
   padding-inline: var(--mish-space-4);
   border: var(--mish-border-width) solid var(--mish-color-on-navy);
@@ -31,6 +34,7 @@
 }
 
 .trigger:hover:not(:disabled) {
+  color: var(--mish-color-on-navy);
   background: var(--mish-color-navy-strong);
 }
 

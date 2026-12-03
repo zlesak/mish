@@ -62,7 +62,8 @@ async function chooseFromAccountMenu(page: Page, button: string | RegExp, item: 
 }
 
 When('se přihlásí z menu účtu jako {string}', async ({ page }, user: TestUser) => {
-  await chooseFromAccountMenu(page, texts.shell.account.menu, texts.shell.account.signIn);
+  // #246: a visitor has the "Přihlásit" link in the header, not the menu.
+  await page.getByRole('banner').getByRole('link', { name: texts.shell.account.signIn }).click();
   await signIn(page, user);
   await expectSignedIn(page, user);
 });
@@ -131,7 +132,7 @@ Then('vidí nadpis {string} bez nového přihlášení', async ({ page }, title:
 
 Then('je na úvodní stránce jako nepřihlášený návštěvník', async ({ page }) => {
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-  await expect(page.getByRole('button', { name: texts.shell.account.menu })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: texts.shell.account.signIn })).toBeVisible();
 });
 
 Then('stránka učitele {string} znovu chce heslo', async ({ page }, path: string) => {
@@ -144,7 +145,7 @@ Then('přihlašovací formulář hlásí chybné jméno nebo heslo', async ({ pa
 });
 
 Then('menu účtu nabízí přihlášení', async ({ page }) => {
-  await expect(page.getByRole('button', { name: texts.shell.account.menu })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: texts.shell.account.signIn })).toBeVisible();
 });
 
 Then('stránka nehlásí žádnou chybu', async ({ page, pageErrors }) => {

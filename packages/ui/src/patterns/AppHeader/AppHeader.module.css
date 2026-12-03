@@ -143,7 +143,10 @@
 }
 
 .menuButton:focus-visible {
+  /* One ring, not a ring around the border (#255): the border steps aside while the outline shows. */
+  border-color: transparent;
   outline-color: var(--mish-color-focus-on-navy);
+  outline-offset: 0;
 }
 
 @container (width < 48rem) {
@@ -160,8 +163,15 @@
     display: flex;
     flex-direction: column;
     flex-basis: 100%;
-    gap: var(--mish-space-2);
-    padding-block-end: var(--mish-space-2);
+    gap: var(--mish-space-3);
+    padding-block-end: var(--mish-space-3);
+  }
+
+  /* Navigation first, then the tools and the account under a rule (#255); the wrapped-row order of the wide-less
+     header (nav after the actions) does not apply in the open panel. */
+  .collapsible .nav {
+    order: 0;
+    flex-basis: auto;
   }
 
   .collapsible .navList {
@@ -169,7 +179,11 @@
   }
 
   .collapsible .actions {
+    order: 1;
     flex-wrap: wrap;
+    gap: var(--mish-space-3);
     margin-inline-start: 0;
+    padding-block-start: var(--mish-space-3);
+    border-block-start: var(--mish-border-width) solid var(--mish-color-navy-strong);
   }
 }

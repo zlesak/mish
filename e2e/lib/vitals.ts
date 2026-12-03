@@ -18,6 +18,8 @@ export interface VitalsSample {
   lcp: number | null;
   /** Sum of layout-shift values without recent input. */
   cls: number;
+  /** Diagnostics: the counted shifts with the elements that moved (largest first in the report). */
+  shifts?: { value: number; at: number; sources: { node: string; from: string; to: string }[] }[];
 }
 
 /** Nearest-rank 75th percentile. */
@@ -52,13 +54,40 @@ interface VitalsWindow {
  */
 export function observeVitals(): void {
   const w = window as unknown as VitalsWindow;
-  const vitals: VitalsSample = { lcp: null, cls: 0 };
+  const vitals: VitalsSample = { lcp: null, cls: 0, shifts: [] };
+  type Source = { node?: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly };
+  const describe = (node: Node | null | undefined): string => {
+    if (!node) return '(gone)';
+    const el = node instanceof Element ? node : node.parentElement;
+    if (!el) return node.nodeName;
+    const cls =
+      typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : '';
+    const text = (el.textContent ?? '').trim().slice(0, 30);
+    return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${cls}${text ? ` "${text}"` : ''}`;
+  };
+  const rect = (r: DOMRectReadOnly) =>
+    `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`;
   const onLcp = (entries: PerformanceEntryList) => {
     for (const entry of entries) vitals.lcp = entry.startTime;
   };
   const onShift = (entries: PerformanceEntryList) => {
-    for (const entry of entries as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
-      if (!entry.hadRecentInput) vitals.cls += entry.value;
+    for (const entry of entries as (PerformanceEntry & {
+      value: number;
+      hadRecentInput: boolean;
+      sources?: Source[];
+    })[])
+      if (!entry.hadRecentInput) {
+        vitals.cls += entry.value;
+        vitals.shifts!.push({
+          value: entry.value,
+          at: Math.round(entry.startTime),
+          sources: (entry.sources ?? []).map((src) => ({
+            node: describe(src.node),
+            from: rect(src.previousRect),
+            to: rect(src.currentRect),
+          })),
+        });
+      }
   };
   const lcp = new PerformanceObserver((list) => onLcp(list.getEntries()));
   lcp.observe({ type: 'largest-contentful-paint', buffered: true });

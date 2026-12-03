@@ -80,7 +80,12 @@ describe('cookie notice (#68)', () => {
         .getAttribute('href'),
     ).toBe('/informace#cookies');
     expect(within(region).getAllByRole('button')).toHaveLength(1);
+    const root = document.documentElement;
+    expect(root.dataset['cookieBar']).toBeDefined();
+    expect(root.style.getPropertyValue('--mish-cookie-bar-height')).toBe('0px');
     fireEvent.click(within(region).getByRole('button', { name: t('cookies.ok') }));
+    expect(root.dataset['cookieBar']).toBeUndefined();
+    expect(root.style.getPropertyValue('--mish-cookie-bar-height')).toBe('');
     expect(screen.queryByRole('region', { name: t('cookies.label') })).toBeNull();
     expect(localStorage.getItem(COOKIES_KEY)).toBe('1');
     view.unmount();

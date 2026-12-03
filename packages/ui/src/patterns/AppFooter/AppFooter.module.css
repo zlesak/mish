@@ -12,18 +12,21 @@
   gap: var(--mish-space-4);
   max-inline-size: var(--mish-size-content-max);
   margin-inline: auto;
-  padding: var(--mish-space-8) var(--mish-space-4);
+  padding: var(--mish-space-6) var(--mish-space-4);
   overflow-wrap: anywhere;
 }
 
 .operatorName {
-  font-weight: var(--mish-text-body-strong-weight);
+  /* Regular and small on a narrow screen (#255): the operator text must not outweigh the links. */
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
 }
 
 .links {
   display: flex;
   flex-direction: column;
-  gap: var(--mish-space-1);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -32,7 +35,9 @@
 .link {
   display: inline-flex;
   align-items: center;
-  min-block-size: var(--mish-size-target-min);
+
+  /* Compact list on a narrow screen: 2rem rows (WCAG 2.5.8 asks 24 px); the wide footer keeps the full target. */
+  min-block-size: 2rem;
   color: var(--mish-color-navy);
 }
 
@@ -45,6 +50,16 @@
 }
 
 @container (min-width: 48rem) {
+  .link {
+    min-block-size: var(--mish-size-target-min);
+  }
+
+  .operatorName {
+    color: var(--mish-color-ink);
+    font-size: var(--mish-text-body-size);
+    line-height: var(--mish-text-body-line-height);
+  }
+
   .inner {
     flex-flow: row wrap;
     justify-content: space-between;

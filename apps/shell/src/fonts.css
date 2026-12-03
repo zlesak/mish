@@ -1,7 +1,118 @@
 /* Web fonts of the design system (#19), self-hosted: the build copies the woff2 files into the release, so the page
    loads them from its own origin (CSP font-src 'self', no font CDN). Only the weights and styles the typography tokens
    and the design system use, and only the latin + latin-ext subsets (Czech); the browser downloads a file only when
-   the page renders a character of its unicode-range in that face. */
+   the page renders a character of its unicode-range in that face.
+
+   No layout shift when the fonts arrive (CLS, docs/nfr.md): the files of the interface text (Source Sans 3 400/600,
+   Plus Jakarta Sans 600/700, latin) are preloaded from the HTML (performance.preload in rsbuild.config.ts), and until a
+   face is there the text is set in a "<family> Fallback" face below: a system font (Arial, or Liberation Sans/Arimo
+   where Linux has no Arial: the same metrics) scaled with size-adjust and the ascent/descent overrides to the width
+   and line box of the web font, so the swap moves nothing. The typography tokens name the fallback family right
+   after the web family (packages/tokens/src/typography.json). Values: average advance width of a Czech sample
+   text and hhea (or typo) ascent/descent of the woff2 file against the system font, as capsize and next/font compute
+   them; change the fonts and they have to be computed again. */
+
+@font-face {
+  font-family: 'Source Sans 3 Fallback';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Arial'), local('Liberation Sans'), local('Arimo');
+  size-adjust: 94.03%;
+  ascent-override: 108.9%;
+  descent-override: 42.54%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Source Sans 3 Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold');
+  size-adjust: 89.93%;
+  ascent-override: 113.86%;
+  descent-override: 44.48%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Source Sans 3 Fallback';
+  font-style: normal;
+  font-weight: 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold');
+  size-adjust: 92.59%;
+  ascent-override: 110.59%;
+  descent-override: 43.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Source Sans 3 Fallback';
+  font-style: italic;
+  font-weight: 400;
+  src: local('Arial Italic'), local('Arial-ItalicMT'), local('Liberation Sans Italic'), local('Arimo Italic');
+  size-adjust: 91.76%;
+  ascent-override: 111.6%;
+  descent-override: 43.59%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold');
+  size-adjust: 99.28%;
+  ascent-override: 104.56%;
+  descent-override: 22.36%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans Fallback';
+  font-style: normal;
+  font-weight: 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold');
+  size-adjust: 100.42%;
+  ascent-override: 103.37%;
+  descent-override: 22.11%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Source Serif 4 Fallback';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Times New Roman'), local('Liberation Serif'), local('Tinos');
+  size-adjust: 118.32%;
+  ascent-override: 87.56%;
+  descent-override: 28.31%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Source Serif 4 Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src:
+    local('Times New Roman Bold'), local('TimesNewRomanPS-BoldMT'), local('Liberation Serif Bold'), local('Tinos Bold');
+  size-adjust: 112.91%;
+  ascent-override: 91.75%;
+  descent-override: 29.67%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Source Serif 4 Fallback';
+  font-style: italic;
+  font-weight: 400;
+  src:
+    local('Times New Roman Italic'), local('TimesNewRomanPS-ItalicMT'), local('Liberation Serif Italic'),
+    local('Tinos Italic');
+  size-adjust: 108.78%;
+  ascent-override: 95.24%;
+  descent-override: 30.8%;
+  line-gap-override: 0%;
+}
 
 @font-face {
   font-family: 'Plus Jakarta Sans';

@@ -119,8 +119,18 @@ test.describe('wide (1280 px)', () => {
       await page.evaluate(() => window.scrollTo(0, 1200));
       await expect(nav(page)).toHaveAttribute('data-floating', '');
       const floating = await box(nav(page));
-      expect(floating.y + floating.height).toBeLessThanOrEqual(800);
-      expect(floating.y + floating.height).toBeGreaterThan(700);
+      // The cookie bar (#245) is fixed at the bottom of a fresh visit: the bar rests above it, never over it, with the
+      // bar's own gap. After "Rozumím" it sits at the bottom edge of the window.
+      const cookies = page.getByRole('region', { name: catalogText('shell:cookies.label') });
+      await expect(cookies).toBeVisible();
+      const bar = await box(cookies);
+      expect(floating.y + floating.height).toBeLessThanOrEqual(bar.y);
+      expect(floating.y + floating.height).toBeGreaterThan(bar.y - 40);
+      await cookies.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+      await expect(cookies).toHaveCount(0);
+      const resting = await box(nav(page));
+      expect(resting.y + resting.height).toBeLessThanOrEqual(800);
+      expect(resting.y + resting.height).toBeGreaterThan(700);
       // At the end it sits under the text, never over it, and never over the model column.
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const article = await box(text(page));

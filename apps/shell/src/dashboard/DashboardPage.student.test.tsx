@@ -85,7 +85,39 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('44');
     expect(bar.getAttribute('aria-label')).toBe(t('reading.barLabel', { name: 'Kosti dolní končetiny' }));
     expect(within(reading1).getAllByRole('listitem')).toHaveLength(2);
-    expect(api.requests('/api/chapters/reading-progress')[0]!.searchParams.get('size')).toBe('3');
+    expect(api.requests('/api/chapters/reading-progress')[0]!.searchParams.get('size')).toBe('20');
+  });
+
+  it('#252: fully read chapters are not offered; at most three in progress; empty state when none is', async () => {
+    const done = (id: string, name: string) =>
+      reading(id, name, {
+        subchapterCount: 2,
+        progress: {
+          chapterId: id,
+          lastSubchapterId: 'sub-1',
+          readSubchapterIds: ['sub-0', 'sub-1'],
+          lastVisited: '2026-11-24T10:00:00Z',
+        },
+      });
+    answers.progress = () =>
+      json(
+        page([
+          done('d1', 'Hotová'),
+          reading('c1', 'Rozečtená 1'),
+          reading('c2', 'Rozečtená 2'),
+          reading('c3', 'Rozečtená 3'),
+          reading('c4', 'Rozečtená 4'),
+        ]),
+      );
+    renderDashboard();
+    const block1 = block('reading.title');
+    await within(block1).findByRole('link', { name: /Rozečtená 1/ });
+    expect(within(block1).queryByText(/Hotová/)).toBeNull();
+    expect(within(block1).getAllByRole('listitem')).toHaveLength(3);
+    cleanup();
+    answers.progress = () => json(page([done('d1', 'Hotová')]));
+    renderDashboard();
+    expect(await within(block('reading.title')).findByText(t('reading.empty'))).toBeTruthy();
   });
 
   it('a chapter without a remembered subchapter opens at its start', async () => {

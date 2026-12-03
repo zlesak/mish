@@ -56,9 +56,9 @@
   --mish-z-header: 10;
   --mish-z-overlay: 100;
   --mish-z-toast: 200;
-  --mish-font-family-display: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
-  --mish-font-family-sans: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
-  --mish-font-family-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --mish-font-family-display: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', 'Segoe UI', system-ui, sans-serif;
+  --mish-font-family-sans: 'Source Sans 3', 'Source Sans 3 Fallback', 'Segoe UI', system-ui, sans-serif;
+  --mish-font-family-serif: 'Source Serif 4', 'Source Serif 4 Fallback', Georgia, 'Times New Roman', serif;
   --mish-font-family-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
   --mish-font-weight-regular: 400;
   --mish-font-weight-semibold: 600;

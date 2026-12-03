@@ -105,69 +105,69 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 
 ## font
 
-| Proměnná                      | Světlý                                                   | Tmavý | Použití                                        |
-| ----------------------------- | -------------------------------------------------------- | ----- | ---------------------------------------------- |
-| `--mish-font-family-display`  | `"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif` | —     | Headings h1–h3; display only on the home page. |
-| `--mish-font-family-sans`     | `"Source Sans 3", "Segoe UI", system-ui, sans-serif`     | —     | The whole interface.                           |
-| `--mish-font-family-serif`    | `"Source Serif 4", Georgia, "Times New Roman", serif`    | —     | Study text of chapters, image captions.        |
-| `--mish-font-family-mono`     | `"JetBrains Mono", ui-monospace, Menlo, monospace`       | —     | File names, technical values.                  |
-| `--mish-font-weight-regular`  | `400`                                                    | —     | Body text.                                     |
-| `--mish-font-weight-semibold` | `600`                                                    | —     | Labels, body-strong, h3.                       |
-| `--mish-font-weight-bold`     | `700`                                                    | —     | Headings h1, h2, display, overline.            |
+| Proměnná                      | Světlý                                                                                 | Tmavý | Použití                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------- | ----- | ---------------------------------------------- |
+| `--mish-font-family-display`  | `"Plus Jakarta Sans", "Plus Jakarta Sans Fallback", "Segoe UI", system-ui, sans-serif` | —     | Headings h1–h3; display only on the home page. |
+| `--mish-font-family-sans`     | `"Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif`         | —     | The whole interface.                           |
+| `--mish-font-family-serif`    | `"Source Serif 4", "Source Serif 4 Fallback", Georgia, "Times New Roman", serif`       | —     | Study text of chapters, image captions.        |
+| `--mish-font-family-mono`     | `"JetBrains Mono", ui-monospace, Menlo, monospace`                                     | —     | File names, technical values.                  |
+| `--mish-font-weight-regular`  | `400`                                                                                  | —     | Body text.                                     |
+| `--mish-font-weight-semibold` | `600`                                                                                  | —     | Labels, body-strong, h3.                       |
+| `--mish-font-weight-bold`     | `700`                                                                                  | —     | Headings h1, h2, display, overline.            |
 
 ## text
 
-| Proměnná                                  | Světlý                                                                           | Tmavý | Použití |
-| ----------------------------------------- | -------------------------------------------------------------------------------- | ----- | ------- |
-| `--mish-text-display-family`              | `"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
-| `--mish-text-display-size`                | `2.5rem`                                                                         | —     | 40 px.  |
-| `--mish-text-display-line-height`         | `3rem`                                                                           | —     | 48 px.  |
-| `--mish-text-display-weight`              | `700` (= font.weight.bold)                                                       | —     |         |
-| `--mish-text-display-letter-spacing`      | `-0.01em`                                                                        | —     |         |
-| `--mish-text-h1-family`                   | `"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
-| `--mish-text-h1-size`                     | `1.875rem`                                                                       | —     | 30 px.  |
-| `--mish-text-h1-line-height`              | `2.375rem`                                                                       | —     | 38 px.  |
-| `--mish-text-h1-weight`                   | `700` (= font.weight.bold)                                                       | —     |         |
-| `--mish-text-h1-letter-spacing`           | `-0.005em`                                                                       | —     |         |
-| `--mish-text-h2-family`                   | `"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
-| `--mish-text-h2-size`                     | `1.375rem`                                                                       | —     | 22 px.  |
-| `--mish-text-h2-line-height`              | `1.875rem`                                                                       | —     | 30 px.  |
-| `--mish-text-h2-weight`                   | `700` (= font.weight.bold)                                                       | —     |         |
-| `--mish-text-h3-family`                   | `"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
-| `--mish-text-h3-size`                     | `1.125rem`                                                                       | —     | 18 px.  |
-| `--mish-text-h3-line-height`              | `1.625rem`                                                                       | —     | 26 px.  |
-| `--mish-text-h3-weight`                   | `600` (= font.weight.semibold)                                                   | —     |         |
-| `--mish-text-body-family`                 | `"Source Sans 3", "Segoe UI", system-ui, sans-serif` (= font.family.sans)        | —     |         |
-| `--mish-text-body-size`                   | `1rem`                                                                           | —     | 16 px.  |
-| `--mish-text-body-line-height`            | `1.5rem`                                                                         | —     | 24 px.  |
-| `--mish-text-body-weight`                 | `400` (= font.weight.regular)                                                    | —     |         |
-| `--mish-text-body-strong-family`          | `"Source Sans 3", "Segoe UI", system-ui, sans-serif` (= font.family.sans)        | —     |         |
-| `--mish-text-body-strong-size`            | `1rem`                                                                           | —     | 16 px.  |
-| `--mish-text-body-strong-line-height`     | `1.5rem`                                                                         | —     | 24 px.  |
-| `--mish-text-body-strong-weight`          | `600` (= font.weight.semibold)                                                   | —     |         |
-| `--mish-text-small-family`                | `"Source Sans 3", "Segoe UI", system-ui, sans-serif` (= font.family.sans)        | —     |         |
-| `--mish-text-small-size`                  | `0.875rem`                                                                       | —     | 14 px.  |
-| `--mish-text-small-line-height`           | `1.25rem`                                                                        | —     | 20 px.  |
-| `--mish-text-small-weight`                | `400` (= font.weight.regular)                                                    | —     |         |
-| `--mish-text-label-family`                | `"Source Sans 3", "Segoe UI", system-ui, sans-serif` (= font.family.sans)        | —     |         |
-| `--mish-text-label-size`                  | `0.875rem`                                                                       | —     | 14 px.  |
-| `--mish-text-label-line-height`           | `1.25rem`                                                                        | —     | 20 px.  |
-| `--mish-text-label-weight`                | `600` (= font.weight.semibold)                                                   | —     |         |
-| `--mish-text-overline-family`             | `"Source Sans 3", "Segoe UI", system-ui, sans-serif` (= font.family.sans)        | —     |         |
-| `--mish-text-overline-size`               | `0.8125rem`                                                                      | —     | 13 px.  |
-| `--mish-text-overline-line-height`        | `1.125rem`                                                                       | —     | 18 px.  |
-| `--mish-text-overline-weight`             | `700` (= font.weight.bold)                                                       | —     |         |
-| `--mish-text-overline-letter-spacing`     | `0.06em`                                                                         | —     |         |
-| `--mish-text-reading-family`              | `"Source Serif 4", Georgia, "Times New Roman", serif` (= font.family.serif)      | —     |         |
-| `--mish-text-reading-size`                | `1.125rem`                                                                       | —     | 18 px.  |
-| `--mish-text-reading-line-height`         | `1.875rem`                                                                       | —     | 30 px.  |
-| `--mish-text-reading-weight`              | `400` (= font.weight.regular)                                                    | —     |         |
-| `--mish-text-reading-caption-family`      | `"Source Serif 4", Georgia, "Times New Roman", serif` (= font.family.serif)      | —     |         |
-| `--mish-text-reading-caption-size`        | `0.9375rem`                                                                      | —     | 15 px.  |
-| `--mish-text-reading-caption-line-height` | `1.375rem`                                                                       | —     | 22 px.  |
-| `--mish-text-reading-caption-weight`      | `400` (= font.weight.regular)                                                    | —     |         |
-| `--mish-text-reading-caption-style`       | `italic`                                                                         | —     |         |
-| `--mish-text-mono-family`                 | `"JetBrains Mono", ui-monospace, Menlo, monospace` (= font.family.mono)          | —     |         |
-| `--mish-text-mono-size`                   | `0.875rem`                                                                       | —     | 14 px.  |
-| `--mish-text-mono-line-height`            | `1.25rem`                                                                        | —     | 20 px.  |
-| `--mish-text-mono-weight`                 | `400` (= font.weight.regular)                                                    | —     |         |
+| Proměnná                                  | Světlý                                                                                                         | Tmavý | Použití |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----- | ------- |
+| `--mish-text-display-family`              | `"Plus Jakarta Sans", "Plus Jakarta Sans Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
+| `--mish-text-display-size`                | `2.5rem`                                                                                                       | —     | 40 px.  |
+| `--mish-text-display-line-height`         | `3rem`                                                                                                         | —     | 48 px.  |
+| `--mish-text-display-weight`              | `700` (= font.weight.bold)                                                                                     | —     |         |
+| `--mish-text-display-letter-spacing`      | `-0.01em`                                                                                                      | —     |         |
+| `--mish-text-h1-family`                   | `"Plus Jakarta Sans", "Plus Jakarta Sans Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
+| `--mish-text-h1-size`                     | `1.875rem`                                                                                                     | —     | 30 px.  |
+| `--mish-text-h1-line-height`              | `2.375rem`                                                                                                     | —     | 38 px.  |
+| `--mish-text-h1-weight`                   | `700` (= font.weight.bold)                                                                                     | —     |         |
+| `--mish-text-h1-letter-spacing`           | `-0.005em`                                                                                                     | —     |         |
+| `--mish-text-h2-family`                   | `"Plus Jakarta Sans", "Plus Jakarta Sans Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
+| `--mish-text-h2-size`                     | `1.375rem`                                                                                                     | —     | 22 px.  |
+| `--mish-text-h2-line-height`              | `1.875rem`                                                                                                     | —     | 30 px.  |
+| `--mish-text-h2-weight`                   | `700` (= font.weight.bold)                                                                                     | —     |         |
+| `--mish-text-h3-family`                   | `"Plus Jakarta Sans", "Plus Jakarta Sans Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.display) | —     |         |
+| `--mish-text-h3-size`                     | `1.125rem`                                                                                                     | —     | 18 px.  |
+| `--mish-text-h3-line-height`              | `1.625rem`                                                                                                     | —     | 26 px.  |
+| `--mish-text-h3-weight`                   | `600` (= font.weight.semibold)                                                                                 | —     |         |
+| `--mish-text-body-family`                 | `"Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.sans)            | —     |         |
+| `--mish-text-body-size`                   | `1rem`                                                                                                         | —     | 16 px.  |
+| `--mish-text-body-line-height`            | `1.5rem`                                                                                                       | —     | 24 px.  |
+| `--mish-text-body-weight`                 | `400` (= font.weight.regular)                                                                                  | —     |         |
+| `--mish-text-body-strong-family`          | `"Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.sans)            | —     |         |
+| `--mish-text-body-strong-size`            | `1rem`                                                                                                         | —     | 16 px.  |
+| `--mish-text-body-strong-line-height`     | `1.5rem`                                                                                                       | —     | 24 px.  |
+| `--mish-text-body-strong-weight`          | `600` (= font.weight.semibold)                                                                                 | —     |         |
+| `--mish-text-small-family`                | `"Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.sans)            | —     |         |
+| `--mish-text-small-size`                  | `0.875rem`                                                                                                     | —     | 14 px.  |
+| `--mish-text-small-line-height`           | `1.25rem`                                                                                                      | —     | 20 px.  |
+| `--mish-text-small-weight`                | `400` (= font.weight.regular)                                                                                  | —     |         |
+| `--mish-text-label-family`                | `"Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.sans)            | —     |         |
+| `--mish-text-label-size`                  | `0.875rem`                                                                                                     | —     | 14 px.  |
+| `--mish-text-label-line-height`           | `1.25rem`                                                                                                      | —     | 20 px.  |
+| `--mish-text-label-weight`                | `600` (= font.weight.semibold)                                                                                 | —     |         |
+| `--mish-text-overline-family`             | `"Source Sans 3", "Source Sans 3 Fallback", "Segoe UI", system-ui, sans-serif` (= font.family.sans)            | —     |         |
+| `--mish-text-overline-size`               | `0.8125rem`                                                                                                    | —     | 13 px.  |
+| `--mish-text-overline-line-height`        | `1.125rem`                                                                                                     | —     | 18 px.  |
+| `--mish-text-overline-weight`             | `700` (= font.weight.bold)                                                                                     | —     |         |
+| `--mish-text-overline-letter-spacing`     | `0.06em`                                                                                                       | —     |         |
+| `--mish-text-reading-family`              | `"Source Serif 4", "Source Serif 4 Fallback", Georgia, "Times New Roman", serif` (= font.family.serif)         | —     |         |
+| `--mish-text-reading-size`                | `1.125rem`                                                                                                     | —     | 18 px.  |
+| `--mish-text-reading-line-height`         | `1.875rem`                                                                                                     | —     | 30 px.  |
+| `--mish-text-reading-weight`              | `400` (= font.weight.regular)                                                                                  | —     |         |
+| `--mish-text-reading-caption-family`      | `"Source Serif 4", "Source Serif 4 Fallback", Georgia, "Times New Roman", serif` (= font.family.serif)         | —     |         |
+| `--mish-text-reading-caption-size`        | `0.9375rem`                                                                                                    | —     | 15 px.  |
+| `--mish-text-reading-caption-line-height` | `1.375rem`                                                                                                     | —     | 22 px.  |
+| `--mish-text-reading-caption-weight`      | `400` (= font.weight.regular)                                                                                  | —     |         |
+| `--mish-text-reading-caption-style`       | `italic`                                                                                                       | —     |         |
+| `--mish-text-mono-family`                 | `"JetBrains Mono", ui-monospace, Menlo, monospace` (= font.family.mono)                                        | —     |         |
+| `--mish-text-mono-size`                   | `0.875rem`                                                                                                     | —     | 14 px.  |
+| `--mish-text-mono-line-height`            | `1.25rem`                                                                                                      | —     | 20 px.  |
+| `--mish-text-mono-weight`                 | `400` (= font.weight.regular)                                                                                  | —     |         |

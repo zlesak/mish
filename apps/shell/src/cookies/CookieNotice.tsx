@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from '@mish/i18n';
 import actions from '../layout/actions.module.css';
 import { infoHref } from '../paths';
@@ -6,6 +6,31 @@ import { COOKIES_KEY, createStore, readPref, writePref } from '../prefs/storage'
 import styles from './CookieNotice.module.css';
 
 const seen = createStore<boolean>(() => readPref(COOKIES_KEY) === '1');
+
+const HEIGHT_VAR = '--mish-cookie-bar-height';
+
+/**
+ * While the bar is shown, the page reserves its height at the bottom (CSS in the module keyed on
+ * `html[data-cookie-bar]`: padding-block-end and scroll-padding-block-end, so a focused element is scrolled clear of
+ * the fixed bar, WCAG 2.4.11). The height is tracked with a ResizeObserver (the text wraps at 320 px).
+ */
+function useReserveSpace(ref: React.RefObject<HTMLElement | null>, active: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el) return undefined;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty(HEIGHT_VAR, `${el.offsetHeight}px`);
+    apply();
+    root.dataset['cookieBar'] = '';
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(apply);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      delete root.dataset['cookieBar'];
+      root.style.removeProperty(HEIGHT_VAR);
+    };
+  }, [ref, active]);
+}
 
 /**
  * Cookie information bar (#68): MISH uses only necessary cookies and storage, so this is information, not consent
@@ -16,9 +41,11 @@ const seen = createStore<boolean>(() => readPref(COOKIES_KEY) === '1');
 export function CookieNotice() {
   const { t } = useTranslation('shell');
   const hidden = useSyncExternalStore(seen.subscribe, seen.get, () => true);
+  const ref = useRef<HTMLElement>(null);
+  useReserveSpace(ref, !hidden);
   if (hidden) return null;
   return (
-    <section className={styles.bar} aria-label={t('cookies.label')}>
+    <section ref={ref} className={styles.bar} aria-label={t('cookies.label')}>
       <p className={styles.text}>
         {t('cookies.text')} <a href={infoHref('cookies')}>{t('cookies.more')}</a>
       </p>
