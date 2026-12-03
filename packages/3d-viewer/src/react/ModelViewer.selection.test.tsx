@@ -16,6 +16,7 @@ import { ModelViewer, type ModelViewerProps } from './ModelViewer';
 const scene = vi.hoisted(() => ({
   callbacks: null as null | (SceneCallbacks & { onAreaPicked?: (pick: AreaPick) => void }),
   syncs: [] as ViewerSelection[],
+  focusCalls: 0,
 }));
 
 vi.mock('../scene/ViewerController', () => ({
@@ -40,6 +41,10 @@ vi.mock('../scene/ViewerController', () => ({
       return Promise.resolve();
     }
     cancelLoading() {}
+    focusSelectedArea() {
+      scene.focusCalls++;
+      return Promise.resolve(true);
+    }
     dispose() {}
   },
 }));
@@ -47,6 +52,7 @@ vi.mock('../scene/ViewerController', () => ({
 beforeEach(() => {
   scene.callbacks = null;
   scene.syncs = [];
+  scene.focusCalls = 0;
 });
 
 /** femur.1001 (main, no areas), femur.1001-parts1 and -parts2 with their own areas – the user's model in #243. */
@@ -214,6 +220,9 @@ describe('#243 areas of the shown texture only', () => {
     expect(done).toBe(true);
     expect(lastHighlight()).toEqual({ textureId: 'parts2', color: '#0000ff' });
     expect((areaCombobox() as HTMLInputElement).value).toBe('Epifýza');
+    // #268: the host (or the panel) can fly back to the selected area through the same focus.
+    expect(await ref.current!.focusSelectedArea!()).toBe(true);
+    expect(scene.focusCalls).toBe(1);
   });
 });
 

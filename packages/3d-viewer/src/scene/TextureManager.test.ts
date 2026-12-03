@@ -5,12 +5,6 @@ import { Model } from './Model';
 
 // Ported from the old core/TextureManager.test.ts (8 tests). Textures are now downloaded with fetch (R16) instead of
 // THREE.FileLoader, and the worker is injected instead of stubbing the global Worker.
-type Internals = {
-  isPixelChanged(...args: unknown[]): boolean;
-  triangleHasChange(...args: unknown[]): boolean;
-  findMaskCenterOn3DSurface(...args: unknown[]): THREE.Vector3 | null;
-};
-const internals = (manager: TextureManager) => manager as unknown as Internals;
 
 describe('TextureManager', () => {
   beforeEach(() => {
@@ -105,23 +99,6 @@ describe('TextureManager', () => {
     const partialResult = await manager.applyMaskToMainTexture(model, 'mask-1', '#abc', vi.fn());
     expect(partialResult).toEqual({ model, lastSelectedTextureId: 'mask-1' });
     expect(manager.hexToRgb('#abc')).toEqual({ r: 170, g: 187, b: 204 });
-  });
-
-  it('computes a surface normal for the closest triangle', () => {
-    const manager = new TextureManager();
-    const model = new Model('model-1', '/model.glb');
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
-    const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-    mesh.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-    const group = new THREE.Group();
-    group.add(mesh);
-    model.modelLoader = group;
-
-    const normal = manager.getSurfaceNormal(model, new THREE.Vector3(0.2, 0.2, 0));
-
-    expect(normal.z).toBeGreaterThan(0);
-    expect(manager.getSurfaceNormal(model, new THREE.Vector3(10, 10, 10))).toBeInstanceOf(THREE.Vector3);
   });
 
   it('loads textures with progress callbacks and handles image and download failures', async () => {
@@ -256,71 +233,17 @@ describe('TextureManager', () => {
       terminate = vi.fn();
     }
     const manager = new TextureManager(() => new WorkerMock() as unknown as Worker);
-    vi.spyOn(internals(manager), 'findMaskCenterOn3DSurface').mockReturnValue(new THREE.Vector3(1, 1, 1));
 
     const renderFn = vi.fn();
     const result = await manager.applyMaskToMainTexture(model, 'mask-1', '#ff0000', renderFn, 0.25);
 
     expect(result?.lastSelectedTextureId).toBe('mask-1');
-    expect(result?.maskCenter).toBeInstanceOf(THREE.Vector3);
+    expect(result?.focus).toBeNull(); // no view given: no focus asked for
     expect(renderFn).toHaveBeenCalledTimes(1);
-    expect(
-      internals(manager).isPixelChanged(
-        new Uint8ClampedArray([0, 0, 0, 0]),
-        new Uint8ClampedArray([40, 0, 0, 0]),
-        0,
-        0,
-        1,
-        1,
-      ),
-    ).toBe(true);
-    expect(
-      internals(manager).isPixelChanged(
-        new Uint8ClampedArray([0, 0, 0, 0]),
-        new Uint8ClampedArray([10, 0, 0, 0]),
-        -1,
-        0,
-        1,
-        1,
-      ),
-    ).toBe(false);
-    expect(
-      internals(manager).triangleHasChange(
-        0,
-        0,
-        1,
-        0,
-        0,
-        1,
-        new Uint8ClampedArray([0, 0, 0, 0]),
-        new Uint8ClampedArray([100, 0, 0, 0]),
-        1,
-        1,
-      ),
-    ).toBe(false);
-    expect(
-      internals(manager).findMaskCenterOn3DSurface(
-        new Model('x', '/x'),
-        new Uint8ClampedArray(),
-        new Uint8ClampedArray(),
-        1,
-        1,
-      ),
-    ).toBeInstanceOf(THREE.Vector3);
   });
 
-  it('computes real mask centers and handles worker onerror branch', async () => {
+  it('handles the worker onerror branch', async () => {
     const model = new Model('model-1', '/model.glb');
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1]), 2));
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
-    const group = new THREE.Group();
-    group.add(mesh);
-    model.modelLoader = group;
-
-    const originalData = new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]);
-    const resultData = new Uint8ClampedArray([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 255]);
 
     class WorkerErrorMock {
       onmessage: ((event: MessageEvent) => void) | null = null;
@@ -331,8 +254,6 @@ describe('TextureManager', () => {
       terminate = vi.fn();
     }
     const manager = new TextureManager(() => new WorkerErrorMock() as unknown as Worker);
-    const center = internals(manager).findMaskCenterOn3DSurface(model, originalData, resultData, 2, 2);
-    expect(center).not.toBe(undefined);
 
     const mainTexture = new THREE.Texture();
     const maskTexture = new THREE.Texture();
@@ -498,7 +419,6 @@ describe('#251 mask of another size than the main texture', () => {
     model.addOtherTexture('oblasti', maskTexture);
     vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
     const manager = new TextureManager(() => new WorkerMock() as unknown as Worker);
-    vi.spyOn(internals(manager), 'findMaskCenterOn3DSurface').mockReturnValue(null);
     await manager.applyMaskToMainTexture(
       model,
       'oblasti',
@@ -551,5 +471,284 @@ describe('#251 mask of another size than the main texture', () => {
     expect(request.width).toBe(128);
     // Middle band of the mask (rows 22–42 of 64) → rows 44–85 of 128, full width.
     expect(request.correctPixels).toBe(128 * (86 - 44));
+  });
+});
+
+// #268: the camera focus of a highlighted area is computed in the same worker as the highlight, from every visible
+// mesh of the model; the highlight is shown first, a failed focus never fails the highlight.
+describe('#268 area focus through the mask worker', () => {
+  const VIEW = { fovY: Math.PI / 4, aspect: 1, minDistance: 0.01, maxDistance: 100 };
+  const size = 4;
+  const fill = (rgba: number[]) => Uint8ClampedArray.from({ length: size * size * 4 }, (_v, i) => rgba[i % 4]!);
+
+  /** Canvases whose 2D context returns grey (main) then all-red (mask) pixels. */
+  function canvases() {
+    const originalCreateElement = document.createElement.bind(document);
+    const data = [fill([100, 100, 100, 255]), fill([255, 0, 0, 255])];
+    let n = 0;
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName !== 'canvas') return originalCreateElement(tagName);
+      const pixels = data[Math.min(n++, data.length - 1)]!;
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: vi.fn(), putImageData: vi.fn(), getImageData: () => ({ data: pixels }) }),
+      } as unknown as HTMLCanvasElement;
+    }) as typeof document.createElement);
+  }
+
+  const quad = (uv = true) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 2, 2);
+    if (!uv) geometry.deleteAttribute('uv');
+    return geometry;
+  };
+
+  function texturedModel(root: THREE.Object3D) {
+    const model = new Model('m', '/m.glb');
+    const main = new THREE.Texture();
+    const mask = new THREE.Texture();
+    main.image = { width: size, height: size } as never;
+    mask.image = { width: size, height: size } as never;
+    model.setMainTexture('/main.png', main);
+    model.addOtherTexture('oblasti', mask);
+    model.modelLoader = root;
+    return model;
+  }
+
+  type Payload = import('./textureMask').MaskRequest;
+  /** A worker that answers the highlight at once and the focus only when told (`answerFocus`), or never. */
+  function controlledWorker() {
+    const state = {
+      payload: null as Payload | null,
+      worker: null as null | { onmessage: ((e: MessageEvent) => void) | null; terminate: ReturnType<typeof vi.fn> },
+      async answerFocus(answer?: unknown) {
+        const { handleFocusMessage } = await import('./areaFocus');
+        state.worker!.onmessage?.({ data: answer ?? handleFocusMessage(state.payload!) } as MessageEvent);
+      },
+    };
+    class WorkerMock {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      terminate = vi.fn();
+      constructor() {
+        state.worker = this;
+      }
+      postMessage = vi.fn((payload: Payload) => {
+        state.payload = payload;
+        this.onmessage?.({ data: { mainData: payload.mainData } } as MessageEvent);
+      });
+    }
+    return { state, start: () => new WorkerMock() as unknown as Worker };
+  }
+
+  it('sends every visible mesh with its world matrix and the UV sampling; the highlight shows before the focus', async () => {
+    canvases();
+    const root = new THREE.Group();
+    const withArea = new THREE.Mesh(quad(), new THREE.MeshBasicMaterial());
+    withArea.name = 'oblast';
+    withArea.position.set(5, 0, 0);
+    const hidden = new THREE.Mesh(quad(), new THREE.MeshBasicMaterial());
+    hidden.visible = false;
+    const noUv = new THREE.Mesh(quad(false), new THREE.MeshBasicMaterial());
+    noUv.name = 'kost';
+    noUv.position.set(0, 0, -3);
+    root.add(withArea, hidden, noUv);
+    const model = texturedModel(root);
+    const applyTexture = vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const { state, start } = controlledWorker();
+    const manager = new TextureManager(start);
+    const renderFn = vi.fn();
+
+    const pending = manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', renderFn, 0.5, null, 'main', VIEW);
+    await vi.waitFor(() => expect(renderFn).toHaveBeenCalledTimes(1));
+    expect(applyTexture).toHaveBeenCalledTimes(1); // the highlight is on screen, the focus still being computed
+    const focusRequest = state.payload!.focus!;
+    expect(focusRequest.meshes.map((m) => m.name)).toEqual(['oblast', 'kost']);
+    expect(focusRequest.meshes[0]!.matrix![12]).toBe(5);
+    expect(focusRequest.meshes[1]!.uvs).toBeNull();
+    expect(focusRequest.sampling).toEqual({ flipY: true, wrapU: false, wrapV: false });
+    expect(focusRequest.view).toEqual(VIEW);
+
+    // DEVCR-268 m1: the highlight operation is over before the focus – the next area's highlight never waits for it.
+    const result = await pending;
+    expect(result?.focus).toBeInstanceOf(Promise);
+    expect(state.worker!.terminate).not.toHaveBeenCalled();
+    await state.answerFocus();
+    const focus = await result?.focus;
+    expect(focus?.target[0]).toBeCloseTo(5, 5);
+    expect(focus?.normal).toEqual([0, 0, 1]);
+    expect(state.worker!.terminate).toHaveBeenCalled();
+  });
+
+  it('a new highlight cancels the pending focus of the previous one: its worker ends, it resolves to null', async () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const first = controlledWorker();
+    const manager = new TextureManager(first.start);
+    canvases();
+    const a = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+
+    const second = controlledWorker();
+    (manager as unknown as { startWorker: () => Worker }).startWorker = second.start;
+    canvases();
+    const b = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+    expect(await a?.focus).toBeNull();
+    expect(first.state.worker!.terminate).toHaveBeenCalled();
+    expect(second.state.worker!.terminate).not.toHaveBeenCalled();
+    await second.state.answerFocus();
+    expect((await b?.focus)?.normal).toEqual([0, 0, 1]);
+  });
+
+  it('cancelPendingFocus (the scene left the area: another model, cleared) ends the worker; the focus is null', async () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const { state, start } = controlledWorker();
+    const manager = new TextureManager(start);
+    canvases();
+    const result = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+    manager.cancelPendingFocus();
+    expect(await result?.focus).toBeNull();
+    expect(state.worker!.terminate).toHaveBeenCalled();
+    manager.cancelPendingFocus(); // nothing pending: no-op
+  });
+
+  it('the scene signal (dispose) stops a pending focus: worker terminated, no focus (DEVCR-268 m2)', async () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { state, start } = controlledWorker();
+    const scene = new AbortController();
+    canvases();
+    const result = await new TextureManager(start).applyMaskToMainTexture(
+      model,
+      'oblasti',
+      '#ff0000',
+      vi.fn(),
+      0.5,
+      null,
+      'main',
+      VIEW,
+      scene.signal,
+    );
+    scene.abort();
+    expect(await result?.focus).toBeNull();
+    expect(state.worker!.terminate).toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled(); // a cancel is not a failure
+  });
+
+  it('a focus that fails or never comes leaves the highlight and no focus (the camera stays)', async () => {
+    canvases();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+
+    const silent = controlledWorker();
+    const late = await new TextureManager(silent.start, 30).applyMaskToMainTexture(
+      model,
+      'oblasti',
+      '#ff0000',
+      vi.fn(),
+      0.5,
+      null,
+      'main',
+      VIEW,
+    );
+    expect(await late?.focus).toBeNull();
+    expect(silent.state.worker!.terminate).toHaveBeenCalled();
+
+    canvases();
+    const failing = controlledWorker();
+    const pending = new TextureManager(failing.start).applyMaskToMainTexture(
+      model,
+      'oblasti',
+      '#ff0000',
+      vi.fn(),
+      0.5,
+      null,
+      'main',
+      VIEW,
+    );
+    const failed = await pending;
+    await failing.state.answerFocus({ focusError: 'boom' });
+    expect(await failed?.focus).toBeNull();
+    expect(warn).toHaveBeenCalledWith('Area focus failed:', 'boom');
+  });
+
+  it('asks for a focus only for a selected area with a view – also on a quiz texture (base "shown")', async () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const run = async (color: string | null, view: typeof VIEW | null, base: 'main' | 'shown' = 'main') => {
+      canvases();
+      const { state, start } = controlledWorker();
+      const pending = new TextureManager(start, 50).applyMaskToMainTexture(
+        model,
+        'oblasti',
+        color,
+        vi.fn(),
+        0.5,
+        color ? null : { textureId: 'oblasti', color: '#ff0000' },
+        base,
+        view,
+      );
+      const result = await pending;
+      const asked = !!state.payload!.focus;
+      if (asked) await state.answerFocus();
+      await result?.focus;
+      return asked;
+    };
+    expect(await run('#ff0000', VIEW)).toBe(true);
+    expect(await run('#ff0000', VIEW, 'shown')).toBe(true);
+    expect(await run('#ff0000', null)).toBe(false);
+    expect(await run(null, VIEW)).toBe(false); // only the correct area outlined
+  });
+
+  it('reads quantised positions through the accessors, once per geometry', async () => {
+    const geometry = new THREE.BufferGeometry();
+    // Normalised int16 positions, as meshopt/KHR_mesh_quantization deliver them: 16384 → 0.5.
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(Int16Array.from([0, 0, 0, 16384, 0, 0, 0, 16384, 0]), 3, true),
+    );
+    geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1]), 2));
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const getX = vi.spyOn(geometry.attributes['position']!, 'getX');
+    const manager = new TextureManager(controlledWorker().start, 20);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const payloads: Payload[] = [];
+    for (let i = 0; i < 2; i++) {
+      canvases();
+      const { state, start } = controlledWorker();
+      (manager as unknown as { startWorker: () => Worker }).startWorker = start;
+      await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+      payloads.push(state.payload!);
+    }
+    expect(Array.from(payloads[0]!.focus!.meshes[0]!.positions)).toEqual([
+      0,
+      0,
+      0,
+      expect.closeTo(0.5, 4),
+      0,
+      0,
+      0,
+      expect.closeTo(0.5, 4),
+      0,
+    ]);
+    expect(getX).toHaveBeenCalledTimes(3); // three vertices, read for the first highlight only
   });
 });

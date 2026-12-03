@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
 import { bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
 import { DisposalManager } from './DisposalManager';
 import { linkSignals } from './download';
@@ -9,6 +10,7 @@ import { ModelManager } from './ModelManager';
 import { SceneSetup } from './SceneSetup';
 import { TextureManager } from './TextureManager';
 import type {
+  AreaFocusInfo,
   AuthHeaders,
   BackgroundSpec,
   CameraAnimation,
@@ -26,6 +28,43 @@ export const MODEL_RENDERED_MARK = 'mish:model-rendered';
  * real-model validation), the highlight itself only shows here and on the canvas.
  */
 export const AREA_HIGHLIGHTED_MARK = 'mish:area-highlighted';
+/**
+ * performance mark when the camera has arrived at a highlighted area (#268; detail: model, texture, colour, whether it
+ * is occluded and how much). Not set when the user interrupts the flight.
+ */
+export const AREA_FOCUSED_MARK = 'mish:area-focused';
+
+/** The user asked the system for less motion: camera moves jump instead of flying (#268). */
+export const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The last computed area focus, with the highlight it belongs to. */
+export interface LastFocus {
+  modelId: string;
+  textureId: string;
+  color: string;
+  focus: AreaFocus;
+}
+
+/**
+ * Wraps every camera operation so it first stops a running flight (#268): the panel and the keyboard interrupt it like
+ * a drag does. Generic over the operations, so new ones are covered too.
+ */
+function interruptible<T extends object>(actions: T, interrupt: () => void): T {
+  return Object.fromEntries(
+    Object.entries(actions).map(([name, action]) => [
+      name,
+      typeof action === 'function'
+        ? (...args: unknown[]) => {
+            interrupt();
+            return (action as (...a: unknown[]) => unknown)(...args);
+          }
+        : action,
+    ]),
+  ) as T;
+}
 
 /**
  * One Three.js scene (ported from the old `ThreeJSScene.ts`, the orchestrator of the managers). Vaadin is gone: the
@@ -55,6 +94,11 @@ export class ThreeJSScene {
   private windowResizeHandler: (() => void) | null = null;
   private keyboardUnbind: (() => void) | null = null;
   private cameraActions: CameraActions | null = null;
+  private interruptUnbind: (() => void) | null = null;
+  private lastFocus: LastFocus | null = null;
+  /** Bumped by every highlight and texture switch: a focus computed for an older one never flies (DEVCR-268 m1). */
+  private focusGeneration = 0;
+  private pendingAreaFocus: Promise<void> = Promise.resolve();
   private abort = new AbortController();
   private disposed = false;
 
@@ -66,6 +110,7 @@ export class ThreeJSScene {
     targetPos: null,
     controlsStartTarget: null,
     controlsTargetTarget: null,
+    onArrive: null,
   };
 
   private currentBackgroundTexture: THREE.Texture | null = null;
@@ -96,17 +141,21 @@ export class ThreeJSScene {
       window.addEventListener('resize', resizeHandler);
       this.resizeObserver = this.eventManager.registerResizeObserver(resizeHandler);
 
-      this.cameraActions = createCameraActions(
-        this.controls,
-        this.camera,
-        () => this.render(),
-        () => {
-          const model = this.modelManager.getCurrentModel();
-          if (model) void this.fitCameraToModel(model.id);
-        },
+      this.cameraActions = interruptible(
+        createCameraActions(
+          this.controls,
+          this.camera,
+          () => this.render(),
+          () => {
+            const model = this.modelManager.getCurrentModel();
+            if (model) void this.fitCameraToModel(model.id);
+          },
+        ),
+        () => this.cancelCameraAnimation(),
       );
       this.keyboardUnbind?.();
       this.keyboardUnbind = bindKeyboardControls(canvas, this.cameraActions);
+      this.bindFlightInterrupts(canvas);
 
       if (this.pendingBackgroundSpec) await this.setBackground(this.pendingBackgroundSpec);
 
@@ -117,6 +166,26 @@ export class ThreeJSScene {
         () => this.lastSelectedTextureId,
       );
     });
+  }
+
+  /**
+   * A press, drag or wheel on the scene stops a running camera flight (#268): the user takes over where the camera
+   * is. Orbit controls report the start of their own gestures too (`start`).
+   */
+  private bindFlightInterrupts(canvas: HTMLCanvasElement): void {
+    this.interruptUnbind?.();
+    const interrupt = () => this.cancelCameraAnimation();
+    const controls = this.controls as unknown as Partial<
+      Pick<OrbitControls, 'addEventListener' | 'removeEventListener'>
+    >;
+    canvas.addEventListener('pointerdown', interrupt);
+    canvas.addEventListener('wheel', interrupt, { passive: true });
+    controls?.addEventListener?.('start', interrupt);
+    this.interruptUnbind = () => {
+      canvas.removeEventListener('pointerdown', interrupt);
+      canvas.removeEventListener('wheel', interrupt);
+      controls?.removeEventListener?.('start', interrupt);
+    };
   }
 
   /** The seven camera operations (the panel buttons and the keyboard drive the same ones). */
@@ -155,7 +224,12 @@ export class ThreeJSScene {
       if (anim.controlsStartTarget && anim.controlsTargetTarget) {
         this.controls.target.lerpVectors(anim.controlsStartTarget, anim.controlsTargetTarget, t);
       }
-      if (progress >= 1) anim.active = false;
+      if (progress >= 1) {
+        anim.active = false;
+        const arrive = anim.onArrive;
+        anim.onArrive = null;
+        arrive?.();
+      }
     }
     this.controls?.update();
     this.updateDynamicCameraClipping();
@@ -178,27 +252,45 @@ export class ThreeJSScene {
     this.renderer?.setAnimationLoop(null);
   }
 
-  /** Flies the camera to face a highlighted area (along the surface normal when known). */
-  private animateCameraToMask(maskCenter: THREE.Vector3): void {
-    if (!this.camera || !this.controls || !maskCenter) return;
-    const currentDistance = this.camera.position.distanceTo(this.controls.target);
-    const currentModel = this.modelManager.getCurrentModel();
-    const surfaceNormal = currentModel ? this.textureManager.getSurfaceNormal(currentModel, maskCenter) : null;
-
-    const newCameraPos = surfaceNormal
-      ? maskCenter.clone().add(surfaceNormal.multiplyScalar(currentDistance * 0.8))
-      : maskCenter.clone().add(
-          new THREE.Vector3()
-            .subVectors(maskCenter, this.controls.target)
-            .normalize()
-            .multiplyScalar(currentDistance * 0.5),
-        );
-
-    this.startCameraAnimation(newCameraPos, maskCenter);
+  /**
+   * Flies the camera to a highlighted area (#268): to `focus.position`, looking at `focus.target` on the area's surface
+   * (computed in the mask worker). Remembered for {@link focusArea}; the host hears what hides the area, if anything.
+   */
+  private animateCameraToMask(focus: AreaFocus, key: Omit<LastFocus, 'focus'>, position?: THREE.Vector3): void {
+    if (this.disposed || !this.camera || !this.controls) return;
+    this.lastFocus = { ...key, focus };
+    const target = new THREE.Vector3(...focus.target);
+    const destination = position ?? new THREE.Vector3(...focus.position);
+    const info: AreaFocusInfo = {
+      ...key,
+      occluded: focus.occluded,
+      occlusion: focus.occlusion,
+      occluders: [...focus.occluders],
+    };
+    this.startCameraAnimation(destination, target, () => {
+      if (this.disposed) return;
+      performance.mark(AREA_FOCUSED_MARK, {
+        detail: { ...key, occluded: focus.occluded, occlusion: focus.occlusion, occluders: focus.occluders.length },
+      });
+    });
+    this.callbacks.onAreaFocus?.(info);
   }
 
-  private startCameraAnimation(targetPos: THREE.Vector3, targetCenter: THREE.Vector3): void {
+  /**
+   * Eased flight of the camera and the orbit target. With `prefers-reduced-motion` the camera jumps there at once. A
+   * press, wheel or camera operation by the user stops the flight ({@link cancelCameraAnimation}).
+   */
+  private startCameraAnimation(targetPos: THREE.Vector3, targetCenter: THREE.Vector3, onArrive?: () => void): void {
     if (!this.camera || !this.controls) return;
+    if (prefersReducedMotion()) {
+      Object.assign(this.cameraAnimation, { active: false, onArrive: null });
+      this.camera.position.copy(targetPos);
+      this.controls.target.copy(targetCenter);
+      this.controls.update();
+      this.render();
+      onArrive?.();
+      return;
+    }
     Object.assign(this.cameraAnimation, {
       startPos: this.camera.position.clone(),
       targetPos: targetPos.clone(),
@@ -206,7 +298,25 @@ export class ThreeJSScene {
       controlsTargetTarget: targetCenter.clone(),
       start: Date.now(),
       active: true,
+      onArrive: onArrive ?? null,
     });
+  }
+
+  /** Stops a running camera flight where it is (the user took over). */
+  private cancelCameraAnimation(): void {
+    this.cameraAnimation.active = false;
+    this.cameraAnimation.onArrive = null;
+  }
+
+  /** The camera the area focus is computed for (field of view, aspect, orbit limits). */
+  private focusView(): FocusView | null {
+    if (!this.camera || !this.controls) return null;
+    return {
+      fovY: THREE.MathUtils.degToRad(this.camera.fov),
+      aspect: this.camera.aspect || 1,
+      minDistance: this.controls.minDistance ?? 0,
+      maxDistance: this.controls.maxDistance ?? Number.POSITIVE_INFINITY,
+    };
   }
 
   /** Keeps clipping planes and orbit limits proportional to the model size (tiny and huge models alike). */
@@ -253,6 +363,7 @@ export class ThreeJSScene {
    */
   async removeModel(modelId: string): Promise<void> {
     await this.runWithAction('remove-model', async () => {
+      this.dropPendingAreaFocus();
       await this.modelManager.removeModel(modelId, (obj) => this.disposalManager.disposeObject(obj));
       this.modelManager.forgetModel(modelId);
       this.render();
@@ -265,6 +376,7 @@ export class ThreeJSScene {
    * first frame.
    */
   async showModelById(modelId: string, signal?: AbortSignal): Promise<ModelSwitchResult<Model | null>> {
+    this.dropPendingAreaFocus();
     const currentModel = this.modelManager.getCurrentModel();
     const attached = !!(currentModel?.modelLoader && this.scene?.children.includes(currentModel.modelLoader));
 
@@ -344,6 +456,7 @@ export class ThreeJSScene {
   async switchOtherTexture(modelId: string, textureId: string): Promise<void> {
     if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
     await this.runWithAction('switch-other-texture', async () => {
+      this.dropPendingAreaFocus();
       const model = this.modelManager.getCurrentModel();
       if (model) {
         this.lastSelectedTextureId = (
@@ -357,6 +470,7 @@ export class ThreeJSScene {
   async switchToMainTexture(modelId: string): Promise<void> {
     if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
     await this.runWithAction('switch-main-texture', async () => {
+      this.dropPendingAreaFocus();
       const model = this.modelManager.getCurrentModel();
       if (model && (model.loadedMainTexture || model.mainTexture)) {
         this.lastSelectedTextureId = (await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId;
@@ -387,6 +501,7 @@ export class ThreeJSScene {
     }
 
     await this.runWithAction('apply-mask', async () => {
+      const generation = ++this.focusGeneration;
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
       const result = await this.textureManager.applyMaskToMainTexture(
@@ -397,12 +512,68 @@ export class ThreeJSScene {
         opacity,
         correct,
         base,
+        selected ? this.focusView() : null,
+        this.abort.signal,
       );
       if (!result) return;
       this.lastSelectedTextureId = result.lastSelectedTextureId;
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
-      if (result.maskCenter) this.animateCameraToMask(result.maskCenter);
+      if (!selected || !result.focus) return;
+      const key = { modelId, textureId, color: maskColor };
+      // The camera flies to the selected area – in the models detail, a chapter's area link and a quiz texture question
+      // alike (#268). A result with the correct area outlined keeps the view the student chose; the focus is kept for
+      // "Zaměřit oblast" ({@link focusArea}). The focus settles after this operation, so the next highlight never
+      // waits for it; one that settles after a newer highlight, a texture switch or dispose is dropped.
+      this.pendingAreaFocus = result.focus.then(
+        (focus) => {
+          if (!focus || this.disposed || generation !== this.focusGeneration) return;
+          if (correct) this.lastFocus = { ...key, focus };
+          else this.animateCameraToMask(focus, key);
+        },
+        () => undefined,
+      );
     });
+  }
+
+  /**
+   * Flies the camera back to a highlighted area ("Zaměřit oblast", #268) from the focus computed with its highlight;
+   * the distance is recomputed for the current view (the canvas may have been resized). `false` when that area has
+   * no focus (not highlighted on this model, or no triangle shows it).
+   */
+  focusArea(modelId: string, textureId: string, color: string): boolean {
+    if (this.disposed) return false;
+    const last = this.lastFocus;
+    const current = this.modelManager.getCurrentModel();
+    if (!last || !current || current.id !== modelId || last.modelId !== modelId) return false;
+    if (last.textureId !== textureId || last.color.toLowerCase() !== color.toLowerCase()) return false;
+    const view = this.focusView();
+    const { focus } = last;
+    const distance = view ? focusDistance(focus.radius, view) : focus.distance;
+    const position = new THREE.Vector3(...focus.direction)
+      .multiplyScalar(distance)
+      .add(new THREE.Vector3(...focus.target));
+    this.animateCameraToMask(focus, { modelId, textureId, color: last.color }, position);
+    this.startAnimation();
+    return true;
+  }
+
+  /**
+   * The scene leaves the last highlighted area (another model, a texture, removed or cleared): a focus still being
+   * computed for it must not fly the camera (#268, DEVCR-268 R2-M1), and its worker is stopped.
+   */
+  private dropPendingAreaFocus(): void {
+    this.focusGeneration++;
+    this.textureManager.cancelPendingFocus();
+  }
+
+  /** Settles when the focus of the last highlight has been applied or dropped (#268). */
+  areaFocusSettled(): Promise<void> {
+    return this.pendingAreaFocus;
+  }
+
+  /** The focus of the last highlighted area (#268), e.g. what hides it; `null` before any. */
+  getLastAreaFocus(): LastFocus | null {
+    return this.lastFocus ? { ...this.lastFocus, focus: { ...this.lastFocus.focus } } : null;
   }
 
   /** JPEG data URL of the model at `width` × `height`, with the main texture (for the model's thumbnail). */
@@ -462,6 +633,7 @@ export class ThreeJSScene {
    */
   async clearModel(modelId: string, questionId: string, force: boolean): Promise<void> {
     await this.runWithAction('clear-model', async () => {
+      this.dropPendingAreaFocus();
       await this.modelManager.removeQuestionId(modelId, questionId);
       const model = this.modelManager.findModel(modelId);
       if (!force && model?.hasQuestions()) return;
@@ -478,6 +650,7 @@ export class ThreeJSScene {
   /** Removes everything from the scene except the light. */
   async clear(): Promise<void> {
     await this.runWithAction('clear', async () => {
+      this.dropPendingAreaFocus();
       if (this.scene && this.ambientLight) {
         this.disposalManager.clearScene(this.scene, this.ambientLight, this.modelManager.getCurrentModel());
       }
@@ -498,6 +671,8 @@ export class ThreeJSScene {
     }
     this.keyboardUnbind?.();
     this.keyboardUnbind = null;
+    this.interruptUnbind?.();
+    this.interruptUnbind = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.eventManager?.dispose();

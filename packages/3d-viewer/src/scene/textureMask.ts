@@ -1,3 +1,4 @@
+import type { FocusRequest } from './areaFocus';
 import type { RGB } from './types';
 
 /** Request to the mask worker (the old `textureMaskWorker.js` message, typed). */
@@ -21,6 +22,11 @@ export interface MaskRequest {
    * darkened by `opacity` (to at most a fifth of its brightness).
    */
   style?: 'blend' | 'dim-others';
+  /**
+   * Where the camera should look at the selected area (#268): the model's meshes and the view. The worker answers the
+   * highlight first, then a second message with the focus (areaFocus.ts), so the highlight never waits for it.
+   */
+  focus?: FocusRequest | null;
 }
 
 /** The darkest `dim-others` makes a pixel outside the selected area (share of its brightness). */

@@ -128,8 +128,8 @@ změřený na skutečném shellu místo konstanty z fixture. `@mish/ui` na každ
 patička a oblast toastů (27,0 kB); uživatelské menu v hlavičce se stahuje až při prvním otevření (podmínka
 rozpočtu je splněná a hlídaná testem). Routa se scénou (`/models/ukazka`, zástupný detail s testovacím
 modelem `@mish/3d-viewer`) se měří po vykreslení modelu: řádek prohlížeče a `three` 219,5 kB ≤ 250, celá routa
-500,8 kB ≤ 600; routy bez scény kód scény nestahují (test). Worker prohlížeče (maska oblastí, 12,3 kB) se stahuje až
-při výběru oblasti a patří do řádku scény.
+500,8 kB ≤ 600; routy bez scény kód scény nestahují (test). Worker prohlížeče (maska oblastí a natočení kamery na
+oblast, #268: 3,9 kB gzip, 8,5 kB nekomprimovaně) se stahuje až při výběru oblasti a patří do řádku scény.
 
 Singletony (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)): `pnpm build:release` selže, když je kód
 singletonu (včetně jeho závislostí, např. React Aria pod `@mish/ui`) v souboru, který manifest dané aplikace

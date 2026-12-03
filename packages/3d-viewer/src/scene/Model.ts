@@ -153,14 +153,7 @@ export class Model {
   /** A texture loaded from a file must sample the mesh like the file's own map did (flipY, wrapping, transform). */
   private alignTextureToModelMaterial(texture: THREE.Texture): void {
     texture.colorSpace = THREE.SRGBColorSpace;
-    let referenceMap: THREE.Texture | null = null;
-    this.modelLoader?.traverse((child) => {
-      if (referenceMap || !isMesh(child)) return;
-      const first = (Array.isArray(child.material) ? child.material[0] : child.material) as MappedMaterial | undefined;
-      if (first?.map) referenceMap = first.map;
-    });
-
-    const reference = referenceMap as THREE.Texture | null;
+    const reference = this.referenceMap();
     if (reference) {
       texture.flipY = reference.flipY;
       texture.wrapS = reference.wrapS;
@@ -179,6 +172,32 @@ export class Model {
       texture.center.set(0, 0);
     }
     texture.needsUpdate = true;
+  }
+
+  /** The map of the file's own material (the first mesh with one), which loaded textures are aligned to. */
+  private referenceMap(): THREE.Texture | null {
+    let referenceMap: THREE.Texture | null = null;
+    this.modelLoader?.traverse((child) => {
+      if (referenceMap || !isMesh(child)) return;
+      const first = (Array.isArray(child.material) ? child.material[0] : child.material) as MappedMaterial | undefined;
+      if (first?.map) referenceMap = first.map;
+    });
+    return referenceMap;
+  }
+
+  /**
+   * How the model samples a loaded texture (#268: the area focus finds the area's triangles in UV space the same way
+   * the material draws it): flipY and repeat wrapping as {@link alignTextureToModelMaterial} sets them. Texture
+   * transforms (repeat/offset/rotation of the file's map) are not applied.
+   */
+  uvSampling(): { flipY: boolean; wrapU: boolean; wrapV: boolean } {
+    const reference = this.referenceMap();
+    if (!reference) return { flipY: true, wrapU: false, wrapV: false };
+    return {
+      flipY: reference.flipY,
+      wrapU: reference.wrapS !== THREE.ClampToEdgeWrapping,
+      wrapV: reference.wrapT !== THREE.ClampToEdgeWrapping,
+    };
   }
 
   private applyTextureToMaterial(material: THREE.Material, texture: THREE.Texture): THREE.Material {

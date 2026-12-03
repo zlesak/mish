@@ -5,6 +5,8 @@ import { expect, type Page } from '@playwright/test';
 export const MODEL_RENDERED = 'mish:model-rendered';
 /** performance mark of @mish/3d-viewer after an area highlight was drawn (AREA_HIGHLIGHTED_MARK). */
 export const AREA_HIGHLIGHTED = 'mish:area-highlighted';
+/** performance mark of @mish/3d-viewer when the camera has arrived at a highlighted area (AREA_FOCUSED_MARK, #268). */
+export const AREA_FOCUSED = 'mish:area-focused';
 /**
  * The sample model is lit by ambient light only, so its colour variety comes from its texture (a gradient with a grid,
  * packages/3d-viewer/scripts/make-fixture.mjs): untextured it is one flat colour. Same threshold as the viewer's own
@@ -53,6 +55,48 @@ export async function expectTexturedModel(page: Page): Promise<void> {
     .poll(() => canvasColours(page), { message: 'scene canvas shows no texture (flat colour)', timeout: 15_000 })
     .toBeGreaterThanOrEqual(MIN_DISTINCT_COLOURS);
 }
+
+/**
+ * Share (0–1) of the pixels in the middle `fraction` of the scene canvas (a square around its centre) whose colour is
+ * within `tolerance` per channel of `rgb` – decoded in the page from a screenshot, like {@link canvasColours}.
+ */
+export async function centreShareOf(
+  page: Page,
+  rgb: readonly [number, number, number],
+  { fraction = 0.12, tolerance = 70 } = {},
+): Promise<number> {
+  await sceneCanvas(page).scrollIntoViewIfNeeded();
+  const box = await sceneCanvas(page).boundingBox();
+  if (!box) return 0;
+  const side = Math.max(4, Math.min(box.width, box.height) * fraction);
+  const clip = { x: box.x + (box.width - side) / 2, y: box.y + (box.height - side) / 2, width: side, height: side };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(
+    async ({ data, rgb, tolerance }) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0);
+      const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      let match = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const near = [0, 1, 2].every((k) => Math.abs(pixels[i + k]! - rgb[k]!) <= tolerance);
+        if (near) match++;
+      }
+      return match / (pixels.length / 4);
+    },
+    { data: png, rgb, tolerance },
+  );
+}
+
+/** Details of the camera arrivals at a highlighted area on this page (#268). */
+export const areaFocusArrivals = (page: Page) =>
+  page.evaluate(
+    (mark) =>
+      performance.getEntriesByName(mark).map((entry) => (entry as PerformanceMark).detail as Record<string, unknown>),
+    AREA_FOCUSED,
+  );
 
 /** How many area highlights the viewer has drawn on this page. */
 export const areaHighlights = (page: Page): Promise<number> =>

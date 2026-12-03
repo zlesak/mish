@@ -98,6 +98,13 @@ export interface ModelViewerHandle {
    * texture or colour matches no area in `areas`, which is a no-op with a console warning in development.
    */
   highlightArea(modelId: string, textureId: string, color: string): boolean;
+  /**
+   * Flies the camera back to the selected area ("Zaměřit oblast", #268) – the same focus selecting it, a chapter's area
+   * link or a quiz texture question flies to. Resolves `false` when no area is selected or it has no focus (and
+   * always without WebGL 2). Always present on the viewer; optional in the type so hosts' test stand-ins of the
+   * handle need not implement it.
+   */
+  focusSelectedArea?(): Promise<boolean>;
 }
 
 type Failure = { kind: 'unavailable' | 'error'; entry: string };
@@ -199,6 +206,7 @@ function ViewerFallback({
         onAreaSelect?.(area);
         return true;
       },
+      focusSelectedArea: () => Promise.resolve(false),
     }),
     [activeModelId, areas, areaLabels, onAreaSelect],
   );
@@ -428,8 +436,9 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         if (area) selectArea(area);
         return !!area;
       },
+      focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
     }),
-    [activeModelId, areas, areaLabels, selectArea],
+    [activeModelId, areas, areaLabels, selectArea, controller],
   );
 
   // The host made the model of a waiting highlight active: apply it now.
