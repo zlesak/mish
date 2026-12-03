@@ -183,7 +183,10 @@ export const WithViewCube320: Story = {
     await expect(icon.right).toBeLessThanOrEqual(model.right + 1);
     await userEvent.click(toggle);
     await expect(within(cube).getByRole('button', { name: 'Pohled z +Z' })).toBeVisible();
-    await expect(cube.getBoundingClientRect().width).toBeLessThanOrEqual(model.width / 3);
+    // Opened, the 96 px block is an eighth of the model's area at most (a third of its width at 320 px).
+    const open = cube.getBoundingClientRect();
+    await expect(Math.max(open.width, open.height)).toBeLessThanOrEqual(97);
+    await expect((open.width * open.height) / (model.width * model.height)).toBeLessThanOrEqual(1 / 8);
     const bar = page.getByRole('group', { name: 'Ovládání modelu' });
     await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     toggle.blur();

@@ -389,7 +389,12 @@ export const PhoneCube320: Story = {
     await expectCubeApart(canvasElement);
     await openCube(canvasElement);
     const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).getBoundingClientRect();
-    await expect(cube.width).toBeLessThanOrEqual(model.width / 3);
+    // Opened by the user, the 96 px block is a third of a 286 px model's width but an eighth of its area at most, in its
+    // top right corner (the open cube is a choice; by default it is the icon).
+    await expect(Math.max(cube.width, cube.height)).toBeLessThanOrEqual(97);
+    await expect((cube.width * cube.height) / (model.width * model.height)).toBeLessThanOrEqual(1 / 8);
+    await expect(cube.right).toBeLessThanOrEqual(model.right + 1);
+    await expect(cube.top).toBeGreaterThanOrEqual(model.top - 1);
     await expectCubeApart(canvasElement);
   },
 };

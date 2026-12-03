@@ -308,6 +308,8 @@ describe('#287 stylesheet: compact, tokens only, arrows on hover or focus, none 
 
   it('#287 a label not facing the camera is hidden; the shown one is turned by --label-turn', () => {
     expect(rule('.cubeLabel')).toContain('transform: rotate(var(--label-turn, 0deg))');
+    // The label is not a hit target of its own: a pointer (and elementFromPoint) finds the face button itself.
+    expect(rule('.cubeLabel')).toContain('pointer-events: none');
     expect(rule('.cubeFace:not([data-facing]) .cubeLabel')).toContain('visibility: hidden');
   });
 });

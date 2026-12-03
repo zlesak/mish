@@ -541,6 +541,9 @@
 .cubeLabel {
   display: block;
   transform: rotate(var(--label-turn, 0deg));
+
+  /* The face button is the target: a press or hit test on the text finds the face (its name), not the span. */
+  pointer-events: none;
 }
 
 .cubeFace:not([data-facing]) .cubeLabel {

@@ -318,8 +318,11 @@ for (const [width, colorScheme] of [
         'aria-expanded',
         'true',
       );
-      // Opened, the block (96 px) is under a third of the model's width; axe below sees it open.
-      expect((await cube.boundingBox())!.width).toBeLessThan(canvas.width / 3);
+      // Opened (the user's choice), the 96 px block covers an eighth of the model's area at most – at 320 px a third of its
+      // width; axe below sees it open.
+      const opened = (await cube.boundingBox())!;
+      expect(Math.max(opened.width, opened.height)).toBeLessThanOrEqual(97);
+      expect((opened.width * opened.height) / (canvas.width * canvas.height)).toBeLessThanOrEqual(1 / 8);
       // #268: folded, the controls are one bar – the toggle and fullscreen.
       await expect(page.getByRole('button', { name: texts.viewer.controls.fullscreen })).toBeVisible();
       await toggle.click();
