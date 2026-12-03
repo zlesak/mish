@@ -111,6 +111,26 @@ describe('useModelLearning – model-view with gesture counts (R78) and area pic
     expect(fake.pushed).toEqual([{ kind: 'model-view', modelId: 'm-1', durationMs: 2_000, rot: 3, zoom: 1, tex: 0 }]);
   });
 
+  it('#284: the edges of the view cube (data-edge) and arrows (data-arrow) turn the model too, by mouse or Enter/Space', () => {
+    const view = renderHook(() => useModelLearning('m-1', true));
+    const s = view.result.current.surface;
+    const edge = document.createElement('button');
+    edge.dataset['edge'] = 'left';
+    const arrow = document.createElement('button');
+    arrow.dataset['arrow'] = 'up';
+    act(() => {
+      s.onPointerDownCapture(ptr({ target: edge }));
+      s.onPointerUpCapture(ptr({ target: edge }));
+      s.onPointerDownCapture(ptr({ target: arrow }));
+      s.onPointerUpCapture(ptr({ target: arrow }));
+      s.onKeyDownCapture(key('Enter', { target: arrow }));
+      s.onKeyDownCapture(key(' ', { target: edge }));
+    });
+    fake.visible.push(2_000);
+    view.unmount();
+    expect(fake.pushed).toEqual([{ kind: 'model-view', modelId: 'm-1', durationMs: 2_000, rot: 4, zoom: 0, tex: 0 }]);
+  });
+
   it('rebase (#278): the handlers run in the capture phase, so a press whose propagation the button stops is counted', () => {
     // React Aria's press (the viewer's pad buttons) stops the event at the button; a bubbling handler would miss it.
     function Probe() {
