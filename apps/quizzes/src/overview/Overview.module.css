@@ -158,7 +158,7 @@
 
 .toggle:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: 2px;
+  outline-offset: var(--mish-focus-offset);
 }
 
 .detail {
