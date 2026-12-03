@@ -11,7 +11,7 @@ import { remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
 import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
-import { ScrollToTop } from './ScrollToTop';
+import { ScrollToTop, scrollToTop } from './ScrollToTop';
 import { ThemeToggle } from './ThemeToggle';
 
 /** The MISH icon before the word mark (#254): a 64 px file for a 32 px box (sharp on 2x screens), size reserved. */
@@ -70,6 +70,7 @@ function Footer() {
       navigationLabel={t('footer.label')}
       operator={t('footer.operator')}
       contact={{ label: t('info.contact'), href: infoHref('kontakt') }}
+      toTop={{ label: t('scrollTop'), onClick: scrollToTop }}
       links={{
         accessibility: { label: t('info.accessibility'), href: infoHref('pristupnost') },
         privacy: { label: t('info.privacy'), href: infoHref('osobni-udaje') },

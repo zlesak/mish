@@ -1,6 +1,6 @@
 {
   "id": "profile-roles",
-  "title": "Profil a role",
+  "title": "Profil a nastavení",
   "area": "account",
   "roles": [],
   "blocks": [
@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "V části <b>Účet</b> vidíte své jméno a role. U každé role je napsáno, odkud ji máte.",
+            "content": "Na stránce vidíte své <b>jméno</b>. Role ani nastavení účtu u univerzity tu nejsou.",
             "meta": {},
             "items": []
           }
@@ -45,7 +45,7 @@
         "file": {
           "url": "/docs/img/profile-roles-profile.webp"
         },
-        "alt": "Stránka Můj profil studenta: jméno, role Student s poznámkou výchozí role a nastavení vzhledu a jazyka",
+        "alt": "Stránka Můj profil: jméno, nastavení vzhledu a jazyka a červené tlačítko Odhlásit se",
         "caption": "Můj profil",
         "withBorder": true
       }
@@ -66,7 +66,7 @@
             "items": []
           },
           {
-            "content": "Jméno, e-mail a heslo se mění v přihlašovacím systému univerzity, kam vede tlačítko <b>Spravovat účet</b>.",
+            "content": "Červené tlačítko <b>Odhlásit se</b> vás odhlásí. Jméno, e-mail a heslo se mění v přihlašovacím systému univerzity.",
             "meta": {},
             "items": []
           }
@@ -110,7 +110,7 @@
       "id": "p7",
       "type": "paragraph",
       "data": {
-        "text": "Roli učitele nebo správce přiděluje univerzita zařazením do skupiny v přihlašovacím systému. Když vám stránka napíše <i>Sem nemáte přístup</i>, požádejte správce o zařazení, pak se odhlaste a znovu přihlaste."
+        "text": "Roli učitele nebo správce přiděluje univerzita zařazením do skupiny v přihlašovacím systému; na profilu se role nezobrazují. Když vám stránka napíše <i>Sem nemáte přístup</i>, požádejte správce o zařazení, pak se odhlaste a znovu přihlaste."
       }
     }
   ]

@@ -1,23 +1,32 @@
+/* A fixed button would cover content, so it only exists where the viewport has a free gutter right of the content
+   column: 1200 px column + a target (44 px) and a margin (16 px) on both sides = 84.5rem (keep in step with
+   AppFooter.module.css, whose "Nahoru" link takes over below that). Narrower: no button. */
 .button {
-  position: fixed;
-  inset-block-end: var(--mish-space-4);
-  inset-inline-end: var(--mish-space-4);
-  z-index: var(--mish-z-toast);
-  display: grid;
-  place-items: center;
-  inline-size: var(--mish-size-target-min);
-  block-size: var(--mish-size-target-min);
-  padding: 0;
-  color: var(--mish-color-on-navy);
-  background: var(--mish-color-navy);
-  border: 0;
-  border-radius: 50%;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--mish-color-ink) 30%, transparent);
-  cursor: pointer;
+  display: none;
 }
 
-.button:hover {
-  background: var(--mish-color-navy-strong);
+@media (width >= 84.5rem) {
+  .button {
+    position: fixed;
+    inset-block-end: var(--mish-space-4);
+    inset-inline-end: var(--mish-space-4);
+    z-index: var(--mish-z-toast);
+    display: grid;
+    place-items: center;
+    inline-size: var(--mish-size-target-min);
+    block-size: var(--mish-size-target-min);
+    padding: 0;
+    color: var(--mish-color-on-navy);
+    background: var(--mish-color-navy);
+    border: 0;
+    border-radius: 50%;
+    box-shadow: var(--mish-shadow-raised);
+    cursor: pointer;
+  }
+
+  .button:hover {
+    background: var(--mish-color-navy-strong);
+  }
 }
 
 .glyph {

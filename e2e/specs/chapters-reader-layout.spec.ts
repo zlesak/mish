@@ -8,6 +8,7 @@ import { apiAs, deleteChapterViaApi } from '../lib/api';
 import { settle } from '../lib/routes';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
+import { expectScrollTopClear } from '../lib/scroll-top';
 import { catalogText } from '../lib/texts';
 
 const TITLES = ['Dlouhá první', 'Dlouhá druhá', 'Krátká třetí'] as const;
@@ -168,6 +169,22 @@ for (const scheme of ['light', 'dark'] as const)
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         const scene = await box(model(page));
         expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
+      },
+    );
+  });
+
+// #288: "Nahoru" (the footer link on narrow screens, the gutter button on wide ones) never covers the "Další
+// podkapitola" card or the model.
+for (const width of [320, 393, 1280])
+  test.describe(`"Nahoru" in the reader (${width} px)`, () => {
+    test.use({ viewport: { width, height: 800 } });
+
+    test(
+      `#288: does not overlap the next-subchapter card or the model (${width} px)`,
+      { tag: ['@chapters', '@stack'] },
+      async ({ page }) => {
+        await open(page, 1);
+        await expectScrollTopClear(page, [nav(page), model(page)]);
       },
     );
   });

@@ -81,7 +81,7 @@ export const guides = {
   'profile-roles': {
     user: 'bart',
     themes: ['light'],
-    shots: [{ name: 'profile', steps: [{ goto: '/profil' }, { waitForText: 'výchozí role' }] }],
+    shots: [{ name: 'profile', steps: [{ goto: '/profil' }, { waitForText: 'Odhlásit se' }] }],
   },
   'chapter-view': {
     user: 'bart',

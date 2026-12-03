@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// "Nahoru": absent at the top, there after a long scroll, smooth by default and at once with reduced motion.
+// "Nahoru": absent at the top, there after about two window heights, smooth by default and at once with reduced motion.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
-import { ScrollToTop } from './ScrollToTop';
+import { ScrollToTop, scrollToTop } from './ScrollToTop';
 
 afterEach(() => {
   cleanup();
@@ -15,6 +15,7 @@ async function setup(reduced = false) {
   const scrollTo = vi.fn();
   vi.stubGlobal('scrollTo', scrollTo);
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
+  vi.stubGlobal('innerHeight', 800);
   render(
     <I18nextProvider i18n={i18n}>
       <ScrollToTop />
@@ -32,7 +33,9 @@ describe('ScrollToTop', () => {
   it('shows only after a long scroll and scrolls smoothly to the top', async () => {
     const spy = await setup();
     expect(screen.queryByRole('button', { name: 'Nahoru' })).toBeNull();
-    scrollTo(900);
+    scrollTo(1500); // under two window heights (1600): still hidden
+    expect(screen.queryByRole('button', { name: 'Nahoru' })).toBeNull();
+    scrollTo(1700);
     fireEvent.click(screen.getByRole('button', { name: 'Nahoru' }));
     expect(spy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     scrollTo(0);
@@ -41,8 +44,22 @@ describe('ScrollToTop', () => {
 
   it('jumps at once with reduced motion', async () => {
     const spy = await setup(true);
-    scrollTo(900);
+    scrollTo(1700);
     fireEvent.click(screen.getByRole('button', { name: 'Nahoru' }));
     expect(spy).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+  });
+});
+
+describe('scrollToTop (footer link)', () => {
+  it('scrolls to the top and focuses the main content', async () => {
+    const spy = await setup();
+    const main = document.createElement('main');
+    main.id = 'main-content';
+    main.tabIndex = -1;
+    document.body.append(main);
+    scrollToTop();
+    expect(spy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    expect(document.activeElement).toBe(main);
+    main.remove();
   });
 });

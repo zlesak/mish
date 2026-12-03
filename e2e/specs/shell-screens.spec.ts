@@ -223,7 +223,7 @@ test('error pages: 404 in the layout with a way back (#64)', async ({ page }) =>
 
 // PLAN-DETAIL W13 Done: an unknown URL shows a signed-in user the 404 in the layout. Needs Keycloak (the stack).
 test(
-  'signed in (alice): an unknown URL is the 404 in the layout, the profile shows the role origin (#62, #64)',
+  'signed in (alice): an unknown URL is the 404 in the layout, the profile is the name and sign-out (#62)',
   { tag: ['@stack', '@shell'] },
   async ({ page }) => {
     test.skip(!stack, 'needs the compose stack (BASE_URL) with Keycloak');
@@ -234,22 +234,12 @@ test(
     await page.locator('#password').fill(password);
     await page.locator('#kc-login').click();
     await expect(h1(page)).toHaveText(shell.profile.title);
-    await expect(page.getByText('MISH-ucitele', { exact: false })).toBeVisible();
-    // DEVCR-V5 MAJOR 2: the link loads Keycloak's account console (a document), not the router's 404. MAJOR 4: with
-    // webOrigins "+" on the account-console client its login-status iframe is allowed (no 403 loop) and it renders.
-    const statusForbidden: string[] = [];
-    page.on('response', (response) => {
-      if (response.url().includes('login-status-iframe.html/init') && response.status() === 403)
-        statusForbidden.push(response.url());
-    });
-    await page.getByRole('link', { name: shell.profile.manage }).click();
-    await page.waitForURL(/\/auth\/realms\/mish\/account/);
-    await expect(page.getByRole('heading', { name: /Osobní údaje|Personal info/ }).first()).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByRole('heading', { name: shell.notFound.title })).toHaveCount(0);
+    // The profile is the user's name and a red "Odhlásit se": no roles, no link to Keycloak's account console.
+    await expect(page.locator('dd').first()).toContainText(/alice/i);
+    await expect(page.getByRole('button', { name: shell.profile.signOut })).toBeVisible();
+    await expect(page.getByText('MISH-ucitele', { exact: false })).toHaveCount(0);
+    await expect(page.locator('main a[href*="/realms/mish/account"]')).toHaveCount(0);
     await expect(page.locator('header a[href="/informace#dokumentace"]')).toHaveCount(0);
-    expect(statusForbidden).toEqual([]);
     await page.goto('/profil');
     await expect(h1(page)).toHaveText(shell.profile.title);
     await page.getByRole('link', { name: shell.app.name }).click();
