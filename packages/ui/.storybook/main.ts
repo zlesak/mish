@@ -7,6 +7,8 @@ const config: StorybookConfig = {
   framework: { name: 'storybook-react-rsbuild', options: {} },
   stories: ['../src/**/*.stories.tsx'],
   addons: ['@storybook/addon-a11y'],
+  // The landing page pictures live in the shell's public/img; the stories reference them as /img/... like the shell.
+  staticDirs: [{ from: '../../../apps/shell/public/img', to: '/img' }],
   core: { disableTelemetry: true },
   typescript: { reactDocgen: false },
 };

@@ -242,6 +242,9 @@ export const listingFirstLoadUiEntries: readonly string[] = Object.freeze([
   'page',
   'app-header',
   'app-footer',
+  // The landing page's pictures (#281); the shell imports them eagerly (the page is pre-rendered), ~2 kB, so every
+  // route downloads the entry although only `/` renders it.
+  'landing-art',
   'button',
   'toast',
   'notification',

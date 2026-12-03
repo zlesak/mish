@@ -68,14 +68,25 @@ test('heading structure: one h1, h2 for the two sections, h3 for the three steps
   await expect(page.getByRole('region', { name: shell.landing.howTitle }).getByRole('listitem')).toHaveCount(3);
 });
 
-test('cooperation block: the logo has a text alternative, the counts show the published content', async ({ page }) => {
+const faculties = [
+  { id: 'fim-uhk', name: shell.landing.facultyFimAlt },
+  { id: 'lfhk', name: shell.landing.facultyLfhkAlt },
+];
+
+test('cooperation block: both faculty logos with the full name as alternative, the counts show the published content', async ({
+  page,
+}) => {
   await answerSummary(page, 'ok');
   await page.goto('/');
-  const logo = coop(page).getByRole('img', { name: shell.landing.logoAlt });
-  await expect(logo).toBeVisible();
-  expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  await expect(logo).toHaveAttribute('width', '96');
-  await expect(logo).toHaveAttribute('height', '96');
+  // No MISH logo here any more.
+  await expect(coop(page).locator('img[src*="mish-logo"]')).toHaveCount(0);
+  for (const { name } of faculties) {
+    const logo = coop(page).getByRole('img', { name });
+    await expect(logo, name).toHaveCount(1);
+    await expect(logo).toBeVisible();
+    expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(logo.locator('xpath=ancestor::a')).toHaveAttribute('target', '_blank');
+  }
   const terms = await coop(page).getByRole('term').allTextContents();
   expect(terms).toEqual([shell.landing.countModels, shell.landing.countChapters, shell.landing.countQuizzes]);
   const values = (await coop(page).getByRole('definition').allTextContents()).map((v) => v.replace(/\s/g, ' '));
@@ -221,7 +232,7 @@ test('axe: no serious or critical violation in light and dark at 1280, 393 and 3
   expect(severe).toEqual([]);
 });
 
-test('the pre-rendered page (no JavaScript) has the hero, the steps, the logo and no empty space for counts', async ({
+test('the pre-rendered page (no JavaScript) has the hero, the steps, the faculty logos and no empty space for counts', async ({
   browser,
 }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 393, height: 800 } });
@@ -229,7 +240,7 @@ test('the pre-rendered page (no JavaScript) has the hero, the steps, the logo an
   await page.goto('/');
   await expect(h1(page)).toHaveText(shell.home.title);
   await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/prihlaseni');
-  await expect(coop(page).getByRole('img', { name: shell.landing.logoAlt })).toBeVisible();
+  await expect(coop(page).getByRole('img', { name: shell.landing.facultyLfhkAlt })).toBeVisible();
   // Without scripting there are no counts: the reserved space is not rendered.
   const reserved = await coop(page).evaluate((section) => {
     const block = section.querySelector('[class*="counts"]');
@@ -237,4 +248,36 @@ test('the pre-rendered page (no JavaScript) has the hero, the steps, the logo an
   });
   expect(['none', 'absent']).toContain(reserved);
   await context.close();
+});
+
+test('faculty logos follow the theme: the light variant in light, the white one in dark, by system and by data-theme (#281)', async ({
+  page,
+}) => {
+  await answerSummary(page, 'ok');
+  const shown = () =>
+    coop(page)
+      .locator('img')
+      .evaluateAll((all) =>
+        all
+          .filter((img) => getComputedStyle(img.closest('picture')!).display !== 'none')
+          .map((img) =>
+            img
+              .getAttribute('src')!
+              .replace(/^.*\/img\//, '')
+              .replace(/\.\w+$/, ''),
+          ),
+      );
+  const expectVariant = async (variant: 'light' | 'dark') =>
+    expect(await shown()).toEqual(faculties.map(({ id }) => `${id}-${variant}-480`));
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expectVariant('light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectVariant('dark');
+  // data-theme wins over the system setting, in both directions.
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  await expectVariant('light');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+  await expectVariant('dark');
 });
