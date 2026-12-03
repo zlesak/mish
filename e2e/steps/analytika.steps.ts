@@ -75,7 +75,10 @@ Given(
 
 Given(
   'student {string} otevře testovací model a stránka zaznamenává dávky učebních událostí',
-  async ({ page, context, learning }, user: TestUser) => {
+  async ({ page, context, learning, browserName }, user: TestUser) => {
+    // Headless Firefox on the GPU-less runner has no WebGL 2: no scene is drawn, so there is no model to view or turn
+    // (the same skip as the view-cube test in specs/scene.spec.ts; Full CI of PR #282). Chromium keeps the scenario.
+    test.skip(browserName === 'firefox', 'no WebGL 2 in headless Firefox on the runner');
     const modelId = readSeed().model;
     if (!modelId) throw new Error('no seeded model; run the warm-up project first');
     await useSession(context, user);
