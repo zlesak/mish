@@ -3,7 +3,8 @@
 # „Dosah kapitoly“ v detailu kapitoly a „Problémové oblasti“ v detailu modelu. Kapitolu, kvíz a odevzdaný pokus studenta
 # „bart“ vytvoří worker přes API (lib/quiz-results.ts, jako kvizy-vysledky.feature); sběr učebních událostí je v testovacím
 # stacku vypnutý (R74), takže agregace jsou prázdné a ověřuje se, že práh a oprávnění drží na serveru: málo dat se neukáže,
-# cizí učitel i student dostanou 403 a cizí obsah nemá v rozhraní ani panel.
+# cizí učitel i student dostanou 403 a cizí obsah nemá v rozhraní ani panel. Výjimka je sdílený seedovaný model: kvízy jiných
+# funkcí jeho oblasti už zodpověděly, takže panel se u něj neočekává prázdný, ale shodný s odpovědí API.
 @analytics @stack
 Požadavek: Analytika pro učitele
 
@@ -21,7 +22,7 @@ Požadavek: Analytika pro učitele
   Scénář: Vlastník modelu vidí „Problémové oblasti“, jiná učitelka ne
     Pokud student "bart" odevzdal kvíz učitelky "alice" s jednou správnou odpovědí ze dvou
     Když uživatel "alice" otevře detail testovacího modelu
-    Pak model ukazuje „Problémové oblasti“ bez odpovědí
+    Pak model ukazuje „Problémové oblasti“ shodně s tím, co vidí vlastník přes API
     Když uživatel "dana" otevře detail testovacího modelu
     Pak model nemá sekci "Problémové oblasti"
     A problémové oblasti testovacího modelu přes API vidí "alice" a "carol", ale "dana" a student "bart" dostanou 403

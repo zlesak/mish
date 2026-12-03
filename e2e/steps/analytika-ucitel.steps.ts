@@ -66,10 +66,30 @@ When('uživatel {string} otevře detail testovacího modelu', async ({ page, con
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
-Then('model ukazuje „Problémové oblasti“ bez odpovědí', async ({ page }) => {
+// The seeded model is shared by the whole run: quizzes of other features answer its areas texture before this scenario
+// (vyplneni, kvizy-*), so whether the panel is empty depends on the order. What is deterministic is that the panel shows
+// exactly what the owner's API says: the empty notice for no areas, otherwise a table with one row per area.
+Then('model ukazuje „Problémové oblasti“ shodně s tím, co vidí vlastník přes API', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: t('analytics:areas.title') })).toBeVisible();
-  await expect(page.getByText(t('analytics:areas.empty.title'))).toBeVisible();
-  await expect(page.getByRole('table', { name: t('analytics:areas.caption') })).toHaveCount(0);
+  const api = await apiAs('alice');
+  let areas: unknown[];
+  try {
+    const response = await api.get(`/api/analytics/models/${readSeed().model}/problem-areas`);
+    expect(response.status()).toBe(200);
+    areas = ((await response.json()) as { areas: unknown[] }).areas;
+  } finally {
+    await api.dispose();
+  }
+  const table = page.getByRole('table', { name: t('analytics:areas.caption') });
+  if (areas.length === 0) {
+    await expect(page.getByText(t('analytics:areas.empty.title'))).toBeVisible();
+    await expect(table).toHaveCount(0);
+  } else {
+    await expect(table).toBeVisible();
+    // header + one row per area
+    await expect(table.getByRole('row')).toHaveCount(areas.length + 1);
+    await expect(page.getByText(t('analytics:areas.empty.title'))).toHaveCount(0);
+  }
 });
 
 Then('model nemá sekci {string}', async ({ page }, title: string) => {
