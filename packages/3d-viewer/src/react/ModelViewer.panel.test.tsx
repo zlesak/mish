@@ -815,6 +815,18 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     const right = () => cube().querySelector<HTMLElement>('[data-arrow="right"]')!;
     // Two quick presses: two steps (+Z → +X → −Z), though +Z is still in front.
     await user.click(right());
+    // The names say where the next press goes (DEVCR n1): from +X at once, though +Z is still in front.
+    expect(names('[data-arrow]')).toEqual([
+      'Nahoru: pohled z +Y',
+      'Vlevo: pohled z +Z',
+      'Vpravo: pohled z −Z',
+      'Dolů: pohled z −Y',
+    ]);
+    act(() => right().focus());
+    expect(caption().textContent).toBe('Vpravo: pohled z −Z');
+    // …and keep saying it while the flight is on its way.
+    turnTo(1, 0, 5);
+    expect(names('[data-arrow]')[2]).toBe('Vpravo: pohled z −Z');
     await user.click(right());
     expect(scene.calls).toEqual(['view:+x<+z', 'view:-z<+x']);
     // Also part-way there, and up from there goes over the top from −Z.
@@ -857,6 +869,32 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(cube().querySelectorAll('[data-edge]')).toHaveLength(4);
     expect(caption().hidden).toBe(true);
     expect(caption().textContent).toBe('');
+  });
+
+  it('#280 a flight that never arrived: when its time is over the names are those of what is on screen again', async () => {
+    await viewer();
+    turnTo(0, 0, 5);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(cube().querySelector('[data-arrow="right"]')!);
+      expect(names('[data-arrow]')[2]).toBe('Vpravo: pohled z −Z');
+      later();
+      act(() => void vi.advanceTimersByTime(1500));
+      expect(names('[data-arrow]')[2]).toBe('Vpravo: pohled z +X');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('#280 a focused edge that went away is forgotten too: no caption at the next face-on view', async () => {
+    await viewer();
+    turnTo(0, 0, 5);
+    act(() => cube().querySelector<HTMLButtonElement>('[data-edge="left"]')!.focus());
+    expect(caption().textContent).toBe('Levá hrana: pohled z −X');
+    turnTo(-3, 0, 4);
+    turnTo(-5, 0, 0);
+    expect(cube().querySelectorAll('[data-edge]')).toHaveLength(4);
+    expect(caption().hidden).toBe(true);
   });
 
   it('#280 a turn within the same view is written to the DOM only; React renders the cube when its neighbours change', async () => {

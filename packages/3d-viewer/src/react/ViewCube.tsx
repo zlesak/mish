@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import {
@@ -95,6 +95,7 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
   const [navigation, setNavigation] = useState(() => cubeNavigation(DEFAULT_CAMERA_TURN));
   const navigationRef = useRef(navigation);
   const destinationRef = useRef<Destination | null>(null);
+  const flightTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [pointed, setPointed] = useState<CubeControl | null>(null);
   const [focused, setFocused] = useState<CubeControl | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -103,6 +104,33 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
   useLayoutEffect(() => {
     if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turnRef.current);
   }, []);
+
+  /** The destination of a flight still on its way, if there is one. */
+  const flying = useCallback(() => {
+    const destination = destinationRef.current;
+    if (destination && performance.now() >= destination.until) destinationRef.current = null;
+    return destinationRef.current;
+  }, []);
+
+  /**
+   * Where the arrows and edges lead now – the one source of their names and of a press: the neighbours of a flight's
+   * destination while it is on its way (a second quick press means "once more", and the name says so), else of the
+   * view on screen. Whether the edges show is always what the screen shows. Renders only when something changed.
+   */
+  const navigate = useCallback(() => {
+    const seen = cubeNavigation(turnRef.current);
+    const destination = flying();
+    const next = destination ? { ...cubeNavigation(destination.turn), faceOn: seen.faceOn } : seen;
+    if (sameNavigation(next, navigationRef.current)) return;
+    navigationRef.current = next;
+    setNavigation(next);
+    // The edges unmount without a pointerleave or blur: one of them pointed at or focused is forgotten here, or its
+    // caption would come back with the next face-on view.
+    if (!next.faceOn) {
+      setPointed(withoutEdge);
+      setFocused(withoutEdge);
+    }
+  }, [flying]);
 
   useImperativeHandle(
     ref,
@@ -117,20 +145,15 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
           if (now < destination.nearest - 1e-6) destinationRef.current = null;
           else destination.nearest = now;
         }
-        const next = cubeNavigation(turn);
-        if (sameNavigation(next, navigationRef.current)) return;
-        navigationRef.current = next;
-        setNavigation(next);
-        // The edges unmount without a pointerleave or blur: one of them pointed at or focused is forgotten here, or
-        // its caption would come back with the next face-on view.
-        if (!next.faceOn) {
-          setPointed(withoutEdge);
-          setFocused(withoutEdge);
-        }
+        navigate();
       },
     }),
-    [],
+    [navigate],
   );
+
+  // A flight that never arrives (stopped by a press on the canvas) reports no more turns: when its time is over the
+  // names go back to what is on screen.
+  useEffect(() => () => clearTimeout(flightTimerRef.current), []);
 
   useEffect(() => {
     if (!shown) return undefined;
@@ -190,14 +213,14 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
       until: performance.now() + FLIGHT_MS,
       nearest: nearness(turnRef.current, turn),
     };
+    navigate();
+    clearTimeout(flightTimerRef.current);
+    flightTimerRef.current = setTimeout(navigate, FLIGHT_MS);
   };
 
-  // Where a direction leads is read when pressed: from the destination of a flight still on its way (the names show
-  // the face nearest at the moment, a second quick press means "once more"), else from the last turn reported.
+  // Where a direction leads is read when pressed, from the same source as the names.
   const step = (direction: CubeDirection) => {
-    const destination = destinationRef.current;
-    const flying = destination && performance.now() < destination.until;
-    const { front, [direction]: target } = cubeNavigation(flying ? destination.turn : turnRef.current);
+    const { front, [direction]: target } = cubeNavigation(flying()?.turn ?? turnRef.current);
     view(target, front);
   };
 
