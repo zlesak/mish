@@ -126,6 +126,7 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === 'POST' && url.pathname === '/api/models/m9/impact') return json({ quizzes: [], chapters: [] });
   if (method === 'GET' && url.pathname === '/api/models/m9') return json(stored);
   if (method === 'GET' && url.pathname === '/api/models/m8') return json(glbOwn);
+  if (method === 'POST' && url.pathname === '/api/models/m8/impact') return json({ quizzes: [], chapters: [] });
   if (method === 'PUT' && url.pathname === '/api/models/m8') return json(processing, 202);
   return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -341,6 +342,65 @@ describe('#244 editing keeps the stored files', () => {
       screen.getByRole('button', { name: t('form.save') }).hasAttribute('disabled') ||
         screen.getByRole('button', { name: t('form.save') }).getAttribute('aria-disabled') === 'true',
     ).toBe(true);
+  });
+
+  it('#262: replacing the GLB that kept its own texture by an OBJ asks for the main texture again; the choice reaches the tree', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m8/upravit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    await user.click(removeButton('femur.glb'));
+    await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
+    await user.upload(fileInput(), obj());
+    await allClean(1);
+    // The OBJ has no own texture: a main texture is chosen again, the first image is it until the teacher picks another.
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).toContain(t('file.isMain'));
+    const [first, second] = screen.getAllByRole('radio') as HTMLInputElement[];
+    expect(first!.checked).toBe(true);
+    await user.click(second!);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
+    const tree = (
+      sent('PUT', '/api/models/m8')[0]!.body as {
+        files: { relatedFiles: { uploadId: string; fileSenseType: string }[] };
+      }
+    ).files;
+    const main = tree.relatedFiles.filter((n) => n.fileSenseType === 'MAIN_TEXTURE').map((n) => n.uploadId);
+    expect(main).toEqual(['g-svaly']);
+  });
+
+  it('#262: GLB with its own texture -> removed -> another GLB with textures: the question is asked again and a main texture follows', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m8/upravit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.click(removeButton('femur.glb'));
+    await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
+    const json = JSON.stringify({ asset: { version: '2.0' }, images: [{ uri: 'x' }] }).padEnd(80, ' ');
+    const body = new TextEncoder().encode(json);
+    const bytes = new Uint8Array(20 + body.length);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, 0x46546c67, true);
+    view.setUint32(4, 2, true);
+    view.setUint32(8, bytes.length, true);
+    view.setUint32(12, body.length, true);
+    view.setUint32(16, 0x4e4f534a, true);
+    bytes.set(body, 20);
+    await user.upload(fileInput(), new File([bytes], 'femur2.glb'));
+    await allClean(1);
+    await user.upload(fileInput(), jpg('nova.jpg'));
+    // The replacement GLB has its own texture too: the question comes again (it was answered for the removed GLB).
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.glb.replace') }));
+    await allClean(2);
+    expect(screen.getAllByRole('radio').length).toBeGreaterThan(1);
+    // The first texture (with areas) cannot be the main one: the teacher picks one without a CSV.
+    await user.click(screen.getAllByRole('radio')[1]!);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m8')[0]!.body as { files: { relatedFiles: { fileSenseType: string }[] } })
+      .files;
+    expect(tree.relatedFiles.filter((n) => n.fileSenseType === 'MAIN_TEXTURE')).toHaveLength(1);
   });
 
   it('MAJOR-1 / NIT-1 / NIT-3: a GLB keeping its own texture edits without a main texture; a name-only edit sends no files', async () => {

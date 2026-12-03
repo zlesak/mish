@@ -17,10 +17,10 @@ export const filterSchema = {
   hledat: { kind: 'text' },
   /** Vše / Moje / Moje koncepty: teachers only (#57). */
   rozsah: { kind: 'enum', values: scopes, defaultValue: 'all' },
-  /** Stav: teachers only (a student sees published models only, D7). */
-  stav: { kind: 'enum', values: ['', 'draft', 'published'], defaultValue: '' },
-  /** Autor: the author's `sub` (creatorId). */
-  autor: { kind: 'value' },
+  /** Stav: teachers only (a student sees published models only, D7); both ticked = no filter (#253). */
+  stav: { kind: 'values' },
+  /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
+  autor: { kind: 'values' },
   /** Použití: teachers only (model.read-usage). */
   pouziti: { kind: 'enum', values: ['', 'used', 'unused'], defaultValue: '' },
   od: { kind: 'day' },
@@ -34,6 +34,16 @@ export type ModelFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
 export const panelKeys = ['stav', 'autor', 'pouziti', 'od', 'do'] as const;
+/** A student's panel (#253, compact): Autor only; Stav, Použití and Upraveno od–do are the teachers' concern. */
+export const studentPanelKeys = ['autor'] as const;
+
+export const states = ['published', 'draft'] as const;
+
+/** One state from the Stav ticks: none or both ticked (or values from an edited URL) = no state filter. */
+export function stateOf(values: readonly string[]): (typeof states)[number] | undefined {
+  const known = states.filter((s) => values.includes(s));
+  return known.length === 1 ? known[0] : undefined;
+}
 
 /** 1-based page number from the URL; anything else is page 1. */
 export function pageOf(values: Pick<ModelFilters, 'strana'>): number {
@@ -43,7 +53,8 @@ export function pageOf(values: Pick<ModelFilters, 'strana'>): number {
 
 /**
  * The `listModels` query for the URL state. A student's request never carries the teacher-only filters (scope,
- * state, usage): the server would ignore `inUse` for them anyway, and a draft filter would only show an empty list.
+ * state, usage, dates): the server would ignore `inUse` for them anyway, and a draft filter would only show an empty
+ * list. Several authors are a repeated parameter, an OR (SRC-021).
  */
 export function listParams(
   values: ModelFilters,
@@ -55,14 +66,14 @@ export function listParams(
   else Object.assign(params, { sortBy: values.razeni, sortDir: 'desc' });
   const search = values.hledat.trim();
   if (search) params.searchText = search;
-  if (values.autor) params.creatorId = values.autor;
-  const range = toUtcDayRange(values.od, values.do, timeZone);
-  if (range.from) params.updatedFrom = range.from;
-  if (range.to) params.updatedTo = range.to;
+  if (values.autor.length > 0) params.creatorId = [...values.autor];
   if (viewer.isTeacher) {
+    const range = toUtcDayRange(values.od, values.do, timeZone);
+    if (range.from) params.updatedFrom = range.from;
+    if (range.to) params.updatedTo = range.to;
     if (values.rozsah !== 'all' && viewer.userId) params.ownerId = viewer.userId;
-    if (values.rozsah === 'mine-drafts') params.state = 'draft';
-    else if (values.stav) params.state = values.stav;
+    const state = values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
+    if (state) params.state = state;
     if (values.pouziti) params.inUse = values.pouziti === 'used';
   }
   return params;

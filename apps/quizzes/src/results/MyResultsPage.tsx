@@ -102,22 +102,17 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   };
 
   const chips: FilterChip[] = [];
-  const chip = (id: keyof ResultFilters, label: string) =>
-    chips.push({
-      id,
-      label,
-      removeLabel: t('results.filters.remove', { label }),
-      onRemove: () => update({ [id]: '' }),
-    });
+  const chip = (id: string, label: string, onRemove = () => update({ [id]: '' })) =>
+    chips.push({ id, label, removeLabel: t('results.filters.remove', { label }), onRemove });
+  // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
+  const valueChips = (key: 'kviz' | 'kapitola' | 'student', label: (id: string) => string) => {
+    for (const id of values[key])
+      chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
+  };
   if (values.hledat) chip('hledat', t('results.filters.chip.search', { text: values.hledat }));
-  if (values.kviz) chip('kviz', t('results.filters.chip.quiz', { name: seen.quizzes.get(values.kviz) ?? values.kviz }));
-  if (values.kapitola)
-    chip(
-      'kapitola',
-      t('results.filters.chip.chapter', { name: seen.chapters.get(values.kapitola) ?? values.kapitola }),
-    );
-  if (teacher && values.student)
-    chip('student', t('results.filters.chip.student', { name: seen.students.get(values.student) ?? values.student }));
+  valueChips('kviz', (id) => t('results.filters.chip.quiz', { name: seen.quizzes.get(id) ?? id }));
+  valueChips('kapitola', (id) => t('results.filters.chip.chapter', { name: seen.chapters.get(id) ?? id }));
+  if (teacher) valueChips('student', (id) => t('results.filters.chip.student', { name: seen.students.get(id) ?? id }));
   if (values.od) chip('od', t('results.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
   if (values.do) chip('do', t('results.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
 
@@ -213,15 +208,14 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
           label: t('results.filters.search'),
           placeholder: t('results.filters.searchPlaceholder'),
           value: values.hledat,
+          // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
+          debounceMs: 300,
           onChange: (value) => update({ hledat: value }, true),
         }}
         panel={{
           buttonLabel: t('results.filters.panel'),
           activeCount: filters.activeCount(teacher ? panelKeys : studentPanelKeys),
           activeCountLabel: (count) => t('results.filters.activeCount', { count }),
-          applyLabel: t('results.filters.apply', { count: total }),
-          clearLabel: t('results.filters.clearPanel'),
-          onClear: () => filters.clear([...panelKeys, 'strana']),
           children: (
             <FilterFields
               values={values}

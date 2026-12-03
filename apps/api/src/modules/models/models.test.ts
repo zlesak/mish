@@ -9,7 +9,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
   cellCases,
@@ -43,6 +43,7 @@ import {
 } from './model';
 import { contentDisposition } from './models.controller';
 import { ModelsService } from './models.service';
+import { ModelConversion } from './processing/convert/conversion';
 import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER } from './options';
 import {
   AttemptSnapshotFiles,
@@ -1939,6 +1940,24 @@ describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part 
   });
 });
 
+describe('SRC-021 (#253): listModels?creatorId repeated', () => {
+  it('SRC-021: several authors are an OR, an unknown one adds nothing, more than 20 is 400 naming creatorId', async () => {
+    const a = (await seedModel({ name: 'A', creatorId: 'alice-sub' }))._id.toHexString();
+    const d = (await seedModel({ name: 'D', creatorId: 'dana-sub' }))._id.toHexString();
+    await seedModel({ name: 'X', creatorId: 'xena-sub' });
+    const get = async (query: string) =>
+      http()
+        .get(`/api/models?sortBy=name&${query}`)
+        .set(await auth('alice-sub'));
+    const ids = async (query: string) => ((await get(query)).body.elements as { id: string }[]).map((m) => m.id);
+    expect(await ids('creatorId=alice-sub')).toEqual([a]);
+    expect(await ids('creatorId=alice-sub&creatorId=dana-sub&creatorId=nobody')).toEqual([a, d]);
+    const refused = await get(Array.from({ length: 21 }, (_, i) => `creatorId=u${i}`).join('&'));
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors[0]).toMatchObject({ parameter: 'creatorId' });
+  });
+});
+
 describe('M3-3: listModels sorts by creatorName and finds authors without diacritics', () => {
   const idsOf = async (query: Record<string, string>) =>
     (
@@ -2597,6 +2616,167 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
   });
 });
 
+// ---------------------------------------------------------------- #262 a repeated or stale processing attempt
+
+/** Runs model-processing directly, as the queue would run another attempt of `operationId`. */
+async function processAgain(modelId: string, operationId: string, attempt = 2) {
+  const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+  const client = appClient();
+  return service.process({
+    operationId,
+    payload: { modelId, mode: 'replace' },
+    attempt,
+    signal: new AbortController().signal,
+    client,
+    db: client.db(),
+    progress: async () => undefined,
+    fence: async () => undefined,
+  });
+}
+
+/** `[id, modelId, state]` of the uploads, in the order of `ids`. */
+const uploadStates = async (ids: readonly string[]) => {
+  const docs = await uploads()
+    .find({ _id: { $in: ids.map((i) => new ObjectId(i)) } })
+    .toArray();
+  const byId = new Map(docs.map((u) => [u._id.toHexString(), u]));
+  return ids.map((i) => {
+    const u = byId.get(i);
+    return u === undefined ? [i, 'gone', 'gone'] : [i, u.modelId, u.state];
+  });
+};
+
+/** The orphan cleanup a year from now: every upload no model holds is past its expiresAt by then. */
+const cleanupLater = () =>
+  orphanCleanupTask(() => new Date(Date.now() + 365 * 86_400_000)).run({
+    db: t.db,
+    signal: new AbortController().signal,
+  });
+
+describe('#262: a repeated or stale model-processing attempt never releases the files of the model', () => {
+  it('a retry of an attempt whose switch committed keeps the current tree and the older trees (MOD-020, FILE-028)', async () => {
+    const { id, doc } = await createModel();
+    await setPublished(id);
+    await usedByQuiz(id);
+    const op = await replace(id, await replacementTree(), 2);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    const switched = (await models().findOne({ _id: doc._id }))!;
+    const held = [...switched.fileIds, ...doc.fileIds];
+    expect(switched.previousTrees?.[0]?.fileIds).toEqual(doc.fileIds);
+    const before = await uploadStates(held);
+
+    // The queue runs the operation again (a crash, a lost lease or an error after the switch): pending is null now.
+    await expect(processAgain(id, op._id)).rejects.toThrow();
+
+    expect(await uploadStates(held)).toEqual(before);
+    expect(before.every(([, modelId]) => modelId === id)).toBe(true);
+    await cleanupLater();
+    expect(await gridFiles().countDocuments({ _id: { $in: held.map((f) => new ObjectId(f)) } })).toBe(held.length);
+    expect((await download(id, switched.files!.id, 'bart-sub', ['student'])).status).toBe(200);
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({ fileIds: switched.fileIds, pending: null });
+  });
+
+  it('a stale attempt of an older operation keeps the files of the replacement now pending and of the current tree', async () => {
+    const { id, doc } = await createModel();
+    const fresh = await cleanUpload('alice-sub', 'new.glb', glb(96));
+    // A newer replacement is pending: its upload is reserved for the model (as updateModel does).
+    await uploads().updateOne({ _id: new ObjectId(fresh) }, { $set: { modelId: id } });
+    await models().updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          processingState: 'processing',
+          processingOperationId: 'op-newer',
+          pending: { files: { uploadId: fresh, fileSenseType: 'MODEL' }, operationId: 'op-newer' },
+        },
+      },
+    );
+    const held = [...doc.fileIds, fresh];
+    const before = await uploadStates(held);
+
+    await expect(processAgain(id, 'op-older')).rejects.toThrow();
+
+    expect(await uploadStates(held)).toEqual(before);
+    expect(before.every(([, modelId]) => modelId === id)).toBe(true);
+  });
+
+  it('an attempt whose fenced switch finds another operation pending keeps that replacement and the current tree', async () => {
+    const { id, doc } = await createModel();
+    const [mine, newer] = [
+      await cleanUpload('alice-sub', 'mine.glb', glb(80)),
+      await cleanUpload('alice-sub', 'newer.glb', glb(88)),
+    ];
+    await uploads().updateOne({ _id: new ObjectId(mine) }, { $set: { modelId: id } });
+    await models().updateOne(
+      { _id: doc._id },
+      { $set: { pending: { files: { uploadId: mine, fileSenseType: 'MODEL' }, operationId: 'op-mine' } } },
+    );
+    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const client = appClient();
+    // Between this attempt's read and its switch, `pending` changes hands (defence in depth: the lease should
+    // prevent it) and the newer replacement reserves its upload.
+    const fence = async () => {
+      await uploads().updateOne({ _id: new ObjectId(newer) }, { $set: { modelId: id } });
+      await models().updateOne(
+        { _id: doc._id },
+        { $set: { pending: { files: { uploadId: newer, fileSenseType: 'MODEL' }, operationId: 'op-newer' } } },
+      );
+    };
+    await expect(
+      service.process({
+        operationId: 'op-mine',
+        payload: { modelId: id, mode: 'replace' },
+        attempt: 1,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence,
+      }),
+    ).rejects.toThrow();
+    expect((await uploadStates([...doc.fileIds, newer])).every(([, modelId]) => modelId === id)).toBe(true);
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({ fileIds: doc.fileIds });
+  });
+
+  it('an attempt for a model deleted meanwhile still gives its reserved uploads back (unchanged)', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const gone = new ObjectId().toHexString();
+    await uploads().updateOne({ _id: new ObjectId(m) }, { $set: { modelId: gone } });
+    await expect(processAgain(gone, 'op-gone', 1)).rejects.toThrow();
+    expect(await uploadStates([m])).toEqual([[m, null, 'clean']]);
+  });
+
+  it('a failure while deleting the released old tree after the switch neither fails nor repeats the processing', async () => {
+    const { id, doc } = await createModel();
+    await setPublished(id);
+    const service = app.get(ModelsService) as unknown as { deleteReleased(db: unknown, ids: string[]): Promise<void> };
+    const original = service.deleteReleased.bind(service);
+    let calls = 0;
+    service.deleteReleased = async () => {
+      calls++;
+      throw new Error('transient: connection reset');
+    };
+    let op: OperationDocument;
+    try {
+      op = await replace(id, await replacementTree(), 2);
+    } finally {
+      service.deleteReleased = original;
+    }
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    expect(calls).toBe(1);
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.fileIds.some((f) => doc.fileIds.includes(f))).toBe(false);
+    expect((await uploadStates(after.fileIds)).every(([, modelId]) => modelId === id)).toBe(true);
+    // The released old tree is the cleanup's (AS-06); the current tree stays.
+    await cleanupLater();
+    expect(await gridFiles().countDocuments({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })).toBe(0);
+    expect(await gridFiles().countDocuments({ _id: { $in: after.fileIds.map((f) => new ObjectId(f)) } })).toBe(
+      after.fileIds.length,
+    );
+    expect((await download(id, after.files!.id, 'bart-sub', ['student'])).status).toBe(200);
+  });
+});
+
 // ---------------------------------------------------------------- MOD-022 kept files of the current tree (#244)
 
 describe('MOD-022: a replacement may keep files of the current tree (#244)', () => {
@@ -2748,5 +2928,113 @@ describe('MOD-022: a replacement may keep files of the current tree (#244)', () 
     expect(sizes).toHaveLength(4);
     const upload = await uploads().findOne({ _id: new ObjectId(doc.files!.id) });
     expect(detail.body.model.size).toBe(upload!.size);
+  });
+});
+
+// ---------------------------------------------------------------- MOD-023 no second conversion of a kept model file (#262)
+
+describe('MOD-023: a kept model file is not converted again (#262)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const convert = () =>
+    vi.spyOn(app.get(ModelConversion), 'convert').mockResolvedValue({ viewerFileId: null, warning: null });
+  const tree = (u: { m: string; main: string; detail: string; csv: string }, extra: unknown[]) => ({
+    uploadId: u.m,
+    fileSenseType: 'MODEL',
+    relatedFiles: [
+      { uploadId: u.main, fileSenseType: 'MAIN_TEXTURE' },
+      {
+        uploadId: u.detail,
+        fileSenseType: 'OTHER_TEXTURE',
+        relatedFiles: [{ uploadId: u.csv, fileSenseType: 'CSV_FILE' }],
+      },
+      ...extra,
+    ],
+  });
+  /** The model gets a converted GLB of its model file, as a finished conversion leaves it. */
+  const withViewer = async (id: string) => {
+    const viewer = await cleanUpload('alice-sub', 'viewer.glb', glb(55));
+    await uploads().updateOne({ _id: new ObjectId(viewer) }, { $set: { modelId: id, state: 'derived' } });
+    await models().updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { viewerFileId: viewer, conversionWarning: null }, $push: { fileIds: viewer } },
+    );
+    return viewer;
+  };
+
+  it('MOD-023: a texture added to a model with a converted GLB keeps that GLB and does not convert', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const viewer = await withViewer(id);
+    await usedByQuiz(id);
+    const spy = convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    // The detail texture and its CSV are dropped, so the quiz-used model retains an older tree (MOD-020).
+    const next = {
+      uploadId: u.m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: u.main, fileSenseType: 'MAIN_TEXTURE' },
+        { uploadId: added, fileSenseType: 'OTHER_TEXTURE' },
+      ],
+    };
+    const op = await replace(id, next, 1);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    expect(spy).not.toHaveBeenCalled();
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.viewerFileId).toBe(viewer);
+    expect(after.fileIds).toContain(viewer);
+    // The older tree holds the one GLB, not a second one; no second derived file exists.
+    expect(after.previousTrees).toHaveLength(1);
+    expect(after.previousTrees?.[0]?.fileIds.filter((f) => f === viewer)).toHaveLength(1);
+    expect(await uploads().countDocuments({ modelId: id, state: 'derived' })).toBe(1);
+    expect(await gridFiles().findOne({ _id: new ObjectId(viewer) })).not.toBeNull();
+  });
+
+  it('MOD-023: a model whose last conversion changed nothing and warned of nothing is not converted again', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    await models().updateOne({ _id: doc._id }, { $set: { viewerFileId: null, conversionWarning: null } });
+    const spy = convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    expect((await replace(id, tree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]), 1)).state).toBe(
+      'succeeded',
+    );
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('MOD-023: a failed earlier conversion (warning, no GLB) is tried again for a kept model file', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const warning = { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'TIMEOUT', fileName: 'organ.glb' } } as const;
+    await models().updateOne({ _id: doc._id }, { $set: { viewerFileId: null, conversionWarning: warning } });
+    const spy = convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    expect((await replace(id, tree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]), 1)).state).toBe(
+      'succeeded',
+    );
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await models().findOne({ _id: doc._id }))!.conversionWarning).toBeNull();
+  });
+
+  it('MOD-023: a replaced model file is converted again and the old GLB is released', async () => {
+    const { id, doc } = await createModel();
+    const viewer = await withViewer(id);
+    const spy = convert();
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    expect(spy).toHaveBeenCalledTimes(1);
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.viewerFileId).toBeNull();
+    expect(after.fileIds).not.toContain(viewer);
+    expect(await gridFiles().findOne({ _id: new ObjectId(viewer) })).toBeNull();
+  });
+
+  it('MOD-023: the kept GLB survives and the warning of a kept model file stays (no warning invented)', async () => {
+    const { id, doc, uploads: u } = await createModel();
+    const viewer = await withViewer(id);
+    convert();
+    const added = await cleanUpload('alice-sub', 'third.jpg', jpeg(7));
+    expect((await replace(id, tree(u, [{ uploadId: added, fileSenseType: 'OTHER_TEXTURE' }]), 1)).state).toBe(
+      'succeeded',
+    );
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.conversionWarning ?? null).toBeNull();
+    expect((await download(id, viewer, 'alice-sub', ['teacher'])).status).toBe(200);
   });
 });

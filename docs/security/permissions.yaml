@@ -45,6 +45,12 @@
 #     samostatnou operací (user.read-students); R62 zápis do skupiny kódem (group.join-by-code); R55 vlastní
 #     běžící pokusy (attempt.list-own) a kvízy k opravě (quiz.list-issues); R63/R64 náhled dopadů
 #     (model.preview-impact) a starší stromy souborů (model.read-previous-tree).
+#   - ADR 0008 „Analytika učení“ (docs/adr/0008-analytika-uceni.md, rozhodnutí uživatele 2. 12. 2026):
+#     R77 učitel jen agregace vlastních kapitol (chapter.read-reach, owner), modelů (model.read-problem-areas, owner)
+#     a kvízů (quiz.read-study-impact, quiz-owner) s k ≥ 5, nikdy aktivitu jednotlivce; student jen sám sebe
+#     (analytics.read-own, analytics.preferences-own, self = pseudonym z tokenu); příjem událostí z prohlížeče
+#     s tokenem (learning-event.ingest, R78); export jen správce, stažení jen iniciátor (analytics.export*, R80);
+#     cizí obsah i cizí export je 403, ne 404 (dnešní chování, výklad „jako dnes“ v ADR 0008 R77).
 #
 # Operace, které ještě nemají implementaci (v kontraktu x-mish-status: planned), nemají v aplikaci route, takže na
 # ně nic nedosáhne (404). Nová akce, která patří k operaci, kterou aplikace UŽ obsluhuje, má do implementace
@@ -91,7 +97,10 @@ conditions:
   draft:
     description: Objekt je ve stavu Koncept (#46, #47, #58).
   self:
-    description: Výsledek nebo pokus patří přihlášenému (result.userId / attempt.userId == token.sub).
+    description: >-
+      Výsledek nebo pokus patří přihlášenému (result.userId / attempt.userId == token.sub). U analytiky (ADR 0008
+      R76, R77) jsou to záznamy a preference s pseudonymem learnerKey spočítaným z token.sub: operace analytics/me/*
+      žádné id uživatele neberou, takže podmínka je filtr, ne kontrola načteného objektu.
   access-grant:
     description: >-
       Kapitola má platné zpřístupnění pro přihlášeného: pro něj osobně, pro skupinu, jejímž je
@@ -113,7 +122,8 @@ conditions:
     description: >-
       Přihlášený je aktuálním vlastníkem kvízu, ke kterému výsledek patří; po smazání kvízu jeho poslední
       vlastník (ADR 0006 R49). Modul assessment to čte ze své projekce quizId → ownerId plněné událostmi
-      QuizChanged a QuizDeleted (náhrobek), ne dotazem do quizzes.
+      QuizChanged a QuizDeleted (náhrobek), ne dotazem do quizzes. Stejná podmínka platí pro analytiku kvízu
+      (quiz.read-study-impact, ADR 0008 R77): modul analytics ji zjistí přes veřejné API assessment.
   chapter-owner:
     description: Přihlášený vlastní kapitolu, ke které zpřístupnění patří.
   group-owner:
@@ -247,6 +257,15 @@ public:
       - jen příznaky s web true, jen hodnoty – žádná pravidla cílení ani nic o uživateli
       - stejná odpověď pro každého volajícího (token se ignoruje), Cache-Control public, max-age=60
     note: Vypínač RUM a další příznaky platí i před přihlášením; web dostane hodnoty od app (R22).
+  getPublicSummary:
+    method: GET
+    path: /summary
+    basis: ['#254', NAV-008]
+    mitigations:
+      - jen tři čísla (publikované modely, kapitoly, kvízy) – žádný název, id ani text, nepublikovaný obsah se nepočítá
+      - stejná odpověď pro každého volajícího (token se ignoruje), Cache-Control public, max-age=60
+      - počty drží app v paměti 60 s, takže provoz bez přihlášení stojí databázi tři dotazy za minutu; po IP limit_req zone=api v nginx
+    note: Úvodní stránka `/` je veřejná a ukazuje rozsah obsahu ještě před přihlášením (#254).
 
 # Objekty a akce. operations = operationId z docs/api/*.yaml; prázdný seznam = operace v kontraktu
 # zatím není (contractGap říká proč). Buňky: allow | deny | undecided; chybějící role = deny.
@@ -390,6 +409,17 @@ objects:
           teacher: { effect: deny, when: [not-image-chapter-access], denyAs: 404 }
           admin:   { effect: deny, when: [not-image-chapter-access], denyAs: 404 }
         note: Obrázek bez přístupu je jako neexistující, aby id obrázku v URL nic neprozradilo.
+      read-reach:
+        operations: [getChapterReach]
+        basis: ['#32', AN-026, AN-027, 'ADR 0008 R75', 'ADR 0008 R77', S2, S3]
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'jen vlastní kapitola; jiný učitel 403 (kapitolu vidí, R35, ale její analytiku ne)' }
+          admin:   { effect: allow }
+        note: >-
+          Dosah kapitoly (kolik studentů otevřelo a dočetlo podkapitoly, medián doby čtení) jen jako agregace s k ≥ 5
+          studenty bez námitky; práh drží server (AN-026). Nikdy aktivita jednotlivce (R77). Student nedostane nic
+          (ROLE_REQUIRED). Implementuje AN-5.
+        change: Nové ve fázi 3 (ADR 0008).
       # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
 
   model:
@@ -502,6 +532,16 @@ objects:
           modelu jen pro soubor staršího stromu (ne aktuálního); student, kterého pustí model.read-published, dostane
           soubor staršího stromu bez snímku 404 od modulu (FILE-028, V11-9).
         change: Nové ve v1.1 – dřív náhrada souborů běžícímu pokusu i výsledku scénu vzala.
+      read-problem-areas:
+        operations: [getModelProblemAreas]
+        basis: ['#32', AN-028, 'ADR 0008 R75', 'ADR 0008 R77', S2]
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'jen vlastní model; jiný učitel 403' }
+          admin:   { effect: allow }
+        note: >-
+          Problémové oblasti modelu z odpovědí na otázky na texturu jen v kvízech vlastníka modelu (výsledky cizích
+          kvízů vlastník modelu nevidí, R49). Implementuje AN-5.
+        change: Nové ve fázi 3 (ADR 0008).
 
   quiz:
     contract: docs/api/quiz.yaml
@@ -626,6 +666,16 @@ objects:
           „Vyžaduje pozornost“ v přehledu učitele: jen vlastní kvízy s nálezem v issues (správce všechny). Cizí kvízy
           učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru (explicitní vlastník, ne zúžení viditelnosti).
         change: Nové ve v1.1.
+      read-study-impact:
+        operations: [getQuizStudyImpact]
+        basis: ['#32', AN-029, 'ADR 0008 R75', 'ADR 0008 R77', 'ADR 0006 R49', S2, S3]
+        cells:
+          teacher: { effect: allow, when: [quiz-owner], note: 'jako result.read-overview: jen kvíz, který učitel vlastní (po smazání poslední vlastník)' }
+          admin:   { effect: allow }
+        note: >-
+          „Studium a výsledek“: průměr prvního pokusu těch, kdo před ním dočetli kapitolu kvízu, proti ostatním; každá
+          skupina jen při ≥ 5 studentech (AN-029). Implementuje AN-5.
+        change: Nové ve fázi 3 (ADR 0008).
 
   attempt:
     contract: docs/api/assessment.yaml
@@ -975,6 +1025,67 @@ objects:
           teacher: { effect: deny }
           admin:   { effect: undecided, question: Q5 }
         note: Zápis auditu dělá modul sám (AUD-*); uživatel ho nikdy nezapisuje ani nemaže.
+
+  learning-event:
+    contract: docs/api/analytics.yaml
+    actions:
+      ingest:
+        operations: [ingestLearningEvents]
+        basis: ['#30', AN-040, AN-041, AN-042, AN-043, AN-044, 'ADR 0008 R71', 'ADR 0008 R78', S4, S5]
+        cells:
+          student: { effect: allow }
+          teacher: { effect: allow, note: 'učitel má i roli student; jeho události modul zahodí (AN-012: záznamy jen studentů)' }
+          admin:   { effect: allow, note: 'jako teacher: přijato a zahozeno (AN-012)' }
+        note: >-
+          Příjem učebních událostí z prohlížeče (T2) s tokenem: identitu klient neposílá, server vezme sub z tokenu a
+          zapíše jen pseudonym (AN-040), proto tu podmínka nad objektem není. Objekt události (kapitola, model, kvíz)
+          ověří modul až po oprávnění; nečitelný objekt se zahodí (AN-044). Na rozdíl od RUM (public) není veřejná:
+          učební události jsou osobní údaje (R78). Implementuje AN-7.
+        change: Nové ve fázi 3 (ADR 0008).
+
+  analytics:
+    contract: docs/api/analytics.yaml
+    actions:
+      read-own:
+        operations: [getMyLearningSummary, getMyLearningData]
+        basis: ['#32', '#33', AN-030, AN-051, 'ADR 0008 R74', 'ADR 0008 R76', 'ADR 0008 R77']
+        cells:
+          student: { effect: allow, when: [self] }
+          teacher: { effect: allow, when: [self] }
+          admin:   { effect: allow, when: [self] }
+        note: >-
+          Moje studium a přehled vlastních dat: jen záznamy s pseudonymem z tokenu přihlášeného (self jako filtr).
+          Operace s cizím uživatelem neexistuje; ani správce data jednotlivého studenta v aplikaci nečte (export je
+          překlíčovaný, analytics.export). Implementuje AN-6 (summary) a AN-8 (data).
+        change: Nové ve fázi 3 (ADR 0008).
+      preferences-own:
+        operations: [updateMyLearningPreferences]
+        basis: ['#33', AN-050, AN-052, AUD-010, 'ADR 0008 R74', S11]
+        cells:
+          student: { effect: allow, when: [self] }
+          teacher: { effect: allow, when: [self] }
+          admin:   { effect: allow, when: [self] }
+        note: Námitka (čl. 21) jen za sebe, uložená podle pseudonymu; audit analytics.objection bez obsahu. Implementuje AN-8.
+        change: Nové ve fázi 3 (ADR 0008).
+      export:
+        operations: [startLearningExport]
+        basis: ['#4', '#30', '#105', AN-060, AN-061, AUD-010, 'ADR 0008 R80', S10]
+        cells:
+          admin: { effect: allow }
+        note: >-
+          Export NDJSON xAPI za období jen správce; pseudonymy překlíčované klíčem jednoho exportu (AN-061), audit
+          analytics.export. Učitel nic (ROLE_REQUIRED). Implementuje AN-9.
+        change: Nové ve fázi 3 (ADR 0008).
+      export-download:
+        operations: [downloadLearningExport]
+        basis: [AN-063, 'ADR 0008 R80', S10]
+        cells:
+          admin: { effect: allow, when: [initiator] }
+        note: >-
+          Soubor exportu stáhne jen správce, který export spustil, do 24 h. Jiný správce dostane 403 NOT_PERMITTED,
+          ne 404: cizí operaci analytics-export vidí přes operation.read-others, takže 404 by nic neskrylo (ADR 0008
+          R80, odchylka od textu plánu „cizí iniciátor 404“). Implementuje AN-9.
+        change: Nové ve fázi 3 (ADR 0008).
 
   personal-data:
     contract: null

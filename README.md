@@ -128,6 +128,11 @@ Postup, formát commitů, šablona PR, štítky a pravidla testů jsou v [`CONTR
 
 MIT, viz [`LICENSE`](LICENSE).
 
+**Logo MISH** (myška s fonendoskopem, `apps/shell/public/icons/`, `favicon.ico`, `apple-touch-icon.png`): ilustraci
+vygenerovala umělá inteligence (potvrdil autor projektu 2. 12. 2026, #254); originál je `MISH_icon.ico` (256 × 256)
+ze starého systému. Má ji právo používat autor projektu a je součástí repozitáře pod licencí MIT; velikosti 192 a 512 px
+jsou zvětšením originálu. Případná změna loga je jen výměna těchto souborů.
+
 ## Po v1
 
 Cílem zůstává architektura z epicu: remoty vydávané nezávisle, mikroslužby podle domén a Kafka se

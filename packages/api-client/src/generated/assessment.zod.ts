@@ -23,6 +23,10 @@ import * as zod from 'zod';
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72; ASM-066):** při zapnutém sběru
+ * založení nového pokusu (`201`, ne obnovení) vydá ve stejné transakci učební událost `attempted` (pořadí pokusu,
+ * ne `attemptId`); jen pro studenta bez `teacher` a `admin` (AN-012). Odpověď se nemění.
  * @summary Spuštění (nebo obnovení) pokusu o kvíz
  */
 export const startQuizAttemptBodyQuizIdMax = 64;
@@ -1639,6 +1643,11 @@ export const SaveAttemptAnswerResponse = zod
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
  * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
+ * (ručním odevzdáním, líným i úlohou uzavřeným pokusem) vydá ve stejné transakci právě jednu učební událost
+ * `completed` na pokus s výsledky otázek v uzavřeném formátu (bez textu otevřené odpovědi, AN-013, AN-014).
+ * Odpověď se nemění.
  * @summary Odevzdání a ohodnocení pokusu
  */
 export const submitQuizAttemptPathAttemptIdMax = 64;
@@ -2509,13 +2518,27 @@ export const listQuizResultsQuerySizeMax = 100;
 
 export const listQuizResultsQuerySortByDefault = `created`;
 export const listQuizResultsQuerySortDirDefault = `desc`;
-export const listQuizResultsQueryQuizIdMax = 64;
+export const listQuizResultsQueryQuizIdOneMax = 64;
 
-export const listQuizResultsQueryQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listQuizResultsQueryChapterIdMax = 64;
+export const listQuizResultsQueryQuizIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryQuizIdTwoItemMax = 64;
 
-export const listQuizResultsQueryChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listQuizResultsQueryUserIdMax = 64;
+export const listQuizResultsQueryQuizIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryQuizIdTwoMax = 20;
+
+export const listQuizResultsQueryChapterIdOneMax = 64;
+
+export const listQuizResultsQueryChapterIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryChapterIdTwoItemMax = 64;
+
+export const listQuizResultsQueryChapterIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryChapterIdTwoMax = 20;
+
+export const listQuizResultsQueryUserIdOneMax = 64;
+
+export const listQuizResultsQueryUserIdTwoItemMax = 64;
+
+export const listQuizResultsQueryUserIdTwoMax = 20;
 
 export const listQuizResultsQueryLatestPerQuizDefault = false;
 
@@ -2548,24 +2571,68 @@ export const ListQuizResultsQueryParams = zod.object({
     .optional()
     .describe('Horní mez okamžiku vytvoření (včetně), okamžik v UTC (R11).'),
   quizId: zod
-    .string()
-    .min(1)
-    .max(listQuizResultsQueryQuizIdMax)
-    .regex(listQuizResultsQueryQuizIdRegExp)
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listQuizResultsQueryQuizIdOneMax)
+        .regex(listQuizResultsQueryQuizIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listQuizResultsQueryQuizIdTwoItemMax)
+            .regex(listQuizResultsQueryQuizIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listQuizResultsQueryQuizIdTwoMax),
+    ])
     .optional()
-    .describe('Jen výsledky daného kvízu.'),
+    .describe(
+      'Jen výsledky daného kvízu; více kvízů opakovaným parametrem (`quizId=a&quizId=b`, NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+    ),
   chapterId: zod
-    .string()
-    .min(1)
-    .max(listQuizResultsQueryChapterIdMax)
-    .regex(listQuizResultsQueryChapterIdRegExp)
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listQuizResultsQueryChapterIdOneMax)
+        .regex(listQuizResultsQueryChapterIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listQuizResultsQueryChapterIdTwoItemMax)
+            .regex(listQuizResultsQueryChapterIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listQuizResultsQueryChapterIdTwoMax),
+    ])
     .optional()
-    .describe('Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46,'),
+    .describe(
+      'Jen výsledky kvízů kapitoly podle snímku `chapterId` ve výsledku (R46, #78); více kapitol opakovaným\nparametrem (NEBO, nejvýš 20, SRC-021).\n',
+    ),
   userId: zod
-    .string()
-    .max(listQuizResultsQueryUserIdMax)
+    .union([
+      zod.string().max(listQuizResultsQueryUserIdOneMax),
+      zod.array(zod.string().max(listQuizResultsQueryUserIdTwoItemMax)).max(listQuizResultsQueryUserIdTwoMax),
+    ])
     .optional()
-    .describe('Jen výsledky jednoho uživatele (`sub`); student s cizím `userId` dostane prázdný výpis.'),
+    .describe(
+      'Jen výsledky jednoho uživatele (`sub`), více uživatelů opakovaným parametrem (NEBO, nejvýš 20, SRC-021);\nstudent s cizím `userId` dostane jen své výsledky, nebo prázdný výpis (filtr, R49).\n',
+    ),
   latestPerQuiz: zod
     .boolean()
     .default(listQuizResultsQueryLatestPerQuizDefault)
@@ -2694,6 +2761,11 @@ export const ListQuizResultsResponse = zod
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
+ * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
+ * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export const getQuizResultsOverviewQueryQuizIdMax = 64;
@@ -2737,6 +2809,25 @@ export const getQuizResultsOverviewResponseQuestionsItemCorrectShareMax = 1;
 
 export const getQuizResultsOverviewResponseQuestionsItemUnansweredShareMin = 0;
 export const getQuizResultsOverviewResponseQuestionsItemUnansweredShareMax = 1;
+
+export const getQuizResultsOverviewResponseQuestionsItemDiscriminationMin = -1;
+export const getQuizResultsOverviewResponseQuestionsItemDiscriminationMax = 1;
+
+export const getQuizResultsOverviewResponseQuestionsItemTimedOutShareMin = 0;
+export const getQuizResultsOverviewResponseQuestionsItemTimedOutShareMax = 1;
+
+export const getQuizResultsOverviewResponseQuestionsItemWrongAnswersItemItemIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const getQuizResultsOverviewResponseQuestionsItemWrongAnswersItemTextMax = 100;
+
+export const getQuizResultsOverviewResponseQuestionsItemWrongAnswersMax = 5;
+
+export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenColorRegExp = new RegExp(
+  '^#[0-9a-f]{6}$',
+);
+
+export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax = 256;
 
 export const GetQuizResultsOverviewResponse = zod
   .object({
@@ -2803,10 +2894,87 @@ export const GetQuizResultsOverviewResponse = zod
           unansweredShare: zod
             .number()
             .min(getQuizResultsOverviewResponseQuestionsItemUnansweredShareMin)
-            .max(getQuizResultsOverviewResponseQuestionsItemUnansweredShareMax),
+            .max(getQuizResultsOverviewResponseQuestionsItemUnansweredShareMax)
+            .describe('Podíl výsledků s `outcome` `unanswered`.'),
+          discrimination: zod
+            .number()
+            .min(getQuizResultsOverviewResponseQuestionsItemDiscriminationMin)
+            .max(getQuizResultsOverviewResponseQuestionsItemDiscriminationMax)
+            .nullish()
+            .describe(
+              '**Fáze 3, implementuje AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů\npodle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10\nstudentech (prvních pokusech) kvízu („Zatím málo dat“).\n',
+            ),
+          timedOutShare: zod
+            .number()
+            .min(getQuizResultsOverviewResponseQuestionsItemTimedOutShareMin)
+            .max(getQuizResultsOverviewResponseQuestionsItemTimedOutShareMax)
+            .optional()
+            .describe(
+              '**Fáze 3, implementuje AN-4** (AN-021). „Došel čas“: podíl prvních výsledků studentů s `completion`\n`expired`, kde otázka zůstala `unanswered`, ze všech prvních výsledků, které otázku obsahují (základ\n`analysisBasis`, ne `resultCount`). Uvádí se i pod 5 studenty (jen podíl, žádný detail).\n',
+            ),
+          wrongAnswers: zod
+            .array(
+              zod
+                .object({
+                  kind: zod.enum(['item', 'text']),
+                  itemId: zod
+                    .string()
+                    .regex(getQuizResultsOverviewResponseQuestionsItemWrongAnswersItemItemIdRegExp)
+                    .optional()
+                    .describe(
+                      'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                    ),
+                  text: zod
+                    .string()
+                    .max(getQuizResultsOverviewResponseQuestionsItemWrongAnswersItemTextMax)
+                    .optional()
+                    .describe('Normalizovaný text otevřené odpovědi; jen když ho dali aspoň 2 různí studenti.'),
+                  count: zod
+                    .int()
+                    .min(1)
+                    .describe('Počet výsledků s touto odpovědí (u textu počet různých studentů ≥ 2).'),
+                })
+                .describe('Jedna častá špatná odpověď (AN-022, implementuje AN-4).'),
+            )
+            .max(getQuizResultsOverviewResponseQuestionsItemWrongAnswersMax)
+            .optional()
+            .describe(
+              '**Fáze 3, implementuje AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`\n(žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
+            ),
+          areaConfusion: zod
+            .array(
+              zod
+                .object({
+                  chosenColor: zod
+                    .string()
+                    .regex(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenColorRegExp)
+                    .describe(
+                      'Barva vybrané oblasti (klíč matice záměn, R43); správnou oblast učitel zná z klíče kvízu.',
+                    ),
+                  areaName: zod
+                    .string()
+                    .nullable()
+                    .describe('Název z aktuální verze modelu; `null` = oblast už v modelu není.'),
+                  count: zod.int().min(1),
+                })
+                .describe(
+                  'Vybraná oblast u otázky na texturu (AN-023, implementuje AN-4); jen pro vlastníka kvízu a správce.',
+                ),
+            )
+            .max(getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax)
+            .nullish()
+            .describe(
+              '**Fáze 3, implementuje AN-4** (AN-023). Jen u `TEXTURE_CLICK` (jinak `null`). Při méně než 5 prvních\npokusech kvízu `[]`. Jinak kolikrát studenti v prvním pokusu vybrali kterou oblast (písmeno odpovědi\npřes snímek otázky → barva), jen barvy s aspoň jednou odpovědí. Názvy z aktuální verze modelu\n(`ModelsPublicApi.getAreas`); `areaName: null` = oblast už v modelu není (#231). Součet `count` = počet\nzodpovězených prvních výsledků otázky.\n',
+            ),
         }),
       )
       .describe('Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.'),
+    analysisBasis: zod
+      .enum(['first-attempt'])
+      .optional()
+      .describe(
+        '**Fáze 3, implementuje AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`\na `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako\ndnes (ASM-060 beze změny).\n',
+      ),
   })
   .describe('Přehled výsledků kvízu (#56, ASM-060).');
 

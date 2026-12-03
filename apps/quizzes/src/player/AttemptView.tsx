@@ -329,7 +329,9 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
   // Back from a hidden tab or a sleeping laptop: timers were throttled and the monotonic clock may have stood still, so
   // ask the server how much is left (and whether the attempt is still open) instead of trusting the count (NIT-1).
   useEffect(() => {
-    let last = 0;
+    // No check yet: the first one always goes. Not 0 – the page clock counts from the page load, so within its first
+    // 5 s a return to the tab would ask nothing.
+    let last = Number.NEGATIVE_INFINITY;
     const resync = () => {
       // A submission in flight decides the end itself (its result, or 409 closed); a resync now could find the attempt
       // already submitted and flash the "closed" dialog before the result page (DEVCR-M3-9 R2-3).

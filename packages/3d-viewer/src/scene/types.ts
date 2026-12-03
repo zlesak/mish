@@ -74,6 +74,13 @@ export interface SceneCallbacks {
  */
 export type BackgroundSpec = { type: 'color'; value: string | number } | { type: 'image'; value: string };
 
+/**
+ * Which texture an area highlight is drawn on: `main` (default) – the area colour blended over the main texture (models
+ * detail, chapters, as the old app); `shown` (#251, a quiz question) – the shown areas texture itself, the selected
+ * area kept and the rest dimmed, so the question's texture stays on screen from the first frame, never switched.
+ */
+export type HighlightBase = 'main' | 'shown';
+
 export interface CameraAnimation {
   active: boolean;
   start: number | null;

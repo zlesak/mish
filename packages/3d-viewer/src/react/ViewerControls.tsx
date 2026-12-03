@@ -46,6 +46,13 @@ function PadIcon({ name }: { name: PadIconName }) {
   return <Glyph className={styles.padIcon} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
 }
 
+/** The viewer's narrow layout (ModelViewer.module.css `@media (width < 40rem)`). */
+export const NARROW_QUERY = '(width < 40rem)';
+
+/** The screen is narrow now; false where it cannot be told (server, old jsdom). */
+const isNarrowScreen = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW_QUERY).matches;
+
 /** First repeat of a held button after this delay, then every {@link REPEAT_MS}. */
 const REPEAT_DELAY_MS = 300;
 const REPEAT_MS = 50;
@@ -69,14 +76,22 @@ function useRepeat(action: () => void) {
   return { onPressStart: start, onPressEnd: stop };
 }
 
-type IconButtonProps = Omit<ButtonProps, 'children' | 'aria-label'> & { label: string; children: ReactNode };
+type IconButtonProps = Omit<ButtonProps, 'children' | 'aria-label'> & {
+  label: string;
+  children: ReactNode;
+  /**
+   * Hide the tooltip once pressed (#255): a button that changes its own name and size (the panel toggle) would leave a
+   * tooltip measured for the old text; the next hover or focus shows the new one.
+   */
+  dismissOnPress?: boolean;
+};
 
 /**
  * Icon-only button with its tooltip (design system, Ikony: an icon without text has an `aria-label` and a tooltip).
  * The tooltip shows on hover and keyboard focus, hides on Escape without moving the pointer (WCAG 1.4.13) and is
  * visual only (`aria-hidden`): the name is announced once, from `aria-label`.
  */
-function IconButton({ label, children, className, ...props }: IconButtonProps) {
+function IconButton({ label, children, className, dismissOnPress = false, ...props }: IconButtonProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -121,6 +136,10 @@ function IconButton({ label, children, className, ...props }: IconButtonProps) {
       <Button
         variant="secondary"
         {...props}
+        onPress={(event) => {
+          if (dismissOnPress) setDismissed(true);
+          props.onPress?.(event);
+        }}
         aria-label={label}
         className={className}
         onFocusChange={(isFocused) => {
@@ -188,7 +207,8 @@ type BackgroundKind = 'default' | 'color' | 'image';
 export function ViewerControls({ actions, maskOpacity, onMaskOpacityChange, onBackgroundChange }: ViewerControlsProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
-  const [open, setOpen] = useState(true);
+  // #255: on a phone the panel starts folded – the model gets the width and height, touch rotates it anyway.
+  const [open, setOpen] = useState(() => !isNarrowScreen());
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [background, setBackground] = useState<BackgroundKind>('default');
   const [color, setColor] = useState('#000000');
@@ -231,9 +251,14 @@ export function ViewerControls({ actions, maskOpacity, onMaskOpacityChange, onBa
         label={open ? t('controls.hide') : t('controls.show')}
         aria-expanded={open}
         aria-controls={ids.panel}
+        dismissOnPress
         onPress={() => setOpen((v) => !v)}
       >
         <PadIcon name={open ? 'collapse' : 'expand'} />
+        {/* #255: on a touch phone there is no hover tooltip – the folded panel says in words what it holds. */}
+        <span className={styles.collapseText} aria-hidden="true">
+          {open ? t('controls.hide') : t('controls.show')}
+        </span>
       </IconButton>
 
       <div id={ids.panel} className={styles.panel} hidden={!open}>

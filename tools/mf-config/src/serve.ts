@@ -52,6 +52,10 @@ const types: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.glb': 'model/gltf-binary',
   '.svg': 'image/svg+xml',
+  // The icon set of the shell (#254); nginx's mime.types says the same.
+  '.png': 'image/png',
+  '.ico': 'image/vnd.microsoft.icon',
+  '.webmanifest': 'application/manifest+json',
   '.txt': 'text/plain; charset=utf-8',
 };
 

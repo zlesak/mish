@@ -111,6 +111,10 @@
     "step3Text": "Otázky s výběrem, přiřazením i označením struktury na modelu. Výsledek uvidíte hned po odeslání.",
     "coopTitle": "Spolupráce dvou fakult",
     "coopText": "MISH vzniká na Fakultě informatiky a managementu Univerzity Hradec Králové ve spolupráci s Lékařskou fakultou v Hradci Králové Univerzity Karlovy. Preparáty a odborný obsah zajišťuje lékařská fakulta, aplikaci a 3D zpracování informatika.",
+    "logoAlt": "Logo MISH: myška s fonendoskopem",
+    "countModels": "Modely",
+    "countChapters": "Kapitoly",
+    "countQuizzes": "Kvízy",
     "info": "Informace o aplikaci",
     "videoCaption": "{id, select, other {Ukázka práce s aplikací}}",
     "description": "MISH: anatomie ve 3D pro studenty lékařské fakulty. Skeny preparátů, odborný výklad po kapitolách a kvízy."

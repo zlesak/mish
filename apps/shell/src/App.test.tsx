@@ -58,8 +58,9 @@ describe('shell', () => {
     expect(html).toContain(i18n.t('home.title', { ns: 'shell' }));
     expect(html).toContain(i18n.t('landing.start', { ns: 'shell' }));
     expect(html.match(/<h1/g)).toHaveLength(1);
-    expect(html).toContain('href="/models"');
-    expect(html).toContain('href="/chapters"');
+    // #254: a visitor's calls to action lead to sign-in (the chapters and models are for signed-in users).
+    expect(html).toContain('href="/prihlaseni');
+    expect(html).not.toContain('href="/chapters"');
     // #246: no main navigation for a visitor (nor in the pre-rendered landing, the restore is not known yet).
     expect(html).not.toContain(`aria-label="${i18n.t('nav.label', { ns: 'shell' })}"`);
     expect(html).not.toContain('href="/quizzes"');

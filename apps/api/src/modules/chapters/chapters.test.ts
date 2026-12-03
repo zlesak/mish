@@ -904,6 +904,31 @@ describe('listChapters filters (#91)', () => {
       ).status,
     ).toBe(400);
   });
+
+  it('SRC-021 (#253): repeated creatorId and modelId are an OR within the filter, AND across filters, at most 20', async () => {
+    const a = await createId({ name: 'A alice' });
+    const b = await createId({
+      name: 'B alice femur',
+      subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }],
+    });
+    const c = await createId({ name: 'C dana' }, dana);
+    const get = async (q: string) =>
+      http()
+        .get(`/api/chapters?sortBy=name&${q}`)
+        .set(await alice());
+    const ids = async (q: string) => ((await get(q)).body.elements as { id: string }[]).map((e) => e.id);
+    expect(await ids('creatorId=alice')).toEqual([a, b]);
+    expect(await ids('creatorId=alice&creatorId=dana')).toEqual([a, b, c]);
+    expect(await ids('creatorId=dana&creatorId=nobody')).toEqual([c]);
+    expect(await ids('modelId=m-pub&modelId=m-pub2')).toEqual([a, b, c]);
+    expect(await ids('modelId=m-pub2&creatorId=alice&creatorId=dana')).toEqual([b]);
+    expect(await ids('creatorId=')).toEqual([a, b, c]);
+    const many = Array.from({ length: 21 }, (_, i) => `creatorId=u${i}`).join('&');
+    const refused = await get(many);
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors[0]).toMatchObject({ parameter: 'creatorId' });
+    expect((await get(Array.from({ length: 20 }, (_, i) => `modelId=m${i}`).join('&'))).status).toBe(200);
+  });
 });
 
 describe('listChapters?searchText with the search index (R26, SRC-007, M2-9)', () => {
@@ -1374,16 +1399,24 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
   it('covers every cell of chapter.* (without import/search, M2-11/M2-9) and access-grant.manage', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     // Actions not served yet (ADR 0007 „Kontrakty dopředu“): no operations (contractGap) or only operations marked
-    // x-mish-status: planned in the contract; the implementing item adds their routes and cases here.
-    const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/chapter.yaml'), 'utf8')) as {
-      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
-    };
+    // x-mish-status: planned in the contract; the implementing item adds their routes and cases here. Every contract
+    // file counts: an action of this object may cover an operation of another module (ADR 0008: chapter.read-reach
+    // and quiz.read-study-impact are served by analytics.yaml).
+    const apiDir = path.join(repoRoot, 'docs/api');
     const planned = new Set(
-      Object.values(contract.paths).flatMap((p) =>
-        Object.values(p)
-          .filter((o) => o['x-mish-status'] === 'planned')
-          .map((o) => o.operationId),
-      ),
+      fs
+        .readdirSync(apiDir)
+        .filter((f) => f.endsWith('.yaml'))
+        .flatMap((f) => {
+          const contract = parse(fs.readFileSync(path.join(apiDir, f), 'utf8')) as {
+            paths?: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
+          };
+          return Object.values(contract.paths ?? {}).flatMap((p) =>
+            Object.values(p)
+              .filter((o) => o['x-mish-status'] === 'planned')
+              .map((o) => o.operationId),
+          );
+        }),
     );
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(

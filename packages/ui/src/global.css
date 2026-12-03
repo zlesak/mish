@@ -69,6 +69,17 @@ a:hover {
   outline-offset: var(--mish-focus-offset);
 }
 
+/* #253: a programmatic focus target (tabindex=-1: <main> after a navigation and the skip link, a section a link points
+   to, the heading or alert a page moves the focus to after an action) is not a control. The focus goes there so a
+   screen reader continues from the right place; a ring around the whole content would only look like an error, and
+   Chromium draws it whenever the last input was a key (typing into the search box, then a navigation). Controls keep
+   their ring: they are reachable by Tab, so they never carry tabindex=-1, and roving widgets (menu items, options)
+   carry a role and are left out. FE-05 stays: the outline is kept and only made transparent, so forced-colors mode
+   (which paints outlines in a system colour) still shows where the focus went. */
+:where(main, section, article, div, h1, h2, h3, h4, legend, p)[tabindex='-1']:not([role]):focus-visible {
+  outline-color: transparent;
+}
+
 img,
 svg {
   max-inline-size: 100%;

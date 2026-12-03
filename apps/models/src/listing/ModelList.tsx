@@ -20,6 +20,7 @@ import {
   listParams,
   pageOf,
   panelKeys,
+  studentPanelKeys,
   PAGE_SIZE,
   rememberScope,
   rememberedScope,
@@ -90,8 +91,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const update = (patch: Partial<ModelFilters>, typing = false) => filters.update({ ...patch, strana: '' }, { typing });
 
   const chips: FilterChip[] = [];
-  const chip = (id: keyof ModelFilters, label: string) =>
-    chips.push({ id, label, removeLabel: t('filters.remove', { label }), onRemove: () => update({ [id]: '' }) });
+  const chip = (id: string, label: string, onRemove = () => update({ [id]: '' })) =>
+    chips.push({ id, label, removeLabel: t('filters.remove', { label }), onRemove });
+  // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
+  const valueChips = (key: 'stav' | 'autor', label: (id: string) => string) => {
+    for (const id of values[key])
+      chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
+  };
   if (values.hledat) chip('hledat', t('filters.chip.search', { text: values.hledat }));
   if (teacher && values.rozsah !== 'all')
     chips.push({
@@ -100,13 +106,12 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       removeLabel: t('filters.remove', { label: scopeLabel(values.rozsah) }),
       onRemove: () => setScope('all'),
     });
-  if (teacher && values.stav)
-    chip('stav', values.stav === 'draft' ? t('filters.chip.draft') : t('filters.chip.published'));
-  if (values.autor) chip('autor', t('filters.chip.author', { name: authors.map.get(values.autor) ?? values.autor }));
+  if (teacher) valueChips('stav', (id) => (id === 'draft' ? t('filters.chip.draft') : t('filters.chip.published')));
+  valueChips('autor', (id) => t('filters.chip.author', { name: authors.map.get(id) ?? id }));
   if (teacher && values.pouziti)
     chip('pouziti', values.pouziti === 'used' ? t('filters.chip.used') : t('filters.chip.unused'));
-  if (values.od) chip('od', t('filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
-  if (values.do) chip('do', t('filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+  if (teacher && values.od) chip('od', t('filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
+  if (teacher && values.do) chip('do', t('filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
 
   function scopeLabel(scope: Scope) {
     return scope === 'mine'
@@ -124,7 +129,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const to = Math.min(total, page * PAGE_SIZE);
   // Only filters this viewer can set count: a student's link with teacher-only parameters is just the listing.
   const filtered =
-    filters.activeCount(teacher ? ['hledat', 'rozsah', ...panelKeys] : ['hledat', 'autor', 'od', 'do']) > 0;
+    filters.activeCount(teacher ? ['hledat', 'rozsah', ...panelKeys] : ['hledat', ...studentPanelKeys]) > 0;
   const pageHref = (n: number) => {
     const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
     return next ? `?${next}` : basePath;
@@ -147,6 +152,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           label: t('filters.search'),
           placeholder: t('filters.searchPlaceholder'),
           value: values.hledat,
+          // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
+          debounceMs: 300,
           onChange: (value) => update({ hledat: value }, true),
         }}
         {...(teacher
@@ -161,11 +168,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           : {})}
         panel={{
           buttonLabel: t('filters.panel'),
-          activeCount: filters.activeCount(teacher ? panelKeys : ['autor', 'od', 'do']),
+          activeCount: filters.activeCount(teacher ? panelKeys : studentPanelKeys),
           activeCountLabel: (count) => t('filters.activeCount', { count }),
-          applyLabel: t('filters.apply', { count: total }),
-          clearLabel: t('filters.clearPanel'),
-          onClear: () => filters.clear([...panelKeys, 'strana']),
           children: (
             <FilterFields
               values={values}

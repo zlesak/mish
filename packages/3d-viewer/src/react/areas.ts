@@ -29,6 +29,16 @@ export const areaText = (area: ViewerArea, mode: AreaLabels): string =>
 export const visibleAreas = (areas: readonly ViewerArea[], mode: AreaLabels): readonly ViewerArea[] =>
   mode === 'letters' ? areas.filter((area) => !!area.letter) : areas;
 
+/**
+ * The areas the combobox offers (#243): those of the shown texture when the host switches textures (`null` = main
+ * texture, which normally has none), every area when it does not (`undefined`, a chapter).
+ */
+export const offeredAreas = (
+  areas: readonly ViewerArea[],
+  activeTextureId: string | null | undefined,
+): readonly ViewerArea[] =>
+  activeTextureId === undefined ? areas : areas.filter((area) => area.textureId === activeTextureId);
+
 const rgb = (hex: string) => {
   const n = Number.parseInt(hex.replace('#', ''), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;

@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../test/areas';
 import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
 import { ViewerController } from '../scene/ViewerController';
@@ -62,7 +63,11 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
     const { container } = await renderWithI18n(quiz());
     expect(everythingOnPage(container)).not.toContain('KANAREK');
 
-    await user.click(screen.getByRole('button', { name: 'Oblast A' }));
+    await chooseArea(user, 'Oblast A');
+    expect(everythingOnPage(container)).not.toContain('KANAREK');
+    // The search does not match hidden labels either: typing a name finds nothing.
+    await user.type(areaCombobox(), 'Hlavice');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(everythingOnPage(container)).not.toContain('KANAREK');
   });
 
@@ -74,17 +79,15 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
       quiz({ detectWebGL2: () => true, correctArea: { textureId: 'mask', color: '#00ff00' } }),
     );
     await screen.findByRole('application');
-    await user.click(screen.getByRole('button', { name: 'Oblast B' }));
+    await chooseArea(user, 'Oblast B');
     expect(everythingOnPage(container)).not.toContain('KANAREK');
   });
 
-  it('the list is a group of toggle buttons named by letters only; areas without a letter are not offered', async () => {
+  it('the combobox offers options named by letters only; areas without a letter are not offered', async () => {
+    const user = userEvent.setup();
     await renderWithI18n(quiz());
-    const group = screen.getByRole('group', { name: 'Oblasti modelu' });
-    const buttons = within(group).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual(['A', 'B']);
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Oblast A', 'Oblast B']);
-    expect(buttons.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    expect(await offeredAreaNames(user)).toEqual(['Oblast A', 'Oblast B']);
+    expect(chosenOption()).toBeNull();
   });
 
   it('selects an area with the keyboard alone, announces "Vybraná oblast: B" and reports the area', async () => {
@@ -93,19 +96,20 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
     await renderWithI18n(quiz({ onAreaSelect }));
 
     await user.tab();
-    await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Oblast B' }));
-    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(areaCombobox());
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
 
-    expect(screen.getByRole('button', { name: 'Oblast B' }).getAttribute('aria-pressed')).toBe('true');
+    expect((areaCombobox() as HTMLInputElement).value).toBe('Oblast B');
     expect(statusTexts()).toContain('Vybraná oblast: B');
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1]);
   });
 
   it('a host that controls the selection gets the letter in the title, not the label', async () => {
+    const user = userEvent.setup();
     await renderWithI18n(quiz({ highlightedArea: areas[0]! }));
     expect(statusTexts()).toContain('Vybraná oblast: A');
-    expect(screen.getByRole('button', { name: 'Oblast A' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(areaCombobox());
+    expect(chosenOption()).toBe('Oblast A');
   });
 
   it('a highlighted area without a letter is not announced by its label (letters mode)', async () => {
@@ -116,8 +120,8 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
 
   it('areaList="hidden": no list of the viewer (the host has its own control), the selection is still announced', async () => {
     const { container } = await renderWithI18n(quiz({ areaList: 'hidden', highlightedArea: areas[1]! }));
-    expect(screen.queryByRole('group', { name: 'Oblasti modelu' })).toBeNull();
-    expect(screen.queryAllByRole('button', { name: /^Oblast / })).toEqual([]);
+    expect(screen.queryByRole('combobox', { name: 'Oblasti modelu' })).toBeNull();
+    expect(screen.queryAllByRole('option')).toEqual([]);
     expect(statusTexts()).toContain('Vybraná oblast: B');
     expect(everythingOnPage(container)).not.toContain('KANAREK');
   });
@@ -127,7 +131,7 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
     vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
     await renderWithI18n(quiz({ detectWebGL2: () => true, areaList: 'hidden' }));
     await screen.findByRole('application');
-    expect(screen.queryByRole('group', { name: 'Oblasti modelu' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Oblasti modelu' })).toBeNull();
   });
 
   it('letter areas without any `label` (what the quiz adapter passes) work: offered, selected, announced', async () => {
@@ -137,13 +141,14 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
       { textureId: 'mask', color: '#00ff00', letter: 'B' },
     ];
     await renderWithI18n(quiz({ areas: lettersOnly }));
-    await user.click(screen.getByRole('button', { name: 'Oblast B' }));
+    await chooseArea(user, 'Oblast B');
     expect(statusTexts()).toContain('Vybraná oblast: B');
   });
 
   it('names mode (default) is unchanged: names are shown', async () => {
+    const user = userEvent.setup();
     await renderWithI18n(<ModelViewer models={[]} activeModelId={null} areas={areas} detectWebGL2={() => false} />);
-    expect(screen.getByRole('button', { name: 'KANAREK-1 Hlavice' })).toBeTruthy();
+    expect(await offeredAreaNames(user)).toContain('KANAREK-1 Hlavice');
   });
 });
 

@@ -35,11 +35,15 @@ async function read(page: Page, subchapter?: number) {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
 }
 
-/** Presses Tab until `target` has the focus (a keyboard user's path, not a programmatic focus). */
-async function tabTo(page: Page, target: Locator, max = 60) {
+/**
+ * Presses Tab (or Shift+Tab with `backward`) until `target` has the focus (a keyboard user's path, not a programmatic
+ * focus). Go backward to a control above the focus: headless Firefox does not wrap from the page's end to its start
+ * but back to the last text box the page focused (the area combobox), so a forward search never comes round.
+ */
+async function tabTo(page: Page, target: Locator, { max = 60, backward = false } = {}) {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(backward ? 'Shift+Tab' : 'Tab');
   }
   throw new Error(`Tab never reached ${target}`);
 }
@@ -89,9 +93,7 @@ test(
     await expect(page.getByRole('status').filter({ hasText: AREA_NAME })).toHaveText(
       text('viewer:areas.selected').replace('{name}', AREA_NAME),
     );
-    await expect(
-      page.getByRole('group', { name: text('viewer:areas.label') }).getByRole('button', { name: AREA_NAME }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('combobox', { name: text('viewer:areas.label') })).toHaveValue(AREA_NAME);
   },
 );
 
@@ -108,8 +110,9 @@ test(
     // #249: the new subchapter's heading takes the focus.
     await expect(shownText(page).getByRole('heading', { name: reading.subchapters[2] })).toBeFocused();
 
+    // "Obsah kapitoly" sits in the progress bar, above the text.
     const toggle = page.getByRole('button', { name: text('chapters:reader.toc.open') });
-    await tabTo(page, toggle);
+    await tabTo(page, toggle, { backward: true });
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: text('chapters:reader.toc.close') })).toHaveAttribute(
       'aria-expanded',
@@ -126,17 +129,16 @@ test(
 );
 
 test(
-  'on a 375 px phone the area list is folded and opens; no horizontal scrolling',
+  'on a 375 px phone the area combobox opens and offers the areas; no horizontal scrolling',
   { tag: ['@chapters', '@stack', '@cross-browser'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await read(page);
-    const summary = page.getByText('Oblasti modelu (3)');
-    await expect(summary).toBeVisible({ timeout: 30_000 });
-    const areas = page.getByRole('group', { name: text('viewer:areas.label') });
-    await expect(areas).toBeHidden();
-    await summary.click();
-    await expect(areas.getByRole('button', { name: AREA_NAME })).toBeVisible();
+    // #243: one line instead of a folded list of buttons; a chapter has no texture switch, so every area is offered.
+    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    await expect(box).toBeVisible({ timeout: 30_000 });
+    await box.click();
+    await expect(page.getByRole('option', { name: AREA_NAME, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
       0,
     );

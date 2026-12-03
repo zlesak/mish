@@ -45,10 +45,16 @@ describe('matrix vs. contracts (x-mish-roles, x-mish-permission)', () => {
   });
 
   describe('public operations (x-mish-public ↔ matrix public list, R23)', () => {
-    it('the repository lists ingestRumEvents and getWebFlags as public, and they need no roles', () => {
+    it('the repository lists getPublicSummary, getWebFlags and ingestRumEvents as public, and they need no roles', () => {
       const ops = loadContractOperations(path.join(REPO_ROOT, 'docs/api'));
-      expect(ops.filter((o) => o.public).map((o) => o.operationId)).toEqual(['getWebFlags', 'ingestRumEvents']);
-      expect([...matrix.publicOperations].sort()).toEqual(['getWebFlags', 'ingestRumEvents']);
+      const listed = ['getPublicSummary', 'getWebFlags', 'ingestRumEvents'];
+      expect(
+        ops
+          .filter((o) => o.public)
+          .map((o) => o.operationId)
+          .sort(),
+      ).toEqual(listed);
+      expect([...matrix.publicOperations].sort()).toEqual(listed);
     });
 
     it('an operation marked x-mish-public but missing from the public list is reported', () => {

@@ -12,8 +12,12 @@ export interface NavItem {
 }
 
 export interface AppHeaderProps {
-  /** Text of the word mark (application name) and its link target. */
-  brand: { label: string; href: string };
+  /**
+   * Text of the word mark (application name) and its link target. `logo` is an image shown before the text
+   * (#254): decorative (`alt=""`), because the text already names the link; `width` and `height` are its size in CSS
+   * pixels, kept as attributes so the header does not shift while the image loads (CLS).
+   */
+  brand: { label: string; href: string; logo?: { src: string; width: number; height: number } };
   /** Name of the main navigation landmark, e.g. "Hlavní navigace". */
   navigationLabel: string;
   navItems: NavItem[];
@@ -55,6 +59,15 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
       {/* Escape closes the open menu from anywhere in it, the button included. */}
       <div className={cx(styles.inner, mobileMenu && styles.collapsible)} onKeyDown={onKeyDown}>
         <a href={brand.href} className={styles.brand}>
+          {brand.logo ? (
+            <img
+              src={brand.logo.src}
+              width={brand.logo.width}
+              height={brand.logo.height}
+              alt=""
+              className={styles.brandLogo}
+            />
+          ) : null}
           {brand.label}
         </a>
         {mobileMenu ? (

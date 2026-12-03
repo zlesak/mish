@@ -29,6 +29,11 @@ export const listModelsQuerySizeMax = 100;
 
 export const listModelsQuerySortByDefault = `name`;
 export const listModelsQuerySortDirDefault = `asc`;
+export const listModelsQueryCreatorIdOneMax = 64;
+
+export const listModelsQueryCreatorIdTwoItemMax = 64;
+
+export const listModelsQueryCreatorIdTwoMax = 20;
 
 export const ListModelsQueryParams = zod.object({
   page: zod
@@ -56,7 +61,15 @@ export const ListModelsQueryParams = zod.object({
     .describe(
       'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
     ),
-  creatorId: zod.string().optional().describe('Přesná identita autora (`sub`).'),
+  creatorId: zod
+    .union([
+      zod.string().max(listModelsQueryCreatorIdOneMax),
+      zod.array(zod.string().max(listModelsQueryCreatorIdTwoItemMax)).max(listModelsQueryCreatorIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+    ),
   creatorName: zod
     .string()
     .optional()
@@ -489,6 +502,8 @@ export const createModelResponseResultTwoImagesMin = 0;
 export const createModelResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const createModelResponseResultThreeWarningsMax = 10;
 
+export const createModelResponseResultFourStatementCountMin = 0;
+
 export const createModelResponseErrorOneTypeDefault = `about:blank`;
 export const createModelResponseErrorOneStatusMin = 400;
 export const createModelResponseErrorOneStatusMax = 599;
@@ -506,9 +521,16 @@ export const CreateModelResponse = zod
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
       ),
     kind: zod
-      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .enum([
+        'file-check',
+        'model-processing',
+        'chapter-import-moodle',
+        'search-reindex',
+        'personal-data-erasure',
+        'analytics-export',
+      ])
       .describe(
-        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,\n`x-mish-status: planned`, implementuje AN-9).\n',
       ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
@@ -535,9 +557,11 @@ export const CreateModelResponse = zod
     resource: zod
       .object({
         type: zod
-          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user', 'learning-export'])
           .optional()
-          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
+          .describe(
+            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).\n',
+          ),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
@@ -632,11 +656,19 @@ export const CreateModelResponse = zod
           .describe(
             'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
           ),
+        zod
+          .object({
+            statementCount: zod.int().min(createModelResponseResultFourStatementCountMin),
+            expiresAt: zod.iso.datetime({ offset: true }),
+          })
+          .describe(
+            'Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):\nkolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor\n(`downloadLearningExport`).\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy\nvýsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -827,6 +859,8 @@ export const uploadModelFileResponseResultTwoImagesMin = 0;
 export const uploadModelFileResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const uploadModelFileResponseResultThreeWarningsMax = 10;
 
+export const uploadModelFileResponseResultFourStatementCountMin = 0;
+
 export const uploadModelFileResponseErrorOneTypeDefault = `about:blank`;
 export const uploadModelFileResponseErrorOneStatusMin = 400;
 export const uploadModelFileResponseErrorOneStatusMax = 599;
@@ -844,9 +878,16 @@ export const UploadModelFileResponse = zod
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
       ),
     kind: zod
-      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .enum([
+        'file-check',
+        'model-processing',
+        'chapter-import-moodle',
+        'search-reindex',
+        'personal-data-erasure',
+        'analytics-export',
+      ])
       .describe(
-        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,\n`x-mish-status: planned`, implementuje AN-9).\n',
       ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
@@ -873,9 +914,11 @@ export const UploadModelFileResponse = zod
     resource: zod
       .object({
         type: zod
-          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user', 'learning-export'])
           .optional()
-          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
+          .describe(
+            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).\n',
+          ),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
@@ -970,11 +1013,19 @@ export const UploadModelFileResponse = zod
           .describe(
             'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
           ),
+        zod
+          .object({
+            statementCount: zod.int().min(uploadModelFileResponseResultFourStatementCountMin),
+            expiresAt: zod.iso.datetime({ offset: true }),
+          })
+          .describe(
+            'Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):\nkolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor\n(`downloadLearningExport`).\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy\nvýsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([
@@ -1830,6 +1881,8 @@ export const updateModelResponseResultTwoImagesMin = 0;
 export const updateModelResponseResultTwoSkippedItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const updateModelResponseResultThreeWarningsMax = 10;
 
+export const updateModelResponseResultFourStatementCountMin = 0;
+
 export const updateModelResponseErrorOneTypeDefault = `about:blank`;
 export const updateModelResponseErrorOneStatusMin = 400;
 export const updateModelResponseErrorOneStatusMax = 599;
@@ -1847,9 +1900,16 @@ export const UpdateModelResponse = zod
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
       ),
     kind: zod
-      .enum(['file-check', 'model-processing', 'chapter-import-moodle', 'search-reindex', 'personal-data-erasure'])
+      .enum([
+        'file-check',
+        'model-processing',
+        'chapter-import-moodle',
+        'search-reindex',
+        'personal-data-erasure',
+        'analytics-export',
+      ])
       .describe(
-        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).\n',
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,\n`x-mish-status: planned`, implementuje AN-9).\n',
       ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
@@ -1876,9 +1936,11 @@ export const UpdateModelResponse = zod
     resource: zod
       .object({
         type: zod
-          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user'])
+          .enum(['model', 'model-upload', 'chapter', 'search-index', 'user', 'learning-export'])
           .optional()
-          .describe('`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).'),
+          .describe(
+            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).\n',
+          ),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),
       })
@@ -1973,11 +2035,19 @@ export const UpdateModelResponse = zod
           .describe(
             'Výsledek zpracování modelu (`model-processing`) po `succeeded`: model je hotový (`resource`), ale učitel\nmá vidět upozornění. Ve v1 jediné: převod souboru modelu se nepovedl (ADR 0005 R28/R29) a model se\nzobrazuje z originálu. Bez upozornění je seznam prázdný.\n',
           ),
+        zod
+          .object({
+            statementCount: zod.int().min(updateModelResponseResultFourStatementCountMin),
+            expiresAt: zod.iso.datetime({ offset: true }),
+          })
+          .describe(
+            'Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):\nkolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor\n(`downloadLearningExport`).\n',
+          ),
         zod.null(),
       ])
       .optional()
       .describe(
-        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
+        'Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,\n`chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`\n(upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy\nvýsledek nemají (`null`), výsledný zdroj je v `resource`.\n',
       ),
     error: zod
       .union([

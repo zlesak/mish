@@ -67,18 +67,13 @@
       },
       "panel": "Filtry",
       "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
-      "apply": "Zobrazit {count, plural, one {# kvíz} few {# kvízy} other {# kvízů}}",
-      "clearPanel": "Zrušit filtry v panelu",
       "clearAll": "Zrušit všechny filtry",
       "remove": "Odebrat filtr {label}",
       "state": {
-        "label": "Stav",
-        "any": "Všechny stavy"
+        "label": "Stav"
       },
       "author": "Autor",
-      "anyAuthor": "Všichni autoři",
       "chapter": "Kapitola",
-      "anyChapter": "Jakákoli kapitola",
       "updatedFrom": "Upraveno od",
       "updatedTo": "Upraveno do",
       "sort": {

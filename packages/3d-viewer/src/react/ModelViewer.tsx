@@ -5,9 +5,9 @@ import { Notification } from '@mish/ui/notification';
 import type { CameraActions } from '../scene/CameraActions';
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
-import type { AreaPick, BackgroundSpec, LoadPhase } from '../scene/types';
+import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase } from '../scene/types';
 import { AreaList } from './AreaList';
-import { areaText, findArea, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
+import { areaText, findArea, offeredAreas, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
 import { isWebGL2Available } from './webgl';
@@ -18,16 +18,27 @@ export interface ModelViewerProps {
   models: readonly ViewerModel[];
   /** The model on screen; `null` = none. */
   activeModelId: string | null;
-  /** Other texture shown instead of the main texture; `null`/absent = main texture. */
+  /**
+   * Other texture shown instead of the main texture; `null` = main texture. It also decides which areas the area
+   * combobox offers (#243): with a texture switch (`null` or an id) only the areas of the shown texture – the main
+   * texture normally has none, the areas belong to the other texture whose CSV names them – and switching to another
+   * texture drops a selection of the previous one. Absent = the host has no texture switch (a chapter): every area is
+   * offered and a selected area is highlighted on the main texture.
+   */
   activeTextureId?: string | null;
-  /** Areas the user can select (on the model and in the list). */
+  /** Areas of the model (all textures); the viewer offers those of the shown texture (`activeTextureId`). */
   areas?: readonly ViewerArea[];
   /**
    * Highlighted area. Leave `undefined` to let the viewer keep the selection itself (uncontrolled); pass a value or
    * `null` to control it.
    */
   highlightedArea?: ViewerArea | null;
-  /** The user selected an area: in the list, or by clicking its colour on the model (`pick` then set). */
+  /**
+   * The user selected an area: in the combobox, or by clicking its colour on the model (`pick` then set); `null` =
+   * cleared in the combobox (or the texture of the selection was switched away). A click is a pick only without a
+   * drag (rotating the model never changes the selection, #242), and a click on a colour that is no area of the shown
+   * texture (or outside the model) keeps the selection and does not fire this.
+   */
   onAreaSelect?: (area: ViewerArea | null, pick?: AreaPick) => void;
   /** Access token for downloads (R16: sent as `Authorization: Bearer`, never in the URL). */
   getToken?: () => Promise<string | null> | string | null;
@@ -47,16 +58,16 @@ export interface ModelViewerProps {
    */
   onUnavailable?: (modelId: string) => void;
   /**
-   * The area list under the scene: always shown (default), or `collapsible` – folded behind "Oblasti modelu (N)" on a
-   * narrow screen (below 40rem), e.g. under a chapter's text on a phone (M2-8). Wide screens always show it. `hidden`:
-   * no list at all, for a host with its own control of the same selection (the quiz player's letter radios, M3-9) –
-   * the selection, its announcement and the correct-area note stay.
+   * The area combobox under the scene (#243): shown (default). `collapsible` (M2-8, a chapter on a phone) is kept for
+   * hosts and means the same – the combobox is one line, so it no longer needs folding. `hidden`: no combobox, for a
+   * host with its own control of the same selection (the quiz player's letter radios, M3-9) – the selection, its
+   * announcement and the correct-area note stay.
    */
   areaList?: 'shown' | 'collapsible' | 'hidden';
   /**
    * How areas are named (#41): `names` (default, `label` of each area) or `letters` – quiz questions on a texture. In
-   * letters mode the viewer shows and announces only `area.letter` (the list is a group of toggle buttons named
-   * "Oblast C", the title "Vybraná oblast: C"); `label` is never rendered, so a host cannot leak a name by mistake.
+   * letters mode the viewer shows and announces only `area.letter` (the combobox options are named "Oblast C", the
+   * title "Vybraná oblast: C"); `label` is never rendered, so a host cannot leak a name by mistake.
    * Areas without a letter are not shown.
    */
   areaLabels?: AreaLabels;
@@ -66,6 +77,13 @@ export interface ModelViewerProps {
    * viewer holds nothing else of the key.
    */
   correctArea?: { textureId: string; color: string } | null;
+  /**
+   * Where a highlight is drawn (#251): `main` (default) – the area colour over the main texture (models detail,
+   * chapters); `shown` – on the shown areas texture itself (a quiz question: its texture stays on screen from the first
+   * frame and is never switched to the main one), the selected area kept and the other pixels dimmed. A legend under
+   * the scene says how the selection and the correct area look.
+   */
+  highlightOn?: HighlightBase;
   /** Imperative API for the host, e.g. links in the chapter text (#48). */
   ref?: Ref<ModelViewerHandle>;
 }
@@ -104,9 +122,6 @@ function resolveArea(areas: readonly ViewerArea[], request: { modelId: string; t
 
 type Status = 'starting' | 'idle' | 'loading' | 'cancelled' | 'error';
 type Progress = { percent: number; phase: LoadPhase };
-
-const sameArea = (a: ViewerArea | null | undefined, b: ViewerArea | null | undefined) =>
-  a?.textureId === b?.textureId && a?.color === b?.color;
 
 /**
  * The 3D scene as a React component (#20): props in, events out, instead of the old Vaadin server calls. Keyboard
@@ -164,6 +179,7 @@ function ViewerFallback({
   onAreaSelect,
   poster,
   activeModelId,
+  activeTextureId,
   areaList,
   areaLabels = 'names',
   correctArea,
@@ -194,8 +210,7 @@ function ViewerFallback({
       {poster ? <img className={styles.poster} src={poster.src} alt={poster.alt} /> : null}
       {areaList === 'hidden' ? null : (
         <AreaList
-          areas={areas}
-          collapsible={areaList === 'collapsible'}
+          areas={offeredAreas(areas, activeTextureId)}
           areaLabels={areaLabels}
           selected={current}
           onSelect={(area) => {
@@ -207,7 +222,7 @@ function ViewerFallback({
       <p className={styles.announcement} role="status">
         {selectedText(current, areaLabels, t)}
       </p>
-      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} />
+      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={false} />
     </div>
   );
 }
@@ -226,17 +241,32 @@ function CorrectAreaNote({
   areas,
   correctArea,
   areaLabels,
+  onModel = true,
 }: {
   areas: readonly ViewerArea[];
   correctArea: ModelViewerProps['correctArea'];
   areaLabels: AreaLabels;
+  /** The scene draws the outline (not the no-WebGL fallback): the legend says how it looks. */
+  onModel?: boolean;
 }) {
   const { t } = useTranslation('viewer');
   const area = correctArea ? findArea(visibleAreas(areas, areaLabels), correctArea.textureId, correctArea.color) : null;
   const text = area ? areaText(area, areaLabels) : '';
   return text ? (
     <p className={styles.correctNote} data-testid="correct-area">
-      {t('areas.correct', { name: text })}
+      {onModel
+        ? `${t('areas.correct', { name: text })} ${t('areas.legendCorrect')}`
+        : t('areas.correct', { name: text })}
+    </p>
+  ) : null;
+}
+
+/** How the selection looks when it is drawn on the areas texture (#251): the shape alone does not say it. */
+function SelectionLegend({ shown, selected }: { shown: boolean; selected: boolean }) {
+  const { t } = useTranslation('viewer');
+  return shown && selected ? (
+    <p className={styles.hint} data-testid="selection-legend">
+      {t('areas.legendSelected')}
     </p>
   ) : null;
 }
@@ -251,6 +281,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     modelName,
     areaLabels = 'names',
     correctArea,
+    highlightOn = 'main',
     onRetry,
     ref,
   } = props;
@@ -328,8 +359,10 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       },
       onAreaPicked: (pick) => {
         const { areas: hostAreas = [], areaLabels: mode = 'names' } = latestRef.current;
-        const area = findArea(visibleAreas(hostAreas, mode), pick.textureId, pick.color) ?? null;
-        selectArea(area, pick);
+        const area = findArea(visibleAreas(hostAreas, mode), pick.textureId, pick.color);
+        // #242: only a click on an area changes the selection; another colour (a gap between areas) keeps it.
+        if (area) selectArea(area, pick);
+        else setUnmatchedPick(true);
       },
       onModelRendered: (modelId) => {
         setRenderedModelId(modelId);
@@ -418,6 +451,29 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     if (status === 'cancelled') notificationRef.current?.querySelector<HTMLElement>('button')?.focus();
   }, [status]);
 
+  // #243: switching to another texture drops a selection of the previous texture's areas (a host without a texture
+  // switch, `activeTextureId` absent, never switches). The own state is adjusted while rendering; the host hears of it
+  // after the commit, from the highlight it had before the switch.
+  const textureSwitch = props.activeTextureId;
+  const [shownTexture, setShownTexture] = useState(textureSwitch);
+  if (shownTexture !== textureSwitch) {
+    setShownTexture(textureSwitch);
+    setUnmatchedPick(false);
+    if (textureSwitch !== undefined && selected && selected.textureId !== textureSwitch) setSelected(null);
+  }
+  const committedHighlightRef = useRef(highlight);
+  const committedTextureRef = useRef(textureSwitch);
+  useEffect(() => {
+    const before = committedHighlightRef.current;
+    committedHighlightRef.current = highlight;
+    if (committedTextureRef.current === textureSwitch) return;
+    committedTextureRef.current = textureSwitch;
+    if (textureSwitch !== undefined && before && before.textureId !== textureSwitch) {
+      pendingHighlightRef.current = null;
+      latestRef.current.onAreaSelect?.(null);
+    }
+  }, [textureSwitch, highlight]);
+
   // Primitives, so a new object describing the same area does not re-apply the highlight.
   const highlightTextureId = highlight?.textureId ?? null;
   const highlightColor = highlight?.color ?? null;
@@ -429,6 +485,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       textureId: activeTextureId,
       highlight: highlightTextureId && highlightColor ? { textureId: highlightTextureId, color: highlightColor } : null,
       correctArea: correctTextureId && correctColor ? { textureId: correctTextureId, color: correctColor } : null,
+      ...(highlightOn === 'shown' ? { highlightOn } : {}),
     });
   }, [
     controller,
@@ -439,6 +496,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     highlightColor,
     correctTextureId,
     correctColor,
+    highlightOn,
   ]);
 
   const changeOpacity = (opacity: number) => {
@@ -561,16 +619,16 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
 
       {props.areaList === 'hidden' ? null : (
         <AreaList
-          areas={areas}
-          collapsible={props.areaList === 'collapsible'}
+          areas={offeredAreas(areas, textureSwitch)}
           areaLabels={areaLabels}
           selected={highlight ?? null}
-          onSelect={(area) => selectArea(sameArea(area, highlight) ? null : area)}
+          onSelect={(area) => selectArea(area)}
         />
       )}
       <p className={styles.announcement} role="status">
         {selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null)}
       </p>
+      <SelectionLegend shown={highlightOn === 'shown'} selected={!!highlight} />
       <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} />
     </div>
   );

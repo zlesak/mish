@@ -519,6 +519,19 @@ export type ChapterUpdate = ChapterInput & {
 };
 
 /**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
+
+/**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
  */
 export interface VersionInput {
@@ -543,7 +556,9 @@ export interface OwnerChange {
 /**
  * Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
  * souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
- * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod).
+ * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export
+ * učebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,
+ * `x-mish-status: planned`, implementuje AN-9).
  */
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
@@ -553,6 +568,7 @@ export const OperationKind = {
   'chapter-import-moodle': 'chapter-import-moodle',
   'search-reindex': 'search-reindex',
   'personal-data-erasure': 'personal-data-erasure',
+  'analytics-export': 'analytics-export',
 } as const;
 
 /**
@@ -592,7 +608,8 @@ export type OperationProgress = {
 } | null;
 
 /**
- * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30).
+ * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
+ * = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
  */
 export type OperationResourceType = (typeof OperationResourceType)[keyof typeof OperationResourceType];
 
@@ -602,6 +619,7 @@ export const OperationResourceType = {
   chapter: 'chapter',
   'search-index': 'search-index',
   user: 'user',
+  'learning-export': 'learning-export',
 } as const;
 
 /**
@@ -609,7 +627,10 @@ export const OperationResourceType = {
  * @nullable
  */
 export type OperationResource = {
-  /** `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30). */
+  /**
+   * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
+   * = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
+   */
   type?: OperationResourceType;
   id?: string;
   /** URL zdroje; platí až po `succeeded`. */
@@ -732,6 +753,17 @@ export interface ModelConversionWarning {
 export interface ModelProcessingResult {
   /** @maxItems 10 */
   warnings: ModelConversionWarning[];
+}
+
+/**
+ * Výsledek operace `analytics-export` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, implementuje AN-9):
+ * kolik xAPI statementů soubor má a do kdy jde stáhnout (24 h, pak úklid). Soubor stáhne jen iniciátor
+ * (`downloadLearningExport`).
+ */
+export interface LearningExportResult {
+  /** @minimum 0 */
+  statementCount: number;
+  expiresAt: string;
 }
 
 /**
@@ -889,9 +921,10 @@ export interface Operation {
   /**
    * Výsledek operace po `succeeded`, tvar podle `kind`: `file-check` → `FileCheckResult`,
    * `chapter-import-moodle` → `MoodleImportSummary`, `model-processing` → `ModelProcessingResult`
-   * (upozornění, M2-12); ostatní druhy výsledek nemají (`null`), výsledný zdroj je v `resource`.
+   * (upozornění, M2-12), `analytics-export` → `LearningExportResult` (ADR 0008 R80, AN-9); ostatní druhy
+   * výsledek nemají (`null`), výsledný zdroj je v `resource`.
    */
-  result?: FileCheckResult | MoodleImportSummary | ModelProcessingResult | null;
+  result?: FileCheckResult | MoodleImportSummary | ModelProcessingResult | LearningExportResult | null;
   /** U `failed` důvod ve stejném tvaru jako chybová odpověď (`code`, `params`). */
   error?: Problem | null;
   /** Operaci jde teď zrušit (`POST /operations/{operationId}/cancel`). */
@@ -925,8 +958,11 @@ export type ListChaptersParams = {
   name?: string;
   /** Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem. */
   searchText?: string;
-  /** Přesná identita autora (`sub`). */
-  creatorId?: string;
+  /**
+   * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
+   * SRC-021, zlesak/mish#253).
+   */
+  creatorId?: SubFilter;
   /** Část jména autora, bez ohledu na velikost písmen. */
   creatorName?: string;
   /**
@@ -952,9 +988,10 @@ export type ListChaptersParams = {
   ownerId?: string;
   /**
    * Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
-   * v dialogu). Přesná shoda id, na rozdíl od `modelName`.
+   * v dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem
+   * (`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
    */
-  modelId?: Id;
+  modelId?: IdFilter;
   /** Část názvu modelu, který kapitola musí obsahovat. */
   modelName?: string;
 };
@@ -1052,6 +1089,15 @@ export const getListChaptersUrl = (params?: ListChaptersParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['creatorId', 'modelId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }
@@ -2759,6 +2805,13 @@ export const getUpdateChapterReadingProgressUrl = (chapterId: string) => {
  * 10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
  * VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
  * přihlášený číst nesmí, je `404` (S12).
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R71, R72; CH-036):** při zapnutém
+ * sběru (`analytics.collect`) vydá zápis ve stejné transakci učební událost `LearningEventRecorded` – otevření
+ * kapitoly (`experienced`) nejvýš jednou za 30 min na studenta a kapitolu (AN-010) a dočtení podkapitoly
+ * (`completed`) jen tehdy, když ji `$addToSet` opravdu přidal (AN-011); jen pro přihlášeného s rolí `student`
+ * bez `teacher` a `admin` (AN-012). Odpověď ani chování operace se nemění. Postup čtení sám zůstává provozní
+ * data, analytika ho nečte (dodatek ADR 0007 R56).
  * @summary Zapsat postup čtení
  */
 export const updateChapterReadingProgress = async (
@@ -2825,6 +2878,13 @@ export type UpdateChapterReadingProgressMutationVariables = { chapterId: string;
  * 10 s na kapitolu. `subchapterId`, které není id nadpisu 1. úrovně v aktuálním obsahu kapitoly, je `422
  * VALIDATION_FAILED` (`errors[].code` `SUBCHAPTER_NOT_FOUND`, `pointer` `/subchapterId`). Kapitola, kterou
  * přihlášený číst nesmí, je `404` (S12).
+ *
+ * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R71, R72; CH-036):** při zapnutém
+ * sběru (`analytics.collect`) vydá zápis ve stejné transakci učební událost `LearningEventRecorded` – otevření
+ * kapitoly (`experienced`) nejvýš jednou za 30 min na studenta a kapitolu (AN-010) a dočtení podkapitoly
+ * (`completed`) jen tehdy, když ji `$addToSet` opravdu přidal (AN-011); jen pro přihlášeného s rolí `student`
+ * bez `teacher` a `admin` (AN-012). Odpověď ani chování operace se nemění. Postup čtení sám zůstává provozní
+ * data, analytika ho nečte (dodatek ADR 0007 R56).
  * @summary Zapsat postup čtení
  */
 export const useUpdateChapterReadingProgress = <TError = Problem, TContext = unknown>(

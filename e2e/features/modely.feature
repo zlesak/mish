@@ -13,7 +13,8 @@ Požadavek: Modely
     Když se přihlásí uživatel "bart" a otevře ten model
     Pak vidí model ve 3D scéně
     A nevidí, kde se model používá
-    A vybere v seznamu oblastí "Rovník"
+    A přepne na texturu "koule-oblasti"
+    A vybere oblast "Rovník"
 
   Scénář: Koncept modelu student nevidí
     Pokud je přihlášený uživatel "alice"

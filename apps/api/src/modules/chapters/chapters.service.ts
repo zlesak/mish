@@ -98,6 +98,11 @@ export class ChaptersService {
     return this.mongo.db().collection<ChapterDocument>(CHAPTERS_COLLECTION);
   }
 
+  /** NAV-008 (ChaptersPublishedCount): published chapters, whoever may read them. */
+  countPublished(): Promise<number> {
+    return this.collection.countDocuments({ state: 'published' });
+  }
+
   get guards(): Collection<GroupGuardDocument> {
     return this.mongo.db().collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION);
   }
@@ -134,13 +139,13 @@ export class ChaptersService {
       const ids = await this.search.matchChapterIds(searchText);
       and.push({ $or: [{ name: { $regex: literalRegex(searchText), $options: 'i' } }, { _id: { $in: [...ids] } }] });
     }
-    if (query.creatorId !== undefined) and.push({ creatorId: query.creatorId });
+    if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
     if (query.creatorName?.trim()) {
       and.push({ creatorName: { $regex: literalRegex(query.creatorName.trim()), $options: 'i' } });
     }
     if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
     if (query.state !== undefined) and.push({ state: query.state });
-    if (query.modelId !== undefined) and.push({ modelIds: query.modelId });
+    if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
     if (query.modelName?.trim()) {
       const ids = await this.models.findModelIdsByName(query.modelName.trim());
       if (ids.length === 0) return empty;

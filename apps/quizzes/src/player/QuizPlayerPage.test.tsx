@@ -94,11 +94,22 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', api().api);
   await warmUp(i18n, PATH);
 });
+// The page's savers outlive the page on purpose (DEVCR-V11-3 R2-MAJOR-1: no stop on unmount), so a save of one test
+// still waiting for its retry (1, 2, 4… s, real timers) would go to the fetch of a later test and be counted there.
+// Every saver a page set up is stopped after its test: retries cancelled, late responses ignored.
+const savers = new Set<AnswerSaver>();
 beforeEach(() => {
   viewerProps.last = null;
+  const setEvents = AnswerSaver.prototype.setEvents;
+  vi.spyOn(AnswerSaver.prototype, 'setEvents').mockImplementation(function (this: AnswerSaver, events) {
+    savers.add(this);
+    setEvents.call(this, events);
+  });
 });
 afterEach(() => {
   cleanup();
+  for (const saver of savers) saver.stop();
+  savers.clear();
   vi.restoreAllMocks();
 });
 
@@ -438,16 +449,32 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
   });
 
   it('NIT-1: back in the tab the page asks the server how much is left and counts from the smaller value', async () => {
+    // The page clock (performance.now) 1 s after the page loaded: the first check is never held back by the 5 s
+    // spacing of checks, however young the page is. Set by the test, so it does not depend on when the file started;
+    // it moves 1 ms per read, so every new time re-renders (a repeated value would leave the timer text as it was).
+    let now = 1_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => (now += 1));
     const fake = api({ 'GET /api/attempts/a1': () => json(attempt(timing(120))) });
+    const reads = () => fake.callsTo('GET', '/api/attempts/a1');
     vi.stubGlobal('fetch', fake.api);
     render(remote(i18n, PATH));
     await question('Která kost je nejdelší?');
     expect(screen.getByRole('timer').textContent).toBe(t('player.timer.minutes', { minutes: 15 }));
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
+    // Focus until the page asks: its listener comes with an effect after the first paint. The 5 s spacing keeps the
+    // focus events after the first effective one from asking again.
+    await waitFor(() => {
+      act(() => void window.dispatchEvent(new Event('focus')));
+      expect(reads()).toHaveLength(1);
     });
     await waitFor(() => expect(screen.getByRole('timer').textContent).toBe(t('player.timer.minutes', { minutes: 2 })));
-    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1);
+    expect(reads()).toHaveLength(1);
+    // Within 5 s of that check the next focus asks nothing; after them it asks again.
+    now += 3_000;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(reads()).toHaveLength(1);
+    now += 3_000;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(reads()).toHaveLength(2));
   });
 });
 
@@ -756,6 +783,9 @@ describe('answering and saving (R48)', () => {
     expect(viewerProps.last?.['areaLabels']).toBe('letters');
     expect(viewerProps.last?.['areaList']).toBe('hidden'); // one letter control on the page: the radios (M3-9 follow-up)
     expect(viewerProps.last).not.toHaveProperty('correctArea'); // nothing of a key during the attempt
+    // #251: the question's texture is shown and the selection drawn on it – never switched to another texture.
+    expect(viewerProps.last?.['activeTextureId']).toBe('t-oblasti');
+    expect(viewerProps.last?.['highlightOn']).toBe('shown');
   });
 
   it('#41: clicking an area on the model picks its letter', async () => {

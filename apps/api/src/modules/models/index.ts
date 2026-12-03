@@ -1,5 +1,6 @@
 // Public API of the `models` module (AR-03). Other modules import only from here.
 export { ModelsModule } from './models.module';
+export { ModelsPublishedCount } from './published-count';
 export {
   MODEL_NAME_SEARCH_LIMIT,
   ModelsPublicApi,

@@ -75,8 +75,8 @@ describe('results listing for a teacher', () => {
     render(remote(i18n, '/quizzes/vysledky'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     await user.click(screen.getByRole('button', { name: new RegExp(t('results.filters.panel')) }));
-    const select = await screen.findByLabelText(t('results.filters.student'), undefined, { timeout: 10_000 });
-    await user.selectOptions(select, 'bart-sub');
+    const group = await screen.findByRole('group', { name: t('results.filters.student') }, { timeout: 10_000 });
+    await user.click(within(group).getByRole('checkbox', { name: 'Bart Student' }));
     expect(currentLocation()).toContain('student=bart-sub');
   });
 });
