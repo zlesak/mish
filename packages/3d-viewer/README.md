@@ -138,6 +138,17 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
     hranu, bez rohů (tam by se dva pruhy překrývaly). Jsou jen pro ukazatel (`tabIndex=-1`: šipky jsou tytéž příkazy,
     Tab by stavěl dvakrát), stisk nebere fokus; hrana, která fokus přesto má, ho předá své šipce, protože s koncem
     čelního pohledu zmizí. Během letu přes jinou stěnu se hrany na okamžik ukážou.
+  - **Přes póly (±Y)**: krok šipkou nebo hranou říká, ze které stěny jde (`view(preset, from)`, `viewDirection`).
+    Nahoru nebo dolů z boční stěny se kamera k pólu přiblíží o vlásek směrem k té stěně, takže stěna, ze které jste
+    přišli, je po „nahoru“ dole a po „dolů“ nahoře: opačná šipka vrátí zpět, tatáž šipka podruhé pokračuje na
+    protější stěnu a let je čisté naklonění (bez otočení o 180°). Vlevo a vpravo na pólu vede tam, kam z původní
+    stěny. Klik na stěnu ±Y a klávesy H / Shift + H mají dál jednu pevnou orientaci (+z nahoře, #268). Let z pólu na
+    protější stěnu se při pevném „nahoru“ kamery o 180° otočit musí.
+  - **Stisk během letu** vychází z cíle letu (po dobu letu, `FLIGHT_MS`; dokud se kamera od cíle nevzdaluje – pak ji
+    převzal uživatel): dva rychlé stisky „Vpravo“ jsou dva kroky. Cílem je i stěna, na kterou se kliklo.
+  - Hrany jsou navíc `aria-hidden` (opakují šipky, s pohledem mizí). Popisek hrany, která zmizela pod ukazatelem,
+    se s koncem čelního pohledu zapomene. V nízké scéně (celá obrazovka v okně pod 360 px výšky, od 480 px šířky)
+    je popisek kostky vlevo od ní, aby nezakryl tlačítka otevřeného panelu.
   Kostka se šipkami má 136 px (`--cube-block`); levý sloupec jí nechává šířku a úzký otevřený vzhled začíná pod ní.
   S otevřeným panelem ovládání (172 px) se vejde i do nejnižší scény (20rem). React se překreslí jen při změně
   sousedů, natočení jde dál rovnou do `transform`.

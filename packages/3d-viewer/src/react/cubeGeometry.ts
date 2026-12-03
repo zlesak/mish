@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_CAMERA_POSITION, DEFAULT_TARGET, type ViewPreset } from '../scene/CameraActions';
+import { DEFAULT_CAMERA_POSITION, DEFAULT_TARGET, viewDirection, type ViewPreset } from '../scene/CameraActions';
 
 /**
  * Geometry of the view cube (VUI): a CSS 3D cube whose faces are the model's axes, turned the way the camera sees them.
@@ -48,6 +48,18 @@ export const DEFAULT_CAMERA_TURN: CameraTurn = (() => {
   const { x, y, z, w } = camera.quaternion;
   return [x, y, z, w] as const;
 })();
+
+/**
+ * The orientation the camera arrives with after `view(preset, from)` (CameraActions): at the view's direction, looking
+ * at the model, up +y. The cube steps from it while the flight there is still on its way.
+ */
+export function viewTurn(preset: ViewPreset, from?: ViewPreset): CameraTurn {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(...viewDirection(preset, from));
+  camera.lookAt(0, 0, 0);
+  const { x, y, z, w } = camera.quaternion;
+  return [x, y, z, w] as const;
+}
 
 /** A number for CSS: 6 decimals, never `-0`. */
 const css = (n: number) => String(Number(n.toFixed(6)) + 0);

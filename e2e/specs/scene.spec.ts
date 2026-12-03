@@ -523,12 +523,17 @@ test(
     await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
     await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
     // #280: straight at −X no other face can be pressed. The right edge of the face in front leads to +Z…
-    const edge = (side: 'up' | 'left' | 'right' | 'down', axis: string) =>
-      cube.getByRole('button', { name: texts.viewer.controls.edge[side].replace('{axis}', axis), exact: true });
+    // The edges are pointer targets only (hidden from assistive technology: the arrows are the same commands).
+    const edge = async (side: 'up' | 'left' | 'right' | 'down', axis: string) => {
+      const strip = cube.locator(`[data-edge="${side}"]`);
+      await expect(strip).toHaveAttribute('aria-label', texts.viewer.controls.edge[side].replace('{axis}', axis));
+      await expect(strip).toHaveAttribute('aria-hidden', 'true');
+      return strip;
+    };
     const arrow = (side: 'up' | 'left' | 'right' | 'down', axis: string) =>
       cube.getByRole('button', { name: texts.viewer.controls.neighbour[side].replace('{axis}', axis), exact: true });
     await showCube();
-    await edge('right', '+Z').click();
+    await (await edge('right', '+Z')).click();
     await expect.poll(frontFace, { message: 'the right edge of −X did not lead to +Z' }).toBe(name('+Z'));
     // …and from +Z every neighbour is one step away, by mouse (arrow) and by keyboard (Enter on an arrow), each time
     // back through the edge or arrow that the new view offers.
@@ -536,17 +541,22 @@ test(
     await arrow('up', '+Y').click();
     await expect.poll(frontFace, { message: 'the up arrow of +Z did not lead to +Y' }).toBe(name('+Y'));
     await showCube();
-    await edge('down', '−Z').click();
-    await expect.poll(frontFace, { message: 'the bottom edge of +Y did not lead to −Z' }).toBe(name('−Z'));
-    await arrow('left', '+X').focus();
+    // Over the top and back: up from +Z arrives with +Z below (not the fixed top view), so the bottom edge returns.
+    await (await edge('down', '+Z')).click();
+    await expect.poll(frontFace, { message: 'the bottom edge of +Y did not lead back to +Z' }).toBe(name('+Z'));
+    await arrow('left', '−X').focus();
     await page.keyboard.press('Enter');
-    await expect.poll(frontFace, { message: 'Enter on the left arrow of −Z did not lead to +X' }).toBe(name('+X'));
-    await expect(arrow('left', '+Z')).toBeFocused();
+    await expect.poll(frontFace, { message: 'Enter on the left arrow of +Z did not lead to −X' }).toBe(name('−X'));
+    await expect(arrow('left', '−Z')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect.poll(frontFace, { message: 'Enter on the left arrow of +X did not lead to +Z' }).toBe(name('+Z'));
+    await expect.poll(frontFace, { message: 'Enter on the left arrow of −X did not lead to −Z' }).toBe(name('−Z'));
+    // Under the model and back up, by keyboard: the up arrow of −Y then names the face it came from.
     await arrow('down', '−Y').focus();
     await page.keyboard.press('Enter');
-    await expect.poll(frontFace, { message: 'Enter on the down arrow of +Z did not lead to −Y' }).toBe(name('−Y'));
+    await expect.poll(frontFace, { message: 'Enter on the down arrow of −Z did not lead to −Y' }).toBe(name('−Y'));
+    await arrow('up', '−Z').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(frontFace, { message: 'Enter on the up arrow of −Y did not lead back to −Z' }).toBe(name('−Z'));
     // A drag beside the cube (not on a face) still turns the model.
     const moved = await settledShot(page);
     await showCube();

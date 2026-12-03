@@ -295,7 +295,9 @@ export const ViewCubeNeighbours: Story = {
       await expectWhole(edge);
     }
     await expectCubeApart(canvasElement);
-    await userEvent.click(await page.findByRole('button', { name: 'Pravá hrana: pohled z −Z' }));
+    const rightEdge = cube.querySelector<HTMLElement>('[data-edge="right"]')!;
+    await expect(rightEdge).toHaveAttribute('aria-label', 'Pravá hrana: pohled z −Z');
+    await userEvent.click(rightEdge);
     await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z −Z'), { timeout: 10_000 });
     await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
     await userEvent.click(await page.findByRole('button', { name: 'Nahoru: pohled z +Y' }));
@@ -419,6 +421,53 @@ export const AppearanceBesideCameraPanel: Story = {
     await expectCubeApart(canvasElement);
     for (const name of ['Oddálit', 'Otočit nahoru', 'Přiblížit', 'Zaměřit oblast', 'Celá obrazovka']) {
       await expectWhole(page.getByRole('button', { name }));
+    }
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/**
+ * #280 (DEVCR m1): fullscreen in a low window (800 × 320). The cube's block and the opened camera panel just fit one
+ * above the other, so the cube's caption is shown beside the cube: it covers no button of the panel.
+ */
+export const LowFullscreenCaption: Story = {
+  tags: ['webgl-render', 'viewport-low'],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Celá obrazovka' }));
+    await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).not.toBeNull());
+    try {
+      await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+      await expectCubeApart(canvasElement);
+      const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
+      const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+      const caption = cube.querySelector<HTMLElement>('[data-tooltip]')!;
+      const buttons = [
+        ...canvasElement.querySelectorAll<HTMLElement>('[data-testid="camera-pad"] button'),
+        page.getByRole('button', { name: 'Skrýt ovládání modelu' }),
+        page.getByRole('button', { name: 'Ukončit celou obrazovku' }),
+      ];
+      await expect(buttons.length).toBe(11);
+      // The longest captions: a face with its key, and the arrow nearest to the panel.
+      for (const control of cube.querySelectorAll<HTMLElement>('[data-axis="-x"], [data-arrow="down"]')) {
+        control.focus();
+        await waitFor(() => expect(caption).toBeVisible());
+        const c = caption.getBoundingClientRect();
+        await expect(c.left).toBeGreaterThanOrEqual(stage.left);
+        await expect(c.bottom).toBeLessThanOrEqual(stage.bottom);
+        for (const button of buttons) {
+          const b = button.getBoundingClientRect();
+          const apart = c.right <= b.left || c.left >= b.right || c.bottom <= b.top || c.top >= b.bottom;
+          await expect(
+            apart,
+            `the caption "${caption.textContent}" lies over ${button.getAttribute('aria-label')}`,
+          ).toBe(true);
+        }
+      }
+      await userEvent.click(page.getByRole('button', { name: 'Skrýt ovládání modelu' }));
+    } finally {
+      await userEvent.click(page.getByRole('button', { name: 'Ukončit celou obrazovku' }));
+      await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).toBeNull());
     }
     (document.activeElement as HTMLElement | null)?.blur();
   },

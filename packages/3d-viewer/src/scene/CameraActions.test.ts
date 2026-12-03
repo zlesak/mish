@@ -5,6 +5,7 @@ import {
   createCameraActions,
   DEFAULT_VIEW_DIRECTION,
   PRESET_DIRECTIONS,
+  viewDirection,
   ROTATE_STEP,
   shortcutFor,
   ZOOM_FACTOR,
@@ -266,6 +267,38 @@ describe('createCameraActions', () => {
       for (const [d] of viewFrom.mock.calls) expect((d as THREE.Vector3).length()).toBeCloseTo(1, 9);
       expect(PRESET_DIRECTIONS['+y'][2]).not.toBe(0);
       expect(PRESET_DIRECTIONS['-y'][2]).not.toBe(0);
+    });
+
+    // #280 (DEVCR M1): an arrow or edge of the view cube steps over a pole and must come back the same way.
+    it('#280 a step to ±Y from a side face approaches the pole a hair towards that face; without one it is the fixed preset', () => {
+      expect([...viewDirection('+y', '+z')]).toEqual([0, 1, 0.01]);
+      expect([...viewDirection('+y', '+x')]).toEqual([0.01, 1, 0]);
+      expect([...viewDirection('+y', '-x')]).toEqual([-0.01, 1, 0]);
+      expect([...viewDirection('-y', '-z')]).toEqual([0, -1, -0.01]);
+      expect([...viewDirection('-y', '+x')]).toEqual([0.01, -1, 0]);
+      // The face click and H / Shift + H: the anatomical orientation of #268, whatever the view before.
+      expect(viewDirection('+y')).toBe(PRESET_DIRECTIONS['+y']);
+      expect(viewDirection('-y')).toBe(PRESET_DIRECTIONS['-y']);
+      // A pole has no side to come from; a side face is seen one way only.
+      expect(viewDirection('+y', '-y')).toBe(PRESET_DIRECTIONS['+y']);
+      expect(viewDirection('+x', '+z')).toBe(PRESET_DIRECTIONS['+x']);
+      expect(viewDirection('-z', '+y')).toBe(PRESET_DIRECTIONS['-z']);
+    });
+
+    it('#280 view(preset, from) asks the scene for that direction; view(preset) for the fixed one', () => {
+      const viewFrom = vi.fn();
+      const { actions } = scene({ viewFrom });
+      actions.view('+y', '+z');
+      actions.view('+y');
+      actions.view('-y', '+x');
+      const sent = viewFrom.mock.calls.map(([d]) =>
+        (d as THREE.Vector3).toArray().map((n) => Math.sign(Number(n.toFixed(6))) + 0),
+      );
+      expect(sent).toEqual([
+        [0, 1, 1],
+        [0, 1, -1],
+        [1, -1, 0],
+      ]);
     });
 
     it('#268 without the scene hook a preset turns the camera around the target, keeping the distance', () => {

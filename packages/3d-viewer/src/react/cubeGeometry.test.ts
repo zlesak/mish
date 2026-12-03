@@ -5,6 +5,7 @@ import {
   DEFAULT_TARGET,
   PRESET_DIRECTIONS,
   VIEW_PRESETS,
+  viewDirection,
   type ViewPreset,
 } from '../scene/CameraActions';
 import {
@@ -15,6 +16,7 @@ import {
   cubeTransform,
   DEFAULT_CAMERA_TURN,
   faceTransform,
+  viewTurn,
 } from './cubeGeometry';
 
 // VUI: the view cube is CSS 3D. Its transform turns the model's axes the way the camera sees them; each face lies on
@@ -120,6 +122,36 @@ describe('#280 neighbours of the view (cubeNavigation)', () => {
     const face = CUBE_FACES.find((f) => f.preset === preset)!;
     expect(CUBE_FACES.find((f) => f.preset === right)!.normal).toEqual(face.right);
     expect(CUBE_FACES.find((f) => f.preset === down)!.normal).toEqual(face.down);
+  });
+
+  // DEVCR M1: over the poles. A step up or down from a side face arrives with that face on the side of the screen it
+  // left by, so the opposite arrow goes back and the same arrow goes on to the face behind.
+  const OPPOSITE: Record<string, ViewPreset> = { '+z': '-z', '-z': '+z', '+x': '-x', '-x': '+x' };
+  it.each(['+z', '-z', '+x', '-x'] as ViewPreset[])(
+    '#280 from %s: up then down, and down then up, return to it; twice the same way reaches the opposite face',
+    (side) => {
+      const start = cubeNavigation(viewTurn(side));
+      const above = cubeNavigation(viewTurn(start.up, side));
+      expect(above).toMatchObject({ front: '+y', faceOn: true, down: side, up: OPPOSITE[side] });
+      const below = cubeNavigation(viewTurn(start.down, side));
+      expect(below).toMatchObject({ front: '-y', faceOn: true, up: side, down: OPPOSITE[side] });
+      // A pure pitch: what was to the left and right of the side face still is.
+      for (const pole of [above, below]) {
+        expect(pole.left).toBe(start.left);
+        expect(pole.right).toBe(start.right);
+      }
+    },
+  );
+
+  it('#280 viewTurn is the orientation the camera arrives with: the scene’s own direction, up +y', () => {
+    for (const preset of VIEW_PRESETS) {
+      const same = (a: readonly number[], b: readonly number[]) =>
+        expect(Math.abs(a.reduce((sum, n, i) => sum + n * b[i]!, 0))).toBeCloseTo(1, 12);
+      same(viewTurn(preset), cameraFrom(viewDirection(preset)));
+      same(viewTurn(preset, '+x'), cameraFrom(viewDirection(preset, '+x')));
+    }
+    // The face click keeps the fixed top view (+z side at the top of the screen).
+    expect(cubeNavigation(viewTurn('+y'))).toMatchObject({ up: '+z', down: '-z', left: '+x', right: '-x' });
   });
 
   it('#280 an oblique view steps from its nearest face (the default 3/4 view: from +Z), and is not face-on', () => {

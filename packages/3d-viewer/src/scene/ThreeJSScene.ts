@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
-import { bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
+import { FLIGHT_MS, bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
 import { DisposalManager } from './DisposalManager';
 import { linkSignals } from './download';
 import { EventManager } from './EventManager';
@@ -113,7 +113,7 @@ export class ThreeJSScene {
   private cameraAnimation: CameraAnimation = {
     active: false,
     start: null,
-    duration: 1500,
+    duration: FLIGHT_MS,
     startPos: null,
     targetPos: null,
     controlsStartTarget: null,

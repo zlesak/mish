@@ -1,7 +1,13 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
-import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ViewPreset } from '../scene/CameraActions';
+import {
+  ARIA_SHORTCUTS,
+  FLIGHT_MS,
+  SHORTCUT_LABELS,
+  type CameraActions,
+  type ViewPreset,
+} from '../scene/CameraActions';
 import {
   CUBE_DIRECTIONS,
   CUBE_FACES,
@@ -9,6 +15,7 @@ import {
   cubeNavigation,
   cubeTransform,
   faceTransform,
+  viewTurn,
   type CameraTurn,
   type CubeDirection,
   type CubeNavigation,
@@ -40,6 +47,20 @@ const ARROW_ICONS: Record<CubeDirection, LucideIcon> = {
   down: ChevronDown,
 };
 
+/** Where the last press is flying the camera, and for how long that is believed. */
+interface Destination {
+  turn: CameraTurn;
+  /** `performance.now()` after which the flight is over, arrived or not. */
+  until: number;
+  /** How near the camera has come to it so far ({@link nearness}). */
+  nearest: number;
+}
+
+/** How alike two orientations are: 1 the same, less the further apart. */
+const nearness = (a: CameraTurn, b: CameraTurn) => Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+
+const withoutEdge = (control: CubeControl | null) => (control?.startsWith('edge:') ? null : control);
+
 const sameNavigation = (a: CubeNavigation, b: CubeNavigation) =>
   a.front === b.front && a.faceOn === b.faceOn && a.right === b.right && a.up === b.up;
 
@@ -57,9 +78,14 @@ const sameNavigation = (a: CubeNavigation, b: CubeNavigation) =>
  * neighbours, both named by the view they go to ("Vlevo: pohled z −X"):
  * - four arrow buttons around the cube, always there and in the tab order. From an oblique view they step from the
  *   nearest face (`cubeNavigation`), so a press always changes the view;
- * - the four edges of the face in front, as buttons while the view is face-on. They are pointer targets (out of the
- *   tab order: the arrows are the same commands, Tab would stop twice) and never take the focus on a press; an edge
- *   focused by other means hands the focus to its arrow, because it goes away as soon as the camera leaves the face.
+ * - the four edges of the face in front, as buttons while the view is face-on. They are pointer targets only: out of
+ *   the tab order and hidden from assistive technology (the arrows are the same commands; the edges come and go with
+ *   the camera), and they never take the focus on a press; an edge focused by other means hands the focus to its
+ *   arrow, because it goes away as soon as the camera leaves the face.
+ *
+ * A step says which face it comes from (`view(preset, from)`): over the top or the bottom the camera arrives with
+ * that face on the side it left by, so "up" then "down" comes back and "up" twice reaches the face behind. Pressed
+ * while a flight is on its way, a step starts from the flight's destination: two quick presses are two steps.
  */
 export function ViewCube({ actions, ref }: ViewCubeProps) {
   const { t } = useTranslation('viewer');
@@ -68,13 +94,11 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
   const arrowsRef = useRef<Partial<Record<CubeDirection, HTMLButtonElement | null>>>({});
   const [navigation, setNavigation] = useState(() => cubeNavigation(DEFAULT_CAMERA_TURN));
   const navigationRef = useRef(navigation);
+  const destinationRef = useRef<Destination | null>(null);
   const [pointed, setPointed] = useState<CubeControl | null>(null);
   const [focused, setFocused] = useState<CubeControl | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  // An edge that went away with its face-on view no longer has a caption.
-  const present = (control: CubeControl | null) =>
-    control?.startsWith('edge:') && !navigation.faceOn ? null : control;
-  const shown = dismissed ? null : (present(focused) ?? present(pointed));
+  const shown = dismissed ? null : (focused ?? pointed);
 
   useLayoutEffect(() => {
     if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turnRef.current);
@@ -86,10 +110,23 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
       turn(turn) {
         turnRef.current = turn;
         if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turn);
+        // Turning away from where the last press was flying to: the user took the camera, the destination is void.
+        const destination = destinationRef.current;
+        if (destination) {
+          const now = nearness(turn, destination.turn);
+          if (now < destination.nearest - 1e-6) destinationRef.current = null;
+          else destination.nearest = now;
+        }
         const next = cubeNavigation(turn);
         if (sameNavigation(next, navigationRef.current)) return;
         navigationRef.current = next;
         setNavigation(next);
+        // The edges unmount without a pointerleave or blur: one of them pointed at or focused is forgotten here, or
+        // its caption would come back with the next face-on view.
+        if (!next.faceOn) {
+          setPointed(withoutEdge);
+          setFocused(withoutEdge);
+        }
       },
     }),
     [],
@@ -143,8 +180,26 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
     onPointerLeave: () => setPointed((current) => (current === control ? null : current)),
   });
 
-  // Where a direction leads is read when pressed, from the last turn the scene reported.
-  const step = (direction: CubeDirection) => actions?.view(cubeNavigation(turnRef.current)[direction]);
+  /** Flies to a view and remembers it as the destination for as long as the flight takes. */
+  const view = (preset: ViewPreset, from?: ViewPreset) => {
+    if (!actions) return;
+    actions.view(preset, from);
+    const turn = viewTurn(preset, from);
+    destinationRef.current = {
+      turn,
+      until: performance.now() + FLIGHT_MS,
+      nearest: nearness(turnRef.current, turn),
+    };
+  };
+
+  // Where a direction leads is read when pressed: from the destination of a flight still on its way (the names show
+  // the face nearest at the moment, a second quick press means "once more"), else from the last turn reported.
+  const step = (direction: CubeDirection) => {
+    const destination = destinationRef.current;
+    const flying = destination && performance.now() < destination.until;
+    const { front, [direction]: target } = cubeNavigation(flying ? destination.turn : turnRef.current);
+    view(target, front);
+  };
 
   const caption = (): string => {
     if (!shown) return '';
@@ -174,7 +229,7 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
               data-axis={face.preset}
               aria-label={faceName(face.preset)}
               aria-keyshortcuts={ARIA_SHORTCUTS[`view:${face.preset}`]}
-              onClick={() => actions?.view(face.preset)}
+              onClick={() => view(face.preset)}
               {...captionOf(`face:${face.preset}`)}
             >
               {face.text}
@@ -189,6 +244,7 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
                 className={styles.cubeEdge}
                 data-edge={direction}
                 tabIndex={-1}
+                aria-hidden="true"
                 aria-label={edgeName(direction)}
                 // A press leaves the focus where it is (the canvas keeps its keys).
                 onMouseDown={(event) => event.preventDefault()}

@@ -606,6 +606,16 @@
   display: none;
 }
 
+/* A low stage (fullscreen in a low window, 800 × 320): below the cube the caption lay over the top row of the opened
+   camera panel (#280, DEVCR m1). There it sits to the left of the cube's block, level with its bottom edge. Not on a
+   narrow one, where it would not fit beside the cube. */
+@media (height < 22.5rem) and (width >= 30rem) {
+  .cubeCaption {
+    inset-block: auto 0;
+    inset-inline-end: calc(100% + var(--mish-space-1));
+  }
+}
+
 .label {
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);

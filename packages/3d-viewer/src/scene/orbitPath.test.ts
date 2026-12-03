@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PRESET_DIRECTIONS } from './CameraActions';
+import { PRESET_DIRECTIONS, viewDirection, type ViewPreset } from './CameraActions';
 import { orbitPoint, type OrbitEnds } from './orbitPath';
 
 // #268 DEVCR M2: preset and default-view flights orbit around the model instead of cutting through it.
@@ -52,6 +52,28 @@ const preset = (name: keyof typeof PRESET_DIRECTIONS, distance = 3) =>
     .multiplyScalar(distance);
 
 describe('orbitPoint (#268 flights around the target)', () => {
+  // #280 (DEVCR M1): the cube's "Nahoru" from the front used to fly to the fixed +Y preset on the −z side, turning the
+  // model half round on the way up.
+  it.each(['+z', '-z', '+x', '-x'] as ViewPreset[])(
+    '#280 a step from %s up or down to the pole is a pure pitch: the azimuth does not change, and neither on the way back',
+    (side) => {
+      for (const pole of ['+y', '-y'] as ViewPreset[]) {
+        const at = (name: readonly number[]) => v(name[0]!, name[1]!, name[2]!).normalize().multiplyScalar(3);
+        const sideAt = at(PRESET_DIRECTIONS[side]);
+        const poleAt = at(viewDirection(pole, side));
+        const azimuth = Math.atan2(sideAt.x, sideAt.z);
+        for (const flight of [ends(sideAt, poleAt), ends(poleAt, sideAt)]) {
+          for (let i = 0; i <= 20; i++) {
+            const position = new THREE.Vector3();
+            orbitPoint(flight, i / 20, position, new THREE.Vector3());
+            const off = Math.atan2(position.x, position.z) - azimuth;
+            expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))).toBeLessThan(1e-6);
+          }
+        }
+      }
+    },
+  );
+
   it('#268 starts and ends exactly at the two camera positions and targets', () => {
     const flight = ends(v(-1.8, 0.6, 2.9), v(0, 0, -4), v(0, 0, 0), v(1, 0, 0));
     const position = new THREE.Vector3();
