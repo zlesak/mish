@@ -612,8 +612,11 @@ describe('VUI overlay controls in the scene', () => {
 
   it('VUI R2 the stylesheet: the rail is capped by the measured room and painted above the camera panel', () => {
     const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
-    const escaped = (selector: string) => selector.replace(/[.[\]'=]/g, '\\$&');
-    const rule = (selector: string) => new RegExp(`${escaped(selector)} \\{([^}]*)\\}`).exec(css)?.[1];
+    // The body of the first rule with exactly this selector – a plain text search, no pattern built from the selector.
+    const rule = (selector: string) => {
+      const start = css.indexOf(`${selector} {`);
+      return start < 0 ? undefined : css.slice(start + selector.length + 2, css.indexOf('}', start));
+    };
     expect(rule('.rail')).toContain('max-block-size: var(--rail-room, none)');
     expect(rule('.rail')).toContain('z-index: var(--rail-layer)');
     expect(rule('.stage')).toContain('--rail-layer: 1');

@@ -326,7 +326,22 @@ for (const [width, colorScheme] of [
 }
 
 /** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
-const canvasShot = async (page: Page) => (await sceneCanvas(page).screenshot()).toString('base64');
+/**
+ * The scene's own picture. The overlays over the canvas (comboboxes, "Vzhled", view cube; `data-scene-overlay`) are
+ * hidden for the shot: on the stack 2 px of the palette icon came out different in every element shot, which kept
+ * `settledShot` from ever settling (VUI R4), and a turned cube must not stand in for a moved camera.
+ */
+const canvasShot = async (page: Page) => {
+  const overlays = page.locator('[data-scene-overlay]');
+  const show = (visibility: string) =>
+    overlays.evaluateAll((els, v) => els.forEach((el) => ((el as HTMLElement).style.visibility = v)), visibility);
+  await show('hidden');
+  try {
+    return (await sceneCanvas(page).screenshot()).toString('base64');
+  } finally {
+    await show('');
+  }
+};
 
 /**
  * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
@@ -453,8 +468,12 @@ test(
     await page.goto(seededPath());
     await expectTexturedModel(page);
     const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
+    // An element shot of the canvas (taller than the window) scrolls the page; the cube sits at the stage's top edge,
+    // so it is brought fully into view before every hit test and press (VUI R4).
+    const showCube = () => cube.evaluate((root) => root.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
     const frontFace = () =>
       cube.evaluate((root) => {
+        root.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         const box = root.querySelector('[data-testid="view-cube"]')!.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
         return hit?.getAttribute('aria-label') ?? null;
@@ -463,14 +482,23 @@ test(
     // The default view looks from the front left: +Z is in the middle of the cube.
     expect(await frontFace()).toBe(name('+Z'));
     const before = await settledShot(page);
-    // The −X face is visible on the left in the default view: press it where it is drawn.
+    // The −X face is visible on the left in the default view: press it where it is drawn – and that point must be
+    // the face itself, not the canvas, another face or an overlay (a face that looks pressable but is not).
+    await showCube();
     const minusX = (await cube.getByRole('button', { name: name('−X') }).boundingBox())!;
-    await page.mouse.click(minusX.x + minusX.width / 3, minusX.y + minusX.height / 2);
-    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
+    const press = { x: minusX.x + minusX.width / 3, y: minusX.y + minusX.height / 2 };
+    const hit = await page.evaluate(({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      return element ? (element.getAttribute('aria-label') ?? `${element.tagName}.${element.className}`) : null;
+    }, press);
+    expect(hit, `what lies at the −X face (${Math.round(press.x)}, ${Math.round(press.y)})`).toBe(name('−X'));
+    await page.mouse.click(press.x, press.y);
     await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
+    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
     // A drag beside the cube (not on a face) still turns the model.
-    const box = (await cube.boundingBox())!;
     const moved = await settledShot(page);
+    await showCube();
+    const box = (await cube.boundingBox())!;
     await page.mouse.move(box.x - 40, box.y + box.height + 40);
     await page.mouse.down();
     await page.mouse.move(box.x - 140, box.y + box.height + 60, { steps: 8 });
