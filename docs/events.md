@@ -132,7 +132,9 @@ Dřívější „události pro analytiku se ve v1 nesbírají“ (ADR 0001, F04)
 
 `version: 1` ([ADR 0007](adr/0007-rozsireni-v11.md)). Postup čtení (R56) a obrázky kapitol (R58) žijí v modulu
 `chapters` a události nepotřebují: postup i vazby obrázků na kapitoly se při smazání kapitoly mažou ve stejném modulu.
-Pokusy dál nic nevydávají (offline fronta R65 je jen v prohlížeči).
+Pokusy ve v1.1 nic nevydávaly (offline fronta R65 je jen v prohlížeči). **Od fáze 3** vydávají zápis postupu čtení
+i pokusy učební události `LearningEventRecorded` (CH-036, ASM-066), viz [Události fáze 3](#události-fáze-3); postup
+čtení sám zůstává provozní a analytika ho nečte.
 
 ### Skupiny (modul `courses`)
 
@@ -201,7 +203,9 @@ interface LearningStatement {
   spojit záznam s `assessment_attempts.userId` triviálně – proto jen pořadí pokusu `c.attempt`. Spojení přes `quizId`
   a čas tím nezmizí: záznamy jsou pseudonymizované, ne anonymní (ADR 0008 R73).
 - `lastMs` = `answers[q].savedAt − startedAt`; `off: true`, když odpověď přišla dávkou po výpadku (R79) – do „došel
-  čas“ se nepočítá.
+  čas“ se nepočítá. Server o offline frontě prohlížeče (R65) nic neví, vidí jen, kdy a jak odpověď přišla: `off` má
+  odpověď, která přišla **v těle odevzdání** (klient tam posílá právě odpovědi, které nestihl uložit, tedy svou frontu),
+  nebo byla uložena **po `deadline`** v toleranci 15 s; její `lastMs` je čas přijetí serverem (AN-3).
 - `c.rel` = verze vydání (server: verze app, klient: `release` z dávky).
 - Slovník sloves a objektů po vrstvách je v ADR 0008 R71; slovesa → IRI ADL `http://adlnet.gov/expapi/verbs/<verb>`,
   objekty → `https://<origin>/xapi/activities/<t>/<id>` (origin z `ANALYTICS_EXPORT_ORIGIN`, AN-9).

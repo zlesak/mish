@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ClientSession, Db } from 'mongodb';
+import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { currentContext } from '../logging/context';
 
@@ -90,7 +90,14 @@ export class DomainEventPublisher {
       aggregate: { type: parsed.aggregate.type, id: parsed.aggregate.id },
       data: input.data,
     };
-    await this.db.collection<OutboxDocument>(OUTBOX_COLLECTION).insertOne(
+    // Through the session's own client (same database): a job handler's transaction runs on the worker's pool
+    // (KIT_WORKER_MONGO, bulkhead), and the driver refuses a session of another client (AN-3, the attempt close job).
+    // `ClientSession.client` is set by the driver on every session but typed internal in mongodb 7; without it (a future
+    // driver) the publisher's own Db is used as before, and the two-client test in outbox.test.ts fails loudly.
+    // Duck-typed, not instanceof: two copies of the driver in one process must not silently fall back.
+    const own = (session as unknown as { readonly client?: Pick<MongoClient, 'db'> }).client;
+    const db = typeof own?.db === 'function' ? own.db(this.db.databaseName) : this.db;
+    await db.collection<OutboxDocument>(OUTBOX_COLLECTION).insertOne(
       {
         _id: envelope.eventId,
         envelope,

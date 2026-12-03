@@ -7,9 +7,18 @@ import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
-import { loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
+import {
+  DomainEventPublisher,
+  learnerKey,
+  LearningEventPublisher,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  ServiceKitModule,
+  type LearningEventData,
+  type OutboxDocument,
+} from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { defaultFlagValues } from '@mish/flags';
@@ -47,6 +56,28 @@ const fakeModels = {
 })
 class FakeTextSearchModule {}
 
+const TEST_LEARNER_KEY = 'mish-test-learner-key-0000000000000000';
+/** The flag `analytics.collect` as the tests set it (off by default, as in production; AN-007). */
+const learningSwitch = { collect: false };
+/** The kit's publisher as the global `analytics` module provides it in the app, bound to the switch above. */
+@Global()
+@Module({
+  providers: [
+    {
+      provide: LearningEventPublisher,
+      inject: [DomainEventPublisher],
+      useFactory: (events: DomainEventPublisher) =>
+        new LearningEventPublisher(events, {
+          key: TEST_LEARNER_KEY,
+          release: 'test',
+          enabled: () => learningSwitch.collect,
+        }),
+    },
+  ],
+  exports: [LearningEventPublisher],
+})
+class LearningTestModule {}
+
 let t: TestDatabase;
 let app: INestApplication;
 let issuer: TestIssuer;
@@ -65,6 +96,7 @@ beforeAll(async () => {
         keys: issuer.keys,
       }),
       FakeTextSearchModule,
+      LearningTestModule,
       FlagsModule.forRoot(defaultFlagValues()),
       UsersModule,
       CoursesModule,
@@ -519,6 +551,137 @@ describe('CH-032 with CRS-016: access that comes only from a group counts, and s
 });
 
 // ------------------------------------------------------------------------------------------- index migration, speed
+
+describe('CH-036: learning events of reading (AN-010…AN-012, AN-007, AN-014)', () => {
+  const outbox = () => t.db.collection<OutboxDocument>(OUTBOX_COLLECTION);
+  const BART_KEY = learnerKey('bart', TEST_LEARNER_KEY);
+  async function learning(): Promise<LearningEventData[]> {
+    const docs = await outbox().find({ 'envelope.type': 'LearningEventRecorded' }).sort({ createdAt: 1 }).toArray();
+    return docs.map((d) => d.envelope.data as LearningEventData);
+  }
+  const summary = async () => (await learning()).map((d) => `${d.v} ${d.o.t} ${d.o.id}${d.o.p ? `<${d.o.p}` : ''}`);
+  /** Moves bart's last visit of ch-1 back by `ms` (the write uses the server's real clock). */
+  const backdate = (ms: number) =>
+    reading().updateOne({ _id: readingId('bart', 'ch-1') }, [
+      { $set: { lastVisited: { $subtract: ['$lastVisited', ms] } } },
+    ]);
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    learningSwitch.collect = true;
+  });
+  afterAll(() => {
+    learningSwitch.collect = false;
+  });
+
+  it('AN-010: opening a chapter is recorded once per 30 min: again after 10 min or just under 30 min → nothing, past 30 min → again', async () => {
+    await seedChapter('ch-1');
+    expect((await put(bart, 'ch-1', { subchapterId: 'h1', read: false })).status).toBe(200);
+    expect((await put(bart, 'ch-1', { subchapterId: 'h2', read: false })).status).toBe(200);
+    expect(await summary()).toEqual(['experienced chapter ch-1']);
+    await backdate(10 * 60_000);
+    await put(bart, 'ch-1', { subchapterId: 'h3', read: false });
+    expect(await summary()).toHaveLength(1);
+    // the write sets lastVisited to now, so each step backdates from the latest visit
+    await backdate(30 * 60_000 - 2_000);
+    await put(bart, 'ch-1', { subchapterId: 'h3', read: false });
+    expect(await summary()).toHaveLength(1);
+    await backdate(31 * 60_000);
+    await put(bart, 'ch-1', { subchapterId: 'h3', read: false });
+    expect(await summary()).toEqual(['experienced chapter ch-1', 'experienced chapter ch-1']);
+    const [first] = await learning();
+    expect(first).toMatchObject({ k: BART_KEY, c: { chapterId: 'ch-1', src: 'server' } });
+    // another chapter is its own first visit
+    await seedChapter('ch-2');
+    await put(bart, 'ch-2', { subchapterId: 'h1', read: false });
+    expect((await summary()).at(-1)).toBe('experienced chapter ch-2');
+  });
+
+  it('AN-011: a subchapter is completed only when the write really adds it: a repeat or read:false adds nothing', async () => {
+    await seedChapter('ch-1');
+    await put(bart, 'ch-1', { subchapterId: 'h2', read: false });
+    await put(bart, 'ch-1', { subchapterId: 'h2', read: true });
+    await put(bart, 'ch-1', { subchapterId: 'h2', read: true });
+    await put(bart, 'ch-1', { subchapterId: 'h3', read: false });
+    await put(bart, 'ch-1', { subchapterId: 'h1', read: true });
+    expect(await summary()).toEqual([
+      'experienced chapter ch-1',
+      'completed subchapter h2<ch-1',
+      'completed subchapter h1<ch-1',
+    ]);
+  });
+
+  it('AN-011: at the 500 limit nothing is added, so nothing is completed (the answer is still 200)', async () => {
+    const many = Array.from({ length: MAX_READ_SUBCHAPTERS + 1 }, (_, i) => h(`n${i}`, 1, `P ${i}`));
+    await seedChapter('ch-1', { blocks: many });
+    await reading().insertOne({
+      _id: readingId('bart', 'ch-1'),
+      userId: 'bart',
+      chapterId: 'ch-1',
+      lastSubchapterId: null,
+      readSubchapterIds: many.slice(0, MAX_READ_SUBCHAPTERS).map((b) => b.id),
+      lastVisited: new Date(),
+    });
+    const res = await put(bart, 'ch-1', { subchapterId: `n${MAX_READ_SUBCHAPTERS}`, read: true });
+    expect(res.status).toBe(200);
+    expect(await summary()).toEqual([]);
+  });
+
+  it('AN-010/AN-011 (S8): 10 simultaneous first writes of the same subchapter → one opening and one completion', async () => {
+    await seedChapter('ch-1');
+    const res = await Promise.all(
+      Array.from({ length: 10 }, () => put(bart, 'ch-1', { subchapterId: 'h2', read: true })),
+    );
+    expect(res.map((r) => r.status)).toEqual(Array<number>(10).fill(200));
+    expect((await summary()).sort()).toEqual(['completed subchapter h2<ch-1', 'experienced chapter ch-1']);
+  });
+
+  it('AN-012: a teacher reading their chapter, an admin and a student who is also teacher or admin record nothing', async () => {
+    await seedChapter('ch-1');
+    for (const who of [alice, carol, () => as('dana', ['student', 'teacher']), () => as('eve', ['student', 'admin'])]) {
+      expect((await put(who, 'ch-1', { subchapterId: 'h1', read: true })).status).toBe(200);
+    }
+    expect(await outbox().countDocuments()).toBe(0);
+    await put(erik, 'ch-1', { subchapterId: 'h1', read: true });
+    expect(await summary()).toEqual(['experienced chapter ch-1', 'completed subchapter h1<ch-1']);
+  });
+
+  it('AN-007: with analytics.collect off nothing is recorded; the progress is written as before', async () => {
+    learningSwitch.collect = false;
+    await seedChapter('ch-1');
+    const res = await put(bart, 'ch-1', { subchapterId: 'h2', read: true });
+    expect(res.body).toMatchObject({ lastSubchapterId: 'h2', readSubchapterIds: ['h2'] });
+    expect(await outbox().countDocuments()).toBe(0);
+  });
+
+  it('AN-014: the write fails after its first event was written → neither the progress nor any event exists', async () => {
+    await seedChapter('ch-1');
+    const publisher = app.get(LearningEventPublisher);
+    const original = publisher.record.bind(publisher);
+    // The opening goes through untouched; the completion fails after its own write. Only if both records and the row
+    // share one transaction does the opening go back too.
+    vi.spyOn(publisher, 'record')
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(async (...args) => {
+        await original(...args);
+        throw new Error('injected failure after the event');
+      });
+    expect((await put(bart, 'ch-1', { subchapterId: 'h2', read: true })).status).toBe(500);
+    expect(await reading().countDocuments()).toBe(0);
+    expect(await outbox().countDocuments()).toBe(0);
+  });
+
+  it('AN-001: the records carry the pseudonym, never the subject; the answer of the operation is unchanged', async () => {
+    await seedChapter('ch-1');
+    const res = await put(bart, 'ch-1', { subchapterId: 'h2', read: true });
+    expect(Object.keys(res.body).sort()).toEqual(['chapterId', 'lastSubchapterId', 'lastVisited', 'readSubchapterIds']);
+    expectShape('ReadingProgress', res.body);
+    const docs = await outbox().find().toArray();
+    expect(docs).toHaveLength(2);
+    expect(JSON.stringify(docs)).not.toContain('bart');
+    expect(docs.every((d) => d.envelope.aggregate.id === BART_KEY)).toBe(true);
+  });
+});
 
 describe('chapter_reading storage', () => {
   it('the migration creates { userId, lastVisited } and { chapterId } indexes; a second run applies nothing', async () => {

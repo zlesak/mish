@@ -85,6 +85,39 @@ describe('DomainEventPublisher (AS-03)', () => {
     expect(await t.db.collection('models').countDocuments()).toBe(0);
   });
 
+  it("writes through the session's own client: a transaction of the worker's pool (bulkhead) commits its event with its data", async () => {
+    // Job handlers run their transaction on the worker's own MongoClient (KIT_WORKER_MONGO), not the request client the
+    // publisher was built with; the driver refuses a session of another client (AN-3: the close job of an attempt).
+    const worker = new MongoClient(t.url, { maxPoolSize: 2 });
+    await worker.connect();
+    try {
+      const write = async (fail: boolean) => {
+        const session = worker.startSession();
+        try {
+          await session.withTransaction(async () => {
+            await worker
+              .db()
+              .collection('models')
+              .insertOne({ _id: `w-${String(fail)}` as never }, { session });
+            await publisher.publish(session, event(`w-${String(fail)}`));
+            if (fail) throw new Error('rolled back after the event');
+          });
+        } finally {
+          await session.endSession();
+        }
+      };
+      await write(false);
+      await expect(write(true)).rejects.toThrow('rolled back');
+      const ids = (await t.db.collection<OutboxDocument>(OUTBOX_COLLECTION).find().toArray()).map(
+        (d) => d.envelope.aggregate.id,
+      );
+      expect(ids).toEqual(['w-false']);
+      expect(await t.db.collection('models').countDocuments()).toBe(1);
+    } finally {
+      await worker.close();
+    }
+  });
+
   it('refuses to publish outside a transaction', async () => {
     const session = t.client.startSession();
     try {
