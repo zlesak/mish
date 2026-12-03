@@ -160,6 +160,44 @@ Then(
   },
 );
 
+Then(
+  'učitelka {string} čte přehled kvízu přes API s analýzou z prvního pokusu bez detailů a bez osobních údajů',
+  async ({ results }, owner: TestUser) => {
+    const api = await apiAs(owner);
+    try {
+      const res = await api.get(`/api/results/overview?quizId=${results.quiz.id}`);
+      expect(res.status()).toBe(200);
+      const body = (await res.json()) as {
+        analysisBasis?: string;
+        questions: { discrimination?: number | null; timedOutShare?: number; wrongAnswers?: unknown[] }[];
+      };
+      expect(body.analysisBasis).toBe('first-attempt');
+      expect(body.questions).toHaveLength(2);
+      for (const q of body.questions) {
+        // AN-020: fewer than 10 students -> null. AN-022: fewer than 5 first attempts -> no wrong-answer detail.
+        expect(q.discrimination).toBeNull();
+        expect(q.wrongAnswers).toEqual([]);
+        // AN-021: a plain share, given even for one student.
+        expect(q.timedOutShare).toBe(0);
+      }
+      // R77: no student identity in the aggregate.
+      expect(JSON.stringify(body)).not.toMatch(/bart/i);
+    } finally {
+      await api.dispose();
+    }
+  },
+);
+
+Then('jiná učitelka {string} čte přehled téhož kvízu přes API a dostane 403', async ({ results }, other: TestUser) => {
+  const api = await apiAs(other);
+  try {
+    // AN-025: the same permission as the overview (result.read-overview): another teacher is refused, not hidden.
+    expect((await api.get(`/api/results/overview?quizId=${results.quiz.id}`)).status()).toBe(403);
+  } finally {
+    await api.dispose();
+  }
+});
+
 When(
   'uživatel {string} otevře své výsledky filtrované podle kapitoly kvízu',
   async ({ page, context, results }, user: TestUser) => {

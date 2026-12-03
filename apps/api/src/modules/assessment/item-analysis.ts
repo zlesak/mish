@@ -1,0 +1,283 @@
+// Question analysis from the stored results (AN-020…AN-025, R75 1, R77, tier T0: no collection, no new data).
+// Pure and deterministic: the same set of results gives the same analysis whatever order they arrive in.
+//
+// Basis (AN-024): the FIRST attempt of every student (earliest `created`, then the lower attempt number). The attempt
+// count and the average of the overview stay counted from all results (ASM-060); only this analysis is first-attempt.
+//
+// Privacy (R77, "no individual under surveillance"): the collector keeps one compact record per student for the
+// duration of one request and the output carries no user id. Free text never leaves the module as typed: it is
+// normalised, cut to MAX_TEXT_LENGTH and shown only when MIN_TEXT_STUDENTS different students gave the very same
+// text; a text only one student wrote is dropped. Choice answers are option ids (no personal content). Counts are not
+// thresholded beyond that because the teacher already sees every individual result of an own quiz (R49); the stricter
+// k >= 5 of R77 applies to analytics collected elsewhere (T1/T2), not to this one.
+import { normalizeSearchText } from '@mish/content';
+
+export const DISCRIMINATION_MIN_STUDENTS = 10;
+export const DISCRIMINATION_GROUP_SHARE = 0.27;
+export const MAX_WRONG_ANSWERS = 5;
+export const MIN_TEXT_STUDENTS = 2;
+/** R73/R75/R77: below this many first attempts in the quiz, no wrong-answer or area detail is given at all. */
+export const MIN_DETAIL_STUDENTS = 5;
+export const MAX_TEXT_LENGTH = 100;
+/** Input guard: a text is cut here before normalising, so one huge answer cannot cost more than a bounded step. */
+const MAX_RAW_TEXT = 2_000;
+
+/** What the analysis reads from a result (a projection of ResultDocument; structural so tests need no full document). */
+export interface AnalysisAnswer {
+  readonly type: string;
+  readonly itemId?: string;
+  readonly itemIds?: readonly string[];
+  readonly text?: string;
+  readonly letter?: string;
+  /** Other fields of the stored answer are not read. */
+  readonly [other: string]: unknown;
+}
+/** The key in the student's terms (only the parts a wrong choice is measured against). */
+export interface AnalysisKey {
+  readonly type: string;
+  readonly itemId?: string;
+  readonly itemIds?: readonly string[];
+  readonly [other: string]: unknown;
+}
+
+export interface AnalysisItem {
+  readonly questionId: string;
+  readonly outcome: 'correct' | 'incorrect' | 'unanswered';
+  readonly question: {
+    readonly type: string;
+    readonly letters?: readonly { readonly letter: string; readonly color: string }[];
+    /** Texture questions: which model and texture the colours belong to (for the area names). */
+    readonly model?: { readonly modelId: string; readonly textureId?: string };
+  };
+  readonly answer: AnalysisAnswer | null;
+  readonly correctAnswer: AnalysisKey;
+}
+
+export interface AnalysisInput {
+  readonly userId: string;
+  readonly percentage: number;
+  readonly created: Date;
+  readonly attemptNumber: number;
+  readonly completion: 'submitted' | 'expired';
+  readonly items: readonly AnalysisItem[];
+}
+
+export interface WrongAnswer {
+  readonly kind: 'item' | 'text';
+  readonly itemId?: string;
+  readonly text?: string;
+  readonly count: number;
+}
+export interface AreaChoice {
+  readonly chosenColor: string;
+  readonly count: number;
+}
+export interface QuestionAnalysis {
+  /** Upper 27 % minus lower 27 % (by percentage) share correct, in [-1, 1]; null below 10 students (AN-020). */
+  readonly discrimination: number | null;
+  /** Share of first results that expired with this question unanswered (AN-021). */
+  readonly timedOutShare: number;
+  readonly wrongAnswers: readonly WrongAnswer[];
+  /** Texture only: how often each area colour was chosen (the correct one included); null for other types. */
+  readonly areaConfusion: readonly AreaChoice[] | null;
+  /** Texture only: the model and texture of the newest first attempt, where the area names are looked up; else null. */
+  readonly texture: { readonly modelId: string; readonly textureId: string } | null;
+}
+
+interface CompactItem {
+  readonly questionId: string;
+  readonly type: string;
+  readonly correct: boolean;
+  readonly unanswered: boolean;
+  /** Wrong option ids (once each) or the normalised text, depending on `type`. */
+  readonly wrong: readonly string[];
+  /** Texture: the colour of the chosen letter in this attempt's own lettering, else null. */
+  readonly color: string | null;
+  readonly texture: { readonly modelId: string; readonly textureId: string } | null;
+  /** What the detail may be pooled over: the type and, for texture, the model and texture (its colour space). */
+  readonly version: string;
+}
+interface CompactResult {
+  readonly userId: string;
+  readonly percentage: number;
+  readonly created: number;
+  readonly attemptNumber: number;
+  readonly expired: boolean;
+  readonly items: readonly CompactItem[];
+}
+
+/** Normalised, cut to MAX_TEXT_LENGTH code points; '' when nothing is left. */
+export function normalizeAnswerText(text: string): string {
+  const norm = normalizeSearchText(text.slice(0, MAX_RAW_TEXT));
+  return Array.from(norm).slice(0, MAX_TEXT_LENGTH).join('').trimEnd();
+}
+
+function compact(item: AnalysisItem): CompactItem {
+  const type = item.question.type;
+  const a = item.answer;
+  const base = {
+    questionId: item.questionId,
+    type,
+    correct: item.outcome === 'correct',
+    unanswered: item.outcome === 'unanswered',
+  };
+  let wrong: string[] = [];
+  let color: string | null = null;
+  if (item.outcome === 'incorrect' && a !== null) {
+    const key = item.correctAnswer;
+    if (type === 'SINGLE_CHOICE' && a.type === 'SINGLE_CHOICE' && a.itemId !== undefined) {
+      if (a.itemId !== key.itemId) wrong = [a.itemId];
+    } else if (type === 'MULTIPLE_CHOICE' && a.type === 'MULTIPLE_CHOICE' && Array.isArray(a.itemIds)) {
+      const ok = new Set(key.itemIds ?? []);
+      wrong = [...new Set(a.itemIds)].filter((id) => !ok.has(id));
+    } else if (type === 'OPEN_TEXT' && a.type === 'OPEN_TEXT' && typeof a.text === 'string') {
+      const text = normalizeAnswerText(a.text);
+      if (text !== '') wrong = [text];
+    }
+  }
+  // The matrix counts every answered texture question (the correct pick too), from the student's answer.
+  if (type === 'TEXTURE_CLICK' && a !== null && a.type === 'TEXTURE_CLICK') {
+    color = item.question.letters?.find((l) => l.letter === a.letter)?.color ?? null;
+  }
+  const m = item.question.model;
+  const texture =
+    type === 'TEXTURE_CLICK' && m !== undefined && typeof m.modelId === 'string' && typeof m.textureId === 'string'
+      ? { modelId: m.modelId, textureId: m.textureId }
+      : null;
+  const version = `${type}|${texture?.modelId ?? ''}|${texture?.textureId ?? ''}`;
+  return { ...base, wrong, color, texture, version };
+}
+
+/**
+ * Keeps one compact record per student: the first attempt. Feed it from a cursor, one result at a time; memory is
+ * bounded by students x questions of one quiz and holds no personal data beyond the id used for ordering/deduping.
+ */
+export class FirstAttemptCollector {
+  private readonly first = new Map<string, CompactResult>();
+
+  add(r: AnalysisInput): void {
+    const created = r.created.getTime();
+    const held = this.first.get(r.userId);
+    if (
+      held !== undefined &&
+      (held.created < created || (held.created === created && held.attemptNumber <= r.attemptNumber))
+    ) {
+      return;
+    }
+    const seen = new Set<string>();
+    const items: CompactItem[] = [];
+    for (const item of r.items) {
+      if (seen.has(item.questionId)) continue;
+      seen.add(item.questionId);
+      items.push(compact(item));
+    }
+    this.first.set(r.userId, {
+      userId: r.userId,
+      percentage: r.percentage,
+      created,
+      attemptNumber: r.attemptNumber,
+      expired: r.completion === 'expired',
+      items,
+    });
+  }
+
+  /** Students with a first attempt. */
+  get size(): number {
+    return this.first.size;
+  }
+
+  /** Deterministic order: best first, ties by user id (only an ordering key, never output). */
+  sorted(): CompactResult[] {
+    return [...this.first.values()].sort(
+      (a, b) => b.percentage - a.percentage || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0),
+    );
+  }
+}
+
+const byCountThenKey = (a: [string, number], b: [string, number]) =>
+  b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+
+export function analyseQuestions(collector: FirstAttemptCollector): Map<string, QuestionAnalysis> {
+  const results = collector.sorted();
+  const n = results.length;
+  const out = new Map<string, QuestionAnalysis>();
+  if (n === 0) return out;
+
+  const g = Math.max(1, Math.round(n * DISCRIMINATION_GROUP_SHARE));
+  const enough = n >= DISCRIMINATION_MIN_STUDENTS;
+  const detail = n >= MIN_DETAIL_STUDENTS;
+  const upper = new Set(enough ? results.slice(0, g) : []);
+  const lower = new Set(enough ? results.slice(n - g) : []);
+
+  // The type a question has now: that of the newest first attempt that has it (questions are edited, ids stay).
+  const newest = new Map<
+    string,
+    { at: number; user: string; type: string; version: string; texture: CompactItem['texture'] }
+  >();
+  for (const r of results) {
+    for (const i of r.items) {
+      const cur = newest.get(i.questionId);
+      if (cur === undefined || r.created > cur.at || (r.created === cur.at && r.userId > cur.user)) {
+        newest.set(i.questionId, {
+          at: r.created,
+          user: r.userId,
+          type: i.type,
+          version: i.version,
+          texture: i.texture,
+        });
+      }
+    }
+  }
+
+  interface Acc {
+    results: number;
+    timedOut: number;
+    up: { n: number; ok: number };
+    low: { n: number; ok: number };
+    wrong: Map<string, number>;
+    colors: Map<string, number>;
+  }
+  const accs = new Map<string, Acc>();
+  for (const r of results) {
+    for (const i of r.items) {
+      let a = accs.get(i.questionId);
+      if (a === undefined) {
+        a = { results: 0, timedOut: 0, up: { n: 0, ok: 0 }, low: { n: 0, ok: 0 }, wrong: new Map(), colors: new Map() };
+        accs.set(i.questionId, a);
+      }
+      a.results += 1;
+      if (r.expired && i.unanswered) a.timedOut += 1;
+      const group = upper.has(r) ? a.up : lower.has(r) ? a.low : null;
+      if (group !== null) {
+        group.n += 1;
+        if (i.correct) group.ok += 1;
+      }
+      // An older version of the question (other type, or re-pointed to another texture: other colours): no detail.
+      if (!detail || i.version !== newest.get(i.questionId)!.version) continue;
+      for (const w of i.wrong) a.wrong.set(w, (a.wrong.get(w) ?? 0) + 1);
+      if (i.color !== null) a.colors.set(i.color, (a.colors.get(i.color) ?? 0) + 1);
+    }
+  }
+
+  for (const [questionId, a] of accs) {
+    const type = newest.get(questionId)!.type;
+    const wrongAnswers: WrongAnswer[] = [...a.wrong]
+      .filter(([, count]) => type !== 'OPEN_TEXT' || count >= MIN_TEXT_STUDENTS)
+      .sort(byCountThenKey)
+      .slice(0, MAX_WRONG_ANSWERS)
+      .map(([key, count]) =>
+        type === 'OPEN_TEXT' ? { kind: 'text', text: key, count } : { kind: 'item', itemId: key, count },
+      );
+    out.set(questionId, {
+      discrimination: enough && a.up.n > 0 && a.low.n > 0 ? a.up.ok / a.up.n - a.low.ok / a.low.n : null,
+      timedOutShare: a.timedOut / a.results,
+      wrongAnswers,
+      areaConfusion:
+        type === 'TEXTURE_CLICK'
+          ? [...a.colors].sort(byCountThenKey).map(([chosenColor, count]) => ({ chosenColor, count }))
+          : null,
+      texture: type === 'TEXTURE_CLICK' ? newest.get(questionId)!.texture : null,
+    });
+  }
+  return out;
+}

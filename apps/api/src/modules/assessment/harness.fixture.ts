@@ -32,7 +32,7 @@ import { runMigrations } from '../../migrations/run-migrations';
 import { defaultFlagValues } from '@mish/flags';
 import { ChaptersPublicApi, ChapterTextSearch } from '../chapters';
 import { FlagsModule } from '../flags';
-import { ModelsPublicApi, type PublishedModelRef } from '../models';
+import { ModelAreaNames, ModelsPublicApi, type PublishedModelRef } from '../models';
 import { UsersPublicApi } from '../users';
 import { AssessmentModule, QuizzesForAssessment, type QuizForAttempt } from './index';
 import { ASSESSMENT_CLOCK } from './time';
@@ -205,6 +205,20 @@ export const fakeModelsApi = {
       : null,
 } as unknown as ModelsPublicApi;
 
+/** AN-023: the area names of the models port, by model and texture (the real one reads the model's CSV). */
+export const areaNamesByTexture = new Map<string, Map<string, string>>([
+  [
+    'm1/t1',
+    new Map([
+      [AREA, 'Lalok'],
+      ['#00ff00', 'Krk'],
+    ]),
+  ],
+]);
+export const fakeAreaNames = {
+  getAreaNames: async (modelId: string, textureId: string) => areaNamesByTexture.get(`${modelId}/${textureId}`) ?? null,
+} as unknown as ModelAreaNames;
+
 /** Chapters for the real `quizzes` module: ch-1 readable by everyone, ch-hidden by nobody. */
 export const fakeChaptersApi = {
   iterateChaptersForIndex: async function* () {},
@@ -322,6 +336,8 @@ export async function startHarness(
   })
     .overrideProvider(ModelsPublicApi)
     .useValue(fakeModelsApi)
+    .overrideProvider(ModelAreaNames)
+    .useValue(fakeAreaNames)
     .overrideProvider(ChaptersPublicApi)
     .useValue(fakeChaptersApi)
     .overrideProvider(UsersPublicApi)

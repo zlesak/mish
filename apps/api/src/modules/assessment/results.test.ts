@@ -1,7 +1,7 @@
 // Results end to end (M3-5 Done): who sees which result (R49, ASM-055) with alice / dana / bart / carol, the owner
 // projection from quiz events (versions, tombstone), correct answers only under R47, the admin's audited reads (Q4),
 // filters (R46), the per-quiz overview (ASM-060), and every matrix cell of the assessment operations over HTTP.
-import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
@@ -21,7 +21,17 @@ import {
   type ResultDocument,
 } from './attempt';
 import { AssessmentPublicApi } from './index';
-import { correctAnswers, expectShape, fullQuiz, K, matrix, startHarness, type Harness } from './harness.fixture';
+import {
+  areaNamesByTexture,
+  AREA,
+  correctAnswers,
+  expectShape,
+  fullQuiz,
+  K,
+  matrix,
+  startHarness,
+  type Harness,
+} from './harness.fixture';
 
 let h: Harness;
 beforeAll(async () => {
@@ -379,6 +389,269 @@ describe('overview (ASM-060, #56)', () => {
     expect((await get('/api/results/overview?quizId=quiz-1', carol)).status).toBe(200);
     expect((await get('/api/results/overview?quizId=nobody-knows', carol)).status).toBe(404);
     expect((await get('/api/results/overview', carol)).status).toBe(400);
+  });
+});
+
+// -------------------------------------------------------------------------------- question analysis (AN-020…AN-025)
+
+describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
+  const GREEN = '#00ff00';
+  const GONE = '#123456';
+  const LETTERS = [
+    { letter: 'A', color: AREA },
+    { letter: 'B', color: GREEN },
+    { letter: 'C', color: GONE },
+  ];
+  const model = { modelId: 'm1', textureId: 't1', fileId: 'f1', version: 3, textures: [] };
+  type Outcome = 'correct' | 'incorrect' | 'unanswered';
+  const item = (
+    questionId: string,
+    type: string,
+    outcome: Outcome,
+    answer: unknown,
+    correctAnswer: unknown,
+    q = {},
+  ) => ({
+    questionId,
+    outcome,
+    points: outcome === 'correct' ? 1 : 0,
+    maxPoints: 1,
+    question: { questionId, number: 1, type, questionText: `Text ${questionId}`, points: 1, ...q },
+    answer,
+    correctAnswer,
+  });
+  const choice = (outcome: Outcome, pick: string | null) =>
+    item(
+      'qc',
+      'SINGLE_CHOICE',
+      outcome,
+      pick === null ? null : { type: 'SINGLE_CHOICE', itemId: pick },
+      { type: 'SINGLE_CHOICE', itemId: 'ok' },
+      { options: [] },
+    );
+  const multi = (outcome: Outcome, picks: string[]) =>
+    item(
+      'qm',
+      'MULTIPLE_CHOICE',
+      outcome,
+      { type: 'MULTIPLE_CHOICE', itemIds: picks },
+      { type: 'MULTIPLE_CHOICE', itemIds: ['m1', 'm2'] },
+      { options: [] },
+    );
+  const typed = (text: string | null) =>
+    item(
+      'qo',
+      'OPEN_TEXT',
+      text === null ? 'unanswered' : 'incorrect',
+      text === null ? null : { type: 'OPEN_TEXT', text },
+      { type: 'OPEN_TEXT', acceptableAnswers: [`${K}-right`], exactMatch: false },
+    );
+  const click = (letter: string | null) =>
+    item(
+      'qt',
+      'TEXTURE_CLICK',
+      letter === null ? 'unanswered' : letter === 'A' ? 'correct' : 'incorrect',
+      letter === null ? null : { type: 'TEXTURE_CLICK', letter },
+      { type: 'TEXTURE_CLICK', letter: 'A' },
+      { model, letters: LETTERS },
+    );
+  let n = 0;
+  async function seed(
+    userId: string,
+    percentage: number,
+    items: unknown[],
+    o: { completion?: 'submitted' | 'expired'; attemptNumber?: number; at?: string; quizId?: string } = {},
+  ) {
+    n += 1;
+    await results().insertOne({
+      _id: `res-${n}`,
+      quizId: o.quizId ?? 'quiz-1',
+      attemptId: `att-${n}`,
+      attemptNumber: o.attemptNumber ?? 1,
+      userId,
+      userName: `Jméno ${userId}`,
+      name: 'Kvíz o mozku',
+      chapterId: 'ch-1',
+      chapterName: 'Mozek',
+      completion: o.completion ?? 'submitted',
+      maxScore: 3,
+      totalScore: 0,
+      percentage,
+      showCorrectAnswers: false,
+      items,
+      created: new Date(o.at ?? `2026-01-15T10:${String(n % 60).padStart(2, '0')}:00.000Z`),
+    } as unknown as ResultDocument);
+  }
+  const overview = async (who = alice) => (await get('/api/results/overview?quizId=quiz-1', who)).body;
+  const q = (o: { questions: Record<string, any>[] }, id: string) => o.questions.find((x) => x.questionId === id)!; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  /** 10 students, best first: s0 … s9 (percentage 100, 90, …, 10). The upper group (3) is s0–s2, the lower s7–s9. */
+  async function tenStudents() {
+    for (let i = 0; i < 10; i++) {
+      const upper = i < 3;
+      const lower = i >= 7;
+      await seed(`s${i}`, 100 - i * 10, [
+        choice(upper ? 'correct' : 'incorrect', upper ? 'ok' : i % 2 === 0 ? 'w1' : 'w2'),
+        typed(i === 3 || i === 4 ? 'Lebka ' : i === 5 ? 'jediný' : i === 6 ? `${K} sám` : null),
+        click(lower ? 'C' : upper ? 'A' : 'B'),
+        // MULTIPLE_CHOICE: the key (m1, m2) is read server side; a pick of the correct ids is never a "wrong answer".
+        i < 5 ? multi('incorrect', ['m1', 'x1']) : multi('correct', ['m1', 'm2']),
+      ]);
+    }
+  }
+  const SAVED = new Map(areaNamesByTexture);
+  beforeEach(async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    areaNamesByTexture.clear();
+    for (const [k, v] of SAVED) areaNamesByTexture.set(k, v);
+  });
+
+  it('AN-020…AN-023: discrimination, wrong answers, normalised text from 2 students, confusion matrix with names; contract shape', async () => {
+    await tenStudents();
+    const o = await overview();
+    expectShape('QuizResultsOverview', o);
+    expect(o.analysisBasis).toBe('first-attempt');
+    // AN-020: n = 10, group 3: upper all correct on qc, lower none -> 1; s0–s2 vs s7–s9 on texture: 3/3 vs 0/3.
+    expect(q(o, 'qc')).toMatchObject({ discrimination: 1, timedOutShare: 0, areaConfusion: null });
+    expect(q(o, 'qt').discrimination).toBe(1);
+    // AN-022: choice: wrong option ids only, most frequent first (w1: s4 s6 s8 = 3, w2: s3 s5 s7 s9 = 4 -> w2 first).
+    expect(q(o, 'qc').wrongAnswers).toEqual([
+      { kind: 'item', itemId: 'w2', count: 4 },
+      { kind: 'item', itemId: 'w1', count: 3 },
+    ]);
+    expect(q(o, 'qm').wrongAnswers).toEqual([{ kind: 'item', itemId: 'x1', count: 5 }]);
+    // Open text: "Lebka " twice -> shown normalised; the single texts (one student each) never.
+    expect(q(o, 'qo').wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 2 }]);
+    expect(JSON.stringify(o)).not.toMatch(/jediný|sám|right/);
+    // AN-023: s0–s2 chose A (correct pick counts too), s3–s6 B, s7–s9 C (no longer in the model -> name null).
+    expect(q(o, 'qt').areaConfusion).toEqual([
+      { chosenColor: GREEN, areaName: 'Krk', count: 4 },
+      { chosenColor: GONE, areaName: null, count: 3 },
+      { chosenColor: AREA, areaName: 'Lalok', count: 3 },
+    ]);
+  });
+
+  it('AN-023: the names come from the model port; a colour the model no longer has is null', async () => {
+    await tenStudents();
+    const o = await overview();
+    // The fixture's m1/t1 names AREA and GREEN; GONE is not there.
+    expect(q(o, 'qt').areaConfusion).toEqual([
+      { chosenColor: GREEN, areaName: 'Krk', count: 4 },
+      { chosenColor: GONE, areaName: null, count: 3 },
+      { chosenColor: AREA, areaName: 'Lalok', count: 3 },
+    ]);
+    areaNamesByTexture.clear();
+    const gone = await overview();
+    expect((q(gone, 'qt').areaConfusion as { areaName: unknown }[]).map((a) => a.areaName)).toEqual([null, null, null]);
+  });
+
+  it('AN-024: the analysis counts the first attempt of each student, the overview counts and average stay from all', async () => {
+    for (let i = 0; i < 10; i++)
+      await seed(`s${i}`, 100 - i * 10, [choice(i < 3 ? 'correct' : 'incorrect', i < 3 ? 'ok' : 'w1')]);
+    // s9 (lowest first attempt) retries later and gets everything right: the second attempt must not change anything.
+    await seed('s9', 100, [choice('correct', 'ok')], { attemptNumber: 2, at: '2026-01-16T10:00:00.000Z' });
+    const o = await overview();
+    expect(o).toMatchObject({ attemptCount: 11, studentCount: 10 });
+    expect(q(o, 'qc')).toMatchObject({ resultCount: 11, discrimination: 1 });
+    expect(q(o, 'qc').wrongAnswers).toEqual([{ kind: 'item', itemId: 'w1', count: 7 }]);
+  });
+
+  it('AN-021: timed-out share = expired first results with the question unanswered; given even for 4 students', async () => {
+    await seed('a1', 50, [choice('unanswered', null)], { completion: 'expired' });
+    await seed('a2', 60, [choice('correct', 'ok')], { completion: 'expired' });
+    await seed('a3', 70, [choice('unanswered', null)]);
+    await seed('a4', 80, [choice('correct', 'ok')]);
+    const o = await overview();
+    expect(q(o, 'qc')).toMatchObject({ timedOutShare: 0.25, discrimination: null });
+  });
+
+  it('AN-022/AN-023 (main 2. 12.): with fewer than 5 first attempts no wrong-answer or matrix detail, from 5 on there is', async () => {
+    const seedMany = async (count: number) => {
+      await results().deleteMany({});
+      for (let i = 0; i < count; i++)
+        await seed(`s${i}`, 90 - i, [typed('Lebka'), click('B'), choice('incorrect', 'w1')]);
+    };
+    await seedMany(4);
+    let o = await overview();
+    expect(q(o, 'qo').wrongAnswers).toEqual([]);
+    expect(q(o, 'qc').wrongAnswers).toEqual([]);
+    expect(q(o, 'qt').areaConfusion).toEqual([]);
+    await seedMany(5);
+    o = await overview();
+    expect(q(o, 'qo').wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 5 }]);
+    expect(q(o, 'qc').wrongAnswers).toEqual([{ kind: 'item', itemId: 'w1', count: 5 }]);
+    expect(q(o, 'qt').areaConfusion).toEqual([{ chosenColor: GREEN, areaName: 'Krk', count: 5 }]);
+  });
+
+  it('AN-024: a question only later attempts have is listed without analysis fields (no first attempt contains it)', async () => {
+    await seed('s0', 50, [choice('correct', 'ok')]);
+    await seed('s0', 60, [choice('correct', 'ok'), typed('x')], { attemptNumber: 2, at: '2026-01-16T10:00:00.000Z' });
+    const o = await overview();
+    expectShape('QuizResultsOverview', o);
+    expect(q(o, 'qo')).not.toHaveProperty('discrimination');
+    expect(q(o, 'qo')).not.toHaveProperty('wrongAnswers');
+    expect(q(o, 'qc')).toHaveProperty('timedOutShare');
+  });
+
+  it('S7/R77: nothing identifying and no answer key in the response, nothing from free text in the log', async () => {
+    await tenStudents();
+    const raw = JSON.stringify(await overview());
+    for (const forbidden of ['s0', 'Jméno', 'att-', 'res-', 'acceptableAnswers', 'correctAnswer', `${K}-right`]) {
+      expect(raw, forbidden).not.toContain(forbidden);
+    }
+    expect(h.log.raw()).not.toMatch(/lebka|jediný|sám/i);
+  });
+
+  it('AN-025: same permissions as the overview: owner and admin 200, other teacher 403, student 403, unknown quiz 404', async () => {
+    await tenStudents();
+    expect((await get('/api/results/overview?quizId=quiz-1', alice)).status).toBe(200);
+    expect((await get('/api/results/overview?quizId=quiz-1', carol)).status).toBe(200);
+    const foreign = await get('/api/results/overview?quizId=quiz-1', dana);
+    expect(foreign.status).toBe(403);
+    expect(JSON.stringify(foreign.body)).not.toMatch(/discrimination|wrongAnswers|areaConfusion|lebka/);
+    const student = await get('/api/results/overview?quizId=quiz-1', bart);
+    expect(student.status).toBe(403);
+    expect(student.body.code).toBe('ROLE_REQUIRED');
+    expect((await get('/api/results/overview?quizId=nobody-knows', alice)).status).toBe(404);
+  });
+
+  it('perf: 300 students x 50 questions answer in under 300 ms (ciMs)', async () => {
+    const docs = Array.from({ length: 300 }, (_, s) => {
+      n += 1;
+      const items = Array.from({ length: 50 }, (_, k) =>
+        k % 5 === 4
+          ? { ...click(['A', 'B', 'C'][(s + k) % 3]!), questionId: `p${k}` }
+          : k % 5 === 3
+            ? { ...typed(`odpověď ${(s + k) % 7}`), questionId: `p${k}` }
+            : { ...choice((s + k) % 3 === 0 ? 'correct' : 'incorrect', `w${(s * k) % 4}`), questionId: `p${k}` },
+      );
+      return {
+        _id: `perf-${n}`,
+        quizId: 'quiz-1',
+        attemptId: `perf-att-${n}`,
+        attemptNumber: 1,
+        userId: `u${s}`,
+        userName: null,
+        name: 'Kvíz o mozku',
+        chapterId: 'ch-1',
+        chapterName: 'Mozek',
+        completion: s % 11 === 0 ? 'expired' : 'submitted',
+        maxScore: 50,
+        totalScore: 0,
+        percentage: (s * 37) % 101,
+        showCorrectAnswers: false,
+        items: items.map((i) => ({ ...i, question: { ...i.question, questionId: i.questionId } })),
+        created: new Date(1_800_000_000_000 + s * 1000),
+      };
+    });
+    await results().insertMany(docs as unknown as ResultDocument[]);
+    await overview(); // warm up (connection, JIT)
+    const started = performance.now();
+    const res = await get('/api/results/overview?quizId=quiz-1', alice);
+    const took = performance.now() - started;
+    expect(res.status).toBe(200);
+    expect(res.body.questions).toHaveLength(50);
+    expect(took).toBeLessThan(ciMs(300));
   });
 });
 

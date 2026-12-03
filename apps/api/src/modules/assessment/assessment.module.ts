@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ModelsModule } from '../models';
 import { QuizzesModule, QuizzesPublicApi } from '../quizzes';
 import { UsersModule } from '../users';
 import { AttemptsController, ResultsController } from './assessment.controller';
@@ -16,8 +17,9 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
 @Module({
   // UsersPublicApi (R32): student names in teachers' result lists. QuizzesPublicApi (M3-4): the quiz with its key for a
   // new attempt and the current showCorrectAnswers (R47); it implements the port this module owns (ports.ts).
+  // ModelsModule (AN-023): `ModelAreaNames`, the area names of a texture for the confusion matrix of the overview.
   // AttemptSnapshotFilesModule (global): the `models` port attempt-snapshot (FILE-028, V11-9), read-only.
-  imports: [UsersModule, QuizzesModule, AttemptSnapshotFilesModule],
+  imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule],
   controllers: [AttemptsController, ResultsController],
   providers: [
     AttemptsService,

@@ -7,6 +7,7 @@ import { ModelsController } from './models.controller';
 import { ModelsService } from './models.service';
 import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER, type ModelsOptions } from './options';
 import { ModelConversion } from './processing/convert/conversion';
+import { ModelAreaNames, ModelAreaNamesImpl } from './area-names';
 import { ModelsPublishedCount } from './published-count';
 import { ModelsPublicApi } from './public-api';
 import { ModelsPublicApiImpl } from './public-api.impl';
@@ -44,7 +45,8 @@ import { UsageConsumer } from './usage.consumer';
     ModelsCleanup,
     { provide: ModelsPublicApi, useClass: ModelsPublicApiImpl },
     { provide: ModelsPublishedCount, useExisting: ModelsService },
+    { provide: ModelAreaNames, useClass: ModelAreaNamesImpl },
   ],
-  exports: [ModelsPublicApi, ModelsPublishedCount],
+  exports: [ModelsPublicApi, ModelsPublishedCount, ModelAreaNames],
 })
 export class ModelsModule {}
