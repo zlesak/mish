@@ -293,7 +293,13 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
   const act = (name: Exclude<keyof CameraActions, 'view'>) => () => actions?.[name]();
 
   return (
-    <div className={styles.controls} role="group" aria-label={t('controls.group')} data-open={open}>
+    <div
+      className={styles.controls}
+      role="group"
+      aria-label={t('controls.group')}
+      data-open={open}
+      data-camera-panel=""
+    >
       <div className={styles.bar}>
         <IconButton
           variant="quiet"

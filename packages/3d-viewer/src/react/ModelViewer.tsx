@@ -32,6 +32,7 @@ import { ViewCube } from './ViewCube';
 import { DEFAULT_CAMERA_TURN, cubeTransform, type CameraTurn } from './cubeGeometry';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
+import { useRailRoom } from './railRoom';
 import { isWebGL2Available } from './webgl';
 import styles from './ModelViewer.module.css';
 
@@ -88,8 +89,9 @@ export interface ModelViewerProps {
    */
   onUnavailable?: (modelId: string) => void;
   /**
-   * The area combobox in the scene's top left corner (#243, VUI; above the model on a phone): shown (default). `collapsible` (M2-8, a chapter on a phone) is kept for
-   * hosts and means the same – the combobox is one line, so it no longer needs folding. `hidden`: no combobox, for a
+   * The area combobox in the scene's top left corner (#243, VUI; above the model on a phone): shown (default).
+   * `collapsible` (M2-8, a chapter on a phone) is kept for hosts and means the same – the combobox is one line, so it
+   * no longer needs folding. `hidden`: no combobox, for a
    * host with its own control of the same selection (the quiz player's letter radios, M3-9) – the selection, its
    * announcement and the correct-area note stay.
    */
@@ -358,6 +360,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [maskOpacity, setMaskOpacity] = useState(0.5);
   /** The view cube follows the camera (VUI): the scene's turns go straight into the cube's transform. */
   const cubeRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  useRailRoom(railRef);
   const turnRef = useRef<CameraTurn>(DEFAULT_CAMERA_TURN);
   /** A highlight requested from outside for a model that is not active yet (#48). */
   const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);
@@ -735,7 +739,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           {/* Over the model (VUI), after the canvas in the DOM: the left rail (texture and area comboboxes, then the
             appearance panel; one column, so they never overlap), the view cube top right, the camera panel bottom
             right. On a phone the comboboxes sit above the model instead (CSS). */}
-          <div className={styles.rail} data-scene-overlay="">
+          <div ref={railRef} className={styles.rail} data-scene-overlay="">
             {pickers ? (
               <div className={styles.pickers} data-testid="scene-pickers">
                 {pickers}

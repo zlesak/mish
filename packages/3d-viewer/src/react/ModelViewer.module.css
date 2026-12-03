@@ -11,6 +11,12 @@
 }
 
 .stage {
+  /* The view cube's size (VUI R2: about 96 px, its labels legible), shared with the narrow appearance panel, which
+     opens below the cube. The overlays' layer: the left rail above the camera panel (DEVCR M1). */
+  --cube-face: 4rem;
+  --cube-box: calc(var(--cube-face) * 1.5);
+  --rail-layer: 1;
+
   position: relative;
   display: grid;
   grid-template-areas: 'stack';
@@ -22,6 +28,9 @@
   min-block-size: 20rem;
   aspect-ratio: 4 / 3;
   overflow: hidden;
+
+  /* The overlays' stacking (the rail above the camera panel) stays inside the stage, below the fullscreen notices. */
+  isolation: isolate;
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface-tint);
@@ -325,8 +334,11 @@
 /* The left rail over the model (VUI): the comboboxes, then the appearance panel, in one column – so the appearance
    never covers the comboboxes – as tall as the stage at most (the appearance scrolls inside). It leaves the right side
    to the view cube and the camera panel, and takes pointer input only on its own controls: a drag beside them turns
-   the model. */
+   the model. Where the stage is too narrow for both, the rail ends above the opened camera panel (--rail-room,
+   railRoom.ts) and is painted above it, so an open "Vzhled" is never covered (VUI R2, DEVCR M1). */
 .rail {
+  position: relative;
+  z-index: var(--rail-layer);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -334,6 +346,7 @@
   gap: var(--mish-space-2);
   inline-size: min(18rem, calc(100% - 8rem));
   min-block-size: 0;
+  max-block-size: var(--rail-room, none);
   margin: var(--mish-space-2);
   pointer-events: none;
 }
@@ -369,7 +382,9 @@
   display: grid;
   gap: var(--mish-space-2);
   inline-size: 100%;
-  min-block-size: 0;
+
+  /* Never squeezed to nothing by a short rail: at least the transparency row stays in view (it scrolls on). */
+  min-block-size: min(7rem, 100%);
   padding: var(--mish-space-2);
   overflow: auto;
   border-radius: var(--mish-radius-md);
@@ -377,13 +392,13 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
-/* View cube (VUI): the model's axes as a CSS 3D cube, top right, turned with the camera (ViewCube, cubeGeometry.ts). Its
-   faces are buttons; faces turned away are hidden and take no clicks, the rest of its box lets drags through. The size
-   follows the target token: a face seen head-on is 1.25 targets, and the face nearest the viewer is never smaller than
-   1.25 / √3 of it (above 24 px, WCAG 2.5.8). No transitions: it follows the camera, which already respects reduced
-   motion. */
+/* View cube (VUI): the model's axes as a CSS 3D cube, top right, turned with the camera (ViewCube, cubeGeometry.ts).
+   Its faces are buttons; faces turned away are hidden and take no clicks, the rest of its box lets drags through. A
+   face seen head-on is 4rem (--cube-face on .stage), the face nearest the viewer never smaller than 4rem / √3 ≈ 37 px;
+   a face seen at a steep angle can be a sliver (+Y in the default view, about 15 px): the accepted WCAG 2.5.8
+   exception – every face is also in the tab order and has its key (VUI R2, DEVCR m4). No transitions: it follows the
+   camera, which already respects reduced motion. */
 .viewCube {
-  --cube-face: calc(var(--mish-size-target-min) * 1.25);
   --cube-half: calc(var(--cube-face) / 2);
 
   position: relative;
@@ -395,8 +410,8 @@
 .cubeSpace {
   display: grid;
   place-items: center;
-  inline-size: calc(var(--cube-face) * 1.5);
-  block-size: calc(var(--cube-face) * 1.5);
+  inline-size: var(--cube-box);
+  block-size: var(--cube-box);
   border-radius: var(--mish-radius-md);
 }
 
@@ -421,8 +436,8 @@
   padding: 0;
   color: var(--mish-color-ink);
   font-family: var(--mish-text-label-family);
-  font-size: var(--mish-text-label-size);
-  font-weight: var(--mish-text-label-weight);
+  font-size: var(--mish-text-h3-size);
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
   pointer-events: auto;
@@ -510,8 +525,9 @@
   max-inline-size: 28rem;
 }
 
-/* Combobox (#243 areas, VUI textures): text box with the swatch of the selection, clear and open buttons, the list below it. Styled
-   like the @mish/ui Select (field border, raised list, tinted active option, info background for the selection). */
+/* Combobox (#243 areas, VUI textures): text box with the swatch of the selection, clear and open buttons, the list
+   below it. Styled like the @mish/ui Select (field border, raised list, tinted active option, info background for the
+   selection). */
 .combo {
   position: relative;
   display: flex;
@@ -675,11 +691,24 @@
   }
 
   .appearanceDock {
+    position: relative;
+    z-index: var(--rail-layer);
     grid-area: stack;
     place-self: start start;
-    inline-size: min(18rem, calc(100% - 8rem));
+    inline-size: auto;
     max-block-size: 100%;
     margin: var(--mish-space-2);
+    pointer-events: none;
+  }
+
+  /* Open, the panel takes the model's width (at 320 px the corner left room for 158 px of it, DEVCR M2) and its
+     height, below the view cube (it would cover the cube's faces), and scrolls inside. */
+  .appearanceDock[data-open='true'] {
+    place-self: stretch;
+  }
+
+  .appearanceDock[data-open='true'] .appearance {
+    margin-block-start: calc(var(--cube-box) - var(--mish-size-target-min));
   }
 
   .controls {

@@ -323,8 +323,9 @@ export const ARIA_SHORTCUTS: Readonly<Record<ShortcutCommand, string>> = {
  * Binds the keyboard to the camera operations.
  *
  * Arrows turn the model, Shift + arrows pan, plus and minus zoom, R restores the default view and letters (P, B, H, Z,
- * Shift + B, Shift + H) pick the preset views — the same operations the control panel offers, so neither route can drift from the other. The area
- * and fullscreen keys are left to the React component (they are not camera operations of the scene).
+ * Shift + B, Shift + H) pick the preset views — the same operations the control panel and the view cube offer, so
+ * neither route can drift from the other. The area and fullscreen keys are left to the React component (they are not
+ * camera operations of the scene).
  *
  * @param target - the canvas, which must be focusable for any of this to be reachable
  * @param actions - the operations to drive

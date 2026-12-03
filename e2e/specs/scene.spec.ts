@@ -445,7 +445,8 @@ test(
 // that axis, and then that face is the one in front (the middle of the cube belongs to it).
 test(
   'the view cube: a face shows the model from its axis and then faces the viewer',
-  { tag: ['@models', '@stack'] },
+  // In every engine (DEVCR m6): the faces are CSS 3D (preserve-3d, backface-visibility), hit-tested by each browser.
+  { tag: ['@models', '@cross-browser', '@stack'] },
   async ({ page, context }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await useSession(context, 'alice');

@@ -5,8 +5,8 @@ import { useTranslation } from '@mish/i18n';
 import styles from './ModelDetail.module.css';
 
 /**
- * The model in the 3D viewer (#20, M2-6) with its texture switch (the viewer's texture combobox, VUI). Its own chunk, so @mish/3d-viewer and
- * three (shared singletons, the 250 kB scene row) load only on a route with a scene.
+ * The model in the 3D viewer (#20, M2-6) with its texture switch (the viewer's texture combobox, VUI). Its own chunk,
+ * so @mish/3d-viewer and three (shared singletons, the 250 kB scene row) load only on a route with a scene.
  */
 export default function Scene({
   model,

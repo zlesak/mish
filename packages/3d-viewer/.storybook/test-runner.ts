@@ -70,6 +70,12 @@ async function clippedTooltips(page: Page): Promise<string[]> {
 
 /** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
 const PHONE = { width: 393, height: 852 };
+/** Stories tagged `viewport-640` and `viewport-320` (VUI R2): 1280 × 900 at 200 % zoom, and the smallest phone. */
+const VIEWPORTS: Record<string, { width: number; height: number }> = {
+  'viewport-393': PHONE,
+  'viewport-640': { width: 640, height: 450 },
+  'viewport-320': { width: 320, height: 568 },
+};
 let defaultViewport: { width: number; height: number } | null = null;
 
 const config: TestRunnerConfig = {
@@ -77,7 +83,8 @@ const config: TestRunnerConfig = {
   async preVisit(page, context) {
     defaultViewport ??= page.viewportSize();
     const { tags } = await getStoryContext(page, context);
-    if (tags.includes('viewport-393')) await page.setViewportSize(PHONE);
+    const sized = tags.find((tag) => tag in VIEWPORTS);
+    if (sized) await page.setViewportSize(VIEWPORTS[sized]!);
     else if (defaultViewport) await page.setViewportSize(defaultViewport);
   },
   async postVisit(page, context) {

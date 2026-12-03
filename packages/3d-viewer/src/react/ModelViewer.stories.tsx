@@ -244,3 +244,82 @@ export const Phone: Story = {
     await expect(cube.right).toBeLessThanOrEqual(model.right + 1);
   },
 };
+
+/**
+ * Every control of the open "Vzhled" panel can be reached and is not covered (VUI R2, DEVCR M1/M2, WCAG 2.4.11):
+ * scrolled into view inside its panel, the middle and the four corners of each hit the control itself.
+ */
+async function expectAppearanceUnobscured(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  const panel = page.getByRole('group', { name: 'Vzhled scény' });
+  const fields = [
+    page.getByLabelText('Průhlednost zvýraznění'),
+    page.getByLabelText('Pozadí'),
+    page.getByLabelText('Barva pozadí'),
+    panel.querySelector('output')!,
+  ];
+  for (const field of fields) {
+    field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const r = field.getBoundingClientRect();
+    const points = [
+      [r.left + r.width / 2, r.top + r.height / 2],
+      [r.left + 3, r.top + 3],
+      [r.right - 3, r.top + 3],
+      [r.left + 3, r.bottom - 3],
+      [r.right - 3, r.bottom - 3],
+    ] as const;
+    for (const [x, y] of points) {
+      const hit = document.elementFromPoint(x, y);
+      await expect(hit && field.contains(hit), `${field.tagName} at ${Math.round(x)},${Math.round(y)}`).toBe(true);
+    }
+  }
+  // Nothing of the panel only reachable by scrolling sideways (320 px, WCAG 1.4.10).
+  await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+}
+
+/** Opens "Vzhled" with the colour background (its longest content) and both comboboxes above it. */
+async function openAppearance(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  await userEvent.click(page.getByRole('combobox', { name: 'Textura modelu' }));
+  await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
+  await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
+  await userEvent.selectOptions(page.getByLabelText('Pozadí'), 'color');
+}
+
+/**
+ * 640 px (1280 px at 200 % zoom), the desktop layout: the rail (two comboboxes, "Vzhled") and the opened camera panel
+ * share the stage's width. The rail ends above the panel and is painted above it (DEVCR M1).
+ */
+export const AppearanceBesideCameraPanel: Story = {
+  tags: ['webgl-render', 'viewport-640'],
+  render: (args) => <WithTextureSwitch {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await expect(page.getByRole('button', { name: 'Skrýt ovládání modelu' })).toBeVisible();
+    await openAppearance(canvasElement);
+    await expectAppearanceUnobscured(canvasElement);
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/** 320 px: the open panel is as wide as the model; in fullscreen it ends above the bar below it (DEVCR M2, M1). */
+export const AppearancePhone320: Story = {
+  tags: ['webgl-render', 'viewport-320'],
+  render: (args) => <WithTextureSwitch {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await openAppearance(canvasElement);
+    await expectAppearanceUnobscured(canvasElement);
+    const model = (await page.findByRole('application')).getBoundingClientRect();
+    const panel = page.getByRole('group', { name: 'Vzhled scény' }).getBoundingClientRect();
+    await expect(panel.width).toBeGreaterThanOrEqual(model.width - 2 * 8 - 1);
+    // Fullscreen on the phone (here the refused request's fallback: the play's click is not a user gesture).
+    await userEvent.click(page.getByRole('button', { name: 'Celá obrazovka' }));
+    await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).not.toBeNull());
+    await expectAppearanceUnobscured(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Ukončit celou obrazovku' }));
+    await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).toBeNull());
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};

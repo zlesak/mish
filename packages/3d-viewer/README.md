@@ -112,14 +112,21 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   Bez WebGL 2 jsou obě pole obyčejné prvky pod hlášením. Na telefonu jsou pole nad modelem (překryla by třetinu
   čtverce).
 - **Vzhled** (průhlednost zvýraznění, pozadí) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
-  s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje.
+  s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje. Kde se levý
+  sloupec a otevřený panel ovládání nevejdou vedle sebe (640–700 px, tj. i 1280 px při 200 % zoomu), sloupec končí nad
+  panelem ovládání (`--rail-room`, `src/react/railRoom.ts`) a vzhled se v něm posouvá; je navíc vykreslený nad
+  panelem, takže ho nic nezakryje. Na telefonu je otevřený vzhled široký jako model, pod kostkou, a končí nad lištou
+  ovládání (i na celé obrazovce). Příběhy `AppearanceBesideCameraPanel` (640 px) a `AppearancePhone320` (320 px a celá
+  obrazovka) ověřují, že každé pole je nezakryté.
 - **Kostka os** vpravo nahoře (`ViewCube`, geometrie v `src/react/cubeGeometry.ts`) je CSS 3D, žádný druhý WebGL
   kontext: scéna hlásí natočení kamery (`SceneCallbacks.onCameraTurn`, jen když se změnilo) a kostka ho zapíše přímo
   do `transform` (bez renderu Reactu za snímek). Stěny jsou tlačítka „Pohled z +X“ … „Pohled z −Z“ a letí jako
   předvolby (`actions.view`). Odvrácené stěny jsou skryté a neberou kliknutí; tažení vedle kostky dál otáčí modelem.
   Všech šest stěn je v pevném pořadí v Tabu; fokus na odvrácené stěně ukáže rámeček kolem kostky a popisek se jménem
-  a klávesou (Escape ho skryje). Stěna vidět zpředu má 1,25 × cílovou velikost, nejbližší stěna nikdy méně než
-  1,25/√3 z ní (nad 24 px). Šikmo viděné stěny mohou být užší – stejnou funkci mají klávesy a čelní stěna.
+  a klávesou (Escape ho skryje). Kostka má asi 96 px (stěna zpředu 4rem, popisky velikosti h3), nejbližší stěna nikdy
+  méně než 4rem/√3 ≈ 37 px. Šikmo viděná stěna může být jen proužek (ve výchozím pohledu +Y, asi 94 × 16 px): přijatá
+  výjimka WCAG 2.5.8 (rovnocenný ovládací prvek) – každá stěna je v Tabu a má klávesu (P, B, H, Z, Shift + B,
+  Shift + H).
 - Scéna nikdy neroluje (oříznutý obsah by se při fokusu posunul) a má jeden sloupec široký jako ona (plátno po zúžení
   okna jinak na chvíli rozšířilo sloupec a vytlačilo kostku ven).
 

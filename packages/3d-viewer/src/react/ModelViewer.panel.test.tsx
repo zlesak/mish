@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SceneCallbacks } from '../scene/types';
 import type { ViewerSelection } from '../scene/ViewerController';
 import { chooseArea } from '../test/areas';
@@ -503,6 +503,116 @@ describe('VUI overlay controls in the scene', () => {
     stage.scrollTop = 5;
     fireEvent.scroll(stage);
     expect([stage.scrollLeft, stage.scrollTop]).toEqual([0, 0]);
+  });
+
+  it('VUI R2 (DEVCR M3): without WebGL the texture combobox comes before the areas and reports a choice', async () => {
+    const user = userEvent.setup();
+    const onTextureChange = vi.fn();
+    const { container } = await renderWithI18n(
+      <ModelViewer
+        models={[{ id: 'femur', url: '/api/models/femur/files/f1' }]}
+        activeModelId="femur"
+        activeTextureId="parts1"
+        areas={areas}
+        detectWebGL2={() => false}
+        textures={textures}
+        onTextureChange={onTextureChange}
+      />,
+    );
+    expect(container.querySelector('[data-viewer-state="fallback"]')).not.toBeNull();
+    const boxes = screen.getAllByRole('combobox');
+    expect(boxes).toEqual([textureCombobox(), areaCombobox()]);
+    await user.click(textureCombobox()!);
+    await user.click(screen.getByRole('option', { name: 'Svaly' }));
+    expect(onTextureChange).toHaveBeenCalledWith('parts2');
+  });
+
+  it('VUI R2 (DEVCR m5): typing into a closed combobox measures the room too (a keyboard user never clicks)', async () => {
+    const user = userEvent.setup();
+    const { container } = await viewer();
+    const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
+    const combo = areaCombobox().parentElement!;
+    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 400));
+    vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 300, 44));
+    act(() => areaCombobox().focus());
+    await user.keyboard('k');
+    const list = document.getElementById(areaCombobox().getAttribute('aria-controls')!)!;
+    expect(list.hidden).toBe(false);
+    expect(list.style.getPropertyValue('--combo-room')).toBe(`${400 - 94 - 8}px`);
+  });
+
+  it('VUI R2 (DEVCR m5): an Escape an inner control already took leaves the cube caption shown', async () => {
+    await viewer();
+    const face = screen.getByRole('button', { name: 'Pohled z +Z' });
+    const caption = screen
+      .getByRole('group', { name: 'Pohledy z os X, Y a Z' })
+      .querySelector<HTMLElement>('[data-tooltip]')!;
+    fireEvent.pointerEnter(face);
+    expect(caption.hidden).toBe(false);
+    // A combobox (React) consumed this Escape: it closed its list, the caption stays.
+    const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    taken.preventDefault();
+    act(() => void areaCombobox().dispatchEvent(taken));
+    expect(caption.hidden).toBe(false);
+  });
+
+  describe('VUI R2 (DEVCR M1): the rail ends above the camera panel where they would overlap', () => {
+    const observers: Array<{ callback: () => void; targets: Element[] }> = [];
+    const Original = globalThis.ResizeObserver;
+    beforeEach(() => {
+      observers.length = 0;
+      globalThis.ResizeObserver = class {
+        targets: Element[] = [];
+        constructor(public callback: () => void) {
+          observers.push(this);
+        }
+        observe(target: Element) {
+          this.targets.push(target);
+        }
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof ResizeObserver;
+    });
+    afterEach(() => {
+      globalThis.ResizeObserver = Original;
+    });
+
+    it('VUI R2 measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
+      const { container } = await viewer();
+      const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
+      const rail = screen.getByTestId('scene-pickers').parentElement!;
+      const panel = screen.getByRole('group', { name: 'Ovládání modelu' });
+      const watched = observers.flatMap((o) => o.targets);
+      expect(watched).toEqual(expect.arrayContaining([stage, panel]));
+      const resize = () => act(() => observers.forEach((o) => o.callback()));
+      // 640 px stage (1280 px at 200 %): the rail (8..296) reaches over the open panel (269..632, from y 322).
+      vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 288, 464));
+      const panelBox = vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(269, 322, 363, 150));
+      resize();
+      expect(rail.style.getPropertyValue('--rail-room')).toBe(`${322 - 8 - 8}px`);
+      // Folded, the panel is a narrow bar at the right: the rail takes the stage's height again.
+      panelBox.mockReturnValue(new DOMRect(560, 370, 72, 102));
+      resize();
+      expect(rail.style.getPropertyValue('--rail-room')).toBe('');
+      // Narrow layout: the rail is `display: contents` (no box), the panel is below the model – nothing to cap.
+      panelBox.mockReturnValue(new DOMRect(0, 322, 320, 150));
+      vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0));
+      resize();
+      expect(rail.style.getPropertyValue('--rail-room')).toBe('');
+    });
+  });
+
+  it('VUI R2 the stylesheet: the rail is capped by the measured room and painted above the camera panel', () => {
+    const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+    const escaped = (selector: string) => selector.replace(/[.[\]'=]/g, '\\$&');
+    const rule = (selector: string) => new RegExp(`${escaped(selector)} \\{([^}]*)\\}`).exec(css)?.[1];
+    expect(rule('.rail')).toContain('max-block-size: var(--rail-room, none)');
+    expect(rule('.rail')).toContain('z-index: var(--rail-layer)');
+    expect(rule('.stage')).toContain('--rail-layer: 1');
+    // Its own stacking context: the rail stays below the fullscreen notices, which lie over the stage.
+    expect(rule('.stage')).toContain('isolation: isolate');
+    // Narrow: the open panel takes the stage width (320 px, DEVCR M2), above the bar below the model.
+    expect(rule(".appearanceDock[data-open='true']")).toContain('place-self: stretch');
   });
 
   it('VUI Shift + B and Shift + H show −X and −Y from anywhere in the stage; the hint names them', async () => {
