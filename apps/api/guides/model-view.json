@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Modelem otáčejte tažením myší nebo šipkami, přibližujte kolečkem nebo klávesami + a −, klávesa R ho vycentruje. Stejné příkazy mají tlačítka v pravém dolním rohu scény.",
+            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Klávesa R vrátí výchozí pohled, P, B, H a Z ukážou model zepředu, zboku, shora a zezadu, O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu ve scéně; na telefonu je panel pod modelem sbalený do jedné lišty a otevře ho tlačítko <b>Zobrazit ovládání modelu</b>.",
             "meta": {},
             "items": []
           }

@@ -2,7 +2,7 @@
   "scene": {
     "label": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá⟧",
     "labelWithName": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá: {name}⟧",
-    "hint": "⟦Kláávěšňííčě: šíípký óóťáčěějí móóďělěěm, + á − přííblížůůjí, Ř výýčěňťřůůjě.⟧"
+    "hint": "⟦Kláávěšňííčě: šíípký óóťáčěějí móóďělěěm, Šhífť + šíípký jíím póšóóůváájí, + áá − příblíížůjíí, Ř vřáťíí výčhóóží póóhlěď, ÓÓ žáměěří výýbřáňóóů óóblášť, P, B, H áá Ž ůkáážóůů móďěěl žěpřěěďů, žbóóků, šhóóřá áá žěžááďů, F přěěpňě čěělóůů óbřáážóvkůů.⟧"
   },
   "controls": {
     "group": "⟦ÓÓvláďááňí móóďělůů⟧",
@@ -14,7 +14,22 @@
     "rotateRight": "⟦ÓÓťóčííť vpřávóó⟧",
     "zoomIn": "⟦Přííblížííť⟧",
     "zoomOut": "⟦ÓÓďďálííť⟧",
-    "reset": "⟦Výýčěňťřóóváť kááměřůů ňá móóďěl⟧"
+    "reset": "⟦Výýčhóžíí póhlěěď⟧",
+    "rotatePad": "⟦ÓÓťáčěěňí áá příblíížěňíí⟧",
+    "panPad": "⟦Póóšůň⟧",
+    "panUp": "⟦Póóšůňóóůť ňááhóřůů⟧",
+    "panDown": "⟦Póóšůňóóůť ďóólů⟧",
+    "panLeft": "⟦Póóšůňóóůť vlěěvó⟧",
+    "panRight": "⟦Póóšůňóóůť vpřáávó⟧",
+    "focusArea": "⟦Žááměřííť óbláášť⟧",
+    "views": "⟦Přěěďvólěěňé póóhlěďýý⟧",
+    "viewFront": "⟦Žěěpřěďůů⟧",
+    "viewSide": "⟦Žbóóků⟧",
+    "viewTop": "⟦Šhóóřá⟧",
+    "viewBack": "⟦Žěěžáďůů⟧",
+    "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
+    "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
+    "shortcut": "⟦{label} ({key})⟧"
   },
   "appearance": {
     "show": "⟦Žóóbřážííť vžhlěď⟧",

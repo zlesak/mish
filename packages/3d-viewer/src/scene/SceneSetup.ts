@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DEFAULT_CAMERA_POSITION, DEFAULT_TARGET } from './CameraActions';
 
 /** Factories of the Three.js objects of one scene (ported from the old `utils/SceneSetup.ts`). */
 export const SceneSetup = {
@@ -11,7 +12,7 @@ export const SceneSetup = {
     far = 20000,
   ): THREE.PerspectiveCamera {
     const camera = new THREE.PerspectiveCamera(fov, aspect, near, far);
-    camera.position.set(-1.8, 0.6, 2.7);
+    camera.position.set(...DEFAULT_CAMERA_POSITION);
     return camera;
   },
 
@@ -39,7 +40,10 @@ export const SceneSetup = {
     return new THREE.AmbientLight(color, intensity);
   },
 
-  /** Orbit controls: damping, zoom to cursor; distances are widened per model by the scene. */
+  /**
+   * Orbit controls: damping, zoom to cursor; distances are widened per model by the scene. Touch (#268): one finger
+   * rotates, two fingers pinch-zoom and pan together; the pan moves in the plane of the screen.
+   */
   createControls(camera: THREE.PerspectiveCamera, domElement: HTMLElement): OrbitControls {
     const controls = new OrbitControls(camera, domElement);
     controls.enabled = true;
@@ -48,23 +52,28 @@ export const SceneSetup = {
     controls.autoRotate = true;
     controls.enableZoom = true;
     controls.zoomToCursor = true;
-    controls.target.set(0, 0, -0.2);
+    controls.target.set(...DEFAULT_TARGET);
     controls.autoRotateSpeed = 0;
     controls.enableDamping = true;
     controls.dampingFactor = 0.2;
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.update();
     return controls;
   },
 
   /**
    * Camera position and target that fit `box` into the frustum (FOV and aspect), keeping the current viewing
-   * direction. Sphere-based, so long or tall models are not clipped in any orientation. No animation here.
+   * direction – or from `direction` (unit vector from the box towards the camera; the preset views, #268).
+   * Sphere-based, so long or tall models are not clipped in any orientation. No animation here.
    */
   fitCameraToBox(
     camera: THREE.PerspectiveCamera,
     controls: Pick<OrbitControls, 'target'>,
     box: THREE.Box3,
     margin = 1.2,
+    direction?: THREE.Vector3,
   ): { center: THREE.Vector3; targetPos: THREE.Vector3; radius: number } {
     const center = box.getCenter(new THREE.Vector3());
     const sphere = box.getBoundingSphere(new THREE.Sphere());
@@ -76,9 +85,9 @@ export const SceneSetup = {
     const radius = Math.max(sphere.radius, 0.01);
     const distance = (radius / Math.sin(minHalfFov)) * margin;
 
-    const direction = camera.position.clone().sub(controls.target).normalize();
-    if (direction.lengthSq() === 0) direction.set(1, 0.5, 1).normalize();
+    const view = direction ? direction.clone().normalize() : camera.position.clone().sub(controls.target).normalize();
+    if (view.lengthSq() === 0) view.set(1, 0.5, 1).normalize();
 
-    return { center, targetPos: center.clone().add(direction.multiplyScalar(distance)), radius };
+    return { center, targetPos: center.clone().add(view.multiplyScalar(distance)), radius };
   },
 };

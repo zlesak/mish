@@ -43,6 +43,7 @@ async function clippedTooltips(page: Page): Promise<string[]> {
     const problems: string[] = [];
     for (const button of document.querySelectorAll<HTMLElement>('[data-tip-anchor] button')) {
       if (!button.offsetParent) continue; // panel collapsed or hidden
+      if ((button as HTMLButtonElement).disabled) continue; // not focusable ("Zaměřit oblast" without an area)
       button.focus();
       await frame();
       const tip = button.closest('[data-tip-anchor]')?.querySelector<HTMLElement>('[data-tooltip]');
@@ -63,8 +64,18 @@ async function clippedTooltips(page: Page): Promise<string[]> {
   });
 }
 
+/** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
+const PHONE = { width: 393, height: 852 };
+let defaultViewport: { width: number; height: number } | null = null;
+
 const config: TestRunnerConfig = {
   tags: { skip: ['skip-test'] },
+  async preVisit(page, context) {
+    defaultViewport ??= page.viewportSize();
+    const { tags } = await getStoryContext(page, context);
+    if (tags.includes('viewport-393')) await page.setViewportSize(PHONE);
+    else if (defaultViewport) await page.setViewportSize(defaultViewport);
+  },
   async postVisit(page, context) {
     const problems: string[] = [];
     const { tags, parameters } = await getStoryContext(page, context);

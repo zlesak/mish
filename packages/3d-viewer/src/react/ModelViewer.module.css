@@ -26,6 +26,53 @@
   grid-area: stack;
 }
 
+/* Fullscreen (#268): one element holds the stage, the hint and the viewer's notices. It fills the screen by the
+   Fullscreen API, or where there is none (iPhone Safari) by covering the window (`data-fullscreen="fallback"`).
+   `[data-fullscreen]`, set for both modes on it and on the stage, also covers Safari's prefixed API, which
+   :fullscreen does not match. Outside fullscreen it lays its children out like the viewer does. */
+.fullscreenRoot {
+  display: grid;
+  gap: var(--mish-space-3);
+  min-inline-size: 0;
+}
+
+.fullscreenRoot[data-fullscreen] {
+  position: relative;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+}
+
+.fullscreenRoot[data-fullscreen='fallback'] {
+  position: fixed;
+  z-index: var(--mish-z-overlay);
+  inset: 0;
+}
+
+.stage[data-fullscreen] {
+  aspect-ratio: auto;
+  min-block-size: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.notices {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+.notices:empty {
+  display: none;
+}
+
+/* In fullscreen the notices (error, cancelled, not available) lie over the stage (after it, so above the canvas and
+   the panel): the page below is out of reach (#268, DEVCR R2 m2). The same element as below the stage, so an alert is
+   not announced again and a focused Retry keeps the focus (DEVCR R3). */
+.fullscreenRoot[data-fullscreen] .notices {
+  position: absolute;
+  inset-block-start: var(--mish-space-4);
+  inset-inline: var(--mish-space-4);
+}
+
 .canvasHost {
   min-inline-size: 0;
   min-block-size: 0;
@@ -52,6 +99,11 @@
   font-family: var(--mish-text-small-family);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
+}
+
+/* In fullscreen the canvas keeps the hint as its description (aria-describedby reads hidden text too). */
+.fullscreenRoot[data-fullscreen] .hint {
+  display: none;
 }
 
 .correctNote {
@@ -107,11 +159,27 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
+.bar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--mish-space-1);
+}
+
 .collapse {
   flex-shrink: 0;
 }
 
 .collapseText {
+  display: none;
+}
+
+.wideIcon,
+.narrowIcon {
+  display: inline-flex;
+}
+
+.narrowIcon {
   display: none;
 }
 
@@ -126,12 +194,28 @@
   display: none;
 }
 
+.pads {
+  display: flex;
+  gap: var(--mish-space-2);
+}
+
 .pad {
   display: grid;
   grid-template-areas:
     'zoomOut up zoomIn'
     'left reset right'
     '. down .';
+  grid-template-columns: repeat(3, var(--mish-size-target-min));
+  grid-auto-rows: var(--mish-size-target-min);
+  gap: var(--mish-space-1);
+}
+
+.panPad {
+  display: grid;
+  grid-template-areas:
+    '. panUp .'
+    'panLeft focus panRight'
+    '. panDown .';
   grid-template-columns: repeat(3, var(--mish-size-target-min));
   grid-auto-rows: var(--mish-size-target-min);
   gap: var(--mish-space-1);
@@ -169,6 +253,26 @@
   grid-area: zoomOut;
 }
 
+.padCell[data-area='panUp'] > * {
+  grid-area: panUp;
+}
+
+.padCell[data-area='panDown'] > * {
+  grid-area: panDown;
+}
+
+.padCell[data-area='panLeft'] > * {
+  grid-area: panLeft;
+}
+
+.padCell[data-area='panRight'] > * {
+  grid-area: panRight;
+}
+
+.padCell[data-area='focus'] > * {
+  grid-area: focus;
+}
+
 .padButton {
   padding: 0;
 }
@@ -181,6 +285,24 @@
 .padCell > .tipAnchor > :first-child {
   inline-size: 100%;
   block-size: 100%;
+}
+
+/* Preset views (#268): four equal text buttons under the pads, as wide as the pads together. */
+.views {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--mish-space-1);
+  inline-size: 100%;
+}
+
+.views > .tipAnchor {
+  min-inline-size: 0;
+}
+
+.views .viewButton {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: var(--mish-space-1);
 }
 
 .tooltip {
@@ -401,8 +523,8 @@
 }
 
 /* Narrow screens (WCAG 1.4.10 at 320 px, #255 phones): the model is a full-width square (at most 70 % of the screen
-   height) and the control panel goes below it instead of covering it; the panel starts folded (ViewerControls) and,
-   opened, puts the pad and the appearance button side by side. */
+   height) and the control panel goes below it instead of covering it; the panel starts folded to one bar
+   (ViewerControls) and, opened, wraps below the bar at full width: the two pads side by side, then the views. */
 @media (width < 40rem) {
   .stage {
     grid-template-areas:
@@ -419,6 +541,7 @@
   }
 
   .controls {
+    flex-wrap: wrap;
     grid-area: below;
     justify-self: stretch;
     justify-content: center;
@@ -428,21 +551,40 @@
     box-shadow: none;
   }
 
+  /* Folded, the controls are one bar: the toggle (with its text) and fullscreen side by side (#255, #268). */
+  .bar {
+    flex-direction: row;
+  }
+
   .panel {
-    grid-template-columns: auto auto;
-    align-items: center;
+    flex-basis: 100%;
   }
 
-  .panel > .appearance {
-    grid-column: 1 / -1;
-  }
-
-  .controls:not([data-open='true']) .collapse {
+  .collapse {
     inline-size: auto;
   }
 
-  .controls:not([data-open='true']) .collapseText {
+  .collapseText {
     display: inline;
     margin-inline-start: var(--mish-space-1);
+  }
+
+  .wideIcon {
+    display: none;
+  }
+
+  .narrowIcon {
+    display: inline-flex;
+  }
+
+  /* Fullscreen on a phone: the model takes what the bar below leaves, not a square. */
+  .stage[data-fullscreen] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .stage[data-fullscreen] .canvas {
+    block-size: 100%;
+    aspect-ratio: auto;
+    max-block-size: none;
   }
 }
