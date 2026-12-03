@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, Collection, MongoClient } from 'mongodb';
 import {
   err,
@@ -7,6 +7,7 @@ import {
   JobQueue,
   KIT_LOGGER,
   KIT_MONGO,
+  LearningEventPublisher,
   ok,
   QueueWorker,
   type AppError,
@@ -41,6 +42,7 @@ import {
   type ResultDocument,
   type SavedAnswerDoc,
 } from './attempt';
+import { attemptedRecord, completionRecord, isLearner, type LearnerMark } from './learning';
 import type { QuizForAttempt } from './ports';
 import { acceptsWrites, ASSESSMENT_CLOCK, closesAt, deadlineOf, type Clock } from './time';
 
@@ -83,6 +85,9 @@ export class AttemptsService implements OnModuleInit {
     private readonly queue: JobQueue,
     private readonly worker: QueueWorker,
     private readonly users: UsersPublicApi,
+    // ADR 0008 R72: learning events go through the kit's publisher, which the global `analytics` module provides in
+    // the app. Optional only so module tests that never look at analytics need not provide it; absent = no records.
+    @Optional() private readonly learning?: LearningEventPublisher,
   ) {}
 
   onModuleInit(): void {
@@ -131,7 +136,7 @@ export class AttemptsService implements OnModuleInit {
 
       const now = this.clock();
       const deadline = deadlineOf(now, quiz.quiz.timeLimit);
-      const doc: AttemptDocument = {
+      const doc: AttemptDocument & LearnerMark = {
         _id: randomUUID(),
         userId: principal.sub,
         quizId: quiz.quizId,
@@ -151,10 +156,17 @@ export class AttemptsService implements OnModuleInit {
         writeCount: 0,
         resultId: null,
         endedAt: null,
+        // AN-012, decided now: the close job that may end the attempt has no principal.
+        learner: isLearner(principal),
       };
       try {
         await this.inTransaction(this.mongo, async (session) => {
           await this.attempts().insertOne(doc, { session });
+          // ASM-066, AN-014: in the transaction of the insert (a resumed attempt, 200, never gets here); before the
+          // close job, so a failing enqueue takes the record back with the attempt.
+          if (doc.learner === true && this.learning !== undefined) {
+            await this.learning.record(principal.sub, attemptedRecord(doc), { session });
+          }
           const at = closesAt(deadline);
           if (at !== null) {
             await this.queue.enqueue(
@@ -392,7 +404,10 @@ export class AttemptsService implements OnModuleInit {
     // Outside the transaction: a display name for sorting results by student (#91), never a reason to fail a close.
     const userName = await this.users.displayName(pre.userId).catch(() => null);
     return this.inTransaction(client, async (session): Promise<Closed | null> => {
-      const doc = await this.attempts(client).findOne({ _id: attemptId }, { session });
+      const doc: (AttemptDocument & LearnerMark) | null = await this.attempts(client).findOne(
+        { _id: attemptId },
+        { session },
+      );
       if (doc === null) return null;
       if (doc.state !== 'in-progress') {
         const existing = await this.results(client).findOne({ attemptId }, { session });
@@ -448,6 +463,13 @@ export class AttemptsService implements OnModuleInit {
         { session },
       );
       if (moved.modifiedCount !== 1) throw new Error(`attempt ${doc._id} changed during its close`);
+      // ASM-066, AN-013, AN-014: the one `completed` of the attempt, in the transaction that moves it out of
+      // `in-progress` – a concurrent close conflicts on the attempt, retries, finds it closed and never gets here; a
+      // failing result insert after it takes it back.
+      if (doc.learner === true && this.learning !== undefined) {
+        const viaSubmission = new Set(submitted ? how.final.keys() : []);
+        await this.learning.record(doc.userId, completionRecord(doc, result, answers, viaSubmission), { session });
+      }
       await this.results(client).insertOne(result, { session });
       if (opts.fence !== undefined) await opts.fence(session);
       return { result, created: true };

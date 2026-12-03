@@ -15,6 +15,7 @@ import { parse } from 'yaml';
 import {
   DomainEventPublisher,
   KIT_MONGO,
+  LearningEventPublisher,
   loadMatrix,
   OutboxRelay,
   QueueWorker,
@@ -236,6 +237,33 @@ export const fakeChaptersApi = {
 })
 class NoTextSearchModule {}
 
+/** Test key of the learner pseudonym (low entropy, gitleaks-safe). */
+export const TEST_LEARNER_KEY = 'mish-test-learner-key-0000000000000000';
+/** The flag `analytics.collect` as the tests set it (off by default, as in production; AN-007). */
+export const learningSwitch = { collect: false };
+
+/**
+ * The kit's LearningEventPublisher as the global `analytics` module provides it in the app (the module itself may not be
+ * imported outside app.module, a test pins that), bound to the switch above instead of the flag.
+ */
+@Global()
+@Module({
+  providers: [
+    {
+      provide: LearningEventPublisher,
+      inject: [DomainEventPublisher],
+      useFactory: (events: DomainEventPublisher) =>
+        new LearningEventPublisher(events, {
+          key: TEST_LEARNER_KEY,
+          release: 'test',
+          enabled: () => learningSwitch.collect,
+        }),
+    },
+  ],
+  exports: [LearningEventPublisher],
+})
+class LearningTestModule {}
+
 export const NAMES = new Map([
   ['bart', 'Bart Student'],
   ['bert', 'Bert Student'],
@@ -330,6 +358,7 @@ export async function startHarness(
         keys: issuer.keys,
       }),
       NoTextSearchModule,
+      LearningTestModule,
       FlagsModule.forRoot(defaultFlagValues()),
       AssessmentModule,
     ],

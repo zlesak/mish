@@ -1,11 +1,12 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Collection, Document } from 'mongodb';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { ClientSession, Collection, Document } from 'mongodb';
 import { MongoClient } from 'mongodb';
 import {
   err,
   isDuplicateKey,
   KIT_MATRIX,
   KIT_MONGO,
+  LearningEventPublisher,
   ok,
   type AppError,
   type PermissionMatrix,
@@ -16,6 +17,7 @@ import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
 import { toQuickView, type ChapterDocument, type QuickChapterView } from '../chapter';
 import { ChaptersService } from '../chapters.service';
 import { GroupDirectory } from '../ports';
+import { isLearner, readingRecords } from './learning';
 import {
   MAX_READ_SUBCHAPTERS,
   READING_COLLECTION,
@@ -40,6 +42,9 @@ export class ReadingService {
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
     private readonly chapters: ChaptersService,
     private readonly groups: GroupDirectory,
+    // ADR 0008 R72: learning events go through the kit's publisher, which the global `analytics` module provides in
+    // the app. Optional only so module tests that never look at analytics need not provide it; absent = no records.
+    @Optional() private readonly learning?: LearningEventPublisher,
   ) {}
 
   private get collection(): Collection<ReadingDocument> {
@@ -58,6 +63,11 @@ export class ReadingService {
    * are stored (then the answer is still 200 and nothing is added); at the limit, ids no longer in the content are
    * dropped first.
    * Atomic per document, so concurrent writes of different subchapters never lose one (`$addToSet` semantics).
+   *
+   * CH-036: for a learner with collection on, the same update runs in a transaction that first reads the row and then
+   * writes the learning records (AN-010, AN-011) next to it, so a record exists exactly when the write committed
+   * (AN-014). Concurrent first writes conflict on the row and are retried by the driver, which re-reads it – one
+   * opening, one completion. Everyone else keeps the single update without a transaction (nothing to emit).
    */
   async put(
     doc: ChapterDocument,
@@ -107,16 +117,50 @@ export class ReadingService {
       },
     ];
     const filter = { _id: readingId(principal.sub, doc._id) };
-    const options = { upsert: true, returnDocument: 'after' } as const;
+    const learning = isLearner(principal) && this.learning !== undefined && (await this.learning.isEnabled());
+    const write = (session?: ClientSession) =>
+      this.collection.findOneAndUpdate(filter, update, {
+        upsert: true,
+        returnDocument: 'after',
+        ...(session === undefined ? {} : { session }),
+      });
+    const once = learning ? () => this.writeWithRecords(principal, doc._id, body.subchapterId, filter, write) : write;
     let stored: ReadingDocument | null;
     try {
-      stored = await this.collection.findOneAndUpdate(filter, update, options);
+      stored = await once();
     } catch (e) {
       // Two first writes of the same row at once: the loser of the insert race simply updates the winner's row.
       if (!isDuplicateKey(e)) throw e;
-      stored = await this.collection.findOneAndUpdate(filter, update, options);
+      stored = await once();
     }
     return ok(toProgressView(doc._id, stored, existing));
+  }
+
+  /** The progress write and its learning records in one transaction (CH-036, AN-014). */
+  private async writeWithRecords(
+    principal: Principal,
+    chapterId: string,
+    subchapterId: string,
+    filter: { _id: string },
+    write: (session: ClientSession) => Promise<ReadingDocument | null>,
+  ): Promise<ReadingDocument | null> {
+    const session = this.mongo.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const before = await this.collection.findOne(filter, {
+          session,
+          projection: { lastVisited: 1, readSubchapterIds: 1 },
+        });
+        const after = await write(session);
+        if (after === null) throw new Error('reading progress upsert returned no row');
+        for (const record of readingRecords(before, after, chapterId, subchapterId, after.lastVisited)) {
+          await this.learning!.record(principal.sub, record, { session });
+        }
+        return after;
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 
   /**

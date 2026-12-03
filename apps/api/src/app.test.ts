@@ -6,7 +6,14 @@ import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { parse } from 'yaml';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConfigError, keycloakCheck, mongoCheck, type HealthCheck, type OperationMetadata } from '@mish/service-kit';
+import {
+  ConfigError,
+  keycloakCheck,
+  LearningEventPublisher,
+  mongoCheck,
+  type HealthCheck,
+  type OperationMetadata,
+} from '@mish/service-kit';
 import { captureLogger, createTestIssuer } from '@mish/service-kit/testing';
 import { MongoClient } from 'mongodb';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -48,6 +55,27 @@ describe('api app', () => {
     const res = await request(app.getHttpServer()).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'UP', version: 'dev' });
+  });
+
+  // ADR 0008 R72, ASM-066, CH-036 (DEVCR-AN-3 MAJOR-1): the T1 producers take the publisher as @Optional() so module
+  // tests without analytics need not provide it – which means a lost provider in the app would silently record nothing.
+  // Here the app as main.ts builds it must hand both producers the one publisher the global `analytics` module provides.
+  it('AN-3: AttemptsService and ReadingService get the app LearningEventPublisher (no silent loss of T1 events)', () => {
+    const publisher = app.get(LearningEventPublisher, { strict: false });
+    expect(publisher).toBeInstanceOf(LearningEventPublisher);
+    // By class name through discovery: the test may not import module internals (AR-03, only index.ts is public).
+    const producers = new Map(
+      app
+        .get(DiscoveryService)
+        .getProviders()
+        .flatMap((w) =>
+          w.instance && ['AttemptsService', 'ReadingService'].includes(w.name) ? [[w.name, w.instance]] : [],
+        ),
+    );
+    expect([...producers.keys()].sort()).toEqual(['AttemptsService', 'ReadingService']);
+    for (const [name, service] of producers) {
+      expect((service as { learning?: unknown }).learning, name).toBe(publisher);
+    }
   });
 
   it('trusts X-Forwarded-For of exactly one proxy hop (nginx, T-B2-02)', () => {
