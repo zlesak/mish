@@ -52,14 +52,15 @@ export class AssessmentPublicApiImpl extends AssessmentPublicApi {
     // does not count. Served by the partial index attempts_running { userId, quizId } (state in-progress); the
     // snapshot is small (one quiz), so the matching question is picked here.
     const lastWrite = new Date(this.clock().getTime() - TOLERANCE_MS);
-    const shows = { 'model.modelId': modelId, 'model.textures.textureId': textureId };
+    // $eq pins each client-supplied id to a plain value match (the ingest schema already allows strings only).
+    const shows = { 'model.modelId': { $eq: modelId }, 'model.textures.textureId': { $eq: textureId } };
     const attempt = await this.mongo
       .db()
       .collection<AttemptDocument>(ATTEMPTS_COLLECTION)
       .findOne(
         {
           userId: sub,
-          quizId,
+          quizId: { $eq: quizId },
           state: 'in-progress',
           $or: [{ deadline: null }, { deadline: { $gte: lastWrite } }],
           'snapshot.questions': { $elemMatch: shows },
