@@ -462,7 +462,9 @@ test(
   'the view cube: a face shows the model from its axis and then faces the viewer',
   // In every engine (DEVCR m6): the faces are CSS 3D (preserve-3d, backface-visibility), hit-tested by each browser.
   { tag: ['@models', '@cross-browser', '@stack'] },
-  async ({ page, context }) => {
+  async ({ page, context, browserName }) => {
+    // Headless Firefox on the GPU-less runner has no WebGL 2 (see the test above): no scene, so no cube to press.
+    test.skip(browserName === 'firefox', 'no WebGL 2 in headless Firefox on the runner');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await useSession(context, 'alice');
     await page.goto(seededPath());
