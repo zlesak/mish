@@ -51,6 +51,7 @@ import {
   ModelChapterAreaLinks,
   ModelQuizQuestions,
   ModelsModule,
+  ModelAreaNames,
   ModelsPublicApi,
   type ChapterAreaLinkLoss,
   type ModelAreas,
@@ -1413,6 +1414,22 @@ describe('public API for chapters (index.ts, AR-03)', () => {
     expect(await api.getAreas(id)).toEqual({ [u.detail]: ['#aabbcc', '#00ff00'] });
     expect(await api.getAreas(new ObjectId().toHexString())).toBeNull();
     expect(await api.getAreas('x/y')).toBeNull();
+  });
+
+  it('ModelAreaNames (AN-023): colour → name of one other texture, any state; null for an unknown model or texture', async () => {
+    const names = app.get(ModelAreaNames);
+    const { id, uploads: u } = await createModel();
+    expect(await names.getAreaNames(id, u.detail)).toEqual(
+      new Map([
+        ['#aabbcc', 'Lalok'],
+        ['#00ff00', 'Krk'],
+      ]),
+    );
+    // The main texture carries the picture, not areas (FILE-011).
+    expect(await names.getAreaNames(id, u.main)).toBeNull();
+    expect(await names.getAreaNames(id, 'nope')).toBeNull();
+    expect(await names.getAreaNames(new ObjectId().toHexString(), u.detail)).toBeNull();
+    expect(await names.getAreaNames('x/y', u.detail)).toBeNull();
   });
 
   it('findModelIdsByName: case- and diacritic-insensitive substring, any state, bounded', async () => {

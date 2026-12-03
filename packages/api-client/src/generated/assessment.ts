@@ -676,7 +676,7 @@ export const WrongAnswerKind = {
 } as const;
 
 /**
- * Jedna častá špatná odpověď (AN-022, implementuje AN-4).
+ * Jedna častá špatná odpověď (AN-022, AN-4).
  */
 export interface WrongAnswer {
   kind: WrongAnswerKind;
@@ -694,7 +694,7 @@ export interface WrongAnswer {
 }
 
 /**
- * Vybraná oblast u otázky na texturu (AN-023, implementuje AN-4); jen pro vlastníka kvízu a správce.
+ * Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce.
  */
 export interface AreaConfusion {
   /**
@@ -735,7 +735,7 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   unansweredShare: number;
   /**
-   * **Fáze 3, implementuje AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů
+   * **Fáze 3, AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů
    * podle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10
    * studentech (prvních pokusech) kvízu („Zatím málo dat“).
    * @minimum -1
@@ -744,7 +744,7 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   discrimination?: number | null;
   /**
-   * **Fáze 3, implementuje AN-4** (AN-021). „Došel čas“: podíl prvních výsledků studentů s `completion`
+   * **Fáze 3, AN-4** (AN-021). „Došel čas“: podíl prvních výsledků studentů s `completion`
    * `expired`, kde otázka zůstala `unanswered`, ze všech prvních výsledků, které otázku obsahují (základ
    * `analysisBasis`, ne `resultCount`). Uvádí se i pod 5 studenty (jen podíl, žádný detail).
    * @minimum 0
@@ -752,7 +752,7 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   timedOutShare?: number;
   /**
-   * **Fáze 3, implementuje AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`
+   * **Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`
    * (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:
    * `itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při
    * hledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků
@@ -762,19 +762,19 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   wrongAnswers?: WrongAnswer[];
   /**
-   * **Fáze 3, implementuje AN-4** (AN-023). Jen u `TEXTURE_CLICK` (jinak `null`). Při méně než 5 prvních
+   * **Fáze 3, AN-4** (AN-023). Jen u `TEXTURE_CLICK` (jinak `null`). Při méně než 5 prvních
    * pokusech kvízu `[]`. Jinak kolikrát studenti v prvním pokusu vybrali kterou oblast (písmeno odpovědi
    * přes snímek otázky → barva), jen barvy s aspoň jednou odpovědí. Názvy z aktuální verze modelu
-   * (`ModelsPublicApi.getAreas`); `areaName: null` = oblast už v modelu není (#231). Součet `count` = počet
-   * zodpovězených prvních výsledků otázky.
-   * @maxItems 256
+   * (CSV textury, `ModelAreaNames`); `areaName: null` = oblast už v modelu není (#231). Součet `count` = počet
+   * zodpovězených prvních výsledků otázky. Mez počtu: nejvýš jedna barva na oblast, oblastí je nejvýš 18 278 (A…ZZZ).
+   * @maxItems 18278
    * @nullable
    */
   areaConfusion?: AreaConfusion[] | null;
 };
 
 /**
- * **Fáze 3, implementuje AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
+ * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
  * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
  * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako
  * dnes (ASM-060 beze změny).
@@ -818,7 +818,7 @@ export interface QuizResultsOverview {
   /** Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu. */
   questions: QuizResultsOverviewQuestionsItem[];
   /**
-   * **Fáze 3, implementuje AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
+   * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
    * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
    * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako
    * dnes (ASM-060 beze změny).
@@ -2777,10 +2777,11 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
- * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
- * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
- * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
+ * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
+ * Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export const getQuizResultsOverview = async (
@@ -2829,10 +2830,11 @@ export type GetQuizResultsOverviewQueryError = Problem;
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
- * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
- * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
- * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
+ * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
+ * Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2856,10 +2858,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
- * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
- * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
- * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
+ * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
+ * Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2883,10 +2886,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
- * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
- * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
- * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
+ * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
+ * Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2902,10 +2906,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
- * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
- * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
- * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
+ * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
+ * Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(

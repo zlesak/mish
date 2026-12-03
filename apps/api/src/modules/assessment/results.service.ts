@@ -12,6 +12,7 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { ModelAreaNames } from '../models';
 import { UsersPublicApi } from '../users';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { resultFacts, resultReadFilter } from './access';
@@ -24,7 +25,8 @@ import {
   type QuizOwnerDocument,
   type ResultDocument,
 } from './attempt';
-import { OverviewAccumulator, type OverviewInput } from './overview';
+import { analyseQuestions, FirstAttemptCollector, type AnalysisInput } from './item-analysis';
+import { OverviewAccumulator, withAnalysis, type OverviewInput } from './overview';
 import { QuizzesForAssessment } from './ports';
 import { queryValues } from '../../shared/query-values';
 
@@ -65,6 +67,7 @@ export class ResultsService {
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
     private readonly users: UsersPublicApi,
     private readonly quizzes: QuizzesForAssessment,
+    private readonly areaNames: ModelAreaNames,
   ) {}
 
   private get results(): Collection<ResultDocument> {
@@ -231,9 +234,14 @@ export class ResultsService {
 
   // -------------------------------------------------------------------------------------------------------- overview
 
-  /** getQuizResultsOverview (#56, ASM-060): streamed over the quiz's results, no item content beyond the snapshot text. */
+  /**
+   * getQuizResultsOverview (#56, ASM-060, AN-020…AN-025): streamed over the quiz's results, one pass for the overview and
+   * for the question analysis. The projection reads the key (`correctAnswer`) and the answers server side only to grade
+   * "wrong"; item-analysis keeps compact, normalised records and nothing but aggregates leaves the method (R77, S7).
+   */
   async overview(quizId: string) {
     const acc = new OverviewAccumulator(quizId);
+    const first = new FirstAttemptCollector();
     const cursor = this.results.find(
       { quizId },
       {
@@ -242,14 +250,43 @@ export class ResultsService {
           name: 1,
           percentage: 1,
           created: 1,
+          attemptNumber: 1,
+          completion: 1,
           'items.questionId': 1,
           'items.outcome': 1,
           'items.question.questionText': 1,
           'items.question.type': 1,
+          'items.question.letters': 1,
+          'items.question.model.modelId': 1,
+          'items.question.model.textureId': 1,
+          'items.answer': 1,
+          'items.correctAnswer.itemId': 1,
+          'items.correctAnswer.itemIds': 1,
         },
       },
     );
-    for await (const r of cursor) acc.add(r as unknown as OverviewInput);
-    return acc.result();
+    for await (const r of cursor) {
+      acc.add(r as unknown as OverviewInput);
+      first.add(r as unknown as AnalysisInput);
+    }
+    const analysis = analyseQuestions(first);
+    // Area names of the texture questions that have a matrix: one lookup per distinct model texture, never per student.
+    const lookups = new Map<string, { modelId: string; textureId: string }>();
+    for (const a of analysis.values()) {
+      if (a.texture !== null && (a.areaConfusion?.length ?? 0) > 0) {
+        lookups.set(`${a.texture.modelId}/${a.texture.textureId}`, a.texture);
+      }
+    }
+    const loaded = new Map(
+      await Promise.all(
+        [...lookups].map(async ([key, t]) => [key, await this.areaNames.getAreaNames(t.modelId, t.textureId)] as const),
+      ),
+    );
+    const names = new Map<string, ReadonlyMap<string, string>>();
+    for (const [questionId, a] of analysis) {
+      const found = a.texture === null ? undefined : loaded.get(`${a.texture.modelId}/${a.texture.textureId}`);
+      if (found) names.set(questionId, found);
+    }
+    return withAnalysis(acc.result(), analysis, names);
   }
 }

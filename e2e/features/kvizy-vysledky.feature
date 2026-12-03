@@ -45,3 +45,11 @@ Požadavek: Výsledky kvízů
     Pak kapitola nabízí v sekci "Ověřte si znalosti" testovací kvíz s posledním výsledkem 50 %
     Když uživatel "bart" otevře testovací kapitolu bez kvízů
     Pak kapitola nemá sekci "Ověřte si znalosti"
+
+  # AN-4 (AN-020…AN-025, R75 1, R77): analysis of the questions comes with the overview from each student's first
+  # attempt. One student is far below the thresholds (10 for discrimination, 5 for any detail), so the API gives the
+  # shares only and names nobody; the UI of the teacher arrives with AN-5.
+  Scénář: Přehled kvízu nese analýzu otázek z prvního pokusu a pod prahem nic neprozradí
+    Pokud student "bart" odevzdal kvíz učitelky "alice" s jednou správnou odpovědí ze dvou
+    Pak učitelka "alice" čte přehled kvízu přes API s analýzou z prvního pokusu bez detailů a bez osobních údajů
+    A jiná učitelka "dana" čte přehled téhož kvízu přes API a dostane 403

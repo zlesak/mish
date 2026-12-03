@@ -2762,10 +2762,11 @@ export const ListQuizResultsResponse = zod
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
- * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, implementuje AN-4):** u otázek přibude
- * analýza kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Nová pole jsou
- * do AN-4 volitelná (`x-mish-status: planned`); oprávnění se nemění (AN-025 = ASM-060). Nic nového se nesbírá.
+ * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
+ * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
+ * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
+ * Nic nového se nesbírá.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export const getQuizResultsOverviewQueryQuizIdMax = 64;
@@ -2827,7 +2828,7 @@ export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenC
   '^#[0-9a-f]{6}$',
 );
 
-export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax = 256;
+export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax = 18278;
 
 export const GetQuizResultsOverviewResponse = zod
   .object({
@@ -2902,7 +2903,7 @@ export const GetQuizResultsOverviewResponse = zod
             .max(getQuizResultsOverviewResponseQuestionsItemDiscriminationMax)
             .nullish()
             .describe(
-              '**Fáze 3, implementuje AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů\npodle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10\nstudentech (prvních pokusech) kvízu („Zatím málo dat“).\n',
+              '**Fáze 3, AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů\npodle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10\nstudentech (prvních pokusech) kvízu („Zatím málo dat“).\n',
             ),
           timedOutShare: zod
             .number()
@@ -2910,7 +2911,7 @@ export const GetQuizResultsOverviewResponse = zod
             .max(getQuizResultsOverviewResponseQuestionsItemTimedOutShareMax)
             .optional()
             .describe(
-              '**Fáze 3, implementuje AN-4** (AN-021). „Došel čas“: podíl prvních výsledků studentů s `completion`\n`expired`, kde otázka zůstala `unanswered`, ze všech prvních výsledků, které otázku obsahují (základ\n`analysisBasis`, ne `resultCount`). Uvádí se i pod 5 studenty (jen podíl, žádný detail).\n',
+              '**Fáze 3, AN-4** (AN-021). „Došel čas“: podíl prvních výsledků studentů s `completion`\n`expired`, kde otázka zůstala `unanswered`, ze všech prvních výsledků, které otázku obsahují (základ\n`analysisBasis`, ne `resultCount`). Uvádí se i pod 5 studenty (jen podíl, žádný detail).\n',
             ),
           wrongAnswers: zod
             .array(
@@ -2934,12 +2935,12 @@ export const GetQuizResultsOverviewResponse = zod
                     .min(1)
                     .describe('Počet výsledků s touto odpovědí (u textu počet různých studentů ≥ 2).'),
                 })
-                .describe('Jedna častá špatná odpověď (AN-022, implementuje AN-4).'),
+                .describe('Jedna častá špatná odpověď (AN-022, AN-4).'),
             )
             .max(getQuizResultsOverviewResponseQuestionsItemWrongAnswersMax)
             .optional()
             .describe(
-              '**Fáze 3, implementuje AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`\n(žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
+              '**Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`\n(žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
             ),
           areaConfusion: zod
             .array(
@@ -2957,14 +2958,12 @@ export const GetQuizResultsOverviewResponse = zod
                     .describe('Název z aktuální verze modelu; `null` = oblast už v modelu není.'),
                   count: zod.int().min(1),
                 })
-                .describe(
-                  'Vybraná oblast u otázky na texturu (AN-023, implementuje AN-4); jen pro vlastníka kvízu a správce.',
-                ),
+                .describe('Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce.'),
             )
             .max(getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax)
             .nullish()
             .describe(
-              '**Fáze 3, implementuje AN-4** (AN-023). Jen u `TEXTURE_CLICK` (jinak `null`). Při méně než 5 prvních\npokusech kvízu `[]`. Jinak kolikrát studenti v prvním pokusu vybrali kterou oblast (písmeno odpovědi\npřes snímek otázky → barva), jen barvy s aspoň jednou odpovědí. Názvy z aktuální verze modelu\n(`ModelsPublicApi.getAreas`); `areaName: null` = oblast už v modelu není (#231). Součet `count` = počet\nzodpovězených prvních výsledků otázky.\n',
+              '**Fáze 3, AN-4** (AN-023). Jen u `TEXTURE_CLICK` (jinak `null`). Při méně než 5 prvních\npokusech kvízu `[]`. Jinak kolikrát studenti v prvním pokusu vybrali kterou oblast (písmeno odpovědi\npřes snímek otázky → barva), jen barvy s aspoň jednou odpovědí. Názvy z aktuální verze modelu\n(CSV textury, `ModelAreaNames`); `areaName: null` = oblast už v modelu není (#231). Součet `count` = počet\nzodpovězených prvních výsledků otázky. Mez počtu: nejvýš jedna barva na oblast, oblastí je nejvýš 18 278 (A…ZZZ).\n',
             ),
         }),
       )
@@ -2973,7 +2972,7 @@ export const GetQuizResultsOverviewResponse = zod
       .enum(['first-attempt'])
       .optional()
       .describe(
-        '**Fáze 3, implementuje AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`\na `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako\ndnes (ASM-060 beze změny).\n',
+        '**Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`\na `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako\ndnes (ASM-060 beze změny).\n',
       ),
   })
   .describe('Přehled výsledků kvízu (#56, ASM-060).');

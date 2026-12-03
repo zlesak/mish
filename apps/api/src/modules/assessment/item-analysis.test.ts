@@ -1,0 +1,467 @@
+// Question analysis from the stored results (AN-020…AN-025, R75 1, R77): pure functions over result snapshots, hand
+// computed samples plus seeded property checks (no dependency added: a small PRNG drives the random populations).
+import { describe, expect, it } from 'vitest';
+import {
+  DISCRIMINATION_MIN_STUDENTS,
+  FirstAttemptCollector,
+  MAX_TEXT_LENGTH,
+  MAX_WRONG_ANSWERS,
+  MIN_DETAIL_STUDENTS,
+  MIN_TEXT_STUDENTS,
+  analyseQuestions,
+  type AnalysisInput,
+  type AnalysisItem,
+} from './item-analysis';
+
+type Items = readonly AnalysisItem[];
+let seq = 0;
+function result(
+  userId: string,
+  percentage: number,
+  items: Items,
+  o: { completion?: 'submitted' | 'expired'; created?: number; attemptNumber?: number } = {},
+): AnalysisInput {
+  seq += 1;
+  return {
+    userId,
+    percentage,
+    created: new Date(o.created ?? 1_000 + seq),
+    attemptNumber: o.attemptNumber ?? 1,
+    completion: o.completion ?? 'submitted',
+    items,
+  };
+}
+const single = (outcome: AnalysisItem['outcome'], pick: string | null, questionId = 'q1'): AnalysisItem => ({
+  questionId,
+  outcome,
+  question: { type: 'SINGLE_CHOICE' },
+  answer: pick === null ? null : { type: 'SINGLE_CHOICE', itemId: pick },
+  correctAnswer: { type: 'SINGLE_CHOICE', itemId: 'ok' },
+});
+const open = (outcome: AnalysisItem['outcome'], text: string | null, questionId = 'q1'): AnalysisItem => ({
+  questionId,
+  outcome,
+  question: { type: 'OPEN_TEXT' },
+  answer: text === null ? null : { type: 'OPEN_TEXT', text },
+  correctAnswer: { type: 'OPEN_TEXT', acceptableAnswers: ['x'], exactMatch: false },
+});
+const LETTERS = [
+  { letter: 'A', color: '#f00' },
+  { letter: 'B', color: '#0f0' },
+  { letter: 'C', color: '#00f' },
+];
+/** Texture question; `letters` differ per result (shuffled, R50); the key is `#f00`. */
+const texture = (letter: string | null, letters = LETTERS, questionId = 'q1'): AnalysisItem => {
+  const keyLetter = letters.find((l) => l.color === '#f00')!.letter;
+  return {
+    questionId,
+    outcome: letter === null ? 'unanswered' : letter === keyLetter ? 'correct' : 'incorrect',
+    question: { type: 'TEXTURE_CLICK', letters },
+    answer: letter === null ? null : { type: 'TEXTURE_CLICK', letter },
+    correctAnswer: { type: 'TEXTURE_CLICK', letter: keyLetter },
+  };
+};
+const analyseRaw = (rs: readonly AnalysisInput[]) => {
+  const c = new FirstAttemptCollector();
+  for (const r of rs) c.add(r);
+  return analyseQuestions(c);
+};
+/** Pads a small population to 5 students with item-less results, so the < 5 cut-off does not hide what is tested. */
+const analyse = (rs: readonly AnalysisInput[]) => {
+  const students = new Set(rs.map((r) => r.userId)).size;
+  const pad = Array.from({ length: Math.max(0, 5 - students) }, (_, i) => result(`pad-${i}`, 0, []));
+  return analyseRaw([...rs, ...pad]);
+};
+
+describe('constants (R75 1)', () => {
+  it('AN-020/AN-022: thresholds are the approved ones', () => {
+    expect(DISCRIMINATION_MIN_STUDENTS).toBe(10);
+    expect(MIN_DETAIL_STUDENTS).toBe(5);
+    expect(MIN_TEXT_STUDENTS).toBe(2);
+    expect(MAX_WRONG_ANSWERS).toBe(5);
+    expect(MAX_TEXT_LENGTH).toBe(100);
+  });
+});
+
+describe('AN-024 first attempt of every student is the basis', () => {
+  it('uses the earliest result of a student, whatever the order they arrive in', () => {
+    const early = result('s1', 10, [single('incorrect', 'a')], { created: 100, attemptNumber: 1 });
+    const late = result('s1', 100, [single('correct', 'ok')], { created: 200, attemptNumber: 2 });
+    for (const rs of [
+      [early, late],
+      [late, early],
+    ]) {
+      const a = analyse(rs).get('q1')!;
+      expect(a.wrongAnswers).toEqual([{ kind: 'item', itemId: 'a', count: 1 }]);
+    }
+  });
+
+  it('ties on created are decided by the attempt number', () => {
+    const one = result('s1', 10, [single('incorrect', 'a')], { created: 100, attemptNumber: 1 });
+    const two = result('s1', 10, [single('incorrect', 'b')], { created: 100, attemptNumber: 2 });
+    expect(analyse([two, one]).get('q1')!.wrongAnswers).toEqual([{ kind: 'item', itemId: 'a', count: 1 }]);
+  });
+
+  it('counts a student once in the denominators', () => {
+    const rs = [
+      result('s1', 0, [single('unanswered', null)], { completion: 'expired', created: 1 }),
+      result('s1', 100, [single('correct', 'ok')], { created: 2, attemptNumber: 2 }),
+      result('s2', 100, [single('correct', 'ok')], { created: 3 }),
+    ];
+    expect(analyse(rs).get('q1')!.timedOutShare).toBe(0.5);
+  });
+});
+
+describe('AN-020 discrimination (upper 27 % minus lower 27 %)', () => {
+  const students = (n: number, correctFor: (rank: number) => boolean) =>
+    Array.from({ length: n }, (_, i) =>
+      result(`s${i + 1}`, 100 - i * (90 / Math.max(1, n - 1)), [
+        correctFor(i) ? single('correct', 'ok') : single('incorrect', 'a'),
+      ]),
+    );
+
+  it('10 students: groups of 3, hand computed 1, 1/3, 0, -1', () => {
+    // rank 0..2 upper, 7..9 lower
+    expect(analyse(students(10, (r) => r < 5)).get('q1')!.discrimination).toBe(1);
+    expect(analyse(students(10, (r) => [0, 1, 7].includes(r))).get('q1')!.discrimination).toBeCloseTo(1 / 3, 12);
+    expect(analyse(students(10, () => true)).get('q1')!.discrimination).toBe(0);
+    expect(analyse(students(10, (r) => r >= 7)).get('q1')!.discrimination).toBe(-1);
+  });
+
+  it('the middle of the class does not count', () => {
+    // upper all correct, lower all wrong, middle inverted: still 1
+    expect(analyse(students(10, (r) => r < 3)).get('q1')!.discrimination).toBe(1);
+    expect(analyse(students(10, (r) => r < 3 || (r > 2 && r < 7))).get('q1')!.discrimination).toBe(1);
+  });
+
+  it('9 students is "not enough data": null; 10 is computed', () => {
+    expect(analyse(students(9, (r) => r < 5)).get('q1')!.discrimination).toBeNull();
+    expect(analyse(students(10, (r) => r < 5)).get('q1')!.discrimination).not.toBeNull();
+  });
+
+  it('the threshold counts students, not attempts', () => {
+    const rs = students(9, (r) => r < 5);
+    rs.push(result('s1', 5, [single('correct', 'ok')], { created: 9_999, attemptNumber: 2 }));
+    expect(analyse(rs).get('q1')!.discrimination).toBeNull();
+  });
+
+  it('unanswered counts as not correct; ties in percentage are broken deterministically', () => {
+    const rs = Array.from({ length: 10 }, (_, i) =>
+      result(`s${i}`, 50, [single(i < 5 ? 'correct' : 'unanswered', null)]),
+    );
+    const a = analyse(rs).get('q1')!.discrimination;
+    expect(a).toBe(analyse([...rs].reverse()).get('q1')!.discrimination);
+    expect(a).toBe(1); // s0..s2 (upper by userId) all correct, s7..s9 unanswered
+  });
+
+  it('a question only some students have: groups are judged on those who have it; null if a group has none', () => {
+    const rs = Array.from({ length: 10 }, (_, i) =>
+      result(
+        `s${i}`,
+        100 - i,
+        i < 3 ? [single('correct', 'ok'), single('correct', 'ok', 'q2')] : [single('incorrect', 'a')],
+      ),
+    );
+    const out = analyse(rs);
+    expect(out.get('q2')!.discrimination).toBeNull(); // nobody of the lower group has q2
+    expect(out.get('q1')!.discrimination).toBe(1);
+  });
+
+  it('all correct and all wrong give 0, never NaN', () => {
+    expect(analyse(students(25, () => true)).get('q1')!.discrimination).toBe(0);
+    expect(analyse(students(25, () => false)).get('q1')!.discrimination).toBe(0);
+  });
+});
+
+describe('AN-021 "ran out of time"', () => {
+  it('share of first results that expired with the question unanswered (hand computed 2/4)', () => {
+    const rs = [
+      result('a', 10, [single('unanswered', null)], { completion: 'expired' }),
+      result('b', 10, [single('unanswered', null)], { completion: 'expired' }),
+      result('c', 10, [single('correct', 'ok')], { completion: 'expired' }), // expired but answered
+      result('d', 10, [single('unanswered', null)], { completion: 'submitted' }), // skipped on purpose
+    ];
+    expect(analyse(rs).get('q1')!.timedOutShare).toBe(0.5);
+  });
+
+  it('is 0 when nobody ran out of time', () => {
+    expect(analyse([result('a', 100, [single('correct', 'ok')])]).get('q1')!.timedOutShare).toBe(0);
+  });
+});
+
+describe('AN-022 most common wrong answers', () => {
+  it('choice: counts the wrong options picked, top 5, ties by itemId; never the correct one', () => {
+    const picks = ['a', 'a', 'a', 'b', 'b', 'c', 'c', 'd', 'e', 'f', 'g', 'ok'];
+    const rs = picks.map((p, i) => result(`s${i}`, 10, [single(p === 'ok' ? 'correct' : 'incorrect', p)]));
+    expect(analyse(rs).get('q1')!.wrongAnswers).toEqual([
+      { kind: 'item', itemId: 'a', count: 3 },
+      { kind: 'item', itemId: 'b', count: 2 },
+      { kind: 'item', itemId: 'c', count: 2 },
+      { kind: 'item', itemId: 'd', count: 1 },
+      { kind: 'item', itemId: 'e', count: 1 },
+    ]);
+  });
+
+  it('multiple choice: each wrongly selected option once per student, a missed correct one is not an answer', () => {
+    const mc = (picked: string[], outcome: AnalysisItem['outcome']): AnalysisItem => ({
+      questionId: 'q1',
+      outcome,
+      question: { type: 'MULTIPLE_CHOICE' },
+      answer: { type: 'MULTIPLE_CHOICE', itemIds: picked },
+      correctAnswer: { type: 'MULTIPLE_CHOICE', itemIds: ['k1', 'k2'] },
+    });
+    const rs = [
+      result('a', 1, [mc(['k1', 'x'], 'incorrect')]),
+      result('b', 1, [mc(['x', 'x', 'y'], 'incorrect')]),
+      result('c', 1, [mc(['k1'], 'incorrect')]),
+    ];
+    expect(analyse(rs).get('q1')!.wrongAnswers).toEqual([
+      { kind: 'item', itemId: 'x', count: 2 },
+      { kind: 'item', itemId: 'y', count: 1 },
+    ]);
+  });
+
+  it('open text: normalised, shown only when at least 2 different students gave it', () => {
+    const rs = [
+      result('a', 1, [open('incorrect', '  Ahoj   Světe ')]),
+      result('b', 1, [open('incorrect', 'ahoj svete')]),
+      result('c', 1, [open('incorrect', 'jen já to napsal')]),
+    ];
+    const w = analyse(rs).get('q1')!.wrongAnswers;
+    expect(w).toEqual([{ kind: 'text', text: 'ahoj svete', count: 2 }]);
+    expect(JSON.stringify(analyse(rs).get('q1'))).not.toContain('jen já');
+  });
+
+  it('open text from one student alone never appears, however often the student tried', () => {
+    const rs = [
+      result('a', 1, [open('incorrect', 'secret')], { created: 1 }),
+      result('a', 1, [open('incorrect', 'secret')], { created: 2, attemptNumber: 2 }),
+      result('b', 1, [open('incorrect', 'other')]),
+    ];
+    expect(analyse(rs).get('q1')!.wrongAnswers).toEqual([]);
+  });
+
+  it('open text: correct and empty answers are not listed, long text is cut to 100 characters', () => {
+    const long = 'x'.repeat(150);
+    const rs = [
+      result('a', 1, [open('incorrect', long)]),
+      result('b', 1, [open('incorrect', long)]),
+      result('c', 1, [open('correct', 'right')]),
+      result('d', 1, [open('correct', 'right')]),
+      result('e', 1, [open('incorrect', '   ')]),
+      result('f', 1, [open('incorrect', ' ')]),
+      result('g', 1, [open('unanswered', null)]),
+      result('h', 1, [open('unanswered', null)]),
+    ];
+    expect(analyse(rs).get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'x'.repeat(100), count: 2 }]);
+  });
+
+  it('ordering, matching and texture have no wrong-answer detail in this phase', () => {
+    const ord: AnalysisItem = {
+      questionId: 'q1',
+      outcome: 'incorrect',
+      question: { type: 'ORDERING' },
+      answer: { type: 'ORDERING', order: ['b', 'a'] },
+      correctAnswer: { type: 'ORDERING', order: ['a', 'b'] },
+    };
+    expect(analyse([result('a', 1, [ord]), result('b', 1, [ord])]).get('q1')!.wrongAnswers).toEqual([]);
+  });
+});
+
+describe('AN-023 area confusion matrix (texture)', () => {
+  it('counts the colour the student chose (through that attempt’s letters), correct choices included', () => {
+    const shuffled = [
+      { letter: 'A', color: '#0f0' },
+      { letter: 'B', color: '#f00' },
+      { letter: 'C', color: '#00f' },
+    ];
+    const rs = [
+      result('a', 1, [texture('A')]), // #f00 correct
+      result('b', 1, [texture('B')]), // #0f0
+      result('c', 1, [texture('A', shuffled)]), // #0f0 (the same letter, another colour)
+      result('d', 1, [texture('B', shuffled)]), // #f00
+      result('e', 1, [texture('C')]), // #00f
+      result('f', 1, [texture(null)]), // unanswered: not in the matrix
+    ];
+    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([
+      { chosenColor: '#0f0', count: 2 },
+      { chosenColor: '#f00', count: 2 },
+      { chosenColor: '#00f', count: 1 },
+    ]);
+  });
+
+  it('uses the student’s answer, not the key (mutant guard)', () => {
+    const rs = [result('a', 1, [texture('B')]), result('b', 1, [texture('B')])];
+    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([{ chosenColor: '#0f0', count: 2 }]);
+  });
+
+  it('only colours somebody chose (response size); not for other types; an unknown letter is skipped', () => {
+    expect(analyse([result('a', 1, [texture('Z')])]).get('q1')!.areaConfusion).toEqual([]);
+    expect(analyse([result('a', 1, [single('correct', 'ok')])]).get('q1')!.areaConfusion).toBeNull();
+  });
+});
+
+describe('R73/R75 fewer than 5 first attempts: no detail', () => {
+  const quiz = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      result(`s${i}`, 50, [open('incorrect', 'same'), single('incorrect', 'a', 'q2'), texture('B', LETTERS, 'q3')]),
+    );
+  it('4 students: no wrong answers, no area detail; 5 students: both appear', () => {
+    const four = analyseRaw(quiz(4));
+    expect(four.get('q1')!.wrongAnswers).toEqual([]);
+    expect(four.get('q2')!.wrongAnswers).toEqual([]);
+    expect(four.get('q3')!.areaConfusion).toEqual([]);
+    const five = analyseRaw(quiz(5));
+    expect(five.get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'same', count: 5 }]);
+    expect(five.get('q2')!.wrongAnswers).toEqual([{ kind: 'item', itemId: 'a', count: 5 }]);
+    expect(five.get('q3')!.areaConfusion).toEqual([{ chosenColor: '#0f0', count: 5 }]);
+  });
+  it('the population is students, not attempts', () => {
+    const rs = [...quiz(4), result('s0', 50, [open('incorrect', 'same')], { created: 99_999, attemptNumber: 2 })];
+    expect(analyseRaw(rs).get('q1')!.wrongAnswers).toEqual([]);
+  });
+  it('the timed-out share (a plain share) is still given', () => {
+    expect(
+      analyseRaw([result('a', 1, [single('unanswered', null)], { completion: 'expired' })]).get('q1')!.timedOutShare,
+    ).toBe(1);
+  });
+});
+
+describe('R77 no individual is identifiable from the analysis', () => {
+  it('the output has no user ids and no lone free text', () => {
+    const rs = Array.from({ length: 12 }, (_, i) =>
+      result(`user-${i}`, 10 * i, [i % 3 === 0 ? open('incorrect', `own text ${i}`) : open('incorrect', 'shared')]),
+    );
+    const json = JSON.stringify([...analyse(rs)]);
+    expect(json).not.toMatch(/user-/);
+    expect(json).not.toMatch(/own text/);
+    expect(json).toContain('shared');
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ property style
+function prng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function population(rand: () => number): AnalysisInput[] {
+  const n = Math.floor(rand() * 45);
+  const out: AnalysisInput[] = [];
+  for (let i = 0; i < n; i++) {
+    const attempts = 1 + Math.floor(rand() * 3);
+    for (let at = 1; at <= attempts; at++) {
+      const roll = rand();
+      const items: AnalysisItem[] = [
+        roll < 0.5
+          ? single('correct', 'ok')
+          : roll < 0.8
+            ? single('incorrect', 'abc'[Math.floor(rand() * 3)]!)
+            : single('unanswered', null),
+        texture(['A', 'B', 'C', null][Math.floor(rand() * 4)]!, LETTERS, 'q2'),
+        open('incorrect', ['x', 'y', 'z'][Math.floor(rand() * 3)]!, 'q3'),
+      ];
+      out.push(
+        result(`u${i}`, Math.floor(rand() * 101), items, {
+          completion: rand() < 0.3 ? 'expired' : 'submitted',
+          created: i * 10 + at,
+          attemptNumber: at,
+        }),
+      );
+    }
+  }
+  return out;
+}
+
+describe('properties (seeded, 300 populations)', () => {
+  it('ranges, matrix sum, threshold, order independence', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const rand = prng(seed);
+      const rs = population(rand);
+      const students = new Set(rs.map((r) => r.userId)).size;
+      const out = analyse(rs);
+      if (rs.length === 0) {
+        expect(out.size).toBe(0);
+        continue;
+      }
+      const shuffled = [...rs].sort(() => rand() - 0.5);
+      expect(analyse(shuffled)).toEqual(out);
+      for (const a of out.values()) {
+        if (a.discrimination !== null) {
+          expect(a.discrimination).toBeGreaterThanOrEqual(-1);
+          expect(a.discrimination).toBeLessThanOrEqual(1);
+          expect(students).toBeGreaterThanOrEqual(10);
+        }
+        expect(a.timedOutShare).toBeGreaterThanOrEqual(0);
+        expect(a.timedOutShare).toBeLessThanOrEqual(1);
+        expect(a.wrongAnswers.length).toBeLessThanOrEqual(5);
+        for (const w of a.wrongAnswers) if (w.kind === 'text') expect(w.count).toBeGreaterThanOrEqual(2);
+      }
+      if (students < 10) for (const a of out.values()) expect(a.discrimination).toBeNull();
+      // matrix sum = first-attempt answers to the texture question
+      const firsts = new Map<string, AnalysisInput>();
+      for (const r of rs)
+        if (!firsts.has(r.userId) || r.attemptNumber < firsts.get(r.userId)!.attemptNumber) firsts.set(r.userId, r);
+      const answered = [...firsts.values()].filter((r) => r.items[1]!.answer !== null).length;
+      expect(out.get('q2')!.areaConfusion!.reduce((s, c) => s + c.count, 0)).toBe(answered);
+    }
+  });
+});
+
+describe('texture reference for the area names (AN-023)', () => {
+  const withModel = (item: AnalysisItem, modelId: string, textureId: string): AnalysisItem => ({
+    ...item,
+    question: { ...item.question, model: { modelId, textureId } },
+  });
+  it('AN-023: a texture question carries the model and texture of its newest first attempt; others carry null', () => {
+    const rs = [
+      result('u1', 50, [withModel(texture('A'), 'm-old', 't-old')], { created: 100 }),
+      result('u2', 60, [withModel(texture('A'), 'm-new', 't-new')], { created: 200 }),
+      result('u3', 70, [withModel(texture('A'), 'm-old', 't-old')], { created: 150 }),
+    ];
+    expect(analyse(rs).get('q1')!.texture).toEqual({ modelId: 'm-new', textureId: 't-new' });
+    expect(analyse([result('u1', 50, [single('correct', 'ok')])]).get('q1')!.texture).toBeNull();
+  });
+  it('AN-023: a texture question without a stored model (old snapshot) has no reference, not a crash', () => {
+    expect(analyse([result('u1', 50, [texture('A')])]).get('q1')!.texture).toBeNull();
+  });
+});
+
+describe('edited questions: detail only from the newest version (R75, DEVCR MINOR-1/2)', () => {
+  const at = (n: number) => ({ created: n });
+  it('a question changed from single choice to open text keeps no option ids from the old version', () => {
+    const rs = [
+      result('u1', 10, [single('incorrect', 'w1')], at(100)),
+      result('u2', 20, [single('incorrect', 'w1')], at(110)),
+      result('u3', 30, [open('incorrect', 'lebka')], at(200)),
+      result('u4', 40, [open('incorrect', 'lebka')], at(210)),
+      result('u5', 50, [open('incorrect', 'lebka')], at(220)),
+    ];
+    expect(analyseRaw(rs).get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 3 }]);
+  });
+  it('a texture question re-pointed to another texture does not pool picks of the old colour space', () => {
+    const on = (letter: string, textureId: string): AnalysisItem => ({
+      ...texture(letter),
+      question: { type: 'TEXTURE_CLICK', letters: LETTERS, model: { modelId: 'm1', textureId } },
+    });
+    const rs = [
+      result('u1', 10, [on('B', 't-old')], at(100)),
+      result('u2', 20, [on('B', 't-old')], at(110)),
+      result('u3', 30, [on('B', 't-new')], at(200)),
+      result('u4', 40, [on('C', 't-new')], at(210)),
+      result('u5', 50, [on('B', 't-new')], at(220)),
+    ];
+    const a = analyseRaw(rs).get('q1')!;
+    expect(a.texture).toEqual({ modelId: 'm1', textureId: 't-new' });
+    expect(a.areaConfusion).toEqual([
+      { chosenColor: '#0f0', count: 2 },
+      { chosenColor: '#00f', count: 1 },
+    ]);
+  });
+});

@@ -1,5 +1,7 @@
 // The per-quiz overview (#56, ASM-060, ADR 0006 R49): counted from the stored results, not analytics. Pure and
 // incremental (one result at a time), so the service can stream a cursor through it without holding every result.
+// The question analysis (AN-020…AN-025, first attempt per student) is item-analysis.ts, merged in by `withAnalysis`.
+import type { QuestionAnalysis, WrongAnswer } from './item-analysis';
 
 export interface OverviewInput {
   readonly userId: string;
@@ -27,7 +29,49 @@ export interface QuizResultsOverview {
     resultCount: number;
     correctShare: number;
     unansweredShare: number;
+    /** Question analysis (AN-020…AN-023); all four absent when no student's first attempt contains the question. */
+    discrimination?: number | null;
+    timedOutShare?: number;
+    wrongAnswers?: readonly WrongAnswer[];
+    areaConfusion?: readonly { chosenColor: string; areaName: string | null; count: number }[] | null;
   }[];
+  /** Present with the analysis (AN-024): what the analysis fields are computed from. */
+  readonly analysisBasis?: 'first-attempt';
+}
+
+/**
+ * Adds the question analysis to the overview (AN-024): counts, average and the shares of the overview stay from all
+ * results; the analysis fields come from the first attempt of every student. `names` maps a texture question (by id)
+ * to colour → area name from the current model; a colour without a name gets `areaName: null` (#231).
+ */
+export function withAnalysis(
+  overview: QuizResultsOverview,
+  analysis: ReadonlyMap<string, QuestionAnalysis>,
+  names: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): QuizResultsOverview {
+  return {
+    ...overview,
+    analysisBasis: 'first-attempt',
+    questions: overview.questions.map((q) => {
+      const a = analysis.get(q.questionId);
+      if (a === undefined) return q;
+      const known = names.get(q.questionId);
+      return {
+        ...q,
+        discrimination: a.discrimination,
+        timedOutShare: a.timedOutShare,
+        wrongAnswers: a.wrongAnswers,
+        areaConfusion:
+          a.areaConfusion === null
+            ? null
+            : a.areaConfusion.map((c) => ({
+                chosenColor: c.chosenColor,
+                areaName: known?.get(c.chosenColor) ?? null,
+                count: c.count,
+              })),
+      };
+    }),
+  };
 }
 
 /** 0–10, 10–20, …, 90–100; the upper bound belongs to the next band, only 100 stays in the last one. */
