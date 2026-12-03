@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 /** Props of the page template the shell hands to a remote: the shell's header, footer, landmarks and title. */
 export interface RemotePageProps {
-  /** The one `h1` of the route and the start of the document title (`Modely – MISH`). Must not be empty. */
+  /** The one `h1` of the route and the start of the document title (`MISH – Modely`). Must not be empty. */
   title: string;
   /** Page actions next to the h1. */
   actions?: ReactNode;

@@ -2,7 +2,7 @@
 // apps/shell/src/paths.ts and every remote's routes.ts). Per persona, every listed route is visited; the app's links
 // (header, footer, pages, the account menu) are followed as a supplement. Coverage: a listed route that was not visited
 // fails, and so does a route the links lead to that no list declares (a page someone forgot to register).
-// Per page: one h1, a title "<h1> – <app>" unique among the pages (the shared 404 and 403 pages excepted), no serious
+// Per page: one h1, a title "<app> – <h1>" unique among the pages (the shared 404 and 403 pages excepted), no serious
 // or critical axe violation, a text (alt) on every content picture, no CSP violation or page error, a drawn and
 // textured scene where there is one. Plus the
 // security headers of every app response (CSP, frame-ancestors 'none' except the sign-in callback).
@@ -79,7 +79,7 @@ for (const persona of personas) {
         visited.add(route);
         const h1 = (await page.locator('h1').textContent())?.trim() ?? '';
         const title = await page.title();
-        if (title !== `${h1} – ${texts.shell.app.name}`) problems.push(`${route}: title "${title}" for h1 "${h1}"`);
+        if (title !== `${texts.shell.app.name} – ${h1}`) problems.push(`${route}: title "${title}" for h1 "${h1}"`);
         const notFound = h1 === texts.shell.notFound.title;
         if (expectNotFound !== notFound)
           problems.push(`${route}: ${notFound ? 'is the 404 page' : `expected the 404 page, got "${h1}"`}`);

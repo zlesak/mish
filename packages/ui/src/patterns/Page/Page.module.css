@@ -37,6 +37,9 @@
 
 @media (width >= 48rem) {
   .main {
+    /* A desktop window shows the header and the body only: the body is at least as tall as what is left of the window
+       under the one-row header (a target and its padding), so the footer is there after scrolling. */
+    min-block-size: calc(100dvh - var(--mish-size-target-min) - 2 * var(--mish-space-2));
     padding-inline: var(--mish-space-6);
   }
 }

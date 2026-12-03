@@ -125,11 +125,7 @@
     "title": "Můj profil",
     "account": "Účet",
     "name": "Jméno",
-    "roles": "Role",
     "role": "{role, select, student {Student} teacher {Učitel} admin {Správce} other {Jiná role}}",
-    "origin": "{role, select, student {výchozí role, má ji každý přihlášený} other {skupina {group} v univerzitním přihlašovacím systému}}",
-    "manageHint": "Jméno, e-mail a heslo se spravují v přihlašovacím systému univerzity.",
-    "manage": "Spravovat účet",
     "settings": "Nastavení",
     "appearance": "Vzhled",
     "theme": "{mode, select, light {Světlý} dark {Tmavý} other {Podle systému}}",
@@ -147,5 +143,6 @@
   "home": {
     "title": "Anatomie ve třech rozměrech"
   },
-  "noscript": "MISH potřebuje JavaScript. Zapněte ho v prohlížeči a obnovte stránku."
+  "noscript": "MISH potřebuje JavaScript. Zapněte ho v prohlížeči a obnovte stránku.",
+  "scrollTop": "Nahoru"
 }

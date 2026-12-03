@@ -207,7 +207,7 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('chapters:reader.error.title'));
     await expect(page.getByText(text('chapters:reader.error.missing'))).toBeVisible();
     await expect(page.getByText(/NOT_FOUND|404/)).toHaveCount(0);
-    await expect(page).toHaveTitle(`${text('chapters:reader.error.title')} – ${text('shell:app.name')}`);
+    await expect(page).toHaveTitle(`${text('shell:app.name')} – ${text('chapters:reader.error.title')}`);
   },
 );
 
@@ -220,7 +220,7 @@ test(
       await read(page);
       await page.getByRole('button', { name: text('chapters:reader.toc.open') }).click();
       await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page).toHaveTitle(`${reading.published.name} – ${text('shell:app.name')}`);
+      await expect(page).toHaveTitle(`${text('shell:app.name')} – ${reading.published.name}`);
       const { violations } = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
         .analyze();

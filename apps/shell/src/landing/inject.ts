@@ -6,7 +6,7 @@ export const PRERENDERED_ATTRIBUTE = 'data-prerendered';
  * session state and the remembered theme are only known in the browser). Fails if the template changed shape.
  */
 export interface LandingHead {
-  /** Document title of the landing page ("<h1> – MISH"). */
+  /** Document title of the landing page ("MISH – <h1>"). */
   title: string;
   /** Meta description of the public page. */
   description: string;

@@ -1,0 +1,26 @@
+.button {
+  position: fixed;
+  inset-block-end: var(--mish-space-4);
+  inset-inline-end: var(--mish-space-4);
+  z-index: var(--mish-z-toast);
+  display: grid;
+  place-items: center;
+  inline-size: var(--mish-size-target-min);
+  block-size: var(--mish-size-target-min);
+  padding: 0;
+  color: var(--mish-color-on-navy);
+  background: var(--mish-color-navy);
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--mish-color-ink) 30%, transparent);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--mish-color-navy-strong);
+}
+
+.glyph {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}

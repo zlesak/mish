@@ -86,11 +86,3 @@
   margin-inline: auto;
   gap: var(--mish-space-6);
 }
-
-.roles {
-  display: grid;
-  gap: var(--mish-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}

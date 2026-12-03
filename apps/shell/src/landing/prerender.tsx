@@ -64,7 +64,7 @@ const t = i18n.getFixedT('cs', 'shell');
 writeFileSync(
   index,
   injectLanding(readFileSync(index, 'utf8'), markup, stylesheets, {
-    title: `${t('home.title')} – ${t('app.name')}`,
+    title: `${t('app.name')} – ${t('home.title')}`,
     description: t('landing.description'),
     noscript: t('noscript'),
   }),

@@ -11,7 +11,11 @@ import { ROLE_IMAGE_BASE, type DocsEntry, type DocsGuide } from './guide';
 import type { Loaded } from './useDocsJson';
 
 /** One async load keyed by `key` (null = nothing to load: ready with `empty`). */
-function useLoad<T>(key: string | null, load: (signal: AbortSignal) => Promise<Loaded<T>>, empty: Loaded<T>): Loaded<T> {
+function useLoad<T>(
+  key: string | null,
+  load: (signal: AbortSignal) => Promise<Loaded<T>>,
+  empty: Loaded<T>,
+): Loaded<T> {
   const [state, setState] = useState<{ key: string | null; result: Loaded<T> }>({ key, result: { status: 'loading' } });
   useEffect(() => {
     if (key === null) return;

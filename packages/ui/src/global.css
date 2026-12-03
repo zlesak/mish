@@ -60,7 +60,9 @@ a {
   text-underline-offset: 0.15em;
 }
 
-a:hover {
+/* Zero extra specificity: a link a class has coloured (a link styled as a button) keeps its own text colour on hover;
+   with `a:hover` the hover colour equalled the button's background in dark mode and the label vanished. */
+a:where(:hover) {
   color: var(--mish-color-navy-strong);
 }
 

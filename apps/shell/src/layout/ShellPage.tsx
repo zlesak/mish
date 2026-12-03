@@ -11,6 +11,7 @@ import { remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
 import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
+import { ScrollToTop } from './ScrollToTop';
 import { ThemeToggle } from './ThemeToggle';
 
 /** The MISH icon before the word mark (#254): a 64 px file for a 32 px box (sharp on 2x screens), size reserved. */
@@ -81,7 +82,7 @@ function Footer() {
 
 /**
  * Page template of the whole application (@mish/ui Page with the shell's header and footer): landmarks, skip link
- * target, one h1, document title "<title> – MISH". The shell's own pages use it and every remote gets it in its props
+ * target, one h1, document title "MISH – <title>". The shell's own pages use it and every remote gets it in its props
  * (MF-03), so a remote never renders a header, footer or a second h1.
  */
 export function ShellPage({
@@ -103,6 +104,7 @@ export function ShellPage({
   return (
     <Page title={title} siteName={t('app.name')} header={<Header />} footer={<Footer />} headerActions={actions}>
       {children}
+      <ScrollToTop />
     </Page>
   );
 }

@@ -105,27 +105,13 @@ describe('profile (#62 for v1)', () => {
     return setup;
   }
 
-  it('account: name, every realm role with its origin (D2), and the Keycloak account console', async () => {
+  it("account: only the name – no roles, no link to the identity provider's account console", async () => {
     await renderProfile(['student', 'teacher']);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t('profile.title'));
     expect(screen.getByText('Alice Učitelová')).toBeTruthy();
-    const dd = screen.getByText(t('profile.roles')).nextElementSibling as HTMLElement;
-    const roles = within(dd)
-      .getAllByRole('listitem')
-      .map((item) => item.textContent);
-    expect(roles).toEqual([
-      `${t('profile.role', { role: 'student' })} · ${t('profile.origin', { role: 'student' })}`,
-      `${t('profile.role', { role: 'teacher' })} · ${t('profile.origin', { role: 'teacher', group: 'MISH-ucitele' })}`,
-    ]);
-    expect(roles[1]).toContain('MISH-ucitele');
-    expect(screen.getByRole('link', { name: t('profile.manage') }).getAttribute('href')).toBe(
-      `${window.location.origin}/auth/realms/mish/account`,
-    );
-  });
-
-  it('an administrator sees the MISH-spravci group as the origin of admin', async () => {
-    await renderProfile(['student', 'admin']);
-    expect(screen.getByText('MISH-spravci', { exact: false })).toBeTruthy();
+    expect(screen.queryByText(t('profile.role', { role: 'teacher' }))).toBeNull();
+    expect(screen.queryByText('MISH-ucitele', { exact: false })).toBeNull();
+    expect(document.querySelector('a[href*="/account"]')).toBeNull();
   });
 
   it('appearance: light / dark / system as one radio group, remembered; system clears data-theme', async () => {

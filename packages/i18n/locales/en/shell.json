@@ -125,11 +125,7 @@
     "title": "My profile",
     "account": "Account",
     "name": "Name",
-    "roles": "Roles",
     "role": "{role, select, student {Student} teacher {Teacher} admin {Administrator} other {Other role}}",
-    "origin": "{role, select, student {default role, everyone signed in has it} other {group {group} in the university sign-in system}}",
-    "manageHint": "Your name, e-mail and password are managed in the university sign-in system.",
-    "manage": "Manage account",
     "settings": "Settings",
     "appearance": "Appearance",
     "theme": "{mode, select, light {Light} dark {Dark} other {System}}",
@@ -147,5 +143,6 @@
   "home": {
     "title": "Anatomy in three dimensions"
   },
-  "noscript": "MISH needs JavaScript. Turn it on in your browser and reload the page."
+  "noscript": "MISH needs JavaScript. Turn it on in your browser and reload the page.",
+  "scrollTop": "Back to top"
 }

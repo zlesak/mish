@@ -62,9 +62,9 @@ describe('page-init.js', () => {
 
   // The static <title> names the landing page; elsewhere it is only the site name until the app sets the page's.
   it('on any other path the landing title becomes the plain site name', () => {
-    document.title = 'Anatomie ve třech rozměrech – MISH';
+    document.title = 'MISH – Anatomie ve třech rozměrech';
     run();
-    expect(document.title).toBe('Anatomie ve třech rozměrech – MISH');
+    expect(document.title).toBe('MISH – Anatomie ve třech rozměrech');
     window.history.replaceState(null, '', '/informace');
     run();
     expect(document.title).toBe('MISH');

@@ -125,11 +125,7 @@
     "title": "⟦Můůj přófííl⟧",
     "account": "⟦ÚÚčěť⟧",
     "name": "⟦Jmééňó⟧",
-    "roles": "⟦Řóólě⟧",
     "role": "⟦{role,select,admin{Špřáávčě} other{Jííňá řóólě} student{Šťůůďěňť} teacher{ŮŮčíťěěl}}⟧",
-    "origin": "⟦{role,select,other{škůůpíňáá {group} v ůůňívěěřžíťňíím příhláášóvááčím šýýšťémůů} student{výýčhóžíí řólěě, má jíí kážďýý příhláášěňýý}}⟧",
-    "manageHint": "⟦Jmééňó, ěě-máííl á hěěšló šěě špřávůůjí v přííhlášóóváčíím šýšťéémů ůůňívěěřžíťýý.⟧",
-    "manage": "⟦Špřáávóvááť účěěť⟧",
     "settings": "⟦Ňáášťávěěňí⟧",
     "appearance": "⟦Vžhlěěď⟧",
     "theme": "⟦{mode,select,dark{Ťmáávý} light{Švěěťlý} other{Póóďlě šýýšťémůů}}⟧",
@@ -147,5 +143,6 @@
   "home": {
     "title": "⟦ÁÁňáťóómíěě vě ťřěěčh řóžměěřěčh⟧"
   },
-  "noscript": "⟦MÍÍŠH póťřěěbůjěě JávááŠčřípť. Žáápňěťěě hó v přóóhlížěěčí áá óbňóóvťě šťřááňků.⟧"
+  "noscript": "⟦MÍÍŠH póťřěěbůjěě JávááŠčřípť. Žáápňěťěě hó v přóóhlížěěčí áá óbňóóvťě šťřááňků.⟧",
+  "scrollTop": "⟦Ňááhóřůů⟧"
 }

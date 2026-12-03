@@ -1,7 +1,6 @@
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { QuickChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
-import { useId } from 'react';
 import actions from '../layout/actions.module.css';
 import { Block, blockState, ButtonLink, Item } from './Block';
 import { limits, useQuizOverview, useTeacherData } from './data';
@@ -70,12 +69,14 @@ const draftOf = (kind: Draft['kind'], e: QuickChapter | QuickQuiz): Draft => ({
   updated: e.updated,
 });
 
-/** The teacher's overview (NAV-005, QZ-047, R55): at most 7 calls, four blocks, each with its own state. */
+/**
+ * The teacher's overview (NAV-005, QZ-047, R55): at most 7 calls, three blocks, each with its own state. The quick
+ * actions (`TeacherActions`) sit in the page header, to the right of the greeting.
+ */
 export function TeacherDashboard() {
   const { t } = useTranslation('dashboard');
   const format = useFormat();
   const q = useTeacherData();
-  const actionsId = useId();
 
   const drafts = blockState([q.draftChapters, q.draftQuizzes], () =>
     [
@@ -102,23 +103,6 @@ export function TeacherDashboard() {
 
   return (
     <div className={styles.grid}>
-      <section className={`${styles.panel} ${styles.wide}`} aria-labelledby={actionsId}>
-        <h2 id={actionsId} className={styles.title}>
-          {t('actions.title')}
-        </h2>
-        <div className={styles.row}>
-          <a className={`${actions.button} ${actions.primary}`} href={links.newChapter}>
-            {t('actions.chapter')}
-          </a>
-          <a className={`${actions.button} ${actions.secondary}`} href={links.newModel}>
-            {t('actions.model')}
-          </a>
-          <a className={`${actions.button} ${actions.secondary}`} href={links.newQuiz}>
-            {t('actions.quiz')}
-          </a>
-        </div>
-      </section>
-
       <Block
         title={t('drafts.title')}
         state={drafts}
@@ -206,6 +190,24 @@ export function TeacherDashboard() {
           </ul>
         )}
       </Block>
+    </div>
+  );
+}
+
+/** "Rychlé akce": new chapter, upload a model, new quiz – in the header of the page (always there, no request). */
+export function TeacherActions() {
+  const { t } = useTranslation('dashboard');
+  return (
+    <div role="group" aria-label={t('actions.title')} className={styles.row}>
+      <a className={`${actions.button} ${actions.primary}`} href={links.newChapter}>
+        {t('actions.chapter')}
+      </a>
+      <a className={`${actions.button} ${actions.secondary}`} href={links.newModel}>
+        {t('actions.model')}
+      </a>
+      <a className={`${actions.button} ${actions.secondary}`} href={links.newQuiz}>
+        {t('actions.quiz')}
+      </a>
     </div>
   );
 }

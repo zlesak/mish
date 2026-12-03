@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { useAuth } from '@mish/auth';
 import { useTranslation, type Language } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
-import { accountUrl, roleGroups } from '../auth/config';
 import actions from '../layout/actions.module.css';
 import { ShellPage } from '../layout/ShellPage';
 import { chooseLanguage, offeredLanguages } from '../prefs/language';
@@ -10,8 +9,8 @@ import { setThemeMode, themeModes, useThemeMode, type ThemeMode } from '../prefs
 import styles from './ProfilePage.module.css';
 
 /**
- * Můj profil (#62 for v1): the account (name, realm roles and where each comes from, D2), a link to Keycloak's
- * account console, appearance and language (remembered in this browser) and sign-out. "Moje studium" is v1.1.
+ * Můj profil (#62 for v1): the account (name only: neither roles nor the identity provider's account console are shown or
+ * linked to), appearance and language (remembered in this browser) and sign-out. "Moje studium" is v1.1.
  */
 export function ProfilePage() {
   const { t, i18n } = useTranslation('shell');
@@ -19,8 +18,6 @@ export function ProfilePage() {
   const { mode } = useThemeMode();
   const accountId = useId();
   const settingsId = useId();
-  const origin = (role: string) =>
-    t('profile.origin', { role, group: role in roleGroups ? roleGroups[role as keyof typeof roleGroups] : '' });
   return (
     <ShellPage title={t('profile.title')}>
       <div className={styles.stack}>
@@ -31,22 +28,7 @@ export function ProfilePage() {
               <dt>{t('profile.name')}</dt>
               <dd>{user?.name}</dd>
             </div>
-            <div>
-              <dt>{t('profile.roles')}</dt>
-              <dd>
-                <ul className={styles.roles}>
-                  {(user?.roles ?? []).map((role) => (
-                    <li key={role}>
-                      {t('profile.role', { role })} <span className={actions.hint}>· {origin(role)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
           </dl>
-          <p className={actions.hint}>
-            {t('profile.manageHint')} <a href={accountUrl(window.location.origin)}>{t('profile.manage')}</a>
-          </p>
         </section>
 
         <section className={styles.panel} aria-labelledby={settingsId}>
@@ -74,7 +56,7 @@ export function ProfilePage() {
         <div>
           <button
             type="button"
-            className={`${actions.button} ${actions.secondary}`}
+            className={`${actions.button} ${actions.accent}`}
             onClick={() => signOut().catch(() => showToast({ tone: 'danger', title: t('account.signOutFailed') }))}
           >
             {t('profile.signOut')}

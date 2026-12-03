@@ -93,7 +93,7 @@ test(
     console.log(`seeded model first displayed after ${Math.round(rendered)} ms`);
     expect(rendered).toBeLessThan(5_000);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page).toHaveTitle(`${SEED_MODEL_NAME} – ${texts.shell.app.name}`);
+    await expect(page).toHaveTitle(`${texts.shell.app.name} – ${SEED_MODEL_NAME}`);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();

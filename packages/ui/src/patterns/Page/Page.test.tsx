@@ -40,7 +40,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('Page template (#39)', () => {
   it('sets a unique document title "page – site"', () => {
     renderPage('Modely');
-    expect(document.title).toBe('Modely – MISH');
+    expect(document.title).toBe('MISH – Modely');
   });
 
   it('renders exactly one h1 with the title and all landmarks', () => {

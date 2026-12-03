@@ -87,7 +87,7 @@ test('axe: no serious or critical violation on the new routes, light and dark, 1
   }
   expect(severe).toEqual([]);
   expect(new Set(titles.values()).size).toBe(routes.length);
-  for (const [, title] of titles) expect(title).toMatch(/ – MISH$/);
+  for (const [, title] of titles) expect(title).toMatch(/^MISH – /);
 });
 
 test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-expanded (#61)', async ({
@@ -191,7 +191,7 @@ test('without JavaScript: the landing names itself, every path says JavaScript i
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page).toHaveTitle(`${shell.home.title} – ${shell.app.name}`);
+  await expect(page).toHaveTitle(`${shell.app.name} – ${shell.home.title}`);
   expect(await page.locator('meta[name="description"]').getAttribute('content')).toBe(shell.landing.description);
   // Chromium's script-disabled emulation keeps parsing <noscript> as text, so the notice is checked in the markup.
   for (const path of ['/', '/informace']) {

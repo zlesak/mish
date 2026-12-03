@@ -51,7 +51,11 @@ export function useFocusAfterNavigation(enabled: boolean): void {
     pending = null;
     if (!target) return;
     if (target.id === MAIN_CONTENT_ID) {
-      target.focus();
+      // A new page starts at the top, header and menu in view: focusing <main> would scroll it up under the header
+      // (it starts below it) and a page reached from a scrolled one would keep that scroll. A query-only change on the
+      // same page never gets here with this target, so nothing the user scrolled to is moved.
+      target.focus({ preventScroll: true });
+      if (!samePage) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       return;
     }
     // A section is not focusable by itself; -1 makes it a focus target without adding it to the tab order.
