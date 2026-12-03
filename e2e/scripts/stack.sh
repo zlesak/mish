@@ -33,8 +33,9 @@ case "${1:-}" in
       case "$port" in 9543) http=9180 ;; 9443) http=9080 ;; *) echo "E2E_PORT must be 9543 or 9443 (realm redirect URIs)" >&2; exit 2 ;; esac
       sed -e "s#^EXTERNAL_BASE_URL=.*#EXTERNAL_BASE_URL=https://localhost:$port#" -e "s#^HTTPS_PORT=.*#HTTPS_PORT=$port#" \
         -e "s#^HTTP_PORT=.*#HTTP_PORT=$http#" "$ROOT/infra/staging.env.example" >"$ENV_FILE"
-      # e2e collects learning analytics (ADR 0008 R74); the template keeps it off, since production starts from it too.
-      echo 'FEATURE_FLAGS={"analytics.collect":true}' >>"$ENV_FILE"
+      # e2e collects learning analytics, the browser collector (T2, AN-7) included (ADR 0008 R74); the template keeps
+      # both off, since production starts from it too.
+      echo 'FEATURE_FLAGS={"analytics.collect":true,"analytics.client":true}' >>"$ENV_FILE"
     fi
     # A random learner key per stack (the template has none, R73); also fills an env file made before AN-2.
     "$ROOT/infra/deploy/ensure-keys.sh" "$ENV_FILE"

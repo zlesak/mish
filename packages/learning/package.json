@@ -1,0 +1,33 @@
+{
+  "name": "@mish/learning",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser learning-event collector (T2, ADR 0008 R78, AN-046): batches subchapter dwell, model views and area picks in memory and sends them at most every 30 s and when the page is hidden, with fetch keepalive and the token, to POST /api/learning-events. Bundled into the remotes chapters, models and quizzes (never the shell, never an MF shared module); the collector itself is a lazy chunk loaded only with analytics.client on.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mish/auth": "workspace:*",
+    "@mish/flags": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3"
+  }
+}

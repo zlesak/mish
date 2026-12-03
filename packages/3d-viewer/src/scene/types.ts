@@ -71,6 +71,8 @@ export interface AreaPick {
   /** `#rrggbb` */
   color: string;
   questionId: string | null;
+  /** Texture coordinates (u, v) of the click, 0–1 (AN-7, ADR 0008 R81: learning analytics keeps it on a 1/256 grid). */
+  uv?: readonly [number, number];
 }
 
 /**

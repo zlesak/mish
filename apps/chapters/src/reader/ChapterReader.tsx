@@ -24,6 +24,7 @@ import { readingSteps, resumeStepId, stepIndexOf, type ReadingStep } from './ste
 import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
 import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
 import { useFloatingNav } from './useFloatingNav';
+import { useLearning } from './useLearning';
 import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
@@ -200,6 +201,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const [tocOpen, setTocOpen] = useState(false);
   // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
   const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef });
+  useLearning(chapter.id ?? '', step.id); // T2 reading time of the subchapter on screen (AN-7, analytics.client)
 
   const navigate = useNavigate();
   /** CH-035: a link to a chapter, model or quiz of this application opens through the router, without a page load. */

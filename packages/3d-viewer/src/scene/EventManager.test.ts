@@ -159,6 +159,8 @@ describe('EventManager', () => {
       textureId: 'texture-1',
       color: '#ffaa00',
       questionId: null,
+      // AN-7 (R81): the UV of the hit, for the heatmap of area picks (analytics rounds it to 1/256).
+      uv: [0.5, 0.5],
     });
   });
 
@@ -241,6 +243,7 @@ describe('EventManager', () => {
       textureId: 'texture-2',
       color: '#00ff00',
       questionId: null,
+      uv: [0.2, 0.8],
     });
   });
 

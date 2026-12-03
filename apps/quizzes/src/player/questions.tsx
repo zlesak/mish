@@ -4,6 +4,7 @@
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type {
   AttemptQuestion,
@@ -246,6 +247,8 @@ export function OrderingInput({ question, answer, onChange }: QuestionInputProps
 export function TextureInput({ question, answer, onChange }: QuestionInputProps<TextureClickAttemptQuestion>) {
   const { t } = useTranslation('quiz-player');
   const nameId = useId();
+  // The attempt page `/:quizId/pokus`: the quiz of a click on the model in T2 (AN-7).
+  const { quizId } = useParams();
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
   return (
@@ -259,6 +262,7 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
             letters={question.letters}
             selectedLetter={chosen ?? null}
             onSelectLetter={pick}
+            {...(quizId ? { quizId } : {})}
           />
         </Suspense>
       </section>

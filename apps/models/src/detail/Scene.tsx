@@ -3,6 +3,7 @@ import { getAccessToken } from '@mish/auth';
 import { fromModelDetail, ModelViewer, type ModelDetailInput, type TextureChoice } from '@mish/3d-viewer';
 import { useTranslation } from '@mish/i18n';
 import styles from './ModelDetail.module.css';
+import { useModelLearning } from './useLearning';
 
 /**
  * The model in the 3D viewer (#20, M2-6) with its texture switch (the viewer's texture combobox, VUI). Its own chunk,
@@ -19,6 +20,8 @@ export default function Scene({
   const { t } = useTranslation('models');
   const input = fromModelDetail(model, fileUrl ? { fileUrl } : {});
   const [active, setActive] = useState<string | null>(null);
+  // T2 (AN-7): view time, gesture counts and texture clicks of a student; never in the form's preview (fileUrl).
+  const learning = useModelLearning(model.id ?? null, !fileUrl);
   const choices: TextureChoice[] = [];
   if (model.mainTexture?.textureFileId)
     choices.push({ id: null, label: model.mainTexture.name || t('detail.mainTexture') });
@@ -27,16 +30,21 @@ export default function Scene({
     if (id) choices.push({ id, label: texture.name || t('detail.otherTexture', { n: choices.length }) });
   }
   return (
-    <div className={styles.scene}>
+    <div className={styles.scene} {...learning.surface}>
       <ModelViewer
         models={input ? [input.model] : []}
         activeModelId={input?.model.id ?? null}
         activeTextureId={active}
         textures={choices}
-        onTextureChange={setActive}
+        onTextureChange={(id) => {
+          // T2: a texture switch is counted when the viewer's texture combobox changes it (AN-7, R78).
+          if (id !== active) learning.onTexture();
+          setActive(id);
+        }}
         areas={input?.areas ?? []}
         {...(input?.name ? { modelName: input.name } : {})}
         getToken={getAccessToken}
+        onAreaSelect={learning.onAreaSelect}
       />
     </div>
   );
