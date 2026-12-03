@@ -230,6 +230,81 @@ export const ViewCube: Story = {
   },
 };
 
+/** The face in the middle of the cube, as a pointer finds it. */
+function frontFace(canvasElement: HTMLElement): string | null {
+  const box = within(canvasElement).getByTestId('view-cube').getBoundingClientRect();
+  return (
+    document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.getAttribute('aria-label') ?? null
+  );
+}
+
+/**
+ * #280: the cube's block (cube, arrows) lies clear of the other controls of the stage – the comboboxes, the appearance
+ * toggle and the camera panel – and each arrow is whole: nothing covers it, not the cube's own corners either.
+ */
+async function expectCubeApart(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const block = cube.getBoundingClientRect();
+  const others = [
+    page.queryByTestId('scene-pickers'),
+    page.queryByRole('button', { name: /^(Zobrazit|Skrýt) vzhled$/ }),
+    page.getByRole('group', { name: 'Ovládání modelu' }),
+  ];
+  for (const other of others) {
+    if (!other) continue;
+    const r = other.getBoundingClientRect();
+    const apart = r.right <= block.left || r.left >= block.right || r.bottom <= block.top || r.top >= block.bottom;
+    const name = other.getAttribute('aria-label') ?? other.getAttribute('data-testid');
+    await expect(apart, `the cube block and "${name}"`).toBe(true);
+  }
+  const arrows = [...cube.querySelectorAll<HTMLElement>('[data-arrow]')];
+  await expect(arrows).toHaveLength(4);
+  for (const arrow of arrows) {
+    const r = arrow.getBoundingClientRect();
+    await expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
+    await expectWhole(arrow);
+  }
+}
+
+/**
+ * #280: looking straight at a face, the others are behind it. The arrows around the cube and the four edges of the
+ * face in front lead to the neighbours: here +X is pressed, then its right edge shows −Z, then the up arrow +Y.
+ * The story ends face-on, so the runner checks the edges too (axe, their captions).
+ */
+export const ViewCubeNeighbours: Story = {
+  tags: ['webgl-render'],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const edges = () => [...cube.querySelectorAll<HTMLElement>('[data-edge]')];
+    // The default 3/4 view: no edges (the neighbours are visible), the arrows step from the nearest face, +Z.
+    await expect(edges()).toHaveLength(0);
+    await expectCubeApart(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Vpravo: pohled z +X' }));
+    // The front face first: the flight passes +Z almost face-on, where the edges show for a moment.
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +X'), { timeout: 10_000 });
+    await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
+    // Each edge is a 24 px strip across the face's side and takes the pointer itself.
+    for (const edge of edges()) {
+      const r = edge.getBoundingClientRect();
+      await expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
+      await expectWhole(edge);
+    }
+    await expectCubeApart(canvasElement);
+    await userEvent.click(await page.findByRole('button', { name: 'Pravá hrana: pohled z −Z' }));
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z −Z'), { timeout: 10_000 });
+    await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
+    await userEvent.click(await page.findByRole('button', { name: 'Nahoru: pohled z +Y' }));
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Y'), { timeout: 10_000 });
+    await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
 /** Phone (393 px): the comboboxes above the model, the cube and the appearance toggle over its top corners. */
 export const Phone: Story = {
   tags: ['webgl-render', 'viewport-393'],
@@ -242,6 +317,7 @@ export const Phone: Story = {
     const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).getBoundingClientRect();
     await expect(cube.top).toBeGreaterThanOrEqual(model.top - 1);
     await expect(cube.right).toBeLessThanOrEqual(model.right + 1);
+    await expectCubeApart(canvasElement);
   },
 };
 
@@ -335,9 +411,15 @@ export const AppearanceBesideCameraPanel: Story = {
   render: (args) => <WithTextureSwitch {...args} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    // #280: the camera panel starts closed; opened, it is one pad and the cube's block stays above it.
+    await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
     await expect(page.getByRole('button', { name: 'Skrýt ovládání modelu' })).toBeVisible();
     await openAppearance(canvasElement);
     await expectAppearanceUnobscured(canvasElement);
+    await expectCubeApart(canvasElement);
+    for (const name of ['Oddálit', 'Otočit nahoru', 'Přiblížit', 'Zaměřit oblast', 'Celá obrazovka']) {
+      await expectWhole(page.getByRole('button', { name }));
+    }
     (document.activeElement as HTMLElement | null)?.blur();
   },
 };
@@ -354,6 +436,7 @@ export const AppearancePhone320: Story = {
     const panel = page.getByRole('group', { name: 'Vzhled scény' }).getBoundingClientRect();
     await expect(panel.width).toBeGreaterThanOrEqual(model.width - 2 * 8 - 1);
     await expectCubeClear(canvasElement);
+    await expectCubeApart(canvasElement);
     // Fullscreen on the phone (here the refused request's fallback: the play's click is not a user gesture), with the
     // camera panel opened too: "Vzhled" ends above the bar, whose buttons stay whole (DEVCR R2 m1).
     await userEvent.click(page.getByRole('button', { name: 'Celá obrazovka' }));
@@ -365,6 +448,7 @@ export const AppearancePhone320: Story = {
         await expectWhole(page.getByRole('button', { name }));
       }
       await expectCubeClear(canvasElement);
+      await expectCubeApart(canvasElement);
       await userEvent.click(page.getByRole('button', { name: 'Skrýt ovládání modelu' }));
     } finally {
       // Always back out of the fallback: it makes the rest of the page inert, which would hide a failure above behind

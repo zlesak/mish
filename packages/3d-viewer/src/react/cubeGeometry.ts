@@ -56,16 +56,21 @@ const css = (n: number) => String(Number(n.toFixed(6)) + 0);
 const matrix3d = (c0: readonly number[], c1: readonly number[], c2: readonly number[]) =>
   `matrix3d(${[...c0, 0, ...c1, 0, ...c2, 0, 0, 0, 0, 1].map(css).join(', ')})`;
 
-/**
- * The cube's turn as a column-major 4 × 4 list (matrix3d order): S·Rᵀ·S for the camera's world rotation R. Element
- * (row i, column j) is sᵢ·R[j][i]·sⱼ.
- */
-export function cubeMatrix([x, y, z, w]: CameraTurn): number[] {
-  const r = [
+/** The camera's world rotation R as rows: its columns are the camera's right, up and back (towards the viewer). */
+function rotation([x, y, z, w]: CameraTurn): number[][] {
+  return [
     [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
   ];
+}
+
+/**
+ * The cube's turn as a column-major 4 × 4 list (matrix3d order): S·Rᵀ·S for the camera's world rotation R. Element
+ * (row i, column j) is sᵢ·R[j][i]·sⱼ.
+ */
+export function cubeMatrix(turn: CameraTurn): number[] {
+  const r = rotation(turn);
   const s = [1, -1, 1];
   const m: number[] = [];
   for (let j = 0; j < 3; j++) {
@@ -74,6 +79,56 @@ export function cubeMatrix([x, y, z, w]: CameraTurn): number[] {
   }
   m.push(0, 0, 0, 1);
   return m;
+}
+
+/** The four screen directions of the cube's arrows and edges, in their visual (and tab) order. */
+export type CubeDirection = 'up' | 'left' | 'right' | 'down';
+export const CUBE_DIRECTIONS: readonly CubeDirection[] = ['up', 'left', 'right', 'down'];
+
+/**
+ * Where the cube's arrows and edges lead (#280): the face nearest to the viewer and the faces beyond its four sides, as
+ * the screen shows them. Looking straight at a face, its neighbours are hidden behind it; these are the way to them.
+ */
+export interface CubeNavigation extends Record<CubeDirection, ViewPreset> {
+  /** The face the camera looks at most directly. An oblique view steps from this one. */
+  front: ViewPreset;
+  /**
+   * The front face fills the view squarely (within {@link FACE_ON_DEGREES} of its axis, its sides level with the
+   * screen's): the cube then offers the face's edges as buttons. Turned further, the neighbours are visible themselves.
+   */
+  faceOn: boolean;
+}
+
+/**
+ * How far from head-on a face still counts as face-on: more than one keyboard turn (7.5°, CameraActions `ROTATE_STEP`),
+ * less than two – the edge buttons sit where the face-on edges are drawn, 11° off they are still within 2 px of them.
+ */
+const FACE_ON_DEGREES = 11;
+const FACE_ON_COS = Math.cos((FACE_ON_DEGREES * Math.PI) / 180);
+
+const AXES = ['x', 'y', 'z'] as const;
+const preset = (axis: number, value: number) => `${value < 0 ? '-' : '+'}${AXES[axis]!}` as ViewPreset;
+
+/** The neighbours of the view the camera has now, from its orientation (a quaternion, as `onCameraTurn` reports). */
+export function cubeNavigation(turn: CameraTurn): CubeNavigation {
+  const r = rotation(turn);
+  const column = (j: number) => [r[0]![j]!, r[1]![j]!, r[2]![j]!];
+  const [right, up, back] = [column(0), column(1), column(2)];
+  const largest = (v: readonly number[], skip = -1) =>
+    [0, 1, 2].filter((i) => i !== skip).reduce((a, b) => (Math.abs(v[b]!) > Math.abs(v[a]!) ? b : a));
+  // The camera sits on its "back" side of the target: that axis is the face in front. The screen's right is the
+  // nearest of the two other axes, and the screen's up is the one left over.
+  const frontAxis = largest(back);
+  const rightAxis = largest(right, frontAxis);
+  const upAxis = 3 - frontAxis - rightAxis;
+  return {
+    front: preset(frontAxis, back[frontAxis]!),
+    faceOn: Math.abs(back[frontAxis]!) >= FACE_ON_COS && Math.abs(right[rightAxis]!) >= FACE_ON_COS,
+    up: preset(upAxis, up[upAxis]!),
+    left: preset(rightAxis, -right[rightAxis]!),
+    right: preset(rightAxis, right[rightAxis]!),
+    down: preset(upAxis, -up[upAxis]!),
+  };
 }
 
 /** The CSS transform of the cube for this camera orientation. */

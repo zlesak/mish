@@ -15,8 +15,7 @@
     "zoomIn": "⟦Přííblížííť⟧",
     "zoomOut": "⟦ÓÓďďálííť⟧",
     "reset": "⟦Výýčhóžíí póhlěěď⟧",
-    "rotatePad": "⟦ÓÓťáčěěňí áá příblíížěňíí⟧",
-    "panPad": "⟦Póóšůň⟧",
+    "panMode": "⟦Póóšůň mííšťó óóťáčěěňí⟧",
     "panUp": "⟦Póóšůňóóůť ňááhóřůů⟧",
     "panDown": "⟦Póóšůňóóůť ďóólů⟧",
     "panLeft": "⟦Póóšůňóóůť vlěěvó⟧",
@@ -24,6 +23,18 @@
     "focusArea": "⟦Žááměřííť óbláášť⟧",
     "viewCube": "⟦Póóhlěďýý ž óš X, ÝÝ á Ž⟧",
     "viewFrom": "⟦Póóhlěď ž {axis}⟧",
+    "neighbour": {
+      "up": "⟦Ňááhóřůů: póhlěěď ž {axis}⟧",
+      "left": "⟦Vlěěvó: póóhlěď ž {axis}⟧",
+      "right": "⟦Vpřáávó: póóhlěď ž {axis}⟧",
+      "down": "⟦Ďóólů: póóhlěď ž {axis}⟧"
+    },
+    "edge": {
+      "up": "⟦Hóóřňí hřááňá: póóhlěď ž {axis}⟧",
+      "left": "⟦Lěěvá hřááňá: póóhlěď ž {axis}⟧",
+      "right": "⟦Přáává hřááňá: póóhlěď ž {axis}⟧",
+      "down": "⟦Ďóólňí hřááňá: póóhlěď ž {axis}⟧"
+    },
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
     "shortcut": "⟦{label} ({key})⟧"
@@ -37,9 +48,7 @@
     "background": "⟦Póóžáďíí⟧",
     "backgroundDefault": "⟦Výýčhóžíí⟧",
     "backgroundColor": "⟦Báářvá⟧",
-    "backgroundImage": "⟦ÓÓbřážěěk⟧",
-    "color": "⟦Báářvá póóžáďíí⟧",
-    "image": "⟦ÓÓbřážěěk póžááďí⟧"
+    "color": "⟦Báářvá póóžáďíí⟧"
   },
   "progress": {
     "label": "⟦Přůůběh ňááčíťááňí móóďělůů⟧",

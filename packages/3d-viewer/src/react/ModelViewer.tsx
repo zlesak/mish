@@ -28,8 +28,7 @@ import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
 import { areaText, findArea, offeredAreas, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import { TextureList, type TextureChoice } from './TextureList';
-import { ViewCube } from './ViewCube';
-import { DEFAULT_CAMERA_TURN, cubeTransform, type CameraTurn } from './cubeGeometry';
+import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
 import { useRailRoom } from './railRoom';
@@ -358,11 +357,10 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
-  /** The view cube follows the camera (VUI): the scene's turns go straight into the cube's transform. */
-  const cubeRef = useRef<HTMLDivElement>(null);
+  /** The view cube follows the camera (VUI): the scene's turns go straight to the cube, which writes its transform. */
+  const cubeRef = useRef<ViewCubeHandle>(null);
   const railRef = useRef<HTMLDivElement>(null);
   useRailRoom(railRef);
-  const turnRef = useRef<CameraTurn>(DEFAULT_CAMERA_TURN);
   /** A highlight requested from outside for a model that is not active yet (#48). */
   const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);
   const activeMissing = !!activeModelId && !models.some((m) => m.id === activeModelId);
@@ -428,10 +426,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         if (area) selectArea(area, pick);
         else setUnmatchedPick(true);
       },
-      onCameraTurn: (turn) => {
-        turnRef.current = turn;
-        if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turn);
-      },
+      onCameraTurn: (turn) => cubeRef.current?.turn(turn),
       onModelRendered: (modelId) => {
         setRenderedModelId(modelId);
         latestRef.current.onModelRendered?.(modelId);
@@ -751,7 +746,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
               onBackgroundChange={changeBackground}
             />
           </div>
-          <ViewCube actions={actions} cubeRef={cubeRef} turnRef={turnRef} />
+          <ViewCube ref={cubeRef} actions={actions} />
           <ViewerControls
             actions={actions}
             onFocusArea={focusArea}

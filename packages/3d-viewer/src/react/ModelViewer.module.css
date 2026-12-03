@@ -11,10 +11,14 @@
 }
 
 .stage {
-  /* The view cube's size (VUI R2: about 96 px, its labels legible), shared with the narrow appearance panel, which
-     opens below the cube. The overlays' layer: the left rail above the camera panel (DEVCR M1). */
+  /* The view cube's size (VUI R2: about 96 px, its labels legible) and its block with the arrows around it (#280:
+     24 px arrows that reach 4 px into the cube's box, 136 px in all), shared with the rail, which leaves the block its
+     width, and with the narrow appearance panel, which opens below it. The overlays' layer: the left rail above the
+     camera panel (DEVCR M1). */
   --cube-face: 4rem;
   --cube-box: calc(var(--cube-face) * 1.5);
+  --cube-arrow: 1.5rem;
+  --cube-block: calc(var(--cube-box) + 2 * var(--cube-arrow) - 0.5rem);
   --rail-layer: 1;
 
   position: relative;
@@ -190,15 +194,6 @@
   display: none;
 }
 
-.wideIcon,
-.narrowIcon {
-  display: inline-flex;
-}
-
-.narrowIcon {
-  display: none;
-}
-
 .panel {
   display: grid;
   gap: var(--mish-space-2);
@@ -210,28 +205,14 @@
   display: none;
 }
 
-.pads {
-  display: flex;
-  gap: var(--mish-space-2);
-}
-
+/* One pad for everything (#280; it was two pads side by side): the four directions around the switch that turns them
+   from rotating to panning, zoom in the top corners, the default view and the area focus in the bottom corners. */
 .pad {
   display: grid;
   grid-template-areas:
     'zoomOut up zoomIn'
-    'left reset right'
-    '. down .';
-  grid-template-columns: repeat(3, var(--mish-size-target-min));
-  grid-auto-rows: var(--mish-size-target-min);
-  gap: var(--mish-space-1);
-}
-
-.panPad {
-  display: grid;
-  grid-template-areas:
-    '. panUp .'
-    'panLeft focus panRight'
-    '. panDown .';
+    'left mode right'
+    'reset down focus';
   grid-template-columns: repeat(3, var(--mish-size-target-min));
   grid-auto-rows: var(--mish-size-target-min);
   gap: var(--mish-space-1);
@@ -269,20 +250,8 @@
   grid-area: zoomOut;
 }
 
-.padCell[data-area='panUp'] > * {
-  grid-area: panUp;
-}
-
-.padCell[data-area='panDown'] > * {
-  grid-area: panDown;
-}
-
-.padCell[data-area='panLeft'] > * {
-  grid-area: panLeft;
-}
-
-.padCell[data-area='panRight'] > * {
-  grid-area: panRight;
+.padCell[data-area='mode'] > * {
+  grid-area: mode;
 }
 
 .padCell[data-area='focus'] > * {
@@ -291,6 +260,13 @@
 
 .padButton {
   padding: 0;
+}
+
+/* The pan switch while on: filled, so the mode shows without reading the arrows (the state itself is aria-pressed). */
+.padButton[aria-pressed='true'] {
+  color: var(--mish-color-on-navy);
+  background: var(--mish-color-navy);
+  border-color: var(--mish-color-navy);
 }
 
 .tipAnchor {
@@ -344,7 +320,7 @@
   align-items: flex-start;
   place-self: stretch start;
   gap: var(--mish-space-2);
-  inline-size: min(18rem, calc(100% - 8rem));
+  inline-size: min(18rem, calc(100% - var(--cube-block) - 3 * var(--mish-space-2)));
   min-block-size: 0;
   max-block-size: var(--rail-room, none);
   margin: var(--mish-space-2);
@@ -397,7 +373,10 @@
    face seen head-on is 4rem (--cube-face on .stage), the face nearest the viewer never smaller than 4rem / √3 ≈ 37 px;
    a face seen at a steep angle can be a sliver (+Y in the default view, about 15 px): the accepted WCAG 2.5.8
    exception – every face is also in the tab order and has its key (VUI R2, DEVCR m4). No transitions: it follows the
-   camera, which already respects reduced motion. */
+   camera, which already respects reduced motion.
+   #280: four arrows around the cube lead to the neighbouring faces (looking straight at a face, the others are behind
+   it). The block is the cube's box plus the arrows' lanes, 136 px: with the opened camera panel below it (172 px with
+   its margin) it still fits the stage's smallest height (20rem). */
 .viewCube {
   --cube-half: calc(var(--cube-face) / 2);
 
@@ -407,10 +386,12 @@
   z-index: var(--rail-layer);
   place-self: start end;
   margin: var(--mish-space-2);
+  padding: calc(var(--cube-arrow) - 0.25rem);
   pointer-events: none;
 }
 
 .cubeSpace {
+  position: relative;
   display: grid;
   place-items: center;
   inline-size: var(--cube-box);
@@ -419,9 +400,155 @@
 }
 
 /* Focus may sit on a face turned away: the whole cube shows the ring, the caption names the face. */
-.viewCube:has(:focus-visible) .cubeSpace {
+.viewCube:has(.cubeFace:focus-visible) .cubeSpace {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+/* An arrow: 24 px deep (WCAG 2.5.8), 44 px along the cube's side, on a plate of its own – it lies over the model. */
+.cubeArrow {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--cube-arrow);
+  min-block-size: var(--cube-arrow);
+  padding: 0;
+  color: var(--mish-color-ink);
+  cursor: pointer;
+  pointer-events: auto;
+  background: var(--mish-color-surface);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+}
+
+.cubeArrow[data-arrow='up'],
+.cubeArrow[data-arrow='down'] {
+  inset-inline-start: calc(50% - var(--mish-size-target-min) / 2);
+  inline-size: var(--mish-size-target-min);
+}
+
+.cubeArrow[data-arrow='left'],
+.cubeArrow[data-arrow='right'] {
+  inset-block-start: calc(50% - var(--mish-size-target-min) / 2);
+  block-size: var(--mish-size-target-min);
+}
+
+.cubeArrow[data-arrow='up'] {
+  inset-block-start: 0;
+}
+
+.cubeArrow[data-arrow='down'] {
+  inset-block-end: 0;
+}
+
+.cubeArrow[data-arrow='left'] {
+  inset-inline-start: 0;
+}
+
+.cubeArrow[data-arrow='right'] {
+  inset-inline-end: 0;
+}
+
+.cubeArrowIcon {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+/* An edge of the face in front (#280), while the view is face-on: a strip 24 px deep across the edge – half on the
+   face, half outside it – and 40 px long: the face's side without its corners, where two strips would lie over each
+   other. Clear until pointed at, with a small grip on the outside to show it. */
+.cubeEdge {
+  --edge-depth: var(--cube-arrow);
+  --edge-length: calc(var(--cube-face) - var(--edge-depth));
+  --edge-start: calc(50% - var(--cube-half) - var(--edge-depth) / 2);
+  --edge-end: calc(50% + var(--cube-half) - var(--edge-depth) / 2);
+
+  position: absolute;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  border-radius: var(--mish-radius-sm);
+}
+
+.cubeEdge::after {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  content: '';
+}
+
+.cubeEdge[data-edge='up'],
+.cubeEdge[data-edge='down'] {
+  inset-inline-start: calc(50% - var(--edge-length) / 2);
+  inline-size: var(--edge-length);
+  block-size: var(--edge-depth);
+}
+
+.cubeEdge[data-edge='left'],
+.cubeEdge[data-edge='right'] {
+  inset-block-start: calc(50% - var(--edge-length) / 2);
+  inline-size: var(--edge-depth);
+  block-size: var(--edge-length);
+}
+
+.cubeEdge[data-edge='up'] {
+  inset-block-start: var(--edge-start);
+}
+
+.cubeEdge[data-edge='down'] {
+  inset-block-start: var(--edge-end);
+}
+
+.cubeEdge[data-edge='left'] {
+  inset-inline-start: var(--edge-start);
+}
+
+.cubeEdge[data-edge='right'] {
+  inset-inline-start: var(--edge-end);
+}
+
+/* The grip: a short bar just outside the face's edge. */
+.cubeEdge[data-edge='up']::after,
+.cubeEdge[data-edge='down']::after {
+  inline-size: 50%;
+  block-size: 0.25rem;
+}
+
+.cubeEdge[data-edge='left']::after,
+.cubeEdge[data-edge='right']::after {
+  inline-size: 0.25rem;
+  block-size: 50%;
+}
+
+.cubeEdge[data-edge='up']::after {
+  inset-block: 0.25rem auto;
+}
+
+.cubeEdge[data-edge='down']::after {
+  inset-block: auto 0.25rem;
+}
+
+.cubeEdge[data-edge='left']::after {
+  inset-inline: 0.25rem auto;
+}
+
+.cubeEdge[data-edge='right']::after {
+  inset-inline: auto 0.25rem;
+}
+
+.cubeArrow:hover,
+.cubeEdge:hover {
+  background: var(--mish-color-info-bg);
+}
+
+.cubeArrow:focus-visible,
+.cubeEdge:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
 .cube {
@@ -663,7 +790,7 @@
 
 /* Narrow screens (WCAG 1.4.10 at 320 px, #255 phones): the model is a full-width square (at most 70 % of the screen
    height) and the control panel goes below it instead of covering it; the panel starts folded to one bar
-   (ViewerControls) and, opened, wraps below the bar at full width: the two pads side by side. */
+   (ViewerControls, #280: as everywhere) and, opened, shows its pad beside the bar's two buttons. */
 @media (width < 40rem) {
   .stage {
     grid-template-areas:
@@ -714,7 +841,7 @@
      the bar below the model (320 × 568 in fullscreen with the camera panel open, DEVCR R2 m1). */
   .appearanceDock[data-open='true'] .appearance {
     min-block-size: 0;
-    margin-block-start: calc(var(--cube-box) - var(--mish-size-target-min));
+    margin-block-start: calc(var(--cube-block) - var(--mish-size-target-min));
   }
 
   .controls {
@@ -733,10 +860,6 @@
     flex-direction: row;
   }
 
-  .panel {
-    flex-basis: 100%;
-  }
-
   .collapse {
     inline-size: auto;
   }
@@ -746,12 +869,19 @@
     margin-inline-start: var(--mish-space-1);
   }
 
-  .wideIcon {
-    display: none;
+  /* Opened (#280), the bar stands beside the pad as on a wide stage – two icon buttons in a column – instead of lying
+     above it: 52 px less height, which a 568 px phone in fullscreen needs for the model and an open "Vzhled". The
+     toggle's text is for the folded bar, where nothing else says what the icon opens. */
+  .controls[data-open='true'] {
+    flex-wrap: nowrap;
   }
 
-  .narrowIcon {
-    display: inline-flex;
+  .controls[data-open='true'] .bar {
+    flex-direction: column;
+  }
+
+  .controls[data-open='true'] .collapseText {
+    display: none;
   }
 
   /* Fullscreen on a phone: the model takes what the bar below leaves, not a square. */

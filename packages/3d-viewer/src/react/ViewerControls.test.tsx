@@ -7,7 +7,7 @@ import type { CameraActions } from '../scene/CameraActions';
 import { renderWithI18n } from '../test/i18n';
 import { useRef } from 'react';
 import { useFullscreen } from './fullscreen';
-import { NARROW_QUERY, ViewerControls, type ViewerControlsProps } from './ViewerControls';
+import { ViewerControls, type ViewerControlsProps } from './ViewerControls';
 
 // Ported from the old core/GUIManager.test.ts (10 tests). The DOM panel with Czech literals became a React component
 // over @mish/ui Button with texts from the `viewer` namespace; window events and window.THREEJS_MASK_OPACITY became
@@ -34,7 +34,11 @@ function actions() {
   return { actions: a, calls };
 }
 
-async function setup(props: Partial<ViewerControlsProps> = {}) {
+/** #280: the panel starts closed; most tests are about its contents, so `setup` opens it unless told not to. */
+const openPanel = () => userEvent.click(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+const panMode = () => screen.getByRole('button', { name: 'Posun místo otáčení' });
+
+async function setup(props: Partial<ViewerControlsProps> = {}, { open = true } = {}) {
   const { actions: a, calls } = actions();
   await renderWithI18n(
     <>
@@ -43,6 +47,7 @@ async function setup(props: Partial<ViewerControlsProps> = {}) {
     </>,
   );
   const pad = await screen.findByTestId('camera-pad');
+  if (open) await openPanel();
   return { actions: a, calls, pad };
 }
 
@@ -118,7 +123,9 @@ describe('ViewerControls (old GUIManager)', () => {
       // W13: the design system's icon set (Lucide), not hand-drawn paths.
       expect(button.querySelector('svg')?.classList.contains('lucide')).toBe(true);
     }
-    expect(within(pad).getAllByRole('button')).toHaveLength(7);
+    // #280: one pad holds everything – 4 directions, zoom ±, the rotate/pan switch, the default view and the area.
+    expect(within(pad).getAllByRole('button')).toHaveLength(9);
+    expect(screen.queryByRole('group', { name: 'Posun' })).toBeNull();
   });
 
   it('the collapse control says whether the panel is open', async () => {
@@ -135,10 +142,15 @@ describe('ViewerControls (old GUIManager)', () => {
     // Replaces the old "says which keys work" test, which moved with the hint to ModelViewer (canvas description).
     const { actions: a, calls } = actions();
     const view = await renderWithI18n(<ViewerControls actions={null} />);
+    await screen.findByTestId('camera-pad');
+    await openPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'Přiblížit' }));
     expect(calls).toEqual([]);
 
     view.rerender(<ViewerControls actions={a} />);
+    // The rerender mounts the panel anew (the i18n wrapper is not part of it): closed again.
+    await screen.findByTestId('camera-pad');
+    await openPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'Přiblížit' }));
     expect(calls).toEqual(['in']);
   });
@@ -153,9 +165,11 @@ describe('ViewerControls (old GUIManager)', () => {
       'Otočit nahoru',
       'Přiblížit',
       'Otočit vlevo',
-      'Výchozí pohled',
+      'Posun místo otáčení',
       'Otočit vpravo',
+      'Výchozí pohled',
       'Otočit dolů',
+      'Zaměřit oblast',
     ]);
   });
 
@@ -198,33 +212,50 @@ describe('ViewerControls (old GUIManager)', () => {
     expect(pad).toContain('grid-auto-rows: var(--mish-size-target-min)');
   });
 
-  describe('#255 phone (narrow screen, 40rem as the viewer layout)', () => {
+  describe('#280 closed by default on every screen (#255: a phone keeps its bar below the model)', () => {
+    /** The viewer's narrow layout (ModelViewer.module.css); the panel no longer asks for it. */
     const screenWidth = (narrow: boolean) =>
       vi.stubGlobal(
         'matchMedia',
         vi.fn((query: string) => ({
-          matches: query === NARROW_QUERY ? narrow : false,
+          matches: query === '(width < 40rem)' ? narrow : false,
           media: query,
           addEventListener: () => undefined,
           removeEventListener: () => undefined,
         })),
       );
 
-    it('starts collapsed on a phone, so the model gets the space; the toggle opens the pad', async () => {
-      screenWidth(true);
-      await setup();
-      const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(screen.getByTestId('camera-pad').closest('[hidden]')).not.toBeNull();
-      await userEvent.click(toggle);
-      expect(screen.getByTestId('camera-pad').closest('[hidden]')).toBeNull();
-      expect(screen.getByRole('button', { name: 'Skrýt ovládání modelu' }).getAttribute('aria-expanded')).toBe('true');
-      vi.unstubAllGlobals();
-    });
+    it.each([
+      ['a wide screen', false],
+      ['a phone', true],
+    ])(
+      '#280 starts closed on %s: only the toggle and fullscreen show; the toggle opens the pad',
+      async (_name, narrow) => {
+        screenWidth(narrow);
+        try {
+          await setup({ fullscreen: { active: false, onToggle: vi.fn() } }, { open: false });
+          const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
+          expect(toggle.getAttribute('aria-expanded')).toBe('false');
+          const panel = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+          expect(panel.hidden).toBe(true);
+          expect(panel.contains(screen.getByTestId('camera-pad'))).toBe(true);
+          const visible = within(screen.getByRole('group', { name: 'Ovládání modelu' }))
+            .getAllByRole('button')
+            .map((b) => b.getAttribute('aria-label'));
+          expect(visible).toEqual(['Zobrazit ovládání modelu', 'Celá obrazovka']);
+          await userEvent.click(toggle);
+          expect(panel.hidden).toBe(false);
+          expect(screen.getByRole('button', { name: 'Skrýt ovládání modelu' }).getAttribute('aria-expanded')).toBe(
+            'true',
+          );
+        } finally {
+          vi.unstubAllGlobals();
+        }
+      },
+    );
 
     it('pressing the toggle hides its tooltip (its name and size change; no stale, re-measured tooltip)', async () => {
-      screenWidth(true);
-      await setup();
+      await setup({}, { open: false });
       const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
       await userEvent.hover(toggle);
       const tip = () =>
@@ -233,16 +264,9 @@ describe('ViewerControls (old GUIManager)', () => {
           .closest('[data-tip-anchor]')!
           .querySelector('[data-tooltip]') as HTMLElement;
       expect(tip().hidden).toBe(false);
+      expect(tip().textContent).toBe('Zobrazit ovládání modelu');
       await userEvent.click(toggle);
       expect(tip().hidden).toBe(true);
-      vi.unstubAllGlobals();
-    });
-
-    it('starts open on a wide screen, as before', async () => {
-      screenWidth(false);
-      await setup();
-      expect(screen.getByTestId('camera-pad').closest('[hidden]')).toBeNull();
-      vi.unstubAllGlobals();
     });
 
     it('stylesheet: on a phone the scene is a full-width square below 70 % of the screen height, the controls below it', () => {
@@ -252,8 +276,6 @@ describe('ViewerControls (old GUIManager)', () => {
       expect(canvas).toContain('aspect-ratio: 1');
       expect(canvas).toContain('max-block-size: 70vh');
       expect(/\.controls \{([^}]*)\}/.exec(narrow)?.[1]).toContain('grid-area: below');
-      // Open on a phone: the two pads side by side (#268: the panel wraps below the bar at full width).
-      expect(/\.pads \{([^}]*)\}/.exec(css)?.[1]).toContain('display: flex');
     });
   });
 });
@@ -262,21 +284,43 @@ describe('#268 control panel', () => {
   const tipOf = (button: HTMLElement) =>
     button.closest('[data-tip-anchor]')?.querySelector<HTMLElement>('[data-tooltip]')?.textContent;
 
-  it('#268 the pan pad pans in all four directions, held buttons repeat', async () => {
-    const { calls } = await setup();
-    const pan = screen.getByTestId('pan-pad');
-    expect(screen.getByRole('group', { name: 'Posun' })).toBe(pan);
-    for (const name of ['Posunout nahoru', 'Posunout vlevo', 'Posunout vpravo', 'Posunout dolů']) {
-      await userEvent.click(within(pan).getByRole('button', { name }));
-    }
+  it('#280 one pad: the middle switch turns the four directions from rotating to panning and back', async () => {
+    const { calls, pad } = await setup();
+    const directions = () =>
+      ['up', 'left', 'right', 'down'].map((area) => pad.querySelector(`[data-area="${area}"] button`) as HTMLElement);
+    const names = () => directions().map((b) => b.getAttribute('aria-label'));
+    expect(panMode().getAttribute('aria-pressed')).toBe('false');
+    expect(panMode().closest('[data-area]')?.getAttribute('data-area')).toBe('mode');
+    expect(names()).toEqual(['Otočit nahoru', 'Otočit vlevo', 'Otočit vpravo', 'Otočit dolů']);
+    const before = directions();
+    before[1]!.focus();
+
+    await userEvent.click(panMode());
+    expect(panMode().getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Posunout nahoru', 'Posunout vlevo', 'Posunout vpravo', 'Posunout dolů']);
+    // The same four buttons (a focused one keeps the focus), with the pan arrows instead of the rotation chevrons.
+    expect(directions()).toEqual(before);
+    expect(directions()[1]!.querySelector('svg')?.classList.contains('lucide-arrow-left')).toBe(true);
+    for (const button of directions()) await userEvent.click(button);
     expect(calls).toEqual(['panUp', 'panLeft', 'panRight', 'panDown']);
 
+    // Held buttons repeat in this mode too.
     const user = userEvent.setup();
-    const up = within(pan).getByRole('button', { name: 'Posunout nahoru' });
-    await user.pointer({ keys: '[MouseLeft>]', target: up });
+    await user.pointer({ keys: '[MouseLeft>]', target: directions()[0]! });
     await new Promise((resolve) => setTimeout(resolve, 450));
-    await user.pointer({ keys: '[/MouseLeft]', target: up });
+    await user.pointer({ keys: '[/MouseLeft]', target: directions()[0]! });
     expect(calls.filter((c) => c === 'panUp').length).toBeGreaterThan(2);
+
+    calls.length = 0;
+    await userEvent.click(panMode());
+    expect(panMode().getAttribute('aria-pressed')).toBe('false');
+    expect(directions()[1]!.querySelector('svg')?.classList.contains('lucide-chevron-left')).toBe(true);
+    for (const button of directions()) await userEvent.click(button);
+    expect(calls).toEqual(['up', 'left', 'right', 'down']);
+    // Zoom, the default view and the area are there in both modes.
+    for (const name of ['Přiblížit', 'Oddálit', 'Výchozí pohled', 'Zaměřit oblast']) {
+      expect(within(pad).getByRole('button', { name })).toBeTruthy();
+    }
   });
 
   it('VUI the preset views and the appearance left the panel (view cube, appearance panel)', async () => {
@@ -287,12 +331,15 @@ describe('#268 control panel', () => {
     }
   });
 
-  it('#268 "Zaměřit oblast" sits in the middle of the pan pad, level with "Výchozí pohled", disabled without an area', async () => {
+  it('#280 "Zaměřit oblast" sits in the pad’s bottom row opposite "Výchozí pohled", disabled without an area', async () => {
     const onFocusArea = vi.fn();
     await setup({ onFocusArea, canFocusArea: false });
     const focus = screen.getByRole('button', { name: 'Zaměřit oblast' });
     expect(focus.closest('[data-area]')?.getAttribute('data-area')).toBe('focus');
-    expect(within(screen.getByTestId('pan-pad')).getByRole('button', { name: 'Zaměřit oblast' })).toBe(focus);
+    expect(within(screen.getByTestId('camera-pad')).getByRole('button', { name: 'Zaměřit oblast' })).toBe(focus);
+    expect(
+      screen.getByRole('button', { name: 'Výchozí pohled' }).closest('[data-area]')?.getAttribute('data-area'),
+    ).toBe('reset');
     expect(focus.hasAttribute('disabled')).toBe(true);
     await userEvent.click(focus);
     expect(onFocusArea).not.toHaveBeenCalled();
@@ -311,9 +358,10 @@ describe('#268 control panel', () => {
 
   it('#268 fullscreen sits next to the panel toggle and stays there when the panel is folded', async () => {
     const onToggle = vi.fn();
-    await setup({ fullscreen: { active: false, onToggle } });
-    await userEvent.click(screen.getByRole('button', { name: 'Skrýt ovládání modelu' }));
+    // #280: reachable from the start, without opening the panel.
+    await setup({ fullscreen: { active: false, onToggle } }, { open: false });
     const button = screen.getByRole('button', { name: 'Celá obrazovka' });
+    expect(screen.getByTestId('camera-pad').contains(button)).toBe(false);
     expect(button.closest('[hidden]')).toBeNull();
     await userEvent.click(button);
     expect(onToggle).toHaveBeenCalledTimes(1);
@@ -332,7 +380,7 @@ describe('#268 control panel', () => {
       Přiblížit: ['Přiblížit (+)', 'Plus'],
       Oddálit: ['Oddálit (−)', 'Minus'],
       'Výchozí pohled': ['Výchozí pohled (R)', 'R'],
-      'Posunout vlevo': ['Posunout vlevo (Shift + ←)', 'Shift+ArrowLeft'],
+      'Otočit vlevo': ['Otočit vlevo (←)', 'ArrowLeft'],
       'Zaměřit oblast': ['Zaměřit oblast (O)', 'O'],
       'Celá obrazovka': ['Celá obrazovka (F)', 'F'],
     };
@@ -341,11 +389,19 @@ describe('#268 control panel', () => {
       expect(tipOf(button), name).toBe(tip);
       expect(button.getAttribute('aria-keyshortcuts'), name).toBe(keys);
     }
+    // #280: in the pan mode the same button names the pan key; the switch itself has no key (Shift is the switch).
+    await userEvent.click(panMode());
+    const pan = screen.getByRole('button', { name: 'Posunout vlevo' });
+    expect(tipOf(pan)).toBe('Posunout vlevo (Shift + ←)');
+    expect(pan.getAttribute('aria-keyshortcuts')).toBe('Shift+ArrowLeft');
+    expect(tipOf(panMode())).toBe('Posun místo otáčení');
+    expect(panMode().hasAttribute('aria-keyshortcuts')).toBe(false);
   });
 
   it('#268 keyboard only: Tab walks every control once in visual order and leaves the panel (no trap)', async () => {
     const user = userEvent.setup();
     await setup({ fullscreen: { active: false, onToggle: vi.fn() }, onFocusArea: vi.fn(), canFocusArea: false });
+    (document.activeElement as HTMLElement | null)?.blur();
     const seen: string[] = [];
     for (let i = 0; i < 40; i++) {
       await user.tab();
@@ -361,49 +417,43 @@ describe('#268 control panel', () => {
       'Otočit nahoru',
       'Přiblížit',
       'Otočit vlevo',
-      'Výchozí pohled',
+      'Posun místo otáčení',
       'Otočit vpravo',
+      'Výchozí pohled',
       'Otočit dolů',
-      'Posunout nahoru',
-      'Posunout vlevo',
       // "Zaměřit oblast" is disabled without an area: skipped, not a dead stop.
-      'Posunout vpravo',
-      'Posunout dolů',
       'Za panelem',
     ]);
     // And back: Shift+Tab from after the panel returns into it.
     await user.tab({ shift: true });
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Posunout dolů');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Otočit dolů');
   });
 
-  it('#268 on a narrow screen the panel starts folded to one bar: the toggle and fullscreen, nothing else visible', async () => {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((query: string) => ({ matches: query === NARROW_QUERY, media: query, addEventListener: vi.fn() })),
-    );
-    await setup({ fullscreen: { active: false, onToggle: vi.fn() } });
-    const group = screen.getByRole('group', { name: 'Ovládání modelu' });
-    const visible = within(group)
-      .getAllByRole('button')
-      .map((b) => b.getAttribute('aria-label'));
-    expect(visible).toEqual(['Zobrazit ovládání modelu', 'Celá obrazovka']);
+  it('#280 closed, Tab walks the toggle and fullscreen only and leaves (the folded pad is no tab stop)', async () => {
+    const user = userEvent.setup();
+    await setup({ fullscreen: { active: false, onToggle: vi.fn() } }, { open: false });
+    const seen: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      await user.tab();
+      const el = document.activeElement as HTMLElement;
+      seen.push(el.getAttribute('aria-label') ?? el.textContent ?? '');
+      if (seen.at(-1) === 'Za panelem') break;
+    }
+    expect(seen).toEqual(['Zobrazit ovládání modelu', 'Celá obrazovka', 'Za panelem']);
   });
 
-  it('#268 the panel holds the pan pad in the same panel the toggle folds', async () => {
-    await setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Skrýt ovládání modelu' }));
-    expect(screen.getByTestId('pan-pad').closest('[hidden]')).not.toBeNull();
-  });
-
-  it('#268 stylesheet: on a phone the bar (toggle + fullscreen) wraps above the full-width panel; pads are 44 px grids', () => {
+  it('#268 stylesheet: on a phone the folded bar is a row (toggle + fullscreen), opened a column beside the one 3 × 3 pad', () => {
     const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
     const narrow = css.slice(css.indexOf('@media (width < 40rem)'));
     expect(/\.controls \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: wrap');
-    expect(/\.panel \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-basis: 100%');
     expect(/\.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-direction: row');
-    const pan = /\.panPad \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(pan).toContain('grid-template-columns: repeat(3, var(--mish-size-target-min))');
-    expect(pan).toContain('grid-auto-rows: var(--mish-size-target-min)');
+    // #280: opened, the bar is a column beside the pad (52 px lower than the bar above the pad).
+    expect(/\.controls\[data-open='true'\] \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: nowrap');
+    expect(/\.controls\[data-open='true'\] \.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-direction: column');
+    // #280: one pad – the second pad and the row that held the two side by side are gone.
+    expect(css).not.toContain('.panPad');
+    expect(css).not.toContain('.pads');
+    expect(/\.pad \{([^}]*)\}/.exec(css)?.[1]).toContain("'reset down focus'");
   });
 });
 
@@ -474,7 +524,7 @@ describe('#268 fullscreen (useFullscreen)', () => {
 
 describe('#268 tooltip placement at the stage edge', () => {
   it('#268 a tooltip at the right edge is moved inside the stage once, with no measure-and-shift feedback loop', async () => {
-    // Layout stub: the stage spans 0–300 px, every tooltip is 120 px wide, the "Posunout vpravo" button is centred at
+    // Layout stub: the stage spans 0–300 px, every tooltip is 120 px wide, the "Otočit vpravo" button is centred at
     // 290 px. A tooltip's own box jitters by a fraction of a pixel with its shift (subpixel rounding of the transform,
     // what crashed the viewer on the release with React #185): placement must not depend on it.
     let jitter = 0;
@@ -499,7 +549,8 @@ describe('#268 tooltip placement at the stage edge', () => {
         <ViewerControls actions={a} />
       </div>,
     );
-    const button = await screen.findByRole('button', { name: 'Posunout vpravo' });
+    await openPanel();
+    const button = await screen.findByRole('button', { name: 'Otočit vpravo' });
     act(() => button.focus());
     const tip = button.closest('[data-tip-anchor]')!.querySelector<HTMLElement>('[data-tooltip]')!;
     expect(tip.hidden).toBe(false);
@@ -611,7 +662,8 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
         <ViewerControls actions={a} />
       </div>,
     );
-    const button = await screen.findByRole('button', { name: 'Posunout vpravo' });
+    await openPanel();
+    const button = await screen.findByRole('button', { name: 'Otočit vpravo' });
     const tip = button.closest('[data-tip-anchor]')!.querySelector<HTMLElement>('[data-tooltip]')!;
     await userEvent.hover(button); // shown by hover: -50 px at the right edge
     expect(tip.style.getPropertyValue('--tip-shift')).toBe('-50px');
@@ -620,16 +672,25 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
     expect(tip.style.getPropertyValue('--tip-shift')).toBe('0px');
   });
 
-  it('#268 the panel toggle shows a fold-up chevron while open and a fold-down one while folded (phones: panel below)', async () => {
-    await setup();
+  it('#280 the panel toggle carries the controller icon in both states; the folded bar of a phone also says it in words', async () => {
+    await setup({}, { open: false });
     const toggle = () => screen.getByRole('button', { name: /ovládání modelu/ });
-    const narrowIcon = () => toggle().querySelector('[data-narrow-icon]');
-    expect(narrowIcon()?.classList.contains('lucide-chevron-up')).toBe(true);
+    const icons = () => [...toggle().querySelectorAll('svg')].map((svg) => svg.getAttribute('class'));
+    expect(icons()).toHaveLength(1);
+    expect(icons()[0]).toContain('lucide-gamepad-2');
+    expect(toggle().querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     await userEvent.click(toggle());
-    expect(narrowIcon()?.classList.contains('lucide-chevron-down')).toBe(true);
+    expect(icons()).toHaveLength(1);
+    expect(icons()[0]).toContain('lucide-gamepad-2');
+    // Not the palette of "Vzhled", and no chevrons left over from the sideways fold.
+    expect(toggle().querySelector('.lucide-palette, [class*="lucide-chevron"]')).toBeNull();
     const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
     const narrow = css.slice(css.indexOf('@media (width < 40rem)'));
-    // On a phone the toggle always says in words what it does, open or folded.
+    // On a phone the folded bar says in words what the icon opens (no hover tooltip on touch, #255); opened, the
+    // pad beside it says it.
     expect(/\n {2}\.collapseText \{([^}]*)\}/.exec(narrow)?.[1]).toContain('display: inline');
+    expect(/\.controls\[data-open='true'\] \.collapseText \{([^}]*)\}/.exec(narrow)?.[1]).toContain('display: none');
+    expect(css).not.toContain('.wideIcon');
+    expect(css).not.toContain('.narrowIcon');
   });
 });

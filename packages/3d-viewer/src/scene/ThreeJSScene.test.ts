@@ -228,7 +228,7 @@ describe('ThreeJSScene', () => {
     performance.clearMarks(AREA_HIGHLIGHTED_MARK);
   });
 
-  it('sets color and image backgrounds, rejects a cube map and renders scene', async () => {
+  it('#280 sets a colour background and renders; an image or a cube map is rejected and loads nothing', async () => {
     const { subject, textureManager } = createSubject();
     const render = vi.spyOn(internals(subject) as { render: () => void }, 'render');
     const cubeTexture = new THREE.CubeTexture();
@@ -237,45 +237,37 @@ describe('ThreeJSScene', () => {
     const scene = field<THREE.Scene>(subject, 'scene');
 
     await subject.setBackground({ type: 'color', value: '#112233' });
-    expect((scene.background as THREE.Color).getHexString()).toBe('112233');
+    const colour = scene.background;
+    expect((colour as THREE.Color).getHexString()).toBe('112233');
+    expect(subject.getBackgroundSpec()).toEqual({ type: 'color', value: '#112233' });
 
-    const imageTexture = new THREE.Texture();
-    textureManager.loadTextureWithAuth.mockResolvedValue(imageTexture);
-    await subject.setBackground({ type: 'image', value: '/images/background.png' });
-    expect(scene.background).toBe(imageTexture);
-    expect(textureManager.loadTextureWithAuth).toHaveBeenCalledWith(
-      '/images/background.png',
-      { Authorization: 'Bearer token-1' },
-      undefined,
-      expect.any(AbortSignal),
-    );
-
-    // The cube map is no longer offered (DEVCR-V3 F2: its faces load through <img>, without Authorization).
+    // #280: the image background is gone (it never worked on the release: the picked file was a data: URL fetched
+    // with the token, which the CSP's connect-src refuses). The cube map went earlier (DEVCR-V3 F2: <img> requests
+    // carry no Authorization).
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await subject.setBackground({ type: 'image', value: '/images/background.png' } as never);
     await subject.setBackground({
       type: 'cube',
       value: { path: 'skybox/', files: ['px', 'nx', 'py', 'ny', 'pz', 'nz'] },
     } as never);
-    expect(scene.background).toBe(imageTexture);
+    expect(scene.background).toBe(colour);
+    expect(subject.getBackgroundSpec()).toEqual({ type: 'color', value: '#112233' });
+    expect(warn).toHaveBeenCalledWith('Invalid background spec', expect.objectContaining({ type: 'image' }));
     expect(warn).toHaveBeenCalledWith('Invalid background spec', expect.objectContaining({ type: 'cube' }));
+    expect(textureManager.loadTextureWithAuth).not.toHaveBeenCalled();
     expect(THREE.CubeTextureLoader.prototype.load).not.toHaveBeenCalled();
-    expect(render).toHaveBeenCalledTimes(2);
+    expect(render).toHaveBeenCalledTimes(1);
   });
 
   it('restores the default background without loading anything', async () => {
     const { subject } = createSubject();
-    const render = vi.spyOn(internals(subject) as { render: () => void }, 'render');
-    const custom = new THREE.Texture();
-    const dispose = vi.spyOn(custom, 'dispose');
     const load = vi.spyOn(THREE.CubeTextureLoader.prototype, 'load');
-    Object.assign(internals(subject), { currentBackgroundTexture: custom });
-    field<THREE.Scene>(subject, 'scene').background = custom;
+    await subject.setBackground({ type: 'color', value: '#112233' });
+    const render = vi.spyOn(internals(subject) as { render: () => void }, 'render');
 
     await subject.restoreDefaultBackground();
 
     expect(field<THREE.Scene>(subject, 'scene').background).toBeNull();
-    expect(field(subject, 'currentBackgroundTexture')).toBeNull();
-    expect(dispose).toHaveBeenCalledTimes(1);
     expect(load).not.toHaveBeenCalled();
     expect(render).toHaveBeenCalledTimes(1);
     expect(subject.getBackgroundSpec()).toBeNull();
@@ -530,21 +522,15 @@ describe('ThreeJSScene', () => {
   });
 
   it('handles background warnings and fitCamera fallback failures', async () => {
-    const { subject, modelManager, textureManager } = createSubject();
+    const { subject, modelManager } = createSubject();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    textureManager.loadTextureWithAuth.mockRejectedValue(new Error('failed'));
-    await subject.setBackground({ type: 'image', value: '/broken.png' });
-    await subject.setBackground({ type: 'image', value: '   ' });
     await subject.setBackground({ type: 'unknown', value: null } as never);
 
     modelManager.findModel.mockReturnValue(null);
     vi.spyOn(subject, 'showModelById').mockRejectedValue(new Error('missing'));
     await subject.fitCameraToModel('missing-model');
 
-    expect(error).toHaveBeenCalledWith('setBackground image error', expect.any(Error));
-    expect(warn).toHaveBeenCalledWith('Invalid background spec', expect.objectContaining({ value: '   ' }));
     expect(warn).toHaveBeenCalledWith('Invalid background spec', expect.objectContaining({ type: 'unknown' }));
     expect(warn).toHaveBeenCalledWith('fitCameraToModel: model not found', 'missing-model');
   });
