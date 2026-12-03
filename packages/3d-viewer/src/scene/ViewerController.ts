@@ -230,6 +230,30 @@ export class ViewerController {
       modelId,
     );
   }
+  /**
+   * "Zaměřit oblast" (#268): flies the camera back to the highlighted area – the same focus a selection, a chapter's
+   * area link or a quiz texture question flies to (target on the area's surface, mean normal, distance by its size,
+   * occlusion checked). Resolves `false` when nothing is highlighted or the area has no focus.
+   */
+  focusSelectedArea(): Promise<boolean> {
+    const modelId = this.shown.activeModelId;
+    const highlight = this.shown.highlight;
+    if (!modelId || !highlight) return Promise.resolve(false);
+    let focused = false;
+    return this.run(async (s) => {
+      // The focus settles after its highlight operation (DEVCR-268 m1): wait for it, not for a timer.
+      await s.areaFocusSettled();
+      focused = s.focusArea(modelId, highlight.textureId, highlight.color);
+    }, modelId).then(() => focused);
+  }
+  /** Alias of {@link focusSelectedArea} (#268). */
+  focusArea(): Promise<boolean> {
+    return this.focusSelectedArea();
+  }
+  /** The focus of the last highlighted area: where the camera looks, and what hides the area if anything (#268). */
+  getLastAreaFocus() {
+    return this.scene?.getLastAreaFocus() ?? null;
+  }
   /** Changes the highlight strength and re-applies the current highlight with it. */
   setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {
     this.maskOpacity = opacity;

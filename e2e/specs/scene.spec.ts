@@ -6,7 +6,9 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { apps, catalogText, recordJs, texts } from '../lib/release';
 import {
   areaCombobox,
+  areaFocusArrivals,
   areaHighlights,
+  centreShareOf,
   chooseArea,
   expectTexturedModel,
   modelRendered,
@@ -231,6 +233,45 @@ test(
     // A click outside the model (the stage corner) keeps it too.
     await page.mouse.click(canvas.x + 4, canvas.y + 4);
     await expect(box).toHaveValue(AREAS[1]);
+  },
+);
+
+// #268 "Natočení na oblast": choosing an area turns the camera to it. The seeded sphere's "Jižní pól" (blue in the areas
+// texture, koule-oblasti.jpg) lies below the default view, which looks at the equator (green). After the camera has
+// arrived (the viewer's mark, not a timer) the selection is cleared, which shows the areas texture again without moving
+// the camera: then the middle of the view must be the area's own colour, and the viewer reports it unoccluded.
+test(
+  'choosing an area turns the camera to it: the area colour fills the middle of the view, unoccluded',
+  { tag: ['@models', '@cross-browser', '@stack'] },
+  async ({ page, context, browserName }) => {
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    // Headless Firefox on a GPU-less Linux runner has no WebGL 2: no scene, nothing to turn (the notice is checked
+    // in "the scene route in this browser").
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, `${browserName} has no WebGL 2 here`);
+    await expectTexturedModel(page);
+    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    const BLUE = [0, 0, 255] as const;
+    // The default view: the equator in the middle, not the south pole (the check below can tell the two apart).
+    await expect.poll(() => centreShareOf(page, [0, 255, 0]), { timeout: 10_000 }).toBeGreaterThan(0.9);
+    expect(await centreShareOf(page, BLUE)).toBeLessThan(0.05);
+
+    await chooseArea(page, texts.viewer.areas.label, AREAS[2]);
+    await expect
+      .poll(async () => (await areaFocusArrivals(page)).length, {
+        message: 'the camera did not arrive at the area',
+        timeout: 15_000,
+      })
+      .toBe(1);
+    expect((await areaFocusArrivals(page))[0]).toMatchObject({ occluded: false, occlusion: 0, occluders: 0 });
+
+    await page.getByRole('button', { name: catalogText('viewer:areas.clear') }).click();
+    await expect(areaCombobox(page, texts.viewer.areas.label)).toHaveValue('');
+    await expect
+      .poll(() => centreShareOf(page, BLUE), { message: 'the middle of the view is not the area', timeout: 10_000 })
+      .toBeGreaterThan(0.9);
   },
 );
 

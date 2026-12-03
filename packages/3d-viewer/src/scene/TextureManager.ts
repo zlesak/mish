@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Model } from './Model';
-import { download } from './download';
+import { download, linkSignals } from './download';
+import type { AreaFocus, FocusMesh, FocusResponse, FocusView } from './areaFocus';
 import type { MaskRequest, MaskResponse } from './textureMask';
 import type { AuthHeaders, HighlightBase, MaskResult, ModelSwitchResult, ProgressCallback, RGB } from './types';
 
@@ -36,6 +37,11 @@ export function createMaskWorker(): Worker {
  * switching, the area highlight in a Web Worker, and finding the 3D point of a highlighted area.
  */
 export class TextureManager {
+  /** Plain arrays of a geometry for the area focus, read once per geometry (#268). */
+  private geometryData = new WeakMap<THREE.BufferGeometry, Omit<FocusMesh, 'name' | 'matrix'>>();
+  /** The focus still being computed for the last highlight; the next highlight cancels it (DEVCR-268 m1). */
+  private pendingFocus: AbortController | null = null;
+
   /**
    * @param startWorker creates the area-highlight worker (one per highlight, terminated afterwards)
    * @param maskTimeoutMs a worker that does not answer in time is terminated and the highlight fails with an error,
@@ -157,8 +163,12 @@ export class TextureManager {
 
   /**
    * Highlights one area: blends `maskColor` over the main texture wherever the mask texture `textureId` has that
-   * colour. The pixel work runs in a Web Worker; the result is the 3D centre of the area (for the camera) or `null`
-   * when the model has no main texture or the mask is unknown.
+   * colour. The pixel work runs in a Web Worker; `null` when the model has no main texture or the mask is unknown.
+   * With a `view` and a selected area the worker also computes where the camera should look at it (#268, `focus`:
+   * target on the surface, mean normal, distance, occlusion) – over every mesh of the model, off the main thread.
+   * The result resolves once the highlight is drawn; `focus` is a promise that settles later, so the next highlight
+   * never waits for this one's focus. A new highlight or the `signal` (the scene's, aborted by dispose) cancels a
+   * pending focus: its worker is terminated and the promise resolves to `null`.
    */
   async applyMaskToMainTexture(
     model: Model,
@@ -168,7 +178,10 @@ export class TextureManager {
     opacity = 0.5,
     correct: { textureId: string; color: string } | null = null,
     base: HighlightBase = 'main',
+    view: FocusView | null = null,
+    signal?: AbortSignal,
   ): Promise<MaskResult<Model> | null> {
+    this.cancelPendingFocus();
     if (base === 'main' && !model.loadedMainTexture) return null;
 
     const maskEntry = model.getOtherTexture(textureId);
@@ -198,7 +211,6 @@ export class TextureManager {
     const mainImageData = ctx.getImageData(0, 0, width, height);
     const mainData = new Uint8ClampedArray(mainImageData.data);
     const maskData = new Uint8ClampedArray(maskCtx.getImageData(0, 0, width, height).data);
-    const originalData = new Uint8ClampedArray(mainData);
     let correctRequest: MaskRequest['correct'] = null;
     const correctEntry = correct ? model.getOtherTexture(correct.textureId) : null;
     if (correct && correctEntry) {
@@ -220,51 +232,106 @@ export class TextureManager {
       ...(base === 'shown' ? { style: 'dim-others' as const } : {}),
     };
 
-    const worker = this.startWorker();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const result = await new Promise<ArrayBuffer>((resolve, reject) => {
-        timer = setTimeout(() => {
-          console.error('Mask worker timed out after', this.maskTimeoutMs, 'ms');
-          reject(new Error(`Mask worker timed out after ${this.maskTimeoutMs} ms`));
-        }, this.maskTimeoutMs);
-        worker.onmessage = (event: MessageEvent<MaskResponse>) => {
-          if ('error' in event.data) {
-            console.error('Worker error message:', event.data.error);
-            reject(new Error(event.data.error));
-            return;
-          }
-          resolve(event.data.mainData);
-        };
-        worker.onerror = (event: ErrorEvent) => {
-          console.error('Worker error:', event);
-          reject(event);
-        };
-        worker.postMessage(request, [
-          request.mainData,
-          request.maskData,
-          ...(correctRequest ? [correctRequest.maskData] : []),
-        ]);
-      });
+    const meshes = view && maskColor !== null ? this.focusMeshes(model) : [];
+    if (view && meshes.length) request.focus = { meshes, sampling: model.uvSampling(), view };
 
-      mainImageData.data.set(new Uint8ClampedArray(result));
+    const worker = this.startWorker();
+    const inbox = workerInbox(worker);
+    let focus: Promise<AreaFocus | null> | null = null;
+    try {
+      inbox.post(request, [request.mainData, request.maskData, ...(correctRequest ? [correctRequest.maskData] : [])]);
+      const highlight = await inbox.next(this.maskTimeoutMs);
+      if ('error' in highlight) {
+        console.error('Worker error message:', highlight.error);
+        throw new Error(highlight.error);
+      }
+      if (!('mainData' in highlight)) throw new Error('Mask worker answered without the highlight');
+
+      mainImageData.data.set(new Uint8ClampedArray(highlight.mainData));
       ctx.putImageData(mainImageData, 0, 0);
       const resultTexture = new THREE.CanvasTexture(resultCanvas);
       resultTexture.colorSpace = THREE.SRGBColorSpace;
       model.applyTexture(resultTexture);
+      renderFn();
+
+      // #268: the focus comes second, so the highlight is on screen while it is computed; the worker lives on until it
+      // answers, times out or is cancelled.
+      if (request.focus) focus = this.receiveFocus(inbox, worker, signal);
     } finally {
-      clearTimeout(timer);
-      worker.terminate();
+      if (!focus) {
+        inbox.close();
+        worker.terminate();
+      }
     }
 
-    // The camera flies to the selected area only; a result view with the correct area outlined keeps the view the
-    // student chose.
-    const maskCenter =
-      maskColor === null || correctRequest || base === 'shown'
-        ? null
-        : this.findMaskCenterOn3DSurface(model, originalData, mainImageData.data, width, height);
-    renderFn();
-    return { model, lastSelectedTextureId: textureId, maskCenter };
+    return { model, lastSelectedTextureId: textureId, focus };
+  }
+
+  /**
+   * Stops the camera-target computation of the last highlight, if it is still running (#268): its worker ends and
+   * its focus resolves to `null`. Called when a new highlight starts and when the scene leaves the area (another
+   * model shown, the model removed, the scene cleared).
+   */
+  cancelPendingFocus(): void {
+    this.pendingFocus?.abort();
+    this.pendingFocus = null;
+  }
+
+  /** The worker's second answer; a failed, late or cancelled focus is `null` (the camera stays where it is). */
+  private async receiveFocus(
+    inbox: ReturnType<typeof workerInbox>,
+    worker: Worker,
+    signal: AbortSignal | undefined,
+  ): Promise<AreaFocus | null> {
+    const job = new AbortController();
+    this.pendingFocus = job;
+    const link = linkSignals(job.signal, signal);
+    const cancel = () => inbox.cancel();
+    link.signal.addEventListener('abort', cancel);
+    try {
+      if (link.signal.aborted) return null;
+      const answer = await inbox.next(this.maskTimeoutMs);
+      if ('focus' in answer) return answer.focus;
+      if ('focusError' in answer) console.warn('Area focus failed:', answer.focusError);
+      return null;
+    } catch (error) {
+      if (!link.signal.aborted) console.warn('Area focus failed:', error);
+      return null;
+    } finally {
+      link.signal.removeEventListener('abort', cancel);
+      link.release();
+      inbox.close();
+      worker.terminate();
+      if (this.pendingFocus === job) this.pendingFocus = null;
+    }
+  }
+
+  /**
+   * Every visible mesh of the model for the area focus (#268): local positions, index and UVs (read through the
+   * attribute accessors, so quantised or interleaved glTF data arrives as plain floats) and the world matrix. The
+   * arrays of a geometry are read once and kept for the next highlight; the worker gets copies.
+   */
+  private focusMeshes(model: Model): FocusMesh[] {
+    const root = model.modelLoader;
+    if (!root) return [];
+    root.updateMatrixWorld(true);
+    const meshes: FocusMesh[] = [];
+    root.traverseVisible((child) => {
+      const mesh = child as THREE.Mesh;
+      const geometry = mesh.isMesh ? mesh.geometry : null;
+      if (!geometry?.attributes['position']) return;
+      let data = this.geometryData.get(geometry);
+      if (!data) {
+        data = readGeometry(geometry);
+        this.geometryData.set(geometry, data);
+      }
+      meshes.push({
+        name: mesh.name || mesh.parent?.name || '',
+        ...data,
+        matrix: Array.from(mesh.matrixWorld.elements),
+      });
+    });
+    return meshes;
   }
 
   private readPixels(image: SizedImage, width: number, height: number): Uint8ClampedArray {
@@ -283,141 +350,86 @@ export class TextureManager {
     const num = Number.parseInt(value, 16);
     return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
   }
+}
 
-  /** Did the highlight change this pixel noticeably (sum of RGB differences above `threshold`)? */
-  private isPixelChanged(
-    originalData: Uint8ClampedArray,
-    resultData: Uint8ClampedArray,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    threshold = 30,
-  ): boolean {
-    if (x < 0 || x >= width || y < 0 || y >= height) return false;
-    const i = (y * width + x) * 4;
-    const diff = (k: number) => Math.abs((originalData[i + k] ?? 0) - (resultData[i + k] ?? 0));
-    return diff(0) + diff(1) + diff(2) > threshold;
+/** Positions, index and UVs of a geometry as plain arrays (accessors decode normalised and interleaved data). */
+function readGeometry(geometry: THREE.BufferGeometry): Omit<FocusMesh, 'name' | 'matrix'> {
+  const position = geometry.attributes['position']!;
+  const positions = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    positions[i * 3] = position.getX(i);
+    positions[i * 3 + 1] = position.getY(i);
+    positions[i * 3 + 2] = position.getZ(i);
   }
-
-  /** At least two of the triangle's UV corners fall on changed pixels. */
-  private triangleHasChange(
-    u0: number,
-    v0: number,
-    u1: number,
-    v1: number,
-    u2: number,
-    v2: number,
-    originalData: Uint8ClampedArray,
-    resultData: Uint8ClampedArray,
-    width: number,
-    height: number,
-  ): boolean {
-    const changed = (u: number, v: number) =>
-      this.isPixelChanged(originalData, resultData, Math.floor(u * width), Math.floor((1 - v) * height), width, height);
-    const c0 = changed(u0, v0);
-    const c1 = changed(u1, v1);
-    const c2 = changed(u2, v2);
-    return (c0 && c1) || (c1 && c2) || (c2 && c0);
-  }
-
-  /**
-   * World position of the highlighted area: area-weighted centre of the triangles whose UVs fall on changed pixels,
-   * or `null` when none does.
-   */
-  private findMaskCenterOn3DSurface(
-    model: Model,
-    originalData: Uint8ClampedArray,
-    resultData: Uint8ClampedArray,
-    width: number,
-    height: number,
-  ): THREE.Vector3 | null {
-    const mesh = this.lastMesh(model, (m) => !!m.geometry?.attributes['uv']);
-    if (!mesh) return null;
-
-    const geometry = mesh.geometry;
-    const positionAttr = geometry.attributes['position'];
-    const uvAttr = geometry.attributes['uv'];
-    if (!positionAttr || !uvAttr) return null;
-    const indexAttr = geometry.index;
-    mesh.updateMatrixWorld(true);
-
-    const centerWorld = new THREE.Vector3();
-    let totalWeight = 0;
-    const triangleCount = (indexAttr ? indexAttr.count : positionAttr.count) / 3;
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const c = new THREE.Vector3();
-
-    for (let t = 0; t < triangleCount; t++) {
-      const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
-      const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
-      const hit = this.triangleHasChange(
-        uvAttr.getX(i0),
-        uvAttr.getY(i0),
-        uvAttr.getX(i1),
-        uvAttr.getY(i1),
-        uvAttr.getX(i2),
-        uvAttr.getY(i2),
-        originalData,
-        resultData,
-        width,
-        height,
-      );
-      if (!hit) continue;
-
-      a.fromBufferAttribute(positionAttr, i0).applyMatrix4(mesh.matrixWorld);
-      b.fromBufferAttribute(positionAttr, i1).applyMatrix4(mesh.matrixWorld);
-      c.fromBufferAttribute(positionAttr, i2).applyMatrix4(mesh.matrixWorld);
-      const triangleCenter = new THREE.Vector3().add(a).add(b).add(c).divideScalar(3);
-      const area = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length() * 0.5;
-      centerWorld.add(triangleCenter.multiplyScalar(area));
-      totalWeight += area;
+  const uv = geometry.attributes['uv'];
+  let uvs: Float32Array | null = null;
+  if (uv) {
+    uvs = new Float32Array(uv.count * 2);
+    for (let i = 0; i < uv.count; i++) {
+      uvs[i * 2] = uv.getX(i);
+      uvs[i * 2 + 1] = uv.getY(i);
     }
-
-    return totalWeight === 0 ? null : centerWorld.divideScalar(totalWeight);
   }
+  const index = geometry.index ? Uint32Array.from(geometry.index.array as ArrayLike<number>) : null;
+  return { positions, index, uvs };
+}
 
-  /**
-   * Normal of the triangle nearest to `worldPosition` (first 10 000 triangles), for turning the camera to face a
-   * highlighted area; `(0, 0, 1)` when the model has no mesh.
-   */
-  getSurfaceNormal(model: Model, worldPosition: THREE.Vector3): THREE.Vector3 {
-    const mesh = this.lastMesh(model, (m) => !!m.geometry?.attributes['position']);
-    const positionAttr = mesh?.geometry.attributes['position'];
-    if (!mesh || !positionAttr) return new THREE.Vector3(0, 0, 1);
+type WorkerAnswer = MaskResponse | FocusResponse;
 
-    const indexAttr = mesh.geometry.index;
-    mesh.updateMatrixWorld(true);
-    let closestDistance = Infinity;
-    let closestNormal = new THREE.Vector3(0, 0, 1);
-    const triangleCount = (indexAttr ? indexAttr.count : positionAttr.count) / 3;
-
-    for (let t = 0; t < triangleCount && t < 10000; t++) {
-      const corner = (k: number) =>
-        new THREE.Vector3()
-          .fromBufferAttribute(positionAttr, indexAttr ? indexAttr.getX(t * 3 + k) : t * 3 + k)
-          .applyMatrix4(mesh.matrixWorld);
-      const a = corner(0);
-      const b = corner(1);
-      const c = corner(2);
-      const distance = new THREE.Vector3().add(a).add(b).add(c).divideScalar(3).distanceTo(worldPosition);
-      if (distance < closestDistance) {
-        closestDistance = distance;
-        closestNormal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
-      }
-    }
-    return closestNormal;
-  }
-
-  /** The last mesh of the model that passes `accept` (the old code kept overwriting the match while traversing). */
-  private lastMesh(model: Model, accept: (mesh: THREE.Mesh) => boolean): THREE.Mesh | null {
-    let found: THREE.Mesh | null = null;
-    model.modelLoader?.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      if (mesh.isMesh && accept(mesh)) found = mesh;
-    });
-    return found;
-  }
+/**
+ * Messages of one highlight worker in order: the highlight, then (when asked) the focus. Each wait has its own
+ * timeout; a worker error fails the wait that is running or the next one.
+ */
+function workerInbox(worker: Worker) {
+  const queue: WorkerAnswer[] = [];
+  let failure: { error: unknown } | null = null;
+  let waiting: { resolve: (answer: WorkerAnswer) => void; reject: (error: unknown) => void } | null = null;
+  worker.onmessage = (event: MessageEvent<WorkerAnswer>) => {
+    if (waiting) waiting.resolve(event.data);
+    else queue.push(event.data);
+  };
+  worker.onerror = (event: ErrorEvent) => {
+    console.error('Worker error:', event);
+    if (waiting) waiting.reject(event);
+    else failure = { error: event };
+  };
+  return {
+    post(request: MaskRequest, transfer: Transferable[]) {
+      worker.postMessage(request, transfer);
+    },
+    next(timeoutMs: number): Promise<WorkerAnswer> {
+      const queued = queue.shift();
+      if (queued) return Promise.resolve(queued);
+      if (failure) return Promise.reject(failure.error);
+      return new Promise<WorkerAnswer>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting = null;
+          console.error('Mask worker timed out after', timeoutMs, 'ms');
+          reject(new Error(`Mask worker timed out after ${timeoutMs} ms`));
+        }, timeoutMs);
+        const settle = () => {
+          clearTimeout(timer);
+          waiting = null;
+        };
+        waiting = {
+          resolve: (answer) => {
+            settle();
+            resolve(answer);
+          },
+          reject: (error) => {
+            settle();
+            reject(error);
+          },
+        };
+      });
+    },
+    /** Fails the running wait (a cancelled focus). */
+    cancel() {
+      waiting?.reject(new DOMException('Area focus cancelled', 'AbortError'));
+    },
+    close() {
+      worker.onmessage = null;
+      worker.onerror = null;
+    },
+  };
 }

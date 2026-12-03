@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Model } from './Model';
-import { AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK, ThreeJSScene } from './ThreeJSScene';
+import type { AreaFocus } from './areaFocus';
+import { AREA_FOCUSED_MARK, AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK, ThreeJSScene } from './ThreeJSScene';
 import { SceneSetup } from './SceneSetup';
 import type { SceneCallbacks } from './types';
 
@@ -49,6 +50,25 @@ vi.mock('./SceneSetup', () => ({
   },
 }));
 
+/** A focus as the worker computes it: looking at `target` from `distance` along +z. */
+function focusAt(target: [number, number, number], extra: Partial<AreaFocus> = {}): AreaFocus {
+  const distance = extra.distance ?? 2;
+  return {
+    target,
+    normal: [0, 0, 1],
+    direction: [0, 0, 1],
+    distance,
+    position: [target[0], target[1], target[2] + distance],
+    radius: 0.5,
+    parts: 1,
+    triangles: 10,
+    occluded: false,
+    occlusion: 0,
+    occluders: [],
+    ...extra,
+  };
+}
+
 type Bag = Record<string, unknown>;
 const internals = (scene: ThreeJSScene) => scene as unknown as Bag;
 const field = <T>(scene: ThreeJSScene, key: string) => internals(scene)[key] as T;
@@ -87,14 +107,16 @@ function createSubject() {
     removeOtherTexture: vi.fn(async () => null),
     removeOtherTextures: vi.fn(),
     applyMaskToMainTexture: vi.fn(
-      async (): Promise<{ model: Model; lastSelectedTextureId: string; maskCenter: THREE.Vector3 | null }> => ({
+      async (
+        ..._args: unknown[]
+      ): Promise<{ model: Model; lastSelectedTextureId: string; focus: Promise<AreaFocus | null> | null }> => ({
         model: currentModel,
         lastSelectedTextureId: 'mask-1',
-        maskCenter: null,
+        focus: null,
       }),
     ),
     loadTextureWithAuth: vi.fn(async () => new THREE.Texture()),
-    getSurfaceNormal: vi.fn((): THREE.Vector3 | null => new THREE.Vector3(0, 0, 1)),
+    cancelPendingFocus: vi.fn(),
   };
   const disposalManager = {
     disposeObject: vi.fn(),
@@ -114,7 +136,7 @@ function createSubject() {
       getSize: vi.fn((vec: THREE.Vector2) => vec.set(200, 120)),
       domElement: { toDataURL: vi.fn(() => 'data:image/png;base64,thumb') },
     },
-    controls: { target: new THREE.Vector3(), update: vi.fn() },
+    controls: { target: new THREE.Vector3(), update: vi.fn(), minDistance: 0.01, maxDistance: 100 },
     ambientLight: new THREE.AmbientLight(),
     modelManager,
     textureManager,
@@ -330,7 +352,7 @@ describe('ThreeJSScene', () => {
       undefined,
     );
     const animateCameraToMask = vi.spyOn(
-      internals(subject) as { animateCameraToMask: (v: THREE.Vector3) => void },
+      internals(subject) as { animateCameraToMask: (f: AreaFocus, key: unknown) => void },
       'animateCameraToMask',
     );
     const render = vi.spyOn(internals(subject) as { render: () => void }, 'render');
@@ -338,7 +360,7 @@ describe('ThreeJSScene', () => {
     textureManager.applyMaskToMainTexture.mockResolvedValue({
       model: currentModel,
       lastSelectedTextureId: 'mask-1',
-      maskCenter: new THREE.Vector3(1, 1, 1),
+      focus: Promise.resolve(focusAt([1, 1, 1])),
     });
 
     await subject.loadModel('/models/femur.glb', 'model-1', true, 'q-1');
@@ -349,6 +371,7 @@ describe('ThreeJSScene', () => {
     await subject.switchOtherTexture('model-1', 'mask-1');
     await subject.switchToMainTexture('model-1');
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4);
+    await subject.areaFocusSettled();
 
     currentModel.addOtherTexture('mask-1', new THREE.Texture());
     Object.assign(internals(subject), { lastSelectedTextureId: 'mask-1' });
@@ -377,7 +400,11 @@ describe('ThreeJSScene', () => {
     );
     expect(textureManager.switchOtherTexture).toHaveBeenCalled();
     expect(textureManager.switchToMainTexture).toHaveBeenCalled();
-    expect(animateCameraToMask).toHaveBeenCalledWith(expect.any(THREE.Vector3));
+    expect(animateCameraToMask).toHaveBeenCalledWith(expect.objectContaining({ target: [1, 1, 1] }), {
+      modelId: 'model-1',
+      textureId: 'mask-1',
+      color: '#ff0000',
+    });
     expect(thumbnail).toBe('data:image/png;base64,thumb');
     expect(render).toHaveBeenCalled();
     expect(host.onBusyChange).toHaveBeenCalledWith('apply-mask');
@@ -402,8 +429,7 @@ describe('ThreeJSScene', () => {
     expect(disposalManager.clearScene).toHaveBeenCalledTimes(1);
 
     field<THREE.PerspectiveCamera>(subject, 'camera').position.set(5, 0, 0);
-    textureManager.getSurfaceNormal.mockReturnValue(null);
-    call(subject, 'animateCameraToMask', new THREE.Vector3(1, 0, 0));
+    call(subject, 'animateCameraToMask', focusAt([1, 0, 0]), { modelId: 'model-1', textureId: 'm', color: '#fff' });
     expect(field<{ active: boolean }>(subject, 'cameraAnimation').active).toBe(true);
 
     Object.assign(internals(subject), {
@@ -453,5 +479,331 @@ describe('ThreeJSScene', () => {
     expect(warn).toHaveBeenCalledWith('Invalid background spec', expect.objectContaining({ value: '   ' }));
     expect(warn).toHaveBeenCalledWith('Invalid background spec', expect.objectContaining({ type: 'unknown' }));
     expect(warn).toHaveBeenCalledWith('fitCameraToModel: model not found', 'missing-model');
+  });
+});
+
+// #268: the camera flies to the focus the worker computed (target on the surface, distance by the area's size),
+// jumps with reduced motion, stops when the user takes over, and "Zaměřit oblast" flies back to it.
+describe('#268 camera to the area', () => {
+  type Animation = { active: boolean; targetPos: THREE.Vector3 | null; controlsTargetTarget: THREE.Vector3 | null };
+  const animation = (subject: ThreeJSScene) => field<Animation>(subject, 'cameraAnimation');
+  /** Runs the render loop once with the flight finished. */
+  function finishFlight(subject: ThreeJSScene) {
+    Object.assign(field<Record<string, unknown>>(subject, 'cameraAnimation'), { start: Date.now() - 10_000 });
+    Object.assign(internals(subject), { isAnimating: true });
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    call(subject, 'animate');
+    Object.assign(internals(subject), { isAnimating: false });
+  }
+  const reducedMotion = (matches: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: matches && query.includes('reduce'), media: query }));
+
+  it('a selected area: the worker gets the view, the camera flies to the focus and marks its arrival', async () => {
+    const { subject, currentModel, textureManager } = createSubject();
+    const onAreaFocus = vi.fn();
+    Object.assign(internals(subject), { callbacks: { onAreaFocus } });
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.fov = 45;
+    camera.aspect = 1.5;
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, 1, 0], { occluded: true, occlusion: 0.5, occluders: ['lebka'] })),
+    });
+    performance.clearMarks(AREA_FOCUSED_MARK);
+
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4);
+    await subject.areaFocusSettled();
+
+    expect(textureManager.applyMaskToMainTexture.mock.calls[0]![7]).toEqual({
+      fovY: Math.PI / 4,
+      aspect: 1.5,
+      minDistance: 0.01,
+      maxDistance: 100,
+    });
+    expect(animation(subject).active).toBe(true);
+    expect(animation(subject).targetPos!.toArray()).toEqual([0, 1, 2]);
+    expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 1, 0]);
+    expect(onAreaFocus).toHaveBeenCalledWith({
+      modelId: 'model-1',
+      textureId: 'mask-1',
+      color: '#ff0000',
+      occluded: true,
+      occlusion: 0.5,
+      occluders: ['lebka'],
+    });
+    expect(performance.getEntriesByName(AREA_FOCUSED_MARK)).toHaveLength(0); // not there yet
+
+    finishFlight(subject);
+    expect(camera.position.toArray()).toEqual([0, 1, 2]);
+    const marks = performance.getEntriesByName(AREA_FOCUSED_MARK) as PerformanceMark[];
+    expect(marks.map((m) => m.detail)).toEqual([
+      { modelId: 'model-1', textureId: 'mask-1', color: '#ff0000', occluded: true, occlusion: 0.5, occluders: 1 },
+    ]);
+    performance.clearMarks(AREA_FOCUSED_MARK);
+  });
+
+  it('prefers-reduced-motion: the camera jumps to the area at once, no flight', async () => {
+    reducedMotion(true);
+    const { subject, currentModel, textureManager } = createSubject();
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([1, 0, 0])),
+    });
+    performance.clearMarks(AREA_FOCUSED_MARK);
+
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+
+    expect(animation(subject).active).toBe(false);
+    expect(field<THREE.PerspectiveCamera>(subject, 'camera').position.toArray()).toEqual([1, 0, 2]);
+    expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual([1, 0, 0]);
+    expect(performance.getEntriesByName(AREA_FOCUSED_MARK)).toHaveLength(1);
+    performance.clearMarks(AREA_FOCUSED_MARK);
+
+    // The model fit (default view) jumps too.
+    vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+      radius: 1,
+      center: new THREE.Vector3(0, 0, 0),
+      targetPos: new THREE.Vector3(0, 0, 5),
+    });
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    await subject.fitCameraToModel('model-1');
+    expect(animation(subject).active).toBe(false);
+    expect(field<THREE.PerspectiveCamera>(subject, 'camera').position.toArray()).toEqual([0, 0, 5]);
+  });
+
+  it('a press, wheel, orbit gesture or camera operation stops the flight where it is (no arrival mark)', async () => {
+    reducedMotion(false);
+    const controls = Object.assign(new THREE.EventDispatcher<{ start: object }>(), {
+      target: new THREE.Vector3(),
+      update: vi.fn(),
+      minDistance: 0.01,
+      maxDistance: 100,
+    });
+    vi.mocked(SceneSetup.createControls).mockReturnValueOnce(controls as never);
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const subject = new ThreeJSScene();
+    const canvas = document.createElement('canvas');
+    await subject.init(canvas);
+    performance.clearMarks(AREA_FOCUSED_MARK);
+    const fly = () => {
+      call(subject, 'animateCameraToMask', focusAt([0, 0, 0]), { modelId: 'm', textureId: 't', color: '#fff' });
+      expect(animation(subject).active).toBe(true);
+    };
+
+    fly();
+    canvas.dispatchEvent(new Event('pointerdown'));
+    expect(animation(subject).active).toBe(false);
+    fly();
+    canvas.dispatchEvent(new Event('wheel'));
+    expect(animation(subject).active).toBe(false);
+    fly();
+    controls.dispatchEvent({ type: 'start' });
+    expect(animation(subject).active).toBe(false);
+    fly();
+    subject.getCameraActions()!.rotateLeft();
+    expect(animation(subject).active).toBe(false);
+    fly();
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', cancelable: true }));
+    expect(animation(subject).active).toBe(false);
+
+    finishFlight(subject);
+    expect(performance.getEntriesByName(AREA_FOCUSED_MARK)).toHaveLength(0);
+
+    // After dispose nothing is listening any more.
+    subject.dispose();
+    call(subject, 'startCameraAnimation', new THREE.Vector3(0, 0, 5), new THREE.Vector3());
+    expect(animation(subject).active).toBe(true);
+    canvas.dispatchEvent(new Event('pointerdown'));
+    expect(animation(subject).active).toBe(true);
+  });
+
+  it('a result with the correct area keeps the view; "Zaměřit oblast" flies to the kept focus at the distance for the current view', async () => {
+    reducedMotion(false);
+    const { subject, currentModel, textureManager } = createSubject();
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, 0, 0], { radius: 0.5 })),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.5, {
+      textureId: 'mask-1',
+      color: '#00ff00',
+    });
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(false);
+
+    expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(false); // another area
+    expect(subject.focusArea('model-2', 'mask-1', '#ff0000')).toBe(false); // another model
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.fov = 45;
+    camera.aspect = 0.5; // a narrow (portrait) canvas: further away than the focus computed before
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    expect(subject.focusArea('model-1', 'mask-1', '#FF0000')).toBe(true);
+    const { focusDistance } = await import('./areaFocus');
+    const expected = focusDistance(0.5, { fovY: Math.PI / 4, aspect: 0.5, minDistance: 0.01, maxDistance: 100 });
+    expect(animation(subject).active).toBe(true);
+    expect(animation(subject).targetPos!.z).toBeCloseTo(expected, 6);
+    expect(subject.getLastAreaFocus()).toMatchObject({ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' });
+  });
+
+  it('a quiz texture question (highlight on the shown texture) flies to the selected area the same way (#251)', async () => {
+    reducedMotion(false);
+    const { subject, currentModel, textureManager } = createSubject();
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, 0, 1])),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.5, null, 'shown');
+    await subject.areaFocusSettled();
+    expect(textureManager.applyMaskToMainTexture.mock.calls[0]![6]).toBe('shown');
+    expect(animation(subject).active).toBe(true);
+    expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, 1]);
+  });
+
+  it('a stale focus never flies: area B chosen while the focus of A is still computed (DEVCR-268 m1)', async () => {
+    reducedMotion(false);
+    const { subject, currentModel, textureManager } = createSubject();
+    const onAreaFocus = vi.fn();
+    Object.assign(internals(subject), { callbacks: { onAreaFocus } });
+    let resolveA: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture
+      .mockResolvedValueOnce({
+        model: currentModel,
+        lastSelectedTextureId: 'mask-1',
+        focus: new Promise<AreaFocus | null>((resolve) => (resolveA = resolve)),
+      })
+      .mockResolvedValueOnce({
+        model: currentModel,
+        lastSelectedTextureId: 'mask-1',
+        focus: Promise.resolve(focusAt([0, 5, 0])),
+      });
+
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000'); // A: highlight done, focus pending
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#00ff00'); // B does not wait for A's focus
+    await subject.areaFocusSettled();
+    resolveA(focusAt([0, -5, 0]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 5, 0]);
+    expect(onAreaFocus.mock.calls.map(([info]) => (info as { color: string }).color)).toEqual(['#00ff00']);
+    // A deselection (back to a texture) also drops a pending focus.
+    let resolveC: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((resolve) => (resolveC = resolve)),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#0000ff');
+    await subject.switchToMainTexture('model-1');
+    resolveC(focusAt([9, 9, 9]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onAreaFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('a highlight and a model switch requested together: the focus does not fly over the new model (DEVCR-268 R2)', async () => {
+    reducedMotion(false);
+    const { subject, currentModel, textureManager } = createSubject();
+    const onAreaFocus = vi.fn();
+    Object.assign(internals(subject), { callbacks: { onAreaFocus } });
+    let resolveA: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((resolve) => (resolveA = resolve)),
+    });
+    // Both requested at once (no await in between).
+    await Promise.all([
+      subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000'),
+      subject.showModelById('model-2'),
+    ]);
+    resolveA(focusAt([0, -5, 0]));
+    await subject.areaFocusSettled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onAreaFocus).not.toHaveBeenCalled();
+    expect(animation(subject).active).toBe(false);
+  });
+
+  it.each([
+    ['showModelById (another model)', (s: ThreeJSScene) => s.showModelById('model-2')],
+    ['showModelById (the same model: view reset)', (s: ThreeJSScene) => s.showModelById('model-1')],
+    ['removeModel', (s: ThreeJSScene) => s.removeModel('model-1')],
+    ['clearModel', (s: ThreeJSScene) => s.clearModel('model-1', 'q-1', true)],
+    ['clear', (s: ThreeJSScene) => s.clear()],
+    ['switchOtherTexture (deselect back to a texture)', (s: ThreeJSScene) => s.switchOtherTexture('model-1', 'mask-1')],
+  ])(
+    'a pending focus never flies after %s: no flight, no onAreaFocus, its worker is cancelled (DEVCR-268 R2)',
+    async (_name, change) => {
+      reducedMotion(false);
+      const { subject, currentModel, modelManager, textureManager } = createSubject();
+      const onAreaFocus = vi.fn();
+      Object.assign(internals(subject), { callbacks: { onAreaFocus } });
+      let resolveA: (focus: AreaFocus) => void = () => undefined;
+      textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+        model: currentModel,
+        lastSelectedTextureId: 'mask-1',
+        focus: new Promise<AreaFocus | null>((resolve) => (resolveA = resolve)),
+      });
+      await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000'); // highlight done, focus pending
+      const model2 = new Model('model-2', '/model-2.glb');
+      model2.modelLoader = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+      modelManager.showModelById.mockImplementation(async () => {
+        modelManager.getCurrentModel.mockReturnValue(model2);
+        return { model: model2, lastSelectedTextureId: null };
+      });
+      const target = field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray();
+
+      await change(subject);
+      resolveA(focusAt([0, -5, 0]));
+      await subject.areaFocusSettled();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(onAreaFocus).not.toHaveBeenCalled();
+      // No flight to the area (a view reset may fit the model).
+      expect(animation(subject).controlsTargetTarget?.toArray()).not.toEqual([0, -5, 0]);
+      expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual(target);
+      expect(textureManager.cancelPendingFocus).toHaveBeenCalled();
+    },
+  );
+
+  it('dispose while the focus is pending: no flight, no onAreaFocus, no render; the worker gets the scene signal (DEVCR-268 m2)', async () => {
+    reducedMotion(true);
+    const { subject, currentModel, textureManager } = createSubject();
+    const onAreaFocus = vi.fn();
+    Object.assign(internals(subject), { callbacks: { onAreaFocus } });
+    let resolve: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((r) => (resolve = r)),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    const signal = textureManager.applyMaskToMainTexture.mock.calls[0]![8] as AbortSignal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    const renderer = field<{ render: ReturnType<typeof vi.fn> }>(subject, 'renderer');
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    const before = camera.position.toArray();
+
+    subject.dispose();
+    expect(signal.aborted).toBe(true);
+    renderer.render.mockClear();
+    resolve(focusAt([3, 3, 3]));
+    await subject.areaFocusSettled();
+    // Direct call after dispose bails out too.
+    call(subject, 'animateCameraToMask', focusAt([4, 4, 4]), { modelId: 'model-1', textureId: 'm', color: '#fff' });
+
+    expect(onAreaFocus).not.toHaveBeenCalled();
+    expect(renderer.render).not.toHaveBeenCalled();
+    expect(camera.position.toArray()).toEqual(before);
+  });
+
+  it('no focus (no triangle shows the area): the camera stays', async () => {
+    const { subject } = createSubject();
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    expect(animation(subject).active).toBe(false);
+    expect(subject.focusArea('model-1', 'mask-1', '#ff0000')).toBe(false);
   });
 });

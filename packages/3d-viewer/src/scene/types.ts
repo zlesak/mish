@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { AreaFocus } from './areaFocus';
 
 /** Request headers for model and texture downloads (R16: `Authorization: Bearer …`, never a token in the URL). */
 export type AuthHeaders = Record<string, string>;
@@ -40,7 +41,26 @@ export interface ModelSwitchResult<M> {
 }
 
 export interface MaskResult<M> extends ModelSwitchResult<M> {
-  maskCenter?: THREE.Vector3 | null;
+  /**
+   * Where the camera should look at the selected area (#268), settling after the highlight; resolves to `null` when
+   * no triangle shows the area, it failed or it was cancelled. `null` when no focus was asked for.
+   */
+  focus?: Promise<AreaFocus | null> | null;
+}
+
+/**
+ * The camera flew to (or jumped to, with reduced motion) a highlighted area (#268). When even the least occluded
+ * direction has something in front of the area, `occluded` is set and `occluders` names those meshes (a host may make
+ * them transparent; the viewer itself does not).
+ */
+export interface AreaFocusInfo {
+  modelId: string;
+  textureId: string;
+  color: string;
+  occluded: boolean;
+  /** Share of the sample rays to the area that are blocked, 0–1. */
+  occlusion: number;
+  occluders: string[];
 }
 
 /** A colour picked on the model (click on the texture): the area is the part of the texture with this colour. */
@@ -66,6 +86,8 @@ export interface SceneCallbacks {
   onAreaPicked?: (pick: AreaPick) => void;
   /** The model was added to the scene and its first frame drawn (perf mark `mish:model-rendered` is set too). */
   onModelRendered?: (modelId: string) => void;
+  /** The camera started towards a highlighted area (#268), with what hides it, if anything. */
+  onAreaFocus?: (focus: AreaFocusInfo) => void;
 }
 
 /**
@@ -89,4 +111,6 @@ export interface CameraAnimation {
   targetPos: THREE.Vector3 | null;
   controlsStartTarget: THREE.Vector3 | null;
   controlsTargetTarget: THREE.Vector3 | null;
+  /** Called once when the flight arrives (not when the user interrupts it). */
+  onArrive?: (() => void) | null;
 }

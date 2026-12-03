@@ -24,6 +24,9 @@ function sceneMock() {
     setBackground: vi.fn(async () => undefined),
     restoreDefaultBackground: vi.fn(async () => undefined),
     getThumbnail: vi.fn(async () => 'thumb-data'),
+    focusArea: vi.fn((_modelId: string, _textureId: string, _color: string) => true),
+    getLastAreaFocus: vi.fn(() => null),
+    areaFocusSettled: vi.fn(async () => undefined),
   };
 }
 type SceneMock = ReturnType<typeof sceneMock>;
@@ -160,6 +163,43 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.switchOtherTexture).toHaveBeenCalledWith('m1', 't1');
     expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('m1', 't1', '#ff0000', 0.5);
     expect(scene.switchToMainTexture).toHaveBeenLastCalledWith('m1');
+  });
+
+  it('#268 "Zaměřit oblast": flies back to the highlighted area after the queued operations; false without one', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([model], { activeModelId: 'm1', textureId: 't1' });
+    expect(await controller.focusSelectedArea()).toBe(false);
+    expect(scene.focusArea).not.toHaveBeenCalled();
+
+    controller.sync([model], {
+      activeModelId: 'm1',
+      textureId: 't1',
+      highlight: { textureId: 't1', color: '#ff0000' },
+    });
+    expect(await controller.focusSelectedArea()).toBe(true);
+    expect(scene.focusArea).toHaveBeenCalledWith('m1', 't1', '#ff0000');
+    // After the highlight it belongs to, not before (the focus is computed with it).
+    expect(scene.applyMaskToMainTexture.mock.invocationCallOrder[0]).toBeLessThan(
+      scene.focusArea.mock.invocationCallOrder[0]!,
+    );
+    scene.focusArea.mockReturnValueOnce(false);
+    expect(await controller.focusArea()).toBe(false);
+
+    // The focus settles after its highlight: the button waits for it (DEVCR-268 m1).
+    let settled = false;
+    scene.areaFocusSettled.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      settled = true;
+    });
+    scene.focusArea.mockImplementationOnce(() => settled);
+    expect(await controller.focusSelectedArea()).toBe(true);
+
+    controller.sync([model], { activeModelId: 'm1', textureId: 't1' });
+    expect(await controller.focusSelectedArea()).toBe(false);
+    expect(scene.focusArea).toHaveBeenCalledTimes(3);
+    expect(controller.getLastAreaFocus()).toBeNull();
   });
 
   it('M3-6: outlines the correct area of a result, with or without a selected area, and drops it again', async () => {
