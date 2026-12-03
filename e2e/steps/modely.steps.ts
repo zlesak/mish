@@ -115,5 +115,12 @@ Then('server jí publikování odmítne s hláškou {string}', async ({ page, mo
   const answer = page.waitForResponse((r) => r.url().endsWith(`/api/models/${model.id}/publish`));
   await publish.click();
   expect((await answer).status()).toBe(403);
-  await expect(page.getByRole('alert').filter({ hasText: catalogText(message) })).toBeVisible();
+  // The rewritten ownerId also mounts the "Problémové oblasti" panel (AN-5), whose own call is refused with the same
+  // message in its own alert: the one of the publish action is the page's first (above the sections).
+  await expect(
+    page
+      .getByRole('alert')
+      .filter({ hasText: catalogText(message) })
+      .first(),
+  ).toBeVisible();
 });

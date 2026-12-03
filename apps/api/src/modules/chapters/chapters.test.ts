@@ -1421,7 +1421,11 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
       (a) =>
-        ((a.startsWith('chapter.') && a !== 'chapter.import-moodle' && !IMAGE_ACTIONS.has(a)) ||
+        // chapter.read-reach is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
+        ((a.startsWith('chapter.') &&
+          a !== 'chapter.import-moodle' &&
+          a !== 'chapter.read-reach' &&
+          !IMAGE_ACTIONS.has(a)) ||
           a === 'access-grant.manage') &&
         served(a),
     );

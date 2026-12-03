@@ -14,6 +14,7 @@ import dashboardCs from '../../packages/i18n/locales/cs/dashboard.json' with { t
 import docsCs from '../../packages/i18n/locales/cs/docs.json' with { type: 'json' };
 import accessCs from '../../packages/i18n/locales/cs/access.json' with { type: 'json' };
 import groupsCs from '../../packages/i18n/locales/cs/groups.json' with { type: 'json' };
+import analyticsCs from '../../packages/i18n/locales/cs/analytics.json' with { type: 'json' };
 import errorsCs from '../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: 'json' };
 
@@ -34,6 +35,8 @@ export const texts = {
   // Groups and chapter access (V11-8, #120).
   access: accessCs,
   groups: groupsCs,
+  // Teacher analytics (AN-5): chapter reach and model problem areas.
+  analytics: analyticsCs,
 };
 
 /** A cs catalog text by reference `<namespace>:<dotted.key>` (features name texts this way). */

@@ -179,7 +179,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.upload-image` | `uploadChapterImage` | ne | **ano** | **ano** | Nové ve v1.1 – dřív data URL v obsahu kapitoly. |
 | `chapter.read-image` | `getChapterImage` | **ano** – čte kapitolu s obrázkem | **ano** – čte kapitolu s obrázkem | **ano** – čte kapitolu s obrázkem | Nové ve v1.1. |
 | `chapter.read-image-hidden` | `getChapterImage` | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem |  |
-| `chapter.read-reach` | `getChapterReach` (planned, AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
+| `chapter.read-reach` | `getChapterReach` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `model.read-published` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | **ano** – publikované | **ano** | **ano** |  |
 | `model.read-draft` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | ne (404) | **ano** – koncept | **ano** – koncept | Nové – starý systém koncepty nemá. |
 | `model.create` | `createModel` | ne | **ano** | ne |  |
@@ -194,7 +194,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `model.read-usage` | `getModelUsage` | ne | **ano** | **ano** | Nové – starý systém výčet ukazuje jen v hlášce odmítnutého smazání. |
 | `model.preview-impact` | `previewModelImpact` | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
 | `model.read-previous-tree` | `downloadModelFile` | **ano** – snímek pokusu | **ano** – snímek pokusu | **ano** – snímek pokusu | Nové ve v1.1 – dřív náhrada souborů běžícímu pokusu i výsledku scénu vzala. |
-| `model.read-problem-areas` | `getModelProblemAreas` (planned, AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
+| `model.read-problem-areas` | `getModelProblemAreas` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `quiz.read-granted` | `listQuizzes`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes vidí každý kvíz každý přihlášený. |
 | `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
 | `quiz.read-others` | `listQuizzes`, `getQuizSummary` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
@@ -211,7 +211,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `quiz.change-owner` | `changeQuizOwner` | ne | ne | **ano** | Nové. |
 | `quiz.take` | `startQuizAttempt` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly. |
 | `quiz.list-issues` | – (V11-10 připojí `listQuizzes`) | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
-| `quiz.read-study-impact` | `getQuizStudyImpact` (planned, AN-5) | ne | **ano** – vlastník kvízu | **ano** | Nové ve fázi 3 (ADR 0008). |
+| `quiz.read-study-impact` | `getQuizStudyImpact` (AN-5) | ne | **ano** – vlastník kvízu | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `attempt.take` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje. |
 | `attempt.access-others` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | ne (404) | ne (404) | ne (404) |  |
 | `attempt.list-own` | `listMyAttempts` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve v1.1. |

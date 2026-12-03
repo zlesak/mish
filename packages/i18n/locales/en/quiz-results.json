@@ -127,6 +127,66 @@
         "ORDERING": "Ordering",
         "TEXTURE_CLICK": "Mark on the model"
       }
+    },
+    "quality": {
+      "title": "Question quality",
+      "intro": "A breakdown of students' first attempts. It shows a trend of the group, not an assessment of a student.",
+      "caption": "Question quality: success, discrimination, unanswered and timed out",
+      "basis": "Basis: each student's first attempt ({count, plural, one {# student} other {# students}}).",
+      "question": "Question",
+      "success": "Success",
+      "discrimination": "Discrimination",
+      "unanswered": "Unanswered",
+      "timedOut": "Time ran out",
+      "notEnough": "Not enough data yet",
+      "needsStudents": "Not enough data yet (from {count, number} students)",
+      "level": {
+        "good": "good",
+        "fair": "acceptable",
+        "weak": "weak",
+        "negative": "negative: weaker students may understand the question better"
+      },
+      "levelHint": "Discrimination tells how well a question separates stronger students from weaker ones: the difference in success between the top and bottom 27 %.",
+      "details": "Details",
+      "expand": "Show details of question {number, number}",
+      "collapse": "Hide details of question {number, number}",
+      "wrong": {
+        "title": "Most common wrong answers",
+        "caption": "Most common wrong answers to question {number, number}",
+        "answer": "Answer",
+        "count": "Count",
+        "item": "Option: {text}",
+        "itemUnknown": "Option {id}",
+        "text": "Text: “{text}”",
+        "none": "No wrong answer is repeated.",
+        "tooFew": "Answer details appear from {count, number} students, so that no individual can be recognised."
+      },
+      "confusion": {
+        "title": "Which area students chose",
+        "caption": "Areas chosen for question {number, number}: number of choices",
+        "area": "Chosen area",
+        "color": "Colour",
+        "count": "Count",
+        "unknownArea": "The area is no longer in the model",
+        "none": "Nobody has chosen an area yet.",
+        "tooFew": "The overview of choices appears from {count, number} students."
+      }
+    },
+    "study": {
+      "title": "Study and result",
+      "intro": "The average of the first attempt of students who had read at least 80 % of the subchapters of the quiz's chapter before it, and of all the others. It shows a trend of the group, not an assessment of a student. The average is rounded to a band of 5 points.",
+      "loading": "Loading the comparison",
+      "error": "The comparison could not be loaded",
+      "caption": "Average result of the first attempt by whether the student had finished reading the chapter",
+      "group": "Group",
+      "count": "Students",
+      "average": "Average",
+      "chart": "Average chart",
+      "readers": "Finished the chapter",
+      "others": "Others",
+      "band": "{from, number}–{to, number} %",
+      "notEnough": "Not enough data yet: the comparison appears once both groups have at least 5 students.",
+      "noChapter": "The quiz has no chapter, so there is nothing to compare."
     }
   }
 }

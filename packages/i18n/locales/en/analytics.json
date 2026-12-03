@@ -1,0 +1,43 @@
+{
+  "reach": {
+    "title": "Chapter reach",
+    "intro": "How many students opened and finished each subchapter. It shows a trend of the group, not an assessment of a student; reading time does not say how much a student learned.",
+    "loading": "Loading the chapter reach",
+    "error": "The chapter reach could not be loaded",
+    "learners": "{count, plural, =0 {Nobody has opened the chapter yet.} one {# student opened the chapter.} other {# students opened the chapter.}}",
+    "insufficient": {
+      "title": "Not enough data yet (fewer than 5 students)",
+      "text": "The reach appears once at least 5 students have opened the chapter, so that no individual can be recognised."
+    },
+    "caption": "Reach of the subchapters: how many students opened and finished them and the median reading time",
+    "subchapter": "Subchapter",
+    "opened": "Opened",
+    "completed": "Finished",
+    "median": "Median reading time",
+    "chart": "Finished chart",
+    "hidden": "–",
+    "hiddenText": "Hidden, too few students in one of the groups",
+    "share": "{count, number} of {total, number}",
+    "durationSeconds": "{seconds, number} s",
+    "durationMinutes": "{minutes, number} min {seconds, number} s",
+    "noSubchapters": "The chapter has no subchapters."
+  },
+  "areas": {
+    "title": "Problem areas",
+    "intro": "The areas of this model's textures where students make the most mistakes, from answers in the quizzes you own. It shows a trend of the group, not an assessment of a student.",
+    "loading": "Loading the problem areas",
+    "error": "The problem areas could not be loaded",
+    "empty": {
+      "title": "No answers yet",
+      "text": "Nobody has been asked about this model's areas in your quizzes yet."
+    },
+    "quizzes": "{count, plural, one {From # of your quizzes.} other {From # of your quizzes.}}",
+    "caption": "Problem areas of the model: number of answers and share of mistakes",
+    "area": "Area",
+    "answers": "Answers",
+    "errors": "Share of mistakes",
+    "chart": "Mistakes chart",
+    "unknownArea": "The area is no longer in the model",
+    "color": "Colour {color}"
+  }
+}

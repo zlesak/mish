@@ -1,0 +1,248 @@
+import { Fragment, useState } from 'react';
+import { useGetQuiz, type Question } from '@mish/api-client/quizzes';
+import type { QuizResultsOverview, QuizResultsOverviewQuestionsItem } from '@mish/api-client/assessment';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { DETAIL_MIN_STUDENTS, DISCRIMINATION_MIN_STUDENTS, discriminationLevel } from './quality';
+import styles from './Overview.module.css';
+
+/** The text of a chosen option of a choice question, from the quiz the teacher owns; undefined when not known. */
+function optionText(question: Question | undefined, itemId: string): string | undefined {
+  if (question?.type !== 'SINGLE_CHOICE' && question?.type !== 'MULTIPLE_CHOICE') return undefined;
+  return question.options.find((o) => o.itemId === itemId)?.text;
+}
+
+/**
+ * "Kvalita otázek" of the quiz overview (AN-5, ADR 0008 R75 point 1; AN-020…AN-024): per question the success, the
+ * discrimination with a word for it, unanswered and time-ran-out, and on request the most common wrong answers and, for
+ * a texture question, which areas students chose. Everything is computed by the API from the students' first attempts
+ * and withheld there below 5 (details) and 10 (discrimination) students; this only says why a figure is missing. Tables
+ * first, colour only beside its text, the bars `aria-hidden`. A trend of the group, never an assessment of a student.
+ */
+export default function QuestionQuality({ overview, quizId }: { overview: QuizResultsOverview; quizId: string }) {
+  const { t } = useTranslation('quiz-results');
+  const format = useFormat();
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  // The options' texts only when a detail is open: the overview carries option ids, not their words.
+  const quiz = useGetQuiz(quizId, { query: { enabled: open.size > 0, retry: false } });
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const percent = (share: number) => format.percentage(share * 100, { maximumFractionDigits: 0 });
+  const students = overview.studentCount;
+  return (
+    <section aria-labelledby="overview-quality" className={styles.section}>
+      <h2 id="overview-quality" className={styles.h2}>
+        {t('overview.quality.title')}
+      </h2>
+      <p className={styles.note}>{t('overview.quality.intro')}</p>
+      <p className={styles.note}>{t('overview.quality.basis', { count: students })}</p>
+      <p className={styles.note}>{t('overview.quality.levelHint')}</p>
+      <div className={styles.scroll}>
+        <table className={styles.table}>
+          <caption className={styles.caption}>{t('overview.quality.caption')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('overview.quality.question')}</th>
+              <th scope="col" className={styles.number}>
+                {t('overview.quality.success')}
+              </th>
+              <th scope="col">{t('overview.quality.discrimination')}</th>
+              <th scope="col" className={styles.number}>
+                {t('overview.quality.unanswered')}
+              </th>
+              <th scope="col" className={styles.number}>
+                {t('overview.quality.timedOut')}
+              </th>
+              <th scope="col">
+                <span className={styles.visuallyHidden}>{t('overview.quality.details')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {overview.questions.map((question, index) => {
+              const isOpen = open.has(question.questionId);
+              const panelId = `quality-detail-${index}`;
+              return (
+                <Fragment key={question.questionId}>
+                  <tr>
+                    <th scope="row">
+                      <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
+                    </th>
+                    <td className={styles.number}>{percent(question.correctShare)}</td>
+                    <td>
+                      {question.discrimination == null ? (
+                        <span>
+                          {students < DISCRIMINATION_MIN_STUDENTS
+                            ? t('overview.quality.needsStudents', { count: DISCRIMINATION_MIN_STUDENTS })
+                            : t('overview.quality.notEnough')}
+                        </span>
+                      ) : (
+                        <span>
+                          {format.number(question.discrimination, {
+                            maximumFractionDigits: 2,
+                            minimumFractionDigits: 2,
+                          })}{' '}
+                          ({levelWord(discriminationLevel(question.discrimination), t)})
+                        </span>
+                      )}
+                    </td>
+                    <td className={styles.number}>{percent(question.unansweredShare)}</td>
+                    <td className={styles.number}>
+                      {question.timedOutShare === undefined ? '–' : percent(question.timedOutShare)}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={styles.toggle}
+                        aria-expanded={isOpen}
+                        aria-controls={isOpen ? panelId : undefined}
+                        aria-label={
+                          isOpen
+                            ? t('overview.quality.collapse', { number: index + 1 })
+                            : t('overview.quality.expand', { number: index + 1 })
+                        }
+                        onClick={() => toggle(question.questionId)}
+                      >
+                        {t('overview.quality.details')}
+                      </button>
+                    </td>
+                  </tr>
+                  {isOpen ? (
+                    <tr id={panelId}>
+                      <td colSpan={6} className={styles.detail}>
+                        <QuestionDetail
+                          question={question}
+                          number={index + 1}
+                          students={students}
+                          quizQuestion={quiz.data?.questions.find(
+                            (q) => 'questionId' in q && q.questionId === question.questionId,
+                          )}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function levelWord(level: ReturnType<typeof discriminationLevel>, t: (key: string) => string): string {
+  switch (level) {
+    case 'good':
+      return t('overview.quality.level.good');
+    case 'fair':
+      return t('overview.quality.level.fair');
+    case 'weak':
+      return t('overview.quality.level.weak');
+    case 'negative':
+      return t('overview.quality.level.negative');
+  }
+}
+
+function QuestionDetail({
+  question,
+  number,
+  students,
+  quizQuestion,
+}: {
+  question: QuizResultsOverviewQuestionsItem;
+  number: number;
+  students: number;
+  quizQuestion: Question | undefined;
+}) {
+  const { t } = useTranslation('quiz-results');
+  const format = useFormat();
+  const tooFew = students < DETAIL_MIN_STUDENTS;
+  const wrong = question.wrongAnswers ?? [];
+  const confusion = question.areaConfusion;
+  const peak = Math.max(1, ...(confusion ?? []).map((c) => c.count));
+  return (
+    <div className={styles.detailGrid}>
+      {question.type === 'MATCHING' || question.type === 'ORDERING' || question.type === 'TEXTURE_CLICK' ? null : (
+        <div>
+          <h3 className={styles.h3}>{t('overview.quality.wrong.title')}</h3>
+          {tooFew ? (
+            <p className={styles.note}>{t('overview.quality.wrong.tooFew', { count: DETAIL_MIN_STUDENTS })}</p>
+          ) : wrong.length === 0 ? (
+            <p className={styles.note}>{t('overview.quality.wrong.none')}</p>
+          ) : (
+            <table className={styles.table}>
+              <caption className={styles.caption}>{t('overview.quality.wrong.caption', { number })}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t('overview.quality.wrong.answer')}</th>
+                  <th scope="col" className={styles.number}>
+                    {t('overview.quality.wrong.count')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {wrong.map((w, i) => (
+                  <tr key={`${w.kind}-${w.itemId ?? w.text ?? i}`}>
+                    <th scope="row">
+                      {w.kind === 'text'
+                        ? t('overview.quality.wrong.text', { text: w.text ?? '' })
+                        : optionText(quizQuestion, w.itemId ?? '') !== undefined
+                          ? t('overview.quality.wrong.item', { text: optionText(quizQuestion, w.itemId ?? '') })
+                          : t('overview.quality.wrong.itemUnknown', { id: (w.itemId ?? '').slice(-6) })}
+                    </th>
+                    <td className={styles.number}>{format.number(w.count)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      {confusion == null ? null : (
+        <div>
+          <h3 className={styles.h3}>{t('overview.quality.confusion.title')}</h3>
+          {tooFew ? (
+            <p className={styles.note}>{t('overview.quality.confusion.tooFew', { count: DETAIL_MIN_STUDENTS })}</p>
+          ) : confusion.length === 0 ? (
+            <p className={styles.note}>{t('overview.quality.confusion.none')}</p>
+          ) : (
+            <table className={styles.table}>
+              <caption className={styles.caption}>{t('overview.quality.confusion.caption', { number })}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t('overview.quality.confusion.area')}</th>
+                  <th scope="col">{t('overview.quality.confusion.color')}</th>
+                  <th scope="col" className={styles.number}>
+                    {t('overview.quality.confusion.count')}
+                  </th>
+                  <th scope="col">
+                    <span className={styles.visuallyHidden}>{t('overview.distribution.chart')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {confusion.map((c) => (
+                  <tr key={c.chosenColor}>
+                    <th scope="row">{c.areaName ?? t('overview.quality.confusion.unknownArea')}</th>
+                    <td>
+                      <span className={styles.swatch} style={{ background: c.chosenColor }} aria-hidden="true" />{' '}
+                      <span className={styles.hex}>{c.chosenColor}</span>
+                    </td>
+                    <td className={styles.number}>{format.number(c.count)}</td>
+                    <td className={styles.bar}>
+                      <meter min={0} max={peak} value={c.count} aria-hidden="true" tabIndex={-1} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

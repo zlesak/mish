@@ -1,0 +1,262 @@
+// @vitest-environment jsdom
+// AN-5 in the quiz overview (ADR 0008 R75 points 1 and 4; AN-020…AN-024, AN-029): "Kvalita otázek" with the discrimination
+// in words, the details of a question (wrong answers with the option's own text, the matrix of chosen areas), and
+// "Studium a výsledek". Every figure is a table cell, the colour of an area is also written, the bars repeat numbers, and a
+// figure the API withheld is explained instead of shown as zero.
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../test/auth';
+import { loadI18n, remote, warmUp } from '../test/render';
+import { fakeApi, json, problem, type Handler } from '../results/fakeResultsApi';
+
+const band = (from: number, count: number) => ({ fromPercent: from, toPercent: from + 10, count });
+const base = {
+  quizId: 'q1',
+  quizName: 'Kosti stehna',
+  attemptCount: 14,
+  studentCount: 12,
+  averagePercentage: 62.5,
+  analysisBasis: 'first-attempt',
+  distribution: Array.from({ length: 10 }, (_, i) => band(i * 10, 0)),
+};
+const questions = [
+  {
+    questionId: 'k1',
+    questionText: 'Která kost je nejdelší?',
+    type: 'SINGLE_CHOICE',
+    resultCount: 14,
+    correctShare: 0.5,
+    unansweredShare: 0.1,
+    discrimination: 0.41,
+    timedOutShare: 0.05,
+    wrongAnswers: [
+      { kind: 'item', itemId: 'o-1', count: 4 },
+      { kind: 'item', itemId: 'o-unknown-zzzzzz', count: 1 },
+    ],
+  },
+  {
+    questionId: 'k2',
+    questionText: 'Označte hlavici',
+    type: 'TEXTURE_CLICK',
+    resultCount: 12,
+    correctShare: 0.25,
+    unansweredShare: 0.5,
+    discrimination: -0.2,
+    timedOutShare: 0,
+    wrongAnswers: [],
+    areaConfusion: [
+      { chosenColor: '#ca1a1a', areaName: 'Lalok', count: 5 },
+      { chosenColor: '#123456', areaName: null, count: 2 },
+    ],
+  },
+  {
+    questionId: 'k3',
+    questionText: 'Popište sval',
+    type: 'OPEN_TEXT',
+    resultCount: 12,
+    correctShare: 0.4,
+    unansweredShare: 0,
+    discrimination: 0.1,
+    timedOutShare: 0,
+    wrongAnswers: [{ kind: 'text', text: 'svalovina', count: 3 }],
+  },
+];
+const quiz = {
+  id: 'q1',
+  name: 'Kosti stehna',
+  questions: [
+    {
+      questionId: 'k1',
+      type: 'SINGLE_CHOICE',
+      questionText: 'Která kost je nejdelší?',
+      options: [
+        { itemId: 'o-1', text: 'Holenní' },
+        { itemId: 'o-2', text: 'Stehenní' },
+      ],
+    },
+  ],
+};
+let overview: () => unknown;
+let study: Handler;
+let quizAnswer: Handler;
+const { spy, requests } = fakeApi({
+  '/api/results/overview': () => json(overview()),
+  '/api/analytics/quizzes/q1/study-impact': (url) => study(url),
+  '/api/quizzes/q1': (url) => quizAnswer(url),
+});
+
+let i18n: I18n;
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`quiz-results:${key}`, values);
+beforeAll(async () => {
+  i18n = await loadI18n();
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  vi.stubGlobal('fetch', spy);
+  await warmUp(i18n, '/quizzes/q1/vysledky');
+});
+afterEach(() => {
+  cleanup();
+  spy.mockClear();
+});
+function setup(over: Record<string, unknown> = {}, qs: unknown[] = questions) {
+  overview = () => ({ ...base, ...over, questions: qs });
+  study = () => json({ quizId: 'q1', chapterId: 'c1', threshold: 0.8, readers: null, others: null });
+  quizAnswer = () => json(quiz);
+}
+
+describe('"Kvalita otázek"', () => {
+  it('a row per question: success, discrimination with a word, unanswered and time ran out', async () => {
+    setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    const table = await screen.findByRole('table', { name: t('overview.quality.caption') });
+    const first = within(table)
+      .getByText(/Která kost/)
+      .closest('tr')!;
+    expect(within(first).getByText(/50\s?%/)).toBeTruthy();
+    expect(within(first).getByText(/0[,.]41/)).toBeTruthy();
+    expect(within(first).getByText(new RegExp(t('overview.quality.level.good')))).toBeTruthy();
+    expect(within(first).getByText(/10\s?%/)).toBeTruthy();
+    expect(within(first).getByText(/5\s?%/)).toBeTruthy();
+    const second = within(table)
+      .getByText(/Označte hlavici/)
+      .closest('tr')!;
+    // a negative index is flagged in words, not by sign alone
+    expect(within(second).getByText(new RegExp(t('overview.quality.level.negative').slice(0, 12)))).toBeTruthy();
+    expect(screen.getByText(t('overview.quality.intro'))).toBeTruthy();
+  });
+
+  it('below 10 students the discrimination says "Zatím málo dat" instead of a number', async () => {
+    setup(
+      { studentCount: 7 },
+      questions.map((q) => ({ ...q, discrimination: null })),
+    );
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    const table = await screen.findByRole('table', { name: t('overview.quality.caption') });
+    expect(within(table).getAllByText(t('overview.quality.needsStudents', { count: 10 })).length).toBe(3);
+  });
+
+  it('the details of a choice question name the wrong option by its text, an unknown one neutrally; the question list is a disclosure', async () => {
+    setup();
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    const open = await screen.findByRole('button', { name: t('overview.quality.expand', { number: 1 }) });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    // no dangling reference while the detail row does not exist
+    expect(open.hasAttribute('aria-controls')).toBe(false);
+    await user.click(open);
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    expect(open.getAttribute('aria-controls')).toBeTruthy();
+    const wrong = await screen.findByRole('table', { name: t('overview.quality.wrong.caption', { number: 1 }) });
+    expect(await within(wrong).findByText(t('overview.quality.wrong.item', { text: 'Holenní' }))).toBeTruthy();
+    expect(within(wrong).getByText(t('overview.quality.wrong.itemUnknown', { id: 'zzzzzz' }))).toBeTruthy();
+    expect(within(wrong).getByText('4')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('overview.quality.collapse', { number: 1 }) }));
+    expect(screen.queryByRole('table', { name: t('overview.quality.wrong.caption', { number: 1 }) })).toBeNull();
+  });
+
+  it('the quiz text is asked for only when a detail is opened', async () => {
+    setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    await screen.findByRole('table', { name: t('overview.quality.caption') });
+    expect(requests('/api/quizzes/q1')).toHaveLength(0);
+  });
+
+  it('an open question shows the text only the API released (>= 2 students)', async () => {
+    setup();
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    await user.click(await screen.findByRole('button', { name: t('overview.quality.expand', { number: 3 }) }));
+    const wrong = await screen.findByRole('table', { name: t('overview.quality.wrong.caption', { number: 3 }) });
+    expect(within(wrong).getByText(t('overview.quality.wrong.text', { text: 'svalovina' }))).toBeTruthy();
+  });
+
+  it('the texture matrix is a table of area, colour as text, and count; a gone area is said so; the bar repeats the count', async () => {
+    setup();
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    await user.click(await screen.findByRole('button', { name: t('overview.quality.expand', { number: 2 }) }));
+    const matrix = await screen.findByRole('table', { name: t('overview.quality.confusion.caption', { number: 2 }) });
+    const rows = within(matrix).getAllByRole('row').slice(1);
+    expect(within(rows[0]!).getByText('Lalok')).toBeTruthy();
+    expect(within(rows[0]!).getByText('#ca1a1a')).toBeTruthy();
+    expect(within(rows[0]!).getByText('5')).toBeTruthy();
+    expect(within(rows[1]!).getByText(t('overview.quality.confusion.unknownArea'))).toBeTruthy();
+    const meters = [...matrix.querySelectorAll('meter')];
+    expect(meters.map((m) => m.getAttribute('value'))).toEqual(['5', '2']);
+    for (const m of meters) expect(m.getAttribute('aria-hidden')).toBe('true');
+    // a texture question has no wrong-answers table (it has the matrix)
+    expect(screen.queryByRole('table', { name: t('overview.quality.wrong.caption', { number: 2 }) })).toBeNull();
+  });
+
+  it('below 5 students the details say why they are missing', async () => {
+    setup(
+      { studentCount: 4 },
+      questions.map((q) => ({
+        ...q,
+        discrimination: null,
+        wrongAnswers: [],
+        areaConfusion: q.areaConfusion ? [] : undefined,
+      })),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    await user.click(await screen.findByRole('button', { name: t('overview.quality.expand', { number: 1 }) }));
+    expect(await screen.findByText(t('overview.quality.wrong.tooFew', { count: 5 }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('overview.quality.expand', { number: 2 }) }));
+    expect(await screen.findByText(t('overview.quality.confusion.tooFew', { count: 5 }))).toBeTruthy();
+  });
+});
+
+describe('"Studium a výsledek"', () => {
+  it('both groups as a table of count and a band of 5 points', async () => {
+    setup();
+    study = () =>
+      json({
+        quizId: 'q1',
+        chapterId: 'c1',
+        threshold: 0.8,
+        readers: { count: 6, average: 70 },
+        others: { count: 5, average: 55 },
+      });
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    const table = await screen.findByRole('table', { name: t('overview.study.caption') });
+    const readers = within(table)
+      .getByRole('rowheader', { name: t('overview.study.readers') })
+      .closest('tr')!;
+    expect(within(readers).getByText('6')).toBeTruthy();
+    expect(within(readers).getByText(t('overview.study.band', { from: 70, to: 75 }))).toBeTruthy();
+    const others = within(table)
+      .getByRole('rowheader', { name: t('overview.study.others') })
+      .closest('tr')!;
+    expect(within(others).getByText(t('overview.study.band', { from: 55, to: 60 }))).toBeTruthy();
+    const meters = [...table.querySelectorAll('meter')];
+    expect(meters.map((m) => m.getAttribute('value'))).toEqual(['70', '55']);
+    for (const m of meters) expect(m.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText(t('overview.study.intro'))).toBeTruthy();
+    // 320 px: the table scrolls inside its own wrapper, not the page (as the distribution table)
+    expect(table.parentElement?.className).toMatch(/scroll/);
+  });
+
+  it('a group below 5 (the API sends null) is "Zatím málo dat", no table, no zero', async () => {
+    setup();
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    expect(await screen.findByText(t('overview.study.notEnough'))).toBeTruthy();
+    expect(screen.queryByRole('table', { name: t('overview.study.caption') })).toBeNull();
+  });
+
+  it('a quiz without a chapter says there is nothing to compare', async () => {
+    setup();
+    study = () => json({ quizId: 'q1', chapterId: null, threshold: 0.8, readers: null, others: null });
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    expect(await screen.findByText(t('overview.study.noChapter'))).toBeTruthy();
+  });
+
+  it('a failure shows the error, not a table', async () => {
+    setup();
+    study = () => problem(403, 'NOT_PERMITTED');
+    render(remote(i18n, '/quizzes/q1/vysledky'));
+    expect(await screen.findByText(t('overview.study.error'))).toBeTruthy();
+    expect(screen.queryByRole('table', { name: t('overview.study.caption') })).toBeNull();
+  });
+});

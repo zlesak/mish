@@ -1,0 +1,43 @@
+{
+  "reach": {
+    "title": "⟦Ďóóšáh káápíťóólý⟧",
+    "intro": "⟦Kóólík šťůůďěňťůů óťěěvřělóó á ďóóčěťlóó jěďňóóťlívéé póďkáápíťóólý. ŮŮkážůůjě ťřěěňď škůpííňý, ňěě hóďňóóčěňíí šťůďěěňťá; ďóóbá čťěěňí ňěěříkáá, kólíík šě šťůůďěňť ňááůčííl.⟧",
+    "loading": "⟦Ňááčíťáám ďóšááh kápííťólýý⟧",
+    "error": "⟦Ďóóšáh káápíťóólý šěě ňěpóóďářííló ňááčíšť⟧",
+    "learners": "⟦{count,plural,one{Káápíťóólů óóťěvřěěl # šťůůďěňť.} few{Káápíťóólů óóťěvřěělí # šťůůďěňťíí.} other{Káápíťóólů óóťěvřěěló # šťůůďěňťůů.} =0{Káápíťóólů žááťím ňííkďó ňěěóťěěvřěl.}}⟧",
+    "insufficient": {
+      "title": "⟦Žááťím mááló ďááť (méňěě ňěž 5 šťůůďěňťůů)⟧",
+      "text": "⟦Ďóóšáh šěě ůkáážě, ááž kápííťólůů óťěěvřě áášpóň 5 šťůůďěňťůů, ábýý ňěšlóó póžňááť jěďňóóťlívčěě.⟧"
+    },
+    "caption": "⟦Ďóóšáh póóďkápííťól: kóólík šťůůďěňťůů jě óóťěvřěěló áá ďóčěěťló áá měďííáň ďóóbý čťěěňí⟧",
+    "subchapter": "⟦Póóďkápííťóláá⟧",
+    "opened": "⟦ÓÓťěvřěěló⟧",
+    "completed": "⟦Ďóóčěťlóó⟧",
+    "median": "⟦Měěďíááň ďóbýý čťěňíí⟧",
+    "chart": "⟦Gřááf ďóčťěěňí⟧",
+    "hidden": "⟦–⟧",
+    "hiddenText": "⟦Škřýýťó, mááló šťůůďěňťůů v jěďňéé žě škůůpíň⟧",
+    "share": "⟦{count, number} ž {total, number}⟧",
+    "durationSeconds": "⟦{seconds, number} š⟧",
+    "durationMinutes": "⟦{minutes, number} mííň {seconds, number} š⟧",
+    "noSubchapters": "⟦Káápíťóólá ňěěmá póóďkápííťólýý.⟧"
+  },
+  "areas": {
+    "title": "⟦Přóóblémóóvé óóblášťíí⟧",
+    "intro": "⟦ÓÓblášťíí ťěxťůůřý ťóóhóťóó móďěělů, věě kťěřýýčh šťůďěěňťí čhýýbůjíí ňějčáášťějíí, ž óďpóóvěďíí v kvížěěčh, kťěřéé vlášťňííťě. ŮŮkážůůjě ťřěěňď škůpííňý, ňěě hóďňóóčěňíí šťůďěěňťá.⟧",
+    "loading": "⟦Ňááčíťáám přóbléémóvéé óbláášťí⟧",
+    "error": "⟦Přóóblémóóvé óóblášťíí šě ňěěpóďáářílóó ňáčííšť⟧",
+    "empty": {
+      "title": "⟦Žááťím žááďňé óóďpóvěěďí⟧",
+      "text": "⟦Ňáá óbláášťí ťóóhóťóó móďěělů šěě žáťíím ňíkďóó vě váášíčh kvíížěčh ňěěžěpťáál.⟧"
+    },
+    "quizzes": "⟦{count,plural,one{Ž # váášěhóó kvížůů.} few{Žěě # váášíčh kvíížů.} other{Ž # váášíčh kvíížů.}}⟧",
+    "caption": "⟦Přóóblémóóvé óóblášťíí móďěělů: póóčěť óóďpóvěěďí áá póďííl čhýb⟧",
+    "area": "⟦ÓÓblášť⟧",
+    "answers": "⟦ÓÓďpóvěěďí⟧",
+    "errors": "⟦Póóďíl čhýýb⟧",
+    "chart": "⟦Gřááf čhýb⟧",
+    "unknownArea": "⟦ÓÓblášť ůůž v móďěělů ňěěňí⟧",
+    "color": "⟦Báářvá {color}⟧"
+  }
+}

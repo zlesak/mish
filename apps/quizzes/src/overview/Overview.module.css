@@ -126,3 +126,61 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* AN-5: question quality and study impact. */
+.note {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  max-inline-size: var(--mish-size-measure);
+}
+
+.h3 {
+  margin: 0 0 var(--mish-space-2);
+  font-size: var(--mish-text-label-size, 1rem);
+  font-weight: 600;
+}
+
+.toggle {
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  cursor: pointer;
+}
+
+.toggle[aria-expanded='true'] {
+  border-color: var(--mish-color-navy);
+}
+
+.toggle:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.detail {
+  background: var(--mish-color-surface-tint);
+}
+
+.detailGrid {
+  display: grid;
+  gap: var(--mish-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.swatch {
+  display: inline-block;
+  inline-size: 1em;
+  block-size: 1em;
+  vertical-align: middle;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+}
+
+.hex {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+}

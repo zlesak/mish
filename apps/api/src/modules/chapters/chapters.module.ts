@@ -15,6 +15,7 @@ import { CoursesModule, CoursesPublicApi } from '../courses';
 import { GroupDeletedConsumer } from './group-deleted.consumer';
 import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
+import { ChapterOutlineSource, ChapterOutlineSourceImpl } from './outline-source';
 import { ChaptersPublishedCount } from './published-count';
 import { ReadingController } from './reading/reading.controller';
 import { ReadingLoader } from './reading/reading.loader';
@@ -51,6 +52,7 @@ import { ReadingService } from './reading/reading.service';
     ReadingLoader,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
     { provide: ChaptersPublishedCount, useExisting: ChaptersService },
+    { provide: ChapterOutlineSource, useClass: ChapterOutlineSourceImpl },
     {
       provide: OwnerDirectory,
       inject: [UsersPublicApi],
@@ -70,6 +72,6 @@ import { ReadingService } from './reading/reading.service';
     },
     GroupDeletedConsumer,
   ],
-  exports: [ChaptersPublicApi, ChaptersPublishedCount],
+  exports: [ChaptersPublicApi, ChaptersPublishedCount, ChapterOutlineSource],
 })
 export class ChaptersModule {}

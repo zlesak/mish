@@ -14,7 +14,8 @@ import { ANALYTICS_CLOCK, RollupScheduler, type Clock } from './rollup.scheduler
  * AN-007): producers (`chapters`, `assessment`) inject that class from @mish/service-kit and never import this module
  * (only app.module does; a test pins it). No HTTP routes here: the browser ingest (AN-7) is its own module
  * `ingest/` (LearningIngestModule, registered by app.module: it needs the chapters, models and assessment modules, which
- * this module, used by their producers, must not import); the other operations stay planned until AN-5…AN-9.
+ * this module, used by their producers, must not import), and the teacher routes (reach, problem areas, study impact;
+ * AN-5) are in AnalyticsTeacherModule; the other operations stay planned until their items (AN-6…AN-9) add them.
  */
 @Global()
 @Module({

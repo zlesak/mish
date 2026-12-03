@@ -46,7 +46,12 @@ const AN_OPERATIONS = {
 } as const;
 
 /** Operations whose item has landed (the route exists, `x-mish-status: planned` dropped with it). */
-const IMPLEMENTED = new Set<string>(['ingestLearningEvents']);
+const IMPLEMENTED = new Set<string>([
+  'ingestLearningEvents', // AN-7
+  'getChapterReach', // AN-5
+  'getModelProblemAreas',
+  'getQuizStudyImpact',
+]);
 
 describe('phase 3 matrix and contract (ADR 0008)', () => {
   it('every analytics operation is described ahead (planned until its item lands), names its AN item and maps to its actions', () => {

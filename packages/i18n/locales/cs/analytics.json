@@ -1,0 +1,43 @@
+{
+  "reach": {
+    "title": "Dosah kapitoly",
+    "intro": "Kolik studentů otevřelo a dočetlo jednotlivé podkapitoly. Ukazuje trend skupiny, ne hodnocení studenta; doba čtení neříká, kolik se student naučil.",
+    "loading": "Načítám dosah kapitoly",
+    "error": "Dosah kapitoly se nepodařilo načíst",
+    "learners": "{count, plural, =0 {Kapitolu zatím nikdo neotevřel.} one {Kapitolu otevřel # student.} few {Kapitolu otevřeli # studenti.} other {Kapitolu otevřelo # studentů.}}",
+    "insufficient": {
+      "title": "Zatím málo dat (méně než 5 studentů)",
+      "text": "Dosah se ukáže, až kapitolu otevře aspoň 5 studentů, aby nešlo poznat jednotlivce."
+    },
+    "caption": "Dosah podkapitol: kolik studentů je otevřelo a dočetlo a medián doby čtení",
+    "subchapter": "Podkapitola",
+    "opened": "Otevřelo",
+    "completed": "Dočetlo",
+    "median": "Medián doby čtení",
+    "chart": "Graf dočtení",
+    "hidden": "–",
+    "hiddenText": "Skryto, málo studentů v jedné ze skupin",
+    "share": "{count, number} z {total, number}",
+    "durationSeconds": "{seconds, number} s",
+    "durationMinutes": "{minutes, number} min {seconds, number} s",
+    "noSubchapters": "Kapitola nemá podkapitoly."
+  },
+  "areas": {
+    "title": "Problémové oblasti",
+    "intro": "Oblasti textury tohoto modelu, ve kterých studenti chybují nejčastěji, z odpovědí v kvízech, které vlastníte. Ukazuje trend skupiny, ne hodnocení studenta.",
+    "loading": "Načítám problémové oblasti",
+    "error": "Problémové oblasti se nepodařilo načíst",
+    "empty": {
+      "title": "Zatím žádné odpovědi",
+      "text": "Na oblasti tohoto modelu se zatím nikdo ve vašich kvízech nezeptal."
+    },
+    "quizzes": "{count, plural, one {Z # vašeho kvízu.} few {Ze # vašich kvízů.} other {Z # vašich kvízů.}}",
+    "caption": "Problémové oblasti modelu: počet odpovědí a podíl chyb",
+    "area": "Oblast",
+    "answers": "Odpovědí",
+    "errors": "Podíl chyb",
+    "chart": "Graf chyb",
+    "unknownArea": "Oblast už v modelu není",
+    "color": "Barva {color}"
+  }
+}

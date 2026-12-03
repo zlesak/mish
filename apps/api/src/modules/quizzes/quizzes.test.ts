@@ -1361,7 +1361,10 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
         }),
     );
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
-    const actions = [...matrix.actions.keys()].filter((a) => a.startsWith('quiz.') && a !== 'quiz.take' && served(a));
+    const actions = [...matrix.actions.keys()].filter(
+      (a) => a.startsWith('quiz.') && a !== 'quiz.take' && a !== 'quiz.read-study-impact' && served(a),
+    );
+    // quiz.read-study-impact is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
     expect(actions.length).toBeGreaterThan(10);
     for (const a of actions) for (const r of ['student', 'teacher', 'admin']) expect(covered).toContain(`${a}/${r}`);
   });
