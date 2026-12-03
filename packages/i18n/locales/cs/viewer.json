@@ -37,7 +37,9 @@
     },
     "fullscreen": "Celá obrazovka",
     "exitFullscreen": "Ukončit celou obrazovku",
-    "shortcut": "{label} ({key})"
+    "shortcut": "{label} ({key})",
+    "cubeHide": "Skrýt kostku pohledů",
+    "cubeShow": "Zobrazit kostku pohledů"
   },
   "appearance": {
     "show": "Zobrazit vzhled",

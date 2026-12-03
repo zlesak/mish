@@ -37,7 +37,9 @@
     },
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
-    "shortcut": "⟦{label} ({key})⟧"
+    "shortcut": "⟦{label} ({key})⟧",
+    "cubeHide": "⟦Škřýýť kóšťkůů póhlěěďů⟧",
+    "cubeShow": "⟦Žóóbřážííť kóšťkůů póhlěěďů⟧"
   },
   "appearance": {
     "show": "⟦Žóóbřážííť vžhlěď⟧",

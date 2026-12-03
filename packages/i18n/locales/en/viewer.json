@@ -37,7 +37,9 @@
     },
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
-    "shortcut": "{label} ({key})"
+    "shortcut": "{label} ({key})",
+    "cubeHide": "Hide view cube",
+    "cubeShow": "Show view cube"
   },
   "appearance": {
     "show": "Show appearance",

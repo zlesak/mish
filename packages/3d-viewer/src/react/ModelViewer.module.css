@@ -416,9 +416,10 @@
   color: var(--mish-color-ink);
   cursor: pointer;
   pointer-events: auto;
-  background: var(--mish-color-surface);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-sm);
+  background: color-mix(in srgb, var(--mish-color-surface) 70%, transparent);
+  border: var(--mish-border-width) solid color-mix(in srgb, var(--mish-color-border-strong) 70%, transparent);
+  border-radius: var(--mish-radius-md);
+  backdrop-filter: blur(2px);
 }
 
 .cubeArrow[data-arrow='up'],
@@ -571,13 +572,34 @@
   line-height: 1;
   cursor: pointer;
   pointer-events: auto;
-  background: var(--mish-color-surface);
+
+  /* Half see-through, so the model shows behind the cube; the edges and letters stay at full strength. */
+  background: color-mix(in srgb, var(--mish-color-surface) 45%, transparent);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   backface-visibility: hidden;
 }
 
 .cubeFace:hover {
-  background: var(--mish-color-info-bg);
+  background: color-mix(in srgb, var(--mish-color-info-bg) 75%, transparent);
+}
+
+/* The toggle of the cube (collapsible like the camera panel): in the block's top right corner, alone when closed. */
+.cubeToggle.cubeToggle {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+  padding: 0;
+  pointer-events: auto;
+}
+
+.viewCube[data-open='false'] {
+  padding: 0;
+}
+
+.viewCube[data-open='false'] .cubeToggle.cubeToggle {
+  position: static;
 }
 
 .cubeFace:focus-visible {

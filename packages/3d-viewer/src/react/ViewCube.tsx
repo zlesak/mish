@@ -1,5 +1,6 @@
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, type LucideIcon } from 'lucide-react';
+import { Box, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import {
   ARIA_SHORTCUTS,
@@ -20,6 +21,8 @@ import {
   type CubeDirection,
   type CubeNavigation,
 } from './cubeGeometry';
+import { TIP_DELAY_MS } from './useHoverIntent';
+import { IconButton } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
 /** What the viewer tells the cube. */
@@ -99,11 +102,35 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
   const [pointed, setPointed] = useState<CubeControl | null>(null);
   const [focused, setFocused] = useState<CubeControl | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  // Collapsible like the camera panel: closed, only the toggle is left and the model is free.
+  const [open, setOpen] = useState(true);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pointTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const shown = dismissed ? null : (focused ?? pointed);
 
+  // On mount and whenever the cube comes back from collapsed: it shows the camera's current turn.
   useLayoutEffect(() => {
     if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turnRef.current);
-  }, []);
+  }, [open]);
+
+  useEffect(() => () => clearTimeout(pointTimer.current), []);
+
+  // The caption comes after the pointer has rested (not while it passes or drags), and a leave that is never reported
+  // (the control goes away under a still pointer) is noticed as soon as the pointer is seen anywhere else.
+  useEffect(() => {
+    if (!pointed) return undefined;
+    const forget = () => setPointed(null);
+    const onMove = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || !rootRef.current?.contains(target)) forget();
+    };
+    document.addEventListener('pointermove', onMove);
+    window.addEventListener('blur', forget);
+    return () => {
+      document.removeEventListener('pointermove', onMove);
+      window.removeEventListener('blur', forget);
+    };
+  }, [pointed]);
 
   /** The destination of a flight still on its way, if there is one. */
   const flying = useCallback(() => {
@@ -196,11 +223,22 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
       setDismissed(false);
     },
     onBlur: () => setFocused((current) => (current === control ? null : current)),
-    onPointerEnter: () => {
-      setPointed(control);
-      setDismissed(false);
+    onPointerEnter: (event: ReactPointerEvent) => {
+      clearTimeout(pointTimer.current);
+      if (event.pointerType !== 'mouse' || event.buttons > 0) return;
+      pointTimer.current = setTimeout(() => {
+        setPointed(control);
+        setDismissed(false);
+      }, TIP_DELAY_MS);
     },
-    onPointerLeave: () => setPointed((current) => (current === control ? null : current)),
+    onPointerLeave: () => {
+      clearTimeout(pointTimer.current);
+      setPointed((current) => (current === control ? null : current));
+    },
+    onPointerDown: () => {
+      clearTimeout(pointTimer.current);
+      setPointed(null);
+    },
   });
 
   /** Flies to a view and remembers it as the destination for as long as the flight takes. */
@@ -235,75 +273,89 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
 
   return (
     <div
+      ref={rootRef}
       className={styles.viewCube}
+      data-open={open}
       role="group"
       aria-label={t('controls.viewCube')}
       data-tip-anchor=""
       data-scene-overlay=""
     >
-      <div className={styles.cubeSpace}>
-        <div ref={cubeRef} className={styles.cube} data-testid="view-cube">
-          {CUBE_FACES.map((face) => (
-            <button
-              key={face.preset}
-              type="button"
-              className={styles.cubeFace}
-              style={{ transform: faceTransform(face) }}
-              data-axis={face.preset}
-              aria-label={faceName(face.preset)}
-              aria-keyshortcuts={ARIA_SHORTCUTS[`view:${face.preset}`]}
-              onClick={() => view(face.preset)}
-              {...captionOf(`face:${face.preset}`)}
-            >
-              {face.text}
-            </button>
-          ))}
-        </div>
-        {navigation.faceOn
-          ? CUBE_DIRECTIONS.map((direction) => (
+      <div className={styles.cubeBody} hidden={!open}>
+        <div className={styles.cubeSpace}>
+          <div ref={cubeRef} className={styles.cube} data-testid="view-cube">
+            {CUBE_FACES.map((face) => (
               <button
-                key={direction}
+                key={face.preset}
                 type="button"
-                className={styles.cubeEdge}
-                data-edge={direction}
-                tabIndex={-1}
-                aria-hidden="true"
-                aria-label={edgeName(direction)}
-                // A press leaves the focus where it is (the canvas keeps its keys).
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  if (document.activeElement === event.currentTarget) {
-                    arrowsRef.current[direction]?.focus({ preventScroll: true });
-                  }
-                  step(direction);
-                }}
-                {...captionOf(`edge:${direction}`)}
-              />
-            ))
-          : null}
+                className={styles.cubeFace}
+                style={{ transform: faceTransform(face) }}
+                data-axis={face.preset}
+                aria-label={faceName(face.preset)}
+                aria-keyshortcuts={ARIA_SHORTCUTS[`view:${face.preset}`]}
+                onClick={() => view(face.preset)}
+                {...captionOf(`face:${face.preset}`)}
+              >
+                {face.text}
+              </button>
+            ))}
+          </div>
+          {navigation.faceOn
+            ? CUBE_DIRECTIONS.map((direction) => (
+                <button
+                  key={direction}
+                  type="button"
+                  className={styles.cubeEdge}
+                  data-edge={direction}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  aria-label={edgeName(direction)}
+                  // A press leaves the focus where it is (the canvas keeps its keys).
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => {
+                    if (document.activeElement === event.currentTarget) {
+                      arrowsRef.current[direction]?.focus({ preventScroll: true });
+                    }
+                    step(direction);
+                  }}
+                  {...captionOf(`edge:${direction}`)}
+                />
+              ))
+            : null}
+        </div>
+        {CUBE_DIRECTIONS.map((direction) => {
+          const Glyph = ARROW_ICONS[direction];
+          return (
+            <button
+              key={direction}
+              ref={(element) => {
+                arrowsRef.current[direction] = element;
+              }}
+              type="button"
+              className={styles.cubeArrow}
+              data-arrow={direction}
+              aria-label={arrowName(direction)}
+              onClick={() => step(direction)}
+              {...captionOf(`arrow:${direction}`)}
+            >
+              <Glyph className={styles.cubeArrowIcon} strokeWidth={2} aria-hidden="true" focusable="false" />
+            </button>
+          );
+        })}
       </div>
-      {CUBE_DIRECTIONS.map((direction) => {
-        const Glyph = ARROW_ICONS[direction];
-        return (
-          <button
-            key={direction}
-            ref={(element) => {
-              arrowsRef.current[direction] = element;
-            }}
-            type="button"
-            className={styles.cubeArrow}
-            data-arrow={direction}
-            aria-label={arrowName(direction)}
-            onClick={() => step(direction)}
-            {...captionOf(`arrow:${direction}`)}
-          >
-            <Glyph className={styles.cubeArrowIcon} strokeWidth={2} aria-hidden="true" focusable="false" />
-          </button>
-        );
-      })}
       <span className={styles.cubeCaption} data-tooltip="" aria-hidden="true" hidden={!shown}>
         {caption()}
       </span>
+      <IconButton
+        variant="quiet"
+        className={styles.cubeToggle}
+        label={open ? t('controls.cubeHide') : t('controls.cubeShow')}
+        aria-expanded={open}
+        dismissOnPress
+        onPress={() => setOpen((value) => !value)}
+      >
+        {open ? <X aria-hidden="true" focusable="false" /> : <Box aria-hidden="true" focusable="false" />}
+      </IconButton>
     </div>
   );
 }

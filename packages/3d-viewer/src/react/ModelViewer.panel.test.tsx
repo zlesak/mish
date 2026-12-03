@@ -11,6 +11,7 @@ import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
 import { ModelViewer, type ModelViewerProps } from './ModelViewer';
 import { faceTransform } from './cubeGeometry';
+import { TIP_DELAY_MS } from './useHoverIntent';
 
 // #268 wiring of the control panel in the viewer: "Zaměřit oblast" reaches the scene through one adapter, the canvas
 // keys O and F reach the React-level commands, fullscreen falls back where the API is missing (jsdom has none).
@@ -123,6 +124,12 @@ async function viewer(props: Partial<ModelViewerProps> = {}) {
 const focusButton = () => screen.getByRole('button', { name: 'Zaměřit oblast' });
 /** #280: the camera panel starts closed. */
 const openCameraPanel = () => userEvent.click(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+
+/** A mouse resting on a control (the caption shows after TIP_DELAY_MS, not at once, and never for touch). */
+async function enterAndRest(element: Element) {
+  fireEvent.pointerEnter(element, { pointerType: 'mouse' });
+  await act(() => new Promise((resolve) => setTimeout(resolve, TIP_DELAY_MS + 50)));
+}
 
 describe('#268 "Zaměřit oblast" in the viewer', () => {
   it('#268 disabled until an area is selected, then flies to that area through the controller’s focusSelectedArea', async () => {
@@ -506,7 +513,7 @@ describe('VUI overlay controls in the scene', () => {
     expect(caption.hidden).toBe(true);
     expect(escape.defaultPrevented).toBe(true);
     act(() => face.blur());
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Pohled z +Z' }));
+    await enterAndRest(screen.getByRole('button', { name: 'Pohled z +Z' }));
     expect(caption.textContent).toBe('Pohled z +Z (P)');
   });
 
@@ -561,7 +568,7 @@ describe('VUI overlay controls in the scene', () => {
     const caption = screen
       .getByRole('group', { name: 'Pohledy z os X, Y a Z' })
       .querySelector<HTMLElement>('[data-tooltip]')!;
-    fireEvent.pointerEnter(face);
+    await enterAndRest(face);
     expect(caption.hidden).toBe(false);
     // A combobox (React) consumed this Escape: it closed its list, the caption stays.
     const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -687,8 +694,8 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     ]);
     const buttons = within(cube()).getAllByRole('button');
     expect(buttons.slice(0, 6).every((b) => b.hasAttribute('data-axis'))).toBe(true);
-    expect(buttons.slice(6).map((b) => b.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
-    for (const arrow of buttons.slice(6)) {
+    expect(buttons.slice(6, 10).map((b) => b.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
+    for (const arrow of buttons.slice(6, 10)) {
       expect(arrow.tagName).toBe('BUTTON');
       expect(arrow.tabIndex).toBe(0);
       expect(arrow.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
@@ -740,7 +747,7 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(edges.map((edge) => edge.tabIndex)).toEqual([-1, -1, -1, -1]);
     // …and not for a screen reader either (DEVCR m3): they come and go with the camera and repeat the arrows.
     expect(edges.map((edge) => edge.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true', 'true']);
-    expect(within(cube()).getAllByRole('button')).toHaveLength(10);
+    expect(within(cube()).getAllByRole('button')).toHaveLength(11); // + the cube's own toggle
     // A press leaves the focus where it was (the canvas keeps its keys).
     act(() => canvas.focus());
     for (const edge of edges) {
@@ -780,7 +787,7 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(caption().hidden).toBe(true);
     act(() => arrow.blur());
     turnTo(0, 0, 5);
-    fireEvent.pointerEnter(cube().querySelector('[data-edge="up"]')!);
+    await enterAndRest(cube().querySelector('[data-edge="up"]')!);
     expect(caption().textContent).toBe('Horní hrana: pohled z +Y');
     // The caption follows the camera too: the same arrow now leads elsewhere.
     fireEvent.pointerLeave(cube().querySelector('[data-edge="up"]')!);
@@ -860,7 +867,7 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
   it('#280 an edge that went away under the pointer has no caption when the next face-on view comes (DEVCR m2)', async () => {
     await viewer();
     turnTo(0, 0, 5);
-    fireEvent.pointerEnter(cube().querySelector('[data-edge="up"]')!);
+    await enterAndRest(cube().querySelector('[data-edge="up"]')!);
     expect(caption().hidden).toBe(false);
     // The flight leaves the face: the edge unmounts without a pointerleave.
     turnTo(-3, 0, 4);
