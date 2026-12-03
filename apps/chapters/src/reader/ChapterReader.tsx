@@ -43,6 +43,7 @@ const TextField = lazy(() => import('@mish/ui/text-field').then((m) => ({ defaul
 const QuizSection = lazy(() => import('./QuizSection'));
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
 const AccessPanel = lazy(() => import('./AccessPanel'));
+const ReachPanel = lazy(() => import('./ReachPanel')); // AN-5, same audience
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -540,6 +541,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
         {viewer.canManage(chapter) && chapter.id ? (
           <Suspense fallback={null}>
             <AccessPanel chapter={chapter} basePath={basePath} />
+            <ReachPanel chapterId={chapter.id} />
           </Suspense>
         ) : null}
         <p className={styles.back}>

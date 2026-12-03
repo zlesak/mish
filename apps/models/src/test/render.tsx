@@ -12,6 +12,7 @@ import ModelsApp from '../App';
 await Promise.all([
   import('../detail/ModelDetailPage'),
   import('../detail/Scene'),
+  import('../detail/ProblemAreas'),
   import('../form/ModelForm'),
   import('../listing/FilterFields'),
   import('@mish/ui/dialog'),
@@ -42,7 +43,7 @@ export const NotFound = () => <h1>{notFound}</h1>;
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
-export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['models', 'viewer'] });
+export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['models', 'viewer', 'analytics'] });
 
 export function remote(i18n: I18n, path: string, queryClient = new QueryClient()): ReactNode {
   return (

@@ -1,0 +1,18 @@
+/**
+ * The word for a discrimination index (AN-020): how well a question separates the stronger students from the weaker ones.
+ * The usual classroom bands of item analysis: from 0.30 good, from 0.20 acceptable, from 0 weak, below 0 negative (the
+ * weaker students did better than the stronger ones: the question is worth a look).
+ */
+export type DiscriminationLevel = 'good' | 'fair' | 'weak' | 'negative';
+
+export function discriminationLevel(value: number): DiscriminationLevel {
+  if (value >= 0.3) return 'good';
+  if (value >= 0.2) return 'fair';
+  if (value >= 0) return 'weak';
+  return 'negative';
+}
+
+/** Below this many students the API sends no discrimination (AN-020). */
+export const DISCRIMINATION_MIN_STUDENTS = 10;
+/** Below this many students the API sends no wrong answers and no confusion matrix (AN-022, AN-023). */
+export const DETAIL_MIN_STUDENTS = 5;

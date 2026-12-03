@@ -4,3 +4,4 @@ export { AnalyticsModule } from './analytics.module';
 export { LearningIngestModule } from './ingest/ingest.module';
 export { AnalyticsPublicApi } from './public-api';
 export { LEARNING_EVENTS_BODY_LIMIT, LEARNING_EVENTS_PATH } from './ingest/schema';
+export { AnalyticsTeacherModule } from './teacher.module';

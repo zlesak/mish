@@ -202,7 +202,6 @@ paths:
         (`opened`, `completed`) je `null`, když je na kterékoli straně méně než 5 studentů (otevřeli/neotevřeli,
         dočetli/nedočetli): jinak by „všichni“ nebo „nikdo“ ve známé malé skupině prozradil jednotlivce (AN-026,
         homogenita). Nikdy aktivitu jednotlivce.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.read-reach]
       responses:
@@ -236,7 +235,6 @@ paths:
         (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
         podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
         jednotlivě (výjimka R77, jako přehled kvízu T0).
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [model.read-problem-areas]
       responses:
@@ -273,7 +271,6 @@ paths:
         proto pásmo.
         Kvíz bez kapitoly: `chapterId: null` a obě `null`.
         Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
-      x-mish-status: planned
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.read-study-impact]
       responses:

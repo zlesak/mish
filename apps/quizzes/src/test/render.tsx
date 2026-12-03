@@ -22,6 +22,8 @@ await Promise.all([
   import('../result/QuizResultPage'),
   import('../results/MyResultsPage'),
   import('../overview/QuizOverviewPage'),
+  import('../overview/QuestionQuality'),
+  import('../overview/StudyImpact'),
 ]);
 export const Page = ({ title, actions, children }: RemotePageProps) => (
   <main>

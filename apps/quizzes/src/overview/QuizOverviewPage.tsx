@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import {
@@ -16,6 +16,10 @@ import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
 import links from '../results/links.module.css';
 import styles from './Overview.module.css';
+
+// "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
+const QuestionQuality = lazy(() => import('./QuestionQuality'));
+const StudyImpact = lazy(() => import('./StudyImpact'));
 
 /** The quizzes remote's base path (apps/shell/src/remotes.ts) when App.tsx does not pass it. */
 const BASE_PATH = '/quizzes';
@@ -122,32 +126,37 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
         <h2 id="overview-distribution" className={styles.h2}>
           {t('overview.distribution.title')}
         </h2>
-        <table className={styles.table}>
-          <caption className={styles.caption}>{t('overview.distribution.caption')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('overview.distribution.band')}</th>
-              <th scope="col" className={styles.number}>
-                {t('overview.distribution.count')}
-              </th>
-              <th scope="col">
-                <span className={styles.visuallyHidden}>{t('overview.distribution.chart')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {overview.distribution.map((band) => (
-              <tr key={band.fromPercent}>
-                <th scope="row">{t('overview.distribution.range', { from: band.fromPercent, to: band.toPercent })}</th>
-                <td className={styles.number}>{format.number(band.count)}</td>
-                <td className={styles.bar}>
-                  {/* The number beside it says it all: the bar is for the eye only. */}
-                  <meter min={0} max={peak} value={band.count} aria-hidden="true" tabIndex={-1} />
-                </td>
+        {/* On a 320 px screen the table is wider than the page: it scrolls itself, not the page. */}
+        <div className={styles.scroll}>
+          <table className={styles.table}>
+            <caption className={styles.caption}>{t('overview.distribution.caption')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('overview.distribution.band')}</th>
+                <th scope="col" className={styles.number}>
+                  {t('overview.distribution.count')}
+                </th>
+                <th scope="col">
+                  <span className={styles.visuallyHidden}>{t('overview.distribution.chart')}</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {overview.distribution.map((band) => (
+                <tr key={band.fromPercent}>
+                  <th scope="row">
+                    {t('overview.distribution.range', { from: band.fromPercent, to: band.toPercent })}
+                  </th>
+                  <td className={styles.number}>{format.number(band.count)}</td>
+                  <td className={styles.bar}>
+                    {/* The number beside it says it all: the bar is for the eye only. */}
+                    <meter min={0} max={peak} value={band.count} aria-hidden="true" tabIndex={-1} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section aria-labelledby="overview-questions" className={styles.section}>
@@ -191,6 +200,11 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
           </table>
         </div>
       </section>
+
+      <Suspense fallback={null}>
+        <QuestionQuality overview={overview} quizId={quizId} />
+        <StudyImpact quizId={quizId} />
+      </Suspense>
     </div>
   );
 }

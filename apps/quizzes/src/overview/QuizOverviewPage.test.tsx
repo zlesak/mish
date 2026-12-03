@@ -67,6 +67,8 @@ describe('overview of a quiz', () => {
     expect(within(summary).getByText(/63\s?%|62\s?%/)).toBeTruthy();
 
     const distribution = screen.getByRole('table', { name: t('overview.distribution.caption') });
+    // the 320 px overflow (AN-5 axe run): the table scrolls inside its own wrapper, not the page
+    expect(distribution.parentElement?.className).toMatch(/scroll/);
     const bands = within(distribution).getAllByRole('row').slice(1);
     expect(bands).toHaveLength(10);
     expect(within(bands[6]!).getByText('3')).toBeTruthy();

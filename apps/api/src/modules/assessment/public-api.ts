@@ -3,6 +3,7 @@ import type { MongoClient } from 'mongodb';
 import { KIT_MONGO } from '@mish/service-kit';
 import { ATTEMPTS_COLLECTION, type AttemptDocument } from './attempt';
 import { ASSESSMENT_CLOCK, TOLERANCE_MS, type Clock } from './time';
+import { ResultsService } from './results.service';
 
 /**
  * Public API of `assessment` for other modules (AR-03):
@@ -27,6 +28,13 @@ export abstract class AssessmentPublicApi {
     modelId: string,
     textureId: string,
   ): Promise<number | null>;
+
+  /**
+   * AN-5: the matrix condition `quiz-owner` for `quiz.read-study-impact` (ADR 0008 R77): the quiz's current owner, after
+   * its deletion the last one (the projection the overview uses, ADR 0006 R49). `null` = nobody has heard of the quiz
+   * (no owner entry, no result); `ownerId: null` = known, without an owner.
+   */
+  abstract quizOwnership(quizId: string): Promise<{ readonly ownerId: string | null } | null>;
 }
 
 @Injectable()
@@ -34,6 +42,7 @@ export class AssessmentPublicApiImpl extends AssessmentPublicApi {
   constructor(
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(ASSESSMENT_CLOCK) private readonly clock: Clock,
+    private readonly results: ResultsService,
   ) {
     super();
   }
@@ -74,5 +83,10 @@ export class AssessmentPublicApiImpl extends AssessmentPublicApi {
         q.model.textures.some((t) => t.textureId === textureId),
     );
     return question?.type === 'TEXTURE_CLICK' ? question.model.version : null;
+  }
+
+  async quizOwnership(quizId: string): Promise<{ readonly ownerId: string | null } | null> {
+    if (!(await this.results.quizKnown(quizId))) return null;
+    return { ownerId: await this.results.ownerOf(quizId) };
   }
 }

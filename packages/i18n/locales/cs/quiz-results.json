@@ -127,6 +127,66 @@
         "ORDERING": "Řazení",
         "TEXTURE_CLICK": "Označení na modelu"
       }
+    },
+    "quality": {
+      "title": "Kvalita otázek",
+      "intro": "Rozbor prvních pokusů studentů. Ukazuje trend skupiny, ne hodnocení studenta.",
+      "caption": "Kvalita otázek: úspěšnost, rozlišovací schopnost, nezodpovězené a došel čas",
+      "basis": "Základ: první pokus každého studenta ({count, plural, one {# student} few {# studenti} other {# studentů}}).",
+      "question": "Otázka",
+      "success": "Úspěšnost",
+      "discrimination": "Rozlišovací schopnost",
+      "unanswered": "Nezodpovězeno",
+      "timedOut": "Došel čas",
+      "notEnough": "Zatím málo dat",
+      "needsStudents": "Zatím málo dat (od {count, number} studentů)",
+      "level": {
+        "good": "dobrá",
+        "fair": "přijatelná",
+        "weak": "slabá",
+        "negative": "záporná: otázku možná chápou lépe ti slabší"
+      },
+      "levelHint": "Rozlišovací schopnost říká, jak dobře otázka odliší silnější studenty od slabších: rozdíl úspěšnosti horních a dolních 27 %.",
+      "details": "Podrobnosti",
+      "expand": "Zobrazit podrobnosti otázky {number, number}",
+      "collapse": "Skrýt podrobnosti otázky {number, number}",
+      "wrong": {
+        "title": "Nejčastější špatné odpovědi",
+        "caption": "Nejčastější špatné odpovědi na otázku {number, number}",
+        "answer": "Odpověď",
+        "count": "Počet",
+        "item": "Možnost: {text}",
+        "itemUnknown": "Možnost {id}",
+        "text": "Text: „{text}“",
+        "none": "Žádná špatná odpověď se neopakuje.",
+        "tooFew": "Podrobnosti odpovědí se ukážou od {count, number} studentů, aby nešlo poznat jednotlivce."
+      },
+      "confusion": {
+        "title": "Kterou oblast studenti vybírali",
+        "caption": "Vybrané oblasti u otázky {number, number}: počet výběrů",
+        "area": "Vybraná oblast",
+        "color": "Barva",
+        "count": "Počet",
+        "unknownArea": "Oblast už v modelu není",
+        "none": "Zatím nikdo žádnou oblast nevybral.",
+        "tooFew": "Přehled výběrů se ukáže od {count, number} studentů."
+      }
+    },
+    "study": {
+      "title": "Studium a výsledek",
+      "intro": "Průměr prvního pokusu studentů, kteří před ním dočetli aspoň 80 % podkapitol kapitoly kvízu, a všech ostatních. Ukazuje trend skupiny, ne hodnocení studenta. Průměr je zaokrouhlený na pásmo po 5 bodech.",
+      "loading": "Načítám porovnání",
+      "error": "Porovnání se nepodařilo načíst",
+      "caption": "Průměrný výsledek prvního pokusu podle toho, zda student dočetl kapitolu",
+      "group": "Skupina",
+      "count": "Studentů",
+      "average": "Průměr",
+      "chart": "Graf průměru",
+      "readers": "Dočetli kapitolu",
+      "others": "Ostatní",
+      "band": "{from, number}–{to, number} %",
+      "notEnough": "Zatím málo dat: porovnání se ukáže, až bude v obou skupinách aspoň 5 studentů.",
+      "noChapter": "Kvíz nemá kapitolu, nemá se s čím porovnávat."
     }
   }
 }

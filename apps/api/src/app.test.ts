@@ -139,7 +139,18 @@ describe('api app', () => {
       }
     }
     // Not vacuous: the scan finds the routes of the modules (a renamed metadata key would find none).
-    expect([...served]).toEqual(expect.arrayContaining(['getChapter', 'listQuizzes', 'listUsers', 'getQuizAttempt']));
+    expect([...served]).toEqual(
+      expect.arrayContaining([
+        'getChapter',
+        'listQuizzes',
+        'listUsers',
+        'getQuizAttempt',
+        // AN-5: the teacher analytics routes live in AnalyticsTeacherModule; dropping it from AppModule must fail here
+        'getChapterReach',
+        'getModelProblemAreas',
+        'getQuizStudyImpact',
+      ]),
+    );
     const apiDir = path.resolve(__dirname, '../../../docs/api');
     const planned = fs
       .readdirSync(apiDir)
