@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
@@ -12,6 +13,15 @@ import {
 import { ChunkMapPlugin } from '@mish/mf-config/chunk-map';
 import pkg from './package.json' with { type: 'json' };
 
+const shared = sharedSingletons(pkg, { role: 'host' });
+// The shared router is the entry of the symbols the apps use (src/shared/react-router.ts), not the whole package.
+const sharedRouter = shared['react-router'];
+if (!sharedRouter) throw new Error('react-router is not a shared singleton');
+shared['react-router'] = {
+  ...sharedRouter,
+  import: fileURLToPath(new URL('./src/shared/react-router.ts', import.meta.url)),
+} as typeof sharedRouter;
+
 // Remotes live in the same release under /remotes/<name>/ (MF-04: one build, one release).
 export default defineConfig({
   plugins: [
@@ -20,7 +30,7 @@ export default defineConfig({
       name: 'shell',
       remotes: Object.fromEntries(remoteNames.map((name) => [name, `${name}@${remotePublicPath(name)}remoteEntry.js`])),
       // Host: provides every shared singleton, including all @mish/ui entries (hostOnly in @mish/mf-config).
-      shared: sharedSingletons(pkg, { role: 'host' }),
+      shared,
       ...federationDefaults,
       experiments: hostExperiments,
     }),

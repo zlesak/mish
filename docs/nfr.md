@@ -94,6 +94,12 @@ sdílených singletonů. Ty se měnily pětkrát:
   před sloučením. Řádek scény (250 kB), vstupní chunk remotu (100 kB) ani celkové rozpočty
   rout (350 / 600 kB) se nemění. Naměřeno v M2-7 (report M2-7 v `runs-m2`): výpis modelů nepřihlášeného i přihlášené
   učitelky, detail se scénou.
+- **Sdílený `react-router` jen s tím, co aplikace používají** (3. 12. 2026, bez změny limitů): sdílený modul se
+  netreeshakuje a index `react-router` 8 má 65,1 kB gzip (7.18: 61,2 kB), takže `/models/novy` překročil 350 kB
+  (350,6). Shell proto poskytuje singleton ze vstupu `apps/shell/src/shared/react-router.ts`, který re-exportuje
+  jen použité symboly: 13,5 kB gzip, tedy o ~52 kB méně na každé routě. Že vstup obsahuje každý symbol, který
+  aplikace z `react-router` importují, hlídá `tools/guards/src/react-router-surface.test.ts` (chybějící symbol by
+  byl ve vydání `undefined`, jednotkové testy importují skutečný balíček).
 - **Podmínka:** uživatelské menu v hlavičce stáhne kód popoveru (zásobník overlay z React Aria, ~38 kB) až při
   prvním otevření. Kdyby se načítalo s hlavičkou, typický výpis vyjde na 259 kB a rozpočet neplatí. Líné menu
   dodá shell (#18).
