@@ -115,8 +115,8 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje. Kde se levý
   sloupec a otevřený panel ovládání nevejdou vedle sebe (640–700 px, tj. i 1280 px při 200 % zoomu), sloupec končí nad
   panelem ovládání (`--rail-room`, `src/react/railRoom.ts`) a vzhled se v něm posouvá; je navíc vykreslený nad
-  panelem, takže ho nic nezakryje. Na telefonu je otevřený vzhled široký jako model, pod kostkou, a končí nad lištou
-  ovládání (i na celé obrazovce). Příběhy `AppearanceBesideCameraPanel` (640 px) a `AppearancePhone320` (320 px a celá
+  panelem, takže ho nic nezakryje. Na telefonu je otevřený vzhled široký jako model, pod kostkou (popisek stěny zůstává nad
+  ním), a končí nad lištou ovládání i na celé obrazovce s otevřeným panelem ovládání (bez minimální výšky, posouvá se). Příběhy `AppearanceBesideCameraPanel` (640 px) a `AppearancePhone320` (320 px a celá
   obrazovka) ověřují, že každé pole je nezakryté.
 - **Kostka os** vpravo nahoře (`ViewCube`, geometrie v `src/react/cubeGeometry.ts`) je CSS 3D, žádný druhý WebGL
   kontext: scéna hlásí natočení kamery (`SceneCallbacks.onCameraTurn`, jen když se změnilo) a kostka ho zapíše přímo

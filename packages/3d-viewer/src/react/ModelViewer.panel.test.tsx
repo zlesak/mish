@@ -577,6 +577,14 @@ describe('VUI overlay controls in the scene', () => {
       globalThis.ResizeObserver = Original;
     });
 
+    it('VUI R3 (DEVCR n3): the observer is disconnected when the viewer goes away', async () => {
+      const disconnect = vi.spyOn(globalThis.ResizeObserver.prototype, 'disconnect');
+      const { unmount } = await viewer();
+      const before = disconnect.mock.calls.length;
+      unmount();
+      expect(disconnect.mock.calls.length).toBeGreaterThan(before);
+    });
+
     it('VUI R2 measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
       const { container } = await viewer();
       const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;

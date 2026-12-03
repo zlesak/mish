@@ -401,7 +401,10 @@
 .viewCube {
   --cube-half: calc(var(--cube-face) / 2);
 
+  /* On the rail's layer and after it in the DOM: the caption of a focused face stays above an open "Vzhled", which
+     opens just below the cube on a phone (DEVCR R2 m2). */
   position: relative;
+  z-index: var(--rail-layer);
   place-self: start end;
   margin: var(--mish-space-2);
   pointer-events: none;
@@ -707,7 +710,10 @@
     place-self: stretch;
   }
 
+  /* No minimum height here: the dock already ends where the model does, so the panel scrolls rather than reach over
+     the bar below the model (320 × 568 in fullscreen with the camera panel open, DEVCR R2 m1). */
   .appearanceDock[data-open='true'] .appearance {
+    min-block-size: 0;
     margin-block-start: calc(var(--cube-box) - var(--mish-size-target-min));
   }
 

@@ -278,6 +278,45 @@ async function expectAppearanceUnobscured(canvasElement: HTMLElement) {
   await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
 }
 
+/** The middle and the four corners of `element` hit the element itself: nothing lies over it. */
+async function expectWhole(element: HTMLElement) {
+  const r = element.getBoundingClientRect();
+  const points = [
+    [r.left + r.width / 2, r.top + r.height / 2],
+    [r.left + 2, r.top + 2],
+    [r.right - 2, r.top + 2],
+    [r.left + 2, r.bottom - 2],
+    [r.right - 2, r.bottom - 2],
+  ] as const;
+  for (const [x, y] of points) {
+    const hit = document.elementFromPoint(x, y);
+    const name = element.getAttribute('aria-label') ?? element.tagName;
+    await expect(hit && element.contains(hit), `${name} at ${Math.round(x)},${Math.round(y)}`).toBe(true);
+  }
+}
+
+/**
+ * Narrow layout with "Vzhled" open: the panel starts below the view cube, and the caption of a focused face is shown
+ * above the panel (DEVCR R2 m2) – the caption is the only visible name of a face turned away.
+ */
+async function expectCubeClear(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const panel = page.getByRole('group', { name: 'Vzhled scény' });
+  await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(cube.getBoundingClientRect().bottom);
+  page.getByRole('button', { name: 'Pohled z −Z' }).focus();
+  const caption = cube.querySelector<HTMLElement>('[data-tooltip]')!;
+  await waitFor(() => expect(caption.hidden).toBe(false));
+  // The caption takes no pointer input (it lets drags through); only for this hit test.
+  caption.style.pointerEvents = 'auto';
+  try {
+    await expectWhole(caption);
+  } finally {
+    caption.style.pointerEvents = '';
+    page.getByRole('button', { name: 'Pohled z −Z' }).blur();
+  }
+}
+
 /** Opens "Vzhled" with the colour background (its longest content) and both comboboxes above it. */
 async function openAppearance(canvasElement: HTMLElement) {
   const page = within(canvasElement);
@@ -314,12 +353,25 @@ export const AppearancePhone320: Story = {
     const model = (await page.findByRole('application')).getBoundingClientRect();
     const panel = page.getByRole('group', { name: 'Vzhled scény' }).getBoundingClientRect();
     await expect(panel.width).toBeGreaterThanOrEqual(model.width - 2 * 8 - 1);
-    // Fullscreen on the phone (here the refused request's fallback: the play's click is not a user gesture).
+    await expectCubeClear(canvasElement);
+    // Fullscreen on the phone (here the refused request's fallback: the play's click is not a user gesture), with the
+    // camera panel opened too: "Vzhled" ends above the bar, whose buttons stay whole (DEVCR R2 m1).
     await userEvent.click(page.getByRole('button', { name: 'Celá obrazovka' }));
     await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).not.toBeNull());
-    await expectAppearanceUnobscured(canvasElement);
-    await userEvent.click(page.getByRole('button', { name: 'Ukončit celou obrazovku' }));
-    await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).toBeNull());
+    try {
+      await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+      await expectAppearanceUnobscured(canvasElement);
+      for (const name of ['Skrýt ovládání modelu', 'Ukončit celou obrazovku']) {
+        await expectWhole(page.getByRole('button', { name }));
+      }
+      await expectCubeClear(canvasElement);
+      await userEvent.click(page.getByRole('button', { name: 'Skrýt ovládání modelu' }));
+    } finally {
+      // Always back out of the fallback: it makes the rest of the page inert, which would hide a failure above behind
+      // the runner's own checks.
+      await userEvent.click(page.getByRole('button', { name: 'Ukončit celou obrazovku' }));
+      await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).toBeNull());
+    }
     (document.activeElement as HTMLElement | null)?.blur();
   },
 };
