@@ -290,15 +290,26 @@ for (const [width, colorScheme] of [
       await useSession(context, 'alice');
       await page.goto(seededPath());
       await expectTexturedModel(page);
-      const canvas = (await sceneCanvas(page).boundingBox())!;
+      let canvas = (await sceneCanvas(page).boundingBox())!;
       const toggle = page.getByRole('button', { name: texts.viewer.controls.show });
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       const controls = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
       expect(canvas.width).toBeGreaterThan(width - 80);
       expect(canvas.height).toBeGreaterThanOrEqual(canvas.width - 1);
       expect(controls.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1); // below, not over the model
+      // #268: folded, the controls are one bar – the toggle and fullscreen.
+      await expect(page.getByRole('button', { name: texts.viewer.controls.fullscreen })).toBeVisible();
       await toggle.click();
       await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toBeVisible();
+      await expect(page.getByRole('button', { name: texts.viewer.controls.panUp })).toBeVisible();
+      // #268: opened, the whole panel (pads, views, appearance) still covers at most a minor part of the model (both
+      // measured now: opening may have scrolled the page).
+      const open = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
+      canvas = (await sceneCanvas(page).boundingBox())!;
+      const covered =
+        Math.max(0, Math.min(canvas.x + canvas.width, open.x + open.width) - Math.max(canvas.x, open.x)) *
+        Math.max(0, Math.min(canvas.y + canvas.height, open.y + open.height) - Math.max(canvas.y, open.y));
+      expect(covered / (canvas.width * canvas.height)).toBeLessThan(0.25);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
       ).toBe(0);
@@ -309,3 +320,103 @@ for (const [width, colorScheme] of [
     },
   );
 }
+
+/** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
+const canvasShot = async (page: Page) => (await sceneCanvas(page).screenshot()).toString('base64');
+
+/**
+ * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
+ * pass `not.toBe(before)`, so wait until two shots in a row are equal (the camera stopped) and return that picture.
+ */
+const settledShot = async (page: Page) => {
+  let last = await canvasShot(page);
+  let settled = last;
+  await expect
+    .poll(
+      async () => {
+        settled = last;
+        last = await canvasShot(page);
+        return last === settled;
+      },
+      { message: 'the scene did not stop moving', intervals: [250], timeout: 15_000 },
+    )
+    .toBe(true);
+  return last;
+};
+
+// #268 keyboard only on the seeded model: from the area combobox back to the canvas with Shift+Tab (no trap on the way),
+// the canvas keys pan and pick a preset view, O and the panel's "Zaměřit oblast" fly to the selected area (the
+// highlight is applied again, the viewer's mark counts it), F enters and leaves fullscreen.
+test(
+  'keyboard only: canvas shortcuts, focusing the selected area and fullscreen, no focus trap',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    // The viewer must survive the walk: a tooltip at the stage edge once looped until React gave up (#185).
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    await expectTexturedModel(page);
+    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await chooseArea(page, texts.viewer.areas.label, AREAS[1]);
+    await expect.poll(() => areaHighlights(page), { timeout: 15_000 }).toBe(1);
+    // Choosing the area flew the camera there (one arrival; reduced motion: at once).
+    await expect.poll(async () => (await areaFocusArrivals(page)).length, { timeout: 15_000 }).toBe(1);
+
+    // Shift+Tab from the combobox walks the panel backwards and reaches the canvas; nothing is visited twice.
+    const visited: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Shift+Tab');
+      const here = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        return el ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.textContent ?? ''}` : '';
+      });
+      if (here.startsWith('CANVAS')) break;
+      visited.push(here);
+    }
+    await expect(sceneCanvas(page)).toBeFocused();
+    expect(new Set(visited).size, `visited twice: ${visited.join(' | ')}`).toBe(visited.length);
+    expect(visited).toContain(`BUTTON:${texts.viewer.controls.focusArea}`);
+
+    // Pan and a preset view change the picture.
+    let before = await settledShot(page);
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect.poll(() => canvasShot(page), { message: 'Shift+← did not pan' }).not.toBe(before);
+    before = await settledShot(page);
+    await page.keyboard.press('h');
+    await expect.poll(() => canvasShot(page), { message: 'H did not show the top view' }).not.toBe(before);
+
+    // O flies back to the selected area (CAM's focusSelectedArea): one more arrival, the highlight is not redrawn.
+    await page.keyboard.press('o');
+    await expect.poll(async () => (await areaFocusArrivals(page)).length, { timeout: 15_000 }).toBe(2);
+    // The same from the panel button, reached with Tab and pressed with Enter.
+    const focusButton = page.getByRole('button', { name: texts.viewer.controls.focusArea });
+    await expect(focusButton).toBeEnabled();
+    for (let i = 0; i < 40 && !(await focusButton.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(focusButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await areaFocusArrivals(page)).length, { timeout: 15_000 }).toBe(3);
+    expect(await areaHighlights(page)).toBe(1);
+
+    // Back to the canvas (Shift+Tab), then F: fullscreen (the API, or the in-page fallback); F again leaves it.
+    for (let i = 0; i < 40 && !(await sceneCanvas(page).evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press('Shift+Tab');
+    }
+    await expect(sceneCanvas(page)).toBeFocused();
+    const stage = page.locator('[data-tip-bounds]');
+    await page.keyboard.press('f');
+    await expect(stage).toHaveAttribute('data-fullscreen', /^(native|fallback)$/);
+    await expect(page.getByRole('button', { name: texts.viewer.controls.exitFullscreen })).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(stage).not.toHaveAttribute('data-fullscreen');
+    await expect(page.getByText(catalogText('viewer:error.title'))).toHaveCount(0);
+    expect(errors).toEqual([]);
+  },
+);

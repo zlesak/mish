@@ -62,6 +62,44 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   aktivní volbu (`aria-activedescendant`, fokus zůstává v textovém poli), Enter vybere, Escape zavře a vrátí text
   výběru. V režimu písmen (`areaLabels="letters"`) se volby jmenují jen „Oblast C“ a hledá se jen v tom.
 
+## Ovládací panel (#268)
+
+- **Kroky poměrné k modelu:** zoom je násobek vzdálenosti kamery (`ZOOM_FACTOR` 1,2) v mezích
+  `minDistance`/`maxDistance`; otočení má plný krok 7,5° od vzdálenosti, ze které je vidět celý model, blíž se krok
+  zmenšuje úměrně vzdálenosti vůči poloměru modelu (nejméně na čtvrtinu); posun je desetina viditelné výšky záběru.
+  Pevné kroky (0,1 rad, 0,5 jednotky) dělaly u malého modelu skok a u velkého skoro nic.
+- **Panel:** lišta (sbalení panelu, celá obrazovka) a panel: kříž otáčení a zoomu s „Výchozí pohled“ uprostřed,
+  kříž posunu se „Zaměřit oblast“ uprostřed (v jedné řadě s ním; bez vybrané oblasti zakázané), předvolené pohledy
+  zepředu, zboku, shora a zezadu a vzhled. Na úzké obrazovce je panel pod modelem a startuje sbalený do jedné lišty.
+- **Klávesy v celé scéně** (plátno i tlačítka panelu; jedna mapa `shortcutFor` pro klávesy, tooltipy,
+  `aria-keyshortcuts` i nápovědu): šipky otáčejí, Shift + šipky posouvají, + a − přibližují, R výchozí pohled,
+  P/B/H/Z pohledy, O zaměří oblast, F celá obrazovka. Pole formulářů (input, select, textarea, contenteditable) si
+  klávesy nechávají; klávesu, kterou už obsloužil vnitřní prvek (`defaultPrevented`), scéna nespustí znovu. Podržená
+  písmena se neopakují (jeden přepínač, jeden let), šipky a +/− ano. Tab scéna nikdy nezachytí. Dotyk: jeden prst
+  otáčí, dva prsty přibližují a posouvají.
+- **Výchozí pohled a předvolby** letí k pevnému směru (`DEFAULT_VIEW_DIRECTION`, úvodní pohled zepředu zboku;
+  `PRESET_DIRECTIONS`, modely hledí do +z jako v glTF; „Shora“ má přední stranu nahoře) a let obíhá kolem cíle
+  (`orbitPoint` v `src/scene/orbitPath.ts`, ve sférických souřadnicích orbitu: vzdálenost, výška i cíl lineárně,
+  azimut kratší cestou, protilehlé azimuty vždy přes stranu +x), takže z přední strany na zadní neprojede modelem a
+  nepřekročí pól (obraz se na cestě zepředu shora neotočí skokem vzhůru nohama). Ostatní lety (oblast, vycentrování)
+  zůstávají přímé.
+- **Zaměřit oblast** volá jediný adaptér `focusSelectedArea` (`src/react/focusArea.ts`), který volá
+  `ViewerController.focusSelectedArea()` z kamerové části #268 (#273): kamera přiletí k uloženému zaměření oblasti
+  (vzdálenost pro aktuální pohled), zvýraznění se znovu nekreslí.
+- **Uživatel proti čekajícímu zaměření:** jakýkoli pohyb kamery od uživatele (předvolba, výchozí pohled, otočení,
+  zoom, posun z panelu i klávesnice, stisk, kolečko nebo gesto na plátně), zatímco se zaměření vybrané oblasti ještě
+  počítá, vyhraje – pozdní zaměření kameru nepřesune, jen se uloží pro „Zaměřit oblast“, které dál letí
+  (`viewGeneration`, `userTakesCamera` v `ThreeJSScene`). S `prefers-reduced-motion` předvolby i výchozí pohled skočí na místo bez letu.
+- **Celá obrazovka** je Fullscreen API nad jedním prvkem (`data-fullscreen-root`), který drží scénu, nápovědu a
+  oznámení prohlížeče; kde API chybí nebo je odmítnuto (iPhone Safari, iframe), prvek překryje okno
+  (`data-fullscreen="fallback"`): zbytek stránky je `inert` a neroluje, Escape ji opustí (ne ten, který už spotřeboval
+  tooltip nebo vnitřní prvek). Nezdařené opuštění nativního režimu jen zaloguje varování. Stavové oblasti
+  (`role="status"`: průběh načítání, dostupnost) jsou uvnitř scény; vybranou oblast ohlásí ve scéně jen náhradní režim
+  (v nativním zůstává stránka v accessibility tree a mluví řádek pod scénou, takže nic nezazní dvakrát). Oznámení
+  (chyba, zrušení, nedostupnost, se „Zkusit znovu“) jsou pořád tentýž prvek – v celé obrazovce ho CSS jen položí přes
+  scénu, takže se upozornění nepřečte znovu a fokus na „Zkusit znovu“ zůstane. **Známé omezení:** toasty shellu jsou
+  mimo – v náhradním režimu je `inert` umlčí, v nativním nejsou vidět; ukážou se po opuštění celé obrazovky.
+
 ## GLB s Meshopt (R28)
 
 Převod při nahrání (M2-12) dělá z OBJ GLB s geometrií komprimovanou Meshopt. Dekodér (`meshoptimizer/decoder`, tentýž

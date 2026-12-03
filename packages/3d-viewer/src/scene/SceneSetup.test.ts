@@ -15,6 +15,9 @@ vi.mock('three/addons/controls/OrbitControls.js', () => {
     autoRotateSpeed = 0;
     enableDamping = false;
     dampingFactor = 0;
+    enablePan = false;
+    screenSpacePanning = false;
+    touches: Record<string, number> = {};
     target = new THREE.Vector3();
     update = vi.fn();
 
@@ -64,6 +67,27 @@ describe('SceneSetup', () => {
     expect(controls.zoomToCursor).toBe(true);
     expect(controls.enableDamping).toBe(true);
     expect(controls.update as unknown as ReturnType<typeof vi.fn>).toHaveBeenCalledTimes(1);
+  });
+
+  it('#268 one finger rotates, two fingers zoom and pan; panning moves in the plane of the screen', () => {
+    const controls = SceneSetup.createControls(new THREE.PerspectiveCamera(), document.createElement('canvas'));
+
+    expect(controls.enablePan).toBe(true);
+    expect(controls.screenSpacePanning).toBe(true);
+    expect(controls.touches).toEqual({ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN });
+  });
+
+  it('#268 fits the box seen from a given direction (preset views), not from the current camera direction', () => {
+    const camera = new THREE.PerspectiveCamera(45, 1);
+    camera.position.set(4, 4, 4);
+    const controls = { target: new THREE.Vector3(0, 0, 0) } as never;
+    const box = new THREE.Box3(new THREE.Vector3(9, -1, -1), new THREE.Vector3(11, 1, 1));
+
+    const { center, targetPos } = SceneSetup.fitCameraToBox(camera, controls, box, 1.2, new THREE.Vector3(0, 0, 1));
+
+    expect(center.toArray()).toEqual([10, 0, 0]);
+    const direction = targetPos.clone().sub(center).normalize();
+    expect(direction.toArray().map((n) => Math.round(n * 1e6) / 1e6)).toEqual([0, 0, 1]);
   });
 
   it('fits camera to box using current camera direction and fallback direction', () => {

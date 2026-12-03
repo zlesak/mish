@@ -2,7 +2,7 @@
   "scene": {
     "label": "Interactive 3D scene",
     "labelWithName": "Interactive 3D scene: {name}",
-    "hint": "Keyboard: arrows rotate the model, + and − zoom, R recentres."
+    "hint": "Keyboard: arrows rotate the model, Shift + arrows pan it, + and − zoom, R restores the default view, O focuses the selected area, P, B, H and Z show the model from the front, side, top and back, F toggles fullscreen."
   },
   "controls": {
     "group": "Model controls",
@@ -14,7 +14,22 @@
     "rotateRight": "Rotate right",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "reset": "Centre the camera on the model"
+    "reset": "Default view",
+    "rotatePad": "Rotate and zoom",
+    "panPad": "Pan",
+    "panUp": "Pan up",
+    "panDown": "Pan down",
+    "panLeft": "Pan left",
+    "panRight": "Pan right",
+    "focusArea": "Focus area",
+    "views": "Preset views",
+    "viewFront": "Front",
+    "viewSide": "Side",
+    "viewTop": "Top",
+    "viewBack": "Back",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "shortcut": "{label} ({key})"
   },
   "appearance": {
     "show": "Show appearance",

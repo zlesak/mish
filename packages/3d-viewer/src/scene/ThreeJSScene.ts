@@ -7,6 +7,7 @@ import { linkSignals } from './download';
 import { EventManager } from './EventManager';
 import { Model } from './Model';
 import { ModelManager } from './ModelManager';
+import { orbitPoint } from './orbitPath';
 import { SceneSetup } from './SceneSetup';
 import { TextureManager } from './TextureManager';
 import type {
@@ -99,6 +100,11 @@ export class ThreeJSScene {
   /** Bumped by every highlight and texture switch: a focus computed for an older one never flies (DEVCR-268 m1). */
   private focusGeneration = 0;
   private pendingAreaFocus: Promise<void> = Promise.resolve();
+  /** Bumped by any user camera input and by a preset or the default view: a focus computed before it is kept but no
+   * longer flies (#268). */
+  private viewGeneration = 0;
+  /** How the running flight moves: straight (model load, area) or around the target (preset and default views, #268). */
+  private flightPath: 'line' | 'orbit' = 'line';
   private abort = new AbortController();
   private disposed = false;
 
@@ -121,7 +127,8 @@ export class ThreeJSScene {
 
   /**
    * Creates camera, scene, renderer, light and controls on `canvas`, binds resize, click (area pick) and the keyboard
-   * (arrows turn, + and − zoom, R recentres) and starts the render loop. Models may be registered before.
+   * (arrows turn, Shift + arrows pan, + and − zoom, R the default view, letters the preset views) and starts the render
+   * loop. Models may be registered before.
    */
   async init(canvas: HTMLCanvasElement): Promise<void> {
     await this.runWithAction('init', async () => {
@@ -150,8 +157,9 @@ export class ThreeJSScene {
             const model = this.modelManager.getCurrentModel();
             if (model) void this.fitCameraToModel(model.id);
           },
+          { getModelRadius: () => this.modelRadius(), viewFrom: (direction) => this.viewModelFrom(direction) },
         ),
-        () => this.cancelCameraAnimation(),
+        () => this.userTakesCamera(),
       );
       this.keyboardUnbind?.();
       this.keyboardUnbind = bindKeyboardControls(canvas, this.cameraActions);
@@ -169,12 +177,12 @@ export class ThreeJSScene {
   }
 
   /**
-   * A press, drag or wheel on the scene stops a running camera flight (#268): the user takes over where the camera
-   * is. Orbit controls report the start of their own gestures too (`start`).
+   * A press, drag or wheel on the scene stops a running camera flight and a pending area focus flight (#268): the user
+   * takes over where the camera is. Orbit controls report the start of their own gestures too (`start`).
    */
   private bindFlightInterrupts(canvas: HTMLCanvasElement): void {
     this.interruptUnbind?.();
-    const interrupt = () => this.cancelCameraAnimation();
+    const interrupt = () => this.userTakesCamera();
     const controls = this.controls as unknown as Partial<
       Pick<OrbitControls, 'addEventListener' | 'removeEventListener'>
     >;
@@ -188,7 +196,7 @@ export class ThreeJSScene {
     };
   }
 
-  /** The seven camera operations (the panel buttons and the keyboard drive the same ones). */
+  /** The camera operations (the panel buttons and the keyboard drive the same ones). */
   getCameraActions(): CameraActions | null {
     return this.cameraActions;
   }
@@ -220,9 +228,14 @@ export class ThreeJSScene {
     if (anim.active && this.camera && this.controls && anim.startPos && anim.targetPos) {
       const progress = Math.min((Date.now() - (anim.start ?? 0)) / anim.duration, 1);
       const t = progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
-      this.camera.position.lerpVectors(anim.startPos, anim.targetPos, t);
-      if (anim.controlsStartTarget && anim.controlsTargetTarget) {
-        this.controls.target.lerpVectors(anim.controlsStartTarget, anim.controlsTargetTarget, t);
+      if (this.flightPath === 'orbit' && anim.controlsStartTarget && anim.controlsTargetTarget) {
+        const { startPos, targetPos, controlsStartTarget: startTarget, controlsTargetTarget: endTarget } = anim;
+        orbitPoint({ startPos, targetPos, startTarget, endTarget }, t, this.camera.position, this.controls.target);
+      } else {
+        this.camera.position.lerpVectors(anim.startPos, anim.targetPos, t);
+        if (anim.controlsStartTarget && anim.controlsTargetTarget) {
+          this.controls.target.lerpVectors(anim.controlsStartTarget, anim.controlsTargetTarget, t);
+        }
       }
       if (progress >= 1) {
         anim.active = false;
@@ -277,10 +290,16 @@ export class ThreeJSScene {
   }
 
   /**
-   * Eased flight of the camera and the orbit target. With `prefers-reduced-motion` the camera jumps there at once. A
-   * press, wheel or camera operation by the user stops the flight ({@link cancelCameraAnimation}).
+   * Eased flight of the camera and the orbit target, straight (`line`: model load, area) or around the target (`orbit`:
+   * preset and default views, #268). With `prefers-reduced-motion` the camera jumps there at once. A press, wheel or
+   * camera operation by the user stops the flight ({@link cancelCameraAnimation}).
    */
-  private startCameraAnimation(targetPos: THREE.Vector3, targetCenter: THREE.Vector3, onArrive?: () => void): void {
+  private startCameraAnimation(
+    targetPos: THREE.Vector3,
+    targetCenter: THREE.Vector3,
+    onArrive?: () => void,
+    path: 'line' | 'orbit' = 'line',
+  ): void {
     if (!this.camera || !this.controls) return;
     if (prefersReducedMotion()) {
       Object.assign(this.cameraAnimation, { active: false, onArrive: null });
@@ -291,6 +310,7 @@ export class ThreeJSScene {
       onArrive?.();
       return;
     }
+    this.flightPath = path;
     Object.assign(this.cameraAnimation, {
       startPos: this.camera.position.clone(),
       targetPos: targetPos.clone(),
@@ -300,6 +320,16 @@ export class ThreeJSScene {
       active: true,
       onArrive: onArrive ?? null,
     });
+  }
+
+  /**
+   * The user moves the camera (a panel button, a key, a press, the wheel or an orbit gesture, #268): a running flight
+   * stops where it is, and an area focus still being computed is kept for "Zaměřit oblast" but no longer flies over
+   * what the user is doing.
+   */
+  private userTakesCamera(): void {
+    this.cancelCameraAnimation();
+    this.viewGeneration++;
   }
 
   /** Stops a running camera flight where it is (the user took over). */
@@ -317,6 +347,27 @@ export class ThreeJSScene {
       minDistance: this.controls.minDistance ?? 0,
       maxDistance: this.controls.maxDistance ?? Number.POSITIVE_INFINITY,
     };
+  }
+
+  /** Radius of the current model's bounding sphere (#268: camera steps scale with it); `null` without a model. */
+  private modelRadius(): number | null {
+    const loader = this.modelManager.getCurrentModel()?.modelLoader;
+    if (!loader) return null;
+    const box = new THREE.Box3().setFromObject(loader);
+    return box.isEmpty() ? null : box.getBoundingSphere(new THREE.Sphere()).radius;
+  }
+
+  /** A preset view (#268): the whole current model seen from `direction`, flown to like the default view. */
+  private viewModelFrom(direction: THREE.Vector3, margin = 1.2): void {
+    const loader = this.modelManager.getCurrentModel()?.modelLoader;
+    if (!this.camera || !this.controls || !loader) return;
+    const box = new THREE.Box3().setFromObject(loader);
+    // The view asked for now wins over an area focus still being computed (it is kept for "Zaměřit oblast").
+    this.viewGeneration++;
+    const { center, targetPos, radius } = SceneSetup.fitCameraToBox(this.camera, this.controls, box, margin, direction);
+    this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
+    this.startCameraAnimation(targetPos, center, undefined, 'orbit');
+    this.startAnimation();
   }
 
   /** Keeps clipping planes and orbit limits proportional to the model size (tiny and huge models alike). */
@@ -502,6 +553,7 @@ export class ThreeJSScene {
 
     await this.runWithAction('apply-mask', async () => {
       const generation = ++this.focusGeneration;
+      const view = this.viewGeneration;
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
       const result = await this.textureManager.applyMaskToMainTexture(
@@ -527,7 +579,9 @@ export class ThreeJSScene {
       this.pendingAreaFocus = result.focus.then(
         (focus) => {
           if (!focus || this.disposed || generation !== this.focusGeneration) return;
-          if (correct) this.lastFocus = { ...key, focus };
+          // A result keeps the student's view; so does any camera input meanwhile (a preset, the default view, a
+          // turn, a drag – the user took over after choosing the area). Either way "Zaměřit oblast" can fly there.
+          if (correct || view !== this.viewGeneration) this.lastFocus = { ...key, focus };
           else this.animateCameraToMask(focus, key);
         },
         () => undefined,

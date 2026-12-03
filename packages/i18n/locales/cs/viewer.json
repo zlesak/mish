@@ -2,7 +2,7 @@
   "scene": {
     "label": "Interaktivní 3D scéna",
     "labelWithName": "Interaktivní 3D scéna: {name}",
-    "hint": "Klávesnice: šipky otáčejí modelem, + a − přibližují, R vycentruje."
+    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model zepředu, zboku, shora a zezadu, F přepne celou obrazovku."
   },
   "controls": {
     "group": "Ovládání modelu",
@@ -14,7 +14,22 @@
     "rotateRight": "Otočit vpravo",
     "zoomIn": "Přiblížit",
     "zoomOut": "Oddálit",
-    "reset": "Vycentrovat kameru na model"
+    "reset": "Výchozí pohled",
+    "rotatePad": "Otáčení a přiblížení",
+    "panPad": "Posun",
+    "panUp": "Posunout nahoru",
+    "panDown": "Posunout dolů",
+    "panLeft": "Posunout vlevo",
+    "panRight": "Posunout vpravo",
+    "focusArea": "Zaměřit oblast",
+    "views": "Předvolené pohledy",
+    "viewFront": "Zepředu",
+    "viewSide": "Zboku",
+    "viewTop": "Shora",
+    "viewBack": "Zezadu",
+    "fullscreen": "Celá obrazovka",
+    "exitFullscreen": "Ukončit celou obrazovku",
+    "shortcut": "{label} ({key})"
   },
   "appearance": {
     "show": "Zobrazit vzhled",

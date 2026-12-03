@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_VIEW_DIRECTION } from './CameraActions';
 import { Model } from './Model';
 import type { AreaFocus } from './areaFocus';
 import { AREA_FOCUSED_MARK, AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK, ThreeJSScene } from './ThreeJSScene';
@@ -318,6 +319,73 @@ describe('ThreeJSScene', () => {
     expect(modelManager.clear).toHaveBeenCalledTimes(1);
   });
 
+  it('#268 a preset view fits the current model seen from that direction and flies there', async () => {
+    const { subject } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    vi.mocked(SceneSetup.fitCameraToBox).mockClear();
+    vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+      radius: 1,
+      center: new THREE.Vector3(0, 0, 0),
+      targetPos: new THREE.Vector3(0, 0, 5),
+    });
+    const direction = new THREE.Vector3(0, 0, 1);
+
+    call(subject, 'viewModelFrom', direction);
+
+    expect(SceneSetup.fitCameraToBox).toHaveBeenCalledWith(
+      field(subject, 'camera'),
+      field(subject, 'controls'),
+      expect.any(THREE.Box3),
+      1.2,
+      direction,
+    );
+    const animation = field<{ active: boolean; targetPos: THREE.Vector3 }>(subject, 'cameraAnimation');
+    expect(animation.active).toBe(true);
+    expect(animation.targetPos.toArray()).toEqual([0, 0, 5]);
+  });
+
+  it('#268 a preset flight orbits around the model (front → back passes beside it, not through it)', () => {
+    const { subject } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+      radius: 1,
+      center: new THREE.Vector3(0, 0, 0),
+      targetPos: new THREE.Vector3(0, 0, -5),
+    });
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.position.set(0, 0, 5);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    call(subject, 'viewModelFrom', new THREE.Vector3(0, 0, -1));
+
+    now.mockReturnValue(1_000 + 750); // half-way (the eased progress is 0.5 there too)
+    call(subject, 'animate');
+    expect(camera.position.length()).toBeCloseTo(5, 6);
+    now.mockReturnValue(1_000 + 1_500);
+    call(subject, 'animate');
+    expect(camera.position.distanceTo(new THREE.Vector3(0, 0, -5))).toBeLessThan(1e-9);
+  });
+
+  it('#268 other flights (model load, area) keep the straight line', () => {
+    const { subject } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.position.set(0, 0, 5);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    call(subject, 'startCameraAnimation', new THREE.Vector3(0, 0, -5), new THREE.Vector3(0, 0, 0));
+    Object.assign(internals(subject), { isAnimating: true });
+    now.mockReturnValue(1_750);
+    call(subject, 'animate');
+    expect(camera.position.length()).toBeCloseTo(0, 6);
+  });
+
+  it('#268 tells the camera steps the size of the current model (bounding sphere), none without a model', () => {
+    const { subject, modelManager } = createSubject();
+    // The 1 × 1 × 1 box of the subject: half its diagonal.
+    expect(call<number | null>(subject, 'modelRadius')).toBeCloseTo(Math.sqrt(3) / 2, 6);
+    modelManager.getCurrentModel.mockReturnValue(null as never);
+    expect(call<number | null>(subject, 'modelRadius')).toBeNull();
+  });
+
   it('initializes scene subsystems, registers handlers, binds the keyboard and starts animation', async () => {
     const subject = new ThreeJSScene({ onBusyChange: vi.fn() });
     const addEventListener = vi.spyOn(window, 'addEventListener');
@@ -620,6 +688,28 @@ describe('#268 camera to the area', () => {
     expect(animation(subject).active).toBe(true);
   });
 
+  it('#268 the scene’s camera operations: presets and R go through viewModelFrom (orbit), after stopping a running flight', async () => {
+    reducedMotion(false);
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const subject = new ThreeJSScene();
+    await subject.init(document.createElement('canvas'));
+    const viewFrom = vi.spyOn(
+      internals(subject) as { viewModelFrom: (direction: THREE.Vector3) => void },
+      'viewModelFrom',
+    );
+    viewFrom.mockImplementation(() => undefined);
+    call(subject, 'animateCameraToMask', focusAt([0, 0, 0]), { modelId: 'm', textureId: 't', color: '#fff' });
+    expect(animation(subject).active).toBe(true);
+
+    subject.getCameraActions()!.view('back');
+    expect(animation(subject).active).toBe(false); // interrupted first
+    subject.getCameraActions()!.reset();
+    const directions = viewFrom.mock.calls.map(([direction]) => direction.toArray());
+    expect(directions[0]).toEqual([0, 0, -1]);
+    expect(directions[1]).toEqual([...DEFAULT_VIEW_DIRECTION]);
+    subject.dispose();
+  });
+
   it('a result with the correct area keeps the view; "Zaměřit oblast" flies to the kept focus at the distance for the current view', async () => {
     reducedMotion(false);
     const { subject, currentModel, textureManager } = createSubject();
@@ -702,6 +792,140 @@ describe('#268 camera to the area', () => {
     resolveC(focusAt([9, 9, 9]));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onAreaFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('#268 a preset (or the default view) pressed while the area focus is still computed wins: the late focus does not fly, "Zaměřit oblast" still can', async () => {
+    reducedMotion(false);
+    const { subject, currentModel, textureManager } = createSubject();
+    const onAreaFocus = vi.fn();
+    Object.assign(internals(subject), { callbacks: { onAreaFocus } });
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+      radius: 1,
+      center: new THREE.Vector3(0, 0, 0),
+      targetPos: new THREE.Vector3(0, 0, -5),
+    });
+    let resolveA: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((resolve) => (resolveA = resolve)),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000'); // highlight done, focus pending
+    // "Zezadu" (CameraActions.view and reset both go through viewModelFrom, the viewFrom hook).
+    call(subject, 'viewModelFrom', new THREE.Vector3(0, 0, -1));
+    resolveA(focusAt([0, -5, 0]));
+    await subject.areaFocusSettled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(animation(subject).targetPos!.toArray()).toEqual([0, 0, -5]); // still the preset's flight
+    expect(onAreaFocus).not.toHaveBeenCalled();
+    // The focus is kept: "Zaměřit oblast" afterwards flies to the area.
+    expect(subject.getLastAreaFocus()).toMatchObject({ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' });
+    expect(subject.focusArea('model-1', 'mask-1', '#ff0000')).toBe(true);
+    expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, -5, 0]);
+  });
+
+  it('#268 prefers-reduced-motion: a preset or the default view jumps there at once, no orbit flight', () => {
+    reducedMotion(true);
+    const { subject } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+      radius: 1,
+      center: new THREE.Vector3(0, 0.5, 0),
+      targetPos: new THREE.Vector3(0, 0.5, -5),
+    });
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.position.set(0, 0, 5);
+    call(subject, 'viewModelFrom', new THREE.Vector3(0, 0, -1));
+    expect(animation(subject).active).toBe(false);
+    expect(camera.position.toArray()).toEqual([0, 0.5, -5]);
+    expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual([0, 0.5, 0]);
+  });
+
+  it.each([
+    ['a camera operation (panel button)', (s: ThreeJSScene) => s.getCameraActions()!.rotateLeft()],
+    [
+      'a camera key on the canvas (zoom)',
+      (_s: ThreeJSScene, canvas: HTMLCanvasElement) => {
+        canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', cancelable: true }));
+      },
+    ],
+    [
+      'a press on the canvas',
+      (_s: ThreeJSScene, canvas: HTMLCanvasElement) => {
+        canvas.dispatchEvent(new Event('pointerdown'));
+      },
+    ],
+    [
+      'a wheel on the canvas',
+      (_s: ThreeJSScene, canvas: HTMLCanvasElement) => {
+        canvas.dispatchEvent(new Event('wheel'));
+      },
+    ],
+    [
+      'an orbit gesture (controls start)',
+      (_s: ThreeJSScene, _c: HTMLCanvasElement, controls: THREE.EventDispatcher<{ start: object }>) => {
+        controls.dispatchEvent({ type: 'start' });
+      },
+    ],
+  ] as const)(
+    '#268 %s while the area focus is still computed: the late focus is kept for "Zaměřit oblast" but does not fly',
+    async (_name, input) => {
+      reducedMotion(false);
+      const { currentModel, textureManager, modelManager } = createSubject();
+      const subject = new ThreeJSScene();
+      const controls = Object.assign(new THREE.EventDispatcher<{ start: object }>(), {
+        target: new THREE.Vector3(),
+        update: vi.fn(),
+        minDistance: 0.01,
+        maxDistance: 100,
+      });
+      vi.mocked(SceneSetup.createControls).mockReturnValueOnce(controls as never);
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+      const canvas = document.createElement('canvas');
+      await subject.init(canvas);
+      const onAreaFocus = vi.fn();
+      Object.assign(internals(subject), { modelManager, textureManager, callbacks: { onAreaFocus } });
+      let resolve: (focus: AreaFocus) => void = () => undefined;
+      textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+        model: currentModel,
+        lastSelectedTextureId: 'mask-1',
+        focus: new Promise<AreaFocus | null>((r) => (resolve = r)),
+      });
+      await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+
+      input(subject, canvas, controls);
+      resolve(focusAt([0, -5, 0]));
+      await subject.areaFocusSettled();
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(animation(subject).active).toBe(false);
+      expect(onAreaFocus).not.toHaveBeenCalled();
+      expect(subject.getLastAreaFocus()).toMatchObject({ modelId: 'model-1', color: '#ff0000' });
+      // "Zaměřit oblast" itself still flies.
+      expect(subject.focusArea('model-1', 'mask-1', '#ff0000')).toBe(true);
+      expect(animation(subject).active).toBe(true);
+      expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, -5, 0]);
+      subject.dispose();
+    },
+  );
+
+  it('#268 without user input in between, the area focus still flies when it settles', async () => {
+    reducedMotion(false);
+    const { subject, currentModel, textureManager } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    let resolve: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((r) => (resolve = r)),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    resolve(focusAt([0, -5, 0]));
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(true);
+    expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, -5, 0]);
   });
 
   it('a highlight and a model switch requested together: the focus does not fly over the new model (DEVCR-268 R2)', async () => {

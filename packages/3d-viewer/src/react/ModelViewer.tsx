@@ -1,12 +1,30 @@
-import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+} from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
-import type { CameraActions } from '../scene/CameraActions';
+import {
+  ARIA_SHORTCUTS,
+  shortcutFor,
+  type CameraActions,
+  type ShortcutCommand,
+  type ViewPreset,
+} from '../scene/CameraActions';
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase } from '../scene/types';
 import { AreaList } from './AreaList';
+import { focusSelectedArea } from './focusArea';
+import { useFullscreen } from './fullscreen';
 import { areaText, findArea, offeredAreas, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
@@ -125,6 +143,15 @@ function resolveArea(areas: readonly ViewerArea[], request: { modelId: string; t
     console.warn('@mish/3d-viewer highlightArea: no such area, nothing highlighted', request);
   }
   return area;
+}
+
+/** Fields that keep their own keys (text, sliders, selects, editable content): no viewer shortcut there. */
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"])') !== null
+  );
 }
 
 type Status = 'starting' | 'idle' | 'loading' | 'cancelled' | 'error';
@@ -296,6 +323,9 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const { t } = useTranslation('viewer');
   const hintId = useId();
   const canvasHostRef = useRef<HTMLDivElement>(null);
+  // Fullscreen takes the stage with the hint and the viewer's notices (one element each, never remounted on a toggle).
+  const fullscreenRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useFullscreen(fullscreenRef);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
   const latestRef = useRef(props);
@@ -345,7 +375,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     canvas.setAttribute('role', 'application');
     canvas.setAttribute('aria-label', labelRef.current);
     canvas.setAttribute('aria-describedby', hintId);
-    canvas.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Plus Minus R');
+    canvas.setAttribute('aria-keyshortcuts', Object.values(ARIA_SHORTCUTS).join(' '));
     canvas.tabIndex = 0;
     host.append(canvas);
     canvasRef.current = canvas;
@@ -508,6 +538,27 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     highlightOn,
   ]);
 
+  // #268 "Zaměřit oblast": through the one adapter, so the camera part of #268 can swap the path behind it.
+  const canFocusArea = !!controller && !!activeModelId && !!highlight;
+  const focusArea = () => focusSelectedArea(controller, activeModelId, highlight ?? null);
+
+  // #268 (DEVCR m1): the keys work wherever focus is in the stage – the canvas and every panel button that names its
+  // key – except in fields with keys of their own. A key the scene already handled on the canvas (camera operations,
+  // `bindKeyboardControls`) arrives prevented and is not run twice; O and F are only handled here.
+  const onStageKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || isEditable(event.target)) return;
+    const command = shortcutFor(event);
+    if (!command) return;
+    if (command === 'focusArea') {
+      if (focusArea()) event.preventDefault();
+      return;
+    }
+    if (command === 'fullscreen') void fullscreen.toggle();
+    else if (command.startsWith('view:')) actions?.view(command.slice('view:'.length) as ViewPreset);
+    else actions?.[command as Exclude<ShortcutCommand, `view:${ViewPreset}` | 'focusArea' | 'fullscreen'>]();
+    event.preventDefault();
+  };
+
   const changeOpacity = (opacity: number) => {
     setMaskOpacity(opacity);
     controller?.setMaskOpacity(opacity, activeModelId && highlight ? { modelId: activeModelId, ...highlight } : null);
@@ -550,46 +601,10 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const shownStatus = awaitingModel ? 'loading' : status;
   const loading = shownStatus === 'loading' || shownStatus === 'starting';
 
-  return (
-    <div
-      className={styles.viewer}
-      data-viewer-state={unavailable ? 'unavailable' : failed ? 'error' : shownStatus}
-      data-rendered-model={renderedModelId ?? undefined}
-      aria-busy={loading}
-    >
-      <div className={styles.stage} data-tip-bounds="">
-        <div ref={canvasHostRef} className={styles.canvasHost} />
-        {loading && progress ? (
-          <div className={styles.progress}>
-            <p className={styles.progressText} aria-hidden="true">
-              {phaseText}
-            </p>
-            <progress
-              className={styles.progressBar}
-              max={100}
-              value={progress.percent >= 0 ? progress.percent : undefined}
-              aria-label={t('progress.label')}
-            />
-            <Button variant="secondary" onPress={cancel}>
-              {t('progress.cancel')}
-            </Button>
-          </div>
-        ) : null}
-        <ViewerControls
-          actions={actions}
-          maskOpacity={maskOpacity}
-          onMaskOpacityChange={changeOpacity}
-          onBackgroundChange={changeBackground}
-        />
-      </div>
-      {/* Mounted before its text changes, so screen readers announce the loading phases (DEVCR-V3 N2). */}
-      <p className={styles.visuallyHidden} role="status" data-testid="progress-status">
-        {loading && progress ? phaseText : ''}
-      </p>
-      <p id={hintId} className={styles.hint}>
-        {t('scene.hint')}
-      </p>
-
+  // The viewer's own notices: below the stage, or over it in fullscreen, where nothing outside the fullscreen element
+  // is shown (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
+  const notices = (
+    <>
       {status === 'cancelled' ? (
         <div ref={notificationRef}>
           <Notification
@@ -603,10 +618,6 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           />
         </div>
       ) : null}
-      {/* Mounted before its text changes, so screen readers announce it (DEVCR-M2-6 N3); the message below is silent. */}
-      <p className={styles.visuallyHidden} role="status" data-testid="availability-status">
-        {unavailable ? t('unavailable.title') : ''}
-      </p>
       {unavailable ? (
         <Notification tone="info" live="off" title={t('unavailable.title')}>
           {t('unavailable.body')}
@@ -625,6 +636,80 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           {t('error.body')}
         </Notification>
       ) : null}
+    </>
+  );
+
+  return (
+    <div
+      className={styles.viewer}
+      data-viewer-state={unavailable ? 'unavailable' : failed ? 'error' : shownStatus}
+      data-rendered-model={renderedModelId ?? undefined}
+      aria-busy={loading}
+    >
+      <div
+        ref={fullscreenRef}
+        className={styles.fullscreenRoot}
+        data-fullscreen-root=""
+        data-fullscreen={fullscreen.mode ?? undefined}
+      >
+        {/* Keyboard shortcuts for the whole stage (onStageKeyDown); the canvas itself is the focusable application. */}
+        <div
+          className={styles.stage}
+          data-tip-bounds=""
+          data-fullscreen={fullscreen.mode ?? undefined}
+          onKeyDown={onStageKeyDown}
+        >
+          <div ref={canvasHostRef} className={styles.canvasHost} />
+          {loading && progress ? (
+            <div className={styles.progress}>
+              <p className={styles.progressText} aria-hidden="true">
+                {phaseText}
+              </p>
+              <progress
+                className={styles.progressBar}
+                max={100}
+                value={progress.percent >= 0 ? progress.percent : undefined}
+                aria-label={t('progress.label')}
+              />
+              <Button variant="secondary" onPress={cancel}>
+                {t('progress.cancel')}
+              </Button>
+            </div>
+          ) : null}
+          <ViewerControls
+            actions={actions}
+            maskOpacity={maskOpacity}
+            onMaskOpacityChange={changeOpacity}
+            onBackgroundChange={changeBackground}
+            onFocusArea={focusArea}
+            canFocusArea={canFocusArea}
+            fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
+          />
+          {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the
+            page is hidden (native) or inert (the fallback) (#268, DEVCR R2 m2). Each is mounted before its text
+            changes, so screen readers announce the loading phases (DEVCR-V3 N2) and the availability (DEVCR-M2-6 N3);
+            the "not available" notice itself is silent. */}
+          <p className={styles.visuallyHidden} role="status" data-testid="progress-status">
+            {loading && progress ? phaseText : ''}
+          </p>
+          <p className={styles.visuallyHidden} role="status" data-testid="availability-status">
+            {unavailable ? t('unavailable.title') : ''}
+          </p>
+          {/* In the fallback the selection line below is inert: a pick on the canvas is told from here. Native
+            fullscreen leaves the page in the accessibility tree, so the line below speaks and this one stays empty. */}
+          <p className={styles.visuallyHidden} role="status">
+            {fullscreen.mode === 'fallback'
+              ? (selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : ''))
+              : ''}
+          </p>
+        </div>
+        <p id={hintId} className={styles.hint}>
+          {t('scene.hint')}
+        </p>
+        {/* Below the stage, or over it in fullscreen (CSS only, so an alert is not announced again and a focused Retry
+          keeps the focus). */}
+        <div className={styles.notices}>{notices}</div>
+      </div>
 
       {props.areaList === 'hidden' ? null : (
         <AreaList
