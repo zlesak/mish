@@ -1,0 +1,121 @@
+/* Pieces of the public landing page that carry pictures (#281): the faculty logos. */
+
+/* Decorative composition from tokens only (no image): a dark panel with a grid of plus signs, a light and a red area.
+   Sizes in percent of one box, so it scales down to 320 px without a media query. */
+.art {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+  aspect-ratio: 6 / 5;
+}
+
+.artPanel,
+.artLight,
+.artRed,
+.artGrid {
+  position: absolute;
+}
+
+.artPanel {
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 62%;
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-navy);
+}
+
+.artLight {
+  inset-block-start: 18%;
+  inset-inline-start: 6%;
+  inline-size: 46%;
+  block-size: 52%;
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface-tint);
+}
+
+.artRed {
+  inset-block-end: 0;
+  inset-inline-start: 26%;
+  inline-size: 22%;
+  block-size: 26%;
+  background: var(--mish-color-red);
+}
+
+.artGrid {
+  inset-block: 10%;
+  inset-inline-end: 8%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: space-between;
+  justify-items: center;
+  inline-size: 42%;
+  color: var(--mish-color-on-navy);
+  font-size: var(--mish-text-h2-size);
+  font-weight: 300;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+/* Faculty logos (#281): both themes are in the markup, the theme picks one. Same selectors as the tokens (light is the
+   default; dark follows the system unless data-theme on <html> says otherwise), so there is no flash of the wrong one
+   at first paint or in the pre-render. */
+.faculties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-4) var(--mish-space-8);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facultyNarrow {
+  inline-size: 11rem;
+}
+
+.facultyWide {
+  inline-size: 15rem;
+}
+
+.facultyLink {
+  display: block;
+}
+
+.facultyLogo {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.logoDark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .logoLight {
+    display: none;
+  }
+
+  :root:not([data-theme='light']) .logoDark {
+    display: block;
+  }
+}
+
+:root[data-theme='dark'] .logoLight {
+  display: none;
+}
+
+:root[data-theme='dark'] .logoDark {
+  display: block;
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  margin: calc(-1 * var(--mish-border-width));
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

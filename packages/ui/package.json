@@ -23,6 +23,7 @@
     "./app-header": "./src/entries/app-header.ts",
     "./app-footer": "./src/entries/app-footer.ts",
     "./page": "./src/entries/page.ts",
+    "./landing-art": "./src/entries/landing-art.ts",
     "./filter-bar": "./src/entries/filter-bar.ts",
     "./date-field": "./src/entries/date-field.ts",
     "./checkbox": "./src/entries/checkbox.ts",

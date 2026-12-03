@@ -82,11 +82,47 @@ describe('NAV-008: hero (#254)', () => {
 });
 
 describe('NAV-008: logo and counts of the cooperation block (#254)', () => {
-  it('the logo has a text alternative and reserved dimensions', async () => {
+  it('there is no MISH logo in the block any more', async () => {
     await renderLanding(null);
-    const logo = screen.getByRole('img', { name: t('landing.logoAlt') });
-    expect([logo.getAttribute('width'), logo.getAttribute('height')]).toEqual(['96', '96']);
-    expect(logo.getAttribute('src')).toBe('/icons/mish-logo-256.png');
+    const section = screen.getByRole('region', { name: t('landing.coopTitle') });
+    expect(section.querySelector('img[src*="mish-logo"]')).toBeNull();
+  });
+
+  it.each([
+    ['fim-uhk', 'facultyFimAlt', 'https://www.uhk.cz/cs/fakulta-informatiky-a-managementu', '225'],
+    ['lfhk', 'facultyLfhkAlt', 'https://www.lfhk.cuni.cz/', '207'],
+  ])(
+    'the logo of %s: both themes, full name as alt, reserved size, link that opens a new window',
+    async (id, key, url, height) => {
+      await renderLanding(null);
+      const section = screen.getByRole('region', { name: t('landing.coopTitle') });
+      const name = t(`landing.${key}`);
+      const images = within(section).getAllByRole('img', { name });
+      expect(images.map((img) => img.getAttribute('src'))).toEqual([
+        `/img/${id}-light-480.png`,
+        `/img/${id}-dark-480.png`,
+      ]);
+      for (const img of images) {
+        expect([img.getAttribute('width'), img.getAttribute('height'), img.getAttribute('loading')]).toEqual([
+          '480',
+          height,
+          'lazy',
+        ]);
+      }
+      const link = images[0]!.closest('a')!;
+      expect(images[1]!.closest('a')).toBe(link);
+      expect(link.getAttribute('href')).toBe(url);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.textContent).toContain(t('landing.newWindow'));
+    },
+  );
+
+  it('the block holds exactly the two faculty logos, one list item each', async () => {
+    await renderLanding(null);
+    const section = screen.getByRole('region', { name: t('landing.coopTitle') });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(2);
+    expect(section.querySelectorAll('img')).toHaveLength(4);
   });
 
   it('shows the three counts from the public summary, formatted for the language, as a definition list', async () => {

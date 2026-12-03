@@ -49,6 +49,7 @@ export const singletons = Object.freeze({
   '@mish/ui/app-header': '@mish/ui',
   '@mish/ui/app-footer': '@mish/ui',
   '@mish/ui/page': '@mish/ui',
+  '@mish/ui/landing-art': '@mish/ui',
   // Content slices (M2: listings #91, model upload #44/#86, chapter editor).
   '@mish/ui/filter-bar': '@mish/ui',
   '@mish/ui/date-field': '@mish/ui',

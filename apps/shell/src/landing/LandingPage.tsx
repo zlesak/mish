@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { FacultyLogos, HeroArt } from '@mish/ui/landing-art';
 import { formatNumber, useTranslation } from '@mish/i18n';
 import { useAuth } from '@mish/auth';
 import { RETURN_PARAM } from '../auth/config';
@@ -12,23 +13,6 @@ import { showcaseVideos } from './videos';
 
 /** Sign-in that comes back to `returnTo` (SignInPage: `?navrat=`, only a path of this origin). */
 const signInTo = (returnTo: string) => `${paths.signIn}?${new URLSearchParams({ [RETURN_PARAM]: returnTo })}`;
-
-/** The decorative composition of the hero (design "Úvod"): a dark panel with a grid of plus signs, a light and a red area. */
-const PLUS_COUNT = 20;
-function HeroArt() {
-  return (
-    <div className={styles.art} aria-hidden="true">
-      <div className={styles.artPanel} />
-      <div className={styles.artLight} />
-      <div className={styles.artRed} />
-      <div className={styles.artGrid}>
-        {Array.from({ length: PLUS_COUNT }, (_, index) => (
-          <span key={index}>+</span>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Public landing page (#116, #254; design "Úvod"): what MISH is, where to start, how one studies with it, the
@@ -108,20 +92,19 @@ export function LandingPage() {
 
       <section className={styles.coop} aria-labelledby={coopId}>
         <div className={styles.coopText}>
-          <div className={styles.coopHead}>
-            {/* Meaningful image: the only place the logo stands alone (the header's copy is decorative next to the name). */}
-            <img
-              className={styles.logo}
-              src="/icons/mish-logo-256.png"
-              width={96}
-              height={96}
-              loading="lazy"
-              decoding="async"
-              alt={t('landing.logoAlt')}
-            />
-            <h2 id={coopId}>{t('landing.coopTitle')}</h2>
-          </div>
+          <h2 id={coopId}>{t('landing.coopTitle')}</h2>
           <p>{t('landing.coopText')}</p>
+          <FacultyLogos
+            newWindow={t('landing.newWindow')}
+            faculties={[
+              {
+                id: 'fim-uhk',
+                name: t('landing.facultyFimAlt'),
+                href: 'https://www.uhk.cz/cs/fakulta-informatiky-a-managementu',
+              },
+              { id: 'lfhk', name: t('landing.facultyLfhkAlt'), href: 'https://www.lfhk.cuni.cz/' },
+            ]}
+          />
           <p>
             <a href={paths.info}>{t('landing.info')}</a>
           </p>
