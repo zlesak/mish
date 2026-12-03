@@ -11,6 +11,7 @@ import {
 import {
   CUBE_DIRECTIONS,
   CUBE_FACES,
+  cubeLabel,
   cubeMatrix,
   cubeNavigation,
   cubeTransform,
@@ -196,5 +197,69 @@ describe('#280 neighbours of the view (cubeNavigation)', () => {
       expect(axis(nav.left)).toBe(axis(nav.right));
       expect(axis(nav.up)).toBe(axis(nav.down));
     }
+  });
+});
+
+// #287: no squashed text on the cube. Only the face that looks at the camera (at most 41° off) shows its label, and the
+// label is turned in the face's plane so it reads level on the screen – also on the top and bottom faces, whatever way
+// the camera arrived there.
+describe('#287 readable face labels (cubeLabel)', () => {
+  /** The label's own right, on the screen (CSS x right, y down), turned by `degrees` in its face's plane. */
+  const labelRight = (turn: readonly [number, number, number, number], preset: ViewPreset, degrees: number) => {
+    const face = CUBE_FACES.find((f) => f.preset === preset)!;
+    const m = cubeMatrix(turn);
+    const a = THREE.MathUtils.degToRad(degrees);
+    const right = face.right.map((r, i) => Math.cos(a) * r + Math.sin(a) * face.down[i]!) as Vec;
+    return apply(m, right);
+  };
+
+  it.each(VIEW_PRESETS)('seen from %s, only that face is labelled, upright (no turn)', (preset) => {
+    const label = cubeLabel(cameraFrom(PRESET_DIRECTIONS[preset]));
+    expect(label?.preset).toBe(preset);
+    expect(label!.degrees).toBeCloseTo(0, 3);
+  });
+
+  it('the default 3/4 view labels +Z only (the steep +Y top and the −X side stay blank)', () => {
+    expect(cubeLabel(DEFAULT_CAMERA_TURN)?.preset).toBe('+z');
+  });
+
+  it('between two faces (45°) neither is labelled: each would be squashed to 71 %', () => {
+    expect(cubeLabel(cameraFrom([1, 0, 1]))).toBeNull();
+    expect(cubeLabel(cameraFrom([0, 1, 1]))).toBeNull();
+  });
+
+  it('over the top and back the top and bottom labels are turned level, not upside down or sideways', () => {
+    for (const side of ['+z', '-z', '+x', '-x'] as ViewPreset[]) {
+      for (const pole of ['+y', '-y'] as ViewPreset[]) {
+        const turn = viewTurn(pole, side);
+        const label = cubeLabel(turn)!;
+        expect(label.preset).toBe(pole);
+        const [x, y] = labelRight(turn, pole, label.degrees);
+        expect(y).toBeCloseTo(0, 4);
+        expect(x).toBeGreaterThan(0.99);
+      }
+    }
+  });
+
+  it('from any view the shown label reads left to right along the screen, and faces the camera by 0.75 at least', () => {
+    let shown = 0;
+    for (let i = 0; i < 200; i++) {
+      const y = 0.98 - (1.96 * i) / 199;
+      const a = i * 2.399963;
+      const r = Math.sqrt(1 - y * y);
+      const turn = cameraFrom([r * Math.cos(a), y, r * Math.sin(a)]);
+      const label = cubeLabel(turn);
+      if (!label) continue;
+      shown++;
+      const face = CUBE_FACES.find((f) => f.preset === label.preset)!;
+      expect(apply(cubeMatrix(turn), [...face.normal] as Vec)[2]).toBeGreaterThanOrEqual(0.75);
+      const [x, yy] = labelRight(turn, label.preset, label.degrees);
+      expect(yy).toBeCloseTo(0, 4);
+      expect(x).toBeGreaterThan(0);
+      expect(label.degrees).toBeGreaterThan(-180);
+      expect(label.degrees).toBeLessThanOrEqual(180);
+    }
+    // Most views have a face that looks at the camera.
+    expect(shown).toBeGreaterThan(100);
   });
 });

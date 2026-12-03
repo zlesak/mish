@@ -29,12 +29,6 @@
       "right": "Vpravo: pohled z {axis}",
       "down": "Dolů: pohled z {axis}"
     },
-    "edge": {
-      "up": "Horní hrana: pohled z {axis}",
-      "left": "Levá hrana: pohled z {axis}",
-      "right": "Pravá hrana: pohled z {axis}",
-      "down": "Dolní hrana: pohled z {axis}"
-    },
     "fullscreen": "Celá obrazovka",
     "exitFullscreen": "Ukončit celou obrazovku",
     "shortcut": "{label} ({key})",

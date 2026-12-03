@@ -11,16 +11,18 @@
 }
 
 .stage {
-  /* The view cube's size (VUI R2: about 96 px, its labels legible) and its block with the arrows around it (#280:
-     24 px arrows that reach 4 px into the cube's box, 136 px in all), shared with the rail, which leaves the block its
-     width, and with the narrow appearance panel, which opens below it. The overlays' layer: the left rail above the
-     camera panel (DEVCR M1). */
-  --cube-face: 4rem;
-  --cube-box: calc(var(--cube-face) * 1.5);
+  /* The view cube's size (#287: 48 px, 64 px before) and its block: the box with the 24 px arrows on its edges (96 px;
+     136 px before, with the arrows around it), shared with the rail, which leaves the block its width, and with the
+     narrow appearance panel, which opens below it. The overlays' layer: the left rail above the camera panel (DEVCR
+     M1). */
+  --cube-face: 3rem;
   --cube-arrow: 1.5rem;
-  --cube-block: calc(var(--cube-box) + 2 * var(--cube-arrow) - 0.5rem);
+  --cube-box: calc(var(--cube-face) + 2 * var(--cube-arrow));
+  --cube-block: var(--cube-box);
   --rail-layer: 1;
 
+  /* #287: the view cube starts folded on a narrow stage – the stage's own width, not the window's. */
+  container: stage / inline-size;
   position: relative;
   display: grid;
   grid-template-areas: 'stack';
@@ -370,15 +372,17 @@
 
 /* View cube (VUI): the model's axes as a CSS 3D cube, top right, turned with the camera (ViewCube, cubeGeometry.ts).
    Its faces are buttons; faces turned away are hidden and take no clicks, the rest of its box lets drags through. A
-   face seen head-on is 4rem (--cube-face on .stage), the face nearest the viewer never smaller than 4rem / √3 ≈ 37 px;
-   a face seen at a steep angle can be a sliver (+Y in the default view, about 15 px): the accepted WCAG 2.5.8
-   exception – every face is also in the tab order and has its key (VUI R2, DEVCR m4). No transitions: it follows the
-   camera, which already respects reduced motion.
-   #280: four arrows around the cube lead to the neighbouring faces (looking straight at a face, the others are behind
-   it). The block is the cube's box plus the arrows' lanes, 136 px: with the opened camera panel below it (172 px with
-   its margin) it still fits the stage's smallest height (20rem). */
+   face seen head-on is 3rem (--cube-face on .stage, #287: 4rem before), the face nearest the viewer never smaller than
+   3rem / √3 ≈ 28 px; a face seen at a steep angle can be a sliver: the accepted WCAG 2.5.8 exception – every face is
+   also in the tab order and has its key (VUI R2, DEVCR m4). No transitions: it follows the camera, which already
+   respects reduced motion.
+   #287: one compact block, the cube's box (6rem): the four arrows lie on its edges, "Výchozí pohled" and the toggle in
+   its top corners. Folded, the block is the toggle alone, an orientation icon. */
 .viewCube {
   --cube-half: calc(var(--cube-face) / 2);
+
+  /* Read by ViewCube: whether the cube starts folded (#287). Closed on a narrow stage (the container query below). */
+  --cube-default: open;
 
   /* On the rail's layer and after it in the DOM: the caption of a focused face stays above an open "Vzhled", which
      opens just below the cube on a phone (DEVCR R2 m2). */
@@ -386,8 +390,13 @@
   z-index: var(--rail-layer);
   place-self: start end;
   margin: var(--mish-space-2);
-  padding: calc(var(--cube-arrow) - 0.25rem);
   pointer-events: none;
+}
+
+@container stage (width < 40rem) {
+  .viewCube {
+    --cube-default: closed;
+  }
 }
 
 .cubeSpace {
@@ -399,13 +408,19 @@
   border-radius: var(--mish-radius-md);
 }
 
+.cubeSpace[hidden] {
+  display: none;
+}
+
 /* Focus may sit on a face turned away: the whole cube shows the ring, the caption names the face. */
 .viewCube:has(.cubeFace:focus-visible) .cubeSpace {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
-/* An arrow: 24 px deep (WCAG 2.5.8), 44 px along the cube's side, on a plate of its own – it lies over the model. */
+/* An arrow on an edge of the box (#287): 24 px deep (WCAG 2.5.8), 44 px along the side, on a plate of its own – it lies
+   over the cube's corners. Hidden, and letting the pointer through, until the pointer is over the cube or the focus in
+   it: a face under it stays pressable. */
 .cubeArrow {
   position: absolute;
   display: grid;
@@ -415,11 +430,27 @@
   padding: 0;
   color: var(--mish-color-ink);
   cursor: pointer;
-  pointer-events: auto;
-  background: color-mix(in srgb, var(--mish-color-surface) 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--mish-color-surface) 80%, transparent);
   border: var(--mish-border-width) solid color-mix(in srgb, var(--mish-color-border-strong) 70%, transparent);
   border-radius: var(--mish-radius-md);
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(0.125rem);
+}
+
+.cubeArrow:hover {
+  background: var(--mish-color-info-bg);
+}
+
+.cubeArrow:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.viewCube:hover .cubeArrow,
+.viewCube:focus-within .cubeArrow {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .cubeArrow[data-arrow='up'],
@@ -455,101 +486,18 @@
   block-size: 1rem;
 }
 
-/* An edge of the face in front (#280), while the view is face-on: a strip 24 px deep across the edge – half on the
-   face, half outside it – and 40 px long: the face's side without its corners, where two strips would lie over each
-   other. Clear until pointed at, with a small grip on the outside to show it. */
-.cubeEdge {
-  --edge-depth: var(--cube-arrow);
-  --edge-length: calc(var(--cube-face) - var(--edge-depth));
-  --edge-start: calc(50% - var(--cube-half) - var(--edge-depth) / 2);
-  --edge-end: calc(50% + var(--cube-half) - var(--edge-depth) / 2);
+/* Touch (#287): no hover to show the arrows, and a tap on the cube means its face – a drag turns the model. The arrows
+   stay in the tab order (a keyboard on a tablet): the focused one shows. */
+@media (pointer: coarse) {
+  .viewCube:hover .cubeArrow,
+  .viewCube:focus-within .cubeArrow {
+    opacity: 0;
+    pointer-events: none;
+  }
 
-  position: absolute;
-  padding: 0;
-  cursor: pointer;
-  pointer-events: auto;
-  background: transparent;
-  border: 0;
-  border-radius: var(--mish-radius-sm);
-}
-
-.cubeEdge::after {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  background: var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-sm);
-  content: '';
-}
-
-.cubeEdge[data-edge='up'],
-.cubeEdge[data-edge='down'] {
-  inset-inline-start: calc(50% - var(--edge-length) / 2);
-  inline-size: var(--edge-length);
-  block-size: var(--edge-depth);
-}
-
-.cubeEdge[data-edge='left'],
-.cubeEdge[data-edge='right'] {
-  inset-block-start: calc(50% - var(--edge-length) / 2);
-  inline-size: var(--edge-depth);
-  block-size: var(--edge-length);
-}
-
-.cubeEdge[data-edge='up'] {
-  inset-block-start: var(--edge-start);
-}
-
-.cubeEdge[data-edge='down'] {
-  inset-block-start: var(--edge-end);
-}
-
-.cubeEdge[data-edge='left'] {
-  inset-inline-start: var(--edge-start);
-}
-
-.cubeEdge[data-edge='right'] {
-  inset-inline-start: var(--edge-end);
-}
-
-/* The grip: a short bar just outside the face's edge. */
-.cubeEdge[data-edge='up']::after,
-.cubeEdge[data-edge='down']::after {
-  inline-size: 50%;
-  block-size: 0.25rem;
-}
-
-.cubeEdge[data-edge='left']::after,
-.cubeEdge[data-edge='right']::after {
-  inline-size: 0.25rem;
-  block-size: 50%;
-}
-
-.cubeEdge[data-edge='up']::after {
-  inset-block: 0.25rem auto;
-}
-
-.cubeEdge[data-edge='down']::after {
-  inset-block: auto 0.25rem;
-}
-
-.cubeEdge[data-edge='left']::after {
-  inset-inline: 0.25rem auto;
-}
-
-.cubeEdge[data-edge='right']::after {
-  inset-inline: auto 0.25rem;
-}
-
-.cubeArrow:hover,
-.cubeEdge:hover {
-  background: var(--mish-color-info-bg);
-}
-
-.cubeArrow:focus-visible,
-.cubeEdge:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: calc(-1 * var(--mish-focus-width));
+  .viewCube .cubeArrow:focus-visible {
+    opacity: 1;
+  }
 }
 
 .cube {
@@ -567,7 +515,7 @@
   padding: 0;
   color: var(--mish-color-ink);
   font-family: var(--mish-text-label-family);
-  font-size: var(--mish-text-h3-size);
+  font-size: var(--mish-text-label-size);
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -583,33 +531,66 @@
   background: color-mix(in srgb, var(--mish-color-info-bg) 75%, transparent);
 }
 
-/* The toggle of the cube (collapsible like the camera panel): in the block's top right corner, alone when closed. */
-.cubeToggle.cubeToggle {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  min-inline-size: 1.75rem;
-  min-block-size: 1.75rem;
-  padding: 0;
-  pointer-events: auto;
-}
-
-.viewCube[data-open='false'] {
-  padding: 0;
-}
-
-.viewCube[data-open='false'] .cubeToggle.cubeToggle {
-  position: static;
-}
-
 .cubeFace:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
+/* The face's text (#287): turned in the face's plane so it reads level on the screen (--label-turn, written by
+   ViewCube with the camera's turn), and shown only on the face that looks at the camera – never squashed. */
+.cubeLabel {
+  display: block;
+  transform: rotate(var(--label-turn, 0deg));
+}
+
+.cubeFace:not([data-facing]) .cubeLabel {
+  visibility: hidden;
+}
+
+/* "Výchozí pohled" and the toggle in the box's top corners (the arrows leave them free), small and quiet. */
+.cubeCorner {
+  position: absolute;
+  inset-block-start: 0;
+  display: flex;
+  pointer-events: auto;
+}
+
+.cubeCorner[data-corner='start'] {
+  inset-inline-start: 0;
+}
+
+.cubeCorner[data-corner='end'] {
+  inset-inline-end: 0;
+}
+
+.cubeTool.cubeTool {
+  min-inline-size: var(--cube-arrow);
+  min-block-size: var(--cube-arrow);
+  padding: 0;
+  background: color-mix(in srgb, var(--mish-color-surface) 80%, transparent);
+}
+
+/* Their tooltips below them: above, the stage's top edge would clip them. */
+.viewCube .tooltip {
+  inset-block: calc(100% + var(--mish-space-1)) auto;
+}
+
+/* Folded: the orientation icon alone, 2.5rem, in the stage's corner. */
+.viewCube[data-open='false'] .cubeCorner {
+  position: static;
+}
+
+.viewCube[data-open='false'] .cubeToggle.cubeToggle {
+  min-inline-size: 2.5rem;
+  min-block-size: 2.5rem;
+  border-radius: var(--mish-radius-md);
+  box-shadow: var(--mish-shadow-raised);
+}
+
 /* Below the cube, right-aligned with it, so it stays inside the stage (which clips). */
 .cubeCaption {
   position: absolute;
+  z-index: var(--rail-layer);
   inset-block-start: calc(100% + var(--mish-space-1));
   inset-inline-end: 0;
   padding-block: var(--mish-space-1);
