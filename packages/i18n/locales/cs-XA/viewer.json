@@ -2,7 +2,7 @@
   "scene": {
     "label": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá⟧",
     "labelWithName": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá: {name}⟧",
-    "hint": "⟦Kláávěšňííčě: šíípký óóťáčěějí móóďělěěm, Šhífť + šíípký jíím póšóóůváájí, + áá − příblíížůjíí, Ř vřáťíí výčhóóží póóhlěď, ÓÓ žáměěří výýbřáňóóů óóblášť, P, B, H áá Ž ůkáážóůů móďěěl žěpřěěďů, žbóóků, šhóóřá áá žěžááďů, F přěěpňě čěělóůů óbřáážóvkůů.⟧"
+    "hint": "⟦Kláávěšňííčě: šíípký óóťáčěějí móóďělěěm, Šhífť + šíípký jíím póšóóůváájí, + áá − příblíížůjíí, Ř vřáťíí výčhóóží póóhlěď, ÓÓ žáměěří výýbřáňóóů óóblášť, P, B, H áá Ž ůkáážóůů móďěěl ž óšýý +Ž, +X, +Ý áá −Ž, Šhífť + B áá Šhífť + H ž óóšý −X áá −Ý, F přěěpňě čěělóůů óbřáážóvkůů.⟧"
   },
   "controls": {
     "group": "⟦ÓÓvláďááňí móóďělůů⟧",
@@ -22,11 +22,8 @@
     "panLeft": "⟦Póóšůňóóůť vlěěvó⟧",
     "panRight": "⟦Póóšůňóóůť vpřáávó⟧",
     "focusArea": "⟦Žááměřííť óbláášť⟧",
-    "views": "⟦Přěěďvólěěňé póóhlěďýý⟧",
-    "viewFront": "⟦Žěěpřěďůů⟧",
-    "viewSide": "⟦Žbóóků⟧",
-    "viewTop": "⟦Šhóóřá⟧",
-    "viewBack": "⟦Žěěžáďůů⟧",
+    "viewCube": "⟦Póóhlěďýý ž óš X, ÝÝ á Ž⟧",
+    "viewFrom": "⟦Póóhlěď ž {axis}⟧",
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
     "shortcut": "⟦{label} ({key})⟧"
@@ -34,6 +31,7 @@
   "appearance": {
     "show": "⟦Žóóbřážííť vžhlěď⟧",
     "hide": "⟦Škřýýť vžhlěď⟧",
+    "group": "⟦Vžhlěěď ščéňýý⟧",
     "opacity": "⟦Přůůhlěďňóóšť žvýřáážňěňíí⟧",
     "opacityValue": "⟦{value, number} %⟧",
     "background": "⟦Póóžáďíí⟧",
@@ -69,6 +67,13 @@
   "fallback": {
     "title": "⟦3Ď ščééňů ňěělžě žóóbřážííť⟧",
     "body": "⟦Vááš přóhlíížěč ňěěpóďpóóřůjěě WěbGL 2, kťěěřé 3Ď ščééňá póóťřěbůůjě. Póóůžííjťě áákťůáálňí Čhřóómě, ĚĚďgě, Fíířěfóóx ňěbóó Šáfááří. ÓÓblášťíí móďěělů můůžěťěě výbíířáť v šěěžňámůů.⟧"
+  },
+  "textures": {
+    "label": "⟦Ťěěxťůřáá móďěělů⟧",
+    "placeholder": "⟦Hlěěďáť ťěěxťůřůů…⟧",
+    "open": "⟦Žóóbřážííť ťěxťůůřý⟧",
+    "results": "⟦{count,plural,one{# ťěěxťůřáá} few{# ťěěxťůřýý} other{# ťěěxťůř} =0{Žááďňá ťěěxťůřáá}}⟧",
+    "none": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňá ťěěxťůřáá.⟧"
   },
   "areas": {
     "label": "⟦ÓÓblášťíí móďěělů⟧",

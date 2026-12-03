@@ -15,11 +15,15 @@ const MIN_DISTINCT_COLOURS = 50;
 /** Distinct colours in a screenshot of the canvas, decoded in the page (no PNG decoder in the repo). */
 async function canvasColours(page: Page): Promise<number> {
   // Only the middle of the canvas, where the fitted model is: the control panel overlaps the bottom-right corner
-  // and would add colours of its own.
+  // and would add colours of its own. The overlays at the top (comboboxes, appearance, view cube, VUI) may reach into
+  // the middle on a narrow stage: hidden for the shot, so only the model's own colours count.
   const box = await page.locator('canvas[role="application"]').boundingBox();
   if (!box) return 0;
   const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
+  const overlays = page.locator('[data-scene-overlay]');
+  await overlays.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.visibility = 'hidden')));
   const png = (await page.screenshot({ clip })).toString('base64');
+  await overlays.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.visibility = '')));
   return page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -66,6 +70,12 @@ async function clippedTooltips(page: Page): Promise<string[]> {
 
 /** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
 const PHONE = { width: 393, height: 852 };
+/** Stories tagged `viewport-640` and `viewport-320` (VUI R2): 1280 × 900 at 200 % zoom, and the smallest phone. */
+const VIEWPORTS: Record<string, { width: number; height: number }> = {
+  'viewport-393': PHONE,
+  'viewport-640': { width: 640, height: 450 },
+  'viewport-320': { width: 320, height: 568 },
+};
 let defaultViewport: { width: number; height: number } | null = null;
 
 const config: TestRunnerConfig = {
@@ -73,7 +83,8 @@ const config: TestRunnerConfig = {
   async preVisit(page, context) {
     defaultViewport ??= page.viewportSize();
     const { tags } = await getStoryContext(page, context);
-    if (tags.includes('viewport-393')) await page.setViewportSize(PHONE);
+    const sized = tags.find((tag) => tag in VIEWPORTS);
+    if (sized) await page.setViewportSize(VIEWPORTS[sized]!);
     else if (defaultViewport) await page.setViewportSize(defaultViewport);
   },
   async postVisit(page, context) {

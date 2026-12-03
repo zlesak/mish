@@ -182,7 +182,7 @@ test(
     expect(await areaHighlights(page)).toBe(0);
 
     // #243: the areas belong to the other texture of the seeded model; the main texture offers none.
-    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
     await chooseArea(page, texts.viewer.areas.label, AREAS[0]);
     await expect
       .poll(() => areaHighlights(page), { message: 'the viewer drew no area highlight', timeout: 15_000 })
@@ -210,7 +210,7 @@ test(
     const box = areaCombobox(page, texts.viewer.areas.label);
     await expect(box).toHaveCount(0);
 
-    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
     await box.click();
     await expect(page.getByRole('option')).toHaveText([...AREAS]);
     await box.press('Escape');
@@ -230,8 +230,9 @@ test(
     await expect(box).toHaveValue(AREAS[1]);
     await expect(selected).toBeVisible();
 
-    // A click outside the model (the stage corner) keeps it too.
-    await page.mouse.click(canvas.x + 4, canvas.y + 4);
+    // A click outside the model (the stage's bottom left corner; the top corners hold the comboboxes and the view cube,
+    // VUI) keeps it too.
+    await page.mouse.click(canvas.x + 4, canvas.y + canvas.height - 4);
     await expect(box).toHaveValue(AREAS[1]);
   },
 );
@@ -252,7 +253,7 @@ test(
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.skip(!webgl2, `${browserName} has no WebGL 2 here`);
     await expectTexturedModel(page);
-    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
     const BLUE = [0, 0, 255] as const;
     // The default view: the equator in the middle, not the south pole (the check below can tell the two apart).
     await expect.poll(() => centreShareOf(page, [0, 255, 0]), { timeout: 10_000 }).toBeGreaterThan(0.9);
@@ -302,7 +303,10 @@ for (const [width, colorScheme] of [
       await toggle.click();
       await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toBeVisible();
       await expect(page.getByRole('button', { name: texts.viewer.controls.panUp })).toBeVisible();
-      // #268: opened, the whole panel (pads, views, appearance) still covers at most a minor part of the model (both
+      // VUI: the comboboxes sit above the model, not over it.
+      const texture = (await page.getByRole('combobox', { name: texts.viewer.textures.label }).boundingBox())!;
+      expect(texture.y + texture.height).toBeLessThanOrEqual(canvas.y + 1);
+      // #268: opened, the whole panel (pads) still covers at most a minor part of the model (both
       // measured now: opening may have scrolled the page).
       const open = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
       canvas = (await sceneCanvas(page).boundingBox())!;
@@ -322,7 +326,22 @@ for (const [width, colorScheme] of [
 }
 
 /** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
-const canvasShot = async (page: Page) => (await sceneCanvas(page).screenshot()).toString('base64');
+/**
+ * The scene's own picture. The overlays over the canvas (comboboxes, "Vzhled", view cube; `data-scene-overlay`) are
+ * hidden for the shot: on the stack 2 px of the palette icon came out different in every element shot, which kept
+ * `settledShot` from ever settling (VUI R4), and a turned cube must not stand in for a moved camera.
+ */
+const canvasShot = async (page: Page) => {
+  const overlays = page.locator('[data-scene-overlay]');
+  const show = (visibility: string) =>
+    overlays.evaluateAll((els, v) => els.forEach((el) => ((el as HTMLElement).style.visibility = v)), visibility);
+  await show('hidden');
+  try {
+    return (await sceneCanvas(page).screenshot()).toString('base64');
+  } finally {
+    await show('');
+  }
+};
 
 /**
  * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
@@ -344,9 +363,10 @@ const settledShot = async (page: Page) => {
   return last;
 };
 
-// #268 keyboard only on the seeded model: from the area combobox back to the canvas with Shift+Tab (no trap on the way),
-// the canvas keys pan and pick a preset view, O and the panel's "Zaměřit oblast" fly to the selected area (the
-// highlight is applied again, the viewer's mark counts it), F enters and leaves fullscreen.
+// #268 keyboard only on the seeded model: from the area combobox Tab walks the rest of the stage (appearance, the view
+// cube's faces, the panel) and leaves it, Shift+Tab comes back to the canvas (no trap either way), the canvas keys pan
+// and pick preset views (VUI: Shift + B too), O and the panel's "Zaměřit oblast" fly to the selected area (the viewer's
+// mark counts the arrivals), F enters and leaves fullscreen.
 test(
   'keyboard only: canvas shortcuts, focusing the selected area and fullscreen, no focus trap',
   { tag: ['@models', '@stack'] },
@@ -362,26 +382,38 @@ test(
     await page.goto(seededPath());
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     await expectTexturedModel(page);
-    await showTexture(page, AREAS_TEXTURE, texts.models.detail.textures);
+    await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
     await chooseArea(page, texts.viewer.areas.label, AREAS[1]);
     await expect.poll(() => areaHighlights(page), { timeout: 15_000 }).toBe(1);
     // Choosing the area flew the camera there (one arrival; reduced motion: at once).
     await expect.poll(async () => (await areaFocusArrivals(page)).length, { timeout: 15_000 }).toBe(1);
 
-    // Shift+Tab from the combobox walks the panel backwards and reaches the canvas; nothing is visited twice.
-    const visited: string[] = [];
-    for (let i = 0; i < 40; i++) {
-      await page.keyboard.press('Shift+Tab');
-      const here = await page.evaluate(() => {
+    // Tab from the combobox walks the rest of the stage and leaves it; nothing is visited twice.
+    const here = () =>
+      page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
-        return el ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.textContent ?? ''}` : '';
+        const name = el ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.textContent ?? ''}` : '';
+        return { name, inStage: !!el?.closest('[data-tip-bounds]') };
       });
-      if (here.startsWith('CANVAS')) break;
-      visited.push(here);
+    const visited: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      const { name, inStage } = await here();
+      if (!inStage) break;
+      visited.push(name);
+    }
+    expect((await here()).inStage, 'Tab never left the stage').toBe(false);
+    expect(new Set(visited).size, `visited twice: ${visited.join(' | ')}`).toBe(visited.length);
+    expect(visited).toContain(`BUTTON:${texts.viewer.appearance.show}`);
+    for (const axis of ['+X', '−X', '+Y', '−Y', '+Z', '−Z']) {
+      expect(visited).toContain(`BUTTON:${texts.viewer.controls.viewFrom.replace('{axis}', axis)}`);
+    }
+    expect(visited).toContain(`BUTTON:${texts.viewer.controls.focusArea}`);
+    // Shift+Tab comes back through the stage to the canvas.
+    for (let i = 0; i < 60 && !(await sceneCanvas(page).evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press('Shift+Tab');
     }
     await expect(sceneCanvas(page)).toBeFocused();
-    expect(new Set(visited).size, `visited twice: ${visited.join(' | ')}`).toBe(visited.length);
-    expect(visited).toContain(`BUTTON:${texts.viewer.controls.focusArea}`);
 
     // Pan and a preset view change the picture.
     let before = await settledShot(page);
@@ -389,7 +421,10 @@ test(
     await expect.poll(() => canvasShot(page), { message: 'Shift+← did not pan' }).not.toBe(before);
     before = await settledShot(page);
     await page.keyboard.press('h');
-    await expect.poll(() => canvasShot(page), { message: 'H did not show the top view' }).not.toBe(before);
+    await expect.poll(() => canvasShot(page), { message: 'H did not show the +Y view' }).not.toBe(before);
+    before = await settledShot(page);
+    await page.keyboard.press('Shift+B');
+    await expect.poll(() => canvasShot(page), { message: 'Shift+B did not show the −X view' }).not.toBe(before);
 
     // O flies back to the selected area (CAM's focusSelectedArea): one more arrival, the highlight is not redrawn.
     await page.keyboard.press('o');
@@ -418,5 +453,60 @@ test(
     await expect(stage).not.toHaveAttribute('data-fullscreen');
     await expect(page.getByText(catalogText('viewer:error.title'))).toHaveCount(0);
     expect(errors).toEqual([]);
+  },
+);
+
+// VUI: the view cube in the scene's top right corner turns with the camera; a press on a face shows the model from
+// that axis, and then that face is the one in front (the middle of the cube belongs to it).
+test(
+  'the view cube: a face shows the model from its axis and then faces the viewer',
+  // In every engine (DEVCR m6): the faces are CSS 3D (preserve-3d, backface-visibility), hit-tested by each browser.
+  { tag: ['@models', '@cross-browser', '@stack'] },
+  async ({ page, context, browserName }) => {
+    // Headless Firefox on the GPU-less runner has no WebGL 2 (see the test above): no scene, so no cube to press.
+    test.skip(browserName === 'firefox', 'no WebGL 2 in headless Firefox on the runner');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expectTexturedModel(page);
+    const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
+    // An element shot of the canvas (taller than the window) scrolls the page; the cube sits at the stage's top edge,
+    // so it is brought fully into view before every hit test and press (VUI R4).
+    const showCube = () => cube.evaluate((root) => root.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    const frontFace = () =>
+      cube.evaluate((root) => {
+        root.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const box = root.querySelector('[data-testid="view-cube"]')!.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return hit?.getAttribute('aria-label') ?? null;
+      });
+    const name = (axis: string) => texts.viewer.controls.viewFrom.replace('{axis}', axis);
+    // The default view looks from the front left: +Z is in the middle of the cube.
+    expect(await frontFace()).toBe(name('+Z'));
+    const before = await settledShot(page);
+    // The −X face is visible on the left in the default view: press it where it is drawn – and that point must be
+    // the face itself, not the canvas, another face or an overlay (a face that looks pressable but is not).
+    await showCube();
+    const minusX = (await cube.getByRole('button', { name: name('−X') }).boundingBox())!;
+    const press = { x: minusX.x + minusX.width / 3, y: minusX.y + minusX.height / 2 };
+    const hit = await page.evaluate(({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      return element ? (element.getAttribute('aria-label') ?? `${element.tagName}.${element.className}`) : null;
+    }, press);
+    expect(hit, `what lies at the −X face (${Math.round(press.x)}, ${Math.round(press.y)})`).toBe(name('−X'));
+    await page.mouse.click(press.x, press.y);
+    await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
+    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
+    // A drag beside the cube (not on a face) still turns the model.
+    const moved = await settledShot(page);
+    await showCube();
+    const box = (await cube.boundingBox())!;
+    await page.mouse.move(box.x - 40, box.y + box.height + 40);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 140, box.y + box.height + 60, { steps: 8 });
+    await page.mouse.up();
+    await expect
+      .poll(() => canvasShot(page), { message: 'a drag next to the cube did not turn the model' })
+      .not.toBe(moved);
   },
 );

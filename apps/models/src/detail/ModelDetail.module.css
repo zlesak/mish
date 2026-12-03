@@ -22,35 +22,6 @@
   gap: var(--mish-space-3);
 }
 
-.textures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-}
-
-.texture {
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-3);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-pill);
-  background: var(--mish-color-surface);
-  color: var(--mish-color-ink);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  cursor: pointer;
-}
-
-.texture[aria-pressed='true'] {
-  border-color: var(--mish-color-navy);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
-}
-
-.texture:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
-}
-
 .crumbs a {
   color: var(--mish-color-navy);
 }

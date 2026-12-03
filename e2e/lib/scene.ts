@@ -102,11 +102,15 @@ export const areaFocusArrivals = (page: Page) =>
 export const areaHighlights = (page: Page): Promise<number> =>
   page.evaluate((mark) => performance.getEntriesByName(mark).length, AREA_HIGHLIGHTED);
 
-/** The texture switch above the scene of the models detail: shows the texture whose name matches (#243). */
-export async function showTexture(page: Page, name: RegExp, groupName: string): Promise<void> {
-  const button = page.getByRole('group', { name: groupName }).getByRole('button', { name });
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+/**
+ * The texture switch of the models detail (#243; VUI: the viewer's texture combobox in the scene): shows the texture
+ * whose name matches, chosen in the list the way a mouse user does.
+ */
+export async function showTexture(page: Page, name: RegExp, label: string): Promise<void> {
+  const box = page.getByRole('combobox', { name: label });
+  await box.click();
+  await page.getByRole('option', { name }).click();
+  await expect(box).toHaveValue(name);
 }
 
 /** The area combobox of the viewer (#243), by its label from the viewer catalog. */

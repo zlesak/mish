@@ -22,12 +22,17 @@ import {
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase } from '../scene/types';
+import { AppearancePanel } from './AppearancePanel';
 import { AreaList } from './AreaList';
 import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
 import { areaText, findArea, offeredAreas, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
+import { TextureList, type TextureChoice } from './TextureList';
+import { ViewCube } from './ViewCube';
+import { DEFAULT_CAMERA_TURN, cubeTransform, type CameraTurn } from './cubeGeometry';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
+import { useRailRoom } from './railRoom';
 import { isWebGL2Available } from './webgl';
 import styles from './ModelViewer.module.css';
 
@@ -44,6 +49,14 @@ export interface ModelViewerProps {
    * offered and a selected area is highlighted on the main texture.
    */
   activeTextureId?: string | null;
+  /**
+   * Textures the user can switch between (VUI): the main one (`id: null`) and other textures, with their names. With
+   * more than one, the viewer shows the texture combobox above the area combobox (in the scene, so also in
+   * fullscreen); a choice calls `onTextureChange` and the host passes the new `activeTextureId`. Hosts without a
+   * texture switch (a chapter, a quiz) pass nothing.
+   */
+  textures?: readonly TextureChoice[];
+  onTextureChange?: (textureId: string | null) => void;
   /** Areas of the model (all textures); the viewer offers those of the shown texture (`activeTextureId`). */
   areas?: readonly ViewerArea[];
   /**
@@ -76,8 +89,9 @@ export interface ModelViewerProps {
    */
   onUnavailable?: (modelId: string) => void;
   /**
-   * The area combobox under the scene (#243): shown (default). `collapsible` (M2-8, a chapter on a phone) is kept for
-   * hosts and means the same – the combobox is one line, so it no longer needs folding. `hidden`: no combobox, for a
+   * The area combobox in the scene's top left corner (#243, VUI; above the model on a phone): shown (default).
+   * `collapsible` (M2-8, a chapter on a phone) is kept for hosts and means the same – the combobox is one line, so it
+   * no longer needs folding. `hidden`: no combobox, for a
    * host with its own control of the same selection (the quiz player's letter radios, M3-9) – the selection, its
    * announcement and the correct-area note stay.
    */
@@ -217,6 +231,8 @@ function ViewerFallback({
   areaList,
   areaLabels = 'names',
   correctArea,
+  textures = [],
+  onTextureChange,
   ref,
 }: ModelViewerProps) {
   const { t } = useTranslation('viewer');
@@ -243,6 +259,9 @@ function ViewerFallback({
         {t('fallback.body')}
       </Notification>
       {poster ? <img className={styles.poster} src={poster.src} alt={poster.alt} /> : null}
+      {onTextureChange ? (
+        <TextureList textures={textures} activeTextureId={activeTextureId ?? null} onSelect={onTextureChange} />
+      ) : null}
       {areaList === 'hidden' ? null : (
         <AreaList
           areas={offeredAreas(areas, activeTextureId)}
@@ -317,6 +336,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     areaLabels = 'names',
     correctArea,
     highlightOn = 'main',
+    textures = [],
+    onTextureChange,
     onRetry,
     ref,
   } = props;
@@ -337,6 +358,11 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
+  /** The view cube follows the camera (VUI): the scene's turns go straight into the cube's transform. */
+  const cubeRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  useRailRoom(railRef);
+  const turnRef = useRef<CameraTurn>(DEFAULT_CAMERA_TURN);
   /** A highlight requested from outside for a model that is not active yet (#48). */
   const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);
   const activeMissing = !!activeModelId && !models.some((m) => m.id === activeModelId);
@@ -401,6 +427,10 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         // #242: only a click on an area changes the selection; another colour (a gap between areas) keeps it.
         if (area) selectArea(area, pick);
         else setUnmatchedPick(true);
+      },
+      onCameraTurn: (turn) => {
+        turnRef.current = turn;
+        if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turn);
       },
       onModelRendered: (modelId) => {
         setRenderedModelId(modelId);
@@ -601,6 +631,30 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const shownStatus = awaitingModel ? 'loading' : status;
   const loading = shownStatus === 'loading' || shownStatus === 'starting';
 
+  // The comboboxes of the scene (VUI): the texture switch of a host that has one, then the areas of the shown texture.
+  const textureList = onTextureChange ? (
+    <TextureList textures={textures} activeTextureId={activeTextureId} onSelect={onTextureChange} />
+  ) : null;
+  const areaCombobox =
+    props.areaList === 'hidden' ? null : (
+      <AreaList
+        areas={offeredAreas(areas, textureSwitch)}
+        areaLabels={areaLabels}
+        selected={highlight ?? null}
+        onSelect={(area) => selectArea(area)}
+      />
+    );
+  const hasTextureList = !!onTextureChange && textures.length > 1;
+  const hasAreaList =
+    props.areaList !== 'hidden' && visibleAreas(offeredAreas(areas, textureSwitch), areaLabels).length > 0;
+  const pickers =
+    hasTextureList || hasAreaList ? (
+      <>
+        {textureList}
+        {areaCombobox}
+      </>
+    ) : null;
+
   // The viewer's own notices: below the stage, or over it in fullscreen, where nothing outside the fullscreen element
   // is shown (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
   const notices = (
@@ -658,6 +712,12 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           data-tip-bounds=""
           data-fullscreen={fullscreen.mode ?? undefined}
           onKeyDown={onStageKeyDown}
+          // The stage clips (overflow: hidden), which still lets the browser scroll it to bring a focused element into
+          // view: a view cube face turned away reaches past the edge, and tabbing to it shifted the whole stage (VUI).
+          onScroll={(event) => {
+            event.currentTarget.scrollTop = 0;
+            event.currentTarget.scrollLeft = 0;
+          }}
         >
           <div ref={canvasHostRef} className={styles.canvasHost} />
           {loading && progress ? (
@@ -676,11 +736,24 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
               </Button>
             </div>
           ) : null}
+          {/* Over the model (VUI), after the canvas in the DOM: the left rail (texture and area comboboxes, then the
+            appearance panel; one column, so they never overlap), the view cube top right, the camera panel bottom
+            right. On a phone the comboboxes sit above the model instead (CSS). */}
+          <div ref={railRef} className={styles.rail} data-scene-overlay="">
+            {pickers ? (
+              <div className={styles.pickers} data-testid="scene-pickers">
+                {pickers}
+              </div>
+            ) : null}
+            <AppearancePanel
+              maskOpacity={maskOpacity}
+              onMaskOpacityChange={changeOpacity}
+              onBackgroundChange={changeBackground}
+            />
+          </div>
+          <ViewCube actions={actions} cubeRef={cubeRef} turnRef={turnRef} />
           <ViewerControls
             actions={actions}
-            maskOpacity={maskOpacity}
-            onMaskOpacityChange={changeOpacity}
-            onBackgroundChange={changeBackground}
             onFocusArea={focusArea}
             canFocusArea={canFocusArea}
             fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
@@ -711,14 +784,6 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         <div className={styles.notices}>{notices}</div>
       </div>
 
-      {props.areaList === 'hidden' ? null : (
-        <AreaList
-          areas={offeredAreas(areas, textureSwitch)}
-          areaLabels={areaLabels}
-          selected={highlight ?? null}
-          onSelect={(area) => selectArea(area)}
-        />
-      )}
       <p className={styles.announcement} role="status">
         {selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null)}
       </p>

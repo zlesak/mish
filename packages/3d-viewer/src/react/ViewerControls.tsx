@@ -1,13 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -21,6 +12,7 @@ import {
   Maximize,
   Minimize,
   Minus,
+  Palette,
   Plus,
   RotateCcw,
   type LucideIcon,
@@ -28,14 +20,7 @@ import {
 import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import {
-  ARIA_SHORTCUTS,
-  SHORTCUT_LABELS,
-  type CameraActions,
-  type ShortcutCommand,
-  type ViewPreset,
-} from '../scene/CameraActions';
-import type { BackgroundSpec } from '../scene/types';
+import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ShortcutCommand } from '../scene/CameraActions';
 import styles from './ModelViewer.module.css';
 
 type PadIconName =
@@ -56,7 +41,8 @@ type PadIconName =
   | 'panRight'
   | 'focus'
   | 'fullscreen'
-  | 'exitFullscreen';
+  | 'exitFullscreen'
+  | 'appearance';
 
 // Lucide (design system: Ikony), one component per icon so only these are bundled.
 const icons: Record<PadIconName, LucideIcon> = {
@@ -80,10 +66,11 @@ const icons: Record<PadIconName, LucideIcon> = {
   focus: Crosshair,
   fullscreen: Maximize,
   exitFullscreen: Minimize,
+  appearance: Palette,
 };
 
 /** Decorative glyph; the button's accessible name comes from `aria-label` (a glyph is not a name). */
-function PadIcon({ name, narrow = false }: { name: PadIconName; narrow?: boolean }) {
+export function PadIcon({ name, narrow = false }: { name: PadIconName; narrow?: boolean }) {
   const Glyph = icons[name];
   return (
     <Glyph
@@ -143,7 +130,14 @@ type IconButtonProps = Omit<ButtonProps, 'children' | 'aria-label'> & {
  * The tooltip shows on hover and keyboard focus, hides on Escape without moving the pointer (WCAG 1.4.13) and is
  * visual only (`aria-hidden`): the name is announced once, from `aria-label`.
  */
-function IconButton({ label, children, className, dismissOnPress = false, shortcut, ...props }: IconButtonProps) {
+export function IconButton({
+  label,
+  children,
+  className,
+  dismissOnPress = false,
+  shortcut,
+  ...props
+}: IconButtonProps) {
   const { t } = useTranslation('viewer');
   const tip = shortcut ? t('controls.shortcut', { label, key: SHORTCUT_LABELS[shortcut] }) : label;
   const [hovered, setHovered] = useState(false);
@@ -273,11 +267,6 @@ function PadButton({ icon, label, area, action, shortcut, repeat = true, isDisab
 export interface ViewerControlsProps {
   /** Camera operations of the scene (the keyboard on the canvas drives the same ones); `null` before init. */
   actions: CameraActions | null;
-  /** Highlight strength 0–1 (default 0.5). */
-  maskOpacity: number;
-  onMaskOpacityChange: (opacity: number) => void;
-  /** `null` = default background (the container's token colour). */
-  onBackgroundChange: (spec: BackgroundSpec | null) => void;
   /** "Zaměřit oblast" (#268): flies the camera back to the selected area. */
   onFocusArea?: () => void;
   /** An area is selected: without one "Zaměřit oblast" is disabled. */
@@ -286,70 +275,31 @@ export interface ViewerControlsProps {
   fullscreen?: { active: boolean; onToggle: () => void };
 }
 
-type BackgroundKind = 'default' | 'color' | 'image';
-
 /**
  * Model controls (port of the old GUIManager panel, extended in #268): a bar with the panel toggle and fullscreen, and
- * the panel – the rotate/zoom pad with "Výchozí pohled" in its middle, the pan pad with "Zaměřit oblast" in its
- * middle (level with it), the preset views and the appearance section (highlight transparency, background). Every
- * button names its canvas shortcut in its tooltip; the keyboard hint lives with the canvas. Texts from the `viewer`
- * namespace.
+ * the panel – the rotate/zoom pad with "Výchozí pohled" in its middle and the pan pad with "Zaměřit oblast" in its
+ * middle (level with it). The preset views are the view cube's faces and the appearance has its own panel on the left
+ * (VUI: `ViewCube`, `AppearancePanel`). Every button names its canvas shortcut in its tooltip; the keyboard hint lives
+ * with the canvas. Texts from the `viewer` namespace.
  */
-export function ViewerControls({
-  actions,
-  maskOpacity,
-  onMaskOpacityChange,
-  onBackgroundChange,
-  onFocusArea,
-  canFocusArea = false,
-  fullscreen,
-}: ViewerControlsProps) {
+export function ViewerControls({ actions, onFocusArea, canFocusArea = false, fullscreen }: ViewerControlsProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
   // #255: on a phone the panel starts folded – the model gets the width and height, touch rotates it anyway.
   const [open, setOpen] = useState(() => !isNarrowScreen());
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [background, setBackground] = useState<BackgroundKind>('default');
-  const [color, setColor] = useState('#000000');
-  const transparency = Math.round((1 - maskOpacity) * 100);
 
-  const ids = {
-    panel: `${id}-panel`,
-    appearance: `${id}-appearance`,
-    opacity: `${id}-opacity`,
-    background: `${id}-background`,
-    color: `${id}-color`,
-    image: `${id}-image`,
-  };
+  const ids = { panel: `${id}-panel` };
 
   const act = (name: Exclude<keyof CameraActions, 'view'>) => () => actions?.[name]();
-  const view = (preset: ViewPreset) => () => actions?.view(preset);
-  const views: { preset: ViewPreset; label: string }[] = [
-    { preset: 'front', label: t('controls.viewFront') },
-    { preset: 'side', label: t('controls.viewSide') },
-    { preset: 'top', label: t('controls.viewTop') },
-    { preset: 'back', label: t('controls.viewBack') },
-  ];
-
-  const changeBackground = (event: ChangeEvent<HTMLSelectElement>) => {
-    const kind = event.target.value as BackgroundKind;
-    setBackground(kind);
-    if (kind === 'default') onBackgroundChange(null);
-    if (kind === 'color') onBackgroundChange({ type: 'color', value: color });
-  };
-
-  const changeImage = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onBackgroundChange({ type: 'image', value: reader.result });
-    };
-    reader.readAsDataURL(file);
-  };
 
   return (
-    <div className={styles.controls} role="group" aria-label={t('controls.group')} data-open={open}>
+    <div
+      className={styles.controls}
+      role="group"
+      aria-label={t('controls.group')}
+      data-open={open}
+      data-camera-panel=""
+    >
       <div className={styles.bar}>
         <IconButton
           variant="quiet"
@@ -473,87 +423,6 @@ export function ViewerControls({
               action={act('panDown')}
             />
           </div>
-        </div>
-
-        <div className={styles.views} role="group" aria-label={t('controls.views')}>
-          {views.map(({ preset, label }) => (
-            <IconButton
-              key={preset}
-              label={label}
-              shortcut={`view:${preset}`}
-              className={styles.viewButton}
-              onPress={view(preset)}
-            >
-              {label}
-            </IconButton>
-          ))}
-        </div>
-
-        <Button
-          variant="secondary"
-          className={styles.wide}
-          aria-expanded={appearanceOpen}
-          aria-controls={ids.appearance}
-          onPress={() => setAppearanceOpen((v) => !v)}
-        >
-          {appearanceOpen ? t('appearance.hide') : t('appearance.show')}
-        </Button>
-
-        <div id={ids.appearance} className={styles.appearance} hidden={!appearanceOpen}>
-          <label htmlFor={ids.opacity} className={styles.label}>
-            {t('appearance.opacity')}
-          </label>
-          <div className={styles.row}>
-            <input
-              id={ids.opacity}
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={transparency}
-              className={styles.range}
-              onChange={(e) => onMaskOpacityChange(1 - Number(e.target.value) / 100)}
-            />
-            <output htmlFor={ids.opacity} className={styles.value}>
-              {t('appearance.opacityValue', { value: transparency })}
-            </output>
-          </div>
-
-          <label htmlFor={ids.background} className={styles.label}>
-            {t('appearance.background')}
-          </label>
-          <select id={ids.background} className={styles.field} value={background} onChange={changeBackground}>
-            <option value="default">{t('appearance.backgroundDefault')}</option>
-            <option value="color">{t('appearance.backgroundColor')}</option>
-            <option value="image">{t('appearance.backgroundImage')}</option>
-          </select>
-
-          {background === 'color' ? (
-            <>
-              <label htmlFor={ids.color} className={styles.label}>
-                {t('appearance.color')}
-              </label>
-              <input
-                id={ids.color}
-                type="color"
-                className={styles.field}
-                value={color}
-                onChange={(e) => {
-                  setColor(e.target.value);
-                  onBackgroundChange({ type: 'color', value: e.target.value });
-                }}
-              />
-            </>
-          ) : null}
-
-          {background === 'image' ? (
-            <>
-              <label htmlFor={ids.image} className={styles.label}>
-                {t('appearance.image')}
-              </label>
-              <input id={ids.image} type="file" accept="image/*" className={styles.field} onChange={changeImage} />
-            </>
-          ) : null}
         </div>
       </div>
     </div>

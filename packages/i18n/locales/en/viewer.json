@@ -2,7 +2,7 @@
   "scene": {
     "label": "Interactive 3D scene",
     "labelWithName": "Interactive 3D scene: {name}",
-    "hint": "Keyboard: arrows rotate the model, Shift + arrows pan it, + and − zoom, R restores the default view, O focuses the selected area, P, B, H and Z show the model from the front, side, top and back, F toggles fullscreen."
+    "hint": "Keyboard: arrows rotate the model, Shift + arrows pan it, + and − zoom, R restores the default view, O focuses the selected area, P, B, H and Z show the model from the +Z, +X, +Y and −Z axes, Shift + B and Shift + H from the −X and −Y axes, F toggles fullscreen."
   },
   "controls": {
     "group": "Model controls",
@@ -22,11 +22,8 @@
     "panLeft": "Pan left",
     "panRight": "Pan right",
     "focusArea": "Focus area",
-    "views": "Preset views",
-    "viewFront": "Front",
-    "viewSide": "Side",
-    "viewTop": "Top",
-    "viewBack": "Back",
+    "viewCube": "Views from the X, Y and Z axes",
+    "viewFrom": "View from {axis}",
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
     "shortcut": "{label} ({key})"
@@ -34,6 +31,7 @@
   "appearance": {
     "show": "Show appearance",
     "hide": "Hide appearance",
+    "group": "Scene appearance",
     "opacity": "Highlight transparency",
     "opacityValue": "{value, number} %",
     "background": "Background",
@@ -69,6 +67,13 @@
   "fallback": {
     "title": "The 3D scene cannot be displayed",
     "body": "Your browser does not support WebGL 2, which the 3D scene needs. Use a current Chrome, Edge, Firefox or Safari. You can still select the model's areas in the list."
+  },
+  "textures": {
+    "label": "Model texture",
+    "placeholder": "Search textures…",
+    "open": "Show textures",
+    "results": "{count, plural, =0 {No texture} one {# texture} other {# textures}}",
+    "none": "No texture matches the search."
   },
   "areas": {
     "label": "Model areas",

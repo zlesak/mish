@@ -10,6 +10,7 @@ import {
   ZOOM_FACTOR,
   type CameraActionOptions,
   type CameraActions,
+  VIEW_PRESETS,
 } from './CameraActions';
 
 type Controls = { target: THREE.Vector3; update: ReturnType<typeof vi.fn>; minDistance: number; maxDistance: number };
@@ -225,46 +226,55 @@ describe('createCameraActions', () => {
     });
   });
 
-  describe('#268 preset views', () => {
-    it('#268 "Zepředu" looks at the model’s front: glTF models face +z (the seed model and the old app’s exports do)', () => {
-      expect([...PRESET_DIRECTIONS.front]).toEqual([0, 0, 1]);
-      expect([...PRESET_DIRECTIONS.back]).toEqual([0, 0, -1]);
+  describe('#268 preset views (VUI: one per axis, ±X, ±Y, ±Z)', () => {
+    it('#268 +Z looks at the model’s front: glTF models face +z (the seed model and the old app’s exports do)', () => {
+      expect([...PRESET_DIRECTIONS['+z']]).toEqual([0, 0, 1]);
+      expect([...PRESET_DIRECTIONS['-z']]).toEqual([0, 0, -1]);
+      expect([...PRESET_DIRECTIONS['+x']]).toEqual([1, 0, 0]);
+      expect([...PRESET_DIRECTIONS['-x']]).toEqual([-1, 0, 0]);
     });
 
-    it('#268 "Shora" shows the model from above with its front (+z) at the top of the screen (anatomical superior view)', () => {
-      const direction = new THREE.Vector3(...PRESET_DIRECTIONS.top).normalize();
-      const camera = new THREE.PerspectiveCamera();
-      camera.position.copy(direction.clone().multiplyScalar(5));
-      camera.lookAt(0, 0, 0);
-      camera.updateMatrixWorld();
-      const screenUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-      expect(direction.y).toBeGreaterThan(0.99);
-      expect(screenUp.z).toBeGreaterThan(0.99);
-    });
+    it.each(['+y', '-y'] as const)(
+      'VUI %s shows the model along the vertical axis with its front (+z) at the top of the screen',
+      (axis) => {
+        const direction = new THREE.Vector3(...PRESET_DIRECTIONS[axis]).normalize();
+        const camera = new THREE.PerspectiveCamera();
+        camera.position.copy(direction.clone().multiplyScalar(5));
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        const screenUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+        expect(direction.y * (axis === '+y' ? 1 : -1)).toBeGreaterThan(0.99);
+        expect(screenUp.z).toBeGreaterThan(0.99);
+      },
+    );
 
     it('#268 each preset asks the scene to view the model from its own direction', () => {
       const viewFrom = vi.fn();
       const { actions } = scene({ viewFrom });
-      for (const preset of ['front', 'side', 'top', 'back'] as const) actions.view(preset);
+      for (const preset of VIEW_PRESETS) actions.view(preset);
       const directions = viewFrom.mock.calls.map(([d]) => (d as THREE.Vector3).toArray().map((n) => Math.round(n) + 0));
+      expect(VIEW_PRESETS).toEqual(['+x', '-x', '+y', '-y', '+z', '-z']);
       expect(directions).toEqual([
-        [0, 0, 1],
         [1, 0, 0],
+        [-1, 0, 0],
         [0, 1, 0],
+        [0, -1, 0],
+        [0, 0, 1],
         [0, 0, -1],
       ]);
-      // Unit vectors; "top" is a hair off the pole, where the orbit would lose its up direction.
+      // Unit vectors; ±Y are a hair off the pole, where the orbit would lose its up direction.
       for (const [d] of viewFrom.mock.calls) expect((d as THREE.Vector3).length()).toBeCloseTo(1, 9);
-      expect(PRESET_DIRECTIONS.top[2]).not.toBe(0);
+      expect(PRESET_DIRECTIONS['+y'][2]).not.toBe(0);
+      expect(PRESET_DIRECTIONS['-y'][2]).not.toBe(0);
     });
 
     it('#268 without the scene hook a preset turns the camera around the target, keeping the distance', () => {
       const { camera, controls, actions } = scene({}, 4);
       camera.position.set(4, 0, 0);
-      actions.view('front');
+      actions.view('+z');
       expect(camera.position.x).toBeCloseTo(0, 6);
       expect(camera.position.z).toBeCloseTo(4, 6);
-      actions.view('back');
+      actions.view('-z');
       expect(camera.position.z).toBeCloseTo(-4, 6);
       expect(distanceOf(camera, controls)).toBeCloseTo(4, 6);
     });
@@ -286,14 +296,31 @@ describe('shortcutFor (#268 one keymap for the canvas, the tooltips and the hint
 
   it('#268 letters for the views, the area and fullscreen, in either case', () => {
     expect(['p', 'B', 'h', 'Z', 'o', 'F', 'r'].map((k) => shortcutFor(key(k)))).toEqual([
-      'view:front',
-      'view:side',
-      'view:top',
-      'view:back',
+      'view:+z',
+      'view:+x',
+      'view:+y',
+      'view:-z',
       'focusArea',
       'fullscreen',
       'reset',
     ]);
+  });
+
+  it('VUI Shift + B and Shift + H show the opposite axes (−X, −Y); Shift changes no other letter', () => {
+    expect(['b', 'B', 'h', 'H'].map((k) => shortcutFor(key(k, { shiftKey: true })))).toEqual([
+      'view:-x',
+      'view:-x',
+      'view:-y',
+      'view:-y',
+    ]);
+    expect(['P', 'Z', 'R', 'O', 'F'].map((k) => shortcutFor(key(k, { shiftKey: true })))).toEqual([
+      'view:+z',
+      'view:-z',
+      'reset',
+      'focusArea',
+      'fullscreen',
+    ]);
+    expect(shortcutFor(key('B', { shiftKey: true, repeat: true }))).toBeNull();
   });
 
   it('#268 a held key repeats rotate, zoom and pan, but not the one-shot commands (views, R, O, F)', () => {
@@ -323,6 +350,7 @@ describe('bindKeyboardControls', () => {
     ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', 'r', 'p', 'b', 'h', 'z'].forEach((k) => {
       canvas.dispatchEvent(key(k));
     });
+    ['b', 'h'].forEach((k) => canvas.dispatchEvent(key(k, { shiftKey: true })));
     ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].forEach((k) =>
       canvas.dispatchEvent(key(k, { shiftKey: true })),
     );
@@ -335,10 +363,12 @@ describe('bindKeyboardControls', () => {
       'in',
       'out',
       'reset',
-      'view:front',
-      'view:side',
-      'view:top',
-      'view:back',
+      'view:+z',
+      'view:+x',
+      'view:+y',
+      'view:-z',
+      'view:-x',
+      'view:-y',
       'panUp',
       'panDown',
       'panLeft',

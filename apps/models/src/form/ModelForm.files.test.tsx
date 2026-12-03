@@ -245,9 +245,9 @@ describe('#241 main texture, preview and "Přejít na soubor"', () => {
       'blob:test/femur.1001-parts1.jpg',
       'blob:test/femur.1001-parts2.jpg',
     ]);
-    // The texture switch of the detail: main + two others.
-    const switcher = screen.getByRole('group', { name: t('detail.textures') });
-    expect(within(switcher).getAllByRole('button')).toHaveLength(3);
+    // The texture switch of the detail (the viewer's texture combobox, VUI): main + two others.
+    expect((viewer.last?.['textures'] as unknown[]).length).toBe(3);
+    expect(viewer.last?.['onTextureChange']).toBeTypeOf('function');
     // Nothing was saved by previewing.
     expect(sent('POST', '/api/models')).toHaveLength(0);
   });

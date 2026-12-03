@@ -12,6 +12,7 @@ export { fromQuizModel, type AttemptLetter, type AttemptModelInput, type QuizTex
 export { parseAreasCsv, type AreaCsvRow } from './adapter/areasCsv';
 export { isWebGL2Available } from './react/webgl';
 export type { AreaLabels, ViewerArea } from './react/areas';
+export type { TextureChoice } from './react/TextureList';
 export {
   ViewerController,
   type OperationContext,

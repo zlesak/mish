@@ -701,7 +701,7 @@ describe('#268 camera to the area', () => {
     call(subject, 'animateCameraToMask', focusAt([0, 0, 0]), { modelId: 'm', textureId: 't', color: '#fff' });
     expect(animation(subject).active).toBe(true);
 
-    subject.getCameraActions()!.view('back');
+    subject.getCameraActions()!.view('-z');
     expect(animation(subject).active).toBe(false); // interrupted first
     subject.getCameraActions()!.reset();
     const directions = viewFrom.mock.calls.map(([direction]) => direction.toArray());
@@ -1029,5 +1029,30 @@ describe('#268 camera to the area', () => {
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
     expect(animation(subject).active).toBe(false);
     expect(subject.focusArea('model-1', 'mask-1', '#ff0000')).toBe(false);
+  });
+});
+
+describe('VUI the camera orientation for the view cube', () => {
+  it('VUI the render loop reports the camera’s orientation when it changes, and only then', () => {
+    const { subject } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    const onCameraTurn = vi.fn();
+    Object.assign(internals(subject), { callbacks: { onCameraTurn }, isAnimating: true });
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.position.set(0, 0, 5);
+    camera.lookAt(0, 0, 0);
+
+    call(subject, 'animate');
+    expect(onCameraTurn).toHaveBeenCalledTimes(1);
+    expect(onCameraTurn.mock.calls[0]![0]).toEqual(camera.quaternion.toArray());
+
+    call(subject, 'animate'); // nothing moved: no new report (the cube is not touched every frame)
+    expect(onCameraTurn).toHaveBeenCalledTimes(1);
+
+    camera.position.set(5, 0, 0);
+    camera.lookAt(0, 0, 0);
+    call(subject, 'animate');
+    expect(onCameraTurn).toHaveBeenCalledTimes(2);
+    expect(onCameraTurn.mock.calls[1]![0]).toEqual(camera.quaternion.toArray());
   });
 });

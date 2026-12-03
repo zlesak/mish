@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+// VUI: the detail's texture switch is the viewer's texture combobox. The host names the textures and keeps which one is
+// shown; the viewer draws the combobox inside the scene (also in fullscreen).
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { I18nextProvider, type I18n } from '@mish/i18n';
+import type { ModelDetailInput } from '@mish/3d-viewer';
+import { loadI18n } from '../test/render';
+import Scene from './Scene';
+
+const viewer = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
+vi.mock('@mish/3d-viewer', async (original) => {
+  const actual = await original<typeof import('@mish/3d-viewer')>();
+  return {
+    ...actual,
+    ModelViewer: (props: Record<string, unknown>) => {
+      viewer.last = props;
+      return null;
+    },
+  };
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = await loadI18n();
+});
+afterEach(() => {
+  cleanup();
+  viewer.last = null;
+});
+
+const model = (otherTextures: ModelDetailInput['otherTextures']): ModelDetailInput => ({
+  id: 'm1',
+  name: 'Femur',
+  model: { id: 'f1' },
+  mainTexture: { textureFileId: 't0', name: 'Povrch' },
+  otherTextures,
+});
+
+describe('VUI texture switch of the models detail', () => {
+  it('hands the viewer the textures (main first, unnamed ones numbered) and follows its choice', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Scene
+          model={model([
+            { id: 'x1', textureFileId: 't1', name: 'Části' },
+            { id: 'x2', textureFileId: 't2' },
+          ])}
+        />
+      </I18nextProvider>,
+    );
+    expect(viewer.last?.['textures']).toEqual([
+      { id: null, label: 'Povrch' },
+      { id: 'x1', label: 'Části' },
+      { id: 'x2', label: 'Textura 2' },
+    ]);
+    expect(viewer.last?.['activeTextureId']).toBeNull();
+    act(() => (viewer.last?.['onTextureChange'] as (id: string | null) => void)('x2'));
+    expect(viewer.last?.['activeTextureId']).toBe('x2');
+    act(() => (viewer.last?.['onTextureChange'] as (id: string | null) => void)(null));
+    expect(viewer.last?.['activeTextureId']).toBeNull();
+  });
+
+  it('a model with only the main texture: one choice, so the viewer shows no combobox', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Scene model={model([])} />
+      </I18nextProvider>,
+    );
+    expect(viewer.last?.['textures']).toEqual([{ id: null, label: 'Povrch' }]);
+  });
+});

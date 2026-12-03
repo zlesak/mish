@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-/** The preset views of the panel (#268), named from the model's point of view. */
-export type ViewPreset = 'front' | 'side' | 'top' | 'back';
+/**
+ * The preset views (#268), one per axis of the model's space: the camera looks from that side of the model along the
+ * axis (VUI: the view cube's faces). Named by axis, not "front" or "top": which side is the front or the top depends on
+ * how the model sits in X, Y and Z.
+ */
+export type ViewPreset = '+x' | '-x' | '+y' | '-y' | '+z' | '-z';
+
+/** Every preset view, in the order of the view cube's faces (and of the tab order). */
+export const VIEW_PRESETS: readonly ViewPreset[] = ['+x', '-x', '+y', '-y', '+z', '-z'];
 
 /**
  * The camera movements the viewer offers, as named operations.
@@ -77,15 +84,17 @@ export const DEFAULT_VIEW_DIRECTION: readonly [number, number, number] = (() => 
 })();
 
 /**
- * Directions (from the model towards the camera) of the preset views. Assumption: models face +z, the glTF forward
- * (the seed model and the exports of the old app do). "Top" is a hair off the pole towards the back, so the orbit keeps
- * an up direction and the model's front is at the top of the screen, as in an anatomical superior view.
+ * Directions (from the model towards the camera) of the preset views. ±Y are a hair off the pole, so the orbit keeps an
+ * up direction: +Y towards −z, −Y towards +z, so in both the +z side is at the top of the screen (for a model facing
+ * +z, the glTF forward, its front is at the top, as in anatomical superior and inferior views).
  */
 export const PRESET_DIRECTIONS: Readonly<Record<ViewPreset, readonly [number, number, number]>> = {
-  front: [0, 0, 1],
-  side: [1, 0, 0],
-  top: [0, 1, -0.01],
-  back: [0, 0, -1],
+  '+x': [1, 0, 0],
+  '-x': [-1, 0, 0],
+  '+y': [0, 1, -0.01],
+  '-y': [0, -1, 0.01],
+  '+z': [0, 0, 1],
+  '-z': [0, 0, -1],
 };
 
 /**
@@ -216,15 +225,24 @@ const ARROWS: Record<string, 'Up' | 'Down' | 'Left' | 'Right'> = {
   ArrowRight: 'Right',
 };
 
-/** Letter keys (either case). Czech mnemonics where they work: Předek, Bok, sHora, Zezadu, Oblast; F as in players. */
+/**
+ * Letter keys (either case). The view letters keep the #268 mnemonics for a model facing +z (Předek +Z, Bok +X, sHora
+ * +Y, Zezadu −Z); Oblast; F as in players.
+ */
 const LETTERS: Record<string, ShortcutCommand> = {
   r: 'reset',
-  p: 'view:front',
-  b: 'view:side',
-  h: 'view:top',
-  z: 'view:back',
+  p: 'view:+z',
+  b: 'view:+x',
+  h: 'view:+y',
+  z: 'view:-z',
   o: 'focusArea',
   f: 'fullscreen',
+};
+
+/** With Shift these letters show the opposite side (VUI: the two axes #268 had no key for). */
+const SHIFT_LETTERS: Record<string, ShortcutCommand> = {
+  b: 'view:-x',
+  h: 'view:-y',
 };
 
 /**
@@ -246,9 +264,12 @@ export function shortcutFor(
     case '-':
     case '_':
       return 'zoomOut';
-    default:
+    default: {
       // A held letter is one command, not one per autorepeat (a fullscreen toggle storm, a restarted flight).
-      return event.repeat ? null : (LETTERS[event.key.toLowerCase()] ?? null);
+      if (event.repeat) return null;
+      const letter = event.key.toLowerCase();
+      return (event.shiftKey ? SHIFT_LETTERS[letter] : undefined) ?? LETTERS[letter] ?? null;
+    }
   }
 }
 
@@ -265,10 +286,12 @@ export const SHORTCUT_LABELS: Readonly<Record<ShortcutCommand, string>> = {
   zoomIn: '+',
   zoomOut: '−',
   reset: 'R',
-  'view:front': 'P',
-  'view:side': 'B',
-  'view:top': 'H',
-  'view:back': 'Z',
+  'view:+z': 'P',
+  'view:+x': 'B',
+  'view:+y': 'H',
+  'view:-z': 'Z',
+  'view:-x': 'Shift + B',
+  'view:-y': 'Shift + H',
   focusArea: 'O',
   fullscreen: 'F',
 };
@@ -286,10 +309,12 @@ export const ARIA_SHORTCUTS: Readonly<Record<ShortcutCommand, string>> = {
   zoomIn: 'Plus',
   zoomOut: 'Minus',
   reset: 'R',
-  'view:front': 'P',
-  'view:side': 'B',
-  'view:top': 'H',
-  'view:back': 'Z',
+  'view:+z': 'P',
+  'view:+x': 'B',
+  'view:+y': 'H',
+  'view:-z': 'Z',
+  'view:-x': 'Shift+B',
+  'view:-y': 'Shift+H',
   focusArea: 'O',
   fullscreen: 'F',
 };
@@ -297,9 +322,10 @@ export const ARIA_SHORTCUTS: Readonly<Record<ShortcutCommand, string>> = {
 /**
  * Binds the keyboard to the camera operations.
  *
- * Arrows turn the model, Shift + arrows pan, plus and minus zoom, R restores the default view and letters pick the
- * preset views — the same operations the control panel offers, so neither route can drift from the other. The area
- * and fullscreen keys are left to the React component (they are not camera operations of the scene).
+ * Arrows turn the model, Shift + arrows pan, plus and minus zoom, R restores the default view and letters (P, B, H, Z,
+ * Shift + B, Shift + H) pick the preset views — the same operations the control panel and the view cube offer, so
+ * neither route can drift from the other. The area and fullscreen keys are left to the React component (they are not
+ * camera operations of the scene).
  *
  * @param target - the canvas, which must be focusable for any of this to be reachable
  * @param actions - the operations to drive

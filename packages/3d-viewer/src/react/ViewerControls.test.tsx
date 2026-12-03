@@ -1,4 +1,4 @@
-import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
+import { act, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -36,22 +36,14 @@ function actions() {
 
 async function setup(props: Partial<ViewerControlsProps> = {}) {
   const { actions: a, calls } = actions();
-  const onMaskOpacityChange = vi.fn();
-  const onBackgroundChange = vi.fn();
   await renderWithI18n(
     <>
-      <ViewerControls
-        actions={a}
-        maskOpacity={0.5}
-        onMaskOpacityChange={onMaskOpacityChange}
-        onBackgroundChange={onBackgroundChange}
-        {...props}
-      />
+      <ViewerControls actions={a} {...props} />
       <button type="button">Za panelem</button>
     </>,
   );
   const pad = await screen.findByTestId('camera-pad');
-  return { actions: a, calls, onMaskOpacityChange, onBackgroundChange, pad };
+  return { actions: a, calls, pad };
 }
 
 const padLabels = [
@@ -65,8 +57,8 @@ const padLabels = [
 ];
 
 describe('ViewerControls (old GUIManager)', () => {
-  it('collapses and expands the panel and reports the opacity change', async () => {
-    const { onMaskOpacityChange } = await setup();
+  it('collapses and expands the panel', async () => {
+    await setup();
     const toggle = screen.getByRole('button', { name: 'Skrýt ovládání modelu' });
 
     await userEvent.click(toggle);
@@ -75,47 +67,8 @@ describe('ViewerControls (old GUIManager)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
     expect(screen.getByTestId('camera-pad')).toBeTruthy();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Zobrazit vzhled' }));
-    const slider = screen.getByLabelText('Průhlednost zvýraznění');
-    fireEvent.change(slider, { target: { value: '30' } });
-    // The slider is the transparency: 30 % transparent = 0.7 opacity (as window.THREEJS_MASK_OPACITY was).
-    expect(onMaskOpacityChange).toHaveBeenCalledWith(0.7);
-  });
-
-  it('reports background changes and shows the field that belongs to the choice', async () => {
-    const { onBackgroundChange } = await setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Zobrazit vzhled' }));
-    const select = screen.getByLabelText('Pozadí');
-
-    expect(screen.queryByLabelText('Barva pozadí')).toBeNull();
-    expect(screen.queryByLabelText('Obrázek pozadí')).toBeNull();
-
-    await userEvent.selectOptions(select, 'color');
-    expect(onBackgroundChange).toHaveBeenLastCalledWith({ type: 'color', value: '#000000' });
-    fireEvent.change(screen.getByLabelText('Barva pozadí'), { target: { value: '#112233' } });
-    expect(onBackgroundChange).toHaveBeenLastCalledWith({ type: 'color', value: '#112233' });
-
-    await userEvent.selectOptions(select, 'default');
-    expect(onBackgroundChange).toHaveBeenLastCalledWith(null);
-
-    await userEvent.selectOptions(select, 'image');
-    expect(screen.getByLabelText('Obrázek pozadí')).toBeTruthy();
-  });
-
-  it('reads a background image upload as a data URL', async () => {
-    const { onBackgroundChange } = await setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Zobrazit vzhled' }));
-    await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'image');
-
-    await userEvent.upload(screen.getByLabelText('Obrázek pozadí'), new File(['x'], 'bg.png', { type: 'image/png' }));
-
-    await vi.waitFor(() =>
-      expect(onBackgroundChange).toHaveBeenLastCalledWith({
-        type: 'image',
-        value: expect.stringMatching(/^data:image\/png;base64,/),
-      }),
-    );
+    // VUI: the appearance has its own panel (AppearancePanel), no longer in this one.
+    expect(screen.queryByRole('button', { name: 'Zobrazit vzhled' })).toBeNull();
   });
 
   it('runs the centring action once and repeats a held button until it is released', async () => {
@@ -168,7 +121,7 @@ describe('ViewerControls (old GUIManager)', () => {
     expect(within(pad).getAllByRole('button')).toHaveLength(7);
   });
 
-  it('the collapse control and the appearance panel say whether they are open', async () => {
+  it('the collapse control says whether the panel is open', async () => {
     await setup();
     const toggle = screen.getByRole('button', { name: 'Skrýt ovládání modelu' });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -176,34 +129,16 @@ describe('ViewerControls (old GUIManager)', () => {
     expect(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }).getAttribute('aria-expanded')).toBe(
       'false',
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
-
-    const appearance = screen.getByRole('button', { name: 'Zobrazit vzhled' });
-    expect(appearance.getAttribute('aria-expanded')).toBe('false');
-    await userEvent.click(appearance);
-    expect(screen.getByRole('button', { name: 'Skrýt vzhled' }).getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('every field in the appearance panel is attached to its own label', async () => {
-    await setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Zobrazit vzhled' }));
-    expect(screen.getByLabelText('Průhlednost zvýraznění').tagName).toBe('INPUT');
-    expect(screen.getByLabelText('Pozadí').tagName).toBe('SELECT');
-    await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'color');
-    expect(screen.getByLabelText('Barva pozadí').getAttribute('type')).toBe('color');
-    await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'image');
-    expect(screen.getByLabelText('Obrázek pozadí').getAttribute('type')).toBe('file');
   });
 
   it('before the scene exists the pad does nothing; once it exists the same buttons drive it', async () => {
     // Replaces the old "says which keys work" test, which moved with the hint to ModelViewer (canvas description).
     const { actions: a, calls } = actions();
-    const props = { maskOpacity: 0.5, onMaskOpacityChange: vi.fn(), onBackgroundChange: vi.fn() };
-    const view = await renderWithI18n(<ViewerControls actions={null} {...props} />);
+    const view = await renderWithI18n(<ViewerControls actions={null} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Přiblížit' }));
     expect(calls).toEqual([]);
 
-    view.rerender(<ViewerControls actions={a} {...props} />);
+    view.rerender(<ViewerControls actions={a} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Přiblížit' }));
     expect(calls).toEqual(['in']);
   });
@@ -344,13 +279,12 @@ describe('#268 control panel', () => {
     expect(calls.filter((c) => c === 'panUp').length).toBeGreaterThan(2);
   });
 
-  it('#268 the preset views show the model from the front, side, top and back', async () => {
-    const { calls } = await setup();
-    const views = screen.getByRole('group', { name: 'Předvolené pohledy' });
-    for (const name of ['Zepředu', 'Zboku', 'Shora', 'Zezadu']) {
-      await userEvent.click(within(views).getByRole('button', { name }));
+  it('VUI the preset views and the appearance left the panel (view cube, appearance panel)', async () => {
+    await setup();
+    expect(screen.queryByRole('group', { name: 'Předvolené pohledy' })).toBeNull();
+    for (const name of ['Zepředu', 'Zboku', 'Shora', 'Zezadu', 'Zobrazit vzhled']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    expect(calls).toEqual(['view:front', 'view:side', 'view:top', 'view:back']);
   });
 
   it('#268 "Zaměřit oblast" sits in the middle of the pan pad, level with "Výchozí pohled", disabled without an area', async () => {
@@ -400,10 +334,6 @@ describe('#268 control panel', () => {
       'Výchozí pohled': ['Výchozí pohled (R)', 'R'],
       'Posunout vlevo': ['Posunout vlevo (Shift + ←)', 'Shift+ArrowLeft'],
       'Zaměřit oblast': ['Zaměřit oblast (O)', 'O'],
-      Zepředu: ['Zepředu (P)', 'P'],
-      Zboku: ['Zboku (B)', 'B'],
-      Shora: ['Shora (H)', 'H'],
-      Zezadu: ['Zezadu (Z)', 'Z'],
       'Celá obrazovka': ['Celá obrazovka (F)', 'F'],
     };
     for (const [name, [tip, keys]] of Object.entries(expected)) {
@@ -439,16 +369,11 @@ describe('#268 control panel', () => {
       // "Zaměřit oblast" is disabled without an area: skipped, not a dead stop.
       'Posunout vpravo',
       'Posunout dolů',
-      'Zepředu',
-      'Zboku',
-      'Shora',
-      'Zezadu',
-      'Zobrazit vzhled',
       'Za panelem',
     ]);
     // And back: Shift+Tab from after the panel returns into it.
     await user.tab({ shift: true });
-    expect(document.activeElement?.textContent).toBe('Zobrazit vzhled');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Posunout dolů');
   });
 
   it('#268 on a narrow screen the panel starts folded to one bar: the toggle and fullscreen, nothing else visible', async () => {
@@ -464,11 +389,10 @@ describe('#268 control panel', () => {
     expect(visible).toEqual(['Zobrazit ovládání modelu', 'Celá obrazovka']);
   });
 
-  it('#268 the panel holds pan pad and views in the same panel the toggle folds', async () => {
+  it('#268 the panel holds the pan pad in the same panel the toggle folds', async () => {
     await setup();
     await userEvent.click(screen.getByRole('button', { name: 'Skrýt ovládání modelu' }));
     expect(screen.getByTestId('pan-pad').closest('[hidden]')).not.toBeNull();
-    expect(screen.queryByRole('group', { name: 'Předvolené pohledy' })).toBeNull();
   });
 
   it('#268 stylesheet: on a phone the bar (toggle + fullscreen) wraps above the full-width panel; pads are 44 px grids', () => {
@@ -572,7 +496,7 @@ describe('#268 tooltip placement at the stage edge', () => {
     const { actions: a } = actions();
     await renderWithI18n(
       <div data-tip-bounds="">
-        <ViewerControls actions={a} maskOpacity={0.5} onMaskOpacityChange={vi.fn()} onBackgroundChange={vi.fn()} />
+        <ViewerControls actions={a} />
       </div>,
     );
     const button = await screen.findByRole('button', { name: 'Posunout vpravo' });
@@ -684,7 +608,7 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
     const { actions: a } = actions();
     await renderWithI18n(
       <div data-tip-bounds="">
-        <ViewerControls actions={a} maskOpacity={0.5} onMaskOpacityChange={vi.fn()} onBackgroundChange={vi.fn()} />
+        <ViewerControls actions={a} />
       </div>,
     );
     const button = await screen.findByRole('button', { name: 'Posunout vpravo' });

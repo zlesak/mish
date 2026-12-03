@@ -68,17 +68,17 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   `minDistance`/`maxDistance`; otočení má plný krok 7,5° od vzdálenosti, ze které je vidět celý model, blíž se krok
   zmenšuje úměrně vzdálenosti vůči poloměru modelu (nejméně na čtvrtinu); posun je desetina viditelné výšky záběru.
   Pevné kroky (0,1 rad, 0,5 jednotky) dělaly u malého modelu skok a u velkého skoro nic.
-- **Panel:** lišta (sbalení panelu, celá obrazovka) a panel: kříž otáčení a zoomu s „Výchozí pohled“ uprostřed,
-  kříž posunu se „Zaměřit oblast“ uprostřed (v jedné řadě s ním; bez vybrané oblasti zakázané), předvolené pohledy
-  zepředu, zboku, shora a zezadu a vzhled. Na úzké obrazovce je panel pod modelem a startuje sbalený do jedné lišty.
+- **Panel:** lišta (sbalení panelu, celá obrazovka) a panel: kříž otáčení a zoomu s „Výchozí pohled“ uprostřed a
+  kříž posunu se „Zaměřit oblast“ uprostřed (v jedné řadě s ním; bez vybrané oblasti zakázané). Na úzké obrazovce je
+  panel pod modelem a startuje sbalený do jedné lišty.
 - **Klávesy v celé scéně** (plátno i tlačítka panelu; jedna mapa `shortcutFor` pro klávesy, tooltipy,
   `aria-keyshortcuts` i nápovědu): šipky otáčejí, Shift + šipky posouvají, + a − přibližují, R výchozí pohled,
-  P/B/H/Z pohledy, O zaměří oblast, F celá obrazovka. Pole formulářů (input, select, textarea, contenteditable) si
+  P/B/H/Z a Shift + B / Shift + H pohledy podle os, O zaměří oblast, F celá obrazovka. Pole formulářů (input, select, textarea, contenteditable) si
   klávesy nechávají; klávesu, kterou už obsloužil vnitřní prvek (`defaultPrevented`), scéna nespustí znovu. Podržená
   písmena se neopakují (jeden přepínač, jeden let), šipky a +/− ano. Tab scéna nikdy nezachytí. Dotyk: jeden prst
   otáčí, dva prsty přibližují a posouvají.
 - **Výchozí pohled a předvolby** letí k pevnému směru (`DEFAULT_VIEW_DIRECTION`, úvodní pohled zepředu zboku;
-  `PRESET_DIRECTIONS`, modely hledí do +z jako v glTF; „Shora“ má přední stranu nahoře) a let obíhá kolem cíle
+  `PRESET_DIRECTIONS` pro ±X, ±Y, ±Z; u ±Y je strana +z nahoře) a let obíhá kolem cíle
   (`orbitPoint` v `src/scene/orbitPath.ts`, ve sférických souřadnicích orbitu: vzdálenost, výška i cíl lineárně,
   azimut kratší cestou, protilehlé azimuty vždy přes stranu +x), takže z přední strany na zadní neprojede modelem a
   nepřekročí pól (obraz se na cestě zepředu shora neotočí skokem vzhůru nohama). Ostatní lety (oblast, vycentrování)
@@ -99,6 +99,36 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   (chyba, zrušení, nedostupnost, se „Zkusit znovu“) jsou pořád tentýž prvek – v celé obrazovce ho CSS jen položí přes
   scénu, takže se upozornění nepřečte znovu a fokus na „Zkusit znovu“ zůstane. **Známé omezení:** toasty shellu jsou
   mimo – v náhradním režimu je `inert` umlčí, v nativním nejsou vidět; ukážou se po opuštění celé obrazovky.
+
+## Ovládání ve scéně (VUI)
+
+Uživatel chtěl ovládání přímo v 3D scéně, aby bylo i na celé obrazovce, a pohledy podle os místo slov „zepředu,
+shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
+
+- **Comboboxy vlevo nahoře:** textura (jen hostitel s přepínačem textur: `textures` + `onTextureChange`, a jen
+  s víc než jednou texturou; kapitola ani kvíz nic nepředávají) a pod ní oblasti. Obě jsou tentýž `SearchCombobox`
+  (hledání, klávesnice jako u oblastí #243), textura bez tlačítka pro zrušení. Otevřený seznam je nejvýš tak vysoký,
+  kolik místa zbývá pod polem ve scéně (scéna ořezává, `--combo-room`). Kvíz (`areaList="hidden"`) nemá žádný.
+  Bez WebGL 2 jsou obě pole obyčejné prvky pod hlášením. Na telefonu jsou pole nad modelem (překryla by třetinu
+  čtverce).
+- **Vzhled** (průhlednost zvýraznění, pozadí) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
+  s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje. Kde se levý
+  sloupec a otevřený panel ovládání nevejdou vedle sebe (640–700 px, tj. i 1280 px při 200 % zoomu), sloupec končí nad
+  panelem ovládání (`--rail-room`, `src/react/railRoom.ts`) a vzhled se v něm posouvá; je navíc vykreslený nad
+  panelem, takže ho nic nezakryje. Na telefonu je otevřený vzhled široký jako model, pod kostkou (popisek stěny zůstává nad
+  ním), a končí nad lištou ovládání i na celé obrazovce s otevřeným panelem ovládání (bez minimální výšky, posouvá se). Příběhy `AppearanceBesideCameraPanel` (640 px) a `AppearancePhone320` (320 px a celá
+  obrazovka) ověřují, že každé pole je nezakryté.
+- **Kostka os** vpravo nahoře (`ViewCube`, geometrie v `src/react/cubeGeometry.ts`) je CSS 3D, žádný druhý WebGL
+  kontext: scéna hlásí natočení kamery (`SceneCallbacks.onCameraTurn`, jen když se změnilo) a kostka ho zapíše přímo
+  do `transform` (bez renderu Reactu za snímek). Stěny jsou tlačítka „Pohled z +X“ … „Pohled z −Z“ a letí jako
+  předvolby (`actions.view`). Odvrácené stěny jsou skryté a neberou kliknutí; tažení vedle kostky dál otáčí modelem.
+  Všech šest stěn je v pevném pořadí v Tabu; fokus na odvrácené stěně ukáže rámeček kolem kostky a popisek se jménem
+  a klávesou (Escape ho skryje). Kostka má asi 96 px (stěna zpředu 4rem, popisky velikosti h3), nejbližší stěna nikdy
+  méně než 4rem/√3 ≈ 37 px. Šikmo viděná stěna může být jen proužek (ve výchozím pohledu +Y, asi 94 × 16 px): přijatá
+  výjimka WCAG 2.5.8 (rovnocenný ovládací prvek) – každá stěna je v Tabu a má klávesu (P, B, H, Z, Shift + B,
+  Shift + H).
+- Scéna nikdy neroluje (oříznutý obsah by se při fokusu posunul) a má jeden sloupec široký jako ona (plátno po zúžení
+  okna jinak na chvíli rozšířilo sloupec a vytlačilo kostku ven).
 
 ## GLB s Meshopt (R28)
 

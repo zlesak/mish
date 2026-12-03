@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Klávesa R vrátí výchozí pohled, P, B, H a Z ukážou model zepředu, zboku, shora a zezadu, O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu ve scéně; na telefonu je panel pod modelem sbalený do jedné lišty a otevře ho tlačítko <b>Zobrazit ovládání modelu</b>.",
+            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Kostka os vpravo nahoře ve scéně se otáčí s modelem; kliknutím na její stěnu (+X, −X, +Y, −Y, +Z, −Z) uvidíte model ve směru té osy. Klávesa R vrátí výchozí pohled, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu ve scéně; na telefonu je panel pod modelem sbalený do jedné lišty a otevře ho tlačítko <b>Zobrazit ovládání modelu</b>.",
             "meta": {},
             "items": []
           }
@@ -56,17 +56,17 @@
         },
         "items": [
           {
-            "content": "Přepínačem nad scénou zvolíte texturu, třeba povrch nebo barevnou mapu oblastí.",
+            "content": "V poli <b>Textura modelu</b> vlevo nahoře ve scéně zvolíte texturu, třeba povrch nebo barevnou mapu oblastí. Na telefonu jsou pole nad modelem.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Pod scénou je seznam oblastí. Kliknutím na oblast ji ve scéně zvýrazníte, druhým kliknutím zvýraznění zrušíte. Oblast jde vybrat i kliknutím přímo do modelu.",
+            "content": "Pod ním je pole <b>Oblasti modelu</b>: napište část názvu nebo seznam otevřete a oblast vyberte, ve scéně se zvýrazní. Zvýraznění zrušíte křížkem v poli. Oblast jde vybrat i kliknutím přímo do modelu. Obě pole zůstávají ve scéně i na celé obrazovce.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Tlačítko <b>Zobrazit vzhled</b> nastaví průhlednost zvýraznění a pozadí scény.",
+            "content": "Tlačítko s paletou pod poli (<b>Zobrazit vzhled</b>) otevře panel, kde nastavíte průhlednost zvýraznění a pozadí scény.",
             "meta": {},
             "items": []
           }

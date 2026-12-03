@@ -1,18 +1,12 @@
 import { useState } from 'react';
 import { getAccessToken } from '@mish/auth';
-import { fromModelDetail, ModelViewer, type ModelDetailInput } from '@mish/3d-viewer';
+import { fromModelDetail, ModelViewer, type ModelDetailInput, type TextureChoice } from '@mish/3d-viewer';
 import { useTranslation } from '@mish/i18n';
 import styles from './ModelDetail.module.css';
 
-/** One texture the student can switch to: the main one (`id: null`) or an other texture (its viewer id). */
-interface TextureChoice {
-  id: string | null;
-  label: string;
-}
-
 /**
- * The model in the 3D viewer (#20, M2-6) with the texture switch above it. Its own chunk, so @mish/3d-viewer and
- * three (shared singletons, the 250 kB scene row) load only on a route with a scene.
+ * The model in the 3D viewer (#20, M2-6) with its texture switch (the viewer's texture combobox, VUI). Its own chunk,
+ * so @mish/3d-viewer and three (shared singletons, the 250 kB scene row) load only on a route with a scene.
  */
 export default function Scene({
   model,
@@ -34,25 +28,12 @@ export default function Scene({
   }
   return (
     <div className={styles.scene}>
-      {choices.length > 1 ? (
-        <div role="group" aria-label={t('detail.textures')} className={styles.textures}>
-          {choices.map((choice) => (
-            <button
-              key={choice.id ?? 'main'}
-              type="button"
-              aria-pressed={choice.id === active}
-              className={styles.texture}
-              onClick={() => setActive(choice.id)}
-            >
-              {choice.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
       <ModelViewer
         models={input ? [input.model] : []}
         activeModelId={input?.model.id ?? null}
         activeTextureId={active}
+        textures={choices}
+        onTextureChange={setActive}
         areas={input?.areas ?? []}
         {...(input?.name ? { modelName: input.name } : {})}
         getToken={getAccessToken}

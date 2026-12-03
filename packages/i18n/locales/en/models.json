@@ -105,7 +105,6 @@
     "conversionWarning": "The file conversion did not work",
     "fixFiles": "Fix the files",
     "sceneLoading": "Loading the model viewer…",
-    "textures": "Model texture",
     "mainTexture": "Main texture",
     "otherTexture": "Texture {n}",
     "description": "Description for students",

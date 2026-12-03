@@ -40,9 +40,6 @@ const meta = {
   decorators: [inStage],
   args: {
     actions: cameraActions(),
-    maskOpacity: 0.5,
-    onMaskOpacityChange: fn(),
-    onBackgroundChange: fn(),
     onFocusArea: fn(),
     canFocusArea: true,
     fullscreen: { active: false, onToggle: fn() },
@@ -55,8 +52,8 @@ type Story = StoryObj<typeof meta>;
 export const Desktop: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement);
-    await userEvent.click(page.getByRole('button', { name: 'Zboku' }));
-    await expect(args.actions?.view).toHaveBeenCalledWith('side');
+    await userEvent.click(page.getByRole('button', { name: 'Otočit vlevo' }));
+    await expect(args.actions?.rotateLeft).toHaveBeenCalled();
     await userEvent.click(page.getByRole('button', { name: 'Posunout vlevo' }));
     await expect(args.actions?.panLeft).toHaveBeenCalled();
     await userEvent.click(page.getByRole('button', { name: 'Zaměřit oblast' }));
