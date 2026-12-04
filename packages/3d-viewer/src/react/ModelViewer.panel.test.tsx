@@ -893,7 +893,9 @@ describe('#280 view cube: arrows to the neighbouring faces', () => {
     // Only the buttons take the pointer: a drag between them still turns the model.
     expect(rule('.viewCube')).toContain('pointer-events: none');
     expect(rule('.cubeArrow')).toContain('pointer-events: none');
-    expect(rule('.viewCube:hover .cubeArrow,\n.viewCube:focus-within .cubeArrow')).toContain('pointer-events: auto');
+    expect(
+      rule('.viewCube:hover .cubeArrow,\n.viewCube:focus-within .cubeArrow,\n.viewCube[data-near] .cubeArrow'),
+    ).toContain('pointer-events: auto');
     // The rail leaves the cube block its width (#287: 96 px + margins).
     expect(rule('.rail')).toContain(
       'inline-size: min(18rem, calc(100% - var(--cube-block) - 3 * var(--mish-space-2)))',

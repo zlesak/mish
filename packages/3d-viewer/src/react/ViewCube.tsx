@@ -192,6 +192,7 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
   const [narrow, setNarrow] = useState(false);
   const open = chosen ?? !narrow;
   const rootRef = useRef<HTMLDivElement>(null);
+  const spaceRef = useRef<HTMLDivElement>(null);
   const pointTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const shown = dismissed ? null : (focused ?? pointed);
 
@@ -217,6 +218,40 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
   }, [open]);
 
   useEffect(() => () => clearTimeout(pointTimerRef.current), []);
+
+  // #300: the arrows show while a mouse is over the cube's box (`data-near`, read by the stylesheet next to :hover). The
+  // box is flat and read from the pointer's position, not from what the pointer hits: WebKit's hit test leaves the CSS
+  // 3D parts of the cube out for a second or two after the scene was repainted under hidden overlays, and then
+  // reports the hover on the canvas until the next mouse move. Not while a button is held (a drag turns the model).
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !open) return undefined;
+    const set = (near: boolean) => root.toggleAttribute('data-near', near);
+    const onMove = (event: PointerEvent) => {
+      const space = spaceRef.current;
+      if (!space || event.pointerType !== 'mouse' || event.buttons > 0) {
+        set(false);
+        return;
+      }
+      const box = space.getBoundingClientRect();
+      set(
+        event.clientX >= box.left &&
+          event.clientX <= box.right &&
+          event.clientY >= box.top &&
+          event.clientY <= box.bottom,
+      );
+    };
+    const off = () => set(false);
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerleave', off);
+    window.addEventListener('blur', off);
+    return () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerleave', off);
+      window.removeEventListener('blur', off);
+      set(false);
+    };
+  }, [open]);
 
   // The caption comes after the pointer has rested (not while it passes or drags), and a leave that is never reported
   // (the control goes away under a still pointer) is noticed as soon as the pointer is seen anywhere else.
@@ -487,7 +522,7 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
       <span className={styles.cubeCaption} data-tooltip="" aria-hidden="true" hidden={!shown}>
         {caption()}
       </span>
-      <div className={styles.cubeSpace} hidden={!open}>
+      <div ref={spaceRef} className={styles.cubeSpace} hidden={!open}>
         <div ref={cubeRef} className={styles.cube} data-testid="view-cube" onKeyDown={onCubeKeyDown}>
           {CUBE_VIEWS.map((target) => {
             const face = FACE_OF.get(target.id);

@@ -463,7 +463,8 @@
 }
 
 .viewCube:hover .cubeArrow,
-.viewCube:focus-within .cubeArrow {
+.viewCube:focus-within .cubeArrow,
+.viewCube[data-near] .cubeArrow {
   opacity: 1;
   pointer-events: auto;
 }
@@ -505,7 +506,8 @@
    stay in the tab order (a keyboard on a tablet): the focused one shows. */
 @media (pointer: coarse) {
   .viewCube:hover .cubeArrow,
-  .viewCube:focus-within .cubeArrow {
+  .viewCube:focus-within .cubeArrow,
+  .viewCube[data-near] .cubeArrow {
     opacity: 0;
     pointer-events: none;
   }

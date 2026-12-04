@@ -558,6 +558,18 @@ test(
     const pointAtCube = async () => {
       await showCube();
       const box = (await cube.getByTestId('view-cube').boundingBox())!;
+      // #300: WebKit's hit test takes the CSS 3D cube back a second or two after the settled shots hid and showed the
+      // overlays: the pointer would land on the canvas, and what follows (a face to press where it is drawn) with it.
+      await expect
+        .poll(
+          () =>
+            cube.evaluate((root, { x, y }) => document.elementFromPoint(x, y)?.closest('[role="group"]') === root, {
+              x: box.x + box.width / 2,
+              y: box.y + box.height / 2,
+            }),
+          { message: 'the cube is not hit-testable yet' },
+        )
+        .toBe(true);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     };
     await pointAtCube();
