@@ -62,7 +62,7 @@ test('a typical listing route: measured for the singleton budget, no Dialog/Sele
   await page.goto('/?page=listing');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.list.title);
   await expect(page.getByRole('navigation', { name: texts.list.pagination })).toBeVisible();
-  await expect(page).toHaveTitle(`${texts.list.title} – ${texts.list.siteName}`);
+  await expect(page).toHaveTitle(`${texts.list.siteName} – ${texts.list.title}`);
 
   const hostFiles = requested.filter((file) => file in hostChunks);
   const components = new Set(hostFiles.flatMap((file) => hostChunks[file]?.components ?? []));

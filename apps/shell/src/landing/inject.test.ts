@@ -26,11 +26,11 @@ describe('landing pre-render', () => {
   // nothing works (the app needs it).
   it('gives the landing its title and description and adds a noscript notice (escaped)', () => {
     const html = injectLanding(template, markup, [], {
-      title: 'Anatomie <3D> – MISH',
+      title: 'MISH – Anatomie <3D>',
       description: 'Skeny "skutečných" preparátů',
       noscript: 'Zapněte JavaScript & obnovte stránku.',
     });
-    expect(html).toContain('<title>Anatomie &lt;3D&gt; – MISH</title>');
+    expect(html).toContain('<title>MISH – Anatomie &lt;3D&gt;</title>');
     expect(html).toContain('<meta name="description" content="Skeny &quot;skutečných&quot; preparátů" />');
     expect(html).toContain('<noscript><p>Zapněte JavaScript &amp; obnovte stránku.</p></noscript><div id="root">');
     expect(html.match(/<title>/g)).toHaveLength(1);

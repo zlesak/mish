@@ -87,10 +87,13 @@ const roleGuides: Record<string, DocsGuide> = {
 };
 const readable = (g: { roles: string[] }) => g.roles.some((r) => (roles ?? []).includes(r));
 const problem = (status: number) =>
-  new Response(JSON.stringify({ type: 'x', title: 'x', status, code: status === 401 ? 'UNAUTHENTICATED' : 'NOT_FOUND' }), {
-    status,
-    headers: { 'Content-Type': 'application/problem+json' },
-  });
+  new Response(
+    JSON.stringify({ type: 'x', title: 'x', status, code: status === 401 ? 'UNAUTHENTICATED' : 'NOT_FOUND' }),
+    {
+      status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    },
+  );
 let listFails = false;
 /** A broken server that ignores the roles (the page must still not show a guide of another role). */
 let leak = false;
@@ -163,7 +166,11 @@ describe('overview', () => {
     expect(cards()).toContain('Vytvořit kapitolu');
     const card = screen.getByRole('heading', { level: 2, name: 'Vytvořit kapitolu' }).closest('li')!;
     expect(within(card).getByText(t('audience.teacher'))).toBeTruthy();
-    expect(within(screen.getByRole('heading', { level: 2, name: 'Jak najít kapitolu' }).closest('li')!).getByText(t('audience.all'))).toBeTruthy();
+    expect(
+      within(screen.getByRole('heading', { level: 2, name: 'Jak najít kapitolu' }).closest('li')!).getByText(
+        t('audience.all'),
+      ),
+    ).toBeTruthy();
     expect(cards()).not.toContain('Upravit model');
   });
 

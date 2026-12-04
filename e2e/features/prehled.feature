@@ -38,7 +38,7 @@ Požadavek: Přehled po přihlášení
   Scénář: Učitelka vidí rychlé akce, jen své koncepty, kvíz k opravě a kvíz, který odevzdal student
     Pokud učitelka "alice" má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka "dana" má vlastní koncept
     Když uživatel "alice" otevře přehled
-    Pak vidí čtyři bloky přehledu učitele a žádný blok studenta
+    Pak vidí rychlé akce a tři bloky přehledu učitele a žádný blok studenta
     A rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu
     A „Moje koncepty“ ukazují její koncept kvízu a ne koncept "dana"
     A „Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho opravu

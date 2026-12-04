@@ -51,7 +51,7 @@ for (const name of remoteList) {
       await page.goto(`${remotes[name].basePath}/neexistuje/dal`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
       await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page).toHaveTitle(`${texts.shell.notFound.title} – ${texts.shell.app.name}`);
+      await expect(page).toHaveTitle(`${texts.shell.app.name} – ${texts.shell.notFound.title}`);
       await expect(page.getByRole('banner')).toBeVisible();
       await expect(page.getByRole('contentinfo')).toBeVisible();
       const { violations } = await new AxeBuilder({ page })

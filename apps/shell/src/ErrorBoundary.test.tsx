@@ -38,7 +38,7 @@ describe('shell error boundaries', () => {
     expect(screen.getByRole('button', { name: i18n.t('error.retry', { ns: 'shell' }) })).toBeTruthy();
     // A render bug has no request to correlate: no code is shown.
     expect(screen.queryByText(i18n.t('error.code', { ns: 'shell' }), { exact: false })).toBeNull();
-    await vi.waitFor(() => expect(document.title).toBe(`${i18n.t('error.title', { ns: 'shell' })} – MISH`));
+    await vi.waitFor(() => expect(document.title).toBe(`MISH – ${i18n.t('error.title', { ns: 'shell' })}`));
   });
 
   it('500 with the correlation id of a failed API request (Problem instance = X-Request-Id), #64', () => {

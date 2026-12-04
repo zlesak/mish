@@ -16,6 +16,7 @@ import {
   showTexture,
 } from '../lib/scene';
 import { AREAS } from '../lib/models';
+import { expectScrollTopClear } from '../lib/scroll-top';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
@@ -93,7 +94,7 @@ test(
     console.log(`seeded model first displayed after ${Math.round(rendered)} ms`);
     expect(rendered).toBeLessThan(5_000);
     await expect(page.locator('h1')).toHaveCount(1);
-    await expect(page).toHaveTitle(`${SEED_MODEL_NAME} – ${texts.shell.app.name}`);
+    await expect(page).toHaveTitle(`${texts.shell.app.name} – ${SEED_MODEL_NAME}`);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -633,3 +634,17 @@ test(
       .not.toBe(moved);
   },
 );
+
+// #288: on the model detail "Nahoru" (footer link on narrow screens, gutter button on wide ones) never covers the viewer.
+for (const width of [320, 393, 1280])
+  test(
+    `"Nahoru" does not overlap the 3D scene on the model detail (${width} px)`,
+    { tag: ['@models', '@stack'] },
+    async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await useSession(context, 'alice');
+      await page.goto(seededPath());
+      await modelRendered(page);
+      await expectScrollTopClear(page, [sceneCanvas(page)]);
+    },
+  );

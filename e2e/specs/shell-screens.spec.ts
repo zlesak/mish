@@ -87,7 +87,7 @@ test('axe: no serious or critical violation on the new routes, light and dark, 1
   }
   expect(severe).toEqual([]);
   expect(new Set(titles.values()).size).toBe(routes.length);
-  for (const [, title] of titles) expect(title).toMatch(/ – MISH$/);
+  for (const [, title] of titles) expect(title).toMatch(/^MISH – /);
 });
 
 test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-expanded (#61)', async ({
@@ -191,7 +191,7 @@ test('without JavaScript: the landing names itself, every path says JavaScript i
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page).toHaveTitle(`${shell.home.title} – ${shell.app.name}`);
+  await expect(page).toHaveTitle(`${shell.app.name} – ${shell.home.title}`);
   expect(await page.locator('meta[name="description"]').getAttribute('content')).toBe(shell.landing.description);
   // Chromium's script-disabled emulation keeps parsing <noscript> as text, so the notice is checked in the markup.
   for (const path of ['/', '/informace']) {
@@ -223,7 +223,7 @@ test('error pages: 404 in the layout with a way back (#64)', async ({ page }) =>
 
 // PLAN-DETAIL W13 Done: an unknown URL shows a signed-in user the 404 in the layout. Needs Keycloak (the stack).
 test(
-  'signed in (alice): an unknown URL is the 404 in the layout, the profile shows the role origin (#62, #64)',
+  'signed in (alice): an unknown URL is the 404 in the layout, the profile is the name and sign-out (#62)',
   { tag: ['@stack', '@shell'] },
   async ({ page }) => {
     test.skip(!stack, 'needs the compose stack (BASE_URL) with Keycloak');
@@ -234,22 +234,12 @@ test(
     await page.locator('#password').fill(password);
     await page.locator('#kc-login').click();
     await expect(h1(page)).toHaveText(shell.profile.title);
-    await expect(page.getByText('MISH-ucitele', { exact: false })).toBeVisible();
-    // DEVCR-V5 MAJOR 2: the link loads Keycloak's account console (a document), not the router's 404. MAJOR 4: with
-    // webOrigins "+" on the account-console client its login-status iframe is allowed (no 403 loop) and it renders.
-    const statusForbidden: string[] = [];
-    page.on('response', (response) => {
-      if (response.url().includes('login-status-iframe.html/init') && response.status() === 403)
-        statusForbidden.push(response.url());
-    });
-    await page.getByRole('link', { name: shell.profile.manage }).click();
-    await page.waitForURL(/\/auth\/realms\/mish\/account/);
-    await expect(page.getByRole('heading', { name: /Osobní údaje|Personal info/ }).first()).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByRole('heading', { name: shell.notFound.title })).toHaveCount(0);
+    // The profile is the user's name and a red "Odhlásit se": no roles, no link to Keycloak's account console.
+    await expect(page.locator('dd').first()).toContainText(/alice/i);
+    await expect(page.getByRole('button', { name: shell.profile.signOut })).toBeVisible();
+    await expect(page.getByText('MISH-ucitele', { exact: false })).toHaveCount(0);
+    await expect(page.locator('main a[href*="/realms/mish/account"]')).toHaveCount(0);
     await expect(page.locator('header a[href="/informace#dokumentace"]')).toHaveCount(0);
-    expect(statusForbidden).toEqual([]);
     await page.goto('/profil');
     await expect(h1(page)).toHaveText(shell.profile.title);
     await page.getByRole('link', { name: shell.app.name }).click();

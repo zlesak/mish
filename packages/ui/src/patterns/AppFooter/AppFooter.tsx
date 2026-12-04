@@ -1,3 +1,4 @@
+import { MAIN_CONTENT_ID } from '../Page/ids';
 import styles from './AppFooter.module.css';
 
 export interface FooterLink {
@@ -22,12 +23,17 @@ export interface AppFooterProps {
     cookies: FooterLink;
     licences: FooterLink;
   };
+  /**
+   * "Nahoru" link for screens where the floating button does not fit beside the content column (it is hidden from
+   * 84.5rem up, where the button takes over). Without a handler it is a plain link to the main content.
+   */
+  toTop?: { label: string; onClick?: () => void };
   /** Optional line, e.g. version of the release. */
   meta?: string;
 }
 
 /** Footer with the mandatory links (#39); rendered by the page template on every page. */
-export function AppFooter({ navigationLabel, operator, contact, links, meta }: AppFooterProps) {
+export function AppFooter({ navigationLabel, operator, contact, links, toTop, meta }: AppFooterProps) {
   const ordered = [links.accessibility, links.privacy, links.cookies, links.licences];
   return (
     <footer className={styles.footer}>
@@ -49,6 +55,24 @@ export function AppFooter({ navigationLabel, operator, contact, links, meta }: A
                 </a>
               </li>
             ))}
+            {toTop ? (
+              <li className={styles.toTop}>
+                <a
+                  href={`#${MAIN_CONTENT_ID}`}
+                  className={styles.link}
+                  onClick={
+                    toTop.onClick
+                      ? (event) => {
+                          event.preventDefault();
+                          toTop.onClick?.();
+                        }
+                      : undefined
+                  }
+                >
+                  {toTop.label}
+                </a>
+              </li>
+            ) : null}
           </ul>
         </nav>
         {meta ? <p className={styles.meta}>{meta}</p> : null}

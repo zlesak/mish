@@ -9,10 +9,10 @@
   },
   {
     "id": "profile-roles",
-    "title": "Profil a role",
+    "title": "Profil a nastavení",
     "area": "account",
     "roles": [],
-    "summary": "Přihlášení, stránka Můj profil, co smí student, učitel a správce a jak získat roli učitele.",
+    "summary": "Přihlášení, stránka Můj profil (jméno, vzhled, jazyk, odhlášení) a co smí student, učitel a správce.",
     "status": "ready"
   }
 ]

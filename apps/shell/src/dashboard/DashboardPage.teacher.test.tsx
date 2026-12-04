@@ -58,23 +58,25 @@ function renderDashboard() {
   );
 }
 const block = (title: string) => screen.getByRole('region', { name: t(title) });
+const actionsGroup = () => screen.getByRole('group', { name: t('actions.title') });
 const settled = async () => {
   await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
 };
 
 describe('teacher overview: blocks (NAV-005)', () => {
-  it('greets the teacher and shows the four blocks of the design, not the student’s', async () => {
+  it('greets the teacher and shows the actions in the header and the three blocks, not the student’s', async () => {
     renderDashboard();
     expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Alice' }) })).toBeTruthy();
     expect(screen.getByText(t('lead.teacher'))).toBeTruthy();
-    for (const key of ['actions', 'drafts', 'submitted', 'attention']) expect(block(`${key}.title`)).toBeTruthy();
+    expect(actionsGroup()).toBeTruthy();
+    for (const key of ['drafts', 'submitted', 'attention']) expect(block(`${key}.title`)).toBeTruthy();
     for (const key of ['reading', 'todo', 'results', 'news'])
       expect(screen.queryByRole('region', { name: t(`${key}.title`) })).toBeNull();
   });
 
   it('"Rychlé akce": new chapter, upload a model, new quiz – shown at once, no request needed', async () => {
     renderDashboard();
-    const actions = block('actions.title');
+    const actions = actionsGroup();
     expect(
       within(actions)
         .getByRole('link', { name: t('actions.chapter') })
@@ -169,7 +171,7 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     await settled();
     for (const key of ['drafts', 'submitted', 'attention'])
       expect(within(block(`${key}.title`)).getByText(t(`${key}.empty`))).toBeTruthy();
-    expect(within(block('actions.title')).getAllByRole('link')).toHaveLength(3);
+    expect(within(actionsGroup()).getAllByRole('link')).toHaveLength(3);
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });
 

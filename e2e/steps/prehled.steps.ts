@@ -52,6 +52,7 @@ const t = (key: string) => catalogText(`dashboard:${key}`);
 const fill = (template: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), template);
 const block = (page: Page, key: string): Locator => page.getByRole('region', { name: t(`${key}.title`) });
+const actionsGroup = (page: Page): Locator => page.getByRole('group', { name: t('actions.title') });
 const GREETING = texts.dashboard.greeting.split('{name}')[0]!;
 
 async function openOverview(page: Page) {
@@ -103,7 +104,8 @@ Given(
 
 Then('vidí čtyři bloky přehledu studenta a žádný blok učitele', async ({ page }) => {
   for (const key of ['reading', 'todo', 'results', 'news']) await expect(block(page, key)).toBeVisible();
-  for (const key of ['actions', 'drafts', 'submitted', 'attention'])
+  await expect(actionsGroup(page)).toHaveCount(0);
+  for (const key of ['drafts', 'submitted', 'attention'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
 });
 
@@ -188,14 +190,16 @@ Given(
   },
 );
 
-Then('vidí čtyři bloky přehledu učitele a žádný blok studenta', async ({ page }) => {
-  for (const key of ['actions', 'drafts', 'submitted', 'attention']) await expect(block(page, key)).toBeVisible();
+Then('vidí rychlé akce a tři bloky přehledu učitele a žádný blok studenta', async ({ page }) => {
+  // "Rychlé akce" are a group of links in the page header (not a block); the three blocks are regions.
+  await expect(actionsGroup(page)).toBeVisible();
+  for (const key of ['drafts', 'submitted', 'attention']) await expect(block(page, key)).toBeVisible();
   for (const key of ['reading', 'todo', 'results', 'news'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
 });
 
 Then('rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu', async ({ page }) => {
-  const actions = block(page, 'actions');
+  const actions = actionsGroup(page);
   await expect(actions.getByRole('link', { name: t('actions.chapter') })).toHaveAttribute('href', '/chapters/novy');
   await expect(actions.getByRole('link', { name: t('actions.model') })).toHaveAttribute('href', '/models/novy');
   await expect(actions.getByRole('link', { name: t('actions.quiz') })).toHaveAttribute('href', '/quizzes/novy');

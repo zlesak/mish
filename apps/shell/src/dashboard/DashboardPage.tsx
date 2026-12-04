@@ -2,7 +2,7 @@ import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ShellPage } from '../layout/ShellPage';
 import { StudentDashboard } from './StudentDashboard';
-import { TeacherDashboard } from './TeacherDashboard';
+import { TeacherActions, TeacherDashboard } from './TeacherDashboard';
 import styles from './Dashboard.module.css';
 
 /**
@@ -15,7 +15,7 @@ export default function DashboardPage() {
   const { user, hasRole } = useAuth();
   const teacher = hasRole('teacher');
   return (
-    <ShellPage title={t('greeting', { name: user?.name ?? '' })}>
+    <ShellPage title={t('greeting', { name: user?.name ?? '' })} actions={teacher ? <TeacherActions /> : undefined}>
       <p className={styles.lead}>{teacher ? t('lead.teacher') : t('lead.student')}</p>
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>

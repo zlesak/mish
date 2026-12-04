@@ -18,7 +18,7 @@ export interface ErrorViewProps {
   children?: ReactNode;
 }
 
-/** Body of an error page inside the shell's template (one h1, header, footer, title "<title> – MISH"). */
+/** Body of an error page inside the shell's template (one h1, header, footer, title "MISH – <title>"). */
 export function ErrorView({ title, code, text, hint, correlationId, atMountPoint, children }: ErrorViewProps) {
   return (
     <ShellPage title={title} atMountPoint={atMountPoint}>

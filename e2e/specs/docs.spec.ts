@@ -46,6 +46,7 @@ test(
     const pictures = page.locator('figure img');
     expect(await pictures.count()).toBeGreaterThan(0);
     for (const picture of await pictures.all()) {
+      await picture.scrollIntoViewIfNeeded(); // lazy pictures load near the window; full-width ones are far apart
       await expect(picture).toHaveAttribute('alt', /\S/);
       await expect(picture).toHaveAttribute('src', /^\/docs\/img\/[a-z0-9-]+\.webp$/);
       await expect

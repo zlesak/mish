@@ -75,3 +75,11 @@
     flex-basis: 100%;
   }
 }
+
+/* The floating "Nahoru" button needs a free gutter of a target and two margins on both sides of the 1200 px column
+   (1200 + 2 * (44 + 2 * 16) = 1352 px = 84.5rem); below that the footer link is the way up. */
+@media (width >= 84.5rem) {
+  .toTop {
+    display: none;
+  }
+}
