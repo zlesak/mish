@@ -103,4 +103,28 @@ describe('#286 anchors on the fixture model', () => {
       ring!.surfaceNormal[0] * radial[0]! + ring!.surfaceNormal[1] * radial[1]! + ring!.surfaceNormal[2] * radial[2]!,
     ).toBeGreaterThan(0.95);
   });
+
+  it('a ring (the equator band) can be labelled from every side: some place of the area faces any camera direction', () => {
+    const size = 64;
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const band = Math.abs((y + 0.5) / size - 0.5) < 0.07;
+        data.set(band ? [0x2d, 0x6f, 0xd2, 255] : [0, 0, 0, 0], (y * size + x) * 4);
+      }
+    const [ring] = computeAreaAnchors({
+      meshes: [sphereFromGlb()],
+      pixels: { data, width: size, height: size },
+      sampling: SAMPLING,
+      areas: [AREAS[1]!],
+    });
+    const places = [ring!, ...ring!.alternatives!];
+    expect(ring!.alternatives!.length).toBeGreaterThanOrEqual(4);
+    // The one main anchor faces only some of the directions (it is a single point on the ring); with the others, all.
+    for (const angle of [0, 90, 180, 270].map((d) => (d * Math.PI) / 180)) {
+      const camera: [number, number, number] = [3 * Math.cos(angle), 0.4, 3 * Math.sin(angle)];
+      const best = Math.max(...places.map((p) => cosine(p.surfaceNormal, p.point, camera)));
+      expect(best, `camera at ${Math.round((angle * 180) / Math.PI)} degrees`).toBeGreaterThan(0.5);
+    }
+  });
 });

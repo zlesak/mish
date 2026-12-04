@@ -11,6 +11,8 @@ import * as THREE from 'three';
 export const DEPTH_IMAGE_SIDE = 256;
 /** Share of the model's radius a surface in front of the point may be before the point counts as hidden (its own surface). */
 const SELF_SHARE = 0.03;
+/** The asynchronous read gives up after this long (a driver whose fence never signals): nothing is hidden then. */
+export const READ_TIMEOUT_MS = 1500;
 /** Window depth at or above this is the empty background of the depth image. */
 const BACKGROUND = 0.9999;
 
@@ -113,7 +115,10 @@ export class DepthProbe {
     try {
       const shot = this.render(camera, points);
       const image = new Uint8Array(shot.width * shot.height * 4);
-      await renderer.readRenderTargetPixelsAsync(this.target!, 0, 0, shot.width, shot.height, image);
+      await withTimeout(
+        renderer.readRenderTargetPixelsAsync(this.target!, 0, 0, shot.width, shot.height, image),
+        READ_TIMEOUT_MS,
+      );
       return hiddenInDepthImage(image, shot.width, shot.height, shot.projected, camera, radius * SELF_SHARE);
     } catch (error) {
       this.fail(error);
@@ -191,4 +196,21 @@ export class DepthProbe {
       renderer.setClearColor(previous.color, previous.alpha);
     }
   }
+}
+
+/** `promise`, or a rejection when it has not settled in `ms` (the late result is ignored). */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`the depth image was not read within ${ms} ms`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
 }

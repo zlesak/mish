@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AreaAnchor } from './areaFocus';
+import type { AreaAnchor, Vec3 } from './areaFocus';
 import { CALLOUT_LIMIT, facing, MIN_FACING, pickCallouts } from './calloutLayout';
 
 /** One callout's dot on the canvas, in CSS pixels from its top left corner. */
@@ -34,6 +34,10 @@ export interface CalloutSource {
 export const REST_MS = 120;
 /** The occlusion test runs at most this often (about 4 per second, #286). */
 export const OCCLUSION_INTERVAL_MS = 250;
+/** An occlusion test that has not answered after this long is given up (the labels never wait for it). */
+export const PENDING_MS = 3000;
+/** A place keeps its label while its surface faces the camera at least this much (cosine); below, a better one is taken. */
+export const STICKY_FACING = 0.35;
 /** Most areas tested for occlusion at once: the 12 shown and as many again to fill in for hidden ones. */
 export const PROBE_LIMIT = 2 * CALLOUT_LIMIT;
 
@@ -72,6 +76,10 @@ export class CalloutTracker {
   /** Counts what makes an answer of the occlusion test obsolete: a moved camera, new anchors, leaving. */
   private generation = 0;
   private pending = false;
+  /** The place each candidate area is attached to in the current view (the main one or an alternative). */
+  private readonly chosen = new Map<string, Vec3>();
+  /** Which place (0 = the main one) each area is attached to; kept between frames so that the label does not jump. */
+  private readonly places = new Map<string, number>();
   private readonly scratch = new THREE.Vector3();
 
   constructor(
@@ -84,6 +92,7 @@ export class CalloutTracker {
   setAnchors(anchors: readonly AreaAnchor[] | null): void {
     this.anchors = anchors ?? [];
     this.hidden.clear();
+    this.places.clear();
     this.revision++;
     this.cancel();
   }
@@ -120,6 +129,10 @@ export class CalloutTracker {
       // A test started for the view before this one answers for a view that is gone.
       this.cancel();
     }
+    if (this.pending && now - this.probeAt > PENDING_MS) {
+      this.cancel();
+      this.probedRevision = -1; // the view was never answered for: test it again
+    }
     const probeDue =
       !!this.source.hidden &&
       !this.pending &&
@@ -155,6 +168,7 @@ export class CalloutTracker {
 
   /** What faces the camera and is on the canvas, in priority order (only the first PROBE_LIMIT are considered). */
   private candidates(width: number, height: number) {
+    this.chosen.clear();
     const candidates = new Map<string, CalloutPoint>();
     const surfaces: { key: string; surface: number }[] = [];
     for (const anchor of this.anchors) {
@@ -182,6 +196,7 @@ export class CalloutTracker {
   reset(): void {
     this.revision++;
     this.hidden.clear();
+    this.places.clear();
     this.last = null;
   }
 
@@ -207,18 +222,51 @@ export class CalloutTracker {
     return true;
   }
 
-  /** The anchor on the canvas, or `null` when it is turned away, behind the camera or outside the canvas. */
+  /**
+   * The anchor on the canvas, or `null` when it is turned away, behind the camera or outside the canvas. An area has
+   * several places to attach to (`alternatives`): the main one if it faces the camera, else the most facing other one,
+   * so a ring or tube area is labelled from any side.
+   */
   private project(anchor: AreaAnchor, width: number, height: number): CalloutPoint | null {
+    const spots = [{ point: anchor.point, surfaceNormal: anchor.surfaceNormal }, ...(anchor.alternatives ?? [])];
+    const shown = spots.map((spot) => this.projectSpot(anchor.key, spot.point, spot.surfaceNormal, width, height));
+    // The place stays while it still faces the camera well (hysteresis): the label does not jump while the view turns.
+    const current = this.places.get(anchor.key);
+    let index = -1;
+    if (current !== undefined && shown[current] && shown[current]!.facing >= STICKY_FACING) index = current;
+    else if (shown[0] && shown[0].facing >= STICKY_FACING) index = 0;
+    else {
+      // Otherwise the most facing one (the main place on a tie).
+      shown.forEach((candidate, i) => {
+        if (candidate && (index < 0 || candidate.facing > shown[index]!.facing)) index = i;
+      });
+    }
+    if (index < 0) {
+      this.places.delete(anchor.key);
+      return null;
+    }
+    this.places.set(anchor.key, index);
+    this.chosen.set(anchor.key, spots[index]!.point);
+    return shown[index]!;
+  }
+
+  private projectSpot(
+    key: string,
+    point: Vec3,
+    surfaceNormal: Vec3,
+    width: number,
+    height: number,
+  ): CalloutPoint | null {
     const { camera } = this.source;
-    const [px, py, pz] = anchor.point;
+    const [px, py, pz] = point;
     const toCamera = [camera.position.x - px, camera.position.y - py, camera.position.z - pz] as const;
-    const cosine = facing(anchor.surfaceNormal, toCamera);
+    const cosine = facing(surfaceNormal, toCamera);
     if (cosine <= MIN_FACING) return null;
     const ndc = this.scratch.set(px, py, pz).project(camera);
     if (!Number.isFinite(ndc.x) || !Number.isFinite(ndc.y) || ndc.z < -1 || ndc.z > 1) return null;
     if (ndc.x < -1 || ndc.x > 1 || ndc.y < -1 || ndc.y > 1) return null;
     return {
-      key: anchor.key,
+      key,
       x: Math.round(((ndc.x + 1) / 2) * width * 10) / 10,
       y: Math.round(((1 - ndc.y) / 2) * height * 10) / 10,
       facing: cosine,
@@ -236,7 +284,7 @@ export class CalloutTracker {
       return null;
     }
     const byKey = new Map(this.anchors.map((a) => [a.key, a]));
-    const points = keys.map((key) => new THREE.Vector3(...byKey.get(key)!.point));
+    const points = keys.map((key) => new THREE.Vector3(...(this.chosen.get(key) ?? byKey.get(key)!.point)));
     const generation = this.generation;
     const apply = (hidden: boolean[]) => {
       this.hidden.clear();

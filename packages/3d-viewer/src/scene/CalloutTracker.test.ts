@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { CalloutTracker, OCCLUSION_INTERVAL_MS, PROBE_LIMIT, REST_MS, type CalloutFrame } from './CalloutTracker';
+import {
+  CalloutTracker,
+  OCCLUSION_INTERVAL_MS,
+  PENDING_MS,
+  PROBE_LIMIT,
+  REST_MS,
+  type CalloutFrame,
+} from './CalloutTracker';
 import { CALLOUT_LIMIT } from './calloutLayout';
 import type { AreaAnchor } from './areaFocus';
 
@@ -10,7 +17,7 @@ import type { AreaAnchor } from './areaFocus';
 
 const SIZE = { width: 400, height: 300 };
 
-function setup(anchors: AreaAnchor[], options: { hiddenKeys?: string[] } = {}) {
+function setup(anchors: AreaAnchor[], options: { hiddenKeys?: string[]; hiddenAt?: string[] } = {}) {
   const camera = new THREE.PerspectiveCamera(45, SIZE.width / SIZE.height, 0.1, 100);
   camera.position.set(0, 0, 5);
   camera.lookAt(0, 0, 0);
@@ -22,7 +29,11 @@ function setup(anchors: AreaAnchor[], options: { hiddenKeys?: string[] } = {}) {
   const hidden = vi.fn((points: readonly THREE.Vector3[]) => {
     const keys = points.map((p) => byPoint.get([p.x, p.y, p.z].join(',')) ?? '?');
     probes.push(keys);
-    return keys.map((key) => options.hiddenKeys?.includes(key) ?? false);
+    return keys.map(
+      (key, i) =>
+        (options.hiddenKeys?.includes(key) ?? false) ||
+        (options.hiddenAt?.includes([points[i]!.x, points[i]!.y, points[i]!.z].join(',')) ?? false),
+    );
   });
   const tracker = new CalloutTracker(
     { camera, size: () => SIZE, hidden },
@@ -235,7 +246,7 @@ describe('#286 CalloutTracker', () => {
       tracker.update();
       expect(hidden).toHaveBeenCalledTimes(1);
       expect(keys().sort()).toEqual(['a', 'b']);
-      advance(5000);
+      advance(PENDING_MS - REST_MS - 1);
       tracker.update();
       expect(hidden).toHaveBeenCalledTimes(1);
       answers[0]!([true, false]);
@@ -268,6 +279,24 @@ describe('#286 CalloutTracker', () => {
       expect(hidden).toHaveBeenCalledTimes(2);
     });
 
+    it('a test that never answers does not hold the labels back: they show by facing, and the test is tried again', () => {
+      const { tracker, hidden, advance, keys } = lateSetup();
+      tracker.update();
+      expect(keys().sort()).toEqual(['a', 'b']);
+      advance(REST_MS);
+      tracker.update();
+      expect(hidden).toHaveBeenCalledTimes(1);
+      advance(PENDING_MS - REST_MS);
+      tracker.update();
+      expect(hidden).toHaveBeenCalledTimes(1);
+      advance(REST_MS);
+      tracker.update();
+      expect(keys().sort()).toEqual(['a', 'b']);
+      advance(OCCLUSION_INTERVAL_MS);
+      tracker.update();
+      expect(hidden).toHaveBeenCalledTimes(2);
+    });
+
     it('cancelling (leaving, the callouts off) drops the answer', async () => {
       const { tracker, answers, advance, keys, flush } = lateSetup();
       tracker.update();
@@ -278,6 +307,112 @@ describe('#286 CalloutTracker', () => {
       await flush();
       expect(keys().sort()).toEqual(['a', 'b']);
     });
+  });
+
+  it('a ring area whose main anchor is on the far side is labelled at the alternative that faces the camera', () => {
+    const ring = {
+      ...anchor('ring', [0.8, 0, -1], [0, 0, -1]),
+      alternatives: [
+        { point: [-0.8, 0, 1] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
+        { point: [0.5, 0, 1] as [number, number, number], surfaceNormal: [0.2, 0, 1] as [number, number, number] },
+      ],
+    };
+    const { tracker, frames, probes } = setup([ring], { hiddenKeys: [] });
+    tracker.update();
+    // The most facing place is chosen: the alternative on the near side (x < 0 on the screen), not the far one.
+    expect(frames[0]!.items).toHaveLength(1);
+    expect(frames[0]!.items[0]!.x).toBeLessThan(200);
+    expect(probes).toHaveLength(0);
+  });
+
+  it('the main anchor is kept while it faces the camera, whatever the alternatives', () => {
+    const area = {
+      ...anchor('a', [0.5, 0, 0], [0, 0, 1]),
+      alternatives: [
+        { point: [-0.5, 0, 0] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
+      ],
+    };
+    const { tracker, frames } = setup([area]);
+    tracker.update();
+    expect(frames[0]!.items[0]!.x).toBeGreaterThan(200);
+  });
+
+  it('the occlusion test looks at the place the label is attached to, not at the main anchor on the far side', () => {
+    const ring = {
+      ...anchor('ring', [0.8, 0, -1], [0, 0, -1]),
+      alternatives: [
+        { point: [-0.8, 0, 1] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
+      ],
+    };
+    // The main point is behind the model (the probe says hidden there); the alternative in front is visible.
+    const { tracker, frames, probes, advance } = setup([ring], { hiddenAt: ['0.8,0,-1'] });
+    tracker.update();
+    advance(REST_MS);
+    tracker.update();
+    // (the stand-in knows only main points: the alternative it is asked about is the unknown '?')
+    expect(probes).toEqual([['?']]);
+    expect(frames.at(-1)!.items.map((i) => i.key)).toEqual(['ring']);
+    expect(frames.at(-1)!.items[0]!.x).toBeLessThan(200);
+    // And the label of a place the probe does hide is dropped (the test really tests that place).
+    const hiddenFront = setup([ring], { hiddenAt: ['-0.8,0,1'] });
+    hiddenFront.tracker.update();
+    hiddenFront.advance(REST_MS);
+    hiddenFront.tracker.update();
+    expect(hiddenFront.frames.at(-1)!.items).toEqual([]);
+  });
+
+  it('the main place is taken while it faces the camera well enough, even when another one faces more', () => {
+    const half = Math.SQRT1_2;
+    const area = {
+      ...anchor('a', [0.5, 0, 0], [half, 0, half]),
+      alternatives: [
+        { point: [-0.5, 0, 0] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
+      ],
+    };
+    const { tracker, frames } = setup([area]);
+    tracker.update();
+    expect(frames[0]!.items[0]!.x).toBeGreaterThan(200);
+  });
+
+  it('turning the view around a ring keeps the label in place while it still faces the camera: no jumping back and forth', () => {
+    const PLACES = 8;
+    const at = (i: number) => {
+      const angle = (i / PLACES) * 2 * Math.PI;
+      return [Math.cos(angle), 0, Math.sin(angle)] as [number, number, number];
+    };
+    const ring = {
+      ...anchor('ring', at(0), at(0)),
+      alternatives: Array.from({ length: PLACES - 1 }, (_v, k) => ({ point: at(k + 1), surfaceNormal: at(k + 1) })),
+    };
+    const { tracker, move } = setup([ring]);
+    const place = () => (tracker as unknown as { places: Map<string, number> }).places.get('ring');
+    const facingOf = (i: number, theta: number) => {
+      const [x, , z] = at(i);
+      return (
+        (x * (5 * Math.cos(theta) - x) + z * (5 * Math.sin(theta) - z)) /
+        Math.hypot(5 * Math.cos(theta) - x, 5 * Math.sin(theta) - z)
+      );
+    };
+    const chosen: number[] = [];
+    for (let degrees = 0; degrees <= 360; degrees++) {
+      const theta = (degrees * Math.PI) / 180;
+      move(5 * Math.cos(theta), 0, 5 * Math.sin(theta));
+      tracker.update();
+      const now = place();
+      const before = chosen.at(-1);
+      if (now !== undefined && before !== undefined && now !== before)
+        // A switch is only allowed once the place it leaves has turned away.
+        expect(facingOf(before, theta), `switch at ${degrees} degrees`).toBeLessThan(0.35);
+      if (now !== undefined) chosen.push(now);
+    }
+    const switches = chosen.filter((c, i) => i > 0 && c !== chosen[i - 1]).length;
+    expect(switches).toBeLessThanOrEqual(PLACES);
+    // No A, B, A within a few degrees.
+    for (let i = 3; i < chosen.length; i++)
+      expect(
+        [chosen[i], chosen[i - 1], chosen[i - 2], chosen[i - 3]].filter((c, j, all) => all.indexOf(c) === j).length,
+      ).toBeLessThan(4);
+    for (let i = 2; i < chosen.length; i++) if (chosen[i] === chosen[i - 2]) expect(chosen[i - 1]).toBe(chosen[i]);
   });
 
   it("the anchor's own surface normal decides facing, not the mean normal of the area", () => {

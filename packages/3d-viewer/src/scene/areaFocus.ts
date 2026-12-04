@@ -615,6 +615,12 @@ export interface AreaAnchor {
   normal: Vec3;
   /** The normal of the model's surface at `point` (the triangle it lies on, front side). */
   surfaceNormal: Vec3;
+  /**
+   * Other places on the same part to attach the callout, spread over it (at most {@link ALTERNATIVE_ANCHORS}). A ring
+   * or a tube has no single natural anchor, and the one above may face away from the camera: the viewer takes the
+   * first of `point` and these that faces it.
+   */
+  alternatives?: readonly { point: Vec3; surfaceNormal: Vec3 }[];
   surface: number;
   /** Triangles of the area (all parts). */
   triangles: number;
@@ -626,6 +632,9 @@ export interface MaskPixels {
   width: number;
   height: number;
 }
+
+/** Most alternative anchors per area (#286). */
+export const ALTERNATIVE_ANCHORS = 7;
 
 /** A growing list of (mesh, triangle, area) triples without a JS object per entry. */
 class TriangleLog {
@@ -749,11 +758,14 @@ function anchorOf(coords: Float32Array, count: number) {
   let nx = 0;
   let ny = 0;
   let nz = 0;
-  let first = -1;
   const third = 1 / 3;
-  for (let t = 0; t < count; t++) {
-    if (find(t) !== root) continue;
-    if (first < 0) first = t;
+  // The triangles of the part, once (every later pass walks these, not all triangles through `find`).
+  let size = 0;
+  for (let t = 0; t < count; t++) if (find(t) === root) size++;
+  const members = new Int32Array(size);
+  for (let t = 0, m = 0; t < count; t++) if (find(t) === root) members[m++] = t;
+  const first = members[0]!;
+  for (const t of members) {
     const o = at(t, 0);
     const abx = coords[o + 3]! - coords[o]!;
     const aby = coords[o + 4]! - coords[o + 1]!;
@@ -782,8 +794,7 @@ function anchorOf(coords: Float32Array, count: number) {
   let target: Vec3 = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
   let targetTriangle = first;
   let nearest = Infinity;
-  for (let t = 0; t < count; t++) {
-    if (find(t) !== root) continue;
+  for (const t of members) {
     const o = at(t, 0);
     const mx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
     const my = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
@@ -814,36 +825,98 @@ function anchorOf(coords: Float32Array, count: number) {
   const sum: Vec3 = [nx, ny, nz];
   let normal = normalize(sum);
 
-  // The surface normal at the target: the area-weighted mean over the triangles of the part around it (within three
-  // edge lengths of the target triangle), not the one triangle's normal – a scan's noisy surface tilts single triangles.
+  // The surface normals at the target and at the alternative places (below): the area-weighted mean over the triangles
+  // of the part around the place (within three edge lengths of its triangle), not the one triangle's normal – a
+  // scan's noisy surface tilts single triangles. All of them in one pass over the part.
   const t0 = at(targetTriangle, 0);
-  const edge = Math.max(
-    Math.hypot(coords[t0 + 3]! - coords[t0]!, coords[t0 + 4]! - coords[t0 + 1]!, coords[t0 + 5]! - coords[t0 + 2]!),
-    Math.hypot(coords[t0 + 6]! - coords[t0]!, coords[t0 + 7]! - coords[t0 + 1]!, coords[t0 + 8]! - coords[t0 + 2]!),
-    Math.hypot(coords[t0 + 6]! - coords[t0 + 3]!, coords[t0 + 7]! - coords[t0 + 4]!, coords[t0 + 8]! - coords[t0 + 5]!),
-  );
-  const reach = 3 * edge;
-  let lx = 0;
-  let ly = 0;
-  let lz = 0;
-  for (let t = 0; t < count; t++) {
-    if (t !== targetTriangle && find(t) !== root) continue;
-    const o = at(t, 0);
-    const mx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
-    const my = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
-    const mz = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
-    if (t !== targetTriangle && Math.hypot(mx - target[0], my - target[1], mz - target[2]) > reach) continue;
-    const abx = coords[o + 3]! - coords[o]!;
-    const aby = coords[o + 4]! - coords[o + 1]!;
-    const abz = coords[o + 5]! - coords[o + 2]!;
-    const acx = coords[o + 6]! - coords[o]!;
-    const acy = coords[o + 7]! - coords[o + 1]!;
-    const acz = coords[o + 8]! - coords[o + 2]!;
-    lx += aby * acz - abz * acy;
-    ly += abz * acx - abx * acz;
-    lz += abx * acy - aby * acx;
+
+  // More places to attach the callout (farthest-point sampling of the part's triangle centres): one anchor is
+  // arbitrary for a ring or a tube (every point of the ring is as near the centroid as any other) and may sit on the
+  // far side of the model; the viewer picks the one that faces the camera.
+  const centres = new Float64Array(size * 3);
+  for (let m = 0; m < size; m++) {
+    const o = at(members[m]!, 0);
+    centres[m * 3] = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
+    centres[m * 3 + 1] = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
+    centres[m * 3 + 2] = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
   }
-  const local = normalize([lx, ly, lz]);
+  /** The places that need a surface normal: the target first, then the alternatives. */
+  const places: { tri: number; point: Vec3 }[] = [{ tri: targetTriangle, point: target }];
+  const gap = new Float64Array(size).fill(Infinity);
+  const minSpread = Math.max(max - min, 1e-12) * 1e-3;
+  let lx = target[0];
+  let ly = target[1];
+  let lz = target[2];
+  for (let n = 0; n < ALTERNATIVE_ANCHORS; n++) {
+    let far = -1;
+    let farGap = 0;
+    for (let m = 0; m < size; m++) {
+      const dx = centres[m * 3]! - lx;
+      const dy = centres[m * 3 + 1]! - ly;
+      const dz = centres[m * 3 + 2]! - lz;
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d < gap[m]!) gap[m] = d;
+      if (gap[m]! > farGap) {
+        farGap = gap[m]!;
+        far = m;
+      }
+    }
+    if (far < 0 || farGap < minSpread * minSpread) break;
+    lx = centres[far * 3]!;
+    ly = centres[far * 3 + 1]!;
+    lz = centres[far * 3 + 2]!;
+    places.push({ tri: members[far]!, point: [lx, ly, lz] });
+  }
+  const reachOf = places.map(({ tri }) => {
+    const e = at(tri, 0);
+    return (
+      3 *
+      Math.max(
+        Math.hypot(coords[e + 3]! - coords[e]!, coords[e + 4]! - coords[e + 1]!, coords[e + 5]! - coords[e + 2]!),
+        Math.hypot(coords[e + 6]! - coords[e]!, coords[e + 7]! - coords[e + 1]!, coords[e + 8]! - coords[e + 2]!),
+        Math.hypot(coords[e + 6]! - coords[e + 3]!, coords[e + 7]! - coords[e + 4]!, coords[e + 8]! - coords[e + 5]!),
+      )
+    );
+  });
+  const reach2 = reachOf.map((r) => r * r);
+  const sums3 = new Float64Array(places.length * 3);
+  for (let m = 0; m < size; m++) {
+    const t = members[m]!;
+    const cx3 = centres[m * 3]!;
+    const cy3 = centres[m * 3 + 1]!;
+    const cz3 = centres[m * 3 + 2]!;
+    let px = 0;
+    let py = 0;
+    let pz = 0;
+    let known = false;
+    for (let k = 0; k < places.length; k++) {
+      const q = places[k]!;
+      const dx = cx3 - q.point[0];
+      const dy = cy3 - q.point[1];
+      const dz = cz3 - q.point[2];
+      if (t !== q.tri && dx * dx + dy * dy + dz * dz > reach2[k]!) continue;
+      if (!known) {
+        known = true;
+        const o = at(t, 0);
+        const abx = coords[o + 3]! - coords[o]!;
+        const aby = coords[o + 4]! - coords[o + 1]!;
+        const abz = coords[o + 5]! - coords[o + 2]!;
+        const acx = coords[o + 6]! - coords[o]!;
+        const acy = coords[o + 7]! - coords[o + 1]!;
+        const acz = coords[o + 8]! - coords[o + 2]!;
+        px = aby * acz - abz * acy;
+        py = abz * acx - abx * acz;
+        pz = abx * acy - aby * acx;
+      }
+      sums3[k * 3]! += px;
+      sums3[k * 3 + 1]! += py;
+      sums3[k * 3 + 2]! += pz;
+    }
+  }
+  const normalAt = (k: number) => normalize([sums3[k * 3]!, sums3[k * 3 + 1]!, sums3[k * 3 + 2]!]);
+  const local = normalAt(0);
+  const alternatives = places.slice(1).map((place, k) => ({ point: place.point, surfaceNormal: normalAt(k + 1) }));
+
   if (length(sum) <= 1e-9 * Math.max(total, 1e-30)) {
     // (the focus uses the one triangle's normal here; so does this, to stay the same as the focus)
     normal = normalize(
@@ -854,7 +927,7 @@ function anchorOf(coords: Float32Array, count: number) {
     );
   }
   if (length(normal) === 0) normal = [0, 0, 1];
-  return { target, normal, surfaceNormal: length(local) === 0 ? normal : local, surface };
+  return { target, normal, surfaceNormal: length(local) === 0 ? normal : local, surface, alternatives };
 }
 
 /**
@@ -961,12 +1034,13 @@ export function computeAreaAnchors(input: {
         coords[n * 9 + k * 3 + 2] = mesh.positions[i + 2]!;
       }
     }
-    const { target, normal, surfaceNormal, surface } = anchorOf(coords, count);
+    const { target, normal, surfaceNormal, surface, alternatives } = anchorOf(coords, count);
     out.push({
       key: area.key,
       point: clean(target),
       normal: clean(normal),
       surfaceNormal: clean(surfaceNormal),
+      alternatives: alternatives.map((a) => ({ point: clean(a.point), surfaceNormal: clean(a.surfaceNormal) })),
       surface,
       triangles: count,
     });

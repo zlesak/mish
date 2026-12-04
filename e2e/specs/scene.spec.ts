@@ -217,11 +217,10 @@ test(
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     const layer = page.getByTestId('area-callouts');
     await expect(layer).toHaveAttribute('aria-hidden', 'true');
-    // The seeded model (koule.obj, three horizontal bands) in the default view: the equator band faces the camera
-    // (facing 0.34 to 0.49), the poles are edge-on or turned away (-0.40 to 0.06, computed with computeAreaAnchors),
-    // so only "Rovník" gets a label here.
+    // The seeded model (koule.obj, three horizontal bands) in the default view. Every area has several candidate
+    // places and the viewer picks one that faces the camera, so the equator band must be labelled whatever order the
+    // converted GLB has its triangles in (the CI failure: the single anchor of a ring landed on the far side).
     await expect(layer.getByText(AREAS[1], { exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(layer.getByText(AREAS[2], { exact: true })).toHaveCount(0);
     await expect(layer.locator('[data-area-key]').first()).not.toHaveAttribute('tabindex', /.+/);
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);

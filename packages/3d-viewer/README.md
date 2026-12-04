@@ -196,6 +196,11 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
   v kotvě · směr < 0,1) se skryjí; zakryté kotvy zjistí `DepthProbe` na GPU (model se jednou vykreslí do malého
   hloubkového obrazu a přečte se hloubka pod každou tečkou) až po zastavení kamery, nejvýše 4× za sekundu, a skrytá
   oblast uvolní místo další v pořadí (MOD-025). Při otáčení se nic nezkouší.
+- Každá oblast má hlavní kotvu a až 7 náhradních míst (`ALTERNATIVE_ANCHORS`, nejvzdálenější body největší části):
+  prstenec (rovník) nemá jedno přirozené místo a po převodu do GLB padá hlavní kotva klidně na odvrácenou stranu.
+  Popisek proto použije hlavní kotvu, dokud míří ke kameře (kosinus ≥ `STICKY_FACING` = 0,35), jinak nejvíce přivrácené místo; zvolené místo se drží, dokud míří aspoň tak (hystereze), takže popisek při otáčení neskáče. Popisky se ukážou podle
+  přivrácení hned, před první odpovědí testu zakrytí; čtení hloubky bez odpovědi do 1,5 s (`READ_TIMEOUT_MS`) a test
+  bez odpovědi do 3 s (`PENDING_MS`) se zahodí a zopakuje, takže porucha sondy nikdy neskryje všechno.
 - Rozložení štítků je čistá funkce `layoutCallouts` (`scene/calloutLayout.ts`): dva sloupce podle polohy kotvy,
   každý nejvýše tak široký jako půlka plátna (delší název se zkrátí výpustkou), bez překryvu a uvnitř plátna. Vrstva je
   `aria-hidden`, štítky nejsou ve Tab pořadí; klik na štítek vybere oblast.

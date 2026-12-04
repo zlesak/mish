@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { DepthProbe, hiddenInDepthImage, linearDistance, unpackDepth } from './DepthProbe';
+import { DepthProbe, READ_TIMEOUT_MS, hiddenInDepthImage, linearDistance, unpackDepth } from './DepthProbe';
 
 // #286: the CPU half of the depth test of the callouts – reading the packed depth of the GPU image and judging points.
 // (The draw itself needs WebGL: it is checked in the real browser, see the Storybook stories and the e2e specs.)
@@ -91,8 +91,7 @@ describe('#286 depth test of the callouts', () => {
 
   describe('a failing read', () => {
     /** A renderer stand-in whose asynchronous read fails the way it does after the context was lost. */
-    function failing() {
-      const read = vi.fn(() => Promise.reject(new Error('context lost')));
+    function failing(read = vi.fn(() => Promise.reject(new Error('context lost')))) {
       const renderer = {
         domElement: { clientWidth: 400, clientHeight: 300 },
         getRenderTarget: () => null,
@@ -119,6 +118,21 @@ describe('#286 depth test of the callouts', () => {
       expect(await probe.hiddenAsync(camera, points, 1)).toEqual([false]);
       expect(warn).toHaveBeenCalledTimes(1);
       warn.mockRestore();
+    });
+
+    it('a read that never answers (a fence that never signals) times out: nothing is hidden, one warning', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const { probe, camera, points } = failing(vi.fn(() => new Promise<never>(() => undefined)));
+        const answer = probe.hiddenAsync(camera, points, 1);
+        await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + 1);
+        expect(await answer).toEqual([false]);
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        warn.mockRestore();
+      }
     });
 
     it('is silent once the probe was disposed (the scene forces the context loss when it is torn down)', async () => {
