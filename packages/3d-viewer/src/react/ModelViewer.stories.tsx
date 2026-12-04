@@ -244,6 +244,10 @@ async function openCube(canvasElement: HTMLElement) {
   if (!toggle) return;
   await userEvent.click(toggle);
   toggle.blur();
+  // Opened, the toggle shrinks from the 2.5rem icon to a 24 px corner button. In the test-runner (a real pointer resting
+  // over the cube) Chromium sometimes still laid it out at 40 px right after the click – the DOM already open, the
+  // style one frame behind – and it covered the up arrow (#292). A person cannot click within that frame: wait for it.
+  await waitFor(() => expect(toggle.getBoundingClientRect().width).toBeLessThanOrEqual(25));
 }
 
 /**
@@ -445,7 +449,13 @@ async function expectWhole(element: HTMLElement) {
   for (const [x, y] of points) {
     const hit = document.elementFromPoint(x, y);
     const name = element.getAttribute('aria-label') ?? element.tagName;
-    await expect(hit && element.contains(hit), `${name} at ${Math.round(x)},${Math.round(y)}`).toBe(true);
+    // What lies there instead, named, so a failure says what covers the element.
+    const covering = hit?.closest('[aria-label]');
+    const box = covering?.getBoundingClientRect();
+    const over = `${covering?.getAttribute('aria-label') ?? hit?.tagName ?? 'nothing'}${box ? ` ${Math.round(box.left)}..${Math.round(box.right)} × ${Math.round(box.top)}..${Math.round(box.bottom)}` : ''}`;
+    await expect(hit && element.contains(hit), `${name} at ${Math.round(x)},${Math.round(y)} (hit: ${over})`).toBe(
+      true,
+    );
   }
 }
 

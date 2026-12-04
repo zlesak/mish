@@ -47,8 +47,10 @@ vi.mock('../scene/ViewerController', () => ({
     constructor(callbacks: SceneCallbacks) {
       scene.callbacks = callbacks;
     }
+    // Asynchronous like the real one (WebGL, model loading): the camera operations arrive after the first render, as
+    // in the browser – and as on a loaded CI runner, where a test that did not wait for them failed (#292).
     init() {
-      return Promise.resolve();
+      return new Promise<void>((resolve) => setTimeout(resolve, 30));
     }
     getCameraActions() {
       return cameraActions;
@@ -118,6 +120,13 @@ async function viewer(props: Partial<ModelViewerProps> = {}) {
   );
   await waitFor(() => expect(scene.callbacks).not.toBeNull());
   const canvas = result.container.querySelector<HTMLCanvasElement>('canvas[role="application"]')!;
+  // The camera operations reach the viewer only once the controller's init has resolved and React has rendered them
+  // (CI, #292: a key pressed before that did nothing). Probed with R ("Výchozí pohled"), then forgotten.
+  await waitFor(() => {
+    press(canvas, 'r');
+    expect(scene.calls).toContain('reset');
+  });
+  scene.calls = [];
   return { ...result, canvas };
 }
 
