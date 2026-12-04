@@ -92,7 +92,10 @@ export function ShellPage({
   children,
   placeholder = false,
   atMountPoint = false,
+  centered = false,
 }: RemotePageProps & {
+  /** Centred h1, for the landing page. */
+  centered?: boolean;
   /** Shown at a remote's mount point instead of the remote (it failed to load): RUM gets the mount point. */
   atMountPoint?: boolean;
   /** Loading state of a remote: does not take the focus a navigation requested (the remote's page will). */
@@ -103,7 +106,14 @@ export function ShellPage({
   // RUM (FE-07): the template of the route this page is shown on; a loading placeholder only its mount point.
   useRumRoute(remoteForPath(useLocation().pathname) ?? 'shell', placeholder, atMountPoint);
   return (
-    <Page title={title} siteName={t('app.name')} header={<Header />} footer={<Footer />} headerActions={actions}>
+    <Page
+      title={title}
+      siteName={t('app.name')}
+      header={<Header />}
+      footer={<Footer />}
+      headerActions={actions}
+      centered={centered}
+    >
       {children}
       <ScrollToTop />
     </Page>

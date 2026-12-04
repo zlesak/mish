@@ -64,21 +64,54 @@
   flex-wrap: wrap;
   gap: var(--mish-space-4) var(--mish-space-8);
   align-items: center;
+  justify-content: center;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .facultyNarrow {
-  inline-size: 11rem;
+  --logo-max: 14rem;
 }
 
 .facultyWide {
-  inline-size: 15rem;
+  --logo-max: 20rem;
+}
+
+.facultyNarrow,
+.facultyWide {
+  position: relative;
+  display: flex;
+  flex: 1 1 11rem;
+  justify-content: center;
+  min-inline-size: 0;
+}
+
+/* Side by side the two logos fill their whole area, half each, with a chain link between them for the cooperation:
+   drawn on the first one's edge (a mask, so it takes the text colour) and hidden from assistive technology as it is
+   not content. Stacked, there is no room between them and no link. */
+@media (width >= 48rem) {
+  .faculties {
+    flex-wrap: nowrap;
+  }
+
+  .facultyNarrow::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: calc(-1 * var(--mish-space-4) - 1rem);
+    inline-size: 2rem;
+    block-size: 2rem;
+    background: var(--mish-color-red);
+    content: '';
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transform: translateY(-50%);
+  }
 }
 
 .facultyLink {
   display: block;
+  inline-size: min(100%, var(--logo-max));
 }
 
 .facultyLogo {

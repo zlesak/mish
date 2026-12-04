@@ -96,7 +96,7 @@
   },
   "landing": {
     "overline": "Medical Interactive Study Hub",
-    "lead": "Scans of real anatomical specimens that you can rotate, zoom and explore from every side. With them, expert explanations in chapters and quizzes that check what you already know.",
+    "lead": "Scans of real specimens, expert explanations and quizzes that check what you already know.",
     "start": "Start studying",
     "models": "Browse models",
     "howTitle": "How to study with MISH",
@@ -119,7 +119,12 @@
     "countQuizzes": "Quizzes",
     "info": "About the application",
     "videoCaption": "{id, select, other {A short demonstration of the application}}",
-    "description": "MISH: anatomy in 3D for medical students. Scans of specimens, expert chapters and quizzes."
+    "description": "MISH: anatomy in 3D for medical students. Scans of specimens, expert chapters and quizzes.",
+    "signInHint": "Sign in with your university account",
+    "perk1": "3D models of specimens",
+    "perk2": "Chapter-by-chapter explanations",
+    "perk3": "Quizzes with instant results",
+    "previewHint": "Drag to rotate"
   },
   "profile": {
     "title": "My profile",
@@ -141,7 +146,7 @@
     "ok": "Got it"
   },
   "home": {
-    "title": "Anatomy in three dimensions"
+    "title": "See anatomy from every side"
   },
   "noscript": "MISH needs JavaScript. Turn it on in your browser and reload the page.",
   "scrollTop": "Back to top"

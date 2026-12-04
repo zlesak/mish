@@ -1,0 +1,49 @@
+.preview {
+  position: relative;
+  display: grid;
+  gap: var(--mish-space-3);
+  justify-items: center;
+  inline-size: 100%;
+  padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-4);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.art {
+  inline-size: 100%;
+  max-inline-size: 36rem;
+  block-size: auto;
+}
+
+.bone {
+  fill: color-mix(in srgb, var(--mish-color-red) 22%, var(--mish-color-on-navy));
+}
+
+.shadow {
+  fill: color-mix(in srgb, var(--mish-color-on-navy) 14%, transparent);
+}
+
+.lines line {
+  stroke: var(--mish-color-on-navy);
+  stroke-width: 1.5;
+}
+
+.dots circle {
+  fill: var(--mish-color-red);
+}
+
+.names text {
+  fill: var(--mish-color-on-navy);
+  font-family: var(--mish-text-small-family);
+  font-size: 1.125rem;
+}
+
+.hint {
+  padding: var(--mish-space-1) var(--mish-space-4);
+  border-radius: var(--mish-radius-pill);
+  background: color-mix(in srgb, var(--mish-color-on-navy) 18%, transparent);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}

@@ -96,7 +96,7 @@
   },
   "landing": {
     "overline": "Medical Interactive Study Hub",
-    "lead": "Skeny skutečných anatomických preparátů, které otočíte, přiblížíte a prozkoumáte z každé strany. K nim odborný výklad po kapitolách a kvízy, které ověří, co už umíte.",
+    "lead": "Skeny skutečných preparátů, odborný výklad a kvízy, které ověří, co už umíte.",
     "start": "Začít studovat",
     "models": "Prohlédnout modely",
     "howTitle": "Jak se s MISH studuje",
@@ -119,7 +119,12 @@
     "countQuizzes": "Kvízy",
     "info": "Informace o aplikaci",
     "videoCaption": "{id, select, other {Ukázka práce s aplikací}}",
-    "description": "MISH: anatomie ve 3D pro studenty lékařské fakulty. Skeny preparátů, odborný výklad po kapitolách a kvízy."
+    "description": "MISH: anatomie ve 3D pro studenty lékařské fakulty. Skeny preparátů, odborný výklad po kapitolách a kvízy.",
+    "signInHint": "Přihlášení univerzitním účtem",
+    "perk1": "3D modely preparátů",
+    "perk2": "Výklad po kapitolách",
+    "perk3": "Kvízy s okamžitým výsledkem",
+    "previewHint": "Táhněte a otáčejte"
   },
   "profile": {
     "title": "Můj profil",
@@ -141,7 +146,7 @@
     "ok": "Rozumím"
   },
   "home": {
-    "title": "Anatomie ve třech rozměrech"
+    "title": "Anatomii si prohlédnete ze všech stran"
   },
   "noscript": "MISH potřebuje JavaScript. Zapněte ho v prohlížeči a obnovte stránku.",
   "scrollTop": "Nahoru"

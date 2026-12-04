@@ -14,6 +14,8 @@ export interface PageProps {
   footer: ReactNode;
   /** Optional content next to the h1 (page actions). */
   headerActions?: ReactNode;
+  /** The h1 (and its actions) centred, for a landing page whose content is centred too. */
+  centered?: boolean;
   /** Content; headings inside start at h2. */
   children: ReactNode;
 }
@@ -23,7 +25,7 @@ export interface PageProps {
  * (the title) and a unique document title. Content must not render its own `h1`; in development the template
  * reports a second one in the console.
  */
-export function Page({ title, siteName, header, footer, headerActions, children }: PageProps) {
+export function Page({ title, siteName, header, footer, headerActions, centered = false, children }: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
   useDocumentTitle(title, siteName);
   const mainRef = useRef<HTMLElement>(null);
@@ -39,7 +41,7 @@ export function Page({ title, siteName, header, footer, headerActions, children 
     <div className={styles.page}>
       {header}
       <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
-        <div className={styles.heading}>
+        <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
           <h1 className={styles.title}>{title}</h1>
           {headerActions ? <div className={styles.actions}>{headerActions}</div> : null}
         </div>

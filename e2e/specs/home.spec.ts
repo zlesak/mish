@@ -27,7 +27,7 @@ test('hero: eyebrow above the h1, lead, two calls to action for a visitor, the c
 }) => {
   await answerSummary(page, 'ok');
   await page.goto('/');
-  await expect(h1(page)).toHaveText('Anatomie ve třech rozměrech');
+  await expect(h1(page)).toHaveText(shell.home.title);
   await expect(h1(page)).toHaveCount(1);
   const eyebrow = page.getByText(shell.landing.overline, { exact: true });
   await expect(eyebrow).toHaveCSS('text-transform', 'uppercase');
@@ -41,8 +41,8 @@ test('hero: eyebrow above the h1, lead, two calls to action for a visitor, the c
     'href',
     '/prihlaseni?navrat=%2Fmodels',
   );
-  // The composition: aria-hidden, no text for a reader, no picture (CSS from the design tokens only).
-  const art = page.locator('main [aria-hidden="true"]:has(> div)');
+  // The model preview: aria-hidden, a drawing from the design tokens (inline SVG), no picture file.
+  const art = page.locator('main [aria-hidden="true"]:has(> svg)');
   await expect(art).toHaveCount(1);
   await expect(art.locator('img')).toHaveCount(0);
 });
@@ -83,8 +83,10 @@ test('cooperation block: both faculty logos with the full name as alternative, t
   for (const { name } of faculties) {
     const logo = coop(page).getByRole('img', { name });
     await expect(logo, name).toHaveCount(1);
+    await logo.scrollIntoViewIfNeeded();
     await expect(logo).toBeVisible();
-    expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    // Lazy logos below the centred hero: wait until the file is decoded.
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(logo.locator('xpath=ancestor::a')).toHaveAttribute('target', '_blank');
   }
   const terms = await coop(page).getByRole('term').allTextContents();

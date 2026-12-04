@@ -4,7 +4,8 @@
 /* A direct child of the page's main (a flex column): order -1 puts it above the h1 of the page template. */
 .overline {
   order: -1;
-  color: var(--mish-color-ink-muted);
+  text-align: center;
+  color: var(--mish-color-red-strong);
   font-family: var(--mish-text-overline-family);
   font-size: var(--mish-text-overline-size);
   font-weight: var(--mish-text-overline-weight);
@@ -15,19 +16,54 @@
 
 .hero {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: var(--mish-space-8) var(--mish-space-12);
-  align-items: center;
+  gap: var(--mish-space-5, var(--mish-space-4));
+  justify-items: center;
+  text-align: center;
 }
 
 .heroText {
   display: grid;
-  gap: var(--mish-space-6);
-  min-inline-size: 0;
-  max-inline-size: var(--mish-size-measure);
+  gap: var(--mish-space-4);
+}
+
+.perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3) var(--mish-space-8);
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perks li {
+  display: flex;
+  gap: var(--mish-space-3);
+  align-items: center;
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.perkIcon {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  color: var(--mish-color-red-strong);
+}
+
+.signInHint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.heroMedia {
+  inline-size: 100%;
+  max-inline-size: 44rem;
 }
 
 .lead {
+  max-inline-size: 48rem;
   font-size: var(--mish-text-h3-size);
   line-height: var(--mish-text-h3-line-height);
 }
@@ -40,25 +76,61 @@
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--mish-space-6);
+  gap: var(--mish-space-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* A zigzag (Z): text and picture side by side from 48 rem, the sides alternating; stacked (text first) below. */
 .step {
   display: grid;
-  gap: var(--mish-space-2);
-  align-content: start;
+  gap: var(--mish-space-4);
+  align-items: center;
   padding: var(--mish-space-6);
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
 }
 
+.stepText {
+  display: grid;
+  gap: var(--mish-space-2);
+  align-content: center;
+  min-inline-size: 0;
+}
+
+.stepMedia {
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-tint);
+  object-fit: cover;
+}
+
+.stepNumber {
+  display: grid;
+  block-size: 100%;
+  place-items: center;
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-display-family);
+  font-size: 5rem;
+  font-weight: 700;
+  opacity: 0.35;
+}
+
+@media (width >= 48rem) {
+  .step {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mish-space-8);
+  }
+
+  .step:nth-child(even) .stepText {
+    order: 2;
+  }
+}
+
 .stepLabel {
-  order: -1;
   color: var(--mish-color-red-strong);
   font-family: var(--mish-text-overline-family);
   font-size: var(--mish-text-overline-size);
@@ -80,25 +152,28 @@
 
 @media (width >= 48rem) {
   .coop {
+    flex-wrap: nowrap;
     padding: var(--mish-space-8);
   }
 }
 
 .coopText {
   display: grid;
-  flex: 1 1 20rem;
+  flex: 2 1 20rem;
   gap: var(--mish-space-3);
   align-content: start;
   min-inline-size: 0;
 }
 
 .coopText p {
-  max-inline-size: 60ch;
+  /* Justified into a block (hyphenation by the page language, so the gaps stay small). */
+  text-align: justify;
+  hyphens: auto;
 }
 
 /* Reserves the height of the counts while the request runs, so they do not push the page when they arrive. */
 .counts {
-  flex: 1 1 20rem;
+  flex: 1 1 10rem;
   min-inline-size: 0;
   min-block-size: 4rem;
   align-self: center;
@@ -149,4 +224,19 @@
 .video video {
   inline-size: 100%;
   border-radius: var(--mish-radius-md);
+}
+
+@media (width >= 48rem) {
+  .coop {
+    flex-wrap: nowrap;
+  }
+
+  /* The text gets twice the room of the counts. */
+  .coopText {
+    flex: 2 1 0;
+  }
+
+  .counts {
+    flex: 1 1 0;
+  }
 }
