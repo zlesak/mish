@@ -2,7 +2,7 @@
   "scene": {
     "label": "Interaktivní 3D scéna",
     "labelWithName": "Interaktivní 3D scéna: {name}",
-    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku."
+    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku. Kostka pohledů: Tab se na ní zastaví jednou, šipky vlevo a vpravo přepínají mezi pohledy z −X a +X, šipky nahoru a dolů z +Y a −Y, PageUp a PageDown z +Z a −Z (stěny, hrany i rohy), Enter nebo mezerník pohled zvolí."
   },
   "controls": {
     "group": "Ovládání modelu",
@@ -23,6 +23,8 @@
     "focusArea": "Zaměřit oblast",
     "viewCube": "Pohledy z os X, Y a Z",
     "viewFrom": "Pohled z {axis}",
+    "viewNamed": "Pohled: {name} ({axis})",
+    "viewNamedLabel": "Pohled: {name}, {label} ({axis})",
     "neighbour": {
       "up": "Nahoru: pohled z {axis}",
       "left": "Vlevo: pohled z {axis}",
@@ -34,6 +36,40 @@
     "shortcut": "{label} ({key})",
     "cubeHide": "Skrýt kostku pohledů",
     "cubeShow": "Zobrazit kostku pohledů"
+  },
+  "cube": {
+    "term": {
+      "anterior": {
+        "name": "Anterior",
+        "stem": "antero",
+        "abbr": "Ant"
+      },
+      "posterior": {
+        "name": "Posterior",
+        "stem": "postero",
+        "abbr": "Post"
+      },
+      "sinister": {
+        "name": "Sinister",
+        "stem": "sinistro",
+        "abbr": "Sin"
+      },
+      "dexter": {
+        "name": "Dexter",
+        "stem": "dextro",
+        "abbr": "Dex"
+      },
+      "cranialis": {
+        "name": "Cranialis",
+        "stem": "cranio",
+        "abbr": "Cran"
+      },
+      "caudalis": {
+        "name": "Caudalis",
+        "stem": "caudo",
+        "abbr": "Caud"
+      }
+    }
   },
   "appearance": {
     "show": "Zobrazit vzhled",

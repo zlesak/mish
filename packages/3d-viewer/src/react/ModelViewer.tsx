@@ -28,6 +28,7 @@ import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
 import { areaText, findArea, offeredAreas, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import { TextureList, type TextureChoice } from './TextureList';
+import type { ViewOrientation } from './cubeGeometry';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
@@ -115,6 +116,11 @@ export interface ModelViewerProps {
    * the scene says how the selection and the correct area look.
    */
   highlightOn?: HighlightBase;
+  /**
+   * The model's orientation (#290, #296): which of its axes is the front and which the up. With it the view cube names
+   * its 26 views by Latin anatomical directions (Anterior, Cranioanterior …) beside the axis; without it by axes only.
+   */
+  orientation?: ViewOrientation;
   /** Imperative API for the host, e.g. links in the chapter text (#48). */
   ref?: Ref<ModelViewerHandle>;
 }
@@ -335,6 +341,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     areaLabels = 'names',
     correctArea,
     highlightOn = 'main',
+    orientation,
     textures = [],
     onTextureChange,
     onRetry,
@@ -746,7 +753,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
               onBackgroundChange={changeBackground}
             />
           </div>
-          <ViewCube ref={cubeRef} actions={actions} />
+          <ViewCube ref={cubeRef} actions={actions} orientation={orientation} />
           <ViewerControls
             actions={actions}
             onFocusArea={focusArea}

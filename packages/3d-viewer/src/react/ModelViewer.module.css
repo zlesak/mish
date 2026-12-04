@@ -16,6 +16,10 @@
      narrow appearance panel, which opens below it. The overlays' layer: the left rail above the camera panel (DEVCR
      M1). */
   --cube-face: 3rem;
+
+  /* #290: the edge and corner areas on a face are this wide (the face's middle stays 2rem); a hair above the face. */
+  --cube-edge: 0.5rem;
+  --cube-lift: 0.03rem;
   --cube-arrow: 1.5rem;
   --cube-box: calc(var(--cube-face) + 2 * var(--cube-arrow));
   --cube-block: var(--cube-box);
@@ -381,6 +385,16 @@
 .viewCube {
   --cube-half: calc(var(--cube-face) / 2);
 
+  /* #290: the layers inside the block, bottom to top: the cube, the arrows (they stay whole in every view, as before:
+     an edge or corner area under an arrow's band is reached from another face or by keyboard), "Výchozí pohled" and
+     the toggle in the corners (the cube's corners reach them). */
+  --layer-cube: 1;
+  --layer-arrow: 2;
+  --layer-tool: 3;
+
+  /* From the face's middle to the middle of an edge or corner area (#290). */
+  --cube-step: calc(var(--cube-half) - var(--cube-edge) / 2);
+
   /* Read by ViewCube: whether the cube starts folded (#287). Closed on a narrow stage (the container query below). */
   --cube-default: open;
 
@@ -413,16 +427,17 @@
 }
 
 /* Focus may sit on a face turned away: the whole cube shows the ring, the caption names the face. */
-.viewCube:has(.cubeFace:focus-visible) .cubeSpace {
+.viewCube:has(.cubeFace:focus-visible, .cubeCell:focus-visible) .cubeSpace {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
-/* An arrow on an edge of the box (#287): 24 px deep (WCAG 2.5.8), 44 px along the side, on a plate of its own – it lies
-   over the cube's corners. Hidden, and letting the pointer through, until the pointer is over the cube or the focus in
+/* An arrow on an edge of the box (#287): 24 px deep (WCAG 2.5.8), 44 px along the side, on a plate of its own. #290: it
+   lies over the cube (`.cube` has a layer below), so it stays whole in every view. Hidden, and letting the pointer through, until the pointer is over the cube or the focus in
    it: a face under it stays pressable. */
 .cubeArrow {
   position: absolute;
+  z-index: var(--layer-arrow);
   display: grid;
   place-items: center;
   min-inline-size: var(--cube-arrow);
@@ -502,6 +517,7 @@
 
 .cube {
   position: relative;
+  z-index: var(--layer-cube);
   inline-size: var(--cube-face);
   block-size: var(--cube-face);
   transform-style: preserve-3d;
@@ -527,8 +543,54 @@
   backface-visibility: hidden;
 }
 
-.cubeFace:hover {
+.cubeFace:hover,
+.cubeFace[data-hot] {
   background: color-mix(in srgb, var(--mish-color-info-bg) 75%, transparent);
+}
+
+/* The view the camera looks from (#290), on every part of the cube that presses it. */
+.cubeFace[data-current],
+.cubeCell[data-current] {
+  background: color-mix(in srgb, var(--mish-color-info) 35%, var(--mish-color-surface));
+}
+
+.cubeFace[data-current] {
+  border-color: var(--mish-color-info);
+}
+
+/* An edge or corner area (#290): a thin strip or a small square on a face, turned onto it like the face (inline
+   `transform` and size). Only a hint of its outline until it is pointed at; all parts of the same view light up. */
+.cubeCell {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  background: transparent;
+  border: var(--mish-border-width) solid color-mix(in srgb, var(--mish-color-border-strong) 40%, transparent);
+  backface-visibility: hidden;
+}
+
+.cubeCell:hover,
+.cubeCell[data-hot] {
+  background: color-mix(in srgb, var(--mish-color-info-bg) 85%, transparent);
+  border-color: var(--mish-color-border-strong);
+}
+
+.cubeCell:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+/* Touch (#290): the edge and corner areas are too small for a finger (WCAG 2.5.8), so they take no touch: only the
+   faces, which take the taps through them; a keyboard on a tablet still focuses them and shows the view. After the
+   base rule above: the same specificity, the later one wins. */
+@media (pointer: coarse) {
+  .cubeCell {
+    border-color: transparent;
+    pointer-events: none;
+  }
 }
 
 .cubeFace:focus-visible {
@@ -553,6 +615,7 @@
 /* "Výchozí pohled" and the toggle in the box's top corners (the arrows leave them free), small and quiet. */
 .cubeCorner {
   position: absolute;
+  z-index: var(--layer-tool);
   inset-block-start: 0;
   display: flex;
   pointer-events: auto;

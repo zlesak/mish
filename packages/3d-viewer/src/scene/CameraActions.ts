@@ -35,9 +35,10 @@ export interface CameraActions {
   reset(): void;
   /**
    * One of the preset views (#268). `from` (#280): the face a step of the view cube comes from; a step to ±Y then
-   * arrives turned so that the opposite step leads back ({@link viewDirection}).
+   * arrives turned so that the opposite step leads back ({@link viewDirection}). #290: an edge or corner of the view
+   * cube is a vector of signs (`[1, 0, 1]`: from +X and +Z), looked at from its (normalised) direction.
    */
-  view(preset: ViewPreset, from?: ViewPreset): void;
+  view(preset: ViewPreset | readonly [number, number, number], from?: ViewPreset): void;
 }
 
 /** What the scene tells the camera operations about the model on screen (#268). */
@@ -192,8 +193,9 @@ export function createCameraActions(
     commit();
   };
 
-  const view = (preset: ViewPreset, from?: ViewPreset): void => {
-    const direction = new THREE.Vector3(...viewDirection(preset, from)).normalize();
+  const view = (preset: ViewPreset | readonly [number, number, number], from?: ViewPreset): void => {
+    const vector = typeof preset === 'string' ? viewDirection(preset, from) : preset;
+    const direction = new THREE.Vector3(...vector).normalize();
     if (options.viewFrom) {
       options.viewFrom(direction);
       renderFn();

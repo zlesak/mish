@@ -230,12 +230,12 @@ export const ViewCube: Story = {
   },
 };
 
-/** The face in the middle of the cube, as a pointer finds it. */
+/**
+ * The face that looks at the camera (the one labelled, #287). #290: not what a pointer finds in the middle of the cube –
+ * in the oblique default view that is the edge area of +Z and −X.
+ */
 function frontFace(canvasElement: HTMLElement): string | null {
-  const box = within(canvasElement).getByTestId('view-cube').getBoundingClientRect();
-  return (
-    document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.getAttribute('aria-label') ?? null
-  );
+  return canvasElement.querySelector('[data-axis][data-facing]')?.getAttribute('aria-label') ?? null;
 }
 
 /** #287: a narrow stage starts with the cube folded to its orientation icon; this opens it, as a tap does. */
@@ -350,6 +350,62 @@ export const ViewCubeReset: Story = {
     await userEvent.click(page.getByRole('button', { name: 'Výchozí pohled' }));
     await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Z'), { timeout: 10_000 });
     await expect(facing(canvasElement)).toEqual(['+z']);
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/**
+ * #290: all 26 views – faces, edges, corners. One tab stop; the arrow keys move between the views, Enter flies the
+ * camera there and the view looked from is highlighted on every part of the cube that presses it.
+ */
+export const ViewCubeEdges: Story = {
+  tags: ['webgl-render'],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    await openCube(canvasElement);
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const views = [...cube.querySelectorAll<HTMLButtonElement>('button[data-view]')];
+    await expect(views).toHaveLength(26);
+    await expect(views.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    page.getByRole('button', { name: 'Pohled z +Z' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect(document.activeElement?.getAttribute('aria-label')).toBe('Pohled z +X +Z');
+    await userEvent.keyboard('{Enter}');
+    const current = () => cube.querySelector('button[aria-current="true"]')?.getAttribute('data-view');
+    await waitFor(() => expect(current()).toBe('+x+z'), { timeout: 10_000 });
+    // The same edge is drawn on the +X face too: a pointer-only copy, lit together with the button.
+    await expect(cube.querySelectorAll('[data-view="+x+z"][data-current]')).toHaveLength(2);
+    // #290: the arrows lie over the cube, so each is whole (middle and all four corners) in the oblique default view
+    // and also in a corner view, where the cube reaches far into their band.
+    await expectCubeApart(canvasElement);
+    // The check moved the focus to the arrows: back to the view.
+    cube.querySelector<HTMLButtonElement>('button[data-view="+x+z"]')!.focus();
+    await userEvent.keyboard('{ArrowUp}{Enter}');
+    await waitFor(() => expect(current()).toBe('+x+y+z'), { timeout: 10_000 });
+    await expectCubeApart(canvasElement);
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/**
+ * #290: with the model's orientation (front +Z, up +Y; no host passes it before #296) the cube names the views by their
+ * Latin directions beside the axis, and the face in front shows its abbreviation.
+ */
+export const ViewCubeLatin: Story = {
+  tags: ['webgl-render'],
+  args: { orientation: { front: '+z', up: '+y' } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    await openCube(canvasElement);
+    await expect(page.getByRole('button', { name: 'Pohled: Anterior, Ant (+Z)' })).toBeInTheDocument();
+    await expect(page.getByRole('button', { name: 'Pohled: Cranioanterior (+Y +Z)' })).toBeInTheDocument();
+    await expect(canvasElement.querySelector<HTMLElement>('[data-axis][data-facing]')?.textContent).toBe('Ant');
     (document.activeElement as HTMLElement | null)?.blur();
   },
 };

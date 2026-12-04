@@ -452,9 +452,11 @@ test(
     }
     expect((await here()).inStage, 'Tab never left the stage').toBe(false);
     expect(visited).toContain(`BUTTON:${texts.viewer.appearance.show}`);
-    for (const axis of ['+X', '−X', '+Y', '−Y', '+Z', '−Z']) {
-      expect(visited).toContain(`BUTTON:${texts.viewer.controls.viewFrom.replace('{axis}', axis)}`);
-    }
+    // #290: the 26 views of the cube are one tab stop (roving focus; the arrow keys move between them): the front
+    // face, +Z, which holds it until another view is focused.
+    const viewPrefix = `BUTTON:${texts.viewer.controls.viewFrom.slice(0, texts.viewer.controls.viewFrom.indexOf('{axis}'))}`;
+    const viewStops = visited.filter((name) => name.startsWith(viewPrefix) && /[+−][XYZ]( [+−][XYZ]){0,2}$/.test(name));
+    expect(viewStops).toEqual([`BUTTON:${texts.viewer.controls.viewFrom.replace('{axis}', '+Z')}`]);
     // #280: the cube's four arrows, each named by the view it leads to ("Vlevo: pohled z …").
     for (const arrow of Object.values(texts.viewer.controls.neighbour)) {
       const prefix = `BUTTON:${arrow.slice(0, arrow.indexOf('{axis}'))}`;
@@ -533,12 +535,12 @@ test(
     // An element shot of the canvas (taller than the window) scrolls the page; the cube sits at the stage's top edge,
     // so it is brought fully into view before every hit test and press (VUI R4).
     const showCube = () => cube.evaluate((root) => root.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    // #290: the face that looks at the camera (labelled), not what lies in the middle of the cube – in the oblique default
+    // view that is the edge area between +Z and −X.
     const frontFace = () =>
       cube.evaluate((root) => {
         root.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        const box = root.querySelector('[data-testid="view-cube"]')!.getBoundingClientRect();
-        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-        return hit?.getAttribute('aria-label') ?? null;
+        return root.querySelector('[data-axis][data-facing]')?.getAttribute('aria-label') ?? null;
       });
     const labelled = () =>
       cube.evaluate((root) => [...root.querySelectorAll('[data-axis][data-facing]')].map((f) => f.textContent));
@@ -616,6 +618,18 @@ test(
     // #287: "Výchozí pohled" at the cube flies back to the default view (+Z in front again).
     await cube.getByRole('button', { name: texts.viewer.controls.reset }).click();
     await expect.poll(frontFace, { message: '"Výchozí pohled" at the cube did not reset the view' }).toBe(name('+Z'));
+    // #290: all 26 views by keyboard: Tab reaches the cube once, the arrow keys move along X and Y, Enter presses; the
+    // view the camera looks from is highlighted on the cube (aria-current).
+    await cube.getByRole('button', { name: name('+Z'), exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(cube.getByRole('button', { name: name('+X +Z'), exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(cube.locator('button[aria-current="true"]')).toHaveAttribute('data-view', '+x+z');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(cube.locator('button[aria-current="true"]')).toHaveAttribute('data-view', '+x+y+z');
+    await cube.getByRole('button', { name: texts.viewer.controls.reset }).click();
+    await expect.poll(frontFace).toBe(name('+Z'));
     // The cube folds to its orientation icon and opens again.
     await cube.getByRole('button', { name: texts.viewer.controls.cubeHide }).click();
     await expect(cube.getByRole('button', { name: name('+Z'), exact: true })).toBeHidden();
@@ -634,6 +648,35 @@ test(
       .not.toBe(moved);
   },
 );
+
+// #290: on touch (pointer: coarse) the cube's edge and corner areas – the buttons and their pointer-only copies – take no
+// touch; the faces do (a tap on a face flies the camera there).
+test.describe('view cube on touch', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test(
+    'only the faces take touch: edge and corner areas have pointer-events none',
+    { tag: ['@models', '@stack'] },
+    async ({ page, context }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await useSession(context, 'alice');
+      await page.goto(seededPath());
+      await expectTexturedModel(page);
+      const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
+      if ((await cube.getAttribute('data-open')) === 'false') {
+        await cube.getByRole('button', { name: texts.viewer.controls.cubeShow }).click();
+      }
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const events = await cube.evaluate((root) => {
+        const of = (selector: string) =>
+          [...root.querySelectorAll<HTMLElement>(selector)].map((el) => getComputedStyle(el).pointerEvents);
+        return { cells: of('[data-view]:not([data-axis])'), faces: of('[data-axis]') };
+      });
+      expect(events.cells).toHaveLength(26 - 6 + 28);
+      expect(new Set(events.cells)).toEqual(new Set(['none']));
+      expect(new Set(events.faces)).toEqual(new Set(['auto']));
+    },
+  );
+});
 
 // #288: on the model detail "Nahoru" (footer link on narrow screens, gutter button on wide ones) never covers the viewer.
 for (const width of [320, 393, 1280])

@@ -702,9 +702,11 @@ describe('#280 view cube: arrows to the neighbouring faces', () => {
       'Dolů: pohled z −Y',
     ]);
     const buttons = within(cube()).getAllByRole('button');
+    // #290: the 26 views (6 faces first, then 12 edges and 8 corners) come before the four arrows.
     expect(buttons.slice(0, 6).every((b) => b.hasAttribute('data-axis'))).toBe(true);
-    expect(buttons.slice(6, 10).map((b) => b.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
-    for (const arrow of buttons.slice(6, 10)) {
+    expect(buttons.slice(0, 26).every((b) => b.hasAttribute('data-view'))).toBe(true);
+    expect(buttons.slice(26, 30).map((b) => b.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
+    for (const arrow of buttons.slice(26, 30)) {
       expect(arrow.tagName).toBe('BUTTON');
       expect(arrow.tabIndex).toBe(0);
       expect(arrow.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
@@ -738,7 +740,7 @@ describe('#280 view cube: arrows to the neighbouring faces', () => {
     expect(scene.calls).toEqual(['view:-z<+x', 'view:-z<+y']);
   });
 
-  it('#287 face-on, the arrows on the cube’s edge are the way on: no separate edge strips, the same twelve buttons', async () => {
+  it('#287 face-on, the arrows on the cube’s edge are the way on: no `data-edge` strips (the 26 views are #290’s)', async () => {
     const user = userEvent.setup();
     await viewer();
     turnTo(5, 0, 0);
@@ -749,8 +751,8 @@ describe('#280 view cube: arrows to the neighbouring faces', () => {
       'Vpravo: pohled z −Z',
       'Dolů: pohled z −Y',
     ]);
-    // Six faces, four arrows, "Výchozí pohled" and the cube's own toggle.
-    expect(within(cube()).getAllByRole('button')).toHaveLength(12);
+    // #290: 26 views, four arrows, "Výchozí pohled" and the cube's own toggle.
+    expect(within(cube()).getAllByRole('button')).toHaveLength(32);
     for (const direction of ['up', 'left', 'right', 'down']) {
       await user.click(cube().querySelector<HTMLElement>(`[data-arrow="${direction}"]`)!);
       later();
