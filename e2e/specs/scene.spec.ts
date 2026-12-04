@@ -669,7 +669,7 @@ test.describe('view cube on touch', () => {
       const events = await cube.evaluate((root) => {
         const of = (selector: string) =>
           [...root.querySelectorAll<HTMLElement>(selector)].map((el) => getComputedStyle(el).pointerEvents);
-        return { cells: of('.cube [data-view]:not([data-axis])'), faces: of('.cube [data-axis]') };
+        return { cells: of('[data-view]:not([data-axis])'), faces: of('[data-axis]') };
       });
       expect(events.cells).toHaveLength(26 - 6 + 28);
       expect(new Set(events.cells)).toEqual(new Set(['none']));
