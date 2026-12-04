@@ -111,11 +111,11 @@ describe('useModelLearning – model-view with gesture counts (R78) and area pic
     expect(fake.pushed).toEqual([{ kind: 'model-view', modelId: 'm-1', durationMs: 2_000, rot: 3, zoom: 1, tex: 0 }]);
   });
 
-  it('#284: the edges of the view cube (data-edge) and arrows (data-arrow) turn the model too, by mouse or Enter/Space', () => {
+  it('#284: the edges and corners of the view cube (data-view, #290) and arrows (data-arrow) turn the model too, by mouse or Enter/Space', () => {
     const view = renderHook(() => useModelLearning('m-1', true));
     const s = view.result.current.surface;
     const edge = document.createElement('button');
-    edge.dataset['edge'] = 'left';
+    edge.dataset['view'] = '+x+z';
     const arrow = document.createElement('button');
     arrow.dataset['arrow'] = 'up';
     act(() => {

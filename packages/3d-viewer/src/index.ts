@@ -10,6 +10,7 @@ export {
 } from './adapter/modelDetail';
 export { fromQuizModel, type AttemptLetter, type AttemptModelInput, type QuizTextureInput } from './adapter/quizModel';
 export { parseAreasCsv, type AreaCsvRow } from './adapter/areasCsv';
+export type { ViewOrientation } from './react/cubeGeometry';
 export { isWebGL2Available } from './react/webgl';
 export type { AreaLabels, ViewerArea } from './react/areas';
 export type { TextureChoice } from './react/TextureList';

@@ -11,13 +11,22 @@ import {
 import {
   CUBE_DIRECTIONS,
   CUBE_FACES,
+  CUBE_VIEWS,
+  cellsOf,
+  composeLatin,
+  currentView,
   cubeLabel,
   cubeMatrix,
   cubeNavigation,
   cubeTransform,
   DEFAULT_CAMERA_TURN,
   faceTransform,
+  stepView,
+  termsOf,
+  viewText,
   viewTurn,
+  viewTurnAlong,
+  type ViewOrientation,
 } from './cubeGeometry';
 
 // VUI: the view cube is CSS 3D. Its transform turns the model's axes the way the camera sees them; each face lies on
@@ -261,5 +270,193 @@ describe('#287 readable face labels (cubeLabel)', () => {
     }
     // Most views have a face that looks at the camera.
     expect(shown).toBeGreaterThan(100);
+  });
+});
+
+// #290: all 26 views of the cube – 6 faces, 12 edges, 8 corners – named by axes, and by Latin directions with an
+// orientation (the model's front and up axis, #296).
+describe('#290 the 26 views', () => {
+  it('has 6 faces, 12 edges and 8 corners, each once, faces first in the order of VIEW_PRESETS', () => {
+    expect(CUBE_VIEWS).toHaveLength(26);
+    expect(new Set(CUBE_VIEWS.map((v) => v.id)).size).toBe(26);
+    expect(CUBE_VIEWS.slice(0, 6).map((v) => v.id)).toEqual([...VIEW_PRESETS]);
+    const kinds = (kind: string) => CUBE_VIEWS.filter((v) => v.kind === kind).length;
+    expect([kinds('face'), kinds('edge'), kinds('corner')]).toEqual([6, 12, 8]);
+    // Faces first, then edges, then corners (the DOM and so the screen reader order).
+    expect(CUBE_VIEWS.map((v) => v.kind)).toEqual([
+      ...Array<string>(6).fill('face'),
+      ...Array<string>(12).fill('edge'),
+      ...Array<string>(8).fill('corner'),
+    ]);
+  });
+
+  it('ids and axis texts: the signed axes in the order x, y, z (U+2212 for minus)', () => {
+    const byId = (id: string) => CUBE_VIEWS.find((v) => v.id === id)!;
+    expect(byId('+x+z').vector).toEqual([1, 0, 1]);
+    expect(byId('-x+y-z').vector).toEqual([-1, 1, -1]);
+    expect(viewText(byId('+x').vector)).toBe('+X');
+    expect(viewText(byId('+x+z').vector)).toBe('+X +Z');
+    expect(viewText(byId('-x+y-z').vector)).toBe('\u2212X +Y \u2212Z');
+  });
+
+  it('every view has a vector of its own and is found again from the camera looking along it', () => {
+    for (const view of CUBE_VIEWS) {
+      expect(currentView(cameraFrom(view.vector))).toBe(view.id);
+      expect(currentView(viewTurnAlong(view.vector))).toBe(view.id);
+    }
+    // The pole views are a hair off the pole; still that view.
+    expect(currentView(viewTurn('+y'))).toBe('+y');
+    expect(currentView(viewTurn('-y', '+x'))).toBe('-y');
+  });
+
+  it('between the views (the default 3/4 view, a keyboard turn of 7.5°) none is current', () => {
+    expect(currentView(DEFAULT_CAMERA_TURN)).toBeNull();
+    expect(currentView(cameraFrom([Math.sin(0.131), 0, Math.cos(0.131)]))).toBeNull();
+    expect(currentView(cameraFrom([Math.sin(0.05), 0, Math.cos(0.05)]))).toBe('+z');
+  });
+
+  it('viewTurnAlong is the orientation the camera arrives with: at the direction, up +y', () => {
+    const q = viewTurnAlong([1, 0, 1]);
+    const expected = cameraFrom([1, 0, 1]);
+    q.forEach((x, i) => expect(x).toBeCloseTo(expected[i]!, 9));
+  });
+
+  it('every view can be pressed from some visible face: its cells lie on each face it touches, 8 around each face', () => {
+    let cells = 0;
+    for (const face of CUBE_FACES) {
+      const mine = cellsOf(face);
+      expect(mine).toHaveLength(8);
+      // Each cell is a distinct position around the face's centre.
+      expect(new Set(mine.map((c) => `${c.column},${c.row}`)).size).toBe(8);
+      expect(mine.some((c) => c.column === 0 && c.row === 0)).toBe(false);
+      cells += mine.length;
+    }
+    expect(cells).toBe(48);
+    // An edge sits on its two faces, a corner on its three; exactly one of them is the canonical one with the button.
+    for (const view of CUBE_VIEWS) {
+      const on = CUBE_FACES.filter((f) => cellsOf(f).some((c) => c.view === view.id));
+      expect(on).toHaveLength(view.kind === 'edge' ? 2 : view.kind === 'corner' ? 3 : 0);
+      const canonical = CUBE_FACES.filter((f) => cellsOf(f).some((c) => c.view === view.id && c.canonical));
+      expect(canonical).toHaveLength(view.kind === 'face' ? 0 : 1);
+    }
+  });
+
+  it('the focusable button of an edge or corner is on the first face in cube order that it touches', () => {
+    const canonicalFace = (id: string) =>
+      CUBE_FACES.find((f) => cellsOf(f).some((c) => c.view === id && c.canonical))!.preset;
+    // Cube order: +x, -x, +y, -y, +z, -z.
+    expect(canonicalFace('+x+z')).toBe('+x');
+    expect(canonicalFace('-x+z')).toBe('-x');
+    expect(canonicalFace('+y+z')).toBe('+y');
+    expect(canonicalFace('-y-z')).toBe('-y');
+    expect(canonicalFace('+x+y+z')).toBe('+x');
+    expect(canonicalFace('-x-y-z')).toBe('-x');
+    expect(canonicalFace('-y+z')).toBe('-y');
+    expect(canonicalFace('+y-z')).toBe('+y');
+  });
+
+  it('a cell sits on the face where it is drawn: the edge between +Z and +X is at the +Z face’s screen-right side', () => {
+    const front = CUBE_FACES.find((f) => f.preset === '+z')!;
+    const cell = cellsOf(front).find((c) => c.view === '+x+z')!;
+    // +Z face: right is +x, down is +y(cube): the edge to +X is in the right-hand column, middle row.
+    expect([cell.column, cell.row]).toEqual([1, 0]);
+    // +Y of the model is the top: the edge to +Y is in the top row.
+    expect(cellsOf(front).find((c) => c.view === '+y+z')).toMatchObject({ column: 0, row: -1 });
+    expect(cellsOf(front).find((c) => c.view === '-x-y+z')).toMatchObject({ column: -1, row: 1 });
+  });
+
+  it('every cell, seen from its view, lies on the cube side that faces the camera', () => {
+    for (const view of CUBE_VIEWS) {
+      const turn = viewTurnAlong(view.vector);
+      const m = cubeMatrix(turn);
+      for (const face of CUBE_FACES) {
+        for (const cell of cellsOf(face).filter((c) => c.view === view.id)) {
+          // The face holding the cell has a normal turned towards the viewer (the camera looks at the view's side).
+          expect(apply(m, [...face.normal] as Vec)[2]).toBeGreaterThan(0.1);
+          expect(cell.view).toBe(view.id);
+        }
+      }
+    }
+  });
+});
+
+describe('#290 keyboard steps between the views', () => {
+  it('arrows move along X and Y, PageUp and PageDown along Z; the middle of the cube is skipped, the border stops', () => {
+    expect(stepView('+z', 'ArrowRight')).toBe('+x+z');
+    expect(stepView('+z', 'ArrowLeft')).toBe('-x+z');
+    expect(stepView('+z', 'ArrowUp')).toBe('+y+z');
+    expect(stepView('+z', 'ArrowDown')).toBe('-y+z');
+    expect(stepView('+x+z', 'ArrowRight')).toBeNull();
+    expect(stepView('+z', 'PageUp')).toBeNull();
+    // Through the middle: from +Z backwards over the (empty) centre to −Z.
+    expect(stepView('+z', 'PageDown')).toBe('-z');
+    expect(stepView('-z', 'PageUp')).toBe('+z');
+    expect(stepView('-x', 'ArrowRight')).toBe('+x');
+    expect(stepView('+x+y+z', 'ArrowLeft')).toBe('+y+z');
+    expect(stepView('+x', 'a')).toBeNull();
+  });
+
+  it('every view can be reached from every other by steps', () => {
+    const keys = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'];
+    const seen = new Set<string>(['+z']);
+    const queue = ['+z'];
+    while (queue.length) {
+      const id = queue.shift()!;
+      for (const key of keys) {
+        const next = stepView(id, key);
+        if (next && !seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    expect(seen.size).toBe(26);
+  });
+});
+
+describe('#290 Latin directions from an orientation (front and up axis)', () => {
+  const orientation: ViewOrientation = { front: '+z', up: '+y' };
+  const names = (o: ViewOrientation, id: string) => termsOf(CUBE_VIEWS.find((v) => v.id === id)!.vector, o);
+
+  it('faces: front anterior, back posterior, up cranialis, down caudalis; the screen-right of the front view is sinister', () => {
+    expect(names(orientation, '+z')).toEqual(['anterior']);
+    expect(names(orientation, '-z')).toEqual(['posterior']);
+    expect(names(orientation, '+y')).toEqual(['cranialis']);
+    expect(names(orientation, '-y')).toEqual(['caudalis']);
+    // The viewer faces the front and the model's own left is on the viewer's right (right-handed axes).
+    expect(names(orientation, '+x')).toEqual(['sinister']);
+    expect(names(orientation, '-x')).toEqual(['dexter']);
+  });
+
+  it('follows the orientation: front −X, up +Z', () => {
+    const o: ViewOrientation = { front: '-x', up: '+z' };
+    expect(names(o, '-x')).toEqual(['anterior']);
+    expect(names(o, '+x')).toEqual(['posterior']);
+    expect(names(o, '+z')).toEqual(['cranialis']);
+    expect(names(o, '-z')).toEqual(['caudalis']);
+    // sinister = up × front = (+z) × (−x) = −y
+    expect(names(o, '-y')).toEqual(['sinister']);
+    expect(names(o, '+y')).toEqual(['dexter']);
+  });
+
+  it('edges and corners compose the terms: vertical, lateral, sagittal; the last is whole, the rest are stems', () => {
+    expect(names(orientation, '+y+z')).toEqual(['cranialis', 'anterior']);
+    expect(names(orientation, '-x-y+z')).toEqual(['caudalis', 'dexter', 'anterior']);
+    expect(names(orientation, '+x-z')).toEqual(['sinister', 'posterior']);
+    const word = (term: string, form: 'stem' | 'name') =>
+      ({
+        cranialis: ['cranio', 'Cranialis'],
+        anterior: ['antero', 'Anterior'],
+        caudalis: ['caudo', 'Caudalis'],
+        dexter: ['dextro', 'Dexter'],
+      })[term]![form === 'stem' ? 0 : 1]!;
+    expect(composeLatin(['cranialis', 'anterior'], word)).toBe('Cranioanterior');
+    expect(composeLatin(['caudalis', 'dexter', 'anterior'], word)).toBe('Caudodextroanterior');
+    expect(composeLatin(['anterior'], word)).toBe('Anterior');
+  });
+
+  it('26 distinct sets of terms, each a pair or triple of different axes', () => {
+    const sets = CUBE_VIEWS.map((v) => names(orientation, v.id).join('+'));
+    expect(new Set(sets).size).toBe(26);
   });
 });

@@ -123,8 +123,20 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   kontext: scéna hlásí natočení kamery (`SceneCallbacks.onCameraTurn`, jen když se změnilo) a kostka ho zapíše přímo
   do `transform` (bez renderu Reactu za snímek). Stěny jsou tlačítka „Pohled z +X“ … „Pohled z −Z“ a letí jako
   předvolby (`actions.view`). Odvrácené stěny jsou skryté a neberou kliknutí; tažení vedle kostky dál otáčí modelem.
-  Všech šest stěn je v pevném pořadí v Tabu; fokus na odvrácené stěně ukáže rámeček kolem kostky a popisek se jménem
-  a klávesou (Escape ho skryje). Od #287 je kostka menší: stěna zpředu 3rem (dřív 4rem), nejbližší stěna nikdy
+  Od #290 má kostka **26 pohledů**: 6 stěn, 12 hran a 8 rohů (kontury 0,5rem po obvodu každé stěny). Každý pohled má
+  jedno skutečné tlačítko (na první stěně v pořadí kostky, kterou se dotýká) a kopie jen pro ukazatel na ostatních
+  stěnách, takže jde kliknout z kterékoli viditelné strany; najetí zvýrazní všechny části pohledu. Kamera letí stejným
+  letem jako u stěn (`actions.view(vektor)`, při omezeném pohybu skokem). Aktuální pohled (kamera do 5° od něj) je
+  zvýrazněný na všech částech a má `aria-current`. **Klávesnice:** 26 pohledů je jedna zastávka v Tabu (roving focus,
+  začíná +Z); šipky vlevo/vpravo se pohybují po X, nahoru/dolů po Y, PageUp/PageDown po Z, Enter nebo mezerník zvolí
+  (shrnuto v nápovědě pod scénou, `scene.hint`). Šipky otáčení z #292 leží nad kostkou a jsou celé v každém pohledu;
+  hrana nebo roh pod pásem šipky se zvolí z jiné stěny nebo klávesnicí. **Dotyk (`pointer: coarse`):** hrany a rohy
+  neberou dotyk, jen stěny. **Nepovinná vlastnost `orientation`** (`{ front, up }`, osy modelu, např. `'+z'`/`'+y'`;
+  kontrakt modelu je #296, zatím ji žádný hostitel nepředává): s ní kostka pojmenuje pohledy latinsky (Anterior,
+  Posterior, Sinister, Dexter, Cranialis, Caudalis; hrany a rohy složeninou, např. Cranioanterior) a osou v závorce,
+  stěna ukazuje zkratku (Ant, Post, …); bez ní jen osy jako dřív. Stěny jsou tlačítka „Pohled z +X“ … a letí jako
+  předvolby (`actions.view`). Fokus na odvrácené stěně ukáže rámeček kolem kostky a popisek se jménem a klávesou (Escape
+  ho skryje). Od #287 je kostka menší: stěna zpředu 3rem (dřív 4rem), nejbližší stěna nikdy
   méně než 3rem/√3 ≈ 28 px. Šikmo viděná stěna může být jen proužek: přijatá výjimka WCAG 2.5.8 (rovnocenný ovládací
   prvek) – každá stěna je v Tabu a má klávesu (P, B, H, Z, Shift + B, Shift + H). Kostka je poloprůhledná.
 - **Čitelné popisky stěn (#287).** Text se nikdy nedeformuje: popisek ukazuje jen stěna, která je čelem ke kameře

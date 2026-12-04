@@ -285,6 +285,17 @@ describe('createCameraActions', () => {
       expect(viewDirection('-z', '+y')).toBe(PRESET_DIRECTIONS['-z']);
     });
 
+    it('#290 an edge or corner is a vector: the scene is asked for its unit direction, whatever the length', () => {
+      const viewFrom = vi.fn();
+      const { actions } = scene({ viewFrom });
+      actions.view([1, 0, 1]);
+      actions.view([-1, 1, -1]);
+      const sent = viewFrom.mock.calls.map(([d]) => d as THREE.Vector3);
+      expect(sent[0]!.toArray().map((n) => Number(n.toFixed(6)))).toEqual([0.707107, 0, 0.707107]);
+      expect(sent[1]!.toArray().map((n) => Number(n.toFixed(6)))).toEqual([-0.57735, 0.57735, -0.57735]);
+      for (const d of sent) expect(d.length()).toBeCloseTo(1, 9);
+    });
+
     it('#280 view(preset, from) asks the scene for that direction; view(preset) for the fixed one', () => {
       const viewFrom = vi.fn();
       const { actions } = scene({ viewFrom });
