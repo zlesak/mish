@@ -60,3 +60,16 @@ export function findArea(
     return colorMatch(r, g, b, ar, ag, ab);
   });
 }
+
+/** Identity of an area on the scene (#286): its texture and colour, the same colour in any letter case. */
+export const areaKey = (area: Pick<ViewerArea, 'textureId' | 'color'>): string =>
+  `${area.textureId}|${area.color.toLowerCase()}`;
+
+/**
+ * The areas that get a callout (#286): the offered ones that have a name. A name is the callout's text; letters mode
+ * never has callouts (the caller does not ask), and an unnamed area has nothing to show.
+ */
+export const calloutAreas = (
+  areas: readonly ViewerArea[],
+  activeTextureId: string | null | undefined,
+): readonly ViewerArea[] => offeredAreas(areas, activeTextureId).filter((area) => !!area.label?.trim());

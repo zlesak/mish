@@ -69,6 +69,11 @@
             "content": "Tlačítko s paletou pod poli (<b>Zobrazit vzhled</b>) otevře panel, kde nastavíte průhlednost zvýraznění a pozadí scény (výchozí, nebo vlastní barvu).",
             "meta": {},
             "items": []
+          },
+          {
+            "content": "Tlačítko se štítkem vedle něj (<b>Popisky oblastí</b>, klávesa L) ukáže u pojmenovaných oblastí tečku na modelu a jejich název a zapamatuje si volbu (v kvízu se nenabízí).",
+            "meta": {},
+            "items": []
           }
         ]
       }

@@ -338,6 +338,12 @@ describe('shortcutFor (#268 one keymap for the canvas, the tooltips and the hint
     ).toEqual(['panUp', 'panDown', 'panLeft', 'panRight']);
   });
 
+  it('#286 L is the callouts key, in either case, never with Ctrl, Meta or Alt, and one command per press', () => {
+    expect(['l', 'L'].map((k) => shortcutFor(key(k)))).toEqual(['callouts', 'callouts']);
+    expect(shortcutFor(key('l', { ctrlKey: true }))).toBeNull();
+    expect(shortcutFor(key('l', { repeat: true }))).toBeNull();
+  });
+
   it('#268 letters for the views, the area and fullscreen, in either case', () => {
     expect(['p', 'B', 'h', 'Z', 'o', 'F', 'r'].map((k) => shortcutFor(key(k)))).toEqual([
       'view:+z',
@@ -428,6 +434,11 @@ describe('bindKeyboardControls', () => {
     canvas.dispatchEvent(focus);
     expect(actions.calls).toEqual([]);
     expect(focus.defaultPrevented).toBe(false);
+    // #286: nor does the scene take L (callouts): the component decides whether the key is one where it is offered.
+    const callouts = key('l');
+    canvas.dispatchEvent(callouts);
+    expect(actions.calls).toEqual([]);
+    expect(callouts.defaultPrevented).toBe(false);
   });
 
   it('leaves Tab alone so the scene is not a trap', () => {

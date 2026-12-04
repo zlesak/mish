@@ -345,6 +345,12 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
+/* The dock's buttons side by side: "Vzhled" and, where callouts are offered, "Popisky oblastí" (#286). */
+.dockBar {
+  display: flex;
+  gap: var(--mish-space-2);
+}
+
 /* Only the toggle and the open panel take pointer input; the rest of the row lets drags through to the model. */
 .appearanceDock {
   display: flex;
@@ -372,6 +378,105 @@
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
   box-shadow: var(--mish-shadow-raised);
+}
+
+/* Area callouts (#286): a layer over the canvas (the same grid cell, so on a phone exactly the square model), under the
+   rail, the cube and the camera panel. It takes no pointer input – a drag anywhere turns the model – except on the
+   labels. Dots and lines are SVG, labels HTML; the label has its own background, so its contrast does not depend on
+   the scene (light and dark mode alike). */
+.callouts {
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.calloutLines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+/* The line is drawn twice: a wide halo in the surface colour under a thin ink line, so it shows on any texture. */
+.calloutHalo {
+  stroke: var(--mish-color-surface);
+  stroke-width: calc(3 * var(--mish-border-width));
+  stroke-linecap: round;
+}
+
+.calloutStroke {
+  stroke: var(--mish-color-ink);
+  stroke-width: var(--mish-border-width);
+  stroke-linecap: round;
+}
+
+.calloutDot {
+  stroke: var(--mish-color-surface);
+  stroke-width: calc(2 * var(--mish-border-width));
+  paint-order: stroke;
+}
+
+.calloutLine[data-hover] .calloutStroke,
+.calloutLine[data-selected] .calloutStroke {
+  stroke-width: calc(2 * var(--mish-border-width));
+}
+
+.calloutLine[data-hover] .calloutDot,
+.calloutLine[data-selected] .calloutDot {
+  stroke: var(--mish-color-ink);
+}
+
+.calloutLabel {
+  position: absolute;
+  inset: 0 auto auto 0;
+  inline-size: max-content;
+  padding: var(--mish-space-1) var(--mish-space-2);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+
+  /* One line: a name longer than its column is cut short with an ellipsis, so the label's height stays what the layout
+     measured. The area list has the full name. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.calloutLabel[data-selected] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+  font-weight: 600;
+}
+
+/* Hover and the selection need more than colour: the selected label is also bold, the hovered one has a thicker line. */
+.calloutLabel:hover {
+  border-color: var(--mish-color-ink);
+}
+
+/* Without a preference for less motion a label and its line fade in; with it they simply appear (#286). */
+@media (prefers-reduced-motion: no-preference) {
+  .calloutLabel,
+  .calloutLine {
+    animation: callout-in var(--mish-motion-duration-fast) ease-out;
+  }
+}
+
+@keyframes callout-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* View cube (VUI): the model's axes as a CSS 3D cube, top right, turned with the camera (ViewCube, cubeGeometry.ts).

@@ -74,6 +74,9 @@ test(
     await card.getByRole('radio', { name: fill(p.texture.letter, { letter: 'B' }) }).check();
     await expect.poll(() => areaHighlights(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     await expect(card.getByText(catalogText('viewer:areas.legendSelected'))).toBeVisible();
+    // #286: a quiz never offers the area callouts (they would name the areas the student has to find).
+    await expect(card.getByRole('button', { name: catalogText('viewer:callouts.toggle') })).toHaveCount(0);
+    await expect(page.getByTestId('area-callouts')).toHaveCount(0);
     await expect(card.getByText(p.save.saved, { exact: true })).toBeVisible();
 
     // Result with the answers allowed (R47): selection and correct-area outline, both in words.

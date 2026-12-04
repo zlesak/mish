@@ -1075,3 +1075,91 @@ describe('VUI the camera orientation for the view cube', () => {
     expect(onCameraTurn.mock.calls[1]![0]).toEqual(camera.quaternion.toArray());
   });
 });
+
+describe('#286 area callouts in the scene', () => {
+  const anchor = (key: string, point: [number, number, number]) => ({
+    key,
+    point,
+    normal: [0, 0, 1] as [number, number, number],
+    surfaceNormal: [0, 0, 1] as [number, number, number],
+    surface: 1,
+    triangles: 1,
+  });
+
+  function withCanvas() {
+    const subject = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    const renderer = field<{ domElement: object }>(subject.subject, 'renderer');
+    Object.assign(renderer.domElement, { clientWidth: 400, clientHeight: 300 });
+    Object.assign(internals(subject.subject), { isAnimating: true });
+    const camera = field<THREE.PerspectiveCamera>(subject.subject, 'camera');
+    camera.aspect = 4 / 3;
+    camera.updateProjectionMatrix();
+    camera.position.set(0, 0, 5);
+    camera.lookAt(0, 0, 0);
+    return { ...subject, camera };
+  }
+
+  it('the render loop reports the visible dots of the anchors for the model on screen, when the camera changed', () => {
+    const { subject, camera } = withCanvas();
+    const onFrame = vi.fn();
+    subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
+    call(subject, 'animate');
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    expect(onFrame.mock.calls[0]![0]).toMatchObject({ width: 400, height: 300, items: [{ key: 'a' }] });
+    call(subject, 'animate');
+    expect(onFrame).toHaveBeenCalledTimes(1);
+    camera.position.set(1, 0, 5);
+    camera.lookAt(0.2, 0, 0);
+    call(subject, 'animate');
+    expect(onFrame).toHaveBeenCalledTimes(2);
+  });
+
+  it('callouts of another model than the one on screen show nothing; clearing and dispose stop them', () => {
+    const { subject } = withCanvas();
+    const other = vi.fn();
+    subject.setCallouts('model-2', [anchor('a', [0, 0, 0.5])], other);
+    call(subject, 'animate');
+    expect(other.mock.calls.at(-1)![0].items).toEqual([]);
+
+    const onFrame = vi.fn();
+    subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
+    call(subject, 'animate');
+    expect(onFrame.mock.calls.at(-1)![0].items).toHaveLength(1);
+    subject.clearCallouts();
+    expect(onFrame.mock.calls.at(-1)![0].items).toEqual([]);
+    const calls = onFrame.mock.calls.length;
+    call(subject, 'animate');
+    expect(onFrame.mock.calls.length).toBe(calls);
+
+    subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
+    subject.dispose();
+    call(subject, 'animate');
+    expect(onFrame.mock.calls.length).toBe(calls);
+  });
+
+  it('computes the anchors through the texture manager with RGB colours; unknown model: null; the selection is kept for a new tracking', async () => {
+    const { subject, textureManager, currentModel } = withCanvas();
+    const computeAreaAnchors = vi.fn(async () => [anchor('a', [0, 0, 0.5])]);
+    Object.assign(textureManager, {
+      computeAreaAnchors,
+      hexToRgb: (hex: string) => ({ r: Number.parseInt(hex.slice(1, 3), 16), g: 0, b: 0 }),
+    });
+    const abort = new AbortController();
+    const result = await subject.computeAreaAnchors('model-1', 'mask', [{ key: 'a', color: '#ff0000' }], abort.signal);
+    expect(result).toHaveLength(1);
+    expect(computeAreaAnchors).toHaveBeenCalledWith(
+      currentModel,
+      'mask',
+      [{ key: 'a', color: { r: 255, g: 0, b: 0 } }],
+      expect.any(AbortSignal),
+    );
+    expect(await subject.computeAreaAnchors('missing', 'mask', [])).toBeNull();
+
+    subject.setCalloutSelected('a');
+    const onFrame = vi.fn();
+    subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5]), anchor('b', [0.1, 0, 0.5])], onFrame);
+    call(subject, 'animate');
+    expect(onFrame.mock.calls.at(-1)![0].items[0].key).toBe('a');
+  });
+});

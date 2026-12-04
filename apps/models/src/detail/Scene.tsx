@@ -42,6 +42,8 @@ export default function Scene({
           setActive(id);
         }}
         areas={input?.areas ?? []}
+        // #286: the detail has area callouts (MOD-024); the form's preview of local files (fileUrl) does not.
+        areaCallouts={!fileUrl}
         {...(input?.name ? { modelName: input.name } : {})}
         getToken={getAccessToken}
         onAreaSelect={learning.onAreaSelect}

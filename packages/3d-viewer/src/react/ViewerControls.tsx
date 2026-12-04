@@ -17,6 +17,7 @@ import {
   Palette,
   Plus,
   RotateCcw,
+  Tag,
   type LucideIcon,
 } from 'lucide-react';
 import type { ButtonProps } from '@mish/ui/button';
@@ -43,7 +44,8 @@ type PadIconName =
   | 'focus'
   | 'fullscreen'
   | 'exitFullscreen'
-  | 'appearance';
+  | 'appearance'
+  | 'callouts';
 
 // Lucide (design system: Ikony), one component per icon so only these are bundled.
 const icons: Record<PadIconName, LucideIcon> = {
@@ -67,6 +69,8 @@ const icons: Record<PadIconName, LucideIcon> = {
   fullscreen: Maximize,
   exitFullscreen: Minimize,
   appearance: Palette,
+  // #286: the area callouts' toggle – a label.
+  callouts: Tag,
 };
 
 /** Decorative glyph; the button's accessible name comes from `aria-label` (a glyph is not a name). */

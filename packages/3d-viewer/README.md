@@ -183,6 +183,27 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
 - Scéna nikdy neroluje (oříznutý obsah by se při fokusu posunul) a má jeden sloupec široký jako ona (plátno po zúžení
   okna jinak na chvíli rozšířilo sloupec a vytlačilo kostku ven).
 
+## Popisky oblastí (#286)
+
+Prop `areaCallouts` (výchozí `false`) zapne nabídku popisků: u každé pojmenované oblasti zobrazené textury tečka na
+povrchu modelu, vodicí čára a název. Přepínač v ovládacím panelu (`aria-pressed`) a klávesa **L** je zapnou; volba se
+pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínají ho detail modelu (bez cizího souboru),
+čtečka kapitol a náhled pro studenty.
+
+- **Kvíz: nikdy.** Při `areaLabels === 'letters'` nebo `highlightOn === 'shown'` se popisky nevykreslí, nepočítají se
+  kotvy a přepínač se nenabídne, i když host `areaCallouts` předá (MOD-024). `apps/quizzes` prop nepředává vůbec.
+- Nejvýše 12 popisků: vybraná oblast má přednost, pak největší povrch. Kotvy odvrácené od kamery (povrchová normála
+  v kotvě · směr < 0,1) se skryjí; zakryté kotvy zjistí `DepthProbe` na GPU (model se jednou vykreslí do malého
+  hloubkového obrazu a přečte se hloubka pod každou tečkou) až po zastavení kamery, nejvýše 4× za sekundu, a skrytá
+  oblast uvolní místo další v pořadí (MOD-025). Při otáčení se nic nezkouší.
+- Rozložení štítků je čistá funkce `layoutCallouts` (`scene/calloutLayout.ts`): dva sloupce podle polohy kotvy,
+  každý nejvýše tak široký jako půlka plátna (delší název se zkrátí výpustkou), bez překryvu a uvnitř plátna. Vrstva je
+  `aria-hidden`, štítky nejsou ve Tab pořadí; klik na štítek vybere oblast.
+- Kotvy počítá worker (`kind: 'anchors'`, stejný bod jako `focusArea`, plus střední normála trojúhelníků kolem něj), po dvojici
+  (model, textura) se kešují, textury jednoho modelu se počítají po jedné a nezdržují první vykreslení. Bufery
+  sítě se do workeru předávají (transfer), ne kopírují. Bez WebGL2 nebo při chybě scény popisky nejsou;
+  `prefers-reduced-motion` = bez animace.
+
 ## GLB s Meshopt (R28)
 
 Převod při nahrání (M2-12) dělá z OBJ GLB s geometrií komprimovanou Meshopt. Dekodér (`meshoptimizer/decoder`, tentýž

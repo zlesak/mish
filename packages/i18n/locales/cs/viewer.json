@@ -2,7 +2,8 @@
   "scene": {
     "label": "Interaktivní 3D scéna",
     "labelWithName": "Interaktivní 3D scéna: {name}",
-    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku. Kostka pohledů: Tab se na ní zastaví jednou, šipky vlevo a vpravo přepínají mezi pohledy z −X a +X, šipky nahoru a dolů z +Y a −Y, PageUp a PageDown z +Z a −Z (stěny, hrany i rohy), Enter nebo mezerník pohled zvolí."
+    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku. Kostka pohledů: Tab se na ní zastaví jednou, šipky vlevo a vpravo přepínají mezi pohledy z −X a +X, šipky nahoru a dolů z +Y a −Y, PageUp a PageDown z +Z a −Z (stěny, hrany i rohy), Enter nebo mezerník pohled zvolí.",
+    "hintCallouts": "L zapne a vypne popisky oblastí."
   },
   "controls": {
     "group": "Ovládání modelu",
@@ -81,6 +82,9 @@
     "backgroundDefault": "Výchozí",
     "backgroundColor": "Barva",
     "color": "Barva pozadí"
+  },
+  "callouts": {
+    "toggle": "Popisky oblastí"
   },
   "progress": {
     "label": "Průběh načítání modelu",

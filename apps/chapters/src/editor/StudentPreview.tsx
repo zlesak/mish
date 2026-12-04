@@ -123,7 +123,7 @@ export function StudentPreview({
             {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
           </h2>
           {available ? (
-            <Scene models={models} activeModelId={step.modelId} viewerRef={viewerRef} onAreas={onAreas} />
+            <Scene models={models} activeModelId={step.modelId} viewerRef={viewerRef} onAreas={onAreas} areaCallouts />
           ) : (
             <Notification tone="info" title={t('reader.model.unavailable.title')}>
               {t('reader.model.unavailable.text')}

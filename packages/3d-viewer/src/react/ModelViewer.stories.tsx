@@ -162,6 +162,127 @@ export const QuizCorrectArea: Story = {
   },
 };
 
+// #286 area callouts: a dot on the model, a leader line and a label per area, switched by "Popisky oblastí" (key L). The
+// model carries the areas texture (fixtures/sample_areas.png, three patches facing the default view, in the colours of `calloutArgs.areas`), so the anchors
+// can really be computed in the worker. Never in a quiz: `QuizWithoutCallouts` asks for them and gets none.
+const CALLOUTS_KEY = 'mish.viewer.callouts';
+const calloutModel = [
+  {
+    id: 'sample',
+    url: 'fixtures/sample_model.glb',
+    main: true,
+    textures: [{ id: 'areas', url: 'fixtures/sample_areas.png' }],
+  },
+];
+
+// The shown texture is the areas texture, so its named areas are the ones offered (and called out).
+const calloutArgs = {
+  models: calloutModel,
+  activeTextureId: 'areas',
+  // Three patches on the side the default camera looks at (scripts/make-fixture.mjs); the middle one has a long name.
+  areas: [
+    { textureId: 'areas', color: '#d22d40', label: 'Levá oblast' },
+    { textureId: 'areas', color: '#2d6fd2', label: 'Střední oblast s dlouhým názvem' },
+    { textureId: 'areas', color: '#2da84a', label: 'Pravá oblast' },
+  ] satisfies ViewerArea[],
+  modelName: undefined,
+};
+
+/** The remembered choice must not leak between stories (the preview iframe keeps its localStorage). */
+const forgetCallouts = () => {
+  window.localStorage.removeItem(CALLOUTS_KEY);
+  return () => window.localStorage.removeItem(CALLOUTS_KEY);
+};
+
+async function switchCalloutsOn(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+    timeout: 30_000,
+  });
+  const toggle = page.getByRole('button', { name: 'Popisky oblastí' });
+  await expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  await userEvent.click(toggle);
+  await expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  // The anchors come from the worker once the model is drawn; the patches face the default view, no turning needed.
+  await waitFor(() => expect(canvasElement.querySelectorAll('[data-area-key]').length).toBeGreaterThan(0), {
+    timeout: 30_000,
+  });
+  toggle.blur();
+}
+
+/** "Popisky oblastí" (#286): dot, line and name of the areas on the model, hidden from assistive technology. */
+export const AreaCallouts: Story = {
+  tags: ['webgl-render'],
+  beforeEach: forgetCallouts,
+  args: { ...calloutArgs, areaCallouts: true },
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    const layer = within(canvasElement).getByTestId('area-callouts');
+    await expect(layer.getAttribute('aria-hidden')).toBe('true');
+    await waitFor(() => expect(layer.querySelectorAll('[data-area-key]')).toHaveLength(3));
+    // Wide enough, a name stays on one line (all labels are as high as the shortest one) and is not cut short.
+    const labels = [...layer.querySelectorAll<HTMLElement>('[data-area-key]')];
+    const lowest = Math.min(...labels.map((label) => label.offsetHeight));
+    for (const label of labels) {
+      await expect(label.offsetHeight).toBe(lowest);
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    }
+    // A click on a label selects the area like the list: the title says it.
+    await userEvent.click(within(layer).getByText('Levá oblast'));
+    await waitFor(() => expect(within(canvasElement).getByText('Vybraná oblast: Levá oblast')).toBeTruthy());
+  },
+};
+
+/** The same on the smallest phone (320 px): labels stay inside the square model, nothing scrolls sideways. */
+export const AreaCalloutsNarrow: Story = {
+  tags: ['webgl-render', 'viewport-320'],
+  beforeEach: forgetCallouts,
+  args: { ...calloutArgs, areaCallouts: true },
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
+    for (const label of canvasElement.querySelectorAll<HTMLElement>('[data-area-key]')) {
+      const box = label.getBoundingClientRect();
+      await expect(box.left).toBeGreaterThanOrEqual(stage.left - 0.5);
+      await expect(box.right).toBeLessThanOrEqual(stage.right + 0.5);
+    }
+    // The two columns never meet: no label overlaps another.
+    const boxes = [...canvasElement.querySelectorAll<HTMLElement>('[data-area-key]')].map((label) =>
+      label.getBoundingClientRect(),
+    );
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1)) {
+        const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        await expect(apart).toBe(true);
+      }
+  },
+};
+
+/** A quiz asks for callouts and gets none – no button, no labels (MOD-024): a label would name the answer. */
+export const QuizWithoutCallouts: Story = {
+  tags: ['webgl-render'],
+  beforeEach: () => {
+    window.localStorage.setItem(CALLOUTS_KEY, '1');
+    return () => window.localStorage.removeItem(CALLOUTS_KEY);
+  },
+  args: {
+    ...calloutArgs,
+    areaLabels: 'letters',
+    areas: letterAreas,
+    highlightedArea: letterAreas[1],
+    areaCallouts: true,
+    modelName: undefined,
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    await expect(within(canvasElement).queryByRole('button', { name: 'Popisky oblastí' })).toBeNull();
+    await expect(canvasElement.querySelector('[data-area-key]')).toBeNull();
+    await expect(canvasElement.textContent).not.toContain('Horní polokoule');
+  },
+};
+
 // VUI: the comboboxes (texture, then areas) and the appearance panel on the left edge of the stage, the view cube in
 // its top right corner. The test-runner runs axe on each of them in both modes, checks 320 px and the cube's caption.
 

@@ -2,7 +2,8 @@
   "scene": {
     "label": "Interactive 3D scene",
     "labelWithName": "Interactive 3D scene: {name}",
-    "hint": "Keyboard: arrows rotate the model, Shift + arrows pan it, + and − zoom, R restores the default view, O focuses the selected area, P, B, H and Z show the model from the +Z, +X, +Y and −Z axes, Shift + B and Shift + H from the −X and −Y axes, F toggles fullscreen. View cube: Tab stops on it once, the left and right arrows move between the views from −X and +X, the up and down arrows between +Y and −Y, PageUp and PageDown between +Z and −Z (faces, edges and corners), Enter or Space picks the view."
+    "hint": "Keyboard: arrows rotate the model, Shift + arrows pan it, + and − zoom, R restores the default view, O focuses the selected area, P, B, H and Z show the model from the +Z, +X, +Y and −Z axes, Shift + B and Shift + H from the −X and −Y axes, F toggles fullscreen. View cube: Tab stops on it once, the left and right arrows move between the views from −X and +X, the up and down arrows between +Y and −Y, PageUp and PageDown between +Z and −Z (faces, edges and corners), Enter or Space picks the view.",
+    "hintCallouts": "L toggles the area labels."
   },
   "controls": {
     "group": "Model controls",
@@ -81,6 +82,9 @@
     "backgroundDefault": "Default",
     "backgroundColor": "Colour",
     "color": "Background colour"
+  },
+  "callouts": {
+    "toggle": "Area labels"
   },
   "progress": {
     "label": "Model loading progress",
