@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
+import { focusDistance, type AreaAnchor, type AreaFocus, type FocusView } from './areaFocus';
+import { CalloutTracker, type CalloutFrame } from './CalloutTracker';
 import { FLIGHT_MS, bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
+import { DepthProbe } from './DepthProbe';
 import { DisposalManager } from './DisposalManager';
 import { linkSignals } from './download';
 import { EventManager } from './EventManager';
@@ -87,6 +89,16 @@ export class ThreeJSScene {
   private textureManager = new TextureManager();
   private eventManager: EventManager | null = null;
   private disposalManager = new DisposalManager();
+  /** Area callouts (#286): the tracker exists while a host asked for them, for the anchors of one model. */
+  private callouts: {
+    tracker: CalloutTracker;
+    modelId: string;
+    anchors: readonly AreaAnchor[];
+    applied: readonly AreaAnchor[] | null;
+    /** The GPU depth test of the occlusion, made on first use. */
+    probe: DepthProbe | null;
+  } | null = null;
+  private calloutSelected: string | null = null;
 
   private animationId: number | null = null;
   private isAnimating = false;
@@ -272,6 +284,7 @@ export class ThreeJSScene {
     this.controls?.update(this.frameDelta());
     this.reportCameraTurn();
     this.updateDynamicCameraClipping();
+    this.updateCallouts();
     this.render();
     this.stage?.frame();
     this.animationId = requestAnimationFrame(this.animate);
@@ -296,6 +309,88 @@ export class ThreeJSScene {
     if (this.reportedTurn?.equals(turn)) return;
     (this.reportedTurn ??= new THREE.Quaternion()).copy(turn);
     report([turn.x, turn.y, turn.z, turn.w]);
+  }
+
+  /** The callouts follow the camera (#286); they are shown only while their model is the one on screen. */
+  private updateCallouts(): void {
+    const callouts = this.callouts;
+    if (!callouts) return;
+    const active = this.modelManager.getCurrentModel()?.id === callouts.modelId;
+    const wanted = active ? callouts.anchors : null;
+    if (wanted !== callouts.applied) {
+      callouts.applied = wanted;
+      callouts.tracker.setAnchors(wanted);
+    }
+    callouts.tracker.update();
+  }
+
+  /**
+   * The anchors of the area callouts of one texture (#286), computed in a worker and cached per model and texture.
+   * `null`: the model or texture is not there (yet), it failed or was cancelled. `signal` cancels the computation.
+   */
+  async computeAreaAnchors(
+    modelId: string,
+    textureId: string,
+    areas: readonly { key: string; color: string }[],
+    signal?: AbortSignal,
+  ): Promise<AreaAnchor[] | null> {
+    const model = this.modelManager.findModel(modelId);
+    if (!model || this.disposed) return null;
+    return this.withSignal(signal, (linked) =>
+      this.textureManager.computeAreaAnchors(
+        model,
+        textureId,
+        areas.map((area) => ({ key: area.key, color: this.textureManager.hexToRgb(area.color) })),
+        linked,
+      ),
+    );
+  }
+
+  /**
+   * Starts tracking the callouts of `modelId` (#286): every frame in which the camera or the canvas changed, `onFrame`
+   * gets the visible dots in canvas pixels (see {@link CalloutTracker}). Replaces a previous tracking.
+   */
+  setCallouts(modelId: string, anchors: readonly AreaAnchor[], onFrame: (frame: CalloutFrame) => void): void {
+    const camera = this.camera;
+    const renderer = this.renderer;
+    if (!camera || !renderer || this.disposed) return;
+    const tracker = new CalloutTracker(
+      {
+        camera,
+        size: () => ({ width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight }),
+        hidden: (points) => {
+          const root = this.modelManager.getCurrentModel()?.modelLoader;
+          if (!root || !this.scene) return points.map(() => false);
+          const radius = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere()).radius;
+          const record = this.callouts;
+          if (!record) return points.map(() => false);
+          return (record.probe ??= new DepthProbe(renderer, this.scene)).hiddenAsync(camera, points, radius);
+        },
+      },
+      onFrame,
+    );
+    tracker.setSelected(this.calloutSelected);
+    this.callouts?.tracker.cancel();
+    this.callouts?.probe?.dispose();
+    this.callouts = { tracker, modelId, anchors, applied: null, probe: null };
+    this.startAnimation();
+  }
+
+  /** Stops the callouts: the last frame is empty. */
+  clearCallouts(): void {
+    const callouts = this.callouts;
+    if (!callouts) return;
+    callouts.tracker.setAnchors(null);
+    callouts.tracker.update();
+    callouts.tracker.cancel();
+    callouts.probe?.dispose();
+    this.callouts = null;
+  }
+
+  /** The selected area has priority among the callouts (#286). */
+  setCalloutSelected(key: string | null): void {
+    this.calloutSelected = key;
+    this.callouts?.tracker.setSelected(key);
   }
 
   private startAnimation(): void {
@@ -764,6 +859,9 @@ export class ThreeJSScene {
   /** Stops rendering, cancels downloads, frees the GPU (context loss) and removes every listener. */
   dispose(): void {
     this.disposed = true;
+    this.callouts?.tracker.cancel();
+    this.callouts?.probe?.dispose();
+    this.callouts = null;
     this.abort.abort();
     this.stopAnimation();
     this.stage?.dispose();

@@ -16,17 +16,26 @@ import {
   ARIA_SHORTCUTS,
   shortcutFor,
   type CameraActions,
-  type ShortcutCommand,
+  type CameraCommand,
   type ViewPreset,
 } from '../scene/CameraActions';
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase } from '../scene/types';
 import { AppearancePanel } from './AppearancePanel';
+import { AreaCallouts, calloutsAllowed, readCalloutsPreference, writeCalloutsPreference } from './AreaCallouts';
 import { AreaList } from './AreaList';
 import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
-import { areaText, findArea, offeredAreas, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
+import {
+  areaText,
+  calloutAreas,
+  findArea,
+  offeredAreas,
+  visibleAreas,
+  type AreaLabels,
+  type ViewerArea,
+} from './areas';
 import { TextureList, type TextureChoice } from './TextureList';
 import type { ViewOrientation } from './cubeGeometry';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
@@ -121,6 +130,15 @@ export interface ModelViewerProps {
    * its 26 views by Latin anatomical directions (Anterior, Cranioanterior …) beside the axis; without it by axes only.
    */
   orientation?: ViewOrientation;
+  /**
+   * Area callouts (#286, default `false`): for each named area of the shown texture a dot on the model's surface, a
+   * leader line and a label with the area's name, switched on and off by the "Popisky oblastí" button (key L) in the
+   * scene, the choice remembered in the browser (`mish.viewer.callouts`, off by default). For the models detail and the
+   * chapter reader only: with `areaLabels: 'letters'` or `highlightOn: 'shown'` (a quiz) the viewer never draws them,
+   * computes no anchors and shows no button, whatever this says – a label would give the answer away. Quiz hosts must
+   * not pass it at all. Without WebGL 2 or after a scene error there are none either.
+   */
+  areaCallouts?: boolean;
   /** Imperative API for the host, e.g. links in the chapter text (#48). */
   ref?: Ref<ModelViewerHandle>;
 }
@@ -171,6 +189,12 @@ function isEditable(target: EventTarget | null): boolean {
     target.isContentEditable ||
     target.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"])') !== null
   );
+}
+
+/** `aria-keyshortcuts` of the canvas: every key it handles; L (callouts, #286) only where callouts are offered. */
+function canvasShortcuts(callouts: boolean): string {
+  const { callouts: calloutsKey, ...rest } = ARIA_SHORTCUTS;
+  return Object.values(callouts ? { ...rest, callouts: calloutsKey } : rest).join(' ');
 }
 
 type Status = 'starting' | 'idle' | 'loading' | 'cancelled' | 'error';
@@ -342,6 +366,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     correctArea,
     highlightOn = 'main',
     orientation,
+    areaCallouts,
     textures = [],
     onTextureChange,
     onRetry,
@@ -406,7 +431,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     canvas.setAttribute('role', 'application');
     canvas.setAttribute('aria-label', labelRef.current);
     canvas.setAttribute('aria-describedby', hintId);
-    canvas.setAttribute('aria-keyshortcuts', Object.values(ARIA_SHORTCUTS).join(' '));
+    canvas.setAttribute('aria-keyshortcuts', canvasShortcuts(false));
     canvas.tabIndex = 0;
     host.append(canvas);
     canvasRef.current = canvas;
@@ -532,6 +557,25 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     setUnmatchedPick(false);
     if (textureSwitch !== undefined && selected && selected.textureId !== textureSwitch) setSelected(null);
   }
+  // #286 callouts (MOD-024): never in a quiz – `calloutsAllowed` is the one gate, and the layer is not even mounted
+  // without it, so nothing is computed, drawn, or offered (button, key, hint).
+  const allowCallouts = calloutsAllowed({ areaCallouts, areaLabels, highlightOn });
+  const calloutList = useMemo(
+    () => (allowCallouts ? calloutAreas(areas, textureSwitch) : []),
+    [allowCallouts, areas, textureSwitch],
+  );
+  // Nothing to call out on a model that is not there or failed to show (no toggle, no key, no hint).
+  const calloutsAvailable = allowCallouts && calloutList.length > 0 && !unavailable && !failed;
+  const [calloutsOn, setCalloutsOn] = useState(readCalloutsPreference);
+  const toggleCallouts = () => {
+    const next = !calloutsOn;
+    setCalloutsOn(next);
+    writeCalloutsPreference(next);
+  };
+  useEffect(() => {
+    canvasRef.current?.setAttribute('aria-keyshortcuts', canvasShortcuts(calloutsAvailable));
+  }, [calloutsAvailable, controller]);
+
   const committedHighlightRef = useRef(highlight);
   const committedTextureRef = useRef(textureSwitch);
   useEffect(() => {
@@ -585,9 +629,17 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       if (focusArea()) event.preventDefault();
       return;
     }
+    if (command === 'callouts') {
+      // Only where callouts are offered (never in a quiz): elsewhere L is no key of the viewer.
+      if (calloutsAvailable) {
+        toggleCallouts();
+        event.preventDefault();
+      }
+      return;
+    }
     if (command === 'fullscreen') void fullscreen.toggle();
     else if (command.startsWith('view:')) actions?.view(command.slice('view:'.length) as ViewPreset);
-    else actions?.[command as Exclude<ShortcutCommand, `view:${ViewPreset}` | 'focusArea' | 'fullscreen'>]();
+    else actions?.[command as CameraCommand]();
     event.preventDefault();
   };
 
@@ -722,6 +774,16 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           }}
         >
           <div ref={canvasHostRef} className={styles.canvasHost} />
+          {calloutsAvailable && calloutsOn ? (
+            <AreaCallouts
+              controller={controller}
+              modelId={activeModelId}
+              ready={!!activeModelId && renderedModelId === activeModelId}
+              areas={calloutList}
+              selected={highlight ?? null}
+              onSelect={(area) => selectArea(area)}
+            />
+          ) : null}
           {loading && progress ? (
             <div className={styles.progress}>
               <p className={styles.progressText} aria-hidden="true">
@@ -751,6 +813,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
               maskOpacity={maskOpacity}
               onMaskOpacityChange={changeOpacity}
               onBackgroundChange={changeBackground}
+              {...(calloutsAvailable ? { callouts: { pressed: calloutsOn, onToggle: toggleCallouts } } : {})}
             />
           </div>
           <ViewCube ref={cubeRef} actions={actions} orientation={orientation} />
@@ -780,6 +843,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         </div>
         <p id={hintId} className={styles.hint}>
           {t('scene.hint')}
+          {calloutsAvailable ? ` ${t('scene.hintCallouts')}` : ''}
         </p>
         {/* Below the stage, or over it in fullscreen (CSS only, so an alert is not announced again and a focused Retry
           keeps the focus). */}

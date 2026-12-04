@@ -91,3 +91,26 @@ describe('VUI texture switch of the models detail', () => {
     expect(viewer.last?.['textures']).toEqual([{ id: null, label: 'Povrch' }]);
   });
 });
+
+describe('#286 area callouts (MOD-024)', () => {
+  it('the models detail offers them to the viewer', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Scene model={model([{ id: 'x1', textureFileId: 't1', name: 'Části' }])} />
+      </I18nextProvider>,
+    );
+    expect(viewer.last?.['areaCallouts']).toBe(true);
+  });
+
+  it("the form's preview of local files (it passes its own file URLs) does not", () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Scene
+          model={model([{ id: 'x1', textureFileId: 't1', name: 'Části' }])}
+          fileUrl={(_m, file) => `blob:${file}`}
+        />
+      </I18nextProvider>,
+    );
+    expect(viewer.last?.['areaCallouts']).toBe(false);
+  });
+});

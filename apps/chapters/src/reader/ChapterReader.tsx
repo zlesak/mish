@@ -528,6 +528,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
                   activeModelId={step.modelId}
                   viewerRef={viewerRef}
                   onAreas={onAreas}
+                  areaCallouts
                 />
               )}
             </section>

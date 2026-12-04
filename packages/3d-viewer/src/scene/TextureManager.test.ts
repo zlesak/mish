@@ -766,3 +766,203 @@ describe('#268 area focus through the mask worker', () => {
     expect(getX).toHaveBeenCalledTimes(3); // three vertices, read for the first highlight only
   });
 });
+
+// #286 area callouts: the anchors of a texture's areas come from a worker of their own, once per model and texture.
+describe('#286 area anchors through the worker', () => {
+  const size = 4;
+  const RED = { r: 255, g: 0, b: 0 };
+  type Anchors = import('./areaFocus').AnchorsRequest;
+
+  function maskCanvas() {
+    const originalCreateElement = document.createElement.bind(document);
+    const red = Uint8ClampedArray.from({ length: size * size * 4 }, (_v, i) => [255, 0, 0, 255][i % 4]!);
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      if (tagName !== 'canvas') return originalCreateElement(tagName);
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({ drawImage: vi.fn(), getImageData: () => ({ data: red.slice() }) }),
+      } as unknown as HTMLCanvasElement;
+    }) as typeof document.createElement);
+  }
+
+  function modelWithMask() {
+    const model = new Model('m', '/m.glb');
+    const mask = new THREE.Texture();
+    mask.image = { width: size, height: size } as never;
+    model.addOtherTexture('oblasti', mask);
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 2, 2), new THREE.MeshBasicMaterial()));
+    model.modelLoader = root;
+    return model;
+  }
+
+  /** A worker that answers an anchors request with the real handler, immediately or when told. */
+  function anchorWorker(answerAtOnce = true) {
+    const state = {
+      requests: [] as Anchors[],
+      transfers: [] as Transferable[][],
+      started: 0,
+      workers: [] as { terminate: ReturnType<typeof vi.fn>; onmessage: ((event: MessageEvent) => void) | null }[],
+    };
+    class WorkerMock {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      terminate = vi.fn();
+      constructor() {
+        state.started++;
+        state.workers.push(this);
+      }
+      postMessage = vi.fn(async (request: Anchors, transfer: Transferable[] = []) => {
+        state.requests.push(request);
+        state.transfers.push(transfer);
+        if (!answerAtOnce) return;
+        const { handleAnchorsMessage } = await import('./areaFocus');
+        this.onmessage?.({ data: handleAnchorsMessage(request) } as MessageEvent);
+      });
+    }
+    return { state, start: () => new WorkerMock() as unknown as Worker };
+  }
+
+  const areas = [{ key: 'oblasti|#ff0000', color: RED }];
+
+  it('asks the worker once per model and texture: meshes, the mask pixels, the UV sampling and the areas; then it is cached', async () => {
+    maskCanvas();
+    const model = modelWithMask();
+    const { state, start } = anchorWorker();
+    const manager = new TextureManager(start);
+
+    const first = await manager.computeAreaAnchors(model, 'oblasti', areas);
+    expect(first).toHaveLength(1);
+    expect(first![0]).toMatchObject({ key: 'oblasti|#ff0000' });
+    expect(first![0]!.normal[2]).toBeGreaterThan(0.99);
+    expect(state.requests).toHaveLength(1);
+    const request = state.requests[0]!;
+    expect(request.kind).toBe('anchors');
+    expect(request.meshes).toHaveLength(1);
+    expect(request.meshes[0]!.matrix).toHaveLength(16);
+    expect(request.areas).toEqual([{ key: 'oblasti|#ff0000', color: RED }]);
+    expect(request.width).toBe(size);
+    expect(new Uint8ClampedArray(request.maskData)).toHaveLength(size * size * 4);
+    expect(request.sampling).toEqual(model.uvSampling());
+    expect(state.workers[0]!.terminate).toHaveBeenCalled();
+
+    // Again: from the cache, no new worker. Other areas of the same texture: computed anew.
+    expect(await manager.computeAreaAnchors(model, 'oblasti', areas)).toBe(first);
+    expect(state.started).toBe(1);
+    await manager.computeAreaAnchors(model, 'oblasti', [
+      ...areas,
+      { key: 'oblasti|#00ff00', color: { r: 0, g: 255, b: 0 } },
+    ]);
+    expect(state.started).toBe(2);
+    // Another model object (a new version) has its own anchors.
+    await manager.computeAreaAnchors(modelWithMask(), 'oblasti', areas);
+    expect(state.started).toBe(3);
+  });
+
+  it('cancelling (another texture or model, leaving) terminates the worker, resolves to null and caches nothing', async () => {
+    maskCanvas();
+    const model = modelWithMask();
+    const { state, start } = anchorWorker(false);
+    const manager = new TextureManager(start);
+    const abort = new AbortController();
+    const pending = manager.computeAreaAnchors(model, 'oblasti', areas, abort.signal);
+    await vi.waitFor(() => expect(state.requests).toHaveLength(1));
+    abort.abort();
+    expect(await pending).toBeNull();
+    expect(state.workers[0]!.terminate).toHaveBeenCalled();
+
+    const again = anchorWorker();
+    (manager as unknown as { startWorker: () => Worker }).startWorker = again.start;
+    expect(await manager.computeAreaAnchors(model, 'oblasti', areas)).toHaveLength(1);
+    // Already aborted before it starts: no worker at all.
+    const spent = new AbortController();
+    spent.abort();
+    const other = modelWithMask();
+    expect(await manager.computeAreaAnchors(other, 'oblasti', areas, spent.signal)).toBeNull();
+    expect(again.state.started).toBe(1);
+  });
+
+  it('transfers the mesh buffers instead of copying them, and has them back (cache restored) with the answer', async () => {
+    maskCanvas();
+    const model = modelWithMask();
+    const geometry = (model.modelLoader!.children[0] as THREE.Mesh).geometry;
+    const { state, start } = anchorWorker();
+    const manager = new TextureManager(start);
+    const store = (manager as unknown as { geometryData: WeakMap<object, { positions: Float32Array }> }).geometryData;
+    await manager.computeAreaAnchors(model, 'oblasti', areas);
+    const mesh = state.requests[0]!.meshes[0]!;
+    // The request lists the mask buffer and every distinct mesh buffer in the transfer list.
+    expect(state.transfers[0]).toEqual(
+      expect.arrayContaining([
+        state.requests[0]!.maskData,
+        mesh.positions.buffer,
+        mesh.index!.buffer,
+        mesh.uvs!.buffer,
+      ]),
+    );
+    expect(new Set(state.transfers[0]).size).toBe(state.transfers[0]!.length);
+    // The arrays that came back are the geometry's cached arrays again: the next highlight does not read it anew.
+    expect(store.get(geometry)?.positions).toBe(mesh.positions);
+  });
+
+  it('the textures of one model are computed one after another, not by parallel workers (a chapter asks for all at once)', async () => {
+    maskCanvas();
+    const model = modelWithMask();
+    const second = new THREE.Texture();
+    second.image = { width: size, height: size } as never;
+    model.addOtherTexture('druha', second);
+    const { state, start } = anchorWorker(false);
+    const manager = new TextureManager(start);
+    const first = manager.computeAreaAnchors(model, 'oblasti', areas);
+    const next = manager.computeAreaAnchors(model, 'druha', areas);
+    await vi.waitFor(() => expect(state.requests).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(state.started).toBe(1);
+    const { handleAnchorsMessage } = await import('./areaFocus');
+    state.workers[0]!.onmessage?.({ data: handleAnchorsMessage(state.requests[0]!) } as MessageEvent);
+    expect(await first).toHaveLength(1);
+    await vi.waitFor(() => expect(state.requests).toHaveLength(2));
+    expect(state.started).toBe(2);
+    state.workers[1]!.onmessage?.({ data: handleAnchorsMessage(state.requests[1]!) } as MessageEvent);
+    expect(await next).toHaveLength(1);
+  });
+
+  it('a failure while reading the pixels or the meshes is a warning and null, never a rejection', async () => {
+    const model = modelWithMask();
+    const { state, start } = anchorWorker();
+    vi.spyOn(document, 'createElement').mockImplementation((() => {
+      throw new Error('no canvas');
+    }) as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const manager = new TextureManager(start);
+    await expect(manager.computeAreaAnchors(model, 'oblasti', areas)).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledWith('Area callouts failed:', expect.any(Error));
+    expect(state.started).toBe(0);
+  });
+
+  it('null where there is nothing to anchor on: no texture, no mesh yet; a failing worker is a warning, not an error', async () => {
+    maskCanvas();
+    const { state, start } = anchorWorker();
+    const manager = new TextureManager(start);
+    const model = modelWithMask();
+    expect(await manager.computeAreaAnchors(model, 'missing', areas)).toBeNull();
+    const noMesh = new Model('n', '/n.glb');
+    const mask = new THREE.Texture();
+    mask.image = { width: size, height: size } as never;
+    noMesh.addOtherTexture('oblasti', mask);
+    expect(await manager.computeAreaAnchors(noMesh, 'oblasti', areas)).toBeNull();
+    expect(state.started).toBe(0);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    class Failing {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      terminate = vi.fn();
+      postMessage = vi.fn(() => this.onmessage?.({ data: { anchorsError: 'boom' } } as MessageEvent));
+    }
+    const failing = new TextureManager(() => new Failing() as unknown as Worker);
+    expect(await failing.computeAreaAnchors(model, 'oblasti', areas)).toBeNull();
+    expect(warn).toHaveBeenCalledWith('Area callouts failed:', 'boom');
+  });
+});

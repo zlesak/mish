@@ -198,6 +198,43 @@ test(
   },
 );
 
+// #286: area callouts on the model detail (never run against a stack in this change; see the PR notes). Off by
+// default; the toggle (and L) draws a label with the area name per area of the shown texture, the layer is hidden from
+// assistive technology and no serious or critical axe violation remains with it on.
+test(
+  'area callouts: off by default, toggle and L show a label per area, no axe violation',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    await expectTexturedModel(page);
+    await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
+    const toggle = page.getByRole('button', { name: catalogText('viewer:callouts.toggle') });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('area-callouts')).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    const layer = page.getByTestId('area-callouts');
+    await expect(layer).toHaveAttribute('aria-hidden', 'true');
+    // The seeded model (koule.obj, three horizontal bands) in the default view. Every area has several candidate
+    // places and the viewer picks one that faces the camera, so the equator band must be labelled whatever order the
+    // converted GLB has its triangles in (the CI failure: the single anchor of a ring landed on the far side).
+    await expect(layer.getByText(AREAS[1], { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(layer.locator('[data-area-key]').first()).not.toHaveAttribute('tabindex', /.+/);
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    // The choice is remembered, and L switches it back off from the canvas.
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('canvas[role="application"]').focus();
+    await page.keyboard.press('l');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  },
+);
+
 // #242 and #243 on the seeded model (main texture "Povrch" without areas, "Oblasti" with three areas): the main
 // texture offers no areas, the other texture offers exactly its own, and rotating the model by dragging keeps the
 // selected area – only a real click (no drag) on the model may change it.

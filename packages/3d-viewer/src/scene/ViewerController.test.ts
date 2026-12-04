@@ -27,6 +27,10 @@ function sceneMock() {
     focusArea: vi.fn((_modelId: string, _textureId: string, _color: string) => true),
     getLastAreaFocus: vi.fn(() => null),
     areaFocusSettled: vi.fn(async () => undefined),
+    computeAreaAnchors: vi.fn(async () => [] as unknown[] | null),
+    setCallouts: vi.fn(),
+    clearCallouts: vi.fn(),
+    setCalloutSelected: vi.fn(),
   };
 }
 type SceneMock = ReturnType<typeof sceneMock>;
@@ -330,5 +334,58 @@ describe('failed operations are logged (#295)', () => {
     expect(error).not.toHaveBeenCalled();
     expect(debug).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #286 area callouts: anchors wait for the model and its textures (the queued loads) but never hold the queue back.
+describe('#286 ViewerController callouts', () => {
+  it('computes the anchors after the queued loads, in a call of its own that does not join the queue', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    let finishAnchors: (value: unknown[]) => void = () => undefined;
+    scene.computeAreaAnchors.mockImplementation(() => new Promise((resolve) => (finishAnchors = resolve)));
+
+    void controller.loadModel('/m.glb', 'm', true, null);
+    const areas = [{ key: 'a', color: '#ff0000' }];
+    const signal = new AbortController().signal;
+    const anchors = controller.computeAreaAnchors('m', 'mask', areas, signal);
+    await vi.waitFor(() => expect(scene.computeAreaAnchors).toHaveBeenCalledTimes(1));
+    expect(scene.loadModel.mock.invocationCallOrder[0]).toBeLessThan(
+      scene.computeAreaAnchors.mock.invocationCallOrder[0]!,
+    );
+    expect(scene.computeAreaAnchors).toHaveBeenCalledWith('m', 'mask', areas, signal);
+
+    // The anchors are still being computed: a highlight is not held back by them.
+    await controller.applyMaskToMainTexture('m', 'mask', '#ff0000');
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
+    finishAnchors([{ key: 'a' }]);
+    expect(await anchors).toEqual([{ key: 'a' }]);
+  });
+
+  it('an already cancelled request, or a disposed controller, computes nothing', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const abort = new AbortController();
+    abort.abort();
+    expect(await controller.computeAreaAnchors('m', 'mask', [], abort.signal)).toBeNull();
+    expect(instances[0]!.computeAreaAnchors).not.toHaveBeenCalled();
+    controller.dispose();
+    expect(await controller.computeAreaAnchors('m', 'mask', [])).toBeNull();
+  });
+
+  it('forwards tracking, the selection and clearing to the scene; without a scene they are no-ops', async () => {
+    const { controller, instances } = controllerWithMocks();
+    controller.setCalloutSelected('a');
+    controller.clearCallouts();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const onFrame = vi.fn();
+    controller.setCallouts('m', [], onFrame);
+    controller.setCalloutSelected('a');
+    controller.clearCallouts();
+    expect(scene.setCallouts).toHaveBeenCalledWith('m', [], onFrame);
+    expect(scene.setCalloutSelected).toHaveBeenCalledWith('a');
+    expect(scene.clearCallouts).toHaveBeenCalledTimes(1);
   });
 });

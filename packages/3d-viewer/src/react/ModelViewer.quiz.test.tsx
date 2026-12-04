@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../test/areas';
 import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
@@ -184,5 +184,85 @@ describe('M3-6: correctArea (#40)', () => {
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
     expect(apply).toHaveBeenCalledWith('femur', null, null, undefined, correctArea);
     apply.mockRestore();
+  });
+
+  // #286 / MOD-024: area callouts name the areas – in a quiz that is the answer. Whatever the host passes and the student
+  // stored, the viewer draws no callout, computes no anchors (the worker is never asked) and offers neither button nor key.
+  describe('#286 callouts never reach a quiz', () => {
+    const STORAGE = 'mish.viewer.callouts';
+    afterEach(() => window.localStorage.removeItem(STORAGE));
+
+    async function runningQuiz(props: Partial<React.ComponentProps<typeof ModelViewer>>) {
+      window.localStorage.setItem(STORAGE, '1');
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n', { status: 200 })),
+      );
+      const posted: unknown[] = [];
+      vi.stubGlobal(
+        'Worker',
+        class {
+          onmessage: unknown = null;
+          onerror: unknown = null;
+          postMessage(message: unknown) {
+            posted.push(message);
+          }
+          terminate() {}
+        },
+      );
+      const anchors = vi.spyOn(ViewerController.prototype, 'computeAreaAnchors');
+      const tracking = vi.spyOn(ViewerController.prototype, 'setCallouts');
+      const result = await renderWithI18n(
+        quiz({
+          models: [{ id: 'femur', url: '/api/models/femur/files/f1' }],
+          activeModelId: 'femur',
+          detectWebGL2: () => true,
+          areaCallouts: true,
+          ...props,
+        }),
+      );
+      // The model is really drawn: anchors would be possible now.
+      await waitFor(() => expect(result.container.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { ...result, posted, anchors, tracking };
+    }
+
+    const noCallouts = (run: Awaited<ReturnType<typeof runningQuiz>>) => {
+      expect(screen.queryByRole('button', { name: /popisk/i })).toBeNull();
+      expect(screen.queryByTestId('area-callouts')).toBeNull();
+      expect(document.querySelector('[data-area-key]')).toBeNull();
+      expect(run.anchors).not.toHaveBeenCalled();
+      expect(run.tracking).not.toHaveBeenCalled();
+      // The worker got no request at all, anchors or otherwise.
+      expect(run.posted.filter((m) => (m as { kind?: string } | null)?.kind === 'anchors')).toEqual([]);
+    };
+
+    it('letters mode with areaCallouts: no layer, no button, no key, no anchor request; the canary name is nowhere', async () => {
+      const run = await runningQuiz({});
+      noCallouts(run);
+      const canvas = screen.getByRole('application');
+      expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      noCallouts(run);
+      expect(window.localStorage.getItem(STORAGE)).toBe('1');
+      expect(everythingOnPage(run.container)).not.toContain('KANAREK-1');
+    });
+
+    it("the canary label of an area (S1 canary style) never appears when the scene shows the question's texture", async () => {
+      const canary: ViewerArea[] = [{ textureId: 'mask', color: '#ff0000', label: 'KANAREK-POPISEK', letter: 'A' }];
+      const run = await runningQuiz({ areas: canary, highlightOn: 'shown' });
+      noCallouts(run);
+      expect(everythingOnPage(run.container)).not.toContain('KANAREK-POPISEK');
+    });
+
+    it('the same on a model detail would offer them: the guard is the quiz modes, not the test setup', async () => {
+      const run = await runningQuiz({ areaLabels: 'names', activeTextureId: undefined });
+      expect(screen.getByRole('button', { name: 'Popisky oblastí' })).toBeTruthy();
+      run.anchors.mockRestore();
+      run.tracking.mockRestore();
+    });
   });
 });

@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   areaMaskFromPixels,
   candidateDirections,
+  computeAreaAnchors,
   computeAreaFocus,
+  handleAnchorsMessage,
+  isAnchorsRequest,
   focusDistance,
   occlusionPlan,
   pickLeastOccluded,
   RAY_TEST_BUDGET,
+  type AnchorsRequest,
   type AreaMask,
   type FocusMesh,
   type FocusView,
+  type MaskPixels,
   type UvSampling,
   type Vec3,
 } from './areaFocus';
@@ -427,5 +432,246 @@ describe('#268 area focus: occlusion', () => {
     expect(big.samples).toBeGreaterThanOrEqual(1);
     const huge = occlusionPlan(50_000_000);
     expect(huge).toEqual({ samples: 1, candidates: 7 });
+  });
+});
+
+// #286 area callouts: the anchors of every area of a texture, computed in one pass in the same worker.
+describe('#286 area anchors', () => {
+  type Colour = { r: number; g: number; b: number };
+  const RED: Colour = { r: 255, g: 0, b: 0 };
+  const BLUE: Colour = { r: 0, g: 0, b: 255 };
+  const GREEN: Colour = { r: 0, g: 255, b: 0 };
+
+  /** RGBA pixels of a `size`² mask: the colour at (u, v) (v up, as the focus tests' masks), `null` = transparent. */
+  function pixelsOf(colourAt: (u: number, v: number) => Colour | null, size = 128): MaskPixels {
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const c = colourAt((x + 0.5) / size, 1 - (y + 0.5) / size);
+        if (c) data.set([c.r, c.g, c.b, 255], (y * size + x) * 4);
+      }
+    return { data, width: size, height: size };
+  }
+
+  const ball = () => grid('koule', sphere(), 48, 24);
+
+  it('every area of the texture gets a point on the surface and an outward normal', () => {
+    const pixels = pixelsOf((_u, v) => (v > 0.5 ? RED : BLUE));
+    const anchors = computeAreaAnchors({
+      meshes: [ball()],
+      pixels,
+      sampling: SAMPLING,
+      areas: [
+        { key: 'north', color: RED },
+        { key: 'south', color: BLUE },
+      ],
+    });
+    expect(anchors.map((a) => a.key)).toEqual(['north', 'south']);
+    const [north, south] = anchors;
+    // On the unit sphere (the mesh's chords lie just inside it) and facing outwards.
+    for (const a of anchors) expect(len(a.point)).toBeGreaterThan(0.95);
+    expect(north!.normal[1]).toBeGreaterThan(0.5);
+    expect(south!.normal[1]).toBeLessThan(-0.5);
+    expect(north!.point[1]).toBeGreaterThan(0);
+    expect(south!.point[1]).toBeLessThan(0);
+  });
+
+  it('gives each area the same point and normal as the area focus of that area alone', () => {
+    const meshes = [ball()];
+    const colourAt = (u: number, v: number) =>
+      u < 0.25 && v > 0.3 && v < 0.7 ? RED : u > 0.5 && u < 0.7 ? GREEN : null;
+    const pixels = pixelsOf(colourAt);
+    const anchors = computeAreaAnchors({
+      meshes,
+      pixels,
+      sampling: SAMPLING,
+      areas: [
+        { key: 'red', color: RED },
+        { key: 'green', color: GREEN },
+      ],
+    });
+    for (const [key, colour] of [
+      ['red', RED],
+      ['green', GREEN],
+    ] as const) {
+      const focus = computeAreaFocus({
+        meshes,
+        mask: areaMaskFromPixels(pixels.data, pixels.width, pixels.height, colour),
+        sampling: SAMPLING,
+        view: VIEW,
+      })!;
+      const anchor = anchors.find((a) => a.key === key)!;
+      expect(anchor.point).toEqual(focus.target);
+      expect(anchor.normal).toEqual(focus.normal);
+      expect(anchor.triangles).toBe(focus.triangles);
+    }
+  });
+
+  it('an area without a triangle has no anchor; no areas, no meshes: nothing', () => {
+    const pixels = pixelsOf((_u, v) => (v > 0.5 ? RED : null));
+    const meshes = [ball()];
+    const found = computeAreaAnchors({
+      meshes,
+      pixels,
+      sampling: SAMPLING,
+      areas: [
+        { key: 'red', color: RED },
+        { key: 'missing', color: GREEN },
+      ],
+    });
+    expect(found.map((a) => a.key)).toEqual(['red']);
+    expect(computeAreaAnchors({ meshes, pixels, sampling: SAMPLING, areas: [] })).toEqual([]);
+    expect(computeAreaAnchors({ meshes: [], pixels, sampling: SAMPLING, areas: [{ key: 'red', color: RED }] })).toEqual(
+      [],
+    );
+  });
+
+  it("surface: the larger area has the larger surface (the callouts' priority)", () => {
+    const pixels = pixelsOf((u, v) => (v > 0.5 ? (u < 0.2 ? BLUE : RED) : null));
+    const [red, blue] = computeAreaAnchors({
+      meshes: [ball()],
+      pixels,
+      sampling: SAMPLING,
+      areas: [
+        { key: 'red', color: RED },
+        { key: 'blue', color: BLUE },
+      ],
+    });
+    expect(red!.surface).toBeGreaterThan(blue!.surface);
+    expect(blue!.surface).toBeGreaterThan(0);
+  });
+
+  it('the painting tolerance and alpha threshold are those of the highlight', () => {
+    const near = { r: 250, g: 5, b: 4 };
+    const pixels = pixelsOf((_u, v) => (v > 0.5 ? near : v < 0.2 ? { r: 255, g: 0, b: 0 } : null));
+    pixels.data.forEach((_x, i) => {
+      // Transparent pixels (alpha ≤ 10) of the red colour are outside every area.
+      if (i % 4 === 3 && pixels.data[i - 3] === 255 && pixels.data[i] === 255) pixels.data[i] = 10;
+    });
+    const anchors = computeAreaAnchors({
+      meshes: [ball()],
+      pixels,
+      sampling: SAMPLING,
+      areas: [{ key: 'red', color: RED }],
+    });
+    expect(anchors).toHaveLength(1);
+    // Only the north (near-red, opaque) counts; the transparent south does not drag the anchor down.
+    expect(anchors[0]!.point[1]).toBeGreaterThan(0);
+  });
+
+  it('a multi-mesh model with a matrix and a mirrored mesh keeps outward normals', () => {
+    const left = grid('levá', square(1, 0, 0, 0), 4, 4, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -2, 0, 0, 1]);
+    const right = grid('pravá', square(1, 0, 0, 0), 4, 4, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1]);
+    const pixels = pixelsOf(() => RED);
+    const [anchor] = computeAreaAnchors({
+      meshes: [left, right],
+      pixels,
+      sampling: SAMPLING,
+      areas: [{ key: 'red', color: RED }],
+    });
+    expect(anchor!.normal[2]).toBeGreaterThan(0.99);
+    // Both squares are the area; the part is one of them, at x = ∓2.
+    expect(Math.abs(Math.abs(anchor!.point[0]) - 2)).toBeLessThan(0.6);
+  });
+
+  it('a ring (an equator band): the mean normal cancels out, the surface normal at the anchor points outwards', () => {
+    const pixels = pixelsOf((_u, v) => (Math.abs(v - 0.5) < 0.1 ? RED : null));
+    const [ring] = computeAreaAnchors({
+      meshes: [ball()],
+      pixels,
+      sampling: SAMPLING,
+      areas: [{ key: 'ring', color: RED }],
+    });
+    const radial = ring!.point.map((c) => c / len(ring!.point));
+    const along =
+      ring!.surfaceNormal[0] * radial[0]! + ring!.surfaceNormal[1] * radial[1]! + ring!.surfaceNormal[2] * radial[2]!;
+    expect(len(ring!.surfaceNormal)).toBeCloseTo(1, 6);
+    expect(along).toBeGreaterThan(0.95);
+    expect(Math.abs(ring!.surfaceNormal[1])).toBeLessThan(0.3);
+  });
+
+  it('a noisy surface: the surface normal is the mean around the anchor, not one tilted triangle', () => {
+    // A flat plate whose vertices are knocked up and down by a deterministic noise of the size of the triangles.
+    const noise = (u: number, v: number) => 0.45 * Math.sin(u * 1234.5 + v * 4321.7) * Math.cos(u * 987.6 - v * 321.1);
+    const plate = grid('deska', (u, v) => [u * 10, v * 10, noise(u, v)], 20, 20);
+    // How tilted single triangles are: the worst of them leans far away from +z.
+    const index = plate.index!;
+    let worst = 1;
+    for (let t = 0; t < index.length / 3; t++) {
+      const p = (k: number) => [0, 1, 2].map((c) => plate.positions[index[t * 3 + k]! * 3 + c]!);
+      const [a, b, c] = [p(0), p(1), p(2)] as [number[], number[], number[]];
+      const ab = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
+      const ac = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!];
+      const n = [
+        ab[1]! * ac[2]! - ab[2]! * ac[1]!,
+        ab[2]! * ac[0]! - ab[0]! * ac[2]!,
+        ab[0]! * ac[1]! - ab[1]! * ac[0]!,
+      ];
+      worst = Math.min(worst, Math.abs(n[2]!) / Math.hypot(...(n as [number, number, number])));
+    }
+    expect(worst).toBeLessThan(0.75);
+    const [anchor] = computeAreaAnchors({
+      meshes: [plate],
+      pixels: pixelsOf(() => RED),
+      sampling: SAMPLING,
+      areas: [{ key: 'red', color: RED }],
+    });
+    expect(len(anchor!.surfaceNormal)).toBeCloseTo(1, 6);
+    expect(Math.abs(anchor!.surfaceNormal[2])).toBeGreaterThan(0.9);
+  });
+
+  it('the surface normal of a cap is the normal of the triangle at the anchor, of a mirrored mesh too', () => {
+    const left = grid('levá', square(1, 0, 0, 0), 4, 4, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1]);
+    const [anchor] = computeAreaAnchors({
+      meshes: [left],
+      pixels: pixelsOf(() => RED),
+      sampling: SAMPLING,
+      areas: [{ key: 'red', color: RED }],
+    });
+    expect(anchor!.surfaceNormal[2]).toBeGreaterThan(0.99);
+  });
+
+  it('is fast on a large model: 200 000 triangles and 30 areas', () => {
+    const big = grid('velká', sphere(), 500, 200);
+    const palette = Array.from({ length: 30 }, (_v, i) => ({ r: 8 * i + 3, g: 255 - 8 * i, b: 17 * (i % 7) }));
+    const pixels = pixelsOf((u, v) => palette[Math.floor(u * 6) + 5 * Math.floor(v * 5)]!, 256);
+    const started = performance.now();
+    const anchors = computeAreaAnchors({
+      meshes: [big],
+      pixels,
+      sampling: SAMPLING,
+      areas: palette.map((color, i) => ({ key: `a${i}`, color })),
+    });
+    const elapsed = performance.now() - started;
+    expect(anchors.length).toBeGreaterThan(20);
+    expect(elapsed).toBeLessThan(5000);
+  });
+
+  it('the worker handler answers with the anchors, or with the error text', () => {
+    const size = 2;
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let i = 0; i < size * size; i++) data.set([255, 0, 0, 255], i * 4);
+    const request: AnchorsRequest = {
+      kind: 'anchors',
+      meshes: [
+        {
+          name: 'deska',
+          positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+          index: null,
+          uvs: new Float32Array([0, 0, 1, 0, 0, 1]),
+        },
+      ],
+      sampling: SAMPLING,
+      areas: [{ key: 'k', color: RED }],
+      maskData: data.buffer,
+      width: size,
+      height: size,
+    };
+    expect(isAnchorsRequest(request)).toBe(true);
+    expect(isAnchorsRequest({ mainData: 1 })).toBe(false);
+    const answer = handleAnchorsMessage(request);
+    expect(answer).toMatchObject({ anchors: [{ key: 'k', normal: [0, 0, 1] }] });
+    const broken = handleAnchorsMessage({ ...request, meshes: [{ name: 'x' } as unknown as FocusMesh] });
+    expect(broken).toHaveProperty('anchorsError');
   });
 });

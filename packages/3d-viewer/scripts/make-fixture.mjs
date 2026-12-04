@@ -1,5 +1,5 @@
 // @ts-check
-// Generates fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
+// Generates fixtures/sample_areas.png (the areas mask of the callouts story, #286: three patches) and fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
 // grid), a few tens of kB, and fixtures/sample_model_meshopt.glb: the same sphere with its geometry compressed by
 // EXT_meshopt_compression (M2-6, R28: Meshopt for geometry, the texture stays lossless PNG for the area mask). Stories and the WebGL render check use it instead of the old system's 3.7 MB scan
 // (DEVCR-V3, open point 3): the scene has only ambient light, so the colour variety the check needs comes from the
@@ -79,6 +79,31 @@ const png = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   chunk('IHDR', ihdr),
   chunk('IDAT', deflateSync(raw, { level: 9 })),
+  chunk('IEND', Buffer.alloc(0)),
+]);
+
+// ---- areas mask for the callouts story (#286): three patches on the side of the sphere the default camera looks at ----
+// The default camera sits at azimuth ~56 degrees (u ~ 0.16) a little above the equator (v ~ 0.45; glTF: row = v * height);
+// the patches lie left of, on and right of that spot, so all three face the default view and the labels need no turning.
+const PATCHES = [
+  { color: [0xd2, 0x2d, 0x40], u: [0.04, 0.1], v: [0.25, 0.5] },
+  { color: [0x2d, 0x6f, 0xd2], u: [0.13, 0.19], v: [0.45, 0.7] },
+  { color: [0x2d, 0xa8, 0x4a], u: [0.22, 0.28], v: [0.25, 0.5] },
+];
+const areasRaw = Buffer.alloc(SIZE * (SIZE * 3 + 1));
+for (let y = 0; y < SIZE; y++) {
+  areasRaw[y * (SIZE * 3 + 1)] = 0;
+  for (let x = 0; x < SIZE; x++) {
+    const u = (x + 0.5) / SIZE;
+    const v = (y + 0.5) / SIZE;
+    const patch = PATCHES.find((p) => u >= p.u[0] && u < p.u[1] && v >= p.v[0] && v < p.v[1]);
+    areasRaw.set(patch?.color ?? [255, 255, 255], y * (SIZE * 3 + 1) + 1 + x * 3);
+  }
+}
+const areasPng = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  chunk('IHDR', ihdr),
+  chunk('IDAT', deflateSync(areasRaw, { level: 9 })),
   chunk('IEND', Buffer.alloc(0)),
 ]);
 
@@ -205,3 +230,6 @@ for (const [file, meshopt] of /** @type {const} */ ([
   writeFileSync(out, glb);
   console.log(`${out}: ${glb.length} bytes (texture ${png.length} bytes, ${count} vertices)`);
 }
+const areasOut = path.join(import.meta.dirname, '../fixtures/sample_areas.png');
+writeFileSync(areasOut, areasPng);
+console.log(`${areasOut}: ${areasPng.length} bytes (three patches)`);

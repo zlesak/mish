@@ -1,0 +1,533 @@
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { useEffect, useState } from 'react';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AreaAnchor } from '../scene/areaFocus';
+import type { CalloutFrame } from '../scene/CalloutTracker';
+import type { SceneCallbacks } from '../scene/types';
+import { renderWithI18n } from '../test/i18n';
+import type { ViewerArea } from './areas';
+import { CALLOUTS_STORAGE_KEY } from './AreaCallouts';
+import { ModelViewer, type ModelViewerProps } from './ModelViewer';
+
+// #286 area callouts (MOD-024, MOD-025): the toggle and its remembered choice, the key L, labels over the canvas, a click
+// on a label, cancelling on a texture or model switch, and – above all – no callouts, no anchors, no toggle and no key
+// in a quiz. The scene is replaced by a recording stand-in (jsdom has no WebGL, no worker): what the viewer asks the
+// controller for is what is checked; the frames the scene would report are injected.
+
+const sc = vi.hoisted(() => ({
+  callbacks: null as null | SceneCallbacks,
+  anchorRequests: [] as {
+    modelId: string;
+    textureId: string;
+    areas: { key: string; color: string }[];
+    signal?: AbortSignal;
+  }[],
+  tracked: [] as { modelId: string; anchors: readonly AreaAnchor[] }[],
+  onFrame: null as null | ((frame: CalloutFrame) => void),
+  clears: 0,
+  selected: [] as (string | null)[],
+  hold: false,
+}));
+
+vi.mock('../scene/ViewerController', () => ({
+  ViewerController: class {
+    constructor(callbacks: SceneCallbacks) {
+      sc.callbacks = callbacks;
+    }
+    init() {
+      return new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    getCameraActions() {
+      return null;
+    }
+    sync() {}
+    applyMaskToMainTexture() {
+      return Promise.resolve();
+    }
+    focusSelectedArea() {
+      return Promise.resolve(false);
+    }
+    setMaskOpacity() {}
+    setBackground() {
+      return Promise.resolve();
+    }
+    restoreDefaultBackground() {
+      return Promise.resolve();
+    }
+    cancelLoading() {}
+    dispose() {}
+    computeAreaAnchors(
+      modelId: string,
+      textureId: string,
+      areas: { key: string; color: string }[],
+      signal?: AbortSignal,
+    ): Promise<AreaAnchor[] | null> {
+      sc.anchorRequests.push({ modelId, textureId, areas, ...(signal ? { signal } : {}) });
+      if (sc.hold) return new Promise(() => undefined);
+      return Promise.resolve(
+        areas.map((area, i) => ({
+          key: area.key,
+          point: [0, 0, 0],
+          normal: [0, 0, 1],
+          surfaceNormal: [0, 0, 1],
+          surface: i + 1,
+          triangles: 1,
+        })),
+      );
+    }
+    setCallouts(modelId: string, anchors: readonly AreaAnchor[], onFrame: (frame: CalloutFrame) => void) {
+      sc.tracked.push({ modelId, anchors });
+      sc.onFrame = onFrame;
+    }
+    clearCallouts() {
+      sc.clears++;
+    }
+    setCalloutSelected(key: string | null) {
+      sc.selected.push(key);
+    }
+  },
+}));
+
+const NAME = 'Popisky oblastí';
+const areas: ViewerArea[] = [
+  { textureId: 'mask', color: '#ff0000', label: 'Hlavice' },
+  { textureId: 'mask', color: '#00ff00', label: 'Krček' },
+  { textureId: 'other', color: '#0000ff', label: 'Tělo' },
+];
+const models = [{ id: 'm1', url: '/m1.glb' }];
+
+const frameOf = (...keys: string[]): CalloutFrame => ({
+  width: 600,
+  height: 450,
+  items: keys.map((key, i) => ({ key, x: 120 + 160 * i, y: 100 + 60 * i, facing: 1 })),
+});
+const inject = (frame: CalloutFrame) => act(() => sc.onFrame?.(frame));
+
+const TEXTURES = [
+  { id: null, label: 'Povrch' },
+  { id: 'mask', label: 'Maska' },
+  { id: 'other', label: 'Jiná' },
+];
+const setHarness = vi.hoisted(() => ({ current: null as null | ((props: Record<string, unknown>) => void) }));
+
+/** The viewer with a host's props that the test can change later (a rerender keeps the i18n provider this way). */
+function Harness({ initial }: { initial: Partial<ModelViewerProps> }) {
+  const [props, setProps] = useState(initial);
+  useEffect(() => {
+    setHarness.current = (next) => setProps((previous) => ({ ...previous, ...next }));
+  }, []);
+  return (
+    <ModelViewer
+      models={models}
+      activeModelId="m1"
+      activeTextureId="mask"
+      textures={TEXTURES}
+      onTextureChange={() => undefined}
+      areas={areas}
+      areaCallouts
+      detectWebGL2={() => true}
+      {...props}
+    />
+  );
+}
+
+async function viewer(props: Partial<ModelViewerProps> = {}) {
+  const result = await renderWithI18n(<Harness initial={props} />);
+  const canvas = await screen.findByRole('application');
+  // The scene has drawn the model: callouts may anchor on it.
+  await waitFor(() => expect(sc.callbacks).not.toBeNull());
+  await act(async () => {
+    sc.callbacks?.onModelRendered?.('m1');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+  const update = (next: Partial<ModelViewerProps>) => act(() => setHarness.current?.(next));
+  return { ...result, canvas, update };
+}
+
+const toggle = () => screen.queryByRole('button', { name: NAME });
+const layer = () => screen.queryByTestId('area-callouts');
+const labels = () => [...document.querySelectorAll<HTMLElement>('[data-area-key]')];
+const press = (target: Element, key: string, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  act(() => void target.dispatchEvent(event));
+  return event;
+};
+
+beforeEach(() => {
+  window.localStorage.clear();
+  sc.callbacks = null;
+  sc.anchorRequests = [];
+  sc.tracked = [];
+  sc.onFrame = null;
+  sc.clears = 0;
+  sc.selected = [];
+  sc.hold = false;
+});
+afterEach(() => window.localStorage.clear());
+
+describe('#286 the toggle', () => {
+  it('is an icon button "Popisky oblastí" with aria-pressed, off by default, and nothing is computed while off', async () => {
+    await viewer();
+    const button = toggle()!;
+    expect(button).toBeTruthy();
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(layer()).toBeNull();
+    expect(sc.anchorRequests).toHaveLength(0);
+  });
+
+  it('turning it on computes the anchors of the shown texture once, then follows the camera; the choice is remembered', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    await user.click(toggle()!);
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+    expect(window.localStorage.getItem(CALLOUTS_STORAGE_KEY)).toBe('1');
+    await waitFor(() => expect(sc.tracked).toHaveLength(1));
+    // Only the areas of the shown texture ("mask"), by texture and colour.
+    expect(sc.anchorRequests).toHaveLength(1);
+    expect(sc.anchorRequests[0]).toMatchObject({
+      modelId: 'm1',
+      textureId: 'mask',
+      areas: [
+        { key: 'mask|#ff0000', color: '#ff0000' },
+        { key: 'mask|#00ff00', color: '#00ff00' },
+      ],
+    });
+    expect(sc.tracked[0]!.modelId).toBe('m1');
+    expect(sc.tracked[0]!.anchors.map((a) => a.key)).toEqual(['mask|#ff0000', 'mask|#00ff00']);
+
+    await user.click(toggle()!);
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+    expect(window.localStorage.getItem(CALLOUTS_STORAGE_KEY)).toBe('0');
+    expect(layer()).toBeNull();
+    expect(sc.clears).toBeGreaterThan(0);
+  });
+
+  it('a remembered "on" starts on; without storage (it throws) the default holds: off, no crash', async () => {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    const first = await viewer();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+    first.unmount();
+
+    sc.callbacks = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await viewer();
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(toggle()!);
+    // The choice holds for this visit though it cannot be stored.
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the key L toggles it from the canvas and is named in aria-keyshortcuts, the hint and the tooltip', async () => {
+    const { canvas } = await viewer();
+    expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).toContain('L');
+    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).toContain('L zapne a vypne popisky oblastí');
+    expect(toggle()!.getAttribute('aria-keyshortcuts')).toBe('L');
+    expect(toggle()!.closest('[data-tip-anchor]')!.querySelector('[data-tooltip]')!.textContent).toBe(`${NAME} (L)`);
+
+    const event = press(canvas, 'l');
+    expect(event.defaultPrevented).toBe(true);
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
+    press(canvas, 'L');
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+    // Not in a field with keys of its own.
+    const field = screen.getByRole('combobox', { name: 'Oblasti modelu' });
+    press(field, 'l');
+    expect(toggle()!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a host that does not ask (the default), or a texture without named areas, has no toggle and no key', async () => {
+    const { canvas, unmount } = await viewer({ areaCallouts: false });
+    expect(toggle()).toBeNull();
+    expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
+    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).not.toContain('popisky oblastí');
+    press(canvas, 'l');
+    expect(layer()).toBeNull();
+    unmount();
+
+    await viewer({ activeTextureId: null });
+    expect(toggle()).toBeNull();
+  });
+
+  it('a scene that failed to show the model offers no toggle and draws no callouts, the remembered choice or not', async () => {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    await viewer();
+    await waitFor(() => expect(toggle()).not.toBeNull());
+    act(() =>
+      (sc.callbacks as unknown as { onError: (e: Error, c: { modelId: string }) => void }).onError(new Error('boom'), {
+        modelId: 'm1',
+      }),
+    );
+    await waitFor(() => expect(toggle()).toBeNull());
+    expect(layer()).toBeNull();
+    expect(screen.getByRole('application').getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
+  });
+
+  it('without WebGL 2 there is no toggle and no callouts', async () => {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    await renderWithI18n(
+      <ModelViewer models={models} activeModelId="m1" areas={areas} areaCallouts detectWebGL2={() => false} />,
+    );
+    expect(toggle()).toBeNull();
+    expect(layer()).toBeNull();
+    expect(sc.anchorRequests).toHaveLength(0);
+  });
+});
+
+describe('#286 the callouts', () => {
+  async function on(props: Partial<ModelViewerProps> = {}) {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    const result = await viewer(props);
+    if (!sc.hold) await waitFor(() => expect(sc.onFrame).not.toBeNull());
+    return result;
+  }
+
+  it('shows a label with the name of each visible area, over the canvas, hidden from assistive technology', async () => {
+    await on();
+    inject(frameOf('mask|#ff0000', 'mask|#00ff00'));
+    expect(labels().map((l) => l.textContent)).toEqual(['Hlavice', 'Krček']);
+    expect(layer()!.getAttribute('aria-hidden')).toBe('true');
+    // Not in the tab order, not buttons: the area list is the keyboard way.
+    for (const label of labels()) {
+      expect(label.hasAttribute('tabindex')).toBe(false);
+      expect(label.matches('button, a, input, [role]')).toBe(false);
+    }
+    expect(layer()!.querySelectorAll('line, circle').length).toBeGreaterThan(0);
+    // The dot has the colour of the area.
+    expect(layer()!.querySelector<SVGElement>('circle')!.style.fill).toMatch(/^(#ff0000|rgb\(255, 0, 0\))$/);
+  });
+
+  it('an area that is not visible now (turned away, hidden) has no label', async () => {
+    await on();
+    inject(frameOf('mask|#ff0000'));
+    expect(labels().map((l) => l.textContent)).toEqual(['Hlavice']);
+    inject(frameOf());
+    expect(labels()).toHaveLength(0);
+  });
+
+  it('a click on a label selects the area like the list: announced, onAreaSelect, selected label marked, priority told to the scene', async () => {
+    const onAreaSelect = vi.fn();
+    await on({ onAreaSelect });
+    inject(frameOf('mask|#ff0000', 'mask|#00ff00'));
+    const user = userEvent.setup();
+    await user.click(labels()[1]!);
+    expect(onAreaSelect).toHaveBeenCalledWith(areas[1], undefined);
+    expect(screen.getAllByRole('status').map((s) => s.textContent)).toContain('Vybraná oblast: Krček');
+    await waitFor(() => expect(labels()[1]!.getAttribute('data-selected')).toBe('true'));
+    expect(labels()[0]!.hasAttribute('data-selected')).toBe(false);
+    expect(sc.selected.at(-1)).toBe('mask|#00ff00');
+  });
+
+  it('labels place themselves inside the canvas without overlapping, whatever the anchors', async () => {
+    await on();
+    inject({
+      width: 600,
+      height: 450,
+      items: ['mask|#ff0000', 'mask|#00ff00'].map((key) => ({ key, x: 20, y: 440, facing: 1 })),
+    });
+    const spots = labels().map((l) =>
+      l.style.transform
+        .match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)!
+        .slice(1)
+        .map(Number),
+    );
+    expect(spots).toHaveLength(2);
+    for (const [x, y] of spots) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y!).toBeLessThanOrEqual(450);
+    }
+    expect(Math.abs(spots[0]![1]! - spots[1]![1]!)).toBeGreaterThan(20);
+  });
+
+  it("switching to another texture cancels the running computation and shows the new texture's areas", async () => {
+    sc.hold = true;
+    const { update } = await on();
+    await waitFor(() => expect(sc.anchorRequests).toHaveLength(1));
+    const first = sc.anchorRequests[0]!;
+    expect(first.signal!.aborted).toBe(false);
+
+    sc.hold = false;
+    const clearsBefore = sc.clears;
+    update({ activeTextureId: 'other' });
+    await waitFor(() => expect(first.signal!.aborted).toBe(true));
+    await waitFor(() => expect(sc.anchorRequests).toHaveLength(2));
+    expect(sc.anchorRequests[1]).toMatchObject({ textureId: 'other', areas: [{ key: 'other|#0000ff' }] });
+    expect(sc.clears).toBeGreaterThan(clearsBefore);
+    await waitFor(() => expect(sc.tracked.at(-1)!.anchors.map((a) => a.key)).toEqual(['other|#0000ff']));
+    inject(frameOf('other|#0000ff'));
+    expect(labels().map((l) => l.textContent)).toEqual(['Tělo']);
+  });
+
+  it('switching to another model cancels the computation and clears the callouts until that model is drawn', async () => {
+    sc.hold = true;
+    const { update } = await on();
+    await waitFor(() => expect(sc.anchorRequests).toHaveLength(1));
+    const first = sc.anchorRequests[0]!;
+    sc.hold = false;
+    update({ models: [...models, { id: 'm2', url: '/m2.glb' }], activeModelId: 'm2' });
+    await waitFor(() => expect(first.signal!.aborted).toBe(true));
+    // m2 is not drawn yet: nothing is anchored on it.
+    expect(sc.anchorRequests.filter((r) => r.modelId === 'm2')).toHaveLength(0);
+    await act(async () => {
+      sc.callbacks?.onModelRendered?.('m2');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    await waitFor(() => expect(sc.anchorRequests.filter((r) => r.modelId === 'm2')).toHaveLength(1));
+  });
+
+  it('leaving the page cancels the computation and stops the tracking', async () => {
+    sc.hold = true;
+    const { unmount } = await on();
+    await waitFor(() => expect(sc.anchorRequests).toHaveLength(1));
+    const clearsBefore = sc.clears;
+    unmount();
+    expect(sc.anchorRequests[0]!.signal!.aborted).toBe(true);
+    expect(sc.clears).toBeGreaterThan(clearsBefore);
+  });
+
+  it('a chapter (no texture switch) anchors the areas of every texture, one request per texture', async () => {
+    await on({ activeTextureId: undefined, textures: undefined, onTextureChange: undefined });
+    await waitFor(() => expect(sc.anchorRequests).toHaveLength(2));
+    expect(sc.anchorRequests.map((r) => r.textureId).sort()).toEqual(['mask', 'other']);
+    await waitFor(() => expect(sc.tracked).toHaveLength(1));
+    expect(sc.tracked[0]!.anchors).toHaveLength(3);
+  });
+
+  it('only named areas get a callout: an area without a name is not anchored', async () => {
+    await on({
+      areas: [
+        { textureId: 'mask', color: '#ff0000', label: 'Hlavice' },
+        { textureId: 'mask', color: '#00ff00' },
+      ],
+    });
+    await waitFor(() => expect(sc.anchorRequests).toHaveLength(1));
+    expect(sc.anchorRequests[0]!.areas.map((a) => a.key)).toEqual(['mask|#ff0000']);
+  });
+});
+
+describe('#286 the layer does not get in the way of the model', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+  const rule = (selector: string) => {
+    const start = css.indexOf(`${selector} {`);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('takes no pointer input except on the labels, so a drag beside a label still turns the model', () => {
+    expect(rule('.callouts')).toContain('pointer-events: none');
+    expect(rule('.calloutLabel')).toContain('pointer-events: auto');
+  });
+
+  it('animates only without a preference for less motion', () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^}]*\.calloutLabel/);
+    expect(rule('.calloutLabel')).not.toContain('animation');
+    expect(rule('.calloutLabel')).not.toContain('transition');
+  });
+});
+
+// MOD-024: a quiz must never get a label, an anchor, the button or the key – whatever the host passes and whatever the
+// student stored. The stand-in controller is asked for nothing; the same props in a normal mode do draw callouts.
+describe('#286 quiz safety (MOD-024)', () => {
+  const quizAreas: ViewerArea[] = [
+    { textureId: 'mask', color: '#ff0000', label: 'KANAREK-POPISEK', letter: 'A' },
+    { textureId: 'mask', color: '#00ff00', label: 'KANAREK-DRUHY', letter: 'B' },
+  ];
+  const modes: [string, Partial<ModelViewerProps>][] = [
+    ['letters', { areaLabels: 'letters' }],
+    ['highlightOn shown', { highlightOn: 'shown', areaLabels: 'letters' }],
+    ['highlightOn shown with names', { highlightOn: 'shown' }],
+  ];
+
+  function everythingOnPage(): string {
+    const parts: string[] = [document.body.textContent ?? ''];
+    for (const element of document.body.querySelectorAll('*')) {
+      for (const attribute of element.getAttributeNames()) parts.push(attribute, element.getAttribute(attribute) ?? '');
+    }
+    return parts.join('\n');
+  }
+
+  it.each(modes)('%s: no layer, label, button, key, anchors or tracking, even when stored on', async (_name, mode) => {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    const { canvas } = await viewer({
+      areas: quizAreas,
+      activeTextureId: undefined,
+      textures: undefined,
+      onTextureChange: undefined,
+      ...mode,
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(toggle()).toBeNull();
+    expect(screen.queryByRole('button', { name: /popisk/i })).toBeNull();
+    expect(layer()).toBeNull();
+    expect(labels()).toHaveLength(0);
+    expect(sc.anchorRequests).toHaveLength(0);
+    expect(sc.tracked).toHaveLength(0);
+    expect(sc.onFrame).toBeNull();
+
+    // The key is not a key of the viewer there: not advertised, not handled.
+    expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
+    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).not.toMatch(/popisky/i);
+    const event = press(canvas, 'l');
+    expect(event.defaultPrevented).toBe(false);
+    expect(window.localStorage.getItem(CALLOUTS_STORAGE_KEY)).toBe('1');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(layer()).toBeNull();
+    expect(sc.anchorRequests).toHaveLength(0);
+  });
+
+  it('letters mode: the canary name appears nowhere on the page, in any attribute or accessible name', async () => {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    const user = userEvent.setup();
+    await viewer({
+      areas: quizAreas,
+      areaLabels: 'letters',
+      activeTextureId: undefined,
+      textures: undefined,
+      onTextureChange: undefined,
+    });
+    await user.click(screen.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await user.click(screen.getByRole('option', { name: 'Oblast A' }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(everythingOnPage()).not.toContain('KANAREK');
+  });
+
+  it('turning from names to letters switches a running callout layer off at once', async () => {
+    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
+    const { update } = await viewer({ areas: quizAreas });
+    await waitFor(() => expect(sc.onFrame).not.toBeNull());
+    inject(frameOf('mask|#ff0000'));
+    expect(labels()).toHaveLength(1);
+    const clears = sc.clears;
+    update({ areaLabels: 'letters' });
+    await waitFor(() => expect(labels()).toHaveLength(0));
+    expect(layer()).toBeNull();
+    expect(toggle()).toBeNull();
+    expect(sc.clears).toBeGreaterThan(clears);
+    expect(everythingOnPage()).not.toContain('KANAREK');
+  });
+
+  it("the guard is the viewer's: a host that passes areaCallouts in a quiz mode gets the same page as one that does not", async () => {
+    const shape = (root: HTMLElement) =>
+      [...root.querySelectorAll('*')].map(
+        (e) => `${e.tagName}:${e.getAttribute('role') ?? ''}:${e.getAttribute('aria-label') ?? ''}`,
+      );
+    const withProp = await viewer({ areas: quizAreas, areaLabels: 'letters' });
+    const a = { shape: shape(withProp.container), text: withProp.container.textContent };
+    withProp.unmount();
+    sc.callbacks = null;
+    const without = await viewer({ areas: quizAreas, areaLabels: 'letters', areaCallouts: false });
+    expect({ shape: shape(without.container), text: without.container.textContent }).toEqual(a);
+  });
+});

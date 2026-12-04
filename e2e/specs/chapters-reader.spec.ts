@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
 import { createResultsFixture } from '../lib/quiz-results';
+import { AREAS } from '../lib/models';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { measure, recordJs } from '../lib/release';
@@ -22,6 +23,8 @@ test.afterAll(async () => {
   await disposeReading(reading);
 });
 const AREA_NAME = SEED_AREA.name;
+/** Every area of the seeded model's areas texture. */
+const AREA_NAMES: readonly string[] = AREAS;
 
 const text = (ref: string) => catalogText(ref);
 const shownText = (page: Page) => page.locator('section[data-step-content]:not([hidden])');
@@ -76,6 +79,31 @@ test(
       return [...(registry.get('mish-chapter-search-current') ?? [])].map((range) => range.toString());
     });
     if (current !== null) expect(current).toEqual(['Chocholík']);
+  },
+);
+
+// #286: the reader offers the area callouts (off by default); with them on, the labels carry the names of areas of the
+// seeded model. Which of the three bands face the camera depends on the view (in the default one only "Rovník" does,
+// after the area link the camera looks at the pole), so the test asks for at least one label with a known name.
+test(
+  'area callouts in the reader: toggle shows labels with the names of the model areas',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await read(page);
+    const viewer = page.locator('[data-viewer-state]');
+    await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
+    // Without WebGL 2 (headless Firefox) the viewer shows its fallback and has no callouts to test.
+    test.skip((await viewer.getAttribute('data-viewer-state')) === 'fallback', 'no WebGL 2');
+    // The area link shows the areas texture, whose areas the callouts name.
+    await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
+    const toggle = page.getByRole('button', { name: text('viewer:callouts.toggle') });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    const layer = page.getByTestId('area-callouts');
+    await expect(layer).toHaveAttribute('aria-hidden', 'true');
+    const labels = layer.locator('[data-area-key]');
+    await expect.poll(() => labels.count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+    for (const label of await labels.allTextContents()) expect(AREA_NAMES).toContain(label);
   },
 );
 

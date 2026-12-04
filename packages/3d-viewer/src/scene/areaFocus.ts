@@ -212,14 +212,20 @@ interface AreaTriangles {
   count: number;
 }
 
-function sampleMask(mask: AreaMask, sampling: UvSampling, u: number, v: number): boolean {
-  if (!Number.isFinite(u) || !Number.isFinite(v)) return false;
+/** Index of the mask pixel at (u, v) as the material samples it, or `-1` for a coordinate that is not a number. */
+function maskPixel(width: number, height: number, sampling: UvSampling, u: number, v: number): number {
+  if (!Number.isFinite(u) || !Number.isFinite(v)) return -1;
   const uu = sampling.wrapU ? u - Math.floor(u) : Math.min(1, Math.max(0, u));
   const vv = sampling.wrapV ? v - Math.floor(v) : Math.min(1, Math.max(0, v));
-  const x = Math.min(mask.width - 1, Math.floor(uu * mask.width));
-  const row = sampling.flipY ? (1 - vv) * mask.height : vv * mask.height;
-  const y = Math.min(mask.height - 1, Math.max(0, Math.floor(row)));
-  return mask.inside[y * mask.width + x] === 1;
+  const x = Math.min(width - 1, Math.floor(uu * width));
+  const row = sampling.flipY ? (1 - vv) * height : vv * height;
+  const y = Math.min(height - 1, Math.max(0, Math.floor(row)));
+  return y * width + x;
+}
+
+function sampleMask(mask: AreaMask, sampling: UvSampling, u: number, v: number): boolean {
+  const pixel = maskPixel(mask.width, mask.height, sampling, u, v);
+  return pixel >= 0 && mask.inside[pixel] === 1;
 }
 
 /**
@@ -588,6 +594,494 @@ export function computeAreaFocus(input: {
     occlusion,
     occluders: occlusion > 0 ? [...blockers[chosen]!].sort((a, b) => a - b).map((m) => world[m]!.name) : [],
   };
+}
+
+/** One area to find an anchor for: the caller's key and the colour of the area in the mask. */
+export interface AnchorArea {
+  key: string;
+  color: RGB;
+}
+
+/**
+ * Where an area's callout (#286) is attached: a point on the model's surface, found like the target of the area focus
+ * (the surface point of the area's largest connected part nearest its centroid). `normal` is the mean normal of that
+ * part, as the focus has it; it is wrong for a ring or a tube (the normals cancel out), so what decides whether the
+ * point faces the camera is `surfaceNormal`, the normal of the triangle the point lies on. `surface` is the area's
+ * whole surface (every part), the callouts' priority.
+ */
+export interface AreaAnchor {
+  key: string;
+  point: Vec3;
+  normal: Vec3;
+  /** The normal of the model's surface at `point` (the triangle it lies on, front side). */
+  surfaceNormal: Vec3;
+  /**
+   * Other places on the same part to attach the callout, spread over it (at most {@link ALTERNATIVE_ANCHORS}). A ring
+   * or a tube has no single natural anchor, and the one above may face away from the camera: the viewer takes the
+   * first of `point` and these that faces it.
+   */
+  alternatives?: readonly { point: Vec3; surfaceNormal: Vec3 }[];
+  surface: number;
+  /** Triangles of the area (all parts). */
+  triangles: number;
+}
+
+/** RGBA pixels of a mask texture, row by row from the top. */
+export interface MaskPixels {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+/** Most alternative anchors per area (#286). */
+export const ALTERNATIVE_ANCHORS = 7;
+
+/** A growing list of (mesh, triangle, area) triples without a JS object per entry. */
+class TriangleLog {
+  size = 0;
+  private data = new Uint32Array(3 * 4096);
+  add(mesh: number, triangle: number, area: number): void {
+    if (this.size * 3 + 3 > this.data.length) {
+      const grown = new Uint32Array(this.data.length * 2);
+      grown.set(this.data);
+      this.data = grown;
+    }
+    const at = this.size * 3;
+    this.data[at] = mesh;
+    this.data[at + 1] = triangle;
+    this.data[at + 2] = area;
+    this.size++;
+  }
+  mesh = (i: number) => this.data[i * 3]!;
+  triangle = (i: number) => this.data[i * 3 + 1]!;
+  area = (i: number) => this.data[i * 3 + 2]!;
+}
+
+/** Union-find over `count` items (path halving). */
+function unionFind(count: number) {
+  const parent = new Int32Array(count);
+  for (let i = 0; i < count; i++) parent[i] = i;
+  const find = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
+    }
+    return i;
+  };
+  return {
+    find,
+    union(a: number, b: number) {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[ra] = rb;
+    },
+  };
+}
+
+/** Anchor of one area from its triangles' corners (9 floats each): same arithmetic as the focus, no allocations per triangle. */
+function anchorOf(coords: Float32Array, count: number) {
+  const at = (t: number, k: number) => t * 9 + k * 3;
+  // Surface of every triangle and of the whole area.
+  const areaOf = new Float64Array(count);
+  let surface = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < coords.length; i++) {
+    const c = coords[i]!;
+    if (c < min) min = c;
+    if (c > max) max = c;
+  }
+  for (let t = 0; t < count; t++) {
+    const o = t * 9;
+    const abx = coords[o + 3]! - coords[o]!;
+    const aby = coords[o + 4]! - coords[o + 1]!;
+    const abz = coords[o + 5]! - coords[o + 2]!;
+    const acx = coords[o + 6]! - coords[o]!;
+    const acy = coords[o + 7]! - coords[o + 1]!;
+    const acz = coords[o + 8]! - coords[o + 2]!;
+    areaOf[t] = Math.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx) / 2;
+    surface += areaOf[t]!;
+  }
+
+  // Connected parts: triangles sharing a vertex position (welded on a grid of a millionth of the extent).
+  const quantum = Math.max((max - min) * 1e-6, 1e-12);
+  const { find, union } = unionFind(count);
+  let capacity = 16;
+  while (capacity < count * 6) capacity *= 2;
+  const table = new Int32Array(capacity).fill(-1);
+  const mask = capacity - 1;
+  for (let slot = 0; slot < count * 3; slot++) {
+    const o = slot * 3;
+    const qx = Math.round(coords[o]! / quantum);
+    const qy = Math.round(coords[o + 1]! / quantum);
+    const qz = Math.round(coords[o + 2]! / quantum);
+    let h = (Math.imul(qx | 0, 73856093) ^ Math.imul(qy | 0, 19349663) ^ Math.imul(qz | 0, 83492791)) & mask;
+    for (;;) {
+      const other = table[h]!;
+      if (other < 0) {
+        table[h] = slot;
+        break;
+      }
+      const p = other * 3;
+      if (
+        Math.round(coords[p]! / quantum) === qx &&
+        Math.round(coords[p + 1]! / quantum) === qy &&
+        Math.round(coords[p + 2]! / quantum) === qz
+      ) {
+        union(Math.floor(slot / 3), Math.floor(other / 3));
+        break;
+      }
+      h = (h + 1) & mask;
+    }
+  }
+  // The part with the largest surface (the first one met wins a tie, like the focus's stable sort).
+  const sums = new Float64Array(count);
+  for (let t = 0; t < count; t++) sums[find(t)]! += areaOf[t]!;
+  const seen = new Uint8Array(count);
+  let root = find(0);
+  let best = -Infinity;
+  for (let t = 0; t < count; t++) {
+    const r = find(t);
+    if (seen[r]) continue;
+    seen[r] = 1;
+    if (sums[r]! > best) {
+      best = sums[r]!;
+      root = r;
+    }
+  }
+
+  // Centroid and mean normal of the part.
+  let total = 0;
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  const third = 1 / 3;
+  // The triangles of the part, once (every later pass walks these, not all triangles through `find`).
+  let size = 0;
+  for (let t = 0; t < count; t++) if (find(t) === root) size++;
+  const members = new Int32Array(size);
+  for (let t = 0, m = 0; t < count; t++) if (find(t) === root) members[m++] = t;
+  const first = members[0]!;
+  for (const t of members) {
+    const o = at(t, 0);
+    const abx = coords[o + 3]! - coords[o]!;
+    const aby = coords[o + 4]! - coords[o + 1]!;
+    const abz = coords[o + 5]! - coords[o + 2]!;
+    const acx = coords[o + 6]! - coords[o]!;
+    const acy = coords[o + 7]! - coords[o + 1]!;
+    const acz = coords[o + 8]! - coords[o + 2]!;
+    const px = aby * acz - abz * acy;
+    const py = abz * acx - abx * acz;
+    const pz = abx * acy - aby * acx;
+    const area = Math.hypot(px, py, pz) / 2;
+    cx += (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third * area;
+    cy += (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third * area;
+    cz += (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third * area;
+    nx += px;
+    ny += py;
+    nz += pz;
+    total += area;
+  }
+  let centroid: Vec3 = [cx, cy, cz];
+  if (total > 0) centroid = scale(centroid, 1 / total);
+  else centroid = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
+
+  // The surface point nearest the centroid. A triangle whose bounding sphere cannot beat the best so far is skipped
+  // without the closest-point arithmetic (it could not win: the first of equal distances is kept).
+  let target: Vec3 = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
+  let targetTriangle = first;
+  let nearest = Infinity;
+  for (const t of members) {
+    const o = at(t, 0);
+    const mx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
+    const my = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
+    const mz = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
+    let reach = 0;
+    for (let k = 0; k < 3; k++)
+      reach = Math.max(
+        reach,
+        Math.hypot(coords[o + k * 3]! - mx, coords[o + k * 3 + 1]! - my, coords[o + k * 3 + 2]! - mz),
+      );
+    const lowerBound = Math.hypot(mx - centroid[0], my - centroid[1], mz - centroid[2]) - reach;
+    if (lowerBound > nearest * (1 + 1e-9) + 1e-12) continue;
+    const q = closestOnTriangle(
+      centroid,
+      [coords[o]!, coords[o + 1]!, coords[o + 2]!],
+      [coords[o + 3]!, coords[o + 4]!, coords[o + 5]!],
+      [coords[o + 6]!, coords[o + 7]!, coords[o + 8]!],
+    );
+    const d = length(sub(q, centroid));
+    if (d < nearest) {
+      nearest = d;
+      target = q;
+      targetTriangle = t;
+    }
+  }
+
+  // Like the focus: a closed area has normals that cancel out, then the normal of the surface at the target.
+  const sum: Vec3 = [nx, ny, nz];
+  let normal = normalize(sum);
+
+  // The surface normals at the target and at the alternative places (below): the area-weighted mean over the triangles
+  // of the part around the place (within three edge lengths of its triangle), not the one triangle's normal – a
+  // scan's noisy surface tilts single triangles. All of them in one pass over the part.
+  const t0 = at(targetTriangle, 0);
+
+  // More places to attach the callout (farthest-point sampling of the part's triangle centres): one anchor is
+  // arbitrary for a ring or a tube (every point of the ring is as near the centroid as any other) and may sit on the
+  // far side of the model; the viewer picks the one that faces the camera.
+  const centres = new Float64Array(size * 3);
+  for (let m = 0; m < size; m++) {
+    const o = at(members[m]!, 0);
+    centres[m * 3] = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
+    centres[m * 3 + 1] = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
+    centres[m * 3 + 2] = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
+  }
+  /** The places that need a surface normal: the target first, then the alternatives. */
+  const places: { tri: number; point: Vec3 }[] = [{ tri: targetTriangle, point: target }];
+  const gap = new Float64Array(size).fill(Infinity);
+  const minSpread = Math.max(max - min, 1e-12) * 1e-3;
+  let lx = target[0];
+  let ly = target[1];
+  let lz = target[2];
+  for (let n = 0; n < ALTERNATIVE_ANCHORS; n++) {
+    let far = -1;
+    let farGap = 0;
+    for (let m = 0; m < size; m++) {
+      const dx = centres[m * 3]! - lx;
+      const dy = centres[m * 3 + 1]! - ly;
+      const dz = centres[m * 3 + 2]! - lz;
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d < gap[m]!) gap[m] = d;
+      if (gap[m]! > farGap) {
+        farGap = gap[m]!;
+        far = m;
+      }
+    }
+    if (far < 0 || farGap < minSpread * minSpread) break;
+    lx = centres[far * 3]!;
+    ly = centres[far * 3 + 1]!;
+    lz = centres[far * 3 + 2]!;
+    places.push({ tri: members[far]!, point: [lx, ly, lz] });
+  }
+  const reachOf = places.map(({ tri }) => {
+    const e = at(tri, 0);
+    return (
+      3 *
+      Math.max(
+        Math.hypot(coords[e + 3]! - coords[e]!, coords[e + 4]! - coords[e + 1]!, coords[e + 5]! - coords[e + 2]!),
+        Math.hypot(coords[e + 6]! - coords[e]!, coords[e + 7]! - coords[e + 1]!, coords[e + 8]! - coords[e + 2]!),
+        Math.hypot(coords[e + 6]! - coords[e + 3]!, coords[e + 7]! - coords[e + 4]!, coords[e + 8]! - coords[e + 5]!),
+      )
+    );
+  });
+  const reach2 = reachOf.map((r) => r * r);
+  const sums3 = new Float64Array(places.length * 3);
+  for (let m = 0; m < size; m++) {
+    const t = members[m]!;
+    const cx3 = centres[m * 3]!;
+    const cy3 = centres[m * 3 + 1]!;
+    const cz3 = centres[m * 3 + 2]!;
+    let px = 0;
+    let py = 0;
+    let pz = 0;
+    let known = false;
+    for (let k = 0; k < places.length; k++) {
+      const q = places[k]!;
+      const dx = cx3 - q.point[0];
+      const dy = cy3 - q.point[1];
+      const dz = cz3 - q.point[2];
+      if (t !== q.tri && dx * dx + dy * dy + dz * dz > reach2[k]!) continue;
+      if (!known) {
+        known = true;
+        const o = at(t, 0);
+        const abx = coords[o + 3]! - coords[o]!;
+        const aby = coords[o + 4]! - coords[o + 1]!;
+        const abz = coords[o + 5]! - coords[o + 2]!;
+        const acx = coords[o + 6]! - coords[o]!;
+        const acy = coords[o + 7]! - coords[o + 1]!;
+        const acz = coords[o + 8]! - coords[o + 2]!;
+        px = aby * acz - abz * acy;
+        py = abz * acx - abx * acz;
+        pz = abx * acy - aby * acx;
+      }
+      sums3[k * 3]! += px;
+      sums3[k * 3 + 1]! += py;
+      sums3[k * 3 + 2]! += pz;
+    }
+  }
+  const normalAt = (k: number) => normalize([sums3[k * 3]!, sums3[k * 3 + 1]!, sums3[k * 3 + 2]!]);
+  const local = normalAt(0);
+  const alternatives = places.slice(1).map((place, k) => ({ point: place.point, surfaceNormal: normalAt(k + 1) }));
+
+  if (length(sum) <= 1e-9 * Math.max(total, 1e-30)) {
+    // (the focus uses the one triangle's normal here; so does this, to stay the same as the focus)
+    normal = normalize(
+      cross(
+        [coords[t0 + 3]! - coords[t0]!, coords[t0 + 4]! - coords[t0 + 1]!, coords[t0 + 5]! - coords[t0 + 2]!],
+        [coords[t0 + 6]! - coords[t0]!, coords[t0 + 7]! - coords[t0 + 1]!, coords[t0 + 8]! - coords[t0 + 2]!],
+      ),
+    );
+  }
+  if (length(normal) === 0) normal = [0, 0, 1];
+  return { target, normal, surfaceNormal: length(local) === 0 ? normal : local, surface, alternatives };
+}
+
+/**
+ * The anchors of every area of one texture in one pass over the model's triangles (#286): each triangle is classified
+ * by the mask colour at its corners and centroid (the rule of {@link computeAreaFocus}: two of four samples), the
+ * triangles of one area are then handled exactly like the focus handles them. No occlusion – whether an anchor is
+ * hidden depends on the camera and is decided on the main thread. Areas without a triangle have no anchor.
+ */
+export function computeAreaAnchors(input: {
+  meshes: readonly FocusMesh[];
+  pixels: MaskPixels;
+  sampling: UvSampling;
+  areas: readonly AnchorArea[];
+}): AreaAnchor[] {
+  const { meshes, pixels, sampling, areas } = input;
+  if (!areas.length || !meshes.length) return [];
+  const world = meshes.map(toWorld);
+
+  // Mask colour → area index, remembered per distinct colour (a mask has few) so the pixel scan stays cheap.
+  const byColour = new Map<number, number>();
+  const classify = (u: number, v: number): number => {
+    const pixel = maskPixel(pixels.width, pixels.height, sampling, u, v);
+    if (pixel < 0) return -1;
+    const p = pixel * 4;
+    if ((pixels.data[p + 3] ?? 0) <= ALPHA_THRESHOLD) return -1;
+    const r = pixels.data[p] ?? 0;
+    const g = pixels.data[p + 1] ?? 0;
+    const b = pixels.data[p + 2] ?? 0;
+    const key = (r << 16) | (g << 8) | b;
+    let found = byColour.get(key);
+    if (found === undefined) {
+      found = areas.findIndex((area) => colorMatch(r, g, b, area.color.r, area.color.g, area.color.b));
+      byColour.set(key, found);
+    }
+    return found;
+  };
+
+  const log = new TriangleLog();
+  const perArea = new Uint32Array(areas.length);
+  meshes.forEach((source, m) => {
+    const uvs = source.uvs;
+    const mesh = world[m]!;
+    if (!uvs) return;
+    const p = mesh.positions;
+    for (let t = 0; t < mesh.triangles; t++) {
+      const i0 = corner(mesh, t, 0);
+      const i1 = corner(mesh, t, 1);
+      const i2 = corner(mesh, t, 2);
+      const u0 = uvs[i0 * 2]!;
+      const v0 = uvs[i0 * 2 + 1]!;
+      const u1 = uvs[i1 * 2]!;
+      const v1 = uvs[i1 * 2 + 1]!;
+      const u2 = uvs[i2 * 2]!;
+      const v2 = uvs[i2 * 2 + 1]!;
+      const c0 = classify(u0, v0);
+      const c1 = classify(u1, v1);
+      const c2 = classify(u2, v2);
+      let centre = -2;
+      let finite = -1;
+      for (let k = 0; k < 3; k++) {
+        const area = k === 0 ? c0 : k === 1 ? c1 : c2;
+        // Each distinct area once, in the order of the corners.
+        if (area < 0 || (k > 0 && area === c0) || (k > 1 && area === c1)) continue;
+        let hits = (c0 === area ? 1 : 0) + (c1 === area ? 1 : 0) + (c2 === area ? 1 : 0);
+        if (hits < 2) {
+          if (centre === -2) centre = classify((u0 + u1 + u2) / 3, (v0 + v1 + v2) / 3);
+          if (centre === area) hits++;
+        }
+        if (hits < 2) continue;
+        if (finite < 0)
+          finite =
+            Number.isFinite(p[i0 * 3]! + p[i0 * 3 + 1]! + p[i0 * 3 + 2]!) &&
+            Number.isFinite(p[i1 * 3]! + p[i1 * 3 + 1]! + p[i1 * 3 + 2]!) &&
+            Number.isFinite(p[i2 * 3]! + p[i2 * 3 + 1]! + p[i2 * 3 + 2]!)
+              ? 1
+              : 0;
+        if (!finite) break;
+        log.add(m, t, area);
+        perArea[area]!++;
+      }
+    }
+  });
+
+  // Group the triangles by area (counting sort over the log), then one area at a time.
+  const starts = new Uint32Array(areas.length + 1);
+  for (let i = 0; i < areas.length; i++) starts[i + 1] = starts[i]! + perArea[i]!;
+  const fill = starts.slice(0, areas.length);
+  const order = new Uint32Array(log.size);
+  for (let i = 0; i < log.size; i++) order[fill[log.area(i)]!++] = i;
+
+  const out: AreaAnchor[] = [];
+  areas.forEach((area, a) => {
+    const count = perArea[a]!;
+    if (!count) return;
+    const coords = new Float32Array(count * 9);
+    for (let n = 0; n < count; n++) {
+      const entry = order[starts[a]! + n]!;
+      const mesh = world[log.mesh(entry)]!;
+      const t = log.triangle(entry);
+      for (let k = 0; k < 3; k++) {
+        const i = corner(mesh, t, k) * 3;
+        coords[n * 9 + k * 3] = mesh.positions[i]!;
+        coords[n * 9 + k * 3 + 1] = mesh.positions[i + 1]!;
+        coords[n * 9 + k * 3 + 2] = mesh.positions[i + 2]!;
+      }
+    }
+    const { target, normal, surfaceNormal, surface, alternatives } = anchorOf(coords, count);
+    out.push({
+      key: area.key,
+      point: clean(target),
+      normal: clean(normal),
+      surfaceNormal: clean(surfaceNormal),
+      alternatives: alternatives.map((a) => ({ point: clean(a.point), surfaceNormal: clean(a.surfaceNormal) })),
+      surface,
+      triangles: count,
+    });
+  });
+  return out;
+}
+
+/** The worker's anchors request (#286): one texture's areas, the model's meshes and the mask pixels. */
+export interface AnchorsRequest {
+  kind: 'anchors';
+  meshes: FocusMesh[];
+  sampling: UvSampling;
+  areas: AnchorArea[];
+  /** RGBA of the mask texture. */
+  maskData: ArrayBuffer;
+  width: number;
+  height: number;
+}
+
+/**
+ * The answer carries the meshes back: the request transfers their buffers (no copy of a large model), the main thread
+ * gets them back with the answer and keeps them for the next request.
+ */
+export type AnchorsResponse =
+  { anchors: AreaAnchor[]; meshes: FocusMesh[] } | { anchorsError: string; meshes: FocusMesh[] };
+
+export const isAnchorsRequest = (message: unknown): message is AnchorsRequest =>
+  typeof message === 'object' && message !== null && (message as { kind?: unknown }).kind === 'anchors';
+
+/** The worker's anchors handler, separate from `self` so it can be tested without a worker. */
+export function handleAnchorsMessage(request: AnchorsRequest): AnchorsResponse {
+  const meshes = request.meshes;
+  try {
+    const pixels = { data: new Uint8ClampedArray(request.maskData), width: request.width, height: request.height };
+    return {
+      anchors: computeAreaAnchors({ meshes, pixels, sampling: request.sampling, areas: request.areas }),
+      meshes,
+    };
+  } catch (err) {
+    return { anchorsError: err instanceof Error ? err.message : String(err), meshes };
+  }
 }
 
 /** What the worker needs besides the mask request to compute a focus. */

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AnchorsRequest } from './areaFocus';
 import type { MaskRequest } from './textureMask';
 
 // #268: the worker answers the highlight first and then, when asked, the camera focus of the area – two messages, so
@@ -47,5 +48,43 @@ describe('#268 mask worker messages', () => {
     handler({ data: request(false) } as MessageEvent<MaskRequest>);
     expect(posted).toHaveLength(1);
     expect(posted[0]).toHaveProperty('mainData');
+  });
+
+  it('#286 an anchors request is answered by one message with the anchors – no highlight', async () => {
+    const posted: unknown[] = [];
+    const transfers: unknown[][] = [];
+    vi.spyOn(self, 'postMessage').mockImplementation(((message: unknown, transfer?: unknown[]) => {
+      posted.push(message);
+      transfers.push(transfer ?? []);
+    }) as never);
+    await import('./textureMask.worker');
+    const handler = self.onmessage as (event: MessageEvent<AnchorsRequest>) => void;
+    const size = 2;
+    const red = new Uint8ClampedArray(size * size * 4);
+    for (let i = 0; i < size * size; i++) red.set([255, 0, 0, 255], i * 4);
+    const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    handler({
+      data: {
+        kind: 'anchors',
+        meshes: [
+          {
+            name: 'deska',
+            positions,
+            index: null,
+            uvs: new Float32Array([0, 0, 1, 0, 0, 1]),
+          },
+        ],
+        sampling: { flipY: true, wrapU: false, wrapV: false },
+        areas: [{ key: 'k', color: { r: 255, g: 0, b: 0 } }],
+        maskData: red.buffer,
+        width: size,
+        height: size,
+      },
+    } as MessageEvent<AnchorsRequest>);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ anchors: [{ key: 'k', normal: [0, 0, 1] }] });
+    expect(posted[0]).not.toHaveProperty('mainData');
+    // The mesh buffers go back to the main thread by transfer, not by copy.
+    expect(transfers[0]).toContain(positions.buffer);
   });
 });

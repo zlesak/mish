@@ -1,7 +1,17 @@
 import * as THREE from 'three';
 import type { Model } from './Model';
 import { download, linkSignals } from './download';
-import type { AreaFocus, FocusMesh, FocusResponse, FocusView } from './areaFocus';
+import type {
+  AnchorArea,
+  AnchorsRequest,
+  AnchorsResponse,
+  AreaAnchor,
+  AreaFocus,
+  FocusMesh,
+  FocusResponse,
+  FocusView,
+} from './areaFocus';
+import { meshBuffers } from './meshBuffers';
 import type { MaskRequest, MaskResponse } from './textureMask';
 import type { AuthHeaders, HighlightBase, MaskResult, ModelSwitchResult, ProgressCallback, RGB } from './types';
 
@@ -43,6 +53,10 @@ export class TextureManager {
   private pendingFocus: AbortController | null = null;
   /** The host handles failures itself: a failed texture download is logged at debug level (the landing stage, #295). */
   quiet = false;
+  /** Anchors of the area callouts (#286) per model and texture, computed once; the areas they were computed for keep them honest. */
+  /** The anchors computations run one at a time (see {@link computeAreaAnchors}). */
+  private anchorChain: Promise<void> = Promise.resolve();
+  private anchorCache = new WeakMap<Model, Map<string, { signature: string; anchors: AreaAnchor[] }>>();
 
   /**
    * @param startWorker creates the area-highlight worker (one per highlight, terminated afterwards)
@@ -310,11 +324,108 @@ export class TextureManager {
   }
 
   /**
+   * The anchors of the callouts of every area of one texture (#286): a surface point and normal per area, computed in a
+   * worker of their own over the model's meshes and the texture's mask pixels, once per model and texture (the cache
+   * keeps them while the areas stay the same). Never part of a highlight, so it holds nothing back; `signal` (another
+   * texture or model, the toggle, dispose) stops the worker. The computations run one after another (a chapter asks
+   * for every texture of its model at once; the mesh buffers go to one worker at a time, transferred, not copied).
+   * `null`: the model or the texture is not there (yet), it failed, or it was cancelled – nothing is cached then.
+   */
+  computeAreaAnchors(
+    model: Model,
+    textureId: string,
+    areas: readonly AnchorArea[],
+    signal?: AbortSignal,
+  ): Promise<AreaAnchor[] | null> {
+    const run = this.anchorChain.then(() => this.runAreaAnchors(model, textureId, areas, signal));
+    this.anchorChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private async runAreaAnchors(
+    model: Model,
+    textureId: string,
+    areas: readonly AnchorArea[],
+    signal?: AbortSignal,
+  ): Promise<AreaAnchor[] | null> {
+    const signature = areas.map((area) => `${area.key}=${area.color.r},${area.color.g},${area.color.b}`).join(';');
+    const cached = this.anchorCache.get(model)?.get(textureId);
+    if (cached?.signature === signature) return cached.anchors;
+    if (signal?.aborted) return null;
+    const image = model.getOtherTexture(textureId)?.texture.image as SizedImage | null | undefined;
+    if (!image || !image.width || !image.height || !model.modelLoader) return null;
+
+    let worker: Worker | null = null;
+    let inbox: ReturnType<typeof workerInbox> | null = null;
+    const cancel = () => inbox?.cancel();
+    signal?.addEventListener('abort', cancel);
+    try {
+      const taken = this.takeFocusMeshes(model);
+      if (!taken.meshes.length || !areas.length) return [];
+      const { width, height } = image;
+      const maskData = this.readPixels(image, width, height);
+      const request: AnchorsRequest = {
+        kind: 'anchors',
+        meshes: taken.meshes,
+        sampling: model.uvSampling(),
+        areas: areas.map((area) => ({ key: area.key, color: { ...area.color } })),
+        maskData: maskData.buffer as ArrayBuffer,
+        width,
+        height,
+      };
+      worker = this.startWorker();
+      inbox = workerInbox(worker);
+      inbox.post(request, [request.maskData, ...meshBuffers(request.meshes)]);
+      const answer = await inbox.next(this.maskTimeoutMs);
+      // The buffers come back with the answer: the next request or highlight finds them where they were.
+      if ('meshes' in answer && answer.meshes) this.returnFocusMeshes(taken.geometries, answer.meshes);
+      if (signal?.aborted) return null;
+      if ('anchors' in answer) {
+        let perTexture = this.anchorCache.get(model);
+        if (!perTexture) this.anchorCache.set(model, (perTexture = new Map()));
+        perTexture.set(textureId, { signature, anchors: answer.anchors });
+        return answer.anchors;
+      }
+      if ('anchorsError' in answer) console.warn('Area callouts failed:', answer.anchorsError);
+      return null;
+    } catch (error) {
+      if (!signal?.aborted) console.warn('Area callouts failed:', error);
+      return null;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+      inbox?.close();
+      worker?.terminate();
+    }
+  }
+
+  /**
+   * The meshes for the anchors worker, whose arrays are *transferred*: they leave the per-geometry cache (the next
+   * reader reads the geometry again) until {@link returnFocusMeshes} puts them back.
+   */
+  private takeFocusMeshes(model: Model): { geometries: THREE.BufferGeometry[]; meshes: FocusMesh[] } {
+    const geometries: THREE.BufferGeometry[] = [];
+    const meshes = this.focusMeshes(model, geometries);
+    for (const geometry of new Set(geometries)) this.geometryData.delete(geometry);
+    return { geometries, meshes };
+  }
+
+  private returnFocusMeshes(geometries: readonly THREE.BufferGeometry[], meshes: readonly FocusMesh[]): void {
+    meshes.forEach((mesh, i) => {
+      const geometry = geometries[i];
+      if (!geometry || this.geometryData.has(geometry)) return;
+      this.geometryData.set(geometry, { positions: mesh.positions, index: mesh.index, uvs: mesh.uvs });
+    });
+  }
+
+  /**
    * Every visible mesh of the model for the area focus (#268): local positions, index and UVs (read through the
    * attribute accessors, so quantised or interleaved glTF data arrives as plain floats) and the world matrix. The
    * arrays of a geometry are read once and kept for the next highlight; the worker gets copies.
    */
-  private focusMeshes(model: Model): FocusMesh[] {
+  private focusMeshes(model: Model, geometries?: THREE.BufferGeometry[]): FocusMesh[] {
     const root = model.modelLoader;
     if (!root) return [];
     root.updateMatrixWorld(true);
@@ -328,6 +439,7 @@ export class TextureManager {
         data = readGeometry(geometry);
         this.geometryData.set(geometry, data);
       }
+      geometries?.push(geometry);
       meshes.push({
         name: mesh.name || mesh.parent?.name || '',
         ...data,
@@ -377,7 +489,7 @@ function readGeometry(geometry: THREE.BufferGeometry): Omit<FocusMesh, 'name' | 
   return { positions, index, uvs };
 }
 
-type WorkerAnswer = MaskResponse | FocusResponse;
+type WorkerAnswer = MaskResponse | FocusResponse | AnchorsResponse;
 
 /**
  * Messages of one highlight worker in order: the highlight, then (when asked) the focus. Each wait has its own
@@ -397,7 +509,7 @@ function workerInbox(worker: Worker) {
     else failure = { error: event };
   };
   return {
-    post(request: MaskRequest, transfer: Transferable[]) {
+    post(request: MaskRequest | AnchorsRequest, transfer: Transferable[]) {
       worker.postMessage(request, transfer);
     },
     next(timeoutMs: number): Promise<WorkerAnswer> {

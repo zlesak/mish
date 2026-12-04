@@ -10,6 +10,11 @@ export interface AppearancePanelProps {
   onMaskOpacityChange: (opacity: number) => void;
   /** `null` = default background (the container's token colour). */
   onBackgroundChange: (spec: BackgroundSpec | null) => void;
+  /**
+   * The "Popisky oblastí" toggle beside the appearance toggle (#286); absent = no toggle (a host without callouts, any
+   * quiz). `aria-pressed`, key L.
+   */
+  callouts?: { pressed: boolean; onToggle: () => void };
 }
 
 type BackgroundKind = 'default' | 'color';
@@ -20,7 +25,12 @@ type BackgroundKind = 'default' | 'color';
  * folded by default to one icon button (it is set rarely; the camera panel keeps the room). The toggle says whether it
  * is open (`aria-expanded`) and which panel it opens (`aria-controls`).
  */
-export function AppearancePanel({ maskOpacity, onMaskOpacityChange, onBackgroundChange }: AppearancePanelProps) {
+export function AppearancePanel({
+  maskOpacity,
+  onMaskOpacityChange,
+  onBackgroundChange,
+  callouts,
+}: AppearancePanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -44,17 +54,31 @@ export function AppearancePanel({ maskOpacity, onMaskOpacityChange, onBackground
 
   return (
     <div className={styles.appearanceDock} data-open={open}>
-      <IconButton
-        variant="secondary"
-        className={styles.appearanceToggle}
-        label={open ? t('appearance.hide') : t('appearance.show')}
-        aria-expanded={open}
-        aria-controls={ids.panel}
-        dismissOnPress
-        onPress={() => setOpen((v) => !v)}
-      >
-        <PadIcon name="appearance" />
-      </IconButton>
+      <div className={styles.dockBar}>
+        <IconButton
+          variant="secondary"
+          className={styles.appearanceToggle}
+          label={open ? t('appearance.hide') : t('appearance.show')}
+          aria-expanded={open}
+          aria-controls={ids.panel}
+          dismissOnPress
+          onPress={() => setOpen((v) => !v)}
+        >
+          <PadIcon name="appearance" />
+        </IconButton>
+        {callouts ? (
+          <IconButton
+            variant="secondary"
+            className={styles.appearanceToggle}
+            label={t('callouts.toggle')}
+            shortcut="callouts"
+            aria-pressed={callouts.pressed}
+            onPress={callouts.onToggle}
+          >
+            <PadIcon name="callouts" />
+          </IconButton>
+        ) : null}
+      </div>
 
       <div id={ids.panel} className={styles.appearance} role="group" aria-label={t('appearance.group')} hidden={!open}>
         <label htmlFor={ids.opacity} className={styles.label}>

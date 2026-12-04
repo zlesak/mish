@@ -243,7 +243,13 @@ export function createCameraActions(
 }
 
 /** Every keyboard command of the viewer: the camera operations plus the two the React component handles itself. */
-export type ShortcutCommand = Exclude<keyof CameraActions, 'view'> | `view:${ViewPreset}` | 'focusArea' | 'fullscreen';
+export type ShortcutCommand =
+  Exclude<keyof CameraActions, 'view'> | `view:${ViewPreset}` | 'focusArea' | 'fullscreen' | 'callouts';
+
+/** The commands the React component handles itself; the scene's keyboard binding leaves them alone. */
+export type ComponentCommand = 'focusArea' | 'fullscreen' | 'callouts';
+/** A command that is a camera operation of the scene. */
+export type CameraCommand = Exclude<ShortcutCommand, `view:${ViewPreset}` | ComponentCommand>;
 
 const ARROWS: Record<string, 'Up' | 'Down' | 'Left' | 'Right'> = {
   ArrowUp: 'Up',
@@ -254,7 +260,7 @@ const ARROWS: Record<string, 'Up' | 'Down' | 'Left' | 'Right'> = {
 
 /**
  * Letter keys (either case). The view letters keep the #268 mnemonics for a model facing +z (Předek +Z, Bok +X, sHora
- * +Y, Zezadu −Z); Oblast; F as in players.
+ * +Y, Zezadu −Z); Oblast; F as in players; L = popisky (labels) of the areas (#286).
  */
 const LETTERS: Record<string, ShortcutCommand> = {
   r: 'reset',
@@ -264,6 +270,7 @@ const LETTERS: Record<string, ShortcutCommand> = {
   z: 'view:-z',
   o: 'focusArea',
   f: 'fullscreen',
+  l: 'callouts',
 };
 
 /** With Shift these letters show the opposite side (VUI: the two axes #268 had no key for). */
@@ -321,6 +328,7 @@ export const SHORTCUT_LABELS: Readonly<Record<ShortcutCommand, string>> = {
   'view:-y': 'Shift + H',
   focusArea: 'O',
   fullscreen: 'F',
+  callouts: 'L',
 };
 
 /** `aria-keyshortcuts` values (WAI-ARIA key names), per command. */
@@ -344,6 +352,7 @@ export const ARIA_SHORTCUTS: Readonly<Record<ShortcutCommand, string>> = {
   'view:-y': 'Shift+H',
   focusArea: 'O',
   fullscreen: 'F',
+  callouts: 'L',
 };
 
 /**
@@ -351,7 +360,7 @@ export const ARIA_SHORTCUTS: Readonly<Record<ShortcutCommand, string>> = {
  *
  * Arrows turn the model, Shift + arrows pan, plus and minus zoom, R restores the default view and letters (P, B, H, Z,
  * Shift + B, Shift + H) pick the preset views — the same operations the control panel and the view cube offer, so
- * neither route can drift from the other. The area and fullscreen keys are left to the React component (they are not
+ * neither route can drift from the other. The area, fullscreen and callouts keys are left to the React component (they are not
  * camera operations of the scene).
  *
  * @param target - the canvas, which must be focusable for any of this to be reachable
@@ -363,9 +372,9 @@ export function bindKeyboardControls(target: HTMLElement, actions: CameraActions
     const command = shortcutFor(event);
     // Only once a key has been recognised: otherwise Tab would be swallowed and the canvas would
     // become a trap the user could not leave.
-    if (!command || command === 'focusArea' || command === 'fullscreen') return;
+    if (!command || command === 'focusArea' || command === 'fullscreen' || command === 'callouts') return;
     if (command.startsWith('view:')) actions.view(command.slice('view:'.length) as ViewPreset);
-    else actions[command as Exclude<ShortcutCommand, `view:${ViewPreset}` | 'focusArea' | 'fullscreen'>]();
+    else actions[command as CameraCommand]();
     event.preventDefault();
   };
 

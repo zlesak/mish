@@ -1,3 +1,5 @@
+import type { AreaAnchor } from './areaFocus';
+import type { CalloutFrame } from './CalloutTracker';
 import { isAbortError, linkSignals } from './download';
 import { ThreeJSScene } from './ThreeJSScene';
 import type { HighlightBase, BackgroundSpec, SceneCallbacks } from './types';
@@ -258,6 +260,35 @@ export class ViewerController {
   /** The focus of the last highlighted area: where the camera looks, and what hides the area if anything (#268). */
   getLastAreaFocus() {
     return this.scene?.getLastAreaFocus() ?? null;
+  }
+  /**
+   * The anchors of the area callouts of one texture (#286): a surface point and normal per area, computed in a worker
+   * once per model and texture. Waits for the operations queued so far (the model and its textures) but does not
+   * join the queue itself, so a highlight never waits for it. `null`: nothing to anchor (model or texture missing,
+   * failed, cancelled by `signal`).
+   */
+  async computeAreaAnchors(
+    modelId: string,
+    textureId: string,
+    areas: readonly { key: string; color: string }[],
+    signal?: AbortSignal,
+  ): Promise<AreaAnchor[] | null> {
+    const scene = this.scene;
+    if (!scene) return null;
+    await this.queue;
+    if (this.scene !== scene || signal?.aborted) return null;
+    return scene.computeAreaAnchors(modelId, textureId, areas, signal);
+  }
+  /** Shows callouts for `anchors` of `modelId` (#286): `onFrame` gets the visible dots whenever the camera moves. */
+  setCallouts(modelId: string, anchors: readonly AreaAnchor[], onFrame: (frame: CalloutFrame) => void): void {
+    this.scene?.setCallouts(modelId, anchors, onFrame);
+  }
+  clearCallouts(): void {
+    this.scene?.clearCallouts();
+  }
+  /** The selected area (`areaKey`) has priority among the callouts (#286). */
+  setCalloutSelected(key: string | null): void {
+    this.scene?.setCalloutSelected(key);
   }
   /** Changes the highlight strength and re-applies the current highlight with it. */
   setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {

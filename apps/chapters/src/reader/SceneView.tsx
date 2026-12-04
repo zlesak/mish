@@ -16,13 +16,18 @@ export interface SceneViewProps {
   viewerRef: Ref<ModelViewerHandle>;
   /** The areas of the model on screen, for the area links in the text. */
   onAreas: (modelId: string, areas: readonly ViewerArea[]) => void;
+  /**
+   * Area callouts (#286): the reader and the student preview offer them (MOD-024); the model panel of the editor keeps
+   * the default, off.
+   */
+  areaCallouts?: boolean;
 }
 
 /**
  * The viewer with the chapter's models (its own chunk with the shared viewer, so the text renders before three is
  * downloaded: LCP of the reader is the text, nfr.md).
  */
-export default function SceneView({ models, activeModelId, viewerRef, onAreas }: SceneViewProps) {
+export default function SceneView({ models, activeModelId, viewerRef, onAreas, areaCallouts }: SceneViewProps) {
   const inputs = useMemo(() => models.flatMap((m) => fromModelDetail(m) ?? []), [models]);
   const active = inputs.find((input) => input.model.id === activeModelId);
   const areas = active?.areas;
@@ -34,6 +39,7 @@ export default function SceneView({ models, activeModelId, viewerRef, onAreas }:
       activeModelId={activeModelId}
       areas={areas ?? []}
       areaList="collapsible"
+      {...(areaCallouts ? { areaCallouts } : {})}
       {...(active?.name ? { modelName: active.name } : {})}
       getToken={getAccessToken}
     />
