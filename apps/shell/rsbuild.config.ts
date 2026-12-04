@@ -11,6 +11,7 @@ import {
   sharedSingletons,
 } from '@mish/mf-config';
 import { ChunkMapPlugin } from '@mish/mf-config/chunk-map';
+import { pluginIsolatedWorkers } from '@mish/mf-config/isolated-worker';
 import pkg from './package.json' with { type: 'json' };
 
 const shared = sharedSingletons(pkg, { role: 'host' });
@@ -26,6 +27,9 @@ shared['react-router'] = {
 export default defineConfig({
   plugins: [
     pluginReact(),
+    // The landing stage loads the viewer (HeroStage.tsx), whose Web Workers must be built without the federation runtime,
+    // which throws in a worker: the same as in the remotes with a scene.
+    pluginIsolatedWorkers(),
     pluginModuleFederation({
       name: 'shell',
       remotes: Object.fromEntries(remoteNames.map((name) => [name, `${name}@${remotePublicPath(name)}remoteEntry.js`])),

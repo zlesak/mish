@@ -357,6 +357,39 @@ describe('ThreeJSScene', () => {
     expect(camera.position.distanceTo(new THREE.Vector3(0, 0, -5))).toBeLessThan(1e-9);
   });
 
+  it('#295 quietErrors reaches the model and texture managers (failed downloads and parses log at debug level); default is loud', () => {
+    const quiet = new ThreeJSScene({ quietErrors: true });
+    expect(field<{ quiet: boolean }>(quiet, 'textureManager').quiet).toBe(true);
+    expect(field<{ quiet: boolean }>(quiet, 'modelManager').quiet).toBe(true);
+    const loud = new ThreeJSScene({});
+    expect(field<{ quiet: boolean }>(loud, 'textureManager').quiet).toBe(false);
+    expect(field<{ quiet: boolean }>(loud, 'modelManager').quiet).toBe(false);
+  });
+
+  it('#295 the controls get the seconds since the previous frame (none for the first), capped, and a pause starts over', () => {
+    const { subject } = createSubject();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
+    const controls = field<{ update: ReturnType<typeof vi.fn> }>(subject, 'controls');
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    controls.update.mockClear();
+    call(subject, 'startAnimation'); // the first frame
+    clock.mockReturnValue(1_000 + 1000 / 120);
+    call(subject, 'animate');
+    clock.mockReturnValue(1_000 + 1000 / 120 + 1000 / 60);
+    call(subject, 'animate');
+    clock.mockReturnValue(60_000); // a stalled tab
+    call(subject, 'animate');
+    expect(controls.update.mock.calls.map(([delta]) => delta)).toEqual([
+      undefined,
+      expect.closeTo(1 / 120, 6),
+      expect.closeTo(1 / 60, 6),
+      0.1,
+    ]);
+    call(subject, 'stopAnimation');
+    call(subject, 'startAnimation');
+    expect(controls.update.mock.calls.at(-1)![0]).toBeUndefined();
+  });
+
   it('#268 other flights (model load, area) keep the straight line', () => {
     const { subject } = createSubject();
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);

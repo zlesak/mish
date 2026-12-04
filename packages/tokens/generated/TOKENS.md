@@ -6,34 +6,38 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 
 ## color
 
-| Proměnná                      | Světlý                      | Tmavý       | Použití                                                                                                                       |
-| ----------------------------- | --------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `--mish-color-bg`             | `#f5f7f9`                   | `#0a1721`   | Page background.                                                                                                              |
-| `--mish-color-surface`        | `#ffffff`                   | `#11222f`   | Content surfaces: list rows, panels, dialogs, form fields.                                                                    |
-| `--mish-color-surface-tint`   | `#e6ebee`                   | `#17303f`   | Tinted surface from the LFHK identity: footer, highlighted section, row hover.                                                |
-| `--mish-color-surface-sunken` | `#edf1f4`                   | `#071119`   | Sunken surfaces: 3D scene background outside the model, code blocks, skeleton.                                                |
-| `--mish-color-border`         | `#d3dbe1`                   | `#24394a`   | Decorative dividers between rows and sections. Never the boundary of a control.                                               |
-| `--mish-color-border-strong`  | `#6b8293`                   | `#6f8799`   | Boundaries of fields, selects and secondary buttons; at least 3:1 against surface in both modes.                              |
-| `--mish-color-ink`            | `#0e2433`                   | `#e9eff3`   | Main text on bg, surface and surface-tint.                                                                                    |
-| `--mish-color-ink-muted`      | `#4a5f6e`                   | `#a9bac6`   | Secondary text: row metadata, labels, hints. At least 4.5:1 on bg, surface and surface-tint.                                  |
-| `--mish-color-navy`           | `#003657`                   | `#8ec3e6`   | Primary colour of the LFHK identity: primary button, app header, links, active navigation.                                    |
-| `--mish-color-navy-strong`    | `#002235`                   | `#b5d8ef`   | Hover and press of the primary button and links.                                                                              |
-| `--mish-color-on-navy`        | `#ffffff`                   | `#062033`   | Text and icons on navy (button, header).                                                                                      |
-| `--mish-color-steel`          | `#43718b`                   | `#8fb0c6`   | Supplementary blue from the LFHK web: illustrations, charts, category icons. Text only from 18 px.                            |
-| `--mish-color-red`            | `#d22d40`                   | `#f0687a`   | LFHK accent. The one main call to action per screen, current pagination page, focus ring. Never the only carrier of an error. |
-| `--mish-color-red-strong`     | `#a81f31`                   | `#f48a98`   | Hover and press of the accent button.                                                                                         |
-| `--mish-color-on-red`         | `#ffffff`                   | `#1a0509`   | Text on red.                                                                                                                  |
-| `--mish-color-focus`          | `#d22d40` (= color.red)     | `#f0687a`   | Focus ring (focus-width with focus-offset); at least 3:1 against bg and surface.                                              |
-| `--mish-color-focus-on-navy`  | `#ffffff` (= color.on-navy) | `#062033`   | Focus ring on navy surfaces (app header): red has only about 2.5:1 there.                                                     |
-| `--mish-color-success`        | `#1e7a46`                   | `#5fc48a`   | Success: correct answer, saved. Always with an icon or text.                                                                  |
-| `--mish-color-success-bg`     | `#e3f2e9`                   | `#10301f`   | Background of a success notification; text on it is ink.                                                                      |
-| `--mish-color-warning`        | `#8a5a00`                   | `#e3b25a`   | Warning: one minute left in a quiz, unsaved changes.                                                                          |
-| `--mish-color-warning-bg`     | `#fbf0d9`                   | `#33270c`   | Background of a warning notification.                                                                                         |
-| `--mish-color-danger`         | `#a81f31`                   | `#f48a98`   | Error: invalid field, wrong answer, irreversible delete.                                                                      |
-| `--mish-color-danger-bg`      | `#fbe4e7`                   | `#3a1218`   | Background of an error notification.                                                                                          |
-| `--mish-color-info`           | `#003657` (= color.navy)    | `#8ec3e6`   | Information: icon and border of an information notification.                                                                  |
-| `--mish-color-info-bg`        | `#e1edf5`                   | `#102a3c`   | Background of an information notification; icon in navy.                                                                      |
-| `--mish-color-scrim`          | `#0e243380`                 | `#000000a6` | Backdrop behind a modal dialog (ink at 50 %). Decorative, no contrast requirement.                                            |
+| Proměnná                      | Světlý                      | Tmavý       | Použití                                                                                                                                   |
+| ----------------------------- | --------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--mish-color-bg`             | `#f5f7f9`                   | `#0a1721`   | Page background.                                                                                                                          |
+| `--mish-color-surface`        | `#ffffff`                   | `#11222f`   | Content surfaces: list rows, panels, dialogs, form fields.                                                                                |
+| `--mish-color-surface-tint`   | `#e6ebee`                   | `#17303f`   | Tinted surface from the LFHK identity: footer, highlighted section, row hover.                                                            |
+| `--mish-color-surface-sunken` | `#edf1f4`                   | `#071119`   | Sunken surfaces: 3D scene background outside the model, code blocks, skeleton.                                                            |
+| `--mish-color-border`         | `#d3dbe1`                   | `#24394a`   | Decorative dividers between rows and sections. Never the boundary of a control.                                                           |
+| `--mish-color-border-strong`  | `#6b8293`                   | `#6f8799`   | Boundaries of fields, selects and secondary buttons; at least 3:1 against surface in both modes.                                          |
+| `--mish-color-ink`            | `#0e2433`                   | `#e9eff3`   | Main text on bg, surface and surface-tint.                                                                                                |
+| `--mish-color-ink-muted`      | `#4a5f6e`                   | `#a9bac6`   | Secondary text: row metadata, labels, hints. At least 4.5:1 on bg, surface and surface-tint.                                              |
+| `--mish-color-navy`           | `#003657`                   | `#8ec3e6`   | Primary colour of the LFHK identity: primary button, app header, links, active navigation.                                                |
+| `--mish-color-navy-strong`    | `#002235`                   | `#b5d8ef`   | Hover and press of the primary button and links.                                                                                          |
+| `--mish-color-on-navy`        | `#ffffff`                   | `#062033`   | Text and icons on navy (button, header).                                                                                                  |
+| `--mish-color-stage`          | `#003657`                   | —           | Landing page stage (#295): dark navy in both modes (a showcase panel, not a theme surface); the model's picture and the labels sit on it. |
+| `--mish-color-stage-strong`   | `#002235`                   | —           | Label chips on the stage; darker than the stage in both modes.                                                                            |
+| `--mish-color-on-stage`       | `#ffffff`                   | —           | Text, lines and the grid of plus signs on the stage and on its label chips.                                                               |
+| `--mish-color-stage-accent`   | `#d22d40`                   | —           | The red point of a stage label, ringed in on-stage; the same in both modes.                                                               |
+| `--mish-color-steel`          | `#43718b`                   | `#8fb0c6`   | Supplementary blue from the LFHK web: illustrations, charts, category icons. Text only from 18 px.                                        |
+| `--mish-color-red`            | `#d22d40`                   | `#f0687a`   | LFHK accent. The one main call to action per screen, current pagination page, focus ring. Never the only carrier of an error.             |
+| `--mish-color-red-strong`     | `#a81f31`                   | `#f48a98`   | Hover and press of the accent button.                                                                                                     |
+| `--mish-color-on-red`         | `#ffffff`                   | `#1a0509`   | Text on red.                                                                                                                              |
+| `--mish-color-focus`          | `#d22d40` (= color.red)     | `#f0687a`   | Focus ring (focus-width with focus-offset); at least 3:1 against bg and surface.                                                          |
+| `--mish-color-focus-on-navy`  | `#ffffff` (= color.on-navy) | `#062033`   | Focus ring on navy surfaces (app header): red has only about 2.5:1 there.                                                                 |
+| `--mish-color-success`        | `#1e7a46`                   | `#5fc48a`   | Success: correct answer, saved. Always with an icon or text.                                                                              |
+| `--mish-color-success-bg`     | `#e3f2e9`                   | `#10301f`   | Background of a success notification; text on it is ink.                                                                                  |
+| `--mish-color-warning`        | `#8a5a00`                   | `#e3b25a`   | Warning: one minute left in a quiz, unsaved changes.                                                                                      |
+| `--mish-color-warning-bg`     | `#fbf0d9`                   | `#33270c`   | Background of a warning notification.                                                                                                     |
+| `--mish-color-danger`         | `#a81f31`                   | `#f48a98`   | Error: invalid field, wrong answer, irreversible delete.                                                                                  |
+| `--mish-color-danger-bg`      | `#fbe4e7`                   | `#3a1218`   | Background of an error notification.                                                                                                      |
+| `--mish-color-info`           | `#003657` (= color.navy)    | `#8ec3e6`   | Information: icon and border of an information notification.                                                                              |
+| `--mish-color-info-bg`        | `#e1edf5`                   | `#102a3c`   | Background of an information notification; icon in navy.                                                                                  |
+| `--mish-color-scrim`          | `#0e243380`                 | `#000000a6` | Backdrop behind a modal dialog (ink at 50 %). Decorative, no contrast requirement.                                                        |
 
 ## space
 

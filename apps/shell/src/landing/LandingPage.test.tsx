@@ -61,12 +61,15 @@ describe('NAV-008: hero (#254)', () => {
     expect(href(t('landing.models'))).toBe('/models');
   });
 
-  it('the model drawing is hidden from assistive technology and holds no image file', async () => {
+  it('the stage of the model is hidden from assistive technology as a whole and starts as a poster picture with its labels', async () => {
     await renderLanding(null);
-    const art = document.querySelector('[aria-hidden="true"]:has(> svg)')!;
-    expect(art.textContent).toContain('Caput femoris');
-    expect(art.textContent).toContain(t('landing.previewHint'));
-    expect(art.querySelector('img')).toBeNull();
+    const stage = document.querySelector('[data-stage]')!;
+    expect(stage.getAttribute('aria-hidden')).toBe('true');
+    expect(stage.getAttribute('data-stage')).toBe('poster');
+    expect(stage.querySelector('img')!.getAttribute('alt')).toBe('');
+    expect(stage.textContent).toContain(t('landing.stage.outer'));
+    expect(stage.textContent).toContain(t('landing.previewHint'));
+    expect(stage.querySelector('canvas')).toBeNull();
   });
 
   it('three study steps in an ordered list under their own heading', async () => {

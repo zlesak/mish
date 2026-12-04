@@ -100,6 +100,22 @@
         }
       }
     },
+    "stage": {
+      "$value": "#003657",
+      "$description": "Landing page stage (#295): dark navy in both modes (a showcase panel, not a theme surface); the model's picture and the labels sit on it."
+    },
+    "stage-strong": {
+      "$value": "#002235",
+      "$description": "Label chips on the stage; darker than the stage in both modes."
+    },
+    "on-stage": {
+      "$value": "#ffffff",
+      "$description": "Text, lines and the grid of plus signs on the stage and on its label chips."
+    },
+    "stage-accent": {
+      "$value": "#d22d40",
+      "$description": "The red point of a stage label, ringed in on-stage; the same in both modes."
+    },
     "steel": {
       "$value": "#43718b",
       "$description": "Supplementary blue from the LFHK web: illustrations, charts, category icons. Text only from 18 px.",

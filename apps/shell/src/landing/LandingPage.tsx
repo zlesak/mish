@@ -5,12 +5,14 @@ import { formatNumber, useTranslation } from '@mish/i18n';
 import { useAuth } from '@mish/auth';
 import { RETURN_PARAM } from '../auth/config';
 import actions from '../layout/actions.module.css';
+import { HeroStage } from './HeroStage';
 import { ModelPreview } from './ModelPreview';
 import { ShellPage } from '../layout/ShellPage';
 import { paths } from '../paths';
 import { remotes } from '../remotes';
 import styles from './LandingPage.module.css';
 import { useSummary } from './useSummary';
+import { heroStage } from './stage';
 import { showcaseVideos, type ShowcaseVideo } from './videos';
 
 /** Sign-in that comes back to `returnTo` (SignInPage: `?navrat=`, only a path of this origin). */
@@ -96,10 +98,13 @@ export function LandingPage() {
           </a>
         </div>
         {user ? null : <p className={styles.signInHint}>{t('landing.signInHint')}</p>}
-        {/* A loop of the viewer when its files are in the release (videos.ts, id `hero`), else a drawing of it. */}
+        {/* A loop of the viewer when its files are in the release (videos.ts, id `hero`), else the stage with a live
+            model when the release has one (stage.ts, #295), else a drawing of it. */}
         <div className={styles.heroMedia}>
           {heroVideo ? (
             <StepVideo video={heroVideo} label={t('landing.videoCaption', { id: heroVideo.id })} />
+          ) : heroStage ? (
+            <HeroStage stage={heroStage} hint={t('landing.previewHint')} />
           ) : (
             <ModelPreview hint={t('landing.previewHint')} />
           )}

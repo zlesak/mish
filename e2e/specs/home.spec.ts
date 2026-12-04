@@ -41,10 +41,13 @@ test('hero: eyebrow above the h1, lead, two calls to action for a visitor, the c
     'href',
     '/prihlaseni?navrat=%2Fmodels',
   );
-  // The model preview: aria-hidden, a drawing from the design tokens (inline SVG), no picture file.
-  const art = page.locator('main [aria-hidden="true"]:has(> svg)');
-  await expect(art).toHaveCount(1);
-  await expect(art.locator('img')).toHaveCount(0);
+  // The stage of the model (#295): aria-hidden as a whole, a poster picture (a file of the release, alt text empty) with
+  // the three area names on it; the live model comes later (stage tests below).
+  const stage = page.locator('main [data-stage]');
+  await expect(stage).toHaveCount(1);
+  await expect(stage).toHaveAttribute('aria-hidden', 'true');
+  await expect(stage.locator('img')).toHaveAttribute('alt', '');
+  for (const name of Object.values(shell.landing.stage)) await expect(stage.getByText(name).first()).toBeAttached();
 });
 
 test('heading structure: one h1, h2 for the two sections, h3 for the three steps', async ({ page }) => {
@@ -243,6 +246,10 @@ test('the pre-rendered page (no JavaScript) has the hero, the steps, the faculty
   await expect(h1(page)).toHaveText(shell.home.title);
   await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/prihlaseni');
   await expect(coop(page).getByRole('img', { name: shell.landing.facultyLfhkAlt })).toBeVisible();
+  // The stage (#295) is its poster: the picture and the three area names on it, no canvas.
+  await expect(page.locator('main [data-stage="poster"] img')).toBeVisible();
+  await expect(page.locator('main [data-stage]').getByText(shell.landing.stage.outer)).toBeVisible();
+  await expect(page.locator('main [data-stage] canvas')).toHaveCount(0);
   // Without scripting there are no counts: the reserved space is not rendered.
   const reserved = await coop(page).evaluate((section) => {
     const block = section.querySelector('[class*="counts"]');
@@ -282,4 +289,301 @@ test('faculty logos follow the theme: the light variant in light, the white one 
   await page.emulateMedia({ colorScheme: 'light' });
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   await expectVariant('dark');
+});
+
+// ---- The stage with a live model (#295) ----
+// The stage first shows its poster; after load, idle and visibility the viewer is fetched and takes the poster's place
+// in the same box. WebGL 2 comes from the browser the suite runs in (SwiftShader headless), so the live tests skip where
+// it is missing; the fallbacks are tested with WebGL 2 switched off.
+const stageBox = (page: Page) => page.locator('main [data-stage]');
+const hasWebGL2 = (page: Page) =>
+  page.evaluate(() => {
+    try {
+      return !!document.createElement('canvas').getContext('webgl2');
+    } catch {
+      return false;
+    }
+  });
+const withoutWebGL2 = (page: Page) =>
+  page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === 'webgl2' ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+    } as typeof original;
+  });
+const labelPositions = (page: Page) =>
+  stageBox(page)
+    .locator('[data-visible="true"]:not(svg *)')
+    .evaluateAll((all) => all.map((el) => [(el as HTMLElement).style.left, (el as HTMLElement).style.top].join(' ')));
+
+async function openLiveStage(page: Page) {
+  await answerSummary(page, 'ok');
+  await page.goto('/');
+  test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+  await expect(stageBox(page)).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
+}
+
+test('stage: the poster is swapped for the live model in the same box, nothing on the page moves, the canvas is out of the tab order', async ({
+  page,
+}) => {
+  await answerSummary(page, 'ok');
+  await page.goto('/');
+  test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+  await expect(stageBox(page).locator('img')).toBeVisible();
+  const before = { stage: await stageBox(page).boundingBox(), coop: await coop(page).boundingBox() };
+  await expect(stageBox(page)).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
+  const after = { stage: await stageBox(page).boundingBox(), coop: await coop(page).boundingBox() };
+  expect(after.stage).toEqual(before.stage);
+  expect(Math.abs(after.coop!.y - before.coop!.y)).toBeLessThanOrEqual(1);
+  const canvas = stageBox(page).locator('canvas');
+  await expect(canvas).toHaveCount(1);
+  await expect(canvas).not.toHaveAttribute('tabindex', /.*/);
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  // Tabbing through the page never lands on anything inside the stage.
+  const focusedInStage: boolean[] = [];
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    focusedInStage.push(await page.evaluate(() => !!document.activeElement?.closest('[data-stage]')));
+  }
+  expect(focusedInStage).not.toContain(true);
+});
+
+test('stage: the model turns by itself, a horizontal drag turns it, and the labels stay on their points', async ({
+  page,
+}) => {
+  await openLiveStage(page);
+  await expect.poll(() => labelPositions(page)).not.toEqual([]);
+  const first = await labelPositions(page);
+  await page.waitForTimeout(1500);
+  expect(await labelPositions(page)).not.toEqual(first);
+  const box = (await stageBox(page).boundingBox())!;
+  const y = box.y + box.height / 2;
+  const x = box.x + box.width / 2;
+  const beforeDrag = await labelPositions(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 160, y, { steps: 8 });
+  await page.mouse.up();
+  expect(await labelPositions(page)).not.toEqual(beforeDrag);
+  // Labels are DOM inside the stage, over the model: every visible one is inside its box.
+  const outside = await stageBox(page).evaluate((root) => {
+    const edge = root.getBoundingClientRect();
+    return [...root.querySelectorAll('[data-visible="true"]:not(svg *)')].some((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < edge.left - 1 || r.right > edge.right + 1;
+    });
+  });
+  expect(outside).toBe(false);
+});
+
+test('stage: with reduced motion the model does not turn by itself, but a drag still turns it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openLiveStage(page);
+  await expect.poll(() => labelPositions(page)).not.toEqual([]);
+  const first = await labelPositions(page);
+  await page.waitForTimeout(1500);
+  expect(await labelPositions(page)).toEqual(first);
+  const box = (await stageBox(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  expect(await labelPositions(page)).not.toEqual(first);
+});
+
+test('stage: the wheel over the model scrolls the page (it is not captured for a zoom)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await openLiveStage(page);
+  const box = (await stageBox(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
+/** Every console error or warning of the page, with the file it names (the browser's own resource-failure lines). */
+function recordConsole(page: Page) {
+  const lines: { text: string; url: string }[] = [];
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type()))
+      lines.push({ text: `${message.type()}: ${message.text()}`, url: message.location().url });
+  });
+  page.on('pageerror', (error) => lines.push({ text: `pageerror: ${error.message}`, url: '' }));
+  return lines;
+}
+
+// What the page prints with the stage at its poster: the session and flag notices of the local release server. The
+// fallback tests compare against the same page before the gate could act, so the stage adds nothing at all.
+async function consoleOfPoster(page: Page, setup: (page: Page) => Promise<unknown>) {
+  const lines = recordConsole(page);
+  await setup(page);
+  await answerSummary(page, 'ok');
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  return lines.map((line) => line.text);
+}
+
+for (const [name, setup] of [
+  ['without WebGL 2', withoutWebGL2],
+  [
+    'with the connection set to save data',
+    (page: Page) =>
+      page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } })),
+  ],
+] as const) {
+  test(`stage fallback ${name}: the poster stays, no model is downloaded, nothing in the console`, async ({ page }) => {
+    const lines = recordConsole(page);
+    const files: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/landing/stage/') && !request.url().endsWith('poster.webp'))
+        files.push(request.url());
+    });
+    await setup(page);
+    await answerSummary(page, 'ok');
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const atIdle = lines.map((line) => line.text);
+    await page.waitForTimeout(6000); // past the idle timeout of the gate
+    await expect(stageBox(page)).toHaveAttribute('data-stage', 'poster');
+    await expect(stageBox(page).locator('img')).toBeVisible();
+    await expect(stageBox(page).locator('canvas')).toHaveCount(0);
+    expect(files).toEqual([]);
+    // Nothing was added after the page settled, and nothing at all mentions the stage, the viewer or WebGL.
+    expect(lines.map((line) => line.text)).toEqual(atIdle);
+    expect(
+      lines.filter(
+        (line) => /stage|viewer|three|webgl|3d viewer/i.test(line.text) || /\/landing\/stage\//.test(line.url),
+      ),
+    ).toEqual([]);
+  });
+}
+
+test('stage fallback: a model file that cannot be loaded leaves the poster, no message and nothing in the console', async ({
+  page,
+}) => {
+  const lines = recordConsole(page);
+  await answerSummary(page, 'ok');
+  await page.route('**/landing/stage/anuloid.obj', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/');
+  test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+  await page.waitForTimeout(6000);
+  await expect(stageBox(page)).toHaveAttribute('data-stage', 'poster');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(stageBox(page).locator('[data-visible]:not(svg *)')).toHaveCount(0);
+  // The browser itself prints one "Failed to load resource" line for the 404 it was served; the page adds nothing, and
+  // everything else (session and flag notices of the server) is what the poster-only page prints too.
+  const own = lines.filter((line) => line.url.endsWith('/landing/stage/anuloid.obj'));
+  expect(own.map((line) => line.text)).toEqual([expect.stringMatching(/Failed to load resource/)]);
+  const baseline = await consoleOfPoster(await page.context().newPage(), withoutWebGL2);
+  expect(
+    lines
+      .filter((line) => !own.includes(line))
+      .map((line) => line.text)
+      .sort(),
+  ).toEqual([...baseline].sort());
+});
+
+test('stage: while the model is still loading the canvas is locked (pan-y, no pointer events) and a vertical swipe over the stage scrolls the page; the same when live', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 500 } });
+  const page = await context.newPage();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/landing/stage/anuloid.obj', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await answerSummary(page, 'ok');
+  await page.goto('/');
+  test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+  const canvas = stageBox(page).locator('canvas');
+  await expect(canvas).toHaveCount(1, { timeout: 30_000 });
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  await expect(canvas).toHaveCSS('pointer-events', 'none');
+  await expect(stageBox(page)).toHaveAttribute('data-stage', 'poster');
+  await swipeUpOver(page, stageBox(page));
+  const loadingScroll = await page.evaluate(() => window.scrollY);
+  expect(loadingScroll, 'a vertical swipe over the stage while it loads').toBeGreaterThan(0);
+  release();
+  await expect(stageBox(page)).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
+  await expect(canvas).toHaveCSS('pointer-events', 'auto');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await swipeUpOver(page, stageBox(page));
+  expect(await page.evaluate(() => window.scrollY), 'a vertical swipe over the live model').toBeGreaterThan(0);
+  await context.close();
+});
+
+/** A real touch swipe upwards from the middle of `target` (Chromium DevTools touch events: the browser decides what scrolls). */
+async function swipeUpOver(page: Page, target: ReturnType<typeof stageBox>) {
+  const box = (await target.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ny?: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: ny === undefined ? [] : [{ x, y: ny }] });
+  await touch('touchStart', y);
+  for (let step = 1; step <= 10; step++) await touch('touchMove', y - step * 12);
+  await touch('touchEnd');
+  await page.waitForTimeout(300);
+  await session.detach();
+}
+
+test('stage: dark navy in both colour modes (the same background in light and dark)', async ({ page }) => {
+  await answerSummary(page, 'ok');
+  const backgrounds: string[] = [];
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    backgrounds.push(await stageBox(page).evaluate((el) => getComputedStyle(el).backgroundColor));
+  }
+  expect(backgrounds[0]).toBe(backgrounds[1]);
+  expect(backgrounds[0]).toBe('rgb(0, 54, 87)');
+});
+
+test('axe with the live stage: no serious or critical violation in light and dark at 1280, 393 and 320 px', async ({
+  page,
+}) => {
+  await answerSummary(page, 'ok');
+  const severe: string[] = [];
+  for (const width of [1280, 393, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/');
+      test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+      await expect(stageBox(page)).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
+      await expect.poll(() => labelPositions(page)).not.toEqual([]);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${colorScheme} ${width}`,
+      ).toBeLessThanOrEqual(width);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+        .analyze();
+      for (const v of violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))
+        severe.push(`${colorScheme} ${width}px: ${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+    }
+  }
+  expect(severe).toEqual([]);
+});
+
+test("stage fallback: a texture that cannot be downloaded adds nothing to the console (only the browser's own line for the 404)", async ({
+  page,
+}) => {
+  const lines = recordConsole(page);
+  await answerSummary(page, 'ok');
+  await page.route('**/landing/stage/anuloid.png', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.goto('/');
+  test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+  await page.waitForTimeout(6000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const own = lines.filter((line) => line.url.endsWith('/landing/stage/anuloid.png'));
+  expect(own.map((line) => line.text)).toEqual([expect.stringMatching(/Failed to load resource/)]);
+  const baseline = await consoleOfPoster(await page.context().newPage(), withoutWebGL2);
+  expect(
+    lines
+      .filter((line) => !own.includes(line))
+      .map((line) => line.text)
+      .sort(),
+  ).toEqual([...baseline].sort());
 });

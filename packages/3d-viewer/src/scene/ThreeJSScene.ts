@@ -9,6 +9,7 @@ import { Model } from './Model';
 import { ModelManager } from './ModelManager';
 import { orbitPoint } from './orbitPath';
 import { SceneSetup } from './SceneSetup';
+import { createStageControl, type StageControl } from './StageControl';
 import { TextureManager } from './TextureManager';
 import type {
   AreaFocusInfo,
@@ -109,6 +110,9 @@ export class ThreeJSScene {
   private reportedTurn: THREE.Quaternion | null = null;
   private abort = new AbortController();
   private disposed = false;
+  private stage: ReturnType<typeof createStageControl> | null = null;
+  /** `performance.now()` of the previous frame; `null` at the start and after a pause (no delta for the first frame). */
+  private lastFrameAt: number | null = null;
 
   private cameraAnimation: CameraAnimation = {
     active: false,
@@ -124,7 +128,10 @@ export class ThreeJSScene {
   private currentBackgroundSpec: BackgroundSpec | null = null;
   private pendingBackgroundSpec: BackgroundSpec | null = null;
 
-  constructor(private readonly callbacks: SceneCallbacks = {}) {}
+  constructor(private readonly callbacks: SceneCallbacks = {}) {
+    this.modelManager.quiet = !!callbacks.quietErrors;
+    this.textureManager.quiet = !!callbacks.quietErrors;
+  }
 
   /**
    * Creates camera, scene, renderer, light and controls on `canvas`, binds resize, click (area pick) and the keyboard
@@ -202,6 +209,23 @@ export class ThreeJSScene {
     return this.cameraActions;
   }
 
+  /**
+   * The extra controls of the landing page's stage (#295): horizontal turn only, self-rotation, anchors projected onto
+   * the canvas. `null` before {@link init}. Nothing else uses it, so the viewer behaves as before everywhere else.
+   */
+  getStage(): StageControl | null {
+    if (!this.camera || !this.controls || !this.renderer) return null;
+    this.stage ??= createStageControl({
+      camera: this.camera,
+      controls: this.controls,
+      canvas: this.renderer.domElement,
+      getModel: () => this.modelManager.getCurrentModel()?.modelLoader ?? null,
+      pause: () => this.stopAnimation(),
+      resume: () => this.startAnimation(),
+    });
+    return this.stage.control;
+  }
+
   /** Signal of the scene (aborted by {@link dispose}). */
   get signal(): AbortSignal {
     return this.abort.signal;
@@ -245,12 +269,24 @@ export class ThreeJSScene {
         arrive?.();
       }
     }
-    this.controls?.update();
+    this.controls?.update(this.frameDelta());
     this.reportCameraTurn();
     this.updateDynamicCameraClipping();
     this.render();
+    this.stage?.frame();
     this.animationId = requestAnimationFrame(this.animate);
   };
+
+  /**
+   * Seconds since the previous frame (at most 0.1, so a stalled tab does not jump), for the controls' self-rotation: it
+   * is then a rate per second on a 60 and a 120 Hz display alike (#295). `undefined` for the first frame.
+   */
+  private frameDelta(): number | undefined {
+    const now = performance.now();
+    const previous = this.lastFrameAt;
+    this.lastFrameAt = now;
+    return previous === null ? undefined : Math.min((now - previous) / 1000, 0.1);
+  }
 
   /** Tells the host the camera's orientation (the view cube, VUI) when it changed since the last report. */
   private reportCameraTurn(): void {
@@ -270,6 +306,7 @@ export class ThreeJSScene {
 
   private stopAnimation(): void {
     this.isAnimating = false;
+    this.lastFrameAt = null;
     if (this.animationId !== null) {
       cancelAnimationFrame(this.animationId);
       this.animationId = null;
@@ -729,6 +766,8 @@ export class ThreeJSScene {
     this.disposed = true;
     this.abort.abort();
     this.stopAnimation();
+    this.stage?.dispose();
+    this.stage = null;
     this.disposalManager.disposeRenderer(this.renderer);
     this.disposalManager.disposeSceneMaterials(this.scene);
     if (this.windowResizeHandler) {

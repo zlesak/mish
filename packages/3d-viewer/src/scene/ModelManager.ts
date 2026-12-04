@@ -50,6 +50,8 @@ export class ModelManager {
   private scene: THREE.Scene | null;
   private currentModel: Model | null = null;
   private readonly modelSourceCache = new Map<string, ModelSource>();
+  /** The host handles failures itself: they are logged at debug level instead of as errors (the landing stage, #295). */
+  quiet = false;
 
   /**
    * Bumped by whatever changes what should be on screen: a new display request or a removal. A display that finishes
@@ -63,6 +65,11 @@ export class ModelManager {
    * @param loadDecoder loads the Meshopt decoder for a GLB that uses `EXT_meshopt_compression` (R28); on demand, so a
    *   scene without such a model never downloads or compiles it
    */
+  private logError(...args: unknown[]): void {
+    if (this.quiet) console.debug(...args);
+    else console.error(...args);
+  }
+
   constructor(
     scene: THREE.Scene | null,
     private readonly loadDecoder: MeshoptDecoderLoader = loadMeshoptDecoder,
@@ -200,7 +207,7 @@ export class ModelManager {
       onProgress?.(100, 'model-loaded');
       return obj;
     } catch (error) {
-      console.error('Error loading OBJ model:', error);
+      this.logError('Error loading OBJ model:', error);
       onProgress?.(0, 'error');
       throw error;
     }
@@ -219,7 +226,7 @@ export class ModelManager {
     try {
       assertGlbWithinBudget(source.data);
     } catch (error) {
-      console.error('Refusing to parse the GLB model:', error);
+      this.logError('Refusing to parse the GLB model:', error);
       onProgress?.(0, 'error');
       throw error;
     }
@@ -230,14 +237,14 @@ export class ModelManager {
       try {
         loader.setMeshoptDecoder?.(await this.loadDecoder());
       } catch (error) {
-        console.error('Error loading the Meshopt decoder:', error);
+        this.logError('Error loading the Meshopt decoder:', error);
         onProgress?.(0, 'error');
         throw error instanceof Error ? error : new Error(String(error));
       }
     }
     const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
       loader.parse(source.data, resourcePath(source.src), resolve, (error) => {
-        console.error('Error loading GLTF model:', error);
+        this.logError('Error loading GLTF model:', error);
         onProgress?.(0, 'error');
         reject(error instanceof Error ? error : new Error(String(error)));
       });
@@ -247,7 +254,7 @@ export class ModelManager {
       try {
         first.geometry.center();
       } catch (e) {
-        console.error('Error centering GLTF geometry:', e);
+        this.logError('Error centering GLTF geometry:', e);
       }
     }
     this.applyMainTexture(model, gltf.scene);

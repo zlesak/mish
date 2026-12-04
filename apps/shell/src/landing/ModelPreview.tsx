@@ -12,9 +12,11 @@ const REGIONS = [
   { name: 'Corpus', x: 262, y: 256 },
 ] as const;
 
-export function ModelPreview({ hint }: { hint: string }) {
+export function ModelPreview({ hint, bare }: { hint?: string; bare?: boolean }) {
+  // `bare`: only the drawing, centred in the box of its host (the landing stage's poster when it has no picture, #295);
+  // the host brings the panel, the hint and, with a live model, the labels.
   return (
-    <div className={styles.preview} aria-hidden="true">
+    <div className={bare ? styles.bare : styles.preview} aria-hidden="true">
       <svg className={styles.art} viewBox="0 0 600 300" focusable="false">
         <path
           className={styles.bone}
@@ -39,7 +41,7 @@ export function ModelPreview({ hint }: { hint: string }) {
           ))}
         </g>
       </svg>
-      <span className={styles.hint}>{hint}</span>
+      {hint ? <span className={styles.hint}>{hint}</span> : null}
     </div>
   );
 }

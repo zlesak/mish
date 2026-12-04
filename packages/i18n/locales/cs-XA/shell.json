@@ -124,7 +124,12 @@
     "perk1": "⟦3Ď móóďělýý přěpáářáťůů⟧",
     "perk2": "⟦Výýkláď póó kápííťólááčh⟧",
     "perk3": "⟦Kvíížý š óókámžííťým výýšlěďkěěm⟧",
-    "previewHint": "⟦Ťááhňěťěě á óóťáčěějťě⟧"
+    "previewHint": "⟦Ťááhňěťěě á óóťáčěějťě⟧",
+    "stage": {
+      "outer": "⟦Vňěější óókřáj⟧",
+      "top": "⟦Hóóřňí plóóčhá⟧",
+      "inner": "⟦Vňííťřňí óókřáj⟧"
+    }
   },
   "profile": {
     "title": "⟦Můůj přófííl⟧",

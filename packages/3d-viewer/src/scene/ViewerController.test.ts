@@ -298,3 +298,37 @@ describe('ViewerController.sync (React props → operations)', () => {
     );
   });
 });
+
+describe('failed operations are logged (#295)', () => {
+  const failing = (quietErrors?: boolean) => {
+    const onError = vi.fn();
+    const controller = new ViewerController({ onError, quietErrors }, () => {
+      const scene = sceneMock();
+      scene.showModelById.mockRejectedValue(new Error('boom'));
+      return scene as unknown as ThreeJSScene;
+    });
+    return { controller, onError };
+  };
+
+  it('by default as console.error, as for every host', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const { controller, onError } = failing();
+    await controller.init(document.createElement('canvas'));
+    await controller.showModel('m');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(debug).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('with quietErrors only at debug level (the host handles the error), still reported to onError', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const { controller, onError } = failing(true);
+    await controller.init(document.createElement('canvas'));
+    await controller.showModel('m');
+    expect(error).not.toHaveBeenCalled();
+    expect(debug).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+});
