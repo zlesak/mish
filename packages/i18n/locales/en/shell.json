@@ -124,7 +124,12 @@
     "perk1": "3D models of specimens",
     "perk2": "Chapter-by-chapter explanations",
     "perk3": "Quizzes with instant results",
-    "previewHint": "Drag to rotate"
+    "previewHint": "Drag to rotate",
+    "stage": {
+      "outer": "Outer rim",
+      "top": "Top surface",
+      "inner": "Inner rim"
+    }
   },
   "profile": {
     "title": "My profile",

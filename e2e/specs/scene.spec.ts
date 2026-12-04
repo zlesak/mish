@@ -189,9 +189,10 @@ test(
       .poll(() => areaHighlights(page), { message: 'the viewer drew no area highlight', timeout: 15_000 })
       .toBe(1);
     await expect(page.getByText(catalogText('viewer:error.title'))).toHaveCount(0);
-    // The worker is the isolated script of the release (pluginIsolatedWorkers), not a federated chunk.
+    // The worker is the isolated script of the release (pluginIsolatedWorkers), not a federated chunk. Since #295 the
+    // shell provides the shared @mish/3d-viewer singleton (landing stage), so the worker may come from the shell's build.
     expect(workers).toEqual([
-      expect.stringMatching(/^\/remotes\/\w+\/static\/js\/worker\/textureMask\.worker\.\w+\.js$/),
+      expect.stringMatching(/^(\/remotes\/\w+)?\/static\/js\/worker\/textureMask\.worker\.\w+\.js$/),
     ]);
     expect(errors).toEqual([]);
   },

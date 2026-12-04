@@ -6,7 +6,7 @@
 // load later must wait for a user action, like the account menu).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   checkRouteBudget,
   unexpectedListingUiEntries,
@@ -14,6 +14,7 @@ import {
   type RouteResult,
 } from '@mish/mf-config/checks';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
+import { STAGE_ARMED_MARK, STAGE_MARKS } from '../../apps/shell/src/landing/stageGate';
 import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/release';
 import type { TestUser } from '../lib/keycloak';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
@@ -38,6 +39,11 @@ interface BudgetRoute {
   user?: TestUser;
   /** File name of the result (a route measured twice, e.g. anonymous and signed in). */
   as?: string;
+  /**
+   * The route upgrades itself with the scene after its first load (the landing stage, #295). Its first load is what was
+   * requested before the gate armed the stage (`mish:stage-armed`, stageGate.ts); the upgrade has its own test below.
+   */
+  lazyScene?: true;
 }
 
 /** The seeded model (lib/seed.ts); read when the test runs, after the warm-up seeded it. */
@@ -63,7 +69,7 @@ const seededQuiz = () => {
 
 /** Shell pages, and for every remote of the release its start page and a sub-route (an unknown one: the 404). */
 const routes: BudgetRoute[] = [
-  { path: '/', h1: texts.shell.home.title },
+  { path: '/', h1: texts.shell.home.title, lazyScene: true },
   { path: '/informace', h1: texts.shell.info.title },
   { path: '/neexistuje', h1: texts.shell.notFound.title },
   // The overview after sign-in (V11-10, R54): a lazy page of the shell; its h1 greets the user by name. As a student
@@ -108,6 +114,21 @@ const routes: BudgetRoute[] = [
   { path: seededQuiz, h1: SEED_QUIZ_NAME, user: 'bart', as: 'quizzes_seed' },
 ];
 
+/** `performance.now()` of the stage gate's arming mark, or `null` when it did not arm (no WebGL 2, light connection). */
+const stageArmedAt = (page: Page) =>
+  page.evaluate((mark) => performance.getEntriesByName(mark)[0]?.startTime ?? null, STAGE_ARMED_MARK);
+
+/** The script requests (in order) that started before `time` (resource timing; the first start of every path counts). */
+async function requestedBefore(page: Page, requested: readonly string[], time: number): Promise<string[]> {
+  const starts = await page.evaluate(() => {
+    const first: Record<string, number> = {};
+    for (const entry of performance.getEntriesByType('resource'))
+      first[new URL(entry.name).pathname] ??= entry.startTime;
+    return first;
+  });
+  return requested.filter((file) => (starts[file] ?? 0) < time);
+}
+
 /** One JSON per route in test-results/route-budgets/ (the numbers for the report and the CI artifact). */
 function save(result: RouteResult, files: MeasuredFile[], as?: string): void {
   const dir = path.resolve(import.meta.dirname, '../test-results/route-budgets');
@@ -131,9 +152,18 @@ for (const route of routes) {
     await page.waitForLoadState('networkidle');
     const idle = requested.length;
     await page.waitForTimeout(SETTLE_MS);
-    const late = requested.slice(idle);
+    // A route with a lazy scene: what the gate let in after it armed the stage is the upgrade, not the first load.
+    const armedAt = route.lazyScene ? await stageArmedAt(page) : null;
+    if (armedAt !== null) {
+      const loadEnd = await page.evaluate(
+        () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).loadEventEnd,
+      );
+      expect.soft(armedAt, 'the stage is armed only after the load event').toBeGreaterThan(loadEnd);
+    }
+    const firstLoad = armedAt === null ? requested : await requestedBefore(page, requested, armedAt);
+    const late = firstLoad.slice(Math.min(idle, firstLoad.length));
 
-    const files = measure(requested);
+    const files = measure(firstLoad);
     const result = checkRouteBudget(routePath, files);
     save(result, files, route.as);
     const kB = (n: number) => (n / 1000).toFixed(1);
@@ -155,3 +185,133 @@ for (const route of routes) {
     expect.soft(result.totals.scene > 0, 'scene code downloaded').toBe(!!route.scene);
   });
 }
+
+// #295: the landing stage's viewer (@mish/3d-viewer + three) is not part of the first load of `/`. The gate (stageGate.ts)
+// sets `mish:stage-armed` after load, an idle moment, the WebGL 2 probe and visibility. No scene file may start before
+// that mark, the mark must come after the page's load event and largest paint, and after it the upgrade stays within the
+// scene row and the route total of a route with a scene. The limits are the ones of nfr.md, unchanged. A stage that
+// imports the viewer eagerly (or arms at once) fails the first two checks.
+test(
+  'route / fetches the stage viewer only after the gate armed it, which is after load and largest paint, within the scene row',
+  {
+    tag: ['@platform'],
+  },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await page.route('**/api/summary', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ models: 1, chapters: 1, quizzes: 1 }),
+      }),
+    );
+    await page.addInitScript(() => {
+      (window as unknown as { lcp: number }).lcp = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) (window as unknown as { lcp: number }).lcp = entry.startTime;
+      }).observe({ type: 'largest-contentful-paint', buffered: true });
+    });
+    await page.goto('/');
+    test.skip(
+      !(await page.evaluate(() => {
+        try {
+          return !!document.createElement('canvas').getContext('webgl2');
+        } catch {
+          return false;
+        }
+      })),
+      'this browser has no WebGL 2: the stage stays at its poster',
+    );
+    await expect(page.locator('main [data-stage]')).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    const files = measure(requested);
+    const sceneFiles = files.filter((file) => file.kind === 'scene');
+    expect(sceneFiles.length, 'scene files downloaded by the upgrade').toBeGreaterThan(0);
+    const timing = await page.evaluate(
+      (mark) => ({
+        armed: performance.getEntriesByName(mark)[0]?.startTime,
+        loadEnd: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).loadEventEnd,
+        lcp: (window as unknown as { lcp: number }).lcp,
+        starts: Object.fromEntries(
+          performance.getEntriesByType('resource').map((entry) => [new URL(entry.name).pathname, entry.startTime]),
+        ),
+      }),
+      STAGE_ARMED_MARK,
+    );
+    expect(timing.armed, 'the gate sets mish:stage-armed').toBeDefined();
+    // Every step of the gate left its mark, in the order of the steps.
+    const marks = await page.evaluate(
+      (names) => names.map((name) => performance.getEntriesByName(name)[0]?.startTime),
+      Object.values(STAGE_MARKS),
+    );
+    expect(
+      marks.every((time) => time !== undefined),
+      `marks ${Object.keys(STAGE_MARKS).join(', ')}: ${marks}`,
+    ).toBe(true);
+    expect(marks, 'load <= poster <= idle <= visible <= armed').toEqual([...(marks as number[])].sort((a, b) => a - b));
+    expect(timing.armed!, 'armed after the load event').toBeGreaterThan(timing.loadEnd);
+    expect(timing.armed!, 'armed after the largest contentful paint').toBeGreaterThan(timing.lcp);
+    for (const file of sceneFiles) {
+      expect(timing.starts[file.path], `${file.path} started before the stage was armed`).toBeGreaterThanOrEqual(
+        timing.armed!,
+      );
+    }
+    const result = checkRouteBudget('/', files);
+    save(result, files, 'home_stage_live');
+    expect.soft(result.violations).toEqual([]);
+    expect.soft(result.totals.scene, 'viewer and three, gzip').toBeLessThanOrEqual(250_000);
+  },
+);
+
+// The gate waits for the poster picture, so the viewer never competes with the paint that is the page's largest: with the
+// picture held back, nothing arms and no scene file starts until it has arrived and been painted. An eager gate (one that
+// arms at mount, before the page loaded) fails this every time, not only when it loses a race with the load event.
+test(
+  'route / does not arm the stage nor fetch the viewer before the poster picture has arrived',
+  {
+    tag: ['@platform'],
+  },
+  async ({ page }) => {
+    const requested = recordJs(page);
+    await page.route('**/landing/stage/poster.webp', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.continue();
+    });
+    await page.route('**/api/summary', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
+    );
+    await page.goto('/');
+    test.skip(
+      !(await page.evaluate(() => {
+        try {
+          return !!document.createElement('canvas').getContext('webgl2');
+        } catch {
+          return false;
+        }
+      })),
+      'this browser has no WebGL 2: the stage stays at its poster',
+    );
+    await expect(page.locator('main [data-stage]')).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
+    const timing = await page.evaluate(
+      (marks) => ({
+        armed: performance.getEntriesByName(marks.armed)[0]?.startTime,
+        poster: performance.getEntriesByName(marks.poster)[0]?.startTime,
+        imageEnd: (
+          performance.getEntriesByType('resource').find((e) => e.name.endsWith('/landing/stage/poster.webp')) as
+            PerformanceResourceTiming | undefined
+        )?.responseEnd,
+        starts: Object.fromEntries(
+          performance.getEntriesByType('resource').map((entry) => [new URL(entry.name).pathname, entry.startTime]),
+        ),
+      }),
+      STAGE_MARKS,
+    );
+    expect(timing.imageEnd, 'the held poster picture arrived').toBeGreaterThan(1500);
+    expect(timing.armed!, 'armed after the poster picture arrived').toBeGreaterThan(timing.imageEnd!);
+    expect(timing.poster!, 'poster step after the picture arrived').toBeGreaterThan(timing.imageEnd!);
+    for (const file of measure(requested).filter((f) => f.kind === 'scene'))
+      expect(timing.starts[file.path], `${file.path} before the poster picture arrived`).toBeGreaterThan(
+        timing.imageEnd!,
+      );
+  },
+);

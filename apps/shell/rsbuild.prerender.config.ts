@@ -8,7 +8,13 @@ import { remoteNames } from '@mish/mf-config';
 export default defineConfig({
   plugins: [pluginReact()],
   source: { entry: { prerender: './src/landing/prerender.tsx' } },
-  resolve: { alias: Object.fromEntries(remoteNames.map((name) => [`${name}/App`, './src/landing/no-remote.tsx'])) },
+  resolve: {
+    alias: {
+      ...Object.fromEntries(remoteNames.map((name) => [`${name}/App`, './src/landing/no-remote.tsx'])),
+      // The stage's viewer is fetched in the browser only (HeroStage.tsx); the render never runs effects, so it gets none.
+      '@mish/3d-viewer': './src/landing/no-viewer.ts',
+    },
+  },
   output: {
     target: 'node',
     module: true,

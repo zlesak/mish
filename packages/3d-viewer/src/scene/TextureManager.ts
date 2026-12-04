@@ -41,6 +41,8 @@ export class TextureManager {
   private geometryData = new WeakMap<THREE.BufferGeometry, Omit<FocusMesh, 'name' | 'matrix'>>();
   /** The focus still being computed for the last highlight; the next highlight cancels it (DEVCR-268 m1). */
   private pendingFocus: AbortController | null = null;
+  /** The host handles failures itself: a failed texture download is logged at debug level (the landing stage, #295). */
+  quiet = false;
 
   /**
    * @param startWorker creates the area-highlight worker (one per highlight, terminated afterwards)
@@ -69,7 +71,8 @@ export class TextureManager {
         onProgress?.(Number.isFinite(total) ? Math.round((loaded / total) * 100) : -1, 'downloading-texture'),
       );
     } catch (error) {
-      console.error('Error loading texture:', error);
+      if (this.quiet) console.debug('Error loading texture:', error);
+      else console.error('Error loading texture:', error);
       throw error;
     }
 

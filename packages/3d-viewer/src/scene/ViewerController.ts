@@ -171,6 +171,11 @@ export class ViewerController {
     }, modelId);
   }
 
+  /** The landing page stage's extra controls (#295); `null` before {@link init}. */
+  getStage() {
+    return this.scene?.getStage() ?? null;
+  }
+
   getCameraActions() {
     return this.scene?.getCameraActions() ?? null;
   }
@@ -403,7 +408,8 @@ export class ViewerController {
       () => undefined,
       (error: unknown) => {
         if (isAbortError(error)) return;
-        console.error('3D viewer operation failed:', error);
+        if (this.callbacks.quietErrors) console.debug('3D viewer operation failed:', error);
+        else console.error('3D viewer operation failed:', error);
         this.callbacks.onError?.(error, { modelId });
       },
     );

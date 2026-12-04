@@ -47,3 +47,37 @@
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
 }
+
+/* The drawing alone, centred in the (positioned) box of its host. */
+.bare {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.bare .art {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+}
+
+/* On the stage (dark navy in both modes, stage tokens) the drawing uses the stage's colours, not the theme's navy pair. */
+.bare .bone {
+  fill: color-mix(in srgb, var(--mish-color-stage-accent) 22%, var(--mish-color-on-stage));
+}
+
+.bare .shadow {
+  fill: color-mix(in srgb, var(--mish-color-on-stage) 14%, transparent);
+}
+
+.bare .lines line {
+  stroke: var(--mish-color-on-stage);
+}
+
+.bare .dots circle {
+  fill: var(--mish-color-stage-accent);
+}
+
+.bare .names text {
+  fill: var(--mish-color-on-stage);
+}

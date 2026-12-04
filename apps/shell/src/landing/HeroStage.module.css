@@ -1,0 +1,183 @@
+/* The stage of the landing page (#295): a fixed 16:10 box, so the poster, the live canvas and the labels share it and
+   nothing moves when the viewer takes the poster's place. Navy (the tokens swap it with the theme, text on it too). */
+.stage {
+  --stage-grid: 1.5rem;
+  --plus: color-mix(in srgb, var(--mish-color-on-stage) 38%, transparent);
+
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-stage);
+  color: var(--mish-color-on-stage);
+  touch-action: pan-y;
+  container-type: inline-size;
+}
+
+/* The grid of plus signs: crossing hairlines of a tile, shown only within a small circle around the tile's centre. */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(50% - 0.03rem),
+      var(--plus) calc(50% - 0.03rem),
+      var(--plus) calc(50% + 0.03rem),
+      transparent calc(50% + 0.03rem)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 0.03rem),
+      var(--plus) calc(50% - 0.03rem),
+      var(--plus) calc(50% + 0.03rem),
+      transparent calc(50% + 0.03rem)
+    );
+  background-size: var(--stage-grid) var(--stage-grid);
+  background-position: center;
+  mask-image: radial-gradient(circle at center, currentcolor 0.3rem, transparent 0.31rem);
+  mask-size: var(--stage-grid) var(--stage-grid);
+  mask-position: center;
+}
+
+.poster {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--mish-motion-duration-slow) ease;
+}
+
+.stage[data-stage='live'] .poster {
+  opacity: 0;
+}
+
+.posterImage,
+.posterLabels {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.posterImage {
+  object-fit: contain;
+}
+
+/* Labels (poster: in a foreignObject at the point; live: positioned by the viewer's frame loop (left, top in percent), hidden while their point is
+   turned away from the camera. They sit above the canvas and take no pointer events, so dragging reaches the model. */
+.labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.label {
+  --callout: 2.75rem;
+
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  opacity: 0;
+  transition: opacity var(--mish-motion-duration-fast) ease;
+}
+
+.label[data-visible='true'] {
+  opacity: 1;
+}
+
+.dot {
+  position: absolute;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  margin: -0.4375rem 0 0 -0.4375rem;
+  border: var(--mish-border-width-strong) solid var(--mish-color-on-stage);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-stage-accent);
+}
+
+.line {
+  position: absolute;
+  inset-inline-start: calc(-0.5 * var(--mish-border-width-strong));
+  inline-size: var(--mish-border-width-strong);
+  block-size: var(--callout);
+  background: var(--mish-color-on-stage);
+}
+
+.up .line {
+  inset-block-end: 0;
+}
+
+.chip {
+  position: absolute;
+  padding: var(--mish-space-1) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-on-stage);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-stage-strong);
+  color: var(--mish-color-on-stage);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+  white-space: nowrap;
+}
+
+.up .chip {
+  inset-block-end: var(--callout);
+}
+
+.down .chip {
+  inset-block-start: var(--callout);
+}
+
+.right .chip {
+  inset-inline-start: 0;
+}
+
+.left .chip {
+  inset-inline-end: 0;
+}
+
+.hint {
+  position: absolute;
+  inset-block-end: var(--mish-space-3);
+  inset-inline: 0;
+  inline-size: fit-content;
+  margin-inline: auto;
+  padding: var(--mish-space-1) var(--mish-space-4);
+  border-radius: var(--mish-radius-pill);
+  background: color-mix(in srgb, var(--mish-color-on-stage) 18%, transparent);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+/* A phone: the stage is under 20 rem wide, so the callouts shrink to stay inside it. */
+@container (max-inline-size: 30rem) {
+  .label {
+    --callout: 1.25rem;
+  }
+
+  .chip {
+    padding: 0 var(--mish-space-2);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+  }
+
+  .dot {
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    margin: -0.3125rem 0 0 -0.3125rem;
+  }
+
+  .hint {
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster,
+  .label {
+    transition: none;
+  }
+}

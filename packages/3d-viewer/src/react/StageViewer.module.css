@@ -1,0 +1,25 @@
+.host {
+  position: absolute;
+  inset: 0;
+}
+
+/* Over the poster; the host fades it in once the first frame is drawn (no shift: same box as the poster). */
+.canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  pointer-events: none; /* not a touch target until it is shown: the poster below stays what the visitor sees */
+}
+
+.ready .canvas {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--mish-motion-duration-slow) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ready .canvas {
+    transition: none;
+  }
+}

@@ -80,6 +80,11 @@ export interface AreaPick {
  * `doingActions`/`finishedActions`, `loadingProgress`, `onColorPicked`).
  */
 export interface SceneCallbacks {
+  /**
+   * The host handles every failure itself (`onError` of the controller) and wants no `console.error` for it: failed
+   * downloads and parses are logged at debug level (the landing page's stage, #295). Default: errors, as before.
+   */
+  quietErrors?: boolean;
   /** Access token for downloads; `null`/empty = no `Authorization` header. */
   getToken?: () => Promise<string | null> | string | null;
   /** `description` of the running operation, `null` when the scene is idle. */

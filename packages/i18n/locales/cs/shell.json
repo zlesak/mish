@@ -124,7 +124,12 @@
     "perk1": "3D modely preparátů",
     "perk2": "Výklad po kapitolách",
     "perk3": "Kvízy s okamžitým výsledkem",
-    "previewHint": "Táhněte a otáčejte"
+    "previewHint": "Táhněte a otáčejte",
+    "stage": {
+      "outer": "Vnější okraj",
+      "top": "Horní plocha",
+      "inner": "Vnitřní okraj"
+    }
   },
   "profile": {
     "title": "Můj profil",

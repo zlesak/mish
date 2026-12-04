@@ -70,6 +70,12 @@
       "bg": ["navy"],
       "kind": "non-text",
       "why": "focus ring in the app header"
+    },
+    {
+      "fg": "on-stage",
+      "bg": ["stage", "stage-strong"],
+      "kind": "text",
+      "why": "labels and hint on the landing stage (dark in both modes)"
     }
   ]
 }

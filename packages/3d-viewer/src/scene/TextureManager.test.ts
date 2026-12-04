@@ -181,6 +181,20 @@ describe('TextureManager', () => {
     expect(error).toHaveBeenCalledWith('Error loading texture:', expect.any(Error));
   });
 
+  it('#295 a quiet manager (the host handles failures) logs a failed texture download at debug level only', async () => {
+    const manager = new TextureManager();
+    manager.quiet = true;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 404, statusText: 'Not Found' })),
+    );
+    await expect(manager.loadTextureWithAuth('/textures/fail.png', {})).rejects.toThrow('404');
+    expect(error).not.toHaveBeenCalled();
+    expect(debug).toHaveBeenCalledWith('Error loading texture:', expect.any(Error));
+  });
+
   it('applies texture masks via worker and exposes helper branches', async () => {
     const model = new Model('model-1', '/model.glb');
     const mainTexture = new THREE.Texture();
