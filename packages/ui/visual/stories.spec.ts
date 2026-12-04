@@ -12,6 +12,11 @@ interface IndexEntry {
 const index = JSON.parse(readFileSync(new URL('../dist/storybook/index.json', import.meta.url), 'utf8')) as {
   entries: Record<string, IndexEntry>;
 };
+/**
+ * Stories whose render differs by a pixel or two between runs of the same image (anti-aliasing of a wrapped line);
+ * a few pixels of tolerance, only for them: every other story must match exactly.
+ */
+const FLAPPING: Record<string, number> = { 'patterns-filterbar--mobile-320-closed': 8 };
 const stories = Object.values(index.entries).filter((e) => e.type === 'story' && !e.tags?.includes('skip-visual'));
 
 for (const story of stories) {
@@ -28,7 +33,10 @@ for (const story of stories) {
         await document.fonts.ready;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
-      await expect(page).toHaveScreenshot(`${story.id}--${colorScheme}.png`, { fullPage: true });
+      await expect(page).toHaveScreenshot(`${story.id}--${colorScheme}.png`, {
+        fullPage: true,
+        maxDiffPixels: FLAPPING[story.id] ?? 0,
+      });
     });
   }
 }

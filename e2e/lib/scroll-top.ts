@@ -4,6 +4,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { texts } from './texts';
 
 const label = texts.shell.scrollTop;
+// Exact: the view cube's "Nahoru: pohled z +Y" button of the 3D viewer also starts with the word.
+const named = { name: label, exact: true } as const;
 
 interface Box {
   x: number;
@@ -22,7 +24,7 @@ const intersects = (a: Box, b: Box) =>
  */
 export async function expectScrollTopClear(page: Page, covered: Locator[]): Promise<void> {
   const viewport = page.viewportSize()!;
-  const candidates = [page.getByRole('button', { name: label }), page.getByRole('link', { name: label })];
+  const candidates = [page.getByRole('button', named), page.getByRole('link', named)];
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   const stops = new Set<number>();
   for (let y = 0; y < height; y += viewport.height) stops.add(y);
@@ -42,9 +44,9 @@ export async function expectScrollTopClear(page: Page, covered: Locator[]): Prom
   // At the end of the page: narrow screens have the footer link; wide ones either the button in the gutter or nothing.
   const narrow = viewport.width < 84.5 * 16;
   if (narrow) {
-    await expect(page.getByRole('link', { name: label })).toBeVisible();
-    await expect(page.getByRole('button', { name: label })).toHaveCount(0);
+    await expect(page.getByRole('link', named)).toBeVisible();
+    await expect(page.getByRole('button', named)).toHaveCount(0);
   } else {
-    await expect(page.getByRole('link', { name: label })).toBeHidden();
+    await expect(page.getByRole('link', named)).toBeHidden();
   }
 }
