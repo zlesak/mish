@@ -286,14 +286,21 @@ describe('#287 stylesheet: compact, tokens only, arrows on hover or focus, none 
   it('#287 the arrows show on hover or focus within the cube, and take the pointer only then', () => {
     expect(rule('.cubeArrow')).toContain('opacity: 0');
     expect(rule('.cubeArrow')).toContain('pointer-events: none');
-    const shown = rule('.viewCube:hover .cubeArrow,\n.viewCube:focus-within .cubeArrow');
+    const shown = rule(
+      '.viewCube:hover .cubeArrow,\n.viewCube:focus-within .cubeArrow,\n.viewCube[data-near] .cubeArrow',
+    );
     expect(shown).toContain('opacity: 1');
     expect(shown).toContain('pointer-events: auto');
   });
 
   it('#287 for touch (pointer: coarse) the arrows stay hidden and let taps through; a keyboard focus still shows one', () => {
     const coarse = block('@media (pointer: coarse)')!;
-    expect(rule('.viewCube:hover .cubeArrow,\n  .viewCube:focus-within .cubeArrow', coarse)).toContain('opacity: 0');
+    expect(
+      rule(
+        '.viewCube:hover .cubeArrow,\n  .viewCube:focus-within .cubeArrow,\n  .viewCube[data-near] .cubeArrow',
+        coarse,
+      ),
+    ).toContain('opacity: 0');
     expect(rule('.viewCube .cubeArrow:focus-visible', coarse)).toContain('opacity: 1');
   });
 
@@ -543,5 +550,73 @@ describe('#290 stylesheet: edges and corners next to the arrows, none for touch'
   it('#290 the current view and the pointed one are marked on the faces and the areas', () => {
     expect(css()).toContain('.cubeFace[data-current],\n.cubeCell[data-current]');
     expect(css()).toContain('.cubeCell[data-hot]');
+  });
+});
+
+describe('#300 the arrows show while a mouse is in the cube’s box, whatever the pointer hits', () => {
+  const inBox = (cube: HTMLElement) => {
+    const space = screen.getByTestId('view-cube').parentElement!;
+    // jsdom has no layout: the box is 100 × 100 at (200, 50).
+    vi.spyOn(space, 'getBoundingClientRect').mockReturnValue({
+      left: 200,
+      top: 50,
+      right: 300,
+      bottom: 150,
+      width: 100,
+      height: 100,
+      x: 200,
+      y: 50,
+      toJSON: () => ({}),
+    });
+    return cube;
+  };
+
+  it('#300 a pointer move over the box (on the canvas, say) marks the cube; one outside clears it', async () => {
+    const { cube } = await setup();
+    inBox(cube);
+    const at = (x: number, y: number) =>
+      act(() => {
+        const event = new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true, buttons: 0 });
+        Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+        document.dispatchEvent(event);
+      });
+    expect(cube.hasAttribute('data-near')).toBe(false);
+    at(210, 140);
+    expect(cube.hasAttribute('data-near')).toBe(true);
+    at(100, 140);
+    expect(cube.hasAttribute('data-near')).toBe(false);
+  });
+
+  it('#300 not for touch or pen, not while a button is held (a drag turns the model), and not when the pointer leaves', async () => {
+    const { cube } = await setup();
+    inBox(cube);
+    const at = (x: number, y: number, type: string, buttons = 0) =>
+      act(() => {
+        const event = new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true, buttons });
+        Object.defineProperty(event, 'pointerType', { value: type });
+        document.dispatchEvent(event);
+      });
+    at(210, 140, 'touch');
+    expect(cube.hasAttribute('data-near')).toBe(false);
+    at(210, 140, 'mouse');
+    expect(cube.hasAttribute('data-near')).toBe(true);
+    at(210, 140, 'mouse', 1);
+    expect(cube.hasAttribute('data-near')).toBe(false);
+    at(210, 140, 'mouse');
+    act(() => void window.dispatchEvent(new Event('blur')));
+    expect(cube.hasAttribute('data-near')).toBe(false);
+  });
+
+  it('#300 folded, there is no box: nothing is marked', async () => {
+    const user = userEvent.setup();
+    const { cube } = await setup();
+    await user.click(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }));
+    expect(cube.getAttribute('data-open')).toBe('false');
+    act(() => {
+      const event = new MouseEvent('pointermove', { clientX: 1, clientY: 1, bubbles: true });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      document.dispatchEvent(event);
+    });
+    expect(cube.hasAttribute('data-near')).toBe(false);
   });
 });

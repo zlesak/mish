@@ -391,6 +391,19 @@ export const ViewCubeEdges: Story = {
 };
 
 /**
+ * #300: the pointer in the cube's box shows the arrows, independent of WebKit's hit test of the 3D cube. The check itself is the test-runner's (tag `cube-hover`,
+ * `.storybook/test-runner.ts`): it needs a native pointer, which a play function does not have.
+ */
+export const ViewCubeHover: Story = {
+  tags: ['webgl-render', 'cube-hover'],
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+  },
+};
+
+/**
  * #290: with the model's orientation (front +Z, up +Y; no host passes it before #296) the cube names the views by their
  * Latin directions beside the axis, and the face in front shows its abbreviation.
  */
