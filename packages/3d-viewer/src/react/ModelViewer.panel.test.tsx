@@ -11,6 +11,7 @@ import { renderWithI18n } from '../test/i18n';
 import type { ViewerArea } from './areas';
 import { ModelViewer, type ModelViewerProps } from './ModelViewer';
 import { faceTransform } from './cubeGeometry';
+import { TIP_DELAY_MS } from './useHoverIntent';
 
 // #268 wiring of the control panel in the viewer: "Zaměřit oblast" reaches the scene through one adapter, the canvas
 // keys O and F reach the React-level commands, fullscreen falls back where the API is missing (jsdom has none).
@@ -46,8 +47,10 @@ vi.mock('../scene/ViewerController', () => ({
     constructor(callbacks: SceneCallbacks) {
       scene.callbacks = callbacks;
     }
+    // Asynchronous like the real one (WebGL, model loading): the camera operations arrive after the first render, as
+    // in the browser – and as on a loaded CI runner, where a test that did not wait for them failed (#292).
     init() {
-      return Promise.resolve();
+      return new Promise<void>((resolve) => setTimeout(resolve, 30));
     }
     getCameraActions() {
       return cameraActions;
@@ -117,12 +120,25 @@ async function viewer(props: Partial<ModelViewerProps> = {}) {
   );
   await waitFor(() => expect(scene.callbacks).not.toBeNull());
   const canvas = result.container.querySelector<HTMLCanvasElement>('canvas[role="application"]')!;
+  // The camera operations reach the viewer only once the controller's init has resolved and React has rendered them
+  // (CI, #292: a key pressed before that did nothing). Probed with R ("Výchozí pohled"), then forgotten.
+  await waitFor(() => {
+    press(canvas, 'r');
+    expect(scene.calls).toContain('reset');
+  });
+  scene.calls = [];
   return { ...result, canvas };
 }
 
 const focusButton = () => screen.getByRole('button', { name: 'Zaměřit oblast' });
 /** #280: the camera panel starts closed. */
 const openCameraPanel = () => userEvent.click(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+
+/** A mouse resting on a control (the caption shows after TIP_DELAY_MS, not at once, and never for touch). */
+async function enterAndRest(element: Element) {
+  fireEvent.pointerEnter(element, { pointerType: 'mouse' });
+  await act(() => new Promise((resolve) => setTimeout(resolve, TIP_DELAY_MS + 50)));
+}
 
 describe('#268 "Zaměřit oblast" in the viewer', () => {
   it('#268 disabled until an area is selected, then flies to that area through the controller’s focusSelectedArea', async () => {
@@ -506,7 +522,7 @@ describe('VUI overlay controls in the scene', () => {
     expect(caption.hidden).toBe(true);
     expect(escape.defaultPrevented).toBe(true);
     act(() => face.blur());
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Pohled z +Z' }));
+    await enterAndRest(screen.getByRole('button', { name: 'Pohled z +Z' }));
     expect(caption.textContent).toBe('Pohled z +Z (P)');
   });
 
@@ -561,7 +577,7 @@ describe('VUI overlay controls in the scene', () => {
     const caption = screen
       .getByRole('group', { name: 'Pohledy z os X, Y a Z' })
       .querySelector<HTMLElement>('[data-tooltip]')!;
-    fireEvent.pointerEnter(face);
+    await enterAndRest(face);
     expect(caption.hidden).toBe(false);
     // A combobox (React) consumed this Escape: it closed its list, the caption stays.
     const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -652,9 +668,9 @@ describe('VUI overlay controls in the scene', () => {
   });
 });
 
-// #280: looking straight at a face (say +X) the other faces are hidden behind it. Arrows around the cube and the edges
-// of the face in front go to the neighbouring faces, named by where they lead.
-describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
+// #280: looking straight at a face (say +X) the other faces are hidden behind it. Arrows (#287: on the edges of the
+// cube's box) go to the neighbouring faces, named by where they lead.
+describe('#280 view cube: arrows to the neighbouring faces', () => {
   const cameraFrom = (x: number, y: number, z: number) => {
     const camera = new THREE.PerspectiveCamera();
     camera.position.set(x, y, z);
@@ -687,8 +703,8 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     ]);
     const buttons = within(cube()).getAllByRole('button');
     expect(buttons.slice(0, 6).every((b) => b.hasAttribute('data-axis'))).toBe(true);
-    expect(buttons.slice(6).map((b) => b.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
-    for (const arrow of buttons.slice(6)) {
+    expect(buttons.slice(6, 10).map((b) => b.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
+    for (const arrow of buttons.slice(6, 10)) {
       expect(arrow.tagName).toBe('BUTTON');
       expect(arrow.tabIndex).toBe(0);
       expect(arrow.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
@@ -722,54 +738,27 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(scene.calls).toEqual(['view:-z<+x', 'view:-z<+y']);
   });
 
-  it('#280 face-on, the four edges of the face in front are buttons to the neighbours; an oblique view has none', async () => {
+  it('#287 face-on, the arrows on the cube’s edge are the way on: no separate edge strips, the same twelve buttons', async () => {
     const user = userEvent.setup();
-    const { canvas } = await viewer();
-    // Oblique (default): the neighbouring faces are visible themselves.
-    expect(names('[data-edge]')).toEqual([]);
+    await viewer();
     turnTo(5, 0, 0);
-    expect(names('[data-edge]')).toEqual([
-      'Horní hrana: pohled z +Y',
-      'Levá hrana: pohled z +Z',
-      'Pravá hrana: pohled z −Z',
-      'Dolní hrana: pohled z −Y',
+    expect(cube().querySelector('[data-edge]')).toBeNull();
+    expect(names('[data-arrow]')).toEqual([
+      'Nahoru: pohled z +Y',
+      'Vlevo: pohled z +Z',
+      'Vpravo: pohled z −Z',
+      'Dolů: pohled z −Y',
     ]);
-    const edges = [...cube().querySelectorAll<HTMLButtonElement>('[data-edge]')];
-    expect(edges.every((edge) => edge.tagName === 'BUTTON' && edge.type === 'button')).toBe(true);
-    // Pointer targets only: the arrows are the same commands for the keyboard, so Tab does not stop twice.
-    expect(edges.map((edge) => edge.tabIndex)).toEqual([-1, -1, -1, -1]);
-    // …and not for a screen reader either (DEVCR m3): they come and go with the camera and repeat the arrows.
-    expect(edges.map((edge) => edge.getAttribute('aria-hidden'))).toEqual(['true', 'true', 'true', 'true']);
-    expect(within(cube()).getAllByRole('button')).toHaveLength(10);
-    // A press leaves the focus where it was (the canvas keeps its keys).
-    act(() => canvas.focus());
-    for (const edge of edges) {
-      await user.click(edge);
+    // Six faces, four arrows, "Výchozí pohled" and the cube's own toggle.
+    expect(within(cube()).getAllByRole('button')).toHaveLength(12);
+    for (const direction of ['up', 'left', 'right', 'down']) {
+      await user.click(cube().querySelector<HTMLElement>(`[data-arrow="${direction}"]`)!);
       later();
     }
     expect(scene.calls).toEqual(['view:+y<+x', 'view:+z<+x', 'view:-z<+x', 'view:-y<+x']);
-    expect(document.activeElement).toBe(canvas);
-    // Turned away again, the edges are gone.
-    turnTo(-1.8, 0.8, 2.9);
-    expect(names('[data-edge]')).toEqual([]);
   });
 
-  it('#280 an edge that holds the focus hands it to its arrow before it goes away (focus is never dropped to the page)', async () => {
-    await viewer();
-    turnTo(0, 0, 5);
-    const edge = cube().querySelector<HTMLButtonElement>('[data-edge="left"]')!;
-    act(() => edge.focus());
-    expect(document.activeElement).toBe(edge);
-    fireEvent.click(edge);
-    expect(scene.calls).toEqual(['view:-x<+z']);
-    expect(document.activeElement).toBe(cube().querySelector('[data-arrow="left"]'));
-    // The flight leaves the face-on view: the edge unmounts, the focus is still in the cube.
-    turnTo(-3, 0, 4);
-    expect(cube().querySelector('[data-edge]')).toBeNull();
-    expect(cube().contains(document.activeElement)).toBe(true);
-  });
-
-  it('#280 the caption names a focused arrow and a pointed edge like the buttons do; Escape hides it', async () => {
+  it('#280 the caption names a focused or pointed arrow like the buttons do; Escape hides it', async () => {
     await viewer();
     const arrow = screen.getByRole('button', { name: 'Vlevo: pohled z −X' });
     expect(caption().hidden).toBe(true);
@@ -780,10 +769,11 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(caption().hidden).toBe(true);
     act(() => arrow.blur());
     turnTo(0, 0, 5);
-    fireEvent.pointerEnter(cube().querySelector('[data-edge="up"]')!);
-    expect(caption().textContent).toBe('Horní hrana: pohled z +Y');
+    const up = cube().querySelector<HTMLElement>('[data-arrow="up"]')!;
+    await enterAndRest(up);
+    expect(caption().textContent).toBe('Nahoru: pohled z +Y');
     // The caption follows the camera too: the same arrow now leads elsewhere.
-    fireEvent.pointerLeave(cube().querySelector('[data-edge="up"]')!);
+    fireEvent.pointerLeave(up);
     act(() => arrow.focus());
     turnTo(5, 0, 0);
     expect(caption().textContent).toBe('Vlevo: pohled z +Z');
@@ -857,20 +847,6 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(scene.calls.at(-1)).toBe('view:+x<+z');
   });
 
-  it('#280 an edge that went away under the pointer has no caption when the next face-on view comes (DEVCR m2)', async () => {
-    await viewer();
-    turnTo(0, 0, 5);
-    fireEvent.pointerEnter(cube().querySelector('[data-edge="up"]')!);
-    expect(caption().hidden).toBe(false);
-    // The flight leaves the face: the edge unmounts without a pointerleave.
-    turnTo(-3, 0, 4);
-    expect(caption().hidden).toBe(true);
-    turnTo(-5, 0, 0);
-    expect(cube().querySelectorAll('[data-edge]')).toHaveLength(4);
-    expect(caption().hidden).toBe(true);
-    expect(caption().textContent).toBe('');
-  });
-
   it('#280 a flight that never arrived: when its time is over the names are those of what is on screen again', async () => {
     await viewer();
     turnTo(0, 0, 5);
@@ -884,17 +860,6 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('#280 a focused edge that went away is forgotten too: no caption at the next face-on view', async () => {
-    await viewer();
-    turnTo(0, 0, 5);
-    act(() => cube().querySelector<HTMLButtonElement>('[data-edge="left"]')!.focus());
-    expect(caption().textContent).toBe('Levá hrana: pohled z −X');
-    turnTo(-3, 0, 4);
-    turnTo(-5, 0, 0);
-    expect(cube().querySelectorAll('[data-edge]')).toHaveLength(4);
-    expect(caption().hidden).toBe(true);
   });
 
   it('#280 a turn within the same view is written to the DOM only; React renders the cube when its neighbours change', async () => {
@@ -913,7 +878,7 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(names('[data-arrow]')[1]).toBe('Vlevo: pohled z +Z');
   });
 
-  it('#280 stylesheet: arrows and edges are at least 24 px deep, the cube block keeps clear of the rail and the panel', () => {
+  it('#280 stylesheet: arrows are at least 24 px deep, the cube block keeps clear of the rail and the panel', () => {
     const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
     const rule = (selector: string) => {
       const start = css.indexOf(`${selector} {`);
@@ -923,11 +888,11 @@ describe('#280 view cube: arrows and edges to the neighbouring faces', () => {
     expect(rule('.stage')).toContain('--cube-arrow: 1.5rem');
     expect(rule('.cubeArrow')).toContain('min-inline-size: var(--cube-arrow)');
     expect(rule('.cubeArrow')).toContain('min-block-size: var(--cube-arrow)');
-    expect(rule('.cubeEdge')).toContain('--edge-depth: var(--cube-arrow)');
     // Only the buttons take the pointer: a drag between them still turns the model.
     expect(rule('.viewCube')).toContain('pointer-events: none');
-    expect(rule('.cubeArrow')).toContain('pointer-events: auto');
-    // The rail leaves the cube block its width (136 px + margins).
+    expect(rule('.cubeArrow')).toContain('pointer-events: none');
+    expect(rule('.viewCube:hover .cubeArrow,\n.viewCube:focus-within .cubeArrow')).toContain('pointer-events: auto');
+    // The rail leaves the cube block its width (#287: 96 px + margins).
     expect(rule('.rail')).toContain(
       'inline-size: min(18rem, calc(100% - var(--cube-block) - 3 * var(--mish-space-2)))',
     );

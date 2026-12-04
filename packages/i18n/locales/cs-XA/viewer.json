@@ -29,15 +29,11 @@
       "right": "⟦Vpřáávó: póóhlěď ž {axis}⟧",
       "down": "⟦Ďóólů: póóhlěď ž {axis}⟧"
     },
-    "edge": {
-      "up": "⟦Hóóřňí hřááňá: póóhlěď ž {axis}⟧",
-      "left": "⟦Lěěvá hřááňá: póóhlěď ž {axis}⟧",
-      "right": "⟦Přáává hřááňá: póóhlěď ž {axis}⟧",
-      "down": "⟦Ďóólňí hřááňá: póóhlěď ž {axis}⟧"
-    },
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
-    "shortcut": "⟦{label} ({key})⟧"
+    "shortcut": "⟦{label} ({key})⟧",
+    "cubeHide": "⟦Škřýýť kóšťkůů póhlěěďů⟧",
+    "cubeShow": "⟦Žóóbřážííť kóšťkůů póhlěěďů⟧"
   },
   "appearance": {
     "show": "⟦Žóóbřážííť vžhlěď⟧",

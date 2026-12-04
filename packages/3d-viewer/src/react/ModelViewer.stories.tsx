@@ -238,9 +238,22 @@ function frontFace(canvasElement: HTMLElement): string | null {
   );
 }
 
+/** #287: a narrow stage starts with the cube folded to its orientation icon; this opens it, as a tap does. */
+async function openCube(canvasElement: HTMLElement) {
+  const toggle = within(canvasElement).queryByRole('button', { name: 'Zobrazit kostku pohledů' });
+  if (!toggle) return;
+  await userEvent.click(toggle);
+  toggle.blur();
+  // Opened, the toggle shrinks from the 2.5rem icon to a 24 px corner button. In the test-runner (a real pointer resting
+  // over the cube) Chromium sometimes still laid it out at 40 px right after the click – the DOM already open, the
+  // style one frame behind – and it covered the up arrow (#292). A person cannot click within that frame: wait for it.
+  await waitFor(() => expect(toggle.getBoundingClientRect().width).toBeLessThanOrEqual(25));
+}
+
 /**
- * #280: the cube's block (cube, arrows) lies clear of the other controls of the stage – the comboboxes, the appearance
- * toggle and the camera panel – and each arrow is whole: nothing covers it, not the cube's own corners either.
+ * #280, #287: the cube's block (cube, arrows on its edge, "Výchozí pohled", toggle) lies clear of the other controls of
+ * the stage – the comboboxes, the appearance toggle and the camera panel – and each arrow, shown by the focus in the
+ * cube, is whole: nothing covers it, not the cube's own corners either. Folded, the block is the icon alone.
  */
 async function expectCubeApart(canvasElement: HTMLElement) {
   const page = within(canvasElement);
@@ -258,56 +271,94 @@ async function expectCubeApart(canvasElement: HTMLElement) {
     const name = other.getAttribute('aria-label') ?? other.getAttribute('data-testid');
     await expect(apart, `the cube block and "${name}"`).toBe(true);
   }
+  if (cube.getAttribute('data-open') === 'false') {
+    // The orientation icon, about 2.5rem.
+    await expect(Math.max(block.width, block.height)).toBeLessThanOrEqual(41);
+    return;
+  }
+  // #287: one compact block, smaller than the 136 px of #280.
+  await expect(Math.max(block.width, block.height)).toBeLessThanOrEqual(97);
+  for (const name of ['Výchozí pohled', 'Skrýt kostku pohledů']) {
+    await expectWhole(within(cube).getByRole('button', { name }));
+  }
   const arrows = [...cube.querySelectorAll<HTMLElement>('[data-arrow]')];
   await expect(arrows).toHaveLength(4);
-  for (const arrow of arrows) {
-    const r = arrow.getBoundingClientRect();
-    await expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
-    await expectWhole(arrow);
+  arrows[0]!.focus();
+  try {
+    for (const arrow of arrows) {
+      await waitFor(() => expect(getComputedStyle(arrow).opacity).toBe('1'));
+      const r = arrow.getBoundingClientRect();
+      await expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
+      await expectWhole(arrow);
+    }
+  } finally {
+    arrows[0]!.blur();
   }
 }
 
+/** #287: the labelled faces – only the one that looks at the camera. */
+const facing = (canvasElement: HTMLElement) =>
+  [...canvasElement.querySelectorAll<HTMLElement>('[data-axis][data-facing]')].map((face) => face.dataset.axis);
+
+/** Presses an arrow of the cube as the keyboard does: focused (which shows it), then Enter. */
+async function pressArrow(canvasElement: HTMLElement, name: string) {
+  const arrow = await within(canvasElement).findByRole('button', { name });
+  arrow.focus();
+  await userEvent.keyboard('{Enter}');
+}
+
 /**
- * #280: looking straight at a face, the others are behind it. The arrows around the cube and the four edges of the
- * face in front lead to the neighbours: here +X is pressed, then its right edge shows −Z, then the up arrow +Y.
- * The story ends face-on, so the runner checks the edges too (axe, their captions).
+ * #280, #287: looking straight at a face, the others are behind it. The arrows on the cube's edge lead to the
+ * neighbours: here +X, then −Z, then +Y (over the top). Only the face in front is labelled, level on the screen.
+ * The story ends face-on, so the runner checks the arrows too (axe, their captions).
  */
 export const ViewCubeNeighbours: Story = {
+  tags: ['webgl-render'],
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    await openCube(canvasElement);
+    // The default 3/4 view: the arrows step from the nearest face, +Z – the only label shown.
+    await expect(facing(canvasElement)).toEqual(['+z']);
+    await expectCubeApart(canvasElement);
+    await pressArrow(canvasElement, 'Vpravo: pohled z +X');
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +X'), { timeout: 10_000 });
+    await waitFor(() => expect(facing(canvasElement)).toEqual(['+x']), { timeout: 10_000 });
+    await expectCubeApart(canvasElement);
+    await pressArrow(canvasElement, 'Vpravo: pohled z −Z');
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z −Z'), { timeout: 10_000 });
+    await pressArrow(canvasElement, 'Nahoru: pohled z +Y');
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Y'), { timeout: 10_000 });
+    // Over the top from −Z: the top label is turned level, not upside down.
+    await waitFor(() => expect(facing(canvasElement)).toEqual(['+y']), { timeout: 10_000 });
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/** #287: "Výchozí pohled" at the cube flies the camera back to the default 3/4 view, where +Z is in front. */
+export const ViewCubeReset: Story = {
   tags: ['webgl-render'],
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
       timeout: 30_000,
     });
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
-    const edges = () => [...cube.querySelectorAll<HTMLElement>('[data-edge]')];
-    // The default 3/4 view: no edges (the neighbours are visible), the arrows step from the nearest face, +Z.
-    await expect(edges()).toHaveLength(0);
-    await expectCubeApart(canvasElement);
-    await userEvent.click(page.getByRole('button', { name: 'Vpravo: pohled z +X' }));
-    // The front face first: the flight passes +Z almost face-on, where the edges show for a moment.
+    await openCube(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Pohled z +X' }));
     await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +X'), { timeout: 10_000 });
-    await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
-    // Each edge is a 24 px strip across the face's side and takes the pointer itself.
-    for (const edge of edges()) {
-      const r = edge.getBoundingClientRect();
-      await expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
-      await expectWhole(edge);
-    }
-    await expectCubeApart(canvasElement);
-    const rightEdge = cube.querySelector<HTMLElement>('[data-edge="right"]')!;
-    await expect(rightEdge).toHaveAttribute('aria-label', 'Pravá hrana: pohled z −Z');
-    await userEvent.click(rightEdge);
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z −Z'), { timeout: 10_000 });
-    await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
-    await userEvent.click(await page.findByRole('button', { name: 'Nahoru: pohled z +Y' }));
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Y'), { timeout: 10_000 });
-    await waitFor(() => expect(edges()).toHaveLength(4), { timeout: 10_000 });
+    await userEvent.click(page.getByRole('button', { name: 'Výchozí pohled' }));
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Z'), { timeout: 10_000 });
+    await expect(facing(canvasElement)).toEqual(['+z']);
     (document.activeElement as HTMLElement | null)?.blur();
   },
 };
 
-/** Phone (393 px): the comboboxes above the model, the cube and the appearance toggle over its top corners. */
+/**
+ * Phone (393 px): the comboboxes above the model, the appearance toggle over its top left corner and – #287 – the cube
+ * folded to its 2.5rem orientation icon in the top right one, so it covers neither the model nor the area list; a tap
+ * opens it.
+ */
 export const Phone: Story = {
   tags: ['webgl-render', 'viewport-393'],
   render: (args) => <WithTextureSwitch {...args} />,
@@ -316,9 +367,38 @@ export const Phone: Story = {
     const model = (await page.findByRole('application')).getBoundingClientRect();
     const pickers = page.getByTestId('scene-pickers').getBoundingClientRect();
     await expect(pickers.bottom).toBeLessThanOrEqual(model.top + 1);
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).getBoundingClientRect();
+    const group = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    await expect(page.getByRole('button', { name: 'Zobrazit kostku pohledů' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    const icon = group.getBoundingClientRect();
+    await expect(icon.top).toBeGreaterThanOrEqual(model.top - 1);
+    await expect(icon.right).toBeLessThanOrEqual(model.right + 1);
+    await expectCubeApart(canvasElement);
+    await openCube(canvasElement);
+    const cube = group.getBoundingClientRect();
     await expect(cube.top).toBeGreaterThanOrEqual(model.top - 1);
     await expect(cube.right).toBeLessThanOrEqual(model.right + 1);
+    await expectCubeApart(canvasElement);
+  },
+};
+
+/** #287, 320 px: the folded cube is the icon alone; opened, the block (96 px) still leaves most of the model free. */
+export const PhoneCube320: Story = {
+  tags: ['webgl-render', 'viewport-320'],
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const model = (await page.findByRole('application')).getBoundingClientRect();
+    await expectCubeApart(canvasElement);
+    await openCube(canvasElement);
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).getBoundingClientRect();
+    // Opened by the user, the 96 px block is a third of a 286 px model's width but an eighth of its area at most, in its
+    // top right corner (the open cube is a choice; by default it is the icon).
+    await expect(Math.max(cube.width, cube.height)).toBeLessThanOrEqual(97);
+    await expect((cube.width * cube.height) / (model.width * model.height)).toBeLessThanOrEqual(1 / 8);
+    await expect(cube.right).toBeLessThanOrEqual(model.right + 1);
+    await expect(cube.top).toBeGreaterThanOrEqual(model.top - 1);
     await expectCubeApart(canvasElement);
   },
 };
@@ -369,7 +449,13 @@ async function expectWhole(element: HTMLElement) {
   for (const [x, y] of points) {
     const hit = document.elementFromPoint(x, y);
     const name = element.getAttribute('aria-label') ?? element.tagName;
-    await expect(hit && element.contains(hit), `${name} at ${Math.round(x)},${Math.round(y)}`).toBe(true);
+    // What lies there instead, named, so a failure says what covers the element.
+    const covering = hit?.closest('[aria-label]');
+    const box = covering?.getBoundingClientRect();
+    const over = `${covering?.getAttribute('aria-label') ?? hit?.tagName ?? 'nothing'}${box ? ` ${Math.round(box.left)}..${Math.round(box.right)} × ${Math.round(box.top)}..${Math.round(box.bottom)}` : ''}`;
+    await expect(hit && element.contains(hit), `${name} at ${Math.round(x)},${Math.round(y)} (hit: ${over})`).toBe(
+      true,
+    );
   }
 }
 
@@ -479,6 +565,8 @@ export const AppearancePhone320: Story = {
   render: (args) => <WithTextureSwitch {...args} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    // #287: folded by default on a phone; opened, the panel still starts below the whole block.
+    await openCube(canvasElement);
     await openAppearance(canvasElement);
     await expectAppearanceUnobscured(canvasElement);
     const model = (await page.findByRole('application')).getBoundingClientRect();

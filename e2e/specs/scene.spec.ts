@@ -278,12 +278,13 @@ test(
 
 // #255: on a phone (iPhone 16, 393 px; and 320 px) the model is a full-width square and the control panel starts
 // folded below it – the model is never covered or squeezed by the pad; light and dark pass axe, no horizontal scroll.
+// #287: the view cube starts folded to an orientation icon there.
 for (const [width, colorScheme] of [
   [393, 'light'],
   [320, 'dark'],
 ] as const) {
   test(
-    `phone ${width} px (${colorScheme}): full-width model, folded controls below it`,
+    `phone ${width} px (${colorScheme}): full-width model, folded controls below it, folded view cube`,
     { tag: ['@models', '@stack'] },
     async ({ page, context }) => {
       await page.setViewportSize({ width, height: 852 });
@@ -298,6 +299,30 @@ for (const [width, colorScheme] of [
       expect(canvas.width).toBeGreaterThan(width - 80);
       expect(canvas.height).toBeGreaterThanOrEqual(canvas.width - 1);
       expect(controls.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1); // below, not over the model
+      // #287: the view cube starts folded to its orientation icon (about 2.5rem) over the model's top right corner –
+      // below the comboboxes, so it covers neither them nor the model – and a tap opens it.
+      const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
+      const cubeToggle = cube.getByRole('button', { name: texts.viewer.controls.cubeShow });
+      await expect(cubeToggle).toHaveAttribute('aria-expanded', 'false');
+      const front = cube.getByRole('button', { name: texts.viewer.controls.viewFrom.replace('{axis}', '+Z') });
+      await expect(front).toBeHidden();
+      const icon = (await cube.boundingBox())!;
+      const pickers = (await page.getByTestId('scene-pickers').boundingBox())!;
+      expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(41);
+      expect(icon.y).toBeGreaterThanOrEqual(pickers.y + pickers.height - 1);
+      expect(icon.y).toBeGreaterThanOrEqual(canvas.y - 1);
+      expect(icon.x + icon.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
+      await cubeToggle.click();
+      await expect(front).toBeVisible();
+      await expect(cube.getByRole('button', { name: texts.viewer.controls.cubeHide })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      // Opened (the user's choice), the 96 px block covers an eighth of the model's area at most – at 320 px a third of its
+      // width; axe below sees it open.
+      const opened = (await cube.boundingBox())!;
+      expect(Math.max(opened.width, opened.height)).toBeLessThanOrEqual(97);
+      expect((opened.width * opened.height) / (canvas.width * canvas.height)).toBeLessThanOrEqual(1 / 8);
       // #268: folded, the controls are one bar – the toggle and fullscreen.
       await expect(page.getByRole('button', { name: texts.viewer.controls.fullscreen })).toBeVisible();
       await toggle.click();
@@ -367,7 +392,7 @@ const settledShot = async (page: Page) => {
 };
 
 // #268 keyboard only on the seeded model: from the area combobox Tab walks the rest of the stage (appearance, the view
-// cube's faces and arrows, the panel – closed by default since #280, opened here from the keyboard) and leaves it, Shift+Tab comes back to the canvas (no trap either way), the canvas keys pan
+// cube's faces, arrows, reset and toggle, the panel – closed by default since #280, opened here from the keyboard) and leaves it, Shift+Tab comes back to the canvas (no trap either way), the canvas keys pan
 // and pick preset views (VUI: Shift + B too), O and the panel's "Zaměřit oblast" fly to the selected area (the viewer's
 // mark counts the arrivals), F enters and leaves fullscreen.
 test(
@@ -406,21 +431,25 @@ test(
     await areaCombobox(page, texts.viewer.areas.label).focus();
 
     // Tab from the combobox walks the rest of the stage and leaves it; nothing is visited twice.
+    // Each element is marked when visited (#287: two buttons share a name – "Výchozí pohled" at the cube and in the
+    // panel – so names cannot tell a second visit).
     const here = () =>
       page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
         const name = el ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.textContent ?? ''}` : '';
-        return { name, inStage: !!el?.closest('[data-tip-bounds]') };
+        const seen = !!el?.hasAttribute('data-e2e-visited');
+        el?.setAttribute('data-e2e-visited', '');
+        return { name, seen, inStage: !!el?.closest('[data-tip-bounds]') };
       });
     const visited: string[] = [];
     for (let i = 0; i < 60; i++) {
       await page.keyboard.press('Tab');
-      const { name, inStage } = await here();
+      const { name, seen, inStage } = await here();
       if (!inStage) break;
+      expect(seen, `visited twice: ${name} (after ${visited.join(' | ')})`).toBe(false);
       visited.push(name);
     }
     expect((await here()).inStage, 'Tab never left the stage').toBe(false);
-    expect(new Set(visited).size, `visited twice: ${visited.join(' | ')}`).toBe(visited.length);
     expect(visited).toContain(`BUTTON:${texts.viewer.appearance.show}`);
     for (const axis of ['+X', '−X', '+Y', '−Y', '+Z', '−Z']) {
       expect(visited).toContain(`BUTTON:${texts.viewer.controls.viewFrom.replace('{axis}', axis)}`);
@@ -430,6 +459,9 @@ test(
       const prefix = `BUTTON:${arrow.slice(0, arrow.indexOf('{axis}'))}`;
       expect(visited.filter((name) => name.startsWith(prefix))).toHaveLength(1);
     }
+    // #287: "Výchozí pohled" at the cube (and in the panel) and the cube's toggle.
+    expect(visited.filter((name) => name === `BUTTON:${texts.viewer.controls.reset}`)).toHaveLength(2);
+    expect(visited).toContain(`BUTTON:${texts.viewer.controls.cubeHide}`);
     expect(visited).toContain(`BUTTON:${texts.viewer.controls.panMode}`);
     expect(visited).toContain(`BUTTON:${texts.viewer.controls.focusArea}`);
     // Shift+Tab comes back through the stage to the canvas.
@@ -480,8 +512,10 @@ test(
 );
 
 // VUI: the view cube in the scene's top right corner turns with the camera; a press on a face shows the model from
-// that axis, and then that face is the one in front (the middle of the cube belongs to it). #280: looking straight at
-// a face the others are behind it – its edges (mouse) and the arrows around the cube (mouse, keyboard) lead on.
+// that axis, and then that face is the one in front (the middle of the cube belongs to it). #280, #287: looking straight
+// at a face the others are behind it – the arrows on the cube's edge (shown while the pointer is over the cube or the
+// focus in it; mouse and keyboard) lead on. #287 at 1280 px: one compact block with "Výchozí pohled", only the face in
+// front labelled.
 test(
   'the view cube: a face shows the model from its axis and then faces the viewer',
   // In every engine (DEVCR m6): the faces are CSS 3D (preserve-3d, backface-visibility), hit-tested by each browser.
@@ -489,6 +523,7 @@ test(
   async ({ page, context, browserName }) => {
     // Headless Firefox on the GPU-less runner has no WebGL 2 (see the test above): no scene, so no cube to press.
     test.skip(browserName === 'firefox', 'no WebGL 2 in headless Firefox on the runner');
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await useSession(context, 'alice');
     await page.goto(seededPath());
@@ -504,47 +539,67 @@ test(
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
         return hit?.getAttribute('aria-label') ?? null;
       });
+    const labelled = () =>
+      cube.evaluate((root) => [...root.querySelectorAll('[data-axis][data-facing]')].map((f) => f.textContent));
     const name = (axis: string) => texts.viewer.controls.viewFrom.replace('{axis}', axis);
-    // The default view looks from the front left: +Z is in the middle of the cube.
+    // #287: open on a wide stage, one compact block (96 px; 136 px and a toggle beside it before).
+    await expect(cube).toHaveAttribute('data-open', 'true');
+    const block = (await cube.boundingBox())!;
+    expect(Math.max(block.width, block.height)).toBeLessThanOrEqual(97);
+    // The default view looks from the front left: +Z is in the middle of the cube, and the only face labelled.
     expect(await frontFace()).toBe(name('+Z'));
+    expect(await labelled()).toEqual(['+Z']);
     const before = await settledShot(page);
-    // The −X face is visible on the left in the default view: press it where it is drawn – and that point must be
-    // the face itself, not the canvas, another face or an overlay (a face that looks pressable but is not).
-    await showCube();
-    // Exact: the left arrow is named after the same view ("Vlevo: pohled z −X", #280).
-    const minusX = (await cube.getByRole('button', { name: name('−X'), exact: true }).boundingBox())!;
-    const press = { x: minusX.x + minusX.width / 3, y: minusX.y + minusX.height / 2 };
-    const hit = await page.evaluate(({ x, y }) => {
-      const element = document.elementFromPoint(x, y);
-      return element ? (element.getAttribute('aria-label') ?? `${element.tagName}.${element.className}`) : null;
-    }, press);
-    expect(hit, `what lies at the −X face (${Math.round(press.x)}, ${Math.round(press.y)})`).toBe(name('−X'));
-    await page.mouse.click(press.x, press.y);
-    await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
-    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
-    // #280: straight at −X no other face can be pressed. The right edge of the face in front leads to +Z…
-    // The edges are pointer targets only (hidden from assistive technology: the arrows are the same commands).
-    const edge = async (side: 'up' | 'left' | 'right' | 'down', axis: string) => {
-      const strip = cube.locator(`[data-edge="${side}"]`);
-      await expect(strip).toHaveAttribute('aria-label', texts.viewer.controls.edge[side].replace('{axis}', axis));
-      await expect(strip).toHaveAttribute('aria-hidden', 'true');
-      return strip;
+    // The pointer over the cube shows the arrows on its edge; they lie over the edges of the side faces.
+    const pointAtCube = async () => {
+      await showCube();
+      const box = (await cube.getByTestId('view-cube').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     };
+    await pointAtCube();
     const arrow = (side: 'up' | 'left' | 'right' | 'down', axis: string) =>
       cube.getByRole('button', { name: texts.viewer.controls.neighbour[side].replace('{axis}', axis), exact: true });
-    await showCube();
-    await (await edge('right', '+Z')).click();
-    await expect.poll(frontFace, { message: 'the right edge of −X did not lead to +Z' }).toBe(name('+Z'));
-    // …and from +Z every neighbour is one step away, by mouse (arrow) and by keyboard (Enter on an arrow), each time
-    // back through the edge or arrow that the new view offers.
-    await showCube();
+    await expect(arrow('left', '−X')).toHaveCSS('opacity', '1');
+    // The −X face is visible on the left in the default view: press it where it is drawn and nothing else lies – that
+    // point must be the face itself, not the canvas, another face, an arrow or an overlay (a face that looks pressable
+    // but is not). Exact: the left arrow is named after the same view ("Vlevo: pohled z −X", #280).
+    const minusX = (await cube.getByRole('button', { name: name('−X'), exact: true }).boundingBox())!;
+    const press = await page.evaluate(
+      ({ box, label }) => {
+        for (let fx = 0.2; fx <= 0.8; fx += 0.1) {
+          for (let fy = 0.2; fy <= 0.8; fy += 0.1) {
+            const x = box.x + box.width * fx;
+            const y = box.y + box.height * fy;
+            if (document.elementFromPoint(x, y)?.getAttribute('aria-label') === label) return { x, y };
+          }
+        }
+        return null;
+      },
+      { box: minusX, label: name('−X') },
+    );
+    expect(press, 'no point of the −X face is free to press').not.toBeNull();
+    await page.mouse.click(press!.x, press!.y);
+    await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
+    await expect.poll(labelled, { message: 'the face in front is not the one labelled' }).toEqual(['−X']);
+    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
+    // #280: straight at −X no other face can be pressed. The right arrow leads to +Z…
+    await pointAtCube();
+    await arrow('right', '+Z').click();
+    await expect.poll(frontFace, { message: 'the right arrow of −X did not lead to +Z' }).toBe(name('+Z'));
+    // …and from +Z every neighbour is one step away, by mouse and by keyboard (Enter on an arrow).
+    await pointAtCube();
     await arrow('up', '+Y').click();
     await expect.poll(frontFace, { message: 'the up arrow of +Z did not lead to +Y' }).toBe(name('+Y'));
-    await showCube();
-    // Over the top and back: up from +Z arrives with +Z below (not the fixed top view), so the bottom edge returns.
-    await (await edge('down', '+Z')).click();
-    await expect.poll(frontFace, { message: 'the bottom edge of +Y did not lead back to +Z' }).toBe(name('+Z'));
+    // Over the top: +Y is labelled, turned level (the camera came with +Z below).
+    await expect.poll(labelled).toEqual(['+Y']);
+    await pointAtCube();
+    // Over the top and back: up from +Z arrives with +Z below (not the fixed top view), so the down arrow returns.
+    await arrow('down', '+Z').click();
+    await expect.poll(frontFace, { message: 'the down arrow of +Y did not lead back to +Z' }).toBe(name('+Z'));
+    // The keyboard: the mouse leaves the cube, the focus shows the arrows.
+    await page.mouse.move(0, 0);
     await arrow('left', '−X').focus();
+    await expect(arrow('left', '−X')).toHaveCSS('opacity', '1');
     await page.keyboard.press('Enter');
     await expect.poll(frontFace, { message: 'Enter on the left arrow of +Z did not lead to −X' }).toBe(name('−X'));
     await expect(arrow('left', '−Z')).toBeFocused();
@@ -557,6 +612,14 @@ test(
     await arrow('up', '−Z').focus();
     await page.keyboard.press('Enter');
     await expect.poll(frontFace, { message: 'Enter on the up arrow of −Y did not lead back to −Z' }).toBe(name('−Z'));
+    // #287: "Výchozí pohled" at the cube flies back to the default view (+Z in front again).
+    await cube.getByRole('button', { name: texts.viewer.controls.reset }).click();
+    await expect.poll(frontFace, { message: '"Výchozí pohled" at the cube did not reset the view' }).toBe(name('+Z'));
+    // The cube folds to its orientation icon and opens again.
+    await cube.getByRole('button', { name: texts.viewer.controls.cubeHide }).click();
+    await expect(cube.getByRole('button', { name: name('+Z'), exact: true })).toBeHidden();
+    await cube.getByRole('button', { name: texts.viewer.controls.cubeShow }).click();
+    await expect.poll(frontFace).toBe(name('+Z'));
     // A drag beside the cube (not on a face) still turns the model.
     const moved = await settledShot(page);
     await showCube();

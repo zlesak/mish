@@ -7,6 +7,7 @@ import type { CameraActions } from '../scene/CameraActions';
 import { renderWithI18n } from '../test/i18n';
 import { useRef } from 'react';
 import { useFullscreen } from './fullscreen';
+import { TIP_DELAY_MS } from './useHoverIntent';
 import { ViewerControls, type ViewerControlsProps } from './ViewerControls';
 
 // Ported from the old core/GUIManager.test.ts (10 tests). The DOM panel with Czech literals became a React component
@@ -60,6 +61,12 @@ const padLabels = [
   'Oddálit',
   'Výchozí pohled',
 ];
+
+/** The tooltip shows when the mouse rests (useHoverIntent), not at once: hover and wait that long. */
+async function hoverAndRest(element: Element) {
+  await userEvent.hover(element);
+  await act(() => new Promise((resolve) => setTimeout(resolve, TIP_DELAY_MS + 50)));
+}
 
 describe('ViewerControls (old GUIManager)', () => {
   it('collapses and expands the panel', async () => {
@@ -185,7 +192,7 @@ describe('ViewerControls (old GUIManager)', () => {
     }
     const zoomIn = screen.getByRole('button', { name: 'Přiblížit' });
     expect(tipOf(zoomIn)!.hidden).toBe(true);
-    await userEvent.hover(zoomIn);
+    await hoverAndRest(zoomIn);
     expect(tipOf(zoomIn)!.hidden).toBe(false);
     // WCAG 1.4.13: dismissible without moving the pointer.
     await userEvent.keyboard('{Escape}');
@@ -257,7 +264,7 @@ describe('ViewerControls (old GUIManager)', () => {
     it('pressing the toggle hides its tooltip (its name and size change; no stale, re-measured tooltip)', async () => {
       await setup({}, { open: false });
       const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
-      await userEvent.hover(toggle);
+      await hoverAndRest(toggle);
       const tip = () =>
         screen
           .getByRole('button', { name: /ovládání modelu/ })
@@ -665,7 +672,7 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
     await openPanel();
     const button = await screen.findByRole('button', { name: 'Otočit vpravo' });
     const tip = button.closest('[data-tip-anchor]')!.querySelector<HTMLElement>('[data-tooltip]')!;
-    await userEvent.hover(button); // shown by hover: -50 px at the right edge
+    await hoverAndRest(button); // shown by hover: -50 px at the right edge
     expect(tip.style.getPropertyValue('--tip-shift')).toBe('-50px');
     anchorLeft = 100; // the layout changed (narrow ↔ wide) while it stays shown
     act(() => button.focus());

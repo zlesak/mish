@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
+import { useHoverIntent } from './useHoverIntent';
 import { Button } from '@mish/ui/button';
 import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ShortcutCommand } from '../scene/CameraActions';
 import styles from './ModelViewer.module.css';
@@ -124,7 +125,7 @@ export function IconButton({
 }: IconButtonProps) {
   const { t } = useTranslation('viewer');
   const tip = shortcut ? t('controls.shortcut', { label, key: SHORTCUT_LABELS[shortcut] }) : label;
-  const [hovered, setHovered] = useState(false);
+  const { hovered, handlers: hoverHandlers } = useHoverIntent();
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const visible = (hovered || focused) && !dismissed;
@@ -179,11 +180,11 @@ export function IconButton({
       ref={anchorRef}
       className={styles.tipAnchor}
       data-tip-anchor=""
-      onPointerEnter={() => {
-        setHovered(true);
+      {...hoverHandlers}
+      onPointerEnter={(event) => {
+        hoverHandlers.onPointerEnter(event);
         setDismissed(false);
       }}
-      onPointerLeave={() => setHovered(false)}
     >
       <Button
         variant="secondary"
@@ -195,7 +196,8 @@ export function IconButton({
         aria-label={label}
         className={className}
         onFocusChange={(isFocused) => {
-          setFocused(isFocused);
+          // A mouse press focuses the button too: its tooltip is for the keyboard focus only (the pointer has its own).
+          setFocused(isFocused && !!anchorRef.current?.querySelector(':focus-visible'));
           if (isFocused) setDismissed(false);
         }}
       >

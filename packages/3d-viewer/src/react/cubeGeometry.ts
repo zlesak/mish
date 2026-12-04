@@ -153,3 +153,38 @@ export function cubeTransform(turn: CameraTurn): string {
 export function faceTransform(face: CubeFace): string {
   return `${matrix3d(face.right, face.down, face.normal)} translateZ(var(--cube-half))`;
 }
+
+/**
+ * How squarely a face has to look at the camera to show its label (#287): the cosine of at most 41° off its axis. Text
+ * on a face seen more steeply is squashed (the +Y top in the default view to a sliver), so it stays blank – the face
+ * is still named by its caption and `aria-label`. Two faces cannot both reach it (cos² 41° · 2 > 1): one label at most.
+ */
+const LABEL_FACING = 0.75;
+
+/** The one face label the cube shows and its turn in the face's plane that makes it read level on the screen. */
+export interface CubeLabel {
+  preset: ViewPreset;
+  /** Clockwise, in (−180, 180]: the label's right then points along the screen's right. */
+  degrees: number;
+}
+
+/** Which face label to show for this camera orientation, and how to turn it (#287); `null` when none faces it. */
+export function cubeLabel(turn: CameraTurn): CubeLabel | null {
+  const m = cubeMatrix(turn);
+  const screen = (v: Vec3): Vec3 => [
+    m[0]! * v[0] + m[4]! * v[1] + m[8]! * v[2],
+    m[1]! * v[0] + m[5]! * v[1] + m[9]! * v[2],
+    m[2]! * v[0] + m[6]! * v[1] + m[10]! * v[2],
+  ];
+  const face = CUBE_FACES.find((f) => screen(f.normal)[2] >= LABEL_FACING);
+  if (!face) return null;
+  // The label's right is cos θ · right + sin θ · down in the face: level on the screen when its screen y is 0.
+  const [rx, ry] = screen(face.right);
+  const [dx, dy] = screen(face.down);
+  let theta = Math.atan2(-ry, dy);
+  if (Math.cos(theta) * rx + Math.sin(theta) * dx < 0) theta += Math.PI;
+  let degrees = (theta * 180) / Math.PI;
+  if (degrees > 180) degrees -= 360;
+  if (degrees <= -180) degrees += 360;
+  return { preset: face.preset, degrees: Number(degrees.toFixed(3)) + 0 };
+}

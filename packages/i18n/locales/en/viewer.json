@@ -29,15 +29,11 @@
       "right": "Right: view from {axis}",
       "down": "Down: view from {axis}"
     },
-    "edge": {
-      "up": "Top edge: view from {axis}",
-      "left": "Left edge: view from {axis}",
-      "right": "Right edge: view from {axis}",
-      "down": "Bottom edge: view from {axis}"
-    },
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
-    "shortcut": "{label} ({key})"
+    "shortcut": "{label} ({key})",
+    "cubeHide": "Hide view cube",
+    "cubeShow": "Show view cube"
   },
   "appearance": {
     "show": "Show appearance",

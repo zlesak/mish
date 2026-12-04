@@ -1,6 +1,7 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import type { CameraActions } from '../scene/CameraActions';
+import { ViewCube } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
@@ -134,6 +135,60 @@ export const Mobile: Story = {
     await expect(page.getByRole('button', { name: 'Posun místo otáčení' })).toBeVisible();
     await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     // The pressed toggle hides its tooltip until focus moves (#255); leave the focus so the runner sees every tooltip.
+    toggle.blur();
+  },
+};
+
+/**
+ * #287, desktop: with the view cube, as in the viewer – the cube's compact block top right (96 px: the cube, its arrows
+ * on the edge, "Výchozí pohled" and the toggle in its corners), the camera panel bottom right, apart from each other.
+ */
+export const WithViewCube: Story = {
+  render: (args) => (
+    <>
+      <ViewCube actions={args.actions ?? null} />
+      <ViewerControls {...args} />
+    </>
+  ),
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement);
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    await expect(cube).toHaveAttribute('data-open', 'true');
+    const block = cube.getBoundingClientRect();
+    await expect(Math.max(block.width, block.height)).toBeLessThanOrEqual(97);
+    await userEvent.click(within(cube).getByRole('button', { name: 'Výchozí pohled' }));
+    await expect(args.actions?.reset).toHaveBeenCalledTimes(1);
+    await openPanel(canvasElement);
+    const panel = page.getByRole('group', { name: 'Ovládání modelu' }).getBoundingClientRect();
+    await expect(panel.top).toBeGreaterThanOrEqual(block.bottom);
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
+/**
+ * #287, 320 px: the stage is narrower than 40rem, so the cube starts folded to a 2.5rem orientation icon over the
+ * model's top right corner; a tap opens it. The camera bar stays below the model.
+ */
+export const WithViewCube320: Story = {
+  tags: ['viewport-320'],
+  render: WithViewCube.render,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const model = page.getByTestId('canvas-placeholder').getBoundingClientRect();
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const toggle = within(cube).getByRole('button', { name: 'Zobrazit kostku pohledů' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const icon = cube.getBoundingClientRect();
+    await expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(41);
+    await expect(icon.right).toBeLessThanOrEqual(model.right + 1);
+    await userEvent.click(toggle);
+    await expect(within(cube).getByRole('button', { name: 'Pohled z +Z' })).toBeVisible();
+    // Opened, the 96 px block is an eighth of the model's area at most (a third of its width at 320 px).
+    const open = cube.getBoundingClientRect();
+    await expect(Math.max(open.width, open.height)).toBeLessThanOrEqual(97);
+    await expect((open.width * open.height) / (model.width * model.height)).toBeLessThanOrEqual(1 / 8);
+    const bar = page.getByRole('group', { name: 'Ovládání modelu' });
+    await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     toggle.blur();
   },
 };

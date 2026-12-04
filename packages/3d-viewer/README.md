@@ -124,34 +124,39 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   do `transform` (bez renderu Reactu za snímek). Stěny jsou tlačítka „Pohled z +X“ … „Pohled z −Z“ a letí jako
   předvolby (`actions.view`). Odvrácené stěny jsou skryté a neberou kliknutí; tažení vedle kostky dál otáčí modelem.
   Všech šest stěn je v pevném pořadí v Tabu; fokus na odvrácené stěně ukáže rámeček kolem kostky a popisek se jménem
-  a klávesou (Escape ho skryje). Kostka má asi 96 px (stěna zpředu 4rem, popisky velikosti h3), nejbližší stěna nikdy
-  méně než 4rem/√3 ≈ 37 px. Šikmo viděná stěna může být jen proužek (ve výchozím pohledu +Y, asi 94 × 16 px): přijatá
-  výjimka WCAG 2.5.8 (rovnocenný ovládací prvek) – každá stěna je v Tabu a má klávesu (P, B, H, Z, Shift + B,
-  Shift + H).
-- **Sousední stěny (#280).** Při pohledu přesně na jednu stěnu jsou ostatní za ní a nedalo se na ně kliknout. Na
-  sousedy vedou dvě cesty, obě pojmenované podle cíle („Vlevo: pohled z −X“):
-  - čtyři **šipky kolem kostky** (24 × 44 px, v Tabu za stěnami, popisek jako u stěn). Počítá je
-    `cubeNavigation(turn)`: stěna nejblíž k divákovi a čtyři stěny za jejími stranami tak, jak jsou na obrazovce.
-    Ze šikmého pohledu se krokuje **od nejbližší stěny** (ne „nejdřív zarovnat“), takže každý stisk změní pohled.
-  - čtyři **hrany přední stěny** jako tlačítka, jen když je pohled čelní (do 11° od osy a strany rovně – víc než
-    jeden krok klávesnice 7,5°, méně než dva; jinak jsou sousední stěny vidět a kliká se na ně). Pruh 24 × 40 px přes
-    hranu, bez rohů (tam by se dva pruhy překrývaly). Jsou jen pro ukazatel (`tabIndex=-1`: šipky jsou tytéž příkazy,
-    Tab by stavěl dvakrát), stisk nebere fokus; hrana, která fokus přesto má, ho předá své šipce, protože s koncem
-    čelního pohledu zmizí. Během letu přes jinou stěnu se hrany na okamžik ukážou.
-  - **Přes póly (±Y)**: krok šipkou nebo hranou říká, ze které stěny jde (`view(preset, from)`, `viewDirection`).
+  a klávesou (Escape ho skryje). Od #287 je kostka menší: stěna zpředu 3rem (dřív 4rem), nejbližší stěna nikdy
+  méně než 3rem/√3 ≈ 28 px. Šikmo viděná stěna může být jen proužek: přijatá výjimka WCAG 2.5.8 (rovnocenný ovládací
+  prvek) – každá stěna je v Tabu a má klávesu (P, B, H, Z, Shift + B, Shift + H). Kostka je poloprůhledná.
+- **Čitelné popisky stěn (#287).** Text se nikdy nedeformuje: popisek ukazuje jen stěna, která je čelem ke kameře
+  (do 41° od své osy, `cubeLabel(turn)` – dvě stěny to splnit nemohou), a je v rovině stěny pootočený tak, aby se
+  četl vodorovně, i na horní a dolní stěně po kroku přes pól. Kostka ho zapisuje přímo do DOM spolu s `transform`
+  (`data-facing`, `--label-turn`). Ostatní stěny jsou bez textu, jméno mají dál v `aria-label` a v popisku kostky.
+- **Sousední stěny (#280, #287).** Při pohledu přesně na jednu stěnu jsou ostatní za ní a nedalo se na ně kliknout.
+  Na sousedy vedou čtyři **šipky na okraji kostky** (24 × 44 px na hranách jejího pole, v Tabu za stěnami, popisek
+  jako u stěn), pojmenované podle cíle („Vlevo: pohled z −X“). Ukážou se, když je ukazatel nad kostkou nebo je v ní
+  fokus; do té doby jsou průhledné a nechávají kliknutí na stěnu pod sebou. Na dotyku (`pointer: coarse`) zůstávají
+  skryté (dotyk modelem otáčí tažením, stěny jdou dál stisknout); fokus z klávesnice šipku ukáže i tam. Od #287
+  nahrazují i dřívější samostatné šipky kolem kostky a pruhy na hranách přední stěny (stejné příkazy, v malé kostce
+  by se překrývaly). Kam šipky vedou, počítá `cubeNavigation(turn)`: stěna nejblíž k divákovi a čtyři stěny za jejími
+  stranami tak, jak jsou na obrazovce. Ze šikmého pohledu se krokuje **od nejbližší stěny** (ne „nejdřív zarovnat“),
+  takže každý stisk změní pohled.
+  - **Přes póly (±Y)**: krok šipkou říká, ze které stěny jde (`view(preset, from)`, `viewDirection`).
     Nahoru nebo dolů z boční stěny se kamera k pólu přiblíží o vlásek směrem k té stěně, takže stěna, ze které jste
     přišli, je po „nahoru“ dole a po „dolů“ nahoře: opačná šipka vrátí zpět, tatáž šipka podruhé pokračuje na
     protější stěnu a let je čisté naklonění (bez otočení o 180°). Vlevo a vpravo na pólu vede tam, kam z původní
     stěny. Klik na stěnu ±Y a klávesy H / Shift + H mají dál jednu pevnou orientaci (+z nahoře, #268). Let z pólu na
     protější stěnu se při pevném „nahoru“ kamery o 180° otočit musí.
   - **Stisk během letu** vychází z cíle letu (po dobu letu, `FLIGHT_MS`; dokud se kamera od cíle nevzdaluje – pak ji
-    převzal uživatel): dva rychlé stisky „Vpravo“ jsou dva kroky. Cílem je i stěna, na kterou se kliklo.
-  - Hrany jsou navíc `aria-hidden` (opakují šipky, s pohledem mizí). Popisek hrany, která zmizela pod ukazatelem,
-    se s koncem čelního pohledu zapomene. V nízké scéně (celá obrazovka v okně pod 360 px výšky, od 480 px šířky)
-    je popisek kostky vlevo od ní, aby nezakryl tlačítka otevřeného panelu.
-  Kostka se šipkami má 136 px (`--cube-block`); levý sloupec jí nechává šířku a úzký otevřený vzhled začíná pod ní.
-  S otevřeným panelem ovládání (172 px) se vejde i do nejnižší scény (20rem). React se překreslí jen při změně
-  sousedů, natočení jde dál rovnou do `transform`.
+    převzal uživatel): dva rychlé stisky „Vpravo“ jsou dva kroky. Cílem je i stěna, na kterou se kliklo, i výchozí
+    pohled. V nízké scéně (celá obrazovka v okně pod 360 px výšky, od 480 px šířky) je popisek kostky vlevo od ní,
+    aby nezakryl tlačítka otevřeného panelu.
+- **Jeden kompaktní blok (#287).** Kostka, šipky, malé tlačítko **Výchozí pohled** (levý horní roh pole, táž akce
+  a klávesa R jako v panelu ovládání) a přepínač sbalení (pravý horní roh) jsou v poli 96 px (`--cube-block`; dřív
+  136 px a přepínač navíc). Sbalená kostka je jen ikona orientace 2,5rem. Scéna je kontejner (`container: stage`):
+  **pod 40rem její šířky** je kostka ve výchozím stavu sbalená (CSS nastaví `--cube-default: closed`, `ViewCube` ho
+  čte při změně velikosti scény) a rozbalí se klepnutím; dokud ji uživatel sám nesbalí nebo nerozbalí, výchozí stav
+  sleduje šířku scény, potom platí jeho volba. Levý sloupec nechává bloku šířku a úzký otevřený vzhled začíná pod
+  ním. React se překreslí jen při změně sousedů, natočení i popisky jdou dál rovnou do DOM.
 - **Panel ovládání (#280)** je na každé šířce **sbalený** do dvou tlačítek vpravo dole (na telefonu lišta pod
   modelem): přepínač s ikonou ovladače (`aria-expanded`/`aria-controls`, tooltip; na telefonu u sbalené lišty i text)
   a celá obrazovka, která je tak dostupná bez otevření. Otevřený má **jednu mřížku 3 × 3** místo dvou vedle sebe

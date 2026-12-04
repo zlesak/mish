@@ -1,5 +1,6 @@
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, type LucideIcon } from 'lucide-react';
+import { Axis3d, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import {
   ARIA_SHORTCUTS,
@@ -12,6 +13,7 @@ import {
   CUBE_DIRECTIONS,
   CUBE_FACES,
   DEFAULT_CAMERA_TURN,
+  cubeLabel,
   cubeNavigation,
   cubeTransform,
   faceTransform,
@@ -20,25 +22,27 @@ import {
   type CubeDirection,
   type CubeNavigation,
 } from './cubeGeometry';
+import { TIP_DELAY_MS } from './useHoverIntent';
+import { IconButton, PadIcon } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
 /** What the viewer tells the cube. */
 export interface ViewCubeHandle {
   /**
    * The camera turned: the cube follows. Its `transform` is written straight to the DOM (no React render per frame);
-   * React renders only when the turn changes where the arrows and edges lead (another face in front, face-on or not).
+   * React renders only when the turn changes where the arrows lead (another face in front).
    */
   turn(turn: CameraTurn): void;
 }
 
 export interface ViewCubeProps {
-  /** Camera operations of the scene; `null` before init (the faces, arrows and edges then do nothing). */
+  /** Camera operations of the scene; `null` before init (the faces, arrows and reset then do nothing). */
   actions: CameraActions | null;
   ref?: Ref<ViewCubeHandle>;
 }
 
-/** The control of the cube the caption describes: a face, an arrow or an edge. */
-type CubeControl = `face:${ViewPreset}` | `arrow:${CubeDirection}` | `edge:${CubeDirection}`;
+/** The control of the cube the caption describes: a face or an arrow. */
+type CubeControl = `face:${ViewPreset}` | `arrow:${CubeDirection}`;
 
 const ARROW_ICONS: Record<CubeDirection, LucideIcon> = {
   up: ChevronUp,
@@ -59,10 +63,31 @@ interface Destination {
 /** How alike two orientations are: 1 the same, less the further apart. */
 const nearness = (a: CameraTurn, b: CameraTurn) => Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
 
-const withoutEdge = (control: CubeControl | null) => (control?.startsWith('edge:') ? null : control);
-
 const sameNavigation = (a: CubeNavigation, b: CubeNavigation) =>
-  a.front === b.front && a.faceOn === b.faceOn && a.right === b.right && a.up === b.up;
+  a.front === b.front && a.right === b.right && a.up === b.up;
+
+/**
+ * Whether the stage is narrow, as the stylesheet's container query says (#287: `--cube-default: closed` below 40rem of
+ * the stage's width) – one breakpoint, kept in the CSS. Without layout (or the query) the cube is open.
+ */
+const startsClosed = (root: HTMLElement) =>
+  getComputedStyle(root).getPropertyValue('--cube-default').trim() === 'closed';
+
+/** Writes which face shows its label and the label's turn (#287) straight to the faces, like the cube's transform. */
+function writeLabels(faces: Partial<Record<ViewPreset, HTMLElement | null>>, turn: CameraTurn) {
+  const label = cubeLabel(turn);
+  for (const { preset } of CUBE_FACES) {
+    const face = faces[preset];
+    if (!face) continue;
+    if (label?.preset === preset) {
+      face.setAttribute('data-facing', '');
+      face.style.setProperty('--label-turn', `${label.degrees}deg`);
+    } else {
+      face.removeAttribute('data-facing');
+      face.style.removeProperty('--label-turn');
+    }
+  }
+}
 
 /**
  * The view cube (VUI, replaces the four preset view buttons of #268): the model's axes as a small cube in the top
@@ -73,25 +98,27 @@ const sameNavigation = (a: CubeNavigation, b: CubeNavigation) =>
  * drag next to the cube still turns the model. All six faces stay in the tab order (a fixed order, not one that changes
  * with the camera): a focused face may point away, so the cube shows its ring and a caption with the face's name and
  * key – the caption is visual only (`aria-hidden`), the name comes from `aria-label`, Escape hides it (WCAG 1.4.13).
+ * #287: only the face that looks at the camera shows its label, turned level (`cubeLabel`) – never a squashed text.
  *
- * #280: looking straight at a face, no other face can be pressed – they are behind it. Two ways lead to the
- * neighbours, both named by the view they go to ("Vlevo: pohled z −X"):
- * - four arrow buttons around the cube, always there and in the tab order. From an oblique view they step from the
- *   nearest face (`cubeNavigation`), so a press always changes the view;
- * - the four edges of the face in front, as buttons while the view is face-on. They are pointer targets only: out of
- *   the tab order and hidden from assistive technology (the arrows are the same commands; the edges come and go with
- *   the camera), and they never take the focus on a press; an edge focused by other means hands the focus to its
- *   arrow, because it goes away as soon as the camera leaves the face.
+ * #280, #287: looking straight at a face, no other face can be pressed – they are behind it. Four arrows on the edges
+ * of the cube's box lead to the neighbours, named by the view they go to ("Vlevo: pohled z −X"). They are always in
+ * the tab order and show while the pointer is over the cube or the focus is in it (CSS); for touch (`pointer: coarse`)
+ * they stay hidden and let taps through – a drag turns the model there. From an oblique view they step from the nearest
+ * face (`cubeNavigation`), so a press always changes the view.
  *
  * A step says which face it comes from (`view(preset, from)`): over the top or the bottom the camera arrives with
  * that face on the side it left by, so "up" then "down" comes back and "up" twice reaches the face behind. Pressed
  * while a flight is on its way, a step starts from the flight's destination: two quick presses are two steps.
+ *
+ * #287: "Výchozí pohled" (the camera panel's reset, key R) sits in a corner of the cube's box, the toggle in the other.
+ * Folded, the cube is one orientation icon. A stage narrower than 40rem (the stylesheet's container query) starts
+ * folded; until the user folds or opens it, the default follows the stage's width, then the choice stays.
  */
 export function ViewCube({ actions, ref }: ViewCubeProps) {
   const { t } = useTranslation('viewer');
   const cubeRef = useRef<HTMLDivElement>(null);
+  const facesRef = useRef<Partial<Record<ViewPreset, HTMLButtonElement | null>>>({});
   const turnRef = useRef<CameraTurn>(DEFAULT_CAMERA_TURN);
-  const arrowsRef = useRef<Partial<Record<CubeDirection, HTMLButtonElement | null>>>({});
   const [navigation, setNavigation] = useState(() => cubeNavigation(DEFAULT_CAMERA_TURN));
   const navigationRef = useRef(navigation);
   const destinationRef = useRef<Destination | null>(null);
@@ -99,11 +126,52 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
   const [pointed, setPointed] = useState<CubeControl | null>(null);
   const [focused, setFocused] = useState<CubeControl | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  // Collapsible like the camera panel: closed, only the orientation icon is left and the model is free. `chosen` is the
+  // user's own choice; before one, the stage's width decides (`narrow`).
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  const open = chosen ?? !narrow;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pointTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const shown = dismissed ? null : (focused ?? pointed);
 
+  // The stage's width, read again whenever the stage changes size (the first time before the first paint).
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const measure = () => setNarrow(startsClosed(root));
+    measure();
+    const stage = root.parentElement;
+    if (!stage || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  // On mount and whenever the cube comes back from collapsed: it shows the camera's current turn.
   useLayoutEffect(() => {
     if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turnRef.current);
-  }, []);
+    writeLabels(facesRef.current, turnRef.current);
+  }, [open]);
+
+  useEffect(() => () => clearTimeout(pointTimerRef.current), []);
+
+  // The caption comes after the pointer has rested (not while it passes or drags), and a leave that is never reported
+  // (the control goes away under a still pointer) is noticed as soon as the pointer is seen anywhere else.
+  useEffect(() => {
+    if (!pointed) return undefined;
+    const forget = () => setPointed(null);
+    const onMove = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || !rootRef.current?.contains(target)) forget();
+    };
+    document.addEventListener('pointermove', onMove);
+    window.addEventListener('blur', forget);
+    return () => {
+      document.removeEventListener('pointermove', onMove);
+      window.removeEventListener('blur', forget);
+    };
+  }, [pointed]);
 
   /** The destination of a flight still on its way, if there is one. */
   const flying = useCallback(() => {
@@ -113,23 +181,16 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
   }, []);
 
   /**
-   * Where the arrows and edges lead now – the one source of their names and of a press: the neighbours of a flight's
-   * destination while it is on its way (a second quick press means "once more", and the name says so), else of the
-   * view on screen. Whether the edges show is always what the screen shows. Renders only when something changed.
+   * Where the arrows lead now – the one source of their names and of a press: the neighbours of a flight's destination
+   * while it is on its way (a second quick press means "once more", and the name says so), else of the view on screen.
+   * Renders only when something changed.
    */
   const navigate = useCallback(() => {
-    const seen = cubeNavigation(turnRef.current);
     const destination = flying();
-    const next = destination ? { ...cubeNavigation(destination.turn), faceOn: seen.faceOn } : seen;
+    const next = cubeNavigation(destination ? destination.turn : turnRef.current);
     if (sameNavigation(next, navigationRef.current)) return;
     navigationRef.current = next;
     setNavigation(next);
-    // The edges unmount without a pointerleave or blur: one of them pointed at or focused is forgotten here, or its
-    // caption would come back with the next face-on view.
-    if (!next.faceOn) {
-      setPointed(withoutEdge);
-      setFocused(withoutEdge);
-    }
   }, [flying]);
 
   useImperativeHandle(
@@ -138,6 +199,7 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
       turn(turn) {
         turnRef.current = turn;
         if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turn);
+        writeLabels(facesRef.current, turn);
         // Turning away from where the last press was flying to: the user took the camera, the destination is void.
         const destination = destinationRef.current;
         if (destination) {
@@ -179,15 +241,6 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
       down: t('controls.neighbour.down', { axis }),
     }[direction];
   };
-  const edgeName = (direction: CubeDirection) => {
-    const axis = axisText(navigation[direction]);
-    return {
-      up: t('controls.edge.up', { axis }),
-      left: t('controls.edge.left', { axis }),
-      right: t('controls.edge.right', { axis }),
-      down: t('controls.edge.down', { axis }),
-    }[direction];
-  };
 
   /** Shows the caption of `control` while it is pointed at or holds the focus. */
   const captionOf = (control: CubeControl) => ({
@@ -196,18 +249,26 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
       setDismissed(false);
     },
     onBlur: () => setFocused((current) => (current === control ? null : current)),
-    onPointerEnter: () => {
-      setPointed(control);
-      setDismissed(false);
+    onPointerEnter: (event: ReactPointerEvent) => {
+      clearTimeout(pointTimerRef.current);
+      if (event.pointerType !== 'mouse' || event.buttons > 0) return;
+      pointTimerRef.current = setTimeout(() => {
+        setPointed(control);
+        setDismissed(false);
+      }, TIP_DELAY_MS);
     },
-    onPointerLeave: () => setPointed((current) => (current === control ? null : current)),
+    onPointerLeave: () => {
+      clearTimeout(pointTimerRef.current);
+      setPointed((current) => (current === control ? null : current));
+    },
+    onPointerDown: () => {
+      clearTimeout(pointTimerRef.current);
+      setPointed(null);
+    },
   });
 
-  /** Flies to a view and remembers it as the destination for as long as the flight takes. */
-  const view = (preset: ViewPreset, from?: ViewPreset) => {
-    if (!actions) return;
-    actions.view(preset, from);
-    const turn = viewTurn(preset, from);
+  /** Remembers where the camera is flying to, for as long as the flight takes. */
+  const flyTo = (turn: CameraTurn) => {
     destinationRef.current = {
       turn,
       until: performance.now() + FLIGHT_MS,
@@ -216,6 +277,20 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
     navigate();
     clearTimeout(flightTimerRef.current);
     flightTimerRef.current = setTimeout(navigate, FLIGHT_MS);
+  };
+
+  /** Flies to a view and remembers it as the destination. */
+  const view = (preset: ViewPreset, from?: ViewPreset) => {
+    if (!actions) return;
+    actions.view(preset, from);
+    flyTo(viewTurn(preset, from));
+  };
+
+  /** "Výchozí pohled": the camera panel's reset; the arrows then step from the default view it flies to. */
+  const reset = () => {
+    if (!actions) return;
+    actions.reset();
+    flyTo(DEFAULT_CAMERA_TURN);
   };
 
   // Where a direction leads is read when pressed, from the same source as the names.
@@ -228,24 +303,32 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
     if (!shown) return '';
     const id = shown.slice(shown.indexOf(':') + 1);
     if (shown.startsWith('arrow:')) return arrowName(id as CubeDirection);
-    if (shown.startsWith('edge:')) return edgeName(id as CubeDirection);
     const face = id as ViewPreset;
     return t('controls.shortcut', { label: faceName(face), key: SHORTCUT_LABELS[`view:${face}`] });
   };
 
   return (
     <div
+      ref={rootRef}
       className={styles.viewCube}
+      data-open={open}
       role="group"
       aria-label={t('controls.viewCube')}
       data-tip-anchor=""
       data-scene-overlay=""
     >
-      <div className={styles.cubeSpace}>
+      {/* First, so it is the group's first tooltip; positioned below the box (CSS). */}
+      <span className={styles.cubeCaption} data-tooltip="" aria-hidden="true" hidden={!shown}>
+        {caption()}
+      </span>
+      <div className={styles.cubeSpace} hidden={!open}>
         <div ref={cubeRef} className={styles.cube} data-testid="view-cube">
           {CUBE_FACES.map((face) => (
             <button
               key={face.preset}
+              ref={(element) => {
+                facesRef.current[face.preset] = element;
+              }}
               type="button"
               className={styles.cubeFace}
               style={{ transform: faceTransform(face) }}
@@ -255,54 +338,53 @@ export function ViewCube({ actions, ref }: ViewCubeProps) {
               onClick={() => view(face.preset)}
               {...captionOf(`face:${face.preset}`)}
             >
-              {face.text}
+              <span className={styles.cubeLabel}>{face.text}</span>
             </button>
           ))}
         </div>
-        {navigation.faceOn
-          ? CUBE_DIRECTIONS.map((direction) => (
-              <button
-                key={direction}
-                type="button"
-                className={styles.cubeEdge}
-                data-edge={direction}
-                tabIndex={-1}
-                aria-hidden="true"
-                aria-label={edgeName(direction)}
-                // A press leaves the focus where it is (the canvas keeps its keys).
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  if (document.activeElement === event.currentTarget) {
-                    arrowsRef.current[direction]?.focus({ preventScroll: true });
-                  }
-                  step(direction);
-                }}
-                {...captionOf(`edge:${direction}`)}
-              />
-            ))
-          : null}
-      </div>
-      {CUBE_DIRECTIONS.map((direction) => {
-        const Glyph = ARROW_ICONS[direction];
-        return (
-          <button
-            key={direction}
-            ref={(element) => {
-              arrowsRef.current[direction] = element;
-            }}
-            type="button"
-            className={styles.cubeArrow}
-            data-arrow={direction}
-            aria-label={arrowName(direction)}
-            onClick={() => step(direction)}
-            {...captionOf(`arrow:${direction}`)}
+        {CUBE_DIRECTIONS.map((direction) => {
+          const Glyph = ARROW_ICONS[direction];
+          return (
+            <button
+              key={direction}
+              type="button"
+              className={styles.cubeArrow}
+              data-arrow={direction}
+              aria-label={arrowName(direction)}
+              onClick={() => step(direction)}
+              {...captionOf(`arrow:${direction}`)}
+            >
+              <Glyph className={styles.cubeArrowIcon} strokeWidth={2} aria-hidden="true" focusable="false" />
+            </button>
+          );
+        })}
+        <span className={styles.cubeCorner} data-corner="start">
+          <IconButton
+            variant="quiet"
+            className={styles.cubeTool}
+            label={t('controls.reset')}
+            shortcut="reset"
+            onPress={reset}
           >
-            <Glyph className={styles.cubeArrowIcon} strokeWidth={2} aria-hidden="true" focusable="false" />
-          </button>
-        );
-      })}
-      <span className={styles.cubeCaption} data-tooltip="" aria-hidden="true" hidden={!shown}>
-        {caption()}
+            <PadIcon name="reset" />
+          </IconButton>
+        </span>
+      </div>
+      <span className={styles.cubeCorner} data-corner="end">
+        <IconButton
+          variant="quiet"
+          className={`${styles.cubeTool} ${styles.cubeToggle}`}
+          label={open ? t('controls.cubeHide') : t('controls.cubeShow')}
+          aria-expanded={open}
+          dismissOnPress
+          onPress={() => setChosen(!open)}
+        >
+          {open ? (
+            <X className={styles.padIcon} aria-hidden="true" focusable="false" />
+          ) : (
+            <Axis3d className={styles.padIcon} aria-hidden="true" focusable="false" />
+          )}
+        </IconButton>
       </span>
     </div>
   );
