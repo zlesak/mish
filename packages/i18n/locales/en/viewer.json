@@ -26,12 +26,6 @@
     "viewFrom": "View from {axis}",
     "viewNamed": "View: {name} ({axis})",
     "viewNamedLabel": "View: {name}, {label} ({axis})",
-    "neighbour": {
-      "up": "Up: view from {axis}",
-      "left": "Left: view from {axis}",
-      "right": "Right: view from {axis}",
-      "down": "Down: view from {axis}"
-    },
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
     "shortcut": "{label} ({key})",

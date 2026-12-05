@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_CAMERA_POSITION, DEFAULT_TARGET, viewDirection, type ViewPreset } from '../scene/CameraActions';
+import { DEFAULT_CAMERA_POSITION, DEFAULT_TARGET, type ViewPreset } from '../scene/CameraActions';
 
 /**
  * Geometry of the view cube (VUI): a CSS 3D cube whose faces are the model's axes, turned the way the camera sees them.
@@ -49,29 +49,7 @@ export const DEFAULT_CAMERA_TURN: CameraTurn = (() => {
   return [x, y, z, w] as const;
 })();
 
-/**
- * The orientation the camera arrives with after `view(preset, from)` (CameraActions): at the view's direction, looking
- * at the model, up +y. The cube steps from it while the flight there is still on its way.
- */
-export function viewTurn(preset: ViewPreset, from?: ViewPreset): CameraTurn {
-  const camera = new THREE.PerspectiveCamera();
-  camera.position.set(...viewDirection(preset, from));
-  camera.lookAt(0, 0, 0);
-  const { x, y, z, w } = camera.quaternion;
-  return [x, y, z, w] as const;
-}
-
-/**
- * The camera orientation looking from `direction` (any length) at the origin, up +y: what the scene's flight arrives
- * with. The cube steps from it, and highlights it, while the flight is still on its way.
- */
-export function viewTurnAlong(direction: Vec3): CameraTurn {
-  const camera = new THREE.PerspectiveCamera();
-  camera.position.set(...direction);
-  camera.lookAt(0, 0, 0);
-  const { x, y, z, w } = camera.quaternion;
-  return [x, y, z, w] as const;
-}
+const AXES = ['x', 'y', 'z'] as const;
 
 /** A number for CSS: 6 decimals, never `-0`. */
 const css = (n: number) => String(Number(n.toFixed(6)) + 0);
@@ -103,56 +81,6 @@ export function cubeMatrix(turn: CameraTurn): number[] {
   }
   m.push(0, 0, 0, 1);
   return m;
-}
-
-/** The four screen directions of the cube's arrows and edges, in their visual (and tab) order. */
-export type CubeDirection = 'up' | 'left' | 'right' | 'down';
-export const CUBE_DIRECTIONS: readonly CubeDirection[] = ['up', 'left', 'right', 'down'];
-
-/**
- * Where the cube's arrows and edges lead (#280): the face nearest to the viewer and the faces beyond its four sides, as
- * the screen shows them. Looking straight at a face, its neighbours are hidden behind it; these are the way to them.
- */
-export interface CubeNavigation extends Record<CubeDirection, ViewPreset> {
-  /** The face the camera looks at most directly. An oblique view steps from this one. */
-  front: ViewPreset;
-  /**
-   * The front face fills the view squarely (within {@link FACE_ON_DEGREES} of its axis, its sides level with the
-   * screen's): the cube then offers the face's edges as buttons. Turned further, the neighbours are visible themselves.
-   */
-  faceOn: boolean;
-}
-
-/**
- * How far from head-on a face still counts as face-on: more than one keyboard turn (7.5°, CameraActions `ROTATE_STEP`),
- * less than two – the edge buttons sit where the face-on edges are drawn, 11° off they are still within 2 px of them.
- */
-const FACE_ON_DEGREES = 11;
-const FACE_ON_COS = Math.cos((FACE_ON_DEGREES * Math.PI) / 180);
-
-const AXES = ['x', 'y', 'z'] as const;
-const preset = (axis: number, value: number) => `${value < 0 ? '-' : '+'}${AXES[axis]!}` as ViewPreset;
-
-/** The neighbours of the view the camera has now, from its orientation (a quaternion, as `onCameraTurn` reports). */
-export function cubeNavigation(turn: CameraTurn): CubeNavigation {
-  const r = rotation(turn);
-  const column = (j: number) => [r[0]![j]!, r[1]![j]!, r[2]![j]!];
-  const [right, up, back] = [column(0), column(1), column(2)];
-  const largest = (v: readonly number[], skip = -1) =>
-    [0, 1, 2].filter((i) => i !== skip).reduce((a, b) => (Math.abs(v[b]!) > Math.abs(v[a]!) ? b : a));
-  // The camera sits on its "back" side of the target: that axis is the face in front. The screen's right is the
-  // nearest of the two other axes, and the screen's up is the one left over.
-  const frontAxis = largest(back);
-  const rightAxis = largest(right, frontAxis);
-  const upAxis = 3 - frontAxis - rightAxis;
-  return {
-    front: preset(frontAxis, back[frontAxis]!),
-    faceOn: Math.abs(back[frontAxis]!) >= FACE_ON_COS && Math.abs(right[rightAxis]!) >= FACE_ON_COS,
-    up: preset(upAxis, up[upAxis]!),
-    left: preset(rightAxis, -right[rightAxis]!),
-    right: preset(rightAxis, right[rightAxis]!),
-    down: preset(upAxis, -up[upAxis]!),
-  };
 }
 
 /** The CSS transform of the cube for this camera orientation. */

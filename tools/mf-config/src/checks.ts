@@ -245,6 +245,8 @@ export const listingFirstLoadUiEntries: readonly string[] = Object.freeze([
   // The landing page's pictures (#281); the shell imports them eagerly (the page is pre-rendered), ~2 kB, so every
   // route downloads the entry although only `/` renders it.
   'landing-art',
+  // The stage's callouts (#302); HeroStage imports it eagerly like the pictures, so every route downloads the entry.
+  'stage-callout',
   'button',
   'toast',
   'notification',

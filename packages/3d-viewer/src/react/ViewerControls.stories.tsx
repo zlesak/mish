@@ -140,8 +140,9 @@ export const Mobile: Story = {
 };
 
 /**
- * #287, desktop: with the view cube, as in the viewer – the cube's compact block top right (96 px: the cube, its arrows
- * on the edge, "Výchozí pohled" and the toggle in its corners), the camera panel bottom right, apart from each other.
+ * #287, #302, desktop: with the view cube, as in the viewer – folded at first (the icon); opened, the cube's compact block
+ * top right (96 px: the cube, "Výchozí pohled" and the toggle in its corners), the camera panel bottom right, apart
+ * from each other.
  */
 export const WithViewCube: Story = {
   render: (args) => (
@@ -153,6 +154,8 @@ export const WithViewCube: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement);
     const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    await expect(cube).toHaveAttribute('data-open', 'false');
+    await userEvent.click(within(cube).getByRole('button', { name: 'Zobrazit kostku pohledů' }));
     await expect(cube).toHaveAttribute('data-open', 'true');
     const block = cube.getBoundingClientRect();
     await expect(Math.max(block.width, block.height)).toBeLessThanOrEqual(97);
@@ -166,7 +169,7 @@ export const WithViewCube: Story = {
 };
 
 /**
- * #287, 320 px: the stage is narrower than 40rem, so the cube starts folded to a 2.5rem orientation icon over the
+ * #287, 320 px: the cube starts folded (#302: at every width) to a 2.5rem orientation icon over the
  * model's top right corner; a tap opens it. The camera bar stays below the model.
  */
 export const WithViewCube320: Story = {

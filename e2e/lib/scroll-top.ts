@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { texts } from './texts';
 
 const label = texts.shell.scrollTop;
-// Exact: the view cube's "Nahoru: pohled z +Y" button of the 3D viewer also starts with the word.
+// Exact: kept from #288, when a "Nahoru: pohled z +Y" arrow of the view cube also started with the word.
 const named = { name: label, exact: true } as const;
 
 interface Box {

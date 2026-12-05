@@ -1,0 +1,133 @@
+/* The callout of a point on a model (#295, #302): a point on the surface, a short vertical white line and a dark pill
+   chip at the line's end, above or below the point. One look in two places – the landing page's stage (HeroStage, a dark
+   panel) and the viewer's area callouts (AreaCallouts, over the scene, light or dark). The stage tokens are the same
+   in both modes: the chip is navy with white text, so its contrast does not depend on what lies behind it.
+
+   The root is a box of no size at the point: the host positions it (`left`/`top` in percent, or a transform) and may set
+   `--callout` (the line's length), `--callout-dot` (the point's colour) and `--callout-halo` (a thin ring in the chip's
+   colour round the point and the line, for a light background where white would vanish; none on the dark stage). */
+.callout {
+  --callout: 2.75rem;
+
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  opacity: 0;
+  transition: opacity var(--mish-motion-duration-fast) ease;
+}
+
+.callout[data-visible='true'] {
+  opacity: 1;
+}
+
+.dot {
+  position: absolute;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  margin: -0.4375rem 0 0 -0.4375rem;
+  border: var(--mish-border-width-strong) solid var(--mish-color-on-stage);
+  border-radius: var(--mish-radius-pill);
+  background: var(--callout-dot, var(--mish-color-stage-accent));
+  box-shadow: 0 0 0 var(--mish-border-width) var(--callout-halo, transparent);
+}
+
+.line {
+  position: absolute;
+  inset-inline-start: calc(-0.5 * var(--mish-border-width-strong));
+  inline-size: var(--mish-border-width-strong);
+  block-size: var(--callout);
+  background: var(--mish-color-on-stage);
+  box-shadow: 0 0 0 var(--mish-border-width) var(--callout-halo, transparent);
+}
+
+.up .line {
+  inset-block-end: 0;
+}
+
+.chip {
+  position: absolute;
+  box-sizing: border-box;
+  padding: var(--mish-space-1) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-on-stage);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-stage-strong);
+  color: var(--mish-color-on-stage);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+
+  /* One line; a name longer than the room is cut short with an ellipsis (`max-inline-size` set by the host), so the
+     chip's height stays what the layout measured. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up .chip {
+  inset-block-end: var(--callout);
+}
+
+.down .chip {
+  inset-block-start: var(--callout);
+}
+
+.right .chip {
+  inset-inline-start: 0;
+}
+
+.left .chip {
+  inset-inline-end: 0;
+}
+
+/* The viewer's chips take a click (select the area); the stage's do not (they take no pointer events at all). */
+.chip[data-interactive] {
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+
+/* Hover and the selection need more than colour: a second ring round the chip, and the selected one is bold and above. */
+.chip[data-interactive]:hover {
+  box-shadow: 0 0 0 var(--mish-border-width) var(--mish-color-on-stage);
+}
+
+.callout[data-selected] {
+  --callout-layer: 1;
+
+  z-index: var(--callout-layer);
+}
+
+.callout[data-selected] .chip {
+  box-shadow: 0 0 0 var(--mish-border-width-strong) var(--mish-color-on-stage);
+  font-weight: 600;
+}
+
+.callout[data-selected] .line {
+  inline-size: calc(2 * var(--mish-border-width-strong));
+  inset-inline-start: calc(-1 * var(--mish-border-width-strong));
+}
+
+/* A phone: the stage is under 20 rem wide, so the callouts shrink to stay inside it. */
+@container (max-inline-size: 30rem) {
+  .callout {
+    --callout: 1.25rem;
+  }
+
+  .chip {
+    padding: 0 var(--mish-space-2);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+  }
+
+  .dot {
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    margin: -0.3125rem 0 0 -0.3125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .callout {
+    transition: none;
+  }
+}

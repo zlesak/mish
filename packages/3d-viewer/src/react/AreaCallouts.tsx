@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LABEL_GAP, LABEL_MARGIN, layoutCallouts, type LayoutItem } from '../scene/calloutLayout';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { StageCallout } from '@mish/ui/stage-callout';
+import {
+  CALLOUT_REACH,
+  LABEL_GAP,
+  LABEL_MARGIN,
+  layoutCallouts,
+  type LayoutItem,
+  type PlacedCallout,
+} from '../scene/calloutLayout';
 import type { CalloutFrame } from '../scene/CalloutTracker';
 import type { ViewerController } from '../scene/ViewerController';
 import { areaKey, type ViewerArea } from './areas';
@@ -38,8 +46,8 @@ export const calloutsAllowed = (props: {
   highlightOn?: 'main' | 'shown';
 }): boolean => props.areaCallouts === true && props.areaLabels !== 'letters' && props.highlightOn !== 'shown';
 
-/** A label before it is measured: about its text at the small text size (the measured size replaces it at once). */
-const estimate = (text: string) => ({ width: 24 + 7 * text.length, height: 28 });
+/** A chip before it is measured: about its text at the small text size (the measured size replaces it at once). */
+const estimate = (text: string) => ({ width: 26 + 7 * text.length, height: 26 });
 
 /** A design token holding a length (`8px`, or `0.5rem`) in CSS pixels; `fallback` where the token is not defined. */
 export function tokenPx(name: string, fallback: number): number {
@@ -54,11 +62,11 @@ export function tokenPx(name: string, fallback: number): number {
   }
 }
 
-/** Sizes of the layer, from the tokens: the gap and margin of the labels, the radius of a dot. */
+/** Sizes of the layer, from the tokens: the gap and margin of the chips, the length of the line to a chip. */
 const readMetrics = () => ({
   gap: tokenPx('--mish-space-2', LABEL_GAP),
   margin: tokenPx('--mish-space-2', LABEL_MARGIN),
-  dot: tokenPx('--mish-space-1', 4) + tokenPx('--mish-border-width', 1),
+  reach: tokenPx('--mish-space-8', CALLOUT_REACH),
 });
 
 export interface AreaCalloutsProps {
@@ -74,16 +82,17 @@ export interface AreaCalloutsProps {
 }
 
 /**
- * Area callouts (#286): a dot on the model's surface per area, a leader line and a label with the area's name, over
- * the canvas. HTML and SVG, not three.js objects, so tokens, i18n and screen readers apply; the layer is `aria-hidden`
- * – it only repeats the area list, which stays the keyboard and screen-reader way to pick an area – and labels are not
- * in the tab order. The anchors are computed once per model and texture in the mask worker; the scene reports the
- * visible dots (on the canvas, facing the camera, not behind the model, at most 12) whenever the camera changes, and the
- * pure {@link layoutCallouts} places the labels. Only mounted when callouts are allowed and on (MOD-024).
+ * Area callouts (#286, #302): per area a point on the model's surface, a short vertical line and a dark chip with the
+ * area's name right at its end, above or below the point – the look of the landing page's stage (the shared
+ * {@link StageCallout}) – over the canvas. HTML, not three.js objects, so tokens, i18n and screen readers apply; the
+ * layer is `aria-hidden` – it only repeats the area list, which stays the keyboard and screen-reader way to pick an
+ * area – and chips are not in the tab order. The point has the area's colour. The anchors are computed once per model
+ * and texture in the mask worker; the scene reports the visible points (on the canvas, facing the camera, not behind the
+ * model, at most 12) whenever the camera changes, and the pure {@link layoutCallouts} places the chips. Only mounted
+ * when callouts are allowed and on (MOD-024).
  */
 export function AreaCallouts({ controller, modelId, ready, areas, selected, onSelect }: AreaCalloutsProps) {
   const [frame, setFrame] = useState<CalloutFrame | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
   const [sizes, setSizes] = useState<ReadonlyMap<string, { width: number; height: number }>>(() => new Map());
   const selectedKey = selected ? areaKey(selected) : null;
   const [metrics] = useState(readMetrics);
@@ -146,8 +155,15 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
     [],
   );
 
+  // What the layout answered a frame ago (a plain memory of the layout, not something the page shows).
+  const [lastPlaced] = useState(() => new Map<string, PlacedCallout>());
+  // Writing `lastPlaced` inside the memo is deliberate: it has no setter and the write is idempotent (the same frame gives
+  // the same answer), so StrictMode's second run changes nothing.
   const placed = useMemo(() => {
-    if (!frame) return [];
+    if (!frame) {
+      lastPlaced.clear();
+      return [];
+    }
     const items: LayoutItem[] = [];
     for (const point of frame.items) {
       const area = byKey.get(point.key);
@@ -155,40 +171,22 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
       const size = sizes.get(sizeKey(point.key, area.label)) ?? estimate(area.label ?? '');
       items.push({ key: point.key, x: point.x, y: point.y, ...size });
     }
-    return layoutCallouts(items, frame, { gap: metrics.gap, margin: metrics.margin });
-  }, [frame, byKey, sizes, metrics]);
+    // Each chip tries the side and lift it had a frame ago first, so it does not jump while the model turns (MOD-025).
+    const result = layoutCallouts(items, frame, {
+      gap: metrics.gap,
+      margin: metrics.margin,
+      reach: metrics.reach,
+      previous: new Map(lastPlaced),
+    });
+    lastPlaced.clear();
+    for (const p of result) lastPlaced.set(p.key, p);
+    return result;
+  }, [frame, byKey, sizes, metrics, lastPlaced]);
 
   if (!frame || !placed.length)
     return <div className={styles.callouts} aria-hidden="true" data-testid="area-callouts" />;
   return (
     <div className={styles.callouts} aria-hidden="true" data-testid="area-callouts">
-      <svg
-        className={styles.calloutLines}
-        width={frame.width}
-        height={frame.height}
-        viewBox={`0 0 ${frame.width} ${frame.height}`}
-      >
-        {placed.map((p) => {
-          const area = byKey.get(p.key)!;
-          const state = {
-            'data-selected': p.key === selectedKey || undefined,
-            'data-hover': p.key === hover || undefined,
-          };
-          return (
-            <g key={p.key} className={styles.calloutLine} {...state}>
-              <line className={styles.calloutHalo} x1={p.anchor.x} y1={p.anchor.y} x2={p.end.x} y2={p.end.y} />
-              <line className={styles.calloutStroke} x1={p.anchor.x} y1={p.anchor.y} x2={p.end.x} y2={p.end.y} />
-              <circle
-                className={styles.calloutDot}
-                cx={p.anchor.x}
-                cy={p.anchor.y}
-                r={metrics.dot}
-                style={{ fill: area.color }}
-              />
-            </g>
-          );
-        })}
-      </svg>
       {placed.map((p) => {
         const area = byKey.get(p.key)!;
         return (
@@ -197,14 +195,11 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
             id={sizeKey(p.key, area.label)}
             text={area.label ?? ''}
             areaKey={p.key}
-            side={p.side}
+            color={area.color}
+            placed={p}
             selected={p.key === selectedKey}
-            x={p.box.x}
-            y={p.box.y}
-            maxWidth={p.box.width}
             onMeasure={measured}
             onClick={() => onSelect(area)}
-            onHover={(on) => setHover((h) => (on ? p.key : h === p.key ? null : h))}
           />
         );
       })}
@@ -219,44 +214,31 @@ interface CalloutLabelProps {
   id: string;
   text: string;
   areaKey: string;
-  side: 'left' | 'right';
+  /** The area's colour: the colour of its point. */
+  color: string;
+  placed: PlacedCallout;
   selected: boolean;
-  x: number;
-  y: number;
-  maxWidth: number;
   onMeasure: (id: string, size: { width: number; height: number }) => void;
   onClick: () => void;
-  onHover: (on: boolean) => void;
 }
 
 /**
- * One label. Not a button: the layer is `aria-hidden` and the labels are out of the tab order (the area list is the
- * keyboard and screen-reader way to the same choice), so a click is a pointer shortcut only. It reports its own size,
- * which the layout needs, once it is on the page.
+ * One callout. Not a button: the layer is `aria-hidden` and the chips are out of the tab order (the area list is the
+ * keyboard and screen-reader way to the same choice), so a click is a pointer shortcut only. The chip measures itself
+ * (its size is what the layout needs) once it is on the page; the layout's answer is where the point is, how long its
+ * line is and how far the chip is shifted into the canvas.
  */
-function CalloutLabel({
-  id,
-  text,
-  areaKey: key,
-  side,
-  selected,
-  x,
-  y,
-  maxWidth,
-  onMeasure,
-  onClick,
-  onHover,
-}: CalloutLabelProps) {
-  const ref = useRef<HTMLDivElement>(null);
+function CalloutLabel({ id, text, areaKey: key, color, placed, selected, onMeasure, onClick }: CalloutLabelProps) {
+  const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return undefined;
-    // The natural size of the text on one line: measured without the cap the layout puts on the width, so a label
-    // that was once cut short can grow again when there is room (the cap is `max-inline-size`, set by the layout).
+    // The natural size of the text on one line: measured without the cap the layout puts on the width, so a chip that
+    // was once cut short can grow again when there is room (the cap is `max-inline-size`, set by the layout).
     const report = () => {
       const cap = node.style.maxInlineSize;
       node.style.maxInlineSize = 'none';
-      // Rounded up: a fractional width cut down to whole pixels would put an ellipsis on a label that fits.
+      // Rounded up: a fractional width cut down to whole pixels would put an ellipsis on a chip that fits.
       const box = node.getBoundingClientRect();
       const width = Math.ceil(box.width);
       const height = Math.ceil(box.height);
@@ -269,19 +251,26 @@ function CalloutLabel({
     observer.observe(node);
     return () => observer.disconnect();
   }, [id, onMeasure]);
+  const style = {
+    transform: `translate(${placed.anchor.x}px, ${placed.anchor.y}px)`,
+    '--callout': `${placed.line}px`,
+    '--callout-dot': color,
+    '--callout-halo': 'var(--mish-color-stage-strong)',
+  } as CSSProperties;
   return (
-    <div
-      ref={ref}
-      className={styles.calloutLabel}
+    <StageCallout
+      className={styles.calloutAnchor}
+      text={text}
+      side={placed.side}
+      lift={placed.lift}
+      visible
+      interactive
+      selected={selected}
+      chipRef={ref}
+      chipStyle={{ maxInlineSize: `${placed.box.width}px`, transform: `translateX(${placed.shift}px)` }}
       data-area-key={key}
-      data-side={side}
-      data-selected={selected || undefined}
-      style={{ transform: `translate(${x}px, ${y}px)`, maxInlineSize: `${maxWidth}px` }}
+      style={style}
       onClick={onClick}
-      onPointerEnter={() => onHover(true)}
-      onPointerLeave={() => onHover(false)}
-    >
-      {text}
-    </div>
+    />
   );
 }

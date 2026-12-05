@@ -100,37 +100,6 @@ const config: TestRunnerConfig = {
       const colours = await canvasColours(page);
       if (colours < MIN_DISTINCT_COLOURS) problems.push(`[webgl] canvas looks empty (${colours} distinct colours)`);
     }
-    if (tags.includes('cube-hover')) {
-      // #300: the arrows of the view cube show while the pointer is over the cube's box, whatever WebKit's hit test says.
-      // Its CSS 3D parts stay out of WebKit's hit tests for a second or two after the scene overlays were hidden and
-      // shown again (what the e2e's settled shots do): the hover then goes to the canvas and is not corrected without
-      // another mouse move. So the arrows must not depend on hitting a part of the cube: a native pointer at the empty
-      // lower left corner of the box, where only the canvas lies, shows them (and they hide again outside it).
-      const space = await page.getByTestId('view-cube').evaluate((el) => {
-        const r = el.parentElement!.getBoundingClientRect();
-        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-        return { x: r.left + 0.5 * rem, y: r.bottom - 0.5 * rem, outside: r.left - 3 * rem };
-      });
-      const arrowOpacity = () => page.locator('[data-arrow="left"]').evaluate((el) => getComputedStyle(el).opacity);
-      const frames = () =>
-        page.evaluate(
-          () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-        );
-      await page.mouse.move(space.outside, space.y);
-      await frames();
-      if ((await arrowOpacity()) !== '0')
-        problems.push('[cube-hover] the arrows are shown with the pointer far from the cube');
-      await page.mouse.move(space.x, space.y);
-      await frames();
-      const opacity = await arrowOpacity();
-      if (opacity !== '1')
-        problems.push(`[cube-hover] the arrows are not shown (opacity ${opacity}) with the pointer in the cube's box`);
-      await page.mouse.move(space.outside, space.y);
-      await frames();
-      if ((await arrowOpacity()) !== '0')
-        problems.push('[cube-hover] the arrows stay shown after the pointer left the box');
-    }
-
     if (tags.includes('settled')) {
       // Settled states only: the viewer reports "idle" only once the active model is on screen (or there is none), so
       // the first match is final – it used to report "idle" for a moment between the scene being ready and the first

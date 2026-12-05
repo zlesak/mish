@@ -4,8 +4,9 @@
  * - {@link pickCallouts}: which areas get a callout – at most {@link CALLOUT_LIMIT}, the selected one first (if it is
  *   visible), then the areas with the largest surface (MOD-025).
  * - {@link facesCamera}: an area turned away from the camera has no callout (MOD-025).
- * - {@link layoutCallouts}: where the labels go – two columns at the left and right edge of the canvas, each label
- *   at the height of its anchor, pushed apart so they keep a gap, never outside the canvas.
+ * - {@link layoutCallouts}: where the chips go (#302, as on the landing page's stage): a short vertical line from the
+ *   point on the model, the chip right at its end – above the point or below it, to the right or to the left of it –
+ *   chosen so no two chips overlap, none covers another point or line, and every chip stays inside the canvas.
  */
 
 export type Vec3 = readonly [number, number, number];
@@ -15,11 +16,12 @@ export const CALLOUT_LIMIT = 12;
 /** An area whose normal · direction to the camera is not above this is turned away (nearly edge-on or behind). */
 export const MIN_FACING = 0.1;
 /**
- * Defaults of the gap between two labels (and between the two columns) and of the margin between a label and the canvas
- * edge, in CSS pixels. The layer passes the sizes of the design tokens instead (`--mish-space-*`).
+ * Defaults of the gap between two chips, of the margin between a chip and the canvas edge and of the length of the line
+ * between a point and its chip, in CSS pixels. The layer passes the sizes of the design tokens instead (`--mish-space-*`).
  */
 export const LABEL_GAP = 6;
 export const LABEL_MARGIN = 8;
+export const CALLOUT_REACH = 32;
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -60,7 +62,7 @@ export function pickCallouts(
   return ordered.slice(0, Math.max(0, limit));
 }
 
-/** One label to place: the anchor in canvas pixels and the label's own size. */
+/** One chip to place: the anchor in canvas pixels and the chip's own size. */
 export interface LayoutItem {
   key: string;
   x: number;
@@ -71,59 +73,72 @@ export interface LayoutItem {
 
 export interface PlacedCallout {
   key: string;
+  /** The chip is above or below its point (the line goes up or down from it). */
+  lift: 'up' | 'down';
+  /** The chip extends to the right or to the left of the line (a chip near the canvas edge is shifted inwards). */
   side: 'left' | 'right';
-  /** The dot on the model. */
+  /** The point on the model. */
   anchor: { x: number; y: number };
-  /** The label's box. */
+  /** The chip's box. */
   box: { x: number; y: number; width: number; height: number };
-  /** Where the leader line meets the label: the middle of the edge facing the model. */
+  /** Length of the vertical line from the point to the chip's near edge. */
+  line: number;
+  /** Where the line ends: at the chip's near edge, straight above or below the point. */
   end: { x: number; y: number };
+  /** How far the chip lies from where its side puts it (starting or ending at the line): the shift into the canvas. */
+  shift: number;
 }
 
 export interface LayoutOptions {
   gap?: number;
   margin?: number;
+  /** Length of the line between a point and its chip. */
+  reach?: number;
+  /**
+   * Where each chip was the last time (by key): the chip tries that side and lift first and keeps them while they are
+   * free, so chips do not jump from one side of their point to the other while the model turns (MOD-025). Without it
+   * (or without an entry) the side is the one with more room.
+   */
+  previous?: ReadonlyMap<string, Pick<PlacedCallout, 'lift' | 'side'>>;
 }
 
-/** Tops of the labels of one column, or `null` when they do not fit the canvas height. */
-function placeColumn(
-  entries: readonly { item: LayoutItem; height: number }[],
-  height: number,
-  gap: number,
-  margin: number,
-): number[] | null {
-  const sorted = entries.map((entry, i) => ({ entry, i })).sort((a, b) => a.entry.item.y - b.entry.item.y || a.i - b.i);
-  const top = margin;
-  const bottom = height - margin;
-  const tops = sorted.map(({ entry }) => {
-    const wanted = entry.item.y - entry.height / 2;
-    return Math.min(Math.max(wanted, top), Math.max(top, bottom - entry.height));
-  });
-  // Push down what overlaps the label above, then push up what the bottom edge would cut off.
-  for (let i = 1; i < tops.length; i++) {
-    tops[i] = Math.max(tops[i]!, tops[i - 1]! + sorted[i - 1]!.entry.height + gap);
-  }
-  const last = tops.length - 1;
-  if (last >= 0 && tops[last]! + sorted[last]!.entry.height > bottom) {
-    tops[last] = bottom - sorted[last]!.entry.height;
-    for (let i = last - 1; i >= 0; i--) {
-      tops[i] = Math.min(tops[i]!, tops[i + 1]! - gap - sorted[i]!.entry.height);
-    }
-  }
-  if (tops.length && tops[0]! < top - 1e-9) return null;
-  const result = new Array<number>(entries.length);
-  sorted.forEach(({ i }, rank) => {
-    result[i] = tops[rank]!;
-  });
-  return result;
+/** How many times a chip may be moved one chip further from its point (a longer line) to find room in a crowd. */
+const STACK_LEVELS = 3;
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
+
+const boxesOverlap = (a: Box, b: Box, gap: number) =>
+  a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
+
+const boxHolds = (box: Box, x: number, y: number, pad: number) =>
+  x >= box.x - pad && x <= box.x + box.width + pad && y >= box.y - pad && y <= box.y + box.height + pad;
+
+/** A vertical segment at `x` between two heights meets a box (or passes within `pad` of it). */
+const segmentMeets = (x: number, y1: number, y2: number, box: Box, pad: number) =>
+  x >= box.x - pad &&
+  x <= box.x + box.width + pad &&
+  Math.max(y1, y2) >= box.y - pad &&
+  Math.min(y1, y2) <= box.y + box.height + pad;
+
+/** Slack for the float arithmetic of the clamp: a chip whose line reaches it within this is placed. */
+const REACH_TOLERANCE = 0.5;
 
 /**
- * Places the labels. `items` come in priority order (the selected area, then the largest): when a column cannot hold
- * all of its labels in the canvas height, the one of the lowest priority is dropped, so there is never an overlap and
- * never a label outside the canvas. A label is at most as wide as half the canvas less the gap (the layer cuts a longer
- * text short), so the two columns never overlap. A label goes to the left column when its anchor is left of the canvas centre,
- * else to the right one. The result keeps the input order.
+ * Places the chips. `items` come in priority order (the selected area, then the largest). Each takes the first of its
+ * candidates that is free: above its point (like the landing page) on the side with more room (or where it was last
+ * time, `previous`), then the other side,
+ * then below, then the same one chip further away (a longer line), up to {@link STACK_LEVELS} times. A candidate is free
+ * when it is inside the canvas (a chip near a side edge is shifted inwards, its line stays at the point), overlaps no
+ * chip already placed, has neither its line crossing a placed chip nor a placed line or point under its chip. Chips
+ * first avoid the points of the items not placed yet too, so a chip of high priority does not hide a point; when
+ * that leaves no room they may. An item with no free candidate is dropped – so there is never an overlap and never a
+ * chip outside the canvas. A chip is at most as wide as the canvas less the margins (the layer cuts a longer text short).
+ * The result keeps the input order.
  */
 export function layoutCallouts(
   items: readonly LayoutItem[],
@@ -132,40 +147,75 @@ export function layoutCallouts(
 ): PlacedCallout[] {
   const gap = options.gap ?? LABEL_GAP;
   const margin = options.margin ?? LABEL_MARGIN;
-  // A label never grows past its own half of the canvas (less the gap between the columns), so the columns cannot meet.
-  const maxWidth = Math.max(0, (canvas.width - 2 * margin - gap) / 2);
-  const sides = { left: [] as number[], right: [] as number[] };
-  items.forEach((item, i) => sides[item.x < canvas.width / 2 ? 'left' : 'right'].push(i));
+  const reach = options.reach ?? CALLOUT_REACH;
+  const maxWidth = Math.max(0, canvas.width - 2 * margin);
+  const placed: PlacedCallout[] = [];
 
-  const tops = new Map<number, number>();
-  for (const side of ['left', 'right'] as const) {
-    let members = sides[side];
-    while (members.length) {
-      const entries = members.map((i) => ({ item: items[i]!, height: items[i]!.height }));
-      const placed = placeColumn(entries, canvas.height, gap, margin);
-      if (placed) {
-        members.forEach((i, k) => tops.set(i, placed[k]!));
-        break;
-      }
-      // The last member is the one of the lowest priority (indices ascend with the input order).
-      members = members.slice(0, -1);
-    }
-  }
-
-  const out: PlacedCallout[] = [];
-  items.forEach((item, i) => {
-    const top = tops.get(i);
-    if (top === undefined) return;
-    const side = item.x < canvas.width / 2 ? 'left' : 'right';
+  items.forEach((item, index) => {
     const width = Math.min(item.width, maxWidth);
-    const x = side === 'left' ? margin : Math.max(margin, canvas.width - margin - width);
-    out.push({
-      key: item.key,
-      side,
-      anchor: { x: item.x, y: item.y },
-      box: { x, y: top, width, height: item.height },
-      end: { x: side === 'left' ? x + width : x, y: top + item.height / 2 },
-    });
+    const height = item.height;
+    if (width <= 0 || height <= 0) return;
+    const before = options.previous?.get(item.key);
+    const preferred = before?.side ?? (item.x < canvas.width / 2 ? 'right' : 'left');
+    const sides = preferred === 'right' ? (['right', 'left'] as const) : (['left', 'right'] as const);
+    const lifts = before?.lift === 'down' ? (['down', 'up'] as const) : (['up', 'down'] as const);
+    // The chip may come as close to a side edge as its point is, within the margin, so its line always meets it.
+    const near = Math.max(0, Math.min(margin, item.x));
+    // The right limit of the chip: the point itself when it is within the margin of the edge (no float round trip).
+    const limit = Math.min(canvas.width, Math.max(item.x, canvas.width - margin));
+    const later = items.slice(index + 1);
+
+    const free = (candidate: PlacedCallout, avoidLater: boolean): boolean => {
+      const { box, anchor, end } = candidate;
+      if (box.y < margin || box.y + height > canvas.height - margin) return false;
+      // The line must reach the chip (a point outside the canvas, far from the chip, has none).
+      // (Half a pixel of tolerance: the clamp above adds and subtracts floats, which must not drop a chip that fits.)
+      if (anchor.x < box.x - REACH_TOLERANCE || anchor.x > box.x + width + REACH_TOLERANCE) return false;
+      for (const other of placed) {
+        if (boxesOverlap(box, other.box, gap)) return false;
+        if (boxHolds(box, other.anchor.x, other.anchor.y, gap) || boxHolds(other.box, anchor.x, anchor.y, gap))
+          return false;
+        if (segmentMeets(anchor.x, anchor.y, end.y, other.box, 0)) return false;
+        if (segmentMeets(other.anchor.x, other.anchor.y, other.end.y, box, 0)) return false;
+        // Two lines on top of each other, or a point on the other's line.
+        const along = (a: PlacedCallout, b: PlacedCallout) =>
+          Math.abs(a.anchor.x - b.anchor.x) <= gap &&
+          Math.max(a.anchor.y, a.end.y) >= Math.min(b.anchor.y, b.end.y) &&
+          Math.min(a.anchor.y, a.end.y) <= Math.max(b.anchor.y, b.end.y);
+        if (along(candidate, other)) return false;
+      }
+      if (avoidLater && later.some((l) => boxHolds(box, l.x, l.y, gap))) return false;
+      return true;
+    };
+
+    for (const avoidLater of [true, false]) {
+      for (let level = 0; level < STACK_LEVELS; level++) {
+        const line = reach + level * (height + gap);
+        for (const lift of lifts) {
+          for (const side of sides) {
+            const start = side === 'right' ? item.x : item.x - width;
+            const x = Math.min(Math.max(start, near), Math.max(near, limit - width));
+            const y = lift === 'up' ? item.y - line - height : item.y + line;
+            const candidate: PlacedCallout = {
+              key: item.key,
+              lift,
+              side,
+              anchor: { x: item.x, y: item.y },
+              box: { x, y, width, height },
+              line,
+              end: { x: item.x, y: lift === 'up' ? item.y - line : item.y + line },
+              shift: x - start,
+            };
+            if (free(candidate, avoidLater)) {
+              placed.push(candidate);
+              return;
+            }
+          }
+        }
+      }
+    }
   });
-  return out;
+
+  // `placed` is in input order already (one pass, each item placed or dropped in turn).
+  return placed;
 }
