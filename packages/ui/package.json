@@ -24,6 +24,7 @@
     "./app-footer": "./src/entries/app-footer.ts",
     "./page": "./src/entries/page.ts",
     "./landing-art": "./src/entries/landing-art.ts",
+    "./stage-callout": "./src/entries/stage-callout.ts",
     "./filter-bar": "./src/entries/filter-bar.ts",
     "./filter-combo-box": "./src/entries/filter-combo-box.ts",
     "./date-field": "./src/entries/date-field.ts",

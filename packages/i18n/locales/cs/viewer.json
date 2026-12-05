@@ -26,12 +26,6 @@
     "viewFrom": "Pohled z {axis}",
     "viewNamed": "Pohled: {name} ({axis})",
     "viewNamedLabel": "Pohled: {name}, {label} ({axis})",
-    "neighbour": {
-      "up": "Nahoru: pohled z {axis}",
-      "left": "Vlevo: pohled z {axis}",
-      "right": "Vpravo: pohled z {axis}",
-      "down": "Dolů: pohled z {axis}"
-    },
     "fullscreen": "Celá obrazovka",
     "exitFullscreen": "Ukončit celou obrazovku",
     "shortcut": "{label} ({key})",

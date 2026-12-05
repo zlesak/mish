@@ -50,6 +50,8 @@ export const singletons = Object.freeze({
   '@mish/ui/app-footer': '@mish/ui',
   '@mish/ui/page': '@mish/ui',
   '@mish/ui/landing-art': '@mish/ui',
+  // The callout of a point on a model (#302): the landing page's stage and the viewer's area callouts, one look.
+  '@mish/ui/stage-callout': '@mish/ui',
   // Content slices (M2: listings #91, model upload #44/#86, chapter editor).
   '@mish/ui/filter-bar': '@mish/ui',
   '@mish/ui/filter-combo-box': '@mish/ui',

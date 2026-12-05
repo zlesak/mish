@@ -23,14 +23,15 @@ const onCanvas = (target: EventTarget | null): boolean => target instanceof HTML
 
 /**
  * A pad button or a part of the view cube the target sits in (a face `data-axis`, any of its 26 views – face, edge
- * or corner, button or pointer-only area – `data-view`, or an arrow `data-arrow`: each turns the model), as the count it adds; anything else `null`.
+ * or corner, button or pointer-only area – `data-view`: each turns the model; #302: the cube has no arrows any more), as
+ * the count it adds; anything else `null`.
  */
 function controlOf(target: EventTarget | null): 'rot' | 'zoom' | null {
   if (!(target instanceof Element)) return null;
   const area = target.closest('[data-area]')?.getAttribute('data-area') ?? '';
   if (ROTATE_PAD.has(area)) return 'rot';
   if (ZOOM_PAD.has(area)) return 'zoom';
-  return target.closest('[data-axis], [data-view], [data-arrow]') !== null ? 'rot' : null;
+  return target.closest('[data-axis], [data-view]') !== null ? 'rot' : null;
 }
 
 /**

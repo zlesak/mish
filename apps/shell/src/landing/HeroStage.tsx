@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { StageCallout } from '@mish/ui/stage-callout';
 import { ModelPreview } from './ModelPreview';
 import { POSTER_SIZE, type HeroStageModel, type StageLabel } from './stage';
 import { watchStage } from './stageGate';
@@ -10,31 +11,6 @@ import styles from './HeroStage.module.css';
 const StageViewer = lazy(() => import('@mish/3d-viewer').then((module) => ({ default: module.StageViewer })));
 
 type Projection = { x: number; y: number; visible: boolean };
-
-/** A label: the red point, the white line and the chip, the same markup on the poster and on the live model. */
-function Callout({
-  label,
-  text,
-  visible,
-  ref,
-}: {
-  label: StageLabel;
-  text: string;
-  visible?: boolean;
-  ref?: (element: HTMLDivElement | null) => void;
-}) {
-  return (
-    <div
-      ref={ref}
-      className={`${styles.label} ${label.side === 'left' ? styles.left : styles.right} ${label.lift === 'up' ? styles.up : styles.down}`}
-      data-visible={visible ? 'true' : 'false'}
-    >
-      <span className={styles.dot} />
-      <span className={styles.line} />
-      <span className={styles.chip}>{text}</span>
-    </div>
-  );
-}
 
 /**
  * The stage of the landing page (#295): a dark panel with a grid of plus signs and a model on it, with a few labelled
@@ -109,7 +85,7 @@ export function HeroStage({ stage, hint }: { stage: HeroStageModel; hint: string
                   height="1"
                   overflow="visible"
                 >
-                  <Callout label={label} text={name(label)} visible />
+                  <StageCallout side={label.side} lift={label.lift} text={name(label)} visible />
                 </foreignObject>
               ))}
             </svg>
@@ -136,9 +112,10 @@ export function HeroStage({ stage, hint }: { stage: HeroStageModel; hint: string
       {showViewer ? (
         <div className={styles.labels}>
           {stage.labels.map((label) => (
-            <Callout
+            <StageCallout
               key={label.id}
-              label={label}
+              side={label.side}
+              lift={label.lift}
               text={name(label)}
               ref={(element) => {
                 if (element) labelsRef.current.set(label.id, element);

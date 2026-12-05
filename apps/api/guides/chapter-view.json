@@ -78,7 +78,7 @@
             "items": []
           },
           {
-            "content": "Model otáčíte myší nebo šipkami, posouváte klávesami Shift + šipky a přibližujete kolečkem nebo klávesami + a −; tlačítko <b>Zaměřit oblast</b> (klávesa O) vrátí pohled na zvýrazněnou oblast a kostka os vpravo nahoře ukáže model ve směru zvolené osy (šipky kolem ní vedou na sousední stěny). Ostatní tlačítka ovládání otevřete ikonou ovladače vpravo dole. Víc v návodu <i>Zobrazit model</i>.",
+            "content": "Model otáčíte myší nebo šipkami, posouváte klávesami Shift + šipky a přibližujete kolečkem nebo klávesami + a −; tlačítko <b>Zaměřit oblast</b> (klávesa O) vrátí pohled na zvýrazněnou oblast a kostka os vpravo nahoře (na začátku sbalená do ikony) ukáže model ve směru zvolené osy. Ostatní tlačítka ovládání otevřete ikonou ovladače vpravo dole. Víc v návodu <i>Zobrazit model</i>.",
             "meta": {},
             "items": []
           }

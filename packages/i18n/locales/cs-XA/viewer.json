@@ -26,12 +26,6 @@
     "viewFrom": "⟦Póóhlěď ž {axis}⟧",
     "viewNamed": "⟦Póóhlěď: {name} ({axis})⟧",
     "viewNamedLabel": "⟦Póóhlěď: {name}, {label} ({axis})⟧",
-    "neighbour": {
-      "up": "⟦Ňááhóřůů: póhlěěď ž {axis}⟧",
-      "left": "⟦Vlěěvó: póóhlěď ž {axis}⟧",
-      "right": "⟦Vpřáávó: póóhlěď ž {axis}⟧",
-      "down": "⟦Ďóólů: póóhlěď ž {axis}⟧"
-    },
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
     "shortcut": "⟦{label} ({key})⟧",

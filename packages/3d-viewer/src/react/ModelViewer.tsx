@@ -131,8 +131,8 @@ export interface ModelViewerProps {
    */
   orientation?: ViewOrientation;
   /**
-   * Area callouts (#286, default `false`): for each named area of the shown texture a dot on the model's surface, a
-   * leader line and a label with the area's name, switched on and off by the "Popisky oblastí" button (key L) in the
+   * Area callouts (#286, default `false`): for each named area of the shown texture a point on the model's surface, a
+   * short vertical line and a chip with the area's name right at its end (the look of the landing page's stage, #302), switched on and off by the "Popisky oblastí" button (key L) in the
    * scene, the choice remembered in the browser (`mish.viewer.callouts`, off by default). For the models detail and the
    * chapter reader only: with `areaLabels: 'letters'` or `highlightOn: 'shown'` (a quiz) the viewer never draws them,
    * computes no anchors and shows no button, whatever this says – a label would give the answer away. Quiz hosts must

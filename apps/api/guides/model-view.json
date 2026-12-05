@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Kostka os vpravo nahoře ve scéně se otáčí s modelem; kliknutím na její stěnu (+X, −X, +Y, −Y, +Z, −Z) uvidíte model ve směru té osy. Šipky kolem kostky vás přenesou na sousední stěnu vlevo, vpravo, nahoře nebo dole; když se díváte přímo na jednu stěnu, stačí také kliknout na její hranu. Klávesa R vrátí výchozí pohled, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu: je sbalený vpravo dole ve scéně (na telefonu pod modelem) a otevře ho tlačítko s ikonou ovladače (<b>Zobrazit ovládání modelu</b>). Šipky v panelu modelem otáčejí; po stisku prostředního tlačítka (<b>Posun místo otáčení</b>) jím posouvají. Tlačítko celé obrazovky je vedle něj i při sbaleném panelu.",
+            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Kostka os vpravo nahoře ve scéně je na začátku sbalená do ikony, rozbalíte ji klepnutím a tato volba zůstane; rozbalená se otáčí s modelem a kliknutím na její stěnu (+X, −X, +Y, −Y, +Z, −Z), hranu nebo roh uvidíte model z toho směru (z klávesnice se mezi pohledy pohybujete šipkami). Klávesa R vrátí výchozí pohled, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu: je sbalený vpravo dole ve scéně (na telefonu pod modelem) a otevře ho tlačítko s ikonou ovladače (<b>Zobrazit ovládání modelu</b>). Šipky v panelu modelem otáčejí; po stisku prostředního tlačítka (<b>Posun místo otáčení</b>) jím posouvají. Tlačítko celé obrazovky je vedle něj i při sbaleném panelu.",
             "meta": {},
             "items": []
           }
@@ -71,7 +71,7 @@
             "items": []
           },
           {
-            "content": "Tlačítko se štítkem vedle něj (<b>Popisky oblastí</b>, klávesa L) ukáže u pojmenovaných oblastí tečku na modelu a jejich název a zapamatuje si volbu (v kvízu se nenabízí).",
+            "content": "Tlačítko se štítkem vedle něj (<b>Popisky oblastí</b>, klávesa L) ukáže u pojmenovaných oblastí bod na modelu, krátkou svislou čáru a štítek s názvem hned u bodu (kliknutím na štítek oblast vyberete) a zapamatuje si volbu (v kvízu se nenabízí).",
             "meta": {},
             "items": []
           }

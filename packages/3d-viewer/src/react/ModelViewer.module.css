@@ -11,8 +11,8 @@
 }
 
 .stage {
-  /* The view cube's size (#287: 48 px, 64 px before) and its block: the box with the 24 px arrows on its edges (96 px;
-     136 px before, with the arrows around it), shared with the rail, which leaves the block its width, and with the
+  /* The view cube's size (#287: 48 px, 64 px before) and its block: the box with the corner tools (96 px;
+     136 px before), shared with the rail, which leaves the block its width, and with the
      narrow appearance panel, which opens below it. The overlays' layer: the left rail above the camera panel (DEVCR
      M1). */
   --cube-face: 3rem;
@@ -20,12 +20,12 @@
   /* #290: the edge and corner areas on a face are this wide (the face's middle stays 2rem); a hair above the face. */
   --cube-edge: 0.5rem;
   --cube-lift: 0.03rem;
-  --cube-arrow: 1.5rem;
-  --cube-box: calc(var(--cube-face) + 2 * var(--cube-arrow));
+  --cube-tool: 1.5rem;
+  --cube-box: calc(var(--cube-face) + 2 * var(--cube-tool));
   --cube-block: var(--cube-box);
   --rail-layer: 1;
 
-  /* #287: the view cube starts folded on a narrow stage – the stage's own width, not the window's. */
+  /* The stage's own width, not the window's, for the container queries of its parts. */
   container: stage / inline-size;
   position: relative;
   display: grid;
@@ -380,91 +380,24 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
-/* Area callouts (#286): a layer over the canvas (the same grid cell, so on a phone exactly the square model), under the
-   rail, the cube and the camera panel. It takes no pointer input – a drag anywhere turns the model – except on the
-   labels. Dots and lines are SVG, labels HTML; the label has its own background, so its contrast does not depend on
-   the scene (light and dark mode alike). */
+/* Area callouts (#286, #302): a layer over the canvas (the same grid cell, so on a phone exactly the square model), under
+   the rail, the cube and the camera panel. It takes no pointer input – a drag anywhere turns the model – except on the
+   chips. Point, line and chip are the shared StageCallout (@mish/ui, patterns/StageCallout, the landing page's look):
+   the chip has its own dark background, so its contrast does not depend on the scene (light and dark mode alike). */
 .callouts {
   position: relative;
   overflow: hidden;
   pointer-events: none;
 }
 
-.calloutLines {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-}
-
-/* The line is drawn twice: a wide halo in the surface colour under a thin ink line, so it shows on any texture. */
-.calloutHalo {
-  stroke: var(--mish-color-surface);
-  stroke-width: calc(3 * var(--mish-border-width));
-  stroke-linecap: round;
-}
-
-.calloutStroke {
-  stroke: var(--mish-color-ink);
-  stroke-width: var(--mish-border-width);
-  stroke-linecap: round;
-}
-
-.calloutDot {
-  stroke: var(--mish-color-surface);
-  stroke-width: calc(2 * var(--mish-border-width));
-  paint-order: stroke;
-}
-
-.calloutLine[data-hover] .calloutStroke,
-.calloutLine[data-selected] .calloutStroke {
-  stroke-width: calc(2 * var(--mish-border-width));
-}
-
-.calloutLine[data-hover] .calloutDot,
-.calloutLine[data-selected] .calloutDot {
-  stroke: var(--mish-color-ink);
-}
-
-.calloutLabel {
-  position: absolute;
+/* The callout's box of no size sits at the point (a transform written by the layer). */
+.calloutAnchor {
   inset: 0 auto auto 0;
-  inline-size: max-content;
-  padding: var(--mish-space-1) var(--mish-space-2);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-sm);
-  background: var(--mish-color-surface);
-  box-shadow: var(--mish-shadow-raised);
-  color: var(--mish-color-ink);
-  font-family: var(--mish-text-small-family);
-  font-size: var(--mish-text-small-size);
-  line-height: var(--mish-text-small-line-height);
-
-  /* One line: a name longer than its column is cut short with an ellipsis, so the label's height stays what the layout
-     measured. The area list has the full name. */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  pointer-events: auto;
-  user-select: none;
 }
 
-.calloutLabel[data-selected] {
-  border-color: var(--mish-color-navy);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
-  font-weight: 600;
-}
-
-/* Hover and the selection need more than colour: the selected label is also bold, the hovered one has a thicker line. */
-.calloutLabel:hover {
-  border-color: var(--mish-color-ink);
-}
-
-/* Without a preference for less motion a label and its line fade in; with it they simply appear (#286). */
+/* Without a preference for less motion a callout fades in; with it it simply appears (#286). */
 @media (prefers-reduced-motion: no-preference) {
-  .calloutLabel,
-  .calloutLine {
+  .calloutAnchor {
     animation: callout-in var(--mish-motion-duration-fast) ease-out;
   }
 }
@@ -485,23 +418,19 @@
    3rem / √3 ≈ 28 px; a face seen at a steep angle can be a sliver: the accepted WCAG 2.5.8 exception – every face is
    also in the tab order and has its key (VUI R2, DEVCR m4). No transitions: it follows the camera, which already
    respects reduced motion.
-   #287: one compact block, the cube's box (6rem): the four arrows lie on its edges, "Výchozí pohled" and the toggle in
-   its top corners. Folded, the block is the toggle alone, an orientation icon. */
+   #287: one compact block, the cube's box (6rem): "Výchozí pohled" and the toggle in its top corners. #302: no arrows
+   around the cube (the faces, edges and corners are the way to every view); it starts folded, the block then being the
+   toggle alone, an orientation icon. */
 .viewCube {
   --cube-half: calc(var(--cube-face) / 2);
 
-  /* #290: the layers inside the block, bottom to top: the cube, the arrows (they stay whole in every view, as before:
-     an edge or corner area under an arrow's band is reached from another face or by keyboard), "Výchozí pohled" and
-     the toggle in the corners (the cube's corners reach them). */
+  /* #290: the layers inside the block, bottom to top: the cube, then "Výchozí pohled" and the toggle in the corners
+     (the cube's corners reach them). */
   --layer-cube: 1;
-  --layer-arrow: 2;
-  --layer-tool: 3;
+  --layer-tool: 2;
 
   /* From the face's middle to the middle of an edge or corner area (#290). */
   --cube-step: calc(var(--cube-half) - var(--cube-edge) / 2);
-
-  /* Read by ViewCube: whether the cube starts folded (#287). Closed on a narrow stage (the container query below). */
-  --cube-default: open;
 
   /* On the rail's layer and after it in the DOM: the caption of a focused face stays above an open "Vzhled", which
      opens just below the cube on a phone (DEVCR R2 m2). */
@@ -510,12 +439,6 @@
   place-self: start end;
   margin: var(--mish-space-2);
   pointer-events: none;
-}
-
-@container stage (width < 40rem) {
-  .viewCube {
-    --cube-default: closed;
-  }
 }
 
 .cubeSpace {
@@ -535,91 +458,6 @@
 .viewCube:has(.cubeFace:focus-visible, .cubeCell:focus-visible) .cubeSpace {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
-}
-
-/* An arrow on an edge of the box (#287): 24 px deep (WCAG 2.5.8), 44 px along the side, on a plate of its own. #290: it
-   lies over the cube (`.cube` has a layer below), so it stays whole in every view. Hidden, and letting the pointer through, until the pointer is over the cube or the focus in
-   it: a face under it stays pressable. */
-.cubeArrow {
-  position: absolute;
-  z-index: var(--layer-arrow);
-  display: grid;
-  place-items: center;
-  min-inline-size: var(--cube-arrow);
-  min-block-size: var(--cube-arrow);
-  padding: 0;
-  color: var(--mish-color-ink);
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--mish-color-surface) 80%, transparent);
-  border: var(--mish-border-width) solid color-mix(in srgb, var(--mish-color-border-strong) 70%, transparent);
-  border-radius: var(--mish-radius-md);
-  backdrop-filter: blur(0.125rem);
-}
-
-.cubeArrow:hover {
-  background: var(--mish-color-info-bg);
-}
-
-.cubeArrow:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: calc(-1 * var(--mish-focus-width));
-}
-
-.viewCube:hover .cubeArrow,
-.viewCube:focus-within .cubeArrow,
-.viewCube[data-near] .cubeArrow {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.cubeArrow[data-arrow='up'],
-.cubeArrow[data-arrow='down'] {
-  inset-inline-start: calc(50% - var(--mish-size-target-min) / 2);
-  inline-size: var(--mish-size-target-min);
-}
-
-.cubeArrow[data-arrow='left'],
-.cubeArrow[data-arrow='right'] {
-  inset-block-start: calc(50% - var(--mish-size-target-min) / 2);
-  block-size: var(--mish-size-target-min);
-}
-
-.cubeArrow[data-arrow='up'] {
-  inset-block-start: 0;
-}
-
-.cubeArrow[data-arrow='down'] {
-  inset-block-end: 0;
-}
-
-.cubeArrow[data-arrow='left'] {
-  inset-inline-start: 0;
-}
-
-.cubeArrow[data-arrow='right'] {
-  inset-inline-end: 0;
-}
-
-.cubeArrowIcon {
-  inline-size: 1rem;
-  block-size: 1rem;
-}
-
-/* Touch (#287): no hover to show the arrows, and a tap on the cube means its face – a drag turns the model. The arrows
-   stay in the tab order (a keyboard on a tablet): the focused one shows. */
-@media (pointer: coarse) {
-  .viewCube:hover .cubeArrow,
-  .viewCube:focus-within .cubeArrow,
-  .viewCube[data-near] .cubeArrow {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .viewCube .cubeArrow:focus-visible {
-    opacity: 1;
-  }
 }
 
 .cube {
@@ -719,7 +557,7 @@
   visibility: hidden;
 }
 
-/* "Výchozí pohled" and the toggle in the box's top corners (the arrows leave them free), small and quiet. */
+/* "Výchozí pohled" and the toggle in the box's top corners, small and quiet. */
 .cubeCorner {
   position: absolute;
   z-index: var(--layer-tool);
@@ -737,8 +575,8 @@
 }
 
 .cubeTool.cubeTool {
-  min-inline-size: var(--cube-arrow);
-  min-block-size: var(--cube-arrow);
+  min-inline-size: var(--cube-tool);
+  min-block-size: var(--cube-tool);
   padding: 0;
   background: color-mix(in srgb, var(--mish-color-surface) 80%, transparent);
 }
@@ -774,7 +612,12 @@
   font-family: var(--mish-text-small-family);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
-  white-space: nowrap;
+
+  /* One line while it fits; the longest Latin names ("Pohled: Craniosinistroanterior (+X +Y +Z)") wrap instead of
+     reaching out of a 320 px stage, now that the cube can be opened there (#302: folded by default, not by width). */
+  inline-size: max-content;
+  max-inline-size: 15rem;
+  text-align: end;
   pointer-events: none;
 }
 

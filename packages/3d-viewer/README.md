@@ -143,32 +143,18 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   (do 41° od své osy, `cubeLabel(turn)` – dvě stěny to splnit nemohou), a je v rovině stěny pootočený tak, aby se
   četl vodorovně, i na horní a dolní stěně po kroku přes pól. Kostka ho zapisuje přímo do DOM spolu s `transform`
   (`data-facing`, `--label-turn`). Ostatní stěny jsou bez textu, jméno mají dál v `aria-label` a v popisku kostky.
-- **Sousední stěny (#280, #287).** Při pohledu přesně na jednu stěnu jsou ostatní za ní a nedalo se na ně kliknout.
-  Na sousedy vedou čtyři **šipky na okraji kostky** (24 × 44 px na hranách jejího pole, v Tabu za stěnami, popisek
-  jako u stěn), pojmenované podle cíle („Vlevo: pohled z −X“). Ukážou se, když je ukazatel nad kostkou nebo je v ní
-  fokus; do té doby jsou průhledné a nechávají kliknutí na stěnu pod sebou. Na dotyku (`pointer: coarse`) zůstávají
-  skryté (dotyk modelem otáčí tažením, stěny jdou dál stisknout); fokus z klávesnice šipku ukáže i tam. Od #287
-  nahrazují i dřívější samostatné šipky kolem kostky a pruhy na hranách přední stěny (stejné příkazy, v malé kostce
-  by se překrývaly). Kam šipky vedou, počítá `cubeNavigation(turn)`: stěna nejblíž k divákovi a čtyři stěny za jejími
-  stranami tak, jak jsou na obrazovce. Ze šikmého pohledu se krokuje **od nejbližší stěny** (ne „nejdřív zarovnat“),
-  takže každý stisk změní pohled.
-  - **Přes póly (±Y)**: krok šipkou říká, ze které stěny jde (`view(preset, from)`, `viewDirection`).
-    Nahoru nebo dolů z boční stěny se kamera k pólu přiblíží o vlásek směrem k té stěně, takže stěna, ze které jste
-    přišli, je po „nahoru“ dole a po „dolů“ nahoře: opačná šipka vrátí zpět, tatáž šipka podruhé pokračuje na
-    protější stěnu a let je čisté naklonění (bez otočení o 180°). Vlevo a vpravo na pólu vede tam, kam z původní
-    stěny. Klik na stěnu ±Y a klávesy H / Shift + H mají dál jednu pevnou orientaci (+z nahoře, #268). Let z pólu na
-    protější stěnu se při pevném „nahoru“ kamery o 180° otočit musí.
-  - **Stisk během letu** vychází z cíle letu (po dobu letu, `FLIGHT_MS`; dokud se kamera od cíle nevzdaluje – pak ji
-    převzal uživatel): dva rychlé stisky „Vpravo“ jsou dva kroky. Cílem je i stěna, na kterou se kliklo, i výchozí
-    pohled. V nízké scéně (celá obrazovka v okně pod 360 px výšky, od 480 px šířky) je popisek kostky vlevo od ní,
-    aby nezakryl tlačítka otevřeného panelu.
-- **Jeden kompaktní blok (#287).** Kostka, šipky, malé tlačítko **Výchozí pohled** (levý horní roh pole, táž akce
-  a klávesa R jako v panelu ovládání) a přepínač sbalení (pravý horní roh) jsou v poli 96 px (`--cube-block`; dřív
-  136 px a přepínač navíc). Sbalená kostka je jen ikona orientace 2,5rem. Scéna je kontejner (`container: stage`):
-  **pod 40rem její šířky** je kostka ve výchozím stavu sbalená (CSS nastaví `--cube-default: closed`, `ViewCube` ho
-  čte při změně velikosti scény) a rozbalí se klepnutím; dokud ji uživatel sám nesbalí nebo nerozbalí, výchozí stav
-  sleduje šířku scény, potom platí jeho volba. Levý sloupec nechává bloku šířku a úzký otevřený vzhled začíná pod
-  ním. React se překreslí jen při změně sousedů, natočení i popisky jdou dál rovnou do DOM.
+- **Bez šipek (#302).** Kolem kostky nejsou žádné šipky (dřívější „Sousední stěny“ z #280, #287, `cubeNavigation`,
+  krok `view(preset, from)` z kostky a sledování cíle letu zmizely): na každý z 26 pohledů se dostanete klikem na
+  stěnu, hranu nebo roh, z klávesnice kroužkovým fokusem (#290, šipky na klávesnici a PageUp/PageDown se pohybují mezi
+  pohledy). Při pohledu přesně na jednu stěnu jsou ostatní za ní; k nim vedou hrany a rohy přední stěny. V nízké scéně
+  (celá obrazovka v okně pod 360 px výšky, od 480 px šířky) je popisek kostky vlevo od ní, aby nezakryl tlačítka
+  otevřeného panelu.
+- **Jeden kompaktní blok (#287).** Kostka, malé tlačítko **Výchozí pohled** (levý horní roh pole, táž akce a klávesa R
+  jako v panelu ovládání) a přepínač sbalení (pravý horní roh) jsou v poli 96 px (`--cube-block`; dřív 136 px a přepínač
+  navíc). Sbalená kostka je jen ikona orientace 2,5rem. **Od #302 je kostka ve výchozím stavu sbalená na každé šířce
+  scény** (dřív jen pod 40rem; `--cube-default` a sledování šířky jsou pryč) a rozbalí se klepnutím; volba uživatele
+  (rozbalit/sbalit) platí dál po dobu návštěvy stránky. Levý sloupec nechává bloku šířku a úzký otevřený vzhled začíná
+  pod ním. Natočení i popisky jdou rovnou do DOM, React kostku při otáčení nepřekresluje.
 - **Panel ovládání (#280)** je na každé šířce **sbalený** do dvou tlačítek vpravo dole (na telefonu lišta pod
   modelem): přepínač s ikonou ovladače (`aria-expanded`/`aria-controls`, tooltip; na telefonu u sbalené lišty i text)
   a celá obrazovka, která je tak dostupná bez otevření. Otevřený má **jednu mřížku 3 × 3** místo dvou vedle sebe
@@ -185,8 +171,9 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
 
 ## Popisky oblastí (#286)
 
-Prop `areaCallouts` (výchozí `false`) zapne nabídku popisků: u každé pojmenované oblasti zobrazené textury tečka na
-povrchu modelu, vodicí čára a název. Přepínač v ovládacím panelu (`aria-pressed`) a klávesa **L** je zapnou; volba se
+Prop `areaCallouts` (výchozí `false`) zapne nabídku popisků: u každé pojmenované oblasti zobrazené textury bod na
+povrchu modelu (v barvě oblasti), krátká svislá čára a tmavý štítek s názvem hned u ní – vzhled středové scény úvodní
+stránky (#302). Přepínač v ovládacím panelu (`aria-pressed`) a klávesa **L** je zapnou; volba se
 pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínají ho detail modelu (bez cizího souboru),
 čtečka kapitol a náhled pro studenty.
 
@@ -201,9 +188,19 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
   Popisek proto použije hlavní kotvu, dokud míří ke kameře (kosinus ≥ `STICKY_FACING` = 0,35), jinak nejvíce přivrácené místo; zvolené místo se drží, dokud míří aspoň tak (hystereze), takže popisek při otáčení neskáče. Popisky se ukážou podle
   přivrácení hned, před první odpovědí testu zakrytí; čtení hloubky bez odpovědi do 1,5 s (`READ_TIMEOUT_MS`) a test
   bez odpovědi do 3 s (`PENDING_MS`) se zahodí a zopakuje, takže porucha sondy nikdy neskryje všechno.
-- Rozložení štítků je čistá funkce `layoutCallouts` (`scene/calloutLayout.ts`): dva sloupce podle polohy kotvy,
-  každý nejvýše tak široký jako půlka plátna (delší název se zkrátí výpustkou), bez překryvu a uvnitř plátna. Vrstva je
-  `aria-hidden`, štítky nejsou ve Tab pořadí; klik na štítek vybere oblast.
+- **Jeden vzhled s úvodní stránkou (#302).** Bod, svislá čára a štítek jsou sdílená komponenta `StageCallout`
+  (`@mish/ui/stage-callout`, `packages/ui/src/patterns/StageCallout/`; v návrhovém systému, ne ve vieweru, aby ji úvodní
+  stránka dostala bez `three` a vzdálené aplikace přes sdílený host-only singleton `@mish/ui`);
+  `HeroStage` ve shellu ji používá beze změny vzhledu. Štítek je tmavý (`--mish-color-stage-strong`, bílý text,
+  AA v obou režimech podle dvojic tokenů), bod má barvu oblasti (`--callout-dot`) a na světlém pozadí scény mají bod
+  i čára tenký tmavý okraj (`--callout-halo`), aby bílá čára nezmizela. Vybraná oblast má tučný štítek se dvěma
+  kroužky a tlustší čáru; najetí přidá kroužek.
+- Rozložení štítků je čistá funkce `layoutCallouts` (`scene/calloutLayout.ts`): štítek je hned u svého bodu, **nad ním
+  nebo pod ním** (nejdřív nad, jako na úvodní stránce), napravo nebo nalevo od čáry (podle toho, kde je víc místa);
+  u okraje plátna se mírně posune dovnitř, čára zůstane v bodě. Štítky se nepřekrývají, nestojí na cizím bodu ani čáře
+  a jsou uvnitř plátna; v davu se štítek posune o výšku štítku dál (delší čára, nejvýše 3×). Komu se místo nenajde,
+  vypadne (nejnižší priorita; vybraná oblast a největší plochy mají přednost). Delší název se zkrátí výpustkou. Vrstva
+  je `aria-hidden`, štítky nejsou ve Tab pořadí; klik na štítek vybere oblast.
 - Kotvy počítá worker (`kind: 'anchors'`, stejný bod jako `focusArea`, plus střední normála trojúhelníků kolem něj), po dvojici
   (model, textura) se kešují, textury jednoho modelu se počítají po jedné a nezdržují první vykreslení. Bufery
   sítě se do workeru předávají (transfer), ne kopírují. Bez WebGL2 nebo při chybě scény popisky nejsou;

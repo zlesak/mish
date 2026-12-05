@@ -302,9 +302,12 @@ describe('#286 the callouts', () => {
       expect(label.hasAttribute('tabindex')).toBe(false);
       expect(label.matches('button, a, input, [role]')).toBe(false);
     }
-    expect(layer()!.querySelectorAll('line, circle').length).toBeGreaterThan(0);
-    // The dot has the colour of the area.
-    expect(layer()!.querySelector<SVGElement>('circle')!.style.fill).toMatch(/^(#ff0000|rgb\(255, 0, 0\))$/);
+    // #302: no leader lines across the canvas (no SVG); each label is the shared callout: a point, a line and a chip.
+    expect(layer()!.querySelector('svg')).toBeNull();
+    for (const label of labels()) expect(label.querySelectorAll(':scope > span')).toHaveLength(3);
+    // The point has the colour of the area.
+    expect(labels()[0]!.style.getPropertyValue('--callout-dot')).toBe('#ff0000');
+    expect(labels()[1]!.style.getPropertyValue('--callout-dot')).toBe('#00ff00');
   });
 
   it('an area that is not visible now (turned away, hidden) has no label', async () => {
@@ -328,26 +331,65 @@ describe('#286 the callouts', () => {
     expect(sc.selected.at(-1)).toBe('mask|#00ff00');
   });
 
-  it('labels place themselves inside the canvas without overlapping, whatever the anchors', async () => {
+  it('chips sit at their point (a transform to it), above it, with a short line; they do not overlap, whatever the anchors', async () => {
     await on();
     inject({
       width: 600,
       height: 450,
-      items: ['mask|#ff0000', 'mask|#00ff00'].map((key) => ({ key, x: 20, y: 440, facing: 1 })),
+      items: ['mask|#ff0000', 'mask|#00ff00'].map((key, i) => ({ key, x: 300 + i * 10, y: 220, facing: 1 })),
     });
-    const spots = labels().map((l) =>
+    const spot = (l: HTMLElement) =>
       l.style.transform
         .match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)!
         .slice(1)
-        .map(Number),
-    );
-    expect(spots).toHaveLength(2);
-    for (const [x, y] of spots) {
-      expect(x).toBeGreaterThanOrEqual(0);
-      expect(y).toBeGreaterThanOrEqual(0);
-      expect(y!).toBeLessThanOrEqual(450);
+        .map(Number);
+    expect(labels().map(spot)).toEqual([
+      [300, 220],
+      [310, 220],
+    ]);
+    // The first is above its point; the second cannot be there too (it would overlap): below, or at the other side.
+    const chip = (l: HTMLElement) => l.querySelector<HTMLElement>('span:last-child')!;
+    expect(labels()[0]!.className).toMatch(/up/);
+    for (const label of labels()) {
+      expect(chip(label).style.maxInlineSize).toMatch(/^\d+(\.\d+)?px$/);
+      expect(label.style.getPropertyValue('--callout')).toMatch(/^\d+(\.\d+)?px$/);
     }
-    expect(Math.abs(spots[0]![1]! - spots[1]![1]!)).toBeGreaterThan(20);
+    expect(labels()[1]!.className !== labels()[0]!.className).toBe(true);
+  });
+
+  it('a point at the canvas edge: the chip ends at the point (no shift) and stays inside the canvas', async () => {
+    await on();
+    inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x: 598, y: 220, facing: 1 }] });
+    const label = labels()[0]!;
+    expect(label.style.transform).toBe('translate(598px, 220px)');
+    expect(label.className).toMatch(/left/);
+    expect(label.querySelector<HTMLElement>('span:last-child')!.style.transform).toBe('translateX(0px)');
+  });
+
+  it('a point crossing the canvas centre: the chip keeps the side it had (no jump while the model turns)', async () => {
+    await on();
+    const at = (x: number) =>
+      inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x, y: 220, facing: 1 }] });
+    await at(290);
+    expect(labels()[0]!.className).toMatch(/right/);
+    await at(310);
+    expect(labels()[0]!.className).toMatch(/right/);
+    expect(labels()[0]!.className).not.toMatch(/left/);
+  });
+
+  it('a chip that keeps its side near the edge is shifted into the canvas: its translateX is negative, the line stays', async () => {
+    await on();
+    const at = (x: number) =>
+      inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x, y: 220, facing: 1 }] });
+    await at(200);
+    expect(labels()[0]!.className).toMatch(/right/);
+    await at(570);
+    const label = labels()[0]!;
+    expect(label.className).toMatch(/right/);
+    expect(label.style.transform).toBe('translate(570px, 220px)');
+    expect(label.querySelector<HTMLElement>('span:last-child')!.style.transform).toMatch(
+      /^translateX\(-\d+(\.\d+)?px\)$/,
+    );
   });
 
   it("switching to another texture cancels the running computation and shows the new texture's areas", async () => {
@@ -418,20 +460,32 @@ describe('#286 the callouts', () => {
 
 describe('#286 the layer does not get in the way of the model', () => {
   const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+  const chipCss = readFileSync(
+    path.join(import.meta.dirname, '../../../ui/src/patterns/StageCallout/StageCallout.module.css'),
+    'utf8',
+  );
   const rule = (selector: string) => {
     const start = css.indexOf(`${selector} {`);
     return css.slice(start, css.indexOf('}', start));
   };
 
-  it('takes no pointer input except on the labels, so a drag beside a label still turns the model', () => {
+  it('takes no pointer input except on the chips, so a drag beside a chip still turns the model', () => {
     expect(rule('.callouts')).toContain('pointer-events: none');
-    expect(rule('.calloutLabel')).toContain('pointer-events: auto');
+    expect(chipCss).toMatch(/\.chip\[data-interactive\] \{[^}]*pointer-events: auto/);
   });
 
   it('animates only without a preference for less motion', () => {
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^}]*\.calloutLabel/);
-    expect(rule('.calloutLabel')).not.toContain('animation');
-    expect(rule('.calloutLabel')).not.toContain('transition');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^}]*\.calloutAnchor/);
+    expect(rule('.calloutAnchor')).not.toContain('animation');
+    expect(rule('.calloutAnchor')).not.toContain('transition');
+    expect(chipCss).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^}]*transition: none/);
+  });
+
+  it('#302 one look with the landing page: the viewer has no chip, line or dot styles of its own, only the shared ones', () => {
+    expect(css).not.toMatch(/calloutLabel|calloutLine|calloutDot|calloutHalo|calloutStroke/);
+    expect(chipCss).toContain('background: var(--mish-color-stage-strong)');
+    expect(chipCss).toContain('color: var(--mish-color-on-stage)');
+    expect(chipCss.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
   });
 });
 

@@ -64,77 +64,14 @@
   object-fit: contain;
 }
 
-/* Labels (poster: in a foreignObject at the point; live: positioned by the viewer's frame loop (left, top in percent), hidden while their point is
-   turned away from the camera. They sit above the canvas and take no pointer events, so dragging reaches the model. */
+/* Labels (poster: in a foreignObject at the point; live: positioned by the viewer's frame loop (left, top in percent),
+   hidden while their point is turned away from the camera. They sit above the canvas and take no pointer events, so
+   dragging reaches the model. The callout itself – point, line and chip – is the viewer package's StageCallout (#302),
+   the same as on the viewer's area callouts. */
 .labels {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-
-.label {
-  --callout: 2.75rem;
-
-  position: absolute;
-  inline-size: 0;
-  block-size: 0;
-  opacity: 0;
-  transition: opacity var(--mish-motion-duration-fast) ease;
-}
-
-.label[data-visible='true'] {
-  opacity: 1;
-}
-
-.dot {
-  position: absolute;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  margin: -0.4375rem 0 0 -0.4375rem;
-  border: var(--mish-border-width-strong) solid var(--mish-color-on-stage);
-  border-radius: var(--mish-radius-pill);
-  background: var(--mish-color-stage-accent);
-}
-
-.line {
-  position: absolute;
-  inset-inline-start: calc(-0.5 * var(--mish-border-width-strong));
-  inline-size: var(--mish-border-width-strong);
-  block-size: var(--callout);
-  background: var(--mish-color-on-stage);
-}
-
-.up .line {
-  inset-block-end: 0;
-}
-
-.chip {
-  position: absolute;
-  padding: var(--mish-space-1) var(--mish-space-3);
-  border: var(--mish-border-width) solid var(--mish-color-on-stage);
-  border-radius: var(--mish-radius-pill);
-  background: var(--mish-color-stage-strong);
-  color: var(--mish-color-on-stage);
-  font-family: var(--mish-text-small-family);
-  font-size: var(--mish-text-small-size);
-  line-height: var(--mish-text-small-line-height);
-  white-space: nowrap;
-}
-
-.up .chip {
-  inset-block-end: var(--callout);
-}
-
-.down .chip {
-  inset-block-start: var(--callout);
-}
-
-.right .chip {
-  inset-inline-start: 0;
-}
-
-.left .chip {
-  inset-inline-end: 0;
 }
 
 .hint {
@@ -151,24 +88,8 @@
   line-height: var(--mish-text-small-line-height);
 }
 
-/* A phone: the stage is under 20 rem wide, so the callouts shrink to stay inside it. */
+/* A phone: the stage is under 20 rem wide, so the hint shrinks (the callouts do the same in their own stylesheet). */
 @container (max-inline-size: 30rem) {
-  .label {
-    --callout: 1.25rem;
-  }
-
-  .chip {
-    padding: 0 var(--mish-space-2);
-    font-size: 0.75rem;
-    line-height: 1.25rem;
-  }
-
-  .dot {
-    inline-size: 0.625rem;
-    block-size: 0.625rem;
-    margin: -0.3125rem 0 0 -0.3125rem;
-  }
-
   .hint {
     font-size: 0.75rem;
     line-height: 1.25rem;
@@ -176,8 +97,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .poster,
-  .label {
+  .poster {
     transition: none;
   }
 }

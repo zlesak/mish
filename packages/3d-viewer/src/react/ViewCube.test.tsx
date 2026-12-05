@@ -4,16 +4,15 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRef } from 'react';
 import * as THREE from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CameraActions } from '../scene/CameraActions';
 import { renderWithI18n } from '../test/i18n';
 import { TIP_DELAY_MS } from './useHoverIntent';
 import { CUBE_VIEWS, type ViewOrientation } from './cubeGeometry';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
 
-// #287: the view cube on its own – compact, its arrows on the cube's edge, "Výchozí pohled" at the cube, folded by
-// default on a narrow stage, and only readable face labels. The stage's width reaches the cube through the CSS
-// container query (`--cube-default`); jsdom has no layout, so the tests set that property with a style sheet.
+// #287, #302: the view cube on its own – compact, "Výchozí pohled" at the cube, folded by default at every stage width,
+// no arrows around it, and only readable face labels.
 
 function actions() {
   const calls: string[] = [];
@@ -31,57 +30,15 @@ function actions() {
     panRight: op('panRight'),
     reset: op('reset'),
     view: vi.fn(
-      (preset: string | readonly number[], from?: string) =>
-        void calls.push(`view:${typeof preset === 'string' ? preset : preset.join(',')}${from ? `<${from}` : ''}`),
+      (preset: string | readonly number[]) =>
+        void calls.push(`view:${typeof preset === 'string' ? preset : preset.join(',')}`),
     ),
   };
   return { actions: a, calls };
 }
 
-/** What the container query says on a stage narrower than 40rem. */
-function narrowStage() {
-  const style = document.createElement('style');
-  style.textContent = '[data-testid="stage"] > [role="group"] { --cube-default: closed; }';
-  document.head.append(style);
-  return () => style.remove();
-}
-
-let restoreStage: (() => void) | null = null;
-afterEach(() => {
-  restoreStage?.();
-  restoreStage = null;
-});
-
-/** A stand-in for ResizeObserver: `resize()` reports the stage again, as the browser does after a width change. */
-function observeResizes() {
-  const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      private entry: { callback: ResizeObserverCallback; targets: Element[] };
-      constructor(callback: ResizeObserverCallback) {
-        this.entry = { callback, targets: [] };
-        observers.push(this.entry);
-      }
-      observe(target: Element) {
-        this.entry.targets.push(target);
-      }
-      unobserve() {}
-      disconnect() {
-        this.entry.targets = [];
-      }
-    },
-  );
-  return {
-    observed: () => observers.flatMap((o) => o.targets),
-    resize: () =>
-      act(() => {
-        for (const o of observers) if (o.targets.length) o.callback([], {} as ResizeObserver);
-      }),
-  };
-}
-
-async function setup(orientation?: ViewOrientation) {
+/** The cube as the viewer mounts it: folded (#302). `open` (the default here) unfolds it first, as a user does. */
+async function setup(orientation?: ViewOrientation, { open = true }: { open?: boolean } = {}) {
   const { actions: a, calls } = actions();
   const ref = createRef<ViewCubeHandle>();
   await renderWithI18n(
@@ -90,6 +47,7 @@ async function setup(orientation?: ViewOrientation) {
     </div>,
   );
   const cube = await screen.findByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  if (open) await userEvent.setup().click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
   return { actions: a, calls, ref, cube };
 }
 
@@ -106,56 +64,16 @@ const rule = (selector: string, sheet = css()) => {
   const start = sheet.indexOf(`${selector} {`);
   return start < 0 ? undefined : sheet.slice(start + selector.length + 2, sheet.indexOf('}', start));
 };
-/** The text of the first `@media` / `@container` block with this prelude, up to its closing brace. */
-const block = (prelude: string, sheet = css()) => {
-  const start = sheet.indexOf(`${prelude} {`);
-  if (start < 0) return undefined;
-  let depth = 0;
-  for (let i = sheet.indexOf('{', start); i < sheet.length; i++) {
-    if (sheet[i] === '{') depth++;
-    if (sheet[i] === '}' && --depth === 0) return sheet.slice(start, i + 1);
-  }
-  return undefined;
-};
-
-describe('#287 arrows on the cube’s edge and "Výchozí pohled" at the cube', () => {
-  it('#287 the four arrows lie in the cube’s own box (no lanes around it), after the faces, then reset and the toggle', async () => {
+describe('#302 no arrows around the cube, "Výchozí pohled" at the cube', () => {
+  it('#302 the cube has the 26 views, then reset and the toggle – no arrow in the DOM, none in the tab order', async () => {
     const { cube } = await setup();
-    const space = screen.getByTestId('view-cube').parentElement!;
-    const arrows = [...cube.querySelectorAll<HTMLElement>('[data-arrow]')];
-    expect(arrows.map((a) => a.getAttribute('data-arrow'))).toEqual(['up', 'left', 'right', 'down']);
-    expect(arrows.every((arrow) => space.contains(arrow))).toBe(true);
-    // The accessible names stay: each says where it leads (default 3/4 view: from +Z).
-    expect(arrows.map((a) => a.getAttribute('aria-label'))).toEqual([
-      'Nahoru: pohled z +Y',
-      'Vlevo: pohled z −X',
-      'Vpravo: pohled z +X',
-      'Dolů: pohled z −Y',
-    ]);
+    expect(cube.querySelector('[data-arrow]')).toBeNull();
     const buttons = within(cube).getAllByRole('button');
-    // #290: 26 views – faces, edges, corners – then the arrows (the tab order of the cube's parts).
+    // #290: 26 views – faces, edges, corners – then the tools (the tab order of the cube's parts).
     expect(buttons.slice(0, 26).map((b) => b.getAttribute('data-view'))).toEqual(CUBE_VIEWS.map((v) => v.id));
-    expect(buttons.slice(26).map((b) => b.getAttribute('data-arrow') ?? b.ariaLabel)).toEqual([
-      'up',
-      'left',
-      'right',
-      'down',
-      'Výchozí pohled',
-      'Skrýt kostku pohledů',
-    ]);
-    // No edge strips of their own any more: the arrows are the cube's edges.
+    expect(buttons.slice(26).map((b) => b.ariaLabel)).toEqual(['Výchozí pohled', 'Skrýt kostku pohledů']);
+    expect(screen.queryByRole('button', { name: /^(Nahoru|Dolů|Vlevo|Vpravo):/ })).toBeNull();
     expect(cube.querySelector('[data-edge]')).toBeNull();
-  });
-
-  it('#287 the arrows work by mouse and keyboard (Enter, Space) like before', async () => {
-    const user = userEvent.setup();
-    const { calls } = await setup();
-    await user.click(screen.getByRole('button', { name: 'Vlevo: pohled z −X' }));
-    expect(calls).toEqual(['view:-x<+z']);
-    act(() => screen.getByRole('button', { name: 'Vlevo: pohled z −Z' }).focus());
-    await user.keyboard('{Enter}');
-    // Pressed during the first flight: steps on from where that flight goes (−X → −Z).
-    expect(calls).toEqual(['view:-x<+z', 'view:-z<-x']);
   });
 
   it('#287 "Výchozí pohled" at the cube: the reset of the camera panel, with its key R in the tooltip', async () => {
@@ -171,29 +89,12 @@ describe('#287 arrows on the cube’s edge and "Výchozí pohled" at the cube', 
     await user.click(reset);
     expect(calls).toEqual(['reset']);
   });
-
-  it('#287 after a reset the arrows step from the default view the flight goes to, not from the face on screen', async () => {
-    const user = userEvent.setup();
-    const { calls, ref } = await setup();
-    act(() => ref.current!.turn(cameraFrom(5, 0, 0)));
-    await user.click(screen.getByRole('button', { name: 'Výchozí pohled' }));
-    await user.click(screen.getByRole('button', { name: 'Vpravo: pohled z +X' }));
-    expect(calls).toEqual(['reset', 'view:+x<+z']);
-  });
 });
 
-describe('#287 folded by default on a narrow stage (container query), the choice remembered', () => {
-  it('#287 a wide stage shows the cube open', async () => {
-    await setup();
-    const toggle = screen.getByRole('button', { name: 'Skrýt kostku pohledů' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Pohled z +Z' })).toBeTruthy();
-  });
-
-  it('#287 a stage narrower than 40rem starts with only the orientation icon; a tap opens the cube', async () => {
-    restoreStage = narrowStage();
+describe('#302 folded by default at every stage width, the choice remembered', () => {
+  it('#302 the cube starts with only the orientation icon; a tap opens it, another folds it again', async () => {
     const user = userEvent.setup();
-    const { cube } = await setup();
+    const { cube } = await setup(undefined, { open: false });
     const toggle = screen.getByRole('button', { name: 'Zobrazit kostku pohledů' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(cube.getAttribute('data-open')).toBe('false');
@@ -202,28 +103,35 @@ describe('#287 folded by default on a narrow stage (container query), the choice
     await user.click(toggle);
     expect(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('button', { name: 'Pohled z +Z' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }));
+    expect(cube.getAttribute('data-open')).toBe('false');
   });
 
-  it('#287 until the user chooses, the default follows the stage’s width; then the choice stays', async () => {
-    const resizes = observeResizes();
-    const user = userEvent.setup();
-    const { cube } = await setup();
-    expect(resizes.observed()).toContain(screen.getByTestId('stage'));
+  it('#302 a stage of any width starts folded: the width of the stage is not looked at (no size observer, no query)', async () => {
+    const observed = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = observed;
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { cube } = await setup(undefined, { open: false });
+      expect(cube.getAttribute('data-open')).toBe('false');
+      expect(observed).not.toHaveBeenCalled();
+      expect(css()).not.toContain('--cube-default');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('#302 the user’s choice stays: opened by hand, it stays open while the camera turns and the cube re-renders', async () => {
+    const { cube, ref } = await setup();
+    act(() => ref.current!.turn(cameraFrom(5, 0, 0)));
+    act(() => ref.current!.turn(cameraFrom(0, 5, 0.05)));
     expect(cube.getAttribute('data-open')).toBe('true');
-    restoreStage = narrowStage();
-    resizes.resize();
-    expect(cube.getAttribute('data-open')).toBe('false');
-    restoreStage();
-    resizes.resize();
-    expect(cube.getAttribute('data-open')).toBe('true');
-    // Folded by hand on a wide stage: it stays folded when the stage narrows and widens again.
-    await user.click(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }));
-    restoreStage = narrowStage();
-    resizes.resize();
-    restoreStage();
-    restoreStage = null;
-    resizes.resize();
-    expect(cube.getAttribute('data-open')).toBe('false');
   });
 
   it('#287 opened again, the cube shows the camera’s current turn at once', async () => {
@@ -269,46 +177,22 @@ describe('#287 readable face labels', () => {
   });
 });
 
-describe('#287 stylesheet: compact, tokens only, arrows on hover or focus, none for touch', () => {
+describe('#287 stylesheet: compact, tokens only, no arrows', () => {
   it('#287 no px anywhere (rem and --mish-* tokens only)', () => {
     expect(css().replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\dpx\b/);
   });
 
-  it('#287 smaller than before: a 3rem cube in a 6rem box, the arrows inside it; the block is the box', () => {
+  it('#302 a 3rem cube in a 6rem box with the two corner tools; no arrow rule is left in the stylesheet', () => {
     expect(rule('.stage')).toContain('--cube-face: 3rem');
-    expect(rule('.stage')).toContain('--cube-box: calc(var(--cube-face) + 2 * var(--cube-arrow))');
+    expect(rule('.stage')).toContain('--cube-box: calc(var(--cube-face) + 2 * var(--cube-tool))');
     expect(rule('.stage')).toContain('--cube-block: var(--cube-box)');
     // 24 px deep (WCAG 2.5.8).
-    expect(rule('.stage')).toContain('--cube-arrow: 1.5rem');
-    expect(rule('.cubeArrow')).toContain('min-block-size: var(--cube-arrow)');
+    expect(rule('.stage')).toContain('--cube-tool: 1.5rem');
+    expect(rule('.cubeTool.cubeTool')).toContain('min-block-size: var(--cube-tool)');
+    expect(css()).not.toMatch(/cubeArrow|data-arrow|data-near|--layer-arrow|--cube-arrow/);
   });
 
-  it('#287 the arrows show on hover or focus within the cube, and take the pointer only then', () => {
-    expect(rule('.cubeArrow')).toContain('opacity: 0');
-    expect(rule('.cubeArrow')).toContain('pointer-events: none');
-    const shown = rule(
-      '.viewCube:hover .cubeArrow,\n.viewCube:focus-within .cubeArrow,\n.viewCube[data-near] .cubeArrow',
-    );
-    expect(shown).toContain('opacity: 1');
-    expect(shown).toContain('pointer-events: auto');
-  });
-
-  it('#287 for touch (pointer: coarse) the arrows stay hidden and let taps through; a keyboard focus still shows one', () => {
-    const coarse = block('@media (pointer: coarse)')!;
-    expect(
-      rule(
-        '.viewCube:hover .cubeArrow,\n  .viewCube:focus-within .cubeArrow,\n  .viewCube[data-near] .cubeArrow',
-        coarse,
-      ),
-    ).toContain('opacity: 0');
-    expect(rule('.viewCube .cubeArrow:focus-visible', coarse)).toContain('opacity: 1');
-  });
-
-  it('#287 the stage is a size container; below 40rem the cube defaults to folded, a 2.5rem orientation icon', () => {
-    expect(rule('.stage')).toContain('container: stage / inline-size');
-    expect(rule('.viewCube')).toContain('--cube-default: open');
-    const narrow = block('@container stage (width < 40rem)')!;
-    expect(narrow).toContain('--cube-default: closed');
+  it('#287 folded, the toggle is a 2.5rem orientation icon', () => {
     expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain('min-inline-size: 2.5rem');
     expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain('min-block-size: 2.5rem');
   });
@@ -358,16 +242,6 @@ describe('#290 all 26 views', () => {
     // Faces are the presets as before.
     await user.click(button(cube, '-x'));
     expect(calls.at(-1)).toBe('view:-x');
-  });
-
-  it('#290 a press steps the arrows from where the flight goes: an edge view leaves the arrows at the face it is nearest', async () => {
-    const user = userEvent.setup();
-    const { calls, ref, cube } = await setup();
-    await user.click(button(cube, '+x+z'));
-    // The flight is on its way to +X+Z (45° between the faces); a following arrow press steps on from a neighbour face.
-    act(() => ref.current!.turn(cameraFrom(1, 0, 1)));
-    await user.click(screen.getByRole('button', { name: /^Vpravo: pohled z/ }));
-    expect(calls).toHaveLength(2);
   });
 
   it('#290 the view the camera looks from is highlighted on all its parts and aria-current on its button', async () => {
@@ -423,11 +297,11 @@ describe('#290 all 26 views', () => {
 describe('#290 keyboard: one tab stop, arrows between the 26 views', () => {
   const button = (cube: HTMLElement, id: string) => cube.querySelector<HTMLButtonElement>(`button[data-view="${id}"]`)!;
 
-  it('#290 only one of the 26 buttons is in the tab order (the front face first); the arrows and tools stay as before', async () => {
+  it('#290 only one of the 26 buttons is in the tab order (the front face first); the tools stay as before', async () => {
     const { cube } = await setup();
     const stops = [...cube.querySelectorAll<HTMLButtonElement>('button[data-view]')].filter((b) => b.tabIndex === 0);
     expect(stops.map((b) => b.getAttribute('data-view'))).toEqual(['+z']);
-    expect([...cube.querySelectorAll<HTMLElement>('[data-arrow]')].every((a) => a.tabIndex === 0)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Výchozí pohled' }).tabIndex).toBe(0);
   });
 
   it('#290 arrow keys move the focus (and the tab stop) along X and Y, PageUp/PageDown along Z; Enter and Space press', async () => {
@@ -493,17 +367,6 @@ describe('#290 optional orientation: Latin directions beside the axes', () => {
     expect(faces.map((f) => f.getAttribute('aria-label'))).toContain('Pohled: Anterior, Ant (+Z)');
   });
 
-  it('#290 the arrows lead to Latin names too ("Vlevo: pohled z Dexter (−X)")', async () => {
-    const { cube } = await setup(orientation);
-    const arrows = [...cube.querySelectorAll<HTMLElement>('[data-arrow]')];
-    expect(arrows.map((a) => a.getAttribute('aria-label'))).toEqual([
-      'Nahoru: pohled z Cranialis (+Y)',
-      'Vlevo: pohled z Dexter (\u2212X)',
-      'Vpravo: pohled z Sinister (+X)',
-      'Dolů: pohled z Caudalis (\u2212Y)',
-    ]);
-  });
-
   it('#290 the orientation follows the model: front −X, up +Z', async () => {
     const { cube } = await setup({ front: '-x', up: '+z' });
     expect(button(cube, '-x').getAttribute('aria-label')).toBe('Pohled: Anterior, Ant (\u2212X)');
@@ -516,16 +379,14 @@ describe('#290 optional orientation: Latin directions beside the axes', () => {
   });
 });
 
-describe('#290 stylesheet: edges and corners next to the arrows, none for touch', () => {
-  it('#290 layers: the arrows above the cube (whole in every view), the corner tools above both', () => {
-    expect(rule('.cubeArrow')).toContain('z-index: var(--layer-arrow)');
+describe('#290 stylesheet: edges and corners, none for touch', () => {
+  it('#290 layers: the corner tools above the cube', () => {
     expect(rule('.cube')).toContain('z-index: var(--layer-cube)');
     expect(rule('.cubeCorner')).toContain('z-index: var(--layer-tool)');
     const layers = Object.fromEntries(
-      [...(rule('.viewCube') ?? '').matchAll(/--layer-(arrow|cube|tool): (\d)/g)].map((m) => [m[1], Number(m[2])]),
+      [...(rule('.viewCube') ?? '').matchAll(/--layer-(cube|tool): (\d)/g)].map((m) => [m[1], Number(m[2])]),
     );
-    expect(layers['cube']).toBeLessThan(layers['arrow']!);
-    expect(layers['arrow']).toBeLessThan(layers['tool']!);
+    expect(layers['cube']).toBeLessThan(layers['tool']!);
   });
 
   it('#290 the edge and corner areas take the pointer on a mouse and none on touch (only faces there)', () => {
@@ -550,73 +411,5 @@ describe('#290 stylesheet: edges and corners next to the arrows, none for touch'
   it('#290 the current view and the pointed one are marked on the faces and the areas', () => {
     expect(css()).toContain('.cubeFace[data-current],\n.cubeCell[data-current]');
     expect(css()).toContain('.cubeCell[data-hot]');
-  });
-});
-
-describe('#300 the arrows show while a mouse is in the cube’s box, whatever the pointer hits', () => {
-  const inBox = (cube: HTMLElement) => {
-    const space = screen.getByTestId('view-cube').parentElement!;
-    // jsdom has no layout: the box is 100 × 100 at (200, 50).
-    vi.spyOn(space, 'getBoundingClientRect').mockReturnValue({
-      left: 200,
-      top: 50,
-      right: 300,
-      bottom: 150,
-      width: 100,
-      height: 100,
-      x: 200,
-      y: 50,
-      toJSON: () => ({}),
-    });
-    return cube;
-  };
-
-  it('#300 a pointer move over the box (on the canvas, say) marks the cube; one outside clears it', async () => {
-    const { cube } = await setup();
-    inBox(cube);
-    const at = (x: number, y: number) =>
-      act(() => {
-        const event = new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true, buttons: 0 });
-        Object.defineProperty(event, 'pointerType', { value: 'mouse' });
-        document.dispatchEvent(event);
-      });
-    expect(cube.hasAttribute('data-near')).toBe(false);
-    at(210, 140);
-    expect(cube.hasAttribute('data-near')).toBe(true);
-    at(100, 140);
-    expect(cube.hasAttribute('data-near')).toBe(false);
-  });
-
-  it('#300 not for touch or pen, not while a button is held (a drag turns the model), and not when the pointer leaves', async () => {
-    const { cube } = await setup();
-    inBox(cube);
-    const at = (x: number, y: number, type: string, buttons = 0) =>
-      act(() => {
-        const event = new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true, buttons });
-        Object.defineProperty(event, 'pointerType', { value: type });
-        document.dispatchEvent(event);
-      });
-    at(210, 140, 'touch');
-    expect(cube.hasAttribute('data-near')).toBe(false);
-    at(210, 140, 'mouse');
-    expect(cube.hasAttribute('data-near')).toBe(true);
-    at(210, 140, 'mouse', 1);
-    expect(cube.hasAttribute('data-near')).toBe(false);
-    at(210, 140, 'mouse');
-    act(() => void window.dispatchEvent(new Event('blur')));
-    expect(cube.hasAttribute('data-near')).toBe(false);
-  });
-
-  it('#300 folded, there is no box: nothing is marked', async () => {
-    const user = userEvent.setup();
-    const { cube } = await setup();
-    await user.click(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }));
-    expect(cube.getAttribute('data-open')).toBe('false');
-    act(() => {
-      const event = new MouseEvent('pointermove', { clientX: 1, clientY: 1, bubbles: true });
-      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
-      document.dispatchEvent(event);
-    });
-    expect(cube.hasAttribute('data-near')).toBe(false);
   });
 });

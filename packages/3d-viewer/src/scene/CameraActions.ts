@@ -34,11 +34,10 @@ export interface CameraActions {
   /** The default view of the model ("Výchozí pohled"). */
   reset(): void;
   /**
-   * One of the preset views (#268). `from` (#280): the face a step of the view cube comes from; a step to ±Y then
-   * arrives turned so that the opposite step leads back ({@link viewDirection}). #290: an edge or corner of the view
-   * cube is a vector of signs (`[1, 0, 1]`: from +X and +Z), looked at from its (normalised) direction.
+   * One of the preset views (#268). #290: an edge or corner of the view cube is a vector of signs (`[1, 0, 1]`: from
+   * +X and +Z), looked at from its (normalised) direction.
    */
-  view(preset: ViewPreset | readonly [number, number, number], from?: ViewPreset): void;
+  view(preset: ViewPreset | readonly [number, number, number]): void;
 }
 
 /** What the scene tells the camera operations about the model on screen (#268). */
@@ -101,26 +100,7 @@ export const PRESET_DIRECTIONS: Readonly<Record<ViewPreset, readonly [number, nu
   '-z': [0, 0, -1],
 };
 
-/** How far off the pole the ±Y views are (see {@link PRESET_DIRECTIONS}). */
-const POLE_OFFSET = 0.01;
-
-/**
- * The direction of a view (from the model towards the camera). A step of the view cube's arrows and edges (#280) says
- * which face it comes `from`: going up or down from a side face, the pole is approached a hair towards that face
- * instead of the fixed side. The face left is then at the bottom of the screen (after "up") or at the top (after
- * "down"), so the opposite step returns to it and the same step again goes on to the face behind – and the flight
- * there is a pure pitch, where the fixed +Y (on the −z side) turned the model half round on the way up from the front.
- * Without `from` (a face of the cube, H / Shift + H) the pole views keep their one orientation.
- */
-export function viewDirection(preset: ViewPreset, from?: ViewPreset): readonly [number, number, number] {
-  const fixed = PRESET_DIRECTIONS[preset];
-  const side = from ? PRESET_DIRECTIONS[from] : null;
-  // Only a pole has a choice, and only a side face is a side to come from.
-  if (!side || fixed[1] === 0 || side[1] !== 0) return fixed;
-  return [side[0] * POLE_OFFSET, fixed[1], side[2] * POLE_OFFSET];
-}
-
-/** How long a camera flight takes, in ms (the scene's eased flights; the view cube steps from its destination). */
+/** How long a camera flight takes, in ms (the scene's eased flights). */
 export const FLIGHT_MS = 1500;
 
 /**
@@ -193,8 +173,8 @@ export function createCameraActions(
     commit();
   };
 
-  const view = (preset: ViewPreset | readonly [number, number, number], from?: ViewPreset): void => {
-    const vector = typeof preset === 'string' ? viewDirection(preset, from) : preset;
+  const view = (preset: ViewPreset | readonly [number, number, number]): void => {
+    const vector = typeof preset === 'string' ? PRESET_DIRECTIONS[preset] : preset;
     const direction = new THREE.Vector3(...vector).normalize();
     if (options.viewFrom) {
       options.viewFrom(direction);

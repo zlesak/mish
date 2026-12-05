@@ -162,7 +162,8 @@ export const QuizCorrectArea: Story = {
   },
 };
 
-// #286 area callouts: a dot on the model, a leader line and a label per area, switched by "Popisky oblastí" (key L). The
+// #286, #302 area callouts: a point on the model, a short line and a chip with the name per area (the look of the landing
+// page's stage), switched by "Popisky oblastí" (key L). The
 // model carries the areas texture (fixtures/sample_areas.png, three patches facing the default view, in the colours of `calloutArgs.areas`), so the anchors
 // can really be computed in the worker. Never in a quiz: `QuizWithoutCallouts` asks for them and gets none.
 const CALLOUTS_KEY = 'mish.viewer.callouts';
@@ -210,7 +211,26 @@ async function switchCalloutsOn(canvasElement: HTMLElement) {
   toggle.blur();
 }
 
-/** "Popisky oblastí" (#286): dot, line and name of the areas on the model, hidden from assistive technology. */
+/** The chip of each callout (the callout's root is a box of no size at the point). */
+const chipsOf = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('[data-area-key] > span:last-child')];
+
+/** #302: the chips lie inside `bounds` and none overlaps another. */
+async function expectChipsApart(root: ParentNode, bounds: DOMRect) {
+  const boxes = chipsOf(root).map((chip) => chip.getBoundingClientRect());
+  for (const box of boxes) {
+    await expect(box.left).toBeGreaterThanOrEqual(bounds.left - 0.5);
+    await expect(box.right).toBeLessThanOrEqual(bounds.right + 0.5);
+    await expect(box.top).toBeGreaterThanOrEqual(bounds.top - 0.5);
+    await expect(box.bottom).toBeLessThanOrEqual(bounds.bottom + 0.5);
+  }
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1)) {
+      const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+      await expect(apart).toBe(true);
+    }
+}
+
+/** "Popisky oblastí" (#286, #302): point, short line and name chip of the areas on the model, hidden from assistive technology. */
 export const AreaCallouts: Story = {
   tags: ['webgl-render'],
   beforeEach: forgetCallouts,
@@ -220,20 +240,28 @@ export const AreaCallouts: Story = {
     const layer = within(canvasElement).getByTestId('area-callouts');
     await expect(layer.getAttribute('aria-hidden')).toBe('true');
     await waitFor(() => expect(layer.querySelectorAll('[data-area-key]')).toHaveLength(3));
-    // Wide enough, a name stays on one line (all labels are as high as the shortest one) and is not cut short.
-    const labels = [...layer.querySelectorAll<HTMLElement>('[data-area-key]')];
-    const lowest = Math.min(...labels.map((label) => label.offsetHeight));
-    for (const label of labels) {
-      await expect(label.offsetHeight).toBe(lowest);
-      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    // Wide enough, a name stays on one line (all chips are as high as the shortest one) and is not cut short.
+    const chips = chipsOf(layer);
+    const lowest = Math.min(...chips.map((chip) => chip.offsetHeight));
+    for (const chip of chips) {
+      await expect(chip.offsetHeight).toBe(lowest);
+      await expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth);
     }
+    // No leader lines across the canvas: each point has one short vertical line, no longer than a chip stack allows.
+    await expect(layer.querySelector('svg')).toBeNull();
+    for (const root of layer.querySelectorAll<HTMLElement>('[data-area-key]')) {
+      const line = root.children[1] as HTMLElement;
+      await expect(line.getBoundingClientRect().width).toBeLessThanOrEqual(4);
+      await expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(150);
+    }
+    await expectChipsApart(layer, layer.getBoundingClientRect());
     // A click on a label selects the area like the list: the title says it.
     await userEvent.click(within(layer).getByText('Levá oblast'));
     await waitFor(() => expect(within(canvasElement).getByText('Vybraná oblast: Levá oblast')).toBeTruthy());
   },
 };
 
-/** The same on the smallest phone (320 px): labels stay inside the square model, nothing scrolls sideways. */
+/** The same on the smallest phone (320 px): chips stay inside the square model, nothing scrolls sideways. */
 export const AreaCalloutsNarrow: Story = {
   tags: ['webgl-render', 'viewport-320'],
   beforeEach: forgetCallouts,
@@ -241,20 +269,7 @@ export const AreaCalloutsNarrow: Story = {
   play: async ({ canvasElement }) => {
     await switchCalloutsOn(canvasElement);
     const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
-    for (const label of canvasElement.querySelectorAll<HTMLElement>('[data-area-key]')) {
-      const box = label.getBoundingClientRect();
-      await expect(box.left).toBeGreaterThanOrEqual(stage.left - 0.5);
-      await expect(box.right).toBeLessThanOrEqual(stage.right + 0.5);
-    }
-    // The two columns never meet: no label overlaps another.
-    const boxes = [...canvasElement.querySelectorAll<HTMLElement>('[data-area-key]')].map((label) =>
-      label.getBoundingClientRect(),
-    );
-    for (const [i, a] of boxes.entries())
-      for (const b of boxes.slice(i + 1)) {
-        const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
-        await expect(apart).toBe(true);
-      }
+    await expectChipsApart(canvasElement, stage);
   },
 };
 
@@ -344,6 +359,7 @@ export const ViewCube: Story = {
     await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
       timeout: 30_000,
     });
+    await openCube(canvasElement);
     const cube = page.getByTestId('view-cube');
     const before = cube.style.transform;
     page.getByRole('button', { name: 'Pohled z +Y' }).click();
@@ -359,7 +375,7 @@ function frontFace(canvasElement: HTMLElement): string | null {
   return canvasElement.querySelector('[data-axis][data-facing]')?.getAttribute('aria-label') ?? null;
 }
 
-/** #287: a narrow stage starts with the cube folded to its orientation icon; this opens it, as a tap does. */
+/** #302: the cube starts folded to its orientation icon at every width; this opens it, as a tap does. */
 async function openCube(canvasElement: HTMLElement) {
   const toggle = within(canvasElement).queryByRole('button', { name: 'Zobrazit kostku pohledů' });
   if (!toggle) return;
@@ -367,14 +383,14 @@ async function openCube(canvasElement: HTMLElement) {
   toggle.blur();
   // Opened, the toggle shrinks from the 2.5rem icon to a 24 px corner button. In the test-runner (a real pointer resting
   // over the cube) Chromium sometimes still laid it out at 40 px right after the click – the DOM already open, the
-  // style one frame behind – and it covered the up arrow (#292). A person cannot click within that frame: wait for it.
+  // style one frame behind. A person cannot click within that frame: wait for it.
   await waitFor(() => expect(toggle.getBoundingClientRect().width).toBeLessThanOrEqual(25));
 }
 
 /**
- * #280, #287: the cube's block (cube, arrows on its edge, "Výchozí pohled", toggle) lies clear of the other controls of
- * the stage – the comboboxes, the appearance toggle and the camera panel – and each arrow, shown by the focus in the
- * cube, is whole: nothing covers it, not the cube's own corners either. Folded, the block is the icon alone.
+ * #280, #287: the cube's block (cube, "Výchozí pohled", toggle) lies clear of the other controls of the stage – the
+ * comboboxes, the appearance toggle and the camera panel – and its two buttons are whole: nothing covers them. #302: no
+ * arrows. Folded, the block is the icon alone.
  */
 async function expectCubeApart(canvasElement: HTMLElement) {
   const page = within(canvasElement);
@@ -402,57 +418,36 @@ async function expectCubeApart(canvasElement: HTMLElement) {
   for (const name of ['Výchozí pohled', 'Skrýt kostku pohledů']) {
     await expectWhole(within(cube).getByRole('button', { name }));
   }
-  const arrows = [...cube.querySelectorAll<HTMLElement>('[data-arrow]')];
-  await expect(arrows).toHaveLength(4);
-  arrows[0]!.focus();
-  try {
-    for (const arrow of arrows) {
-      await waitFor(() => expect(getComputedStyle(arrow).opacity).toBe('1'));
-      const r = arrow.getBoundingClientRect();
-      await expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
-      await expectWhole(arrow);
-    }
-  } finally {
-    arrows[0]!.blur();
-  }
+  await expect(cube.querySelector('[data-arrow]')).toBeNull();
 }
 
 /** #287: the labelled faces – only the one that looks at the camera. */
 const facing = (canvasElement: HTMLElement) =>
   [...canvasElement.querySelectorAll<HTMLElement>('[data-axis][data-facing]')].map((face) => face.dataset.axis);
 
-/** Presses an arrow of the cube as the keyboard does: focused (which shows it), then Enter. */
-async function pressArrow(canvasElement: HTMLElement, name: string) {
-  const arrow = await within(canvasElement).findByRole('button', { name });
-  arrow.focus();
-  await userEvent.keyboard('{Enter}');
-}
-
 /**
- * #280, #287: looking straight at a face, the others are behind it. The arrows on the cube's edge lead to the
- * neighbours: here +X, then −Z, then +Y (over the top). Only the face in front is labelled, level on the screen.
- * The story ends face-on, so the runner checks the arrows too (axe, their captions).
+ * #302: the cube starts folded (the orientation icon, no arrows anywhere in the DOM); opened, a face flies the camera
+ * there and only the face in front is labelled, level on the screen.
  */
-export const ViewCubeNeighbours: Story = {
+export const ViewCubeFolded: Story = {
   tags: ['webgl-render'],
   play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
     await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
       timeout: 30_000,
     });
+    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    await expect(cube).toHaveAttribute('data-open', 'false');
+    await expectCubeApart(canvasElement);
     await openCube(canvasElement);
-    // The default 3/4 view: the arrows step from the nearest face, +Z – the only label shown.
+    await expect(cube.querySelector('[data-arrow]')).toBeNull();
+    // The default 3/4 view: +Z is the only label shown.
     await expect(facing(canvasElement)).toEqual(['+z']);
     await expectCubeApart(canvasElement);
-    await pressArrow(canvasElement, 'Vpravo: pohled z +X');
+    await userEvent.click(page.getByRole('button', { name: 'Pohled z +X' }));
     await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +X'), { timeout: 10_000 });
     await waitFor(() => expect(facing(canvasElement)).toEqual(['+x']), { timeout: 10_000 });
     await expectCubeApart(canvasElement);
-    await pressArrow(canvasElement, 'Vpravo: pohled z −Z');
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z −Z'), { timeout: 10_000 });
-    await pressArrow(canvasElement, 'Nahoru: pohled z +Y');
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Y'), { timeout: 10_000 });
-    // Over the top from −Z: the top label is turned level, not upside down.
-    await waitFor(() => expect(facing(canvasElement)).toEqual(['+y']), { timeout: 10_000 });
     (document.activeElement as HTMLElement | null)?.blur();
   },
 };
@@ -499,28 +494,13 @@ export const ViewCubeEdges: Story = {
     await waitFor(() => expect(current()).toBe('+x+z'), { timeout: 10_000 });
     // The same edge is drawn on the +X face too: a pointer-only copy, lit together with the button.
     await expect(cube.querySelectorAll('[data-view="+x+z"][data-current]')).toHaveLength(2);
-    // #290: the arrows lie over the cube, so each is whole (middle and all four corners) in the oblique default view
-    // and also in a corner view, where the cube reaches far into their band.
+    // The block is whole in the oblique default view and also in a corner view, where the cube reaches far into it.
     await expectCubeApart(canvasElement);
-    // The check moved the focus to the arrows: back to the view.
     cube.querySelector<HTMLButtonElement>('button[data-view="+x+z"]')!.focus();
     await userEvent.keyboard('{ArrowUp}{Enter}');
     await waitFor(() => expect(current()).toBe('+x+y+z'), { timeout: 10_000 });
     await expectCubeApart(canvasElement);
     (document.activeElement as HTMLElement | null)?.blur();
-  },
-};
-
-/**
- * #300: the pointer in the cube's box shows the arrows, independent of WebKit's hit test of the 3D cube. The check itself is the test-runner's (tag `cube-hover`,
- * `.storybook/test-runner.ts`): it needs a native pointer, which a play function does not have.
- */
-export const ViewCubeHover: Story = {
-  tags: ['webgl-render', 'cube-hover'],
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
-      timeout: 30_000,
-    });
   },
 };
 
@@ -692,6 +672,7 @@ export const AppearanceBesideCameraPanel: Story = {
     // #280: the camera panel starts closed; opened, it is one pad and the cube's block stays above it.
     await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
     await expect(page.getByRole('button', { name: 'Skrýt ovládání modelu' })).toBeVisible();
+    await openCube(canvasElement);
     await openAppearance(canvasElement);
     await expectAppearanceUnobscured(canvasElement);
     await expectCubeApart(canvasElement);
@@ -714,6 +695,7 @@ export const LowFullscreenCaption: Story = {
     await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).not.toBeNull());
     try {
       await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+      await openCube(canvasElement);
       await expectCubeApart(canvasElement);
       const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
       const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
@@ -724,8 +706,8 @@ export const LowFullscreenCaption: Story = {
         page.getByRole('button', { name: 'Ukončit celou obrazovku' }),
       ];
       await expect(buttons.length).toBe(11);
-      // The longest captions: a face with its key, and the arrow nearest to the panel.
-      for (const control of cube.querySelectorAll<HTMLElement>('[data-axis="-x"], [data-arrow="down"]')) {
+      // The longest captions: a face with its key, and a corner (the nearest to the panel).
+      for (const control of cube.querySelectorAll<HTMLElement>('[data-axis="-x"], [data-view="-x-y+z"]')) {
         control.focus();
         await waitFor(() => expect(caption).toBeVisible());
         const c = caption.getBoundingClientRect();
@@ -755,7 +737,7 @@ export const AppearancePhone320: Story = {
   render: (args) => <WithTextureSwitch {...args} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    // #287: folded by default on a phone; opened, the panel still starts below the whole block.
+    // #302: folded by default; opened, the panel still starts below the whole block.
     await openCube(canvasElement);
     await openAppearance(canvasElement);
     await expectAppearanceUnobscured(canvasElement);
