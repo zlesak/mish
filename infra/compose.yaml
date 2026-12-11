@@ -134,10 +134,17 @@ services:
   # (Heuristics.Limits.Exceeded.*) instead of a silent OK: a file clamd did not fully check must not
   # pass as clean (D3: "nezkontrolovaný soubor se nikde nepoužije").
   # The image ships signatures and freshclam keeps them current while the container runs.
+  # Self-healing (#304): the image's own entrypoint ends in `tail -f /dev/null`, so a clamd killed inside the container
+  # (kernel OOM) left it "running" and unhealthy for hours, and Docker never restarts on unhealthy. clamd/supervise.sh
+  # wraps /init and exits 1 when clamd is gone, so `restart: unless-stopped` brings the service back by itself (within
+  # seconds to a couple of minutes with the signature reload, well inside the file-check retries, see docs/runbooks/deploy.md).
   # clamav-debian, not clamav/clamav: only the Debian variant is published for arm64 (Apple Silicon).
   clamd:
     image: clamav/clamav-debian:1.5.5
     restart: unless-stopped
+    entrypoint: ["/bin/bash", "/usr/local/bin/clamd-supervise.sh"]
+    volumes:
+      - ./clamd/supervise.sh:/usr/local/bin/clamd-supervise.sh:ro
     environment:
       CLAMD_CONF_StreamMaxLength: 160M
       CLAMD_CONF_MaxFileSize: 160M

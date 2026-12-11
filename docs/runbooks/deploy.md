@@ -91,7 +91,9 @@ skript nastartuje předchozí app a skončí kódem 130.
 `verify.sh` kontroluje: popisek commitu obou image = `version` z `/api/health` přes nginx = `commit`
 z `/release.json`; aktuální vydání ve svazku; `remoteEntry.js` každého remotu z `release.json`; `GET
 /api/ping` (prázdný modul M1); ready UP uvnitř sítě a 404 zvenku; záznam migrací v Mongu; app a oba
-image bez roota; žádný proces služeb jako root kromě jediné výjimky níže. Návratový kód = počet chyb.
+image bez roota; každá služba s healthcheckem (mj. `clamd`) je `healthy` (čeká se až `HEALTH_WAIT_S`, výchozí
+180 s, na služby, které ještě startují; selhání jmenuje službu a její stav, #304); žádný proces služeb jako root
+kromě výjimek níže. Návratový kód = počet chyb.
 
 Během výměny kontejneru app odpovídá `/api` krátce 502: **typicky 1–2 s, déle, když se start nového
 kontejneru zdrží** (jednou naměřeno 24,6 s při studeném stacku hned po startu Colimy); stránka frontendu
@@ -226,10 +228,23 @@ a hlavičky a přístupnost všech rout. Celou sadu proti vlastnímu stacku se s
 Vlastní image běží jako `node`. nginx od W15 běží celý jako uid 101 (`user: 101:101`, uvnitř kontejneru
 porty 8080/8443, na hostiteli beze změny; read-only FS). Z ostatních služeb běží jako root jen:
 
-- **`tail -f /dev/null` ve vstupním skriptu image clamav** (drží kontejner naživu); `clamd` a
-  `freshclam` běží jako `clamav`.
+- **`tail -f /dev/null` ve vstupním skriptu image clamav** (drží kontejner naživu) a **`infra/clamd/supervise.sh`**
+  (vstupní bod služby `clamd`, viz níže); `clamd` a `freshclam` běží jako `clamav`.
 
 `verify.sh` jiné procesy s rootem hlásí jako chybu ([threat model T-X-02](../security/threat-model.md)).
+
+### clamd se po pádu sám obnoví (#304)
+
+Vstupní skript image clamav končí `tail -f /dev/null`, takže po zabití `clamd` (OOM killer jádra) kontejner dál
+„běžel“ jako `unhealthy` a Docker ho nerestartoval (restart jen při ukončení, ne při `unhealthy`). Služba `clamd` má
+proto vlastní vstupní bod `infra/clamd/supervise.sh`: spustí původní `/init` a sleduje proces `clamd` (po smrti
+zůstává zombie, proto čte stav z `/proc`). Jakmile `clamd` skončí, skript ukončí kontejner kódem 1 a
+`restart: unless-stopped` ho nastartuje znovu. Změřeno na `clamav/clamav-debian:1.5.5`: `kill -9 clamd` → nový
+kontejner `healthy` za ~10 s (podpisy jsou v image; studený start se stahováním může trvat minuty). Rozepsané
+`file-check` to přečkají: backoff je 5, 10, 20, 40, 80, 160, 320, 600, 600 s, tedy sedmý pokus až ~315 s po prvním
+selhání (pokusy po 5, 15, 35, 75, 155, 315 s) a všech 10 pokusů ~30 min. Kdyby obnova trvala déle, operace skončí `INTERNAL_ERROR` a nahrání se musí
+zopakovat. První nasazení po této změně kontejner `clamd` znovu vytvoří (nový vstupní bod): krátký výpadek
+`file-check`, který opakování pokryjí. Ruční zásah `docker restart` už není potřeba; `verify.sh` navíc selže, když `clamd` zůstane `unhealthy`.
 
 ## nginx: co se týká nasazení
 
