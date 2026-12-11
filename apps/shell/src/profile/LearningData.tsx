@@ -1,0 +1,178 @@
+import { useId, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  getGetMyLearningDataQueryKey,
+  useGetMyLearningData,
+  useUpdateMyLearningPreferences,
+  type LearningData as LearningDataBody,
+} from '@mish/api-client/analytics';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { announceLearningPreferences } from '@mish/learning/signal';
+import { Checkbox } from '@mish/ui/checkbox';
+import { Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import actions from '../layout/actions.module.css';
+import { infoHref } from '../paths';
+import styles from './MyStudy.module.css';
+
+/**
+ * "Data o mém učení" (AN-8, ADR 0008 R74; AN-050, AN-051): what MISH records about the student's use of it and why,
+ * how many records of each kind there are, how long they are kept, whether collection is on, and the objection
+ * (GDPR art. 21). The page holds no privacy logic: the server sends only the caller's own counts, stores the objection
+ * and enforces it on every batch and in every aggregate. After the server saved a change the page announces it
+ * (`@mish/learning/signal`), so the collectors of this page stop or start without a reload. The tone is factual: what
+ * happens, what keeps working, that it can be taken back.
+ */
+
+/** The one request (`retry: false`: a failed section shows its error with a retry, like "Moje studium"). */
+const useLearningData = () => useGetMyLearningData({ query: { retry: false } });
+
+export default function LearningData() {
+  const { t } = useTranslation('shell');
+  const headingId = useId();
+  const q = useLearningData();
+  let body: ReactNode;
+  if (q.isError)
+    body = (
+      <Notification
+        tone="danger"
+        title={t('profile.data.error.title')}
+        action={
+          <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={() => void q.refetch()}>
+            {t('profile.data.error.retry')}
+          </button>
+        }
+      >
+        {t('profile.data.error.text')}
+      </Notification>
+    );
+  else if (q.data === undefined) body = <Skeleton label={t('profile.data.loading')} rows={3} />;
+  else body = <DataFull data={q.data} />;
+  return (
+    <section className={styles.panel} aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('profile.data.title')}</h2>
+      <p className={styles.lead}>{t('profile.data.lead')}</p>
+      <p className={styles.line}>
+        <a href={infoHref('analytika-uceni')}>{t('profile.data.infoLink')}</a>
+      </p>
+      {body}
+    </section>
+  );
+}
+
+/** ICU select keys are identifiers: `chapter-opened` → `chapterOpened`. */
+const selector = (category: string): string =>
+  category.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
+/**
+ * Which collection state the text names (`other` = server and browser). A standing objection wins over the flags: the
+ * browser of an objector sends nothing whatever `analytics.client` says (AN-050, DEVCR-AN-8 #2).
+ */
+function collectionState(data: LearningDataBody): 'off' | 'objection' | 'server' | 'all' {
+  if (!data.collection.collect) return 'off';
+  if (data.objection.objection) return 'objection';
+  return data.collection.client ? 'all' : 'server';
+}
+
+export function DataFull({ data }: { data: LearningDataBody }) {
+  const { t } = useTranslation('shell');
+  const format = useFormat();
+  const recordsId = useId();
+  const captionId = useId();
+  const objectionId = useId();
+  return (
+    <div className={styles.sections}>
+      <p className={styles.line}>{t('profile.data.collection', { state: collectionState(data) })}</p>
+
+      <section aria-labelledby={recordsId} className={styles.section}>
+        <h3 id={recordsId} className={styles.heading}>
+          {t('profile.data.records.title')}
+        </h3>
+        <div className={styles.scroll} role="region" tabIndex={0} aria-labelledby={captionId}>
+          <table className={styles.table}>
+            <caption id={captionId} className={styles.caption}>
+              {t('profile.data.records.caption')}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('profile.data.records.kind')}</th>
+                <th scope="col">{t('profile.data.records.source')}</th>
+                <th scope="col" className={styles.number}>
+                  {t('profile.data.records.count')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.categories.map((row) => (
+                <tr key={row.category}>
+                  <th scope="row">{t('profile.data.category', { category: selector(row.category) })}</th>
+                  <td>{t('profile.data.tier', { tier: row.tier })}</td>
+                  <td className={styles.number}>{format.number(row.count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className={styles.hint}>
+          {data.oldestRecord === null
+            ? t('profile.data.records.none')
+            : t('profile.data.records.oldest', { date: format.date(data.oldestRecord) })}{' '}
+          {t('profile.data.records.retention', { days: data.retentionDays })}
+        </p>
+      </section>
+
+      <section aria-labelledby={objectionId} className={styles.section}>
+        <h3 id={objectionId} className={styles.heading}>
+          {t('profile.data.objection.title')}
+        </h3>
+        <Objection state={data.objection} />
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The objection as a checkbox that saves at once. Controlled by what the server answered: while saving, a further click
+ * is ignored (the box is not disabled, which would drop the keyboard focus), after a failure it stays as it was. Saving,
+ * saved and failed are said in one live region next to the box (no toast as well: it would be read out twice).
+ */
+function Objection({ state }: { state: LearningDataBody['objection'] }) {
+  const { t } = useTranslation('shell');
+  const format = useFormat();
+  const queryClient = useQueryClient();
+  const mutation = useUpdateMyLearningPreferences();
+  const [status, setStatus] = useState('');
+  const change = (objection: boolean) => {
+    if (mutation.isPending) return;
+    setStatus(t('profile.data.objection.saving'));
+    mutation.mutate(
+      { data: { objection } },
+      {
+        onSuccess: (saved) => {
+          queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>
+            old === undefined ? old : { ...old, objection: saved },
+          );
+          announceLearningPreferences(saved.objection);
+          setStatus(saved.objection ? t('profile.data.objection.saved') : t('profile.data.objection.withdrawn'));
+        },
+        onError: () => setStatus(t('profile.data.objection.failed')),
+      },
+    );
+  };
+  return (
+    <>
+      <Checkbox
+        label={t('profile.data.objection.label')}
+        description={t('profile.data.objection.effect')}
+        checked={state.objection}
+        onChange={change}
+      />
+      {state.objection && state.since !== null ? (
+        <p className={styles.hint}>{t('profile.data.objection.since', { date: format.date(state.since) })}</p>
+      ) : null}
+      <p className={styles.hint} role="status">
+        {status}
+      </p>
+    </>
+  );
+}

@@ -10,7 +10,10 @@ export const STATEMENTS_COLLECTION = 'analytics_statements';
 export const PREFERENCES_COLLECTION = 'analytics_preferences';
 export const ROLLUPS_COLLECTION = 'analytics_rollups';
 
-/** R73: raw records for 13 months (one academic year plus the exam period and a margin). */
+/**
+ * R73: raw records for 13 months (one academic year plus the exam period and a margin). Written out as "13 měsíců" in
+ * the public Info text (`info.analyticsText`, apps/shell InfoPage): change it there too.
+ */
 export const ANALYTICS_RAW_RETENTION_DAYS = 395;
 export const ANALYTICS_RAW_RETENTION_S = ANALYTICS_RAW_RETENTION_DAYS * 24 * 3600;
 

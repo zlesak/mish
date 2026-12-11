@@ -38,6 +38,14 @@ export const pathRoles = { [paths.profile]: 'student', [paths.dashboard]: 'stude
 >;
 
 /** Sections of the information page (#39), the targets of the footer links and the documentation icon. */
-export const infoSections = ['pristupnost', 'osobni-udaje', 'cookies', 'licence', 'dokumentace', 'kontakt'] as const;
+export const infoSections = [
+  'pristupnost',
+  'osobni-udaje',
+  'analytika-uceni',
+  'cookies',
+  'licence',
+  'dokumentace',
+  'kontakt',
+] as const;
 export type InfoSection = (typeof infoSections)[number];
 export const infoHref = (section: InfoSection) => `${paths.info}#${section}`;

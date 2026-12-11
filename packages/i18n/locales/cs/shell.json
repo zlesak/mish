@@ -47,7 +47,9 @@
     "accessibility": "Prohlášení o přístupnosti",
     "accessibilityText": "Univerzita Hradec Králové se zavazuje zpřístupnit aplikaci MISH v souladu se zákonem č. 99/2019 Sb., o přístupnosti internetových stránek a mobilních aplikací, a vyhláškou č. 515/2020 Sb. Stav souladu, nepřístupný obsah, datum vypracování a přezkumu: [DOPLNÍ PROVOZOVATEL]. Zpětná vazba: [KONTAKT PROVOZOVATELE]. Pokud na podnět nedostanete odpověď, můžete se obrátit na orgán dohledu.",
     "privacy": "Ochrana osobních údajů",
-    "privacyText": "Správce: Univerzita Hradec Králové, [ADRESA]. Pověřenec: [KONTAKT POVĚŘENCE]. Zpracováváme jméno a roli z přihlášení a výsledky kvízů pro účel výuky. Právní základ, doba uložení, příjemci a vaše práva: [DOPLNÍ PROVOZOVATEL].",
+    "privacyText": "Správce: Univerzita Hradec Králové, [ADRESA]. Pověřenec: [KONTAKT POVĚŘENCE]. Zpracováváme jméno a roli z přihlášení a výsledky kvízů pro účel výuky; záznamy o učení popisuje část Analytika učení. Právní základ, doba uložení, příjemci a vaše práva: [DOPLNÍ PROVOZOVATEL].",
+    "analytics": "Analytika učení",
+    "analyticsText": "Aby šlo zlepšovat kvízy a studijní texty a aby studenti viděli, co si zopakovat, zaznamenává MISH, jak aplikaci při učení používáte: otevření a dočtení kapitol a pokusy o kvízy, a pokud je to zapnuté, i dobu čtení a prohlížení modelů z vašeho prohlížeče. Záznamy místo jména nesou jen pseudonym. Učitelé vidí jen souhrny za skupinu aspoň pěti studentů, nikdy činnost jednotlivce, a analytika neslouží k hodnocení. Záznamy se samy smažou po 13 měsících. V profilu v části Data o mém učení vidíte, co se o vás zaznamenalo, a můžete podat námitku proti sběru. Právní základ, doba uložení, příjemci a vaše další práva: [DOPLNÍ PROVOZOVATEL].",
     "cookies": "Cookies",
     "cookiesText": "Aplikace používá jen nezbytné cookies přihlášení (relace v přihlašovacím systému univerzity). Během přihlašování drží dočasně jeho stav v úložišti relace prohlížeče (sessionStorage, po přihlášení se smaže) a v úložišti prohlížeče si pamatuje volbu vzhledu, jazyka a to, že jste viděli informaci o cookies. Analytické ani reklamní cookies nepoužívá, proto nežádá o souhlas.",
     "licences": "Licence a autorství",
@@ -197,6 +199,40 @@
         "counts": "Rozečtené kapitoly: {inProgress} · dočtené kapitoly: {completed}",
         "empty": "Až začnete číst nebo dokončíte první kvíz, objeví se tu přehled a tipy, co si zopakovat.",
         "more": "Celé Moje studium"
+      }
+    },
+    "data": {
+      "title": "Data o mém učení",
+      "lead": "Aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat, zaznamenává MISH, jak aplikaci při učení používáte. Záznamy místo jména nesou jen pseudonym. Učitelé vidí jen souhrny za skupinu aspoň pěti studentů, nikdy záznamy o tom, co jste četli nebo prohlíželi (výsledky svých kvízů vidí jako dosud).",
+      "infoLink": "Podrobnosti o analytice učení na stránce Informace",
+      "loading": "Načítám data o mém učení",
+      "error": {
+        "title": "Data o mém učení se nepodařilo načíst",
+        "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
+        "retry": "Zkusit znovu"
+      },
+      "collection": "{state, select, off {Sběr je teď vypnutý: nic nového se o vašem učení nezaznamenává.} objection {Máte podanou námitku: váš prohlížeč nic neposílá a do souhrnů se nezapočítáte.} server {Zaznamenává se jen to, co při vašich akcích vidí server (otevření kapitol, pokusy o kvízy). Váš prohlížeč nic neposílá.} other {Zaznamenává se to, co při vašich akcích vidí server, a údaje, které posílá váš prohlížeč (doba čtení, prohlížení modelů).}}",
+      "records": {
+        "title": "Co se o mně zaznamenalo",
+        "caption": "Moje záznamy podle druhu",
+        "kind": "Druh záznamu",
+        "source": "Odkud",
+        "count": "Počet",
+        "none": "Zatím o vás není žádný záznam.",
+        "oldest": "Nejstarší záznam je z {date}.",
+        "retention": "Každý záznam se {days, plural, one {po # dni} few {po # dnech} other {po # dnech}} od vzniku sám smaže."
+      },
+      "category": "{category, select, chapterOpened {Otevření kapitoly} subchapterCompleted {Dočtení podkapitoly} quizAttempted {Začátek pokusu o kvíz} quizCompleted {Dokončení pokusu o kvíz (výsledek a odpovědi bez volného textu)} subchapterDwell {Doba čtení podkapitoly} modelView {Prohlížení modelu (doba, počet otočení a přiblížení)} areaSelect {Výběr oblasti na modelu} other {Jiný záznam}}",
+      "tier": "{tier, select, T1 {server} other {prohlížeč}}",
+      "objection": {
+        "title": "Námitka proti sběru",
+        "label": "Nesouhlasím se sběrem dat o mém používání (námitka)",
+        "effect": "Po podání námitky váš prohlížeč přestane posílat údaje o čtení a prohlížení modelů a server je od vás nepřijme. Do souhrnů pro učitele se nezapočítáte, a to ani se staršími záznamy. Kvízy, jejich výsledky a Moje studium fungují dál; záznamy, které vznikají na serveru, se ukládají kvůli výuce dál, ale do souhrnů se nezapočítají. Námitku můžete kdykoli vzít zpět.",
+        "since": "Námitka platí od {date}.",
+        "saving": "Ukládám změnu…",
+        "saved": "Námitka je uložená. Váš prohlížeč už nic neposílá a do souhrnů se nezapočítáte.",
+        "withdrawn": "Námitka je vzatá zpět.",
+        "failed": "Změnu se nepodařilo uložit. Zkuste to prosím znovu."
       }
     }
   },

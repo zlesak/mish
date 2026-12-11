@@ -47,8 +47,23 @@ describe('size of @mish/learning (R78)', () => {
     expect(new TextDecoder().decode(lazy[0])).toContain('keepalive');
   });
 
+  it('R78 / AN-8: what the shell imports (./signal) is a few hundred bytes with no collector, no React and no request', async () => {
+    const result = await build({
+      entryPoints: [path.join(import.meta.dirname, 'signal.ts')],
+      bundle: true,
+      minify: true,
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2022',
+      write: false,
+    });
+    const text = result.outputFiles[0]!.text;
+    expect(gz(result.outputFiles[0]!.contents)).toBeLessThanOrEqual(300);
+    expect(text).not.toMatch(/keepalive|fetch|react|import\(/);
+  });
+
   it('R79: no storage API anywhere in the package source (memory only, no IndexedDB)', () => {
-    for (const file of ['index.ts', 'collector.ts']) {
+    for (const file of ['index.ts', 'collector.ts', 'signal.ts']) {
       const source = readFileSync(path.join(import.meta.dirname, file), 'utf8').replace(
         /\/\/.*$|\/\*[\s\S]*?\*\//gm,
         '',

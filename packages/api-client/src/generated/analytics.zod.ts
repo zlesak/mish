@@ -24,7 +24,8 @@
  *
  * **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
  * `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
- * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6) a export (AN-9); ostatní čekají na AN-8.
+ * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6), `getMyLearningData`,
+ * `updateMyLearningPreferences` (AN-8) a export (AN-9).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -451,7 +452,9 @@ export const GetMyLearningSummaryResponse = zod
  * **Fáze 3, implementuje AN-8** ([ADR 0008](../adr/0008-analytika-uceni.md) R74; AN-051). Kategorie
  * záznamů přihlášeného s počty, nejstarší záznam, retence, stav námitky a stav sběru (příznaky). Sběrač T2 se
  * podle odpovědi rozhodne, zda se vůbec načte (`collection.client` a bez námitky, AN-046). Jen vlastní data
- * (pseudonym z tokenu); učitel ani správce data jiného studenta touto cestou nedostanou.
+ * (pseudonym z tokenu); učitel ani správce data jiného studenta touto cestou nedostanou. Kategorie jsou vždy
+ * všechny (i s počtem 0), aby student viděl, co se může sbírat, ne jen co už se sebralo. Není za příznakem:
+ * student vidí i vypnutý sběr a námitku může podat dřív, než se cokoli sebere.
  * @summary Data o mém učení – co se o mně sbírá (transparentnost)
  */
 
@@ -506,7 +509,9 @@ export const GetMyLearningDataResponse = zod
  * `objection: true` = námitka podle čl. 21 GDPR: příjem T2 od přihlášeného nic nezapíše (server ji ověří při
  * každém příjmu, ne jen klient), sběrač přestane posílat bez obnovení stránky a student se vynechá ze všech
  * agregací i z exportu pro výzkum (celý, ne jen nové záznamy, AN-052). Námitka se ukládá podle pseudonymu (`analytics_preferences`),
- * ne v `users`. Zápis je idempotentní; změna se zapíše do auditu `analytics.objection` bez obsahu (AUD-010).
+ * ne v `users`; zpětvzetí záznam smaže (drží se jen po dobu námitky). Zápis je idempotentní (opakovaná
+ * námitka si nechá původní `since`); jen skutečná změna se zapíše do auditu `analytics.objection` s `user.id`
+ * a novým stavem, bez pseudonymu a bez obsahu (AUD-010, AUD-004).
  * @summary Podat nebo vzít zpět námitku proti sběru
  */
 export const UpdateMyLearningPreferencesBody = zod.object({

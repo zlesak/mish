@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { AnyBulkWriteOperation, Db } from 'mongodb';
+import { objectors } from './exclusions';
+import { preferencesOf } from './preferences';
 import { ANALYTICS_RAW_RETENTION_DAYS, ROLLUPS_COLLECTION, STATEMENTS_COLLECTION } from './statements';
 
 /** Queue kind of the monthly rollup (worker pool, AS-02). */
 export const ROLLUP_JOB = 'analytics-rollup';
+/**
+ * Dedupe key of every rollup job: the same key QueueWorker.every gives the daily run (`recurring:<kind>`), so the run an
+ * objection asks for (AN-052) and the daily run share one queued or running job and two instances never compute the
+ * same month at once (DEVCR-AN-8 R2-1).
+ */
+export const ROLLUP_DEDUPE = `recurring:${ROLLUP_JOB}`;
 /** R73/R77: a group smaller than this is never written to a rollup (k-anonymity, AN-006). */
 export const ROLLUP_MIN_LEARNERS = 5;
 /** Writes per bulk and documents per cursor batch: bounded memory however big a month gets. */
@@ -33,6 +41,12 @@ export interface RollupDocument {
   avgDurationMs?: number;
   run: string;
   computedAt: Date;
+  /**
+   * Month marker only: `updated` of the newest standing objection the run saw before it read the objectors (null =
+   * none). The month is current while no standing objection is newer (runRollup); wall-clock `computedAt` cannot decide
+   * that, because an objection's `updated` is taken before it is written (DEVCR-AN-8 R2-2).
+   */
+  objectionsUpTo?: Date | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -74,6 +88,16 @@ const rangeOf = (month: string): { $gte: Date; $lt: Date } => {
 
 const markerId = (month: string) => `${month}:month:all`;
 
+/** `updated` of the newest standing objection, or null. A handful of documents (objections are rare); no index needed. */
+async function newestObjection(db: Db): Promise<Date | null> {
+  const doc = await preferencesOf(db)
+    .find({ objection: true }, { projection: { updated: 1 } })
+    .sort({ updated: -1 })
+    .limit(1)
+    .next();
+  return doc?.updated ?? null;
+}
+
 interface Row {
   _id: { v: string; t: string; id: string; p?: string };
   learners: number;
@@ -87,17 +111,22 @@ interface Row {
 /**
  * Computes one month and overwrites what an earlier run of it wrote (idempotent: rows of this run replace by `_id`, rows
  * of older runs are removed, the marker comes last). Aggregation spills to disk; results are read and written in
- * batches of ROLLUP_BATCH.
+ * batches of ROLLUP_BATCH. Learners with an objection are left out entirely (AN-052), read once per month. The marker
+ * records the newest objection read BEFORE the objectors: anything written in between is excluded as well (harmless),
+ * and any objection the run did not see is newer than that, so runRollup computes the month again.
  */
 export async function rollupMonth(db: Db, month: string, signal?: AbortSignal): Promise<number> {
   const run = randomUUID();
   const computedAt = new Date();
   const ts = rangeOf(month);
+  const objectionsUpTo = await newestObjection(db);
+  const excluded = await objectors(db);
+  const match = excluded.length > 0 ? { ts, k: { $nin: excluded } } : { ts };
   const statements = db.collection(STATEMENTS_COLLECTION);
   const rollups = db.collection<RollupDocument>(ROLLUPS_COLLECTION);
   const cursor = statements.aggregate<Row>(
     [
-      { $match: { ts } },
+      { $match: match },
       // Per learner first, so the second stage counts distinct learners without holding their keys in one array.
       {
         $group: {
@@ -159,7 +188,7 @@ export async function rollupMonth(db: Db, month: string, signal?: AbortSignal): 
   await rollups.deleteMany({ month, kind: { $ne: 'month' }, run: { $ne: run } });
 
   const [total] = await statements
-    .aggregate<{ n: number }>([{ $match: { ts } }, { $group: { _id: '$k' } }, { $count: 'n' }], { allowDiskUse: true })
+    .aggregate<{ n: number }>([{ $match: match }, { $group: { _id: '$k' } }, { $count: 'n' }], { allowDiskUse: true })
     .toArray();
   const learners = total?.n ?? 0;
   const enough = learners >= ROLLUP_MIN_LEARNERS;
@@ -170,9 +199,10 @@ export async function rollupMonth(db: Db, month: string, signal?: AbortSignal): 
       kind: 'month',
       id: 'all',
       learners: enough ? learners : null,
-      statements: enough ? await statements.countDocuments({ ts }) : null,
+      statements: enough ? await statements.countDocuments(match) : null,
       run,
       computedAt,
+      objectionsUpTo,
     },
     { upsert: true },
   );
@@ -180,18 +210,27 @@ export async function rollupMonth(db: Db, month: string, signal?: AbortSignal): 
 }
 
 /**
- * The job: every due month (closedMonths) that has no marker yet, oldest first. It runs at start and then daily, so a
- * month is summed up on the first run after its lateness window and the other runs find nothing to do.
+ * The job: every due month (closedMonths) that has no current marker, oldest first. It runs at start and then daily, so
+ * a month is summed up on the first run after its lateness window and the other runs find nothing to do.
+ *
+ * AN-052: a marker that did not see the newest standing objection (`objectionsUpTo`) is not current – the month may still count that learner
+ * (the student is promised to be left out "ani se staršími záznamy"), so it is computed again from the raw records that
+ * are still there (within the raw retention; the oldest, partly expired month then counts only what remains). An
+ * objection enqueues a run at once (MyLearningPreferences); the daily run catches any it missed. A withdrawn objection
+ * recomputes nothing: closed months keep leaving the learner out, later ones count them again.
  */
 export async function runRollup(db: Db, now: Date, signal?: AbortSignal): Promise<string[]> {
   const months = closedMonths(now).slice(-ROLLUP_MAX_MONTHS_PER_RUN);
+  const newest = await newestObjection(db);
   const done = new Set(
     (
       await db
         .collection<RollupDocument>(ROLLUPS_COLLECTION)
-        .find({ _id: { $in: months.map(markerId) } }, { projection: { month: 1 } })
+        .find({ _id: { $in: months.map(markerId) } }, { projection: { month: 1, objectionsUpTo: 1 } })
         .toArray()
-    ).map((d) => d.month),
+    )
+      .filter((d) => newest === null || (d.objectionsUpTo != null && d.objectionsUpTo >= newest))
+      .map((d) => d.month),
   );
   const computed: string[] = [];
   for (const month of months) {

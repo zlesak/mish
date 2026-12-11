@@ -34,3 +34,17 @@ Požadavek: Učební události z prohlížeče
     Když po 2 s přejde v pruhu postupu na další podkapitolu
     A se stránka skryje
     Pak neodejde žádná dávka učebních událostí
+
+  # AN-8 (ADR 0008 R74, AN-050): the objection raised in the profile stops the collector of the same page without a
+  # reload (the profile tells the remotes' collectors through a window event). Tagged @namitka: an After hook takes
+  # bart's objection back through the API even when the scenario fails, so the other scenarios still see batches.
+  @namitka
+  Scénář: Student podá v profilu námitku a sběrač přestane posílat bez obnovení stránky
+    Pokud student "bart" otevře testovací kapitolu a stránka zaznamenává dávky učebních událostí
+    Když v aplikaci přejde do profilu a zaškrtne námitku proti sběru
+    A se v aplikaci vrátí ke kapitole
+    A po 2 s přejde v pruhu postupu na další podkapitolu
+    A se stránka skryje
+    Pak neodejde žádná dávka učebních událostí
+    A stránka se mezitím neobnovila
+    A po zpětvzetí námitky v profilu je přepínač zase nezaškrtnutý
