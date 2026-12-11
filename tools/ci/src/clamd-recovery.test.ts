@@ -142,10 +142,14 @@ describe('verify-lib.sh init_running (tree lines are "pid uid args")', () => {
 const linux = process.platform === 'linux';
 
 describe.skipIf(!linux)('infra/clamd/supervise.sh (fake /init, Linux /proc)', () => {
-  /** A fake image: `clamd` is a copy of sleep (comm "clamd"); /init starts it, never reaps it, becomes tail like the real one. */
+  /**
+   * A fake image: `clamd` is a copy of bash (comm "clamd") looping forever; /init starts it, never reaps it, becomes tail
+   * like the real one. Not a copy of `sleep`: on Ubuntu 26.04 that is a rust-coreutils multi-call binary, which refuses
+   * to run under another name ("coreutils: unknown program 'clamd'").
+   */
   function fixture(init: (dir: string) => string) {
     const dir = mkdtempSync(path.join(tmpdir(), 'supervise-'));
-    copyFileSync(spawnSync('which', ['sleep'], { encoding: 'utf8' }).stdout.trim(), path.join(dir, 'clamd'));
+    copyFileSync(spawnSync('which', ['bash'], { encoding: 'utf8' }).stdout.trim(), path.join(dir, 'clamd'));
     chmodSync(path.join(dir, 'clamd'), 0o755);
     const initPath = path.join(dir, 'init');
     writeFileSync(initPath, init(dir), { mode: 0o755 });
@@ -171,8 +175,9 @@ describe.skipIf(!linux)('infra/clamd/supervise.sh (fake /init, Linux /proc)', ()
       await new Promise((r) => setTimeout(r, 50));
     }
   };
+  const LOOP = 'while :; do sleep 1; done';
   const FAKE_INIT = (dir: string) =>
-    `#!/bin/sh\n${dir}/clamd 600 &\necho $! >${dir}/clamd.pid\nexec tail -f /dev/null\n`;
+    `#!/bin/sh\n${dir}/clamd -c '${LOOP}' &\necho $! >${dir}/clamd.pid\nexec tail -f /dev/null\n`;
 
   it('exits 1 when clamd is killed, although the dead clamd stays a zombie under the never-reaping tail', async () => {
     const { dir, initPath } = fixture(FAKE_INIT);
@@ -213,7 +218,7 @@ describe.skipIf(!linux)('infra/clamd/supervise.sh (fake /init, Linux /proc)', ()
     const { child, exited, output } = run(initPath);
     try {
       await until(() => output().includes('clamd is process'));
-      const second = spawn(path.join(dir, 'clamd'), ['600'], { stdio: 'ignore' });
+      const second = spawn(path.join(dir, 'clamd'), ['-c', LOOP], { stdio: 'ignore' });
       await new Promise((r) => setTimeout(r, 300));
       second.kill('SIGKILL');
       await new Promise((r) => second.on('exit', r));
