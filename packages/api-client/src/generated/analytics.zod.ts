@@ -24,7 +24,7 @@
  *
  * **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
  * `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
- * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5) a `getMyLearningSummary` (AN-6); ostatní čekají na AN-8 a AN-9.
+ * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6) a export (AN-9); ostatní čekají na AN-8.
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -785,7 +785,12 @@ export const GetQuizStudyImpactResponse = zod.object({
  * jako NDJSON podle xAPI 1.0.3. Pseudonymy jsou **překlíčované náhodným klíčem jednoho exportu**, který se
  * nikam neukládá (exporty nejdou spojit mezi sebou ani s databází, AN-061); bez jmen. Dokončení kvízu se rozepíše
  * na `completed` + `answered` po otázkách; id statementů jsou deterministická jen **uvnitř** exportu (UUID v5
- * s jmenným prostorem odvozeným z klíče exportu), mezi exporty se liší, aby je nešlo spojit (AN-062). Soubor stáhne jen ten, kdo export
+ * s jmenným prostorem odvozeným z klíče exportu), mezi exporty se liší, aby je nešlo spojit (AN-062). Čas jen
+ * jako hodina UTC (zaokrouhleno dolů), doby v celých sekundách, bez pořadí pokusu a bez správné odpovědi
+ * (správnost v `result.success`) a bez času odpovědí na otázky. Export je pseudonymní, ne anonymní: kdo čte
+ * výsledky kvízů (provozovatel, záloha DB), přiřadí podle hodiny, skóre a doby řádek k pokusu téměř jednoznačně
+ * v jakkoli velké skupině a tím všechny řádky téhož studenta; chrání jen proti příjemci bez přístupu k DB.
+ * Soubor stáhne jen ten, kdo export
  * spustil, do 24 h (`downloadLearningExport`, AN-063). Spuštění se zapíše do auditu `analytics.export`.
  * @summary Spustit export učebních událostí (NDJSON xAPI) pro výzkum
  */
@@ -836,7 +841,9 @@ export const StartLearningExportBody = zod
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
       ),
   })
-  .describe('Období exportu (nejvýš 13 měsíců) a volitelně jeden kvíz nebo jedna kapitola.');
+  .describe(
+    'Období exportu a volitelně jeden kvíz nebo jedna kapitola. Nejvýš 13 kalendářních měsíců, počítaných na\nmístním čase, který hranice uvádí ve svém posunu (1. 10. 2026 00:00+02:00 až 1. 11. 2027 00:00+01:00 je\npřesně 13 měsíců); den, který koncový měsíc nemá, je jeho poslední den. Záznamy s časem v [`from`, `to`).\n',
+  );
 
 export const startLearningExportResponseIdMax = 64;
 
@@ -887,7 +894,7 @@ export const StartLearningExportResponse = zod
         'analytics-export',
       ])
       .describe(
-        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,\n`x-mish-status: planned`, implementuje AN-9).\n',
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, AN-9);\n`resource` je po `succeeded` soubor exportu (`learning-export`).\n',
       ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
@@ -917,7 +924,7 @@ export const StartLearningExportResponse = zod
           .enum(['model', 'model-upload', 'chapter', 'search-index', 'user', 'learning-export'])
           .optional()
           .describe(
-            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).\n',
+            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky (`id` = id souboru, nový při každém pokusu úlohy), `location` míří na\n`downloadLearningExport` (ADR 0008 R80, AN-9).\n',
           ),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),

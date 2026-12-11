@@ -84,6 +84,40 @@ describe('audit stream mish.audit (R9, AUD-003)', () => {
     });
   });
 
+  it('AUD-010: an export carries its period, filter and record count as typed fields, nothing else', () => {
+    const { logger, lines } = captureLogger();
+    new AuditLog(logger).record({
+      action: 'analytics.export',
+      outcome: 'success',
+      userId: 'carol-sub',
+      entity: { type: 'learning-export', id: 'op-1' },
+      scope: {
+        from: '2026-09-01T00:00:00.000Z',
+        to: '2026-12-31T00:00:00.000Z',
+        filter: { type: 'quiz', id: 'qz1' },
+        count: 42,
+      },
+    });
+    expect(lines()[0]).toMatchObject({
+      'event.action': 'analytics.export',
+      'user.id': 'carol-sub',
+      'mish.scope.from': '2026-09-01T00:00:00.000Z',
+      'mish.scope.to': '2026-12-31T00:00:00.000Z',
+      'mish.scope.filter.type': 'quiz',
+      'mish.scope.filter.id': 'qz1',
+      'mish.scope.count': 42,
+    });
+    new AuditLog(logger).record({
+      action: 'analytics.export',
+      outcome: 'success',
+      scope: { from: '2026-09-01T00:00:00.000Z', to: '2026-10-01T00:00:00.000Z' },
+    });
+    expect(Object.keys(lines()[1] ?? {}).filter((k) => k.startsWith('mish.scope.'))).toEqual([
+      'mish.scope.from',
+      'mish.scope.to',
+    ]);
+  });
+
   it.each(['silent', 'error', 'warn'])('audit records are written even with LOG_LEVEL=%s (W4-2)', (level) => {
     const { logger, lines } = captureLogger(level);
     const audit = new AuditLog(logger);

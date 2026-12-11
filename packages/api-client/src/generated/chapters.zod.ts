@@ -549,7 +549,7 @@ export const ImportChapterFromMoodleResponse = zod
         'analytics-export',
       ])
       .describe(
-        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,\n`x-mish-status: planned`, implementuje AN-9).\n',
+        'Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného\nsouboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`\nzpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export\nučebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, AN-9);\n`resource` je po `succeeded` soubor exportu (`learning-export`).\n',
       ),
     state: zod
       .enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
@@ -579,7 +579,7 @@ export const ImportChapterFromMoodleResponse = zod
           .enum(['model', 'model-upload', 'chapter', 'search-index', 'user', 'learning-export'])
           .optional()
           .describe(
-            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).\n',
+            '`model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`\n= soubor exportu analytiky (`id` = id souboru, nový při každém pokusu úlohy), `location` míří na\n`downloadLearningExport` (ADR 0008 R80, AN-9).\n',
           ),
         id: zod.string().optional(),
         location: zod.string().optional().describe('URL zdroje; platí až po `succeeded`.'),

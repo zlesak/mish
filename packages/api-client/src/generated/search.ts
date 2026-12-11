@@ -181,8 +181,8 @@ export interface AccessGrantInput {
  * Druh asynchronní operace (zlesak/mish#117, #123). `file-check` je kontrola jednoho nahraného
  * souboru modelu (velikost, typ podle obsahu, antivirus; ADR 0005 R30, R31), `model-processing`
  * zpracování modelu ze zkontrolovaných souborů (CSV, textury a oblasti, převod). `analytics-export` je export
- * učebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80,
- * `x-mish-status: planned`, implementuje AN-9).
+ * učebních událostí jako NDJSON xAPI pro výzkum (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md) R80, AN-9);
+ * `resource` je po `succeeded` soubor exportu (`learning-export`).
  */
 export type OperationKind = (typeof OperationKind)[keyof typeof OperationKind];
 
@@ -233,7 +233,8 @@ export type OperationProgress = {
 
 /**
  * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
- * = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
+ * = soubor exportu analytiky (`id` = id souboru, nový při každém pokusu úlohy), `location` míří na
+ * `downloadLearningExport` (ADR 0008 R80, AN-9).
  */
 export type OperationResourceType = (typeof OperationResourceType)[keyof typeof OperationResourceType];
 
@@ -253,7 +254,8 @@ export const OperationResourceType = {
 export type OperationResource = {
   /**
    * `model-upload` = soubor v odkládací oblasti modelů (`uploadModelFile`, ADR 0005 R30); `learning-export`
-   * = soubor exportu analytiky, `location` míří na `downloadLearningExport` (ADR 0008 R80, AN-9).
+   * = soubor exportu analytiky (`id` = id souboru, nový při každém pokusu úlohy), `location` míří na
+   * `downloadLearningExport` (ADR 0008 R80, AN-9).
    */
   type?: OperationResourceType;
   id?: string;

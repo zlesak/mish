@@ -63,8 +63,23 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
   nechrání přístup k DB. Databázi chrání stejná opatření jako dnešní výsledky kvízů; klíč se drží jako ostatní
   tajemství (runbook, AN-10).
 - **Rotace klíče** = nová řada pseudonymů; staré záznamy doběhnou retencí (runbook).
-- Pseudonymy v **exportu** jsou překlíčované náhodným klíčem jednoho exportu, který se neukládá – export nejde spojit
-  s databází ani s jiným exportem (R80).
+- Pseudonymy v **exportu** jsou překlíčované náhodným klíčem jednoho exportu, který se neukládá – **podle
+  identifikátoru** export nejde spojit s databází ani s jiným exportem (R80). Soubor (NDJSON xAPI 1.0.3) nese na
+  řádek: překlíčovaný pseudonym, sloveso, objekt (kapitola, podkapitola, kvíz, otázka, model, oblast), **hodinu**
+  (UTC, zaokrouhlenou dolů) a výsledek ze záznamu – skóre, doby v celých sekundách, u otázek uzavřenou odpověď (id
+  možností, páry, barvu oblasti) a zda byla správně. **Nenese** přesný čas, pořadí pokusu, správnou odpověď (klíč
+  kvízu), jméno, e-mail ani volný text (AN-9, rozhodnutí uživatele k DEVCR-AN-9 MAJOR-1 a MAJOR-2).
+- **Co z exportu zůstává spojitelné (zbytkové riziko):** překlíčování brání spojení podle identifikátoru, **ne podle
+  obsahu**. Kdo čte `assessment_attempts` nebo `assessment_results` (provozovatel, záloha DB), zná u každého pokusu
+  kvíz, čas začátku a odevzdání a skóre; **hodina + skóre + doba v sekundách** u `completed` určí pokus **téměř
+  jednoznačně v jakkoli velké skupině**, ne jen v malé. Jeden takto přiřazený řádek prozradí pseudonym exportu,
+  a tím **všechny řádky téhož studenta** v souboru (kapitoly, modely, ostatní kvízy). Dva exporty s překrývajícím se
+  obdobím jdou stejně spárovat podle shodných řádků a pořadí řádků (soubor je řazený podle skutečného času).
+  Zaokrouhlení na hodinu, vynechání pořadí pokusu a času odpovědí to jen ztěžuje pro toho, kdo výsledky kvízů nemá
+  (výzkumník sám). Export je proto **pseudonymní osobní údaj**, ne anonymní data: vůči správci DB je fakticky
+  spojitelný, chrání jen proti příjemci bez přístupu k DB – dohoda s výzkumníkem musí zakázat re-identifikaci
+  i spojování s jinými daty (otázka 5). Doby lze zhrubnout na minuty (jedna konstanta), ani to spojení přes skóre
+  a hodinu neodstraní.
 
 ## Retence
 
@@ -75,7 +90,7 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Měsíční souhrny (`analytics_rollups`) | bez limitu **do rozhodnutí #110** (k potvrzení) | jen počty bez pseudonymu a jen za skupiny ≥ 5 studentů – nejsou osobní údaje |
 | Záznamy čekající v outboxu | nejvýš 7 dní po předání | výmaz je maže také |
 | Zálohy | nejvýš 12 měsíců (#128) | zálohy obsahují `analytics_*` jako ostatní data |
-| Export pro výzkum | soubor ke stažení 24 h | po stažení odpovídá za data výzkumník (k potvrzení: dohoda o použití) |
+| Export pro výzkum (GridFS `analytics_exports`) | soubor ke stažení 24 h od zapsání, pak ho úklid smaže | po stažení odpovídá za data výzkumník (k potvrzení: dohoda o použití) |
 
 ## Kdo co vidí
 
@@ -107,8 +122,8 @@ Studenti s námitkou se do žádné agregace nezapočítají.
 | Učitel čte agregace jako hodnocení studentů | žádná aktivita jednotlivce, texty v UI „trend skupiny, ne hodnocení studenta“ |
 | Odvození jednotlivce z malé skupiny | práh k ≥ 5 na serveru (ne v UI); „studium a výsledek“ jen když mají obě porovnávané skupiny ≥ 5 studentů – to brání malým skupinám, ale **samo nestačí**: učitel zná jednotlivé výsledky svého kvízu a z přesného průměru podskupiny by dopočítal, kdo do ní patří; proto se průměry podskupin (a průměr kvízu, který student vidí vedle svého výsledku) vracejí jen v pásmech po 5 bodech; dosah podkapitoly bez počtu, když je na kterékoli straně (dočetli/nedočetli, otevřeli/neotevřeli) méně než 5 studentů |
 | **Zbytkové:** rozdílové útoky | učitel vidí první pokusy svého kvízu jednotlivě (R49); kombinací agregací, dotazů v různém čase nebo znalosti malé skupiny může o jednotlivci něco odvodit (např. přesný počet `learnerCount` pod 5 u dosahu se vrací; u dosahu může být rozdíl `opened − completed` mezi 1 a 4 – „otevřeli a nedočetli“; opakovaný dotaz po čase ukáže, že přibyl jeden čtenář). Přijato jako zbytkové riziko; zpřísnění (pásma, šum) je otázka pro pověřence |
-| Re-identifikace pseudonymu | pseudonymizace, ne anonymizace: s přístupem k DB jde spojit s osobou (viz Pseudonymizace); export překlíčovaný i s id statementů odvozenými z klíče exportu, souhrny bez pseudonymu |
-| Doporučení prozradí klíč kvízu | název oblasti jen u kvízu se zobrazením správných odpovědí |
+| Re-identifikace pseudonymu | pseudonymizace, ne anonymizace: s přístupem k DB jde spojit s osobou (viz Pseudonymizace); export překlíčovaný i s id statementů odvozenými z klíče exportu, čas jen na hodinu, doby na sekundy, bez pořadí pokusu a času odpovědí – **zbývá**: kdo čte výsledky kvízů (provozovatel, záloha), přiřadí podle hodiny, skóre a doby pokus téměř jednoznačně v jakkoli velké skupině a s ním všechny řádky studenta; exporty s překrytím jdou spárovat; export je pseudonymní osobní údaj; souhrny bez pseudonymu |
+| Doporučení nebo export prozradí klíč kvízu | název oblasti jen u kvízu se zobrazením správných odpovědí; export klíč (správné odpovědi) neobsahuje, jen zda byla odpověď správně |
 | Podvržené údaje z prohlížeče | identita jen z tokenu, server přijme jen tři druhy událostí, ořízne hodnoty, čte jen objekty, ke kterým má student přístup; T2 je orientační |
 | Volný text studentů | do záznamu se nedává; v přehledu učitele jen text, který napsali aspoň 2 studenti, max. 5 a 100 znaků |
 | Zahlcení | limity dávky (20 událostí, 8 kB), 120 událostí/min na studenta, 6 000/min na server |
@@ -135,7 +150,11 @@ Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-
 2. Námitka vs. souhlas; má námitka zastavit i T1?
 3. Retence surových záznamů (návrh 13 měsíců) a měsíčních souhrnů (návrh bez limitu, jen k ≥ 5).
 4. Pseudonym v outboxu (R72): přijatelné s výmazem i v outboxu?
-5. Export pro výzkum: kdo smí být příjemcem, dohoda o použití, je potřeba DPIA?
+5. Export pro výzkum: kdo smí být příjemcem, dohoda o použití (včetně zákazu re-identifikace), je potřeba DPIA?
+   Export je pseudonymní, ne anonymní: kdo má přístup k výsledkům kvízů (provozovatel, záloha), přiřadí podle
+   hodiny, skóre a doby v sekundách řádek k osobě téměř jednoznačně v jakkoli velké skupině, a tím všechny řádky
+   téhož studenta (viz Pseudonymizace). Chrání jen proti příjemci bez přístupu k DB. Stačí to (s dohodou a DPIA),
+   nebo má být export hrubší (doby na minuty, bez doby, den místo hodiny, zamíchané pořadí)?
 6. Záznam o činnostech zpracování a případné DPIA (#110).
 7. Znění odstavce na stránce Informace (#136).
 8. Stačí zbytková ochrana agregací (k ≥ 5, potlačení u „studia a výsledku“ a dosahu), nebo chcete pásma či šum

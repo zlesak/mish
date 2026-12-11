@@ -22,6 +22,7 @@ export {
   type AuditEntity,
   type AuditEvent,
   type AuditOutcome,
+  type AuditScope,
 } from './audit/audit';
 export { ROLES, rolesFromClaims, type Principal, type Role } from './auth/principal';
 export {

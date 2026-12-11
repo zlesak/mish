@@ -26,7 +26,7 @@ info:
 
     **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
     `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
-    `ingestLearningEvents` (AN-7), přehledy učitele (AN-5) a `getMyLearningSummary` (AN-6); ostatní čekají na AN-8 a AN-9.
+    `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6) a export (AN-9); ostatní čekají na AN-8.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -302,9 +302,13 @@ paths:
         jako NDJSON podle xAPI 1.0.3. Pseudonymy jsou **překlíčované náhodným klíčem jednoho exportu**, který se
         nikam neukládá (exporty nejdou spojit mezi sebou ani s databází, AN-061); bez jmen. Dokončení kvízu se rozepíše
         na `completed` + `answered` po otázkách; id statementů jsou deterministická jen **uvnitř** exportu (UUID v5
-        s jmenným prostorem odvozeným z klíče exportu), mezi exporty se liší, aby je nešlo spojit (AN-062). Soubor stáhne jen ten, kdo export
+        s jmenným prostorem odvozeným z klíče exportu), mezi exporty se liší, aby je nešlo spojit (AN-062). Čas jen
+        jako hodina UTC (zaokrouhleno dolů), doby v celých sekundách, bez pořadí pokusu a bez správné odpovědi
+        (správnost v `result.success`) a bez času odpovědí na otázky. Export je pseudonymní, ne anonymní: kdo čte
+        výsledky kvízů (provozovatel, záloha DB), přiřadí podle hodiny, skóre a doby řádek k pokusu téměř jednoznačně
+        v jakkoli velké skupině a tím všechny řádky téhož studenta; chrání jen proti příjemci bez přístupu k DB.
+        Soubor stáhne jen ten, kdo export
         spustil, do 24 h (`downloadLearningExport`, AN-063). Spuštění se zapíše do auditu `analytics.export`.
-      x-mish-status: planned
       x-mish-roles: [admin]
       x-mish-permission: [analytics.export]
       parameters:
@@ -341,7 +345,6 @@ paths:
         `403 ROLE_REQUIRED`.
         Soubor je k dispozici po `succeeded` operace 24 h, pak ho úklid smaže (`404`). `Content-Disposition`
         s názvem `mish-xapi-<rrrr-mm-dd>.ndjson`, `Cache-Control: no-store`.
-      x-mish-status: planned
       x-mish-roles: [admin]
       x-mish-permission: [analytics.export-download]
       responses:
@@ -884,7 +887,10 @@ components:
       type: object
       additionalProperties: false
       required: [from, to]
-      description: Období exportu (nejvýš 13 měsíců) a volitelně jeden kvíz nebo jedna kapitola.
+      description: |
+        Období exportu a volitelně jeden kvíz nebo jedna kapitola. Nejvýš 13 kalendářních měsíců, počítaných na
+        místním čase, který hranice uvádí ve svém posunu (1. 10. 2026 00:00+02:00 až 1. 11. 2027 00:00+01:00 je
+        přesně 13 měsíců); den, který koncový měsíc nemá, je jeho poslední den. Záznamy s časem v [`from`, `to`).
       properties:
         from:
           type: string
