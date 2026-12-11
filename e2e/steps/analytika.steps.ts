@@ -223,7 +223,9 @@ When('v aplikaci přejde do profilu a zaškrtne námitku proti sběru', async ({
   const saved = page.waitForResponse(
     (r) => new URL(r.url()).pathname === PREFERENCES && r.request().method() === 'PUT',
   );
-  await box.check();
+  // click(), not check(): the box is controlled by the server's answer, so it ticks only after the PUT – Playwright's
+  // check() asserts the state right after the click and fails on slower engines (firefox, webkit)
+  await box.click();
   expect((await saved).status()).toBe(200);
   await expect(box).toBeChecked();
 });
@@ -241,6 +243,10 @@ Then('po zpětvzetí námitky v profilu je přepínač zase nezaškrtnutý', asy
   await navigateInApp(page, '/profil');
   const box = objectionBox(page);
   await expect(box).toBeChecked();
-  await box.uncheck();
+  const withdrawn = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === PREFERENCES && r.request().method() === 'PUT',
+  );
+  await box.click();
+  expect((await withdrawn).status()).toBe(200);
   await expect(box).not.toBeChecked();
 });
