@@ -557,7 +557,7 @@ test(
 // are reached by mouse and by keyboard (roving focus).
 test(
   'the view cube: a face shows the model from its axis and then faces the viewer',
-  // In every engine (DEVCR m6): the faces are CSS 3D (preserve-3d, backface-visibility), hit-tested by each browser.
+  // In every engine (DEVCR m6): the faces are CSS 3D transforms (one matrix per part, no preserve-3d, #305), hit-tested by each browser.
   { tag: ['@models', '@cross-browser', '@stack'] },
   async ({ page, context, browserName }) => {
     // Headless Firefox on the GPU-less runner has no WebGL 2 (see the test above): no scene, so no cube to press.

@@ -5,10 +5,12 @@ import { useTranslation } from '@mish/i18n';
 import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ViewPreset } from '../scene/CameraActions';
 import {
   CUBE_FACES,
+  CUBE_TURN,
   CUBE_VIEWS,
   DEFAULT_CAMERA_TURN,
   STEP_KEYS,
   cellTransform,
+  awayFaces,
   cellsOf,
   composeLatin,
   cubeLabel,
@@ -17,6 +19,7 @@ import {
   faceTransform,
   stepView,
   termsOf,
+  turned,
   validOrientation,
   viewText,
   type CameraTurn,
@@ -32,7 +35,7 @@ import styles from './ModelViewer.module.css';
 
 /** What the viewer tells the cube. */
 export interface ViewCubeHandle {
-  /** The camera turned: the cube follows. Its `transform` is written straight to the DOM (no React render per frame). */
+  /** The camera turned: the cube follows. Its turn is written straight to the DOM (no React render per frame). */
   turn(turn: CameraTurn): void;
 }
 
@@ -64,6 +67,16 @@ for (const face of CUBE_FACES) {
   }
 }
 const FACE_OF = new Map(CUBE_FACES.map((face) => [face.preset as string, face]));
+
+/**
+ * Writes the cube's turn to its element: the turn every part carries in its transform (`turned`, #305) and which faces
+ * are turned away (`data-away`, hidden by the stylesheet and out of the pointer's reach, still in the tab order).
+ */
+function writeTurn(cube: HTMLElement | null, turn: CameraTurn) {
+  if (!cube) return;
+  cube.style.setProperty(CUBE_TURN, cubeTransform(turn));
+  cube.setAttribute('data-away', awayFaces(turn).join(' '));
+}
 
 /** Writes which face shows its label and the label's turn (#287) straight to the faces, like the cube's transform. */
 function writeLabels(faces: Partial<Record<ViewPreset, HTMLElement | null>>, turn: CameraTurn) {
@@ -101,7 +114,7 @@ function writeCurrent(cube: HTMLElement | null, id: string | null, last: { curre
  * right corner of the scene, turned with the camera. Each face is a real button named by its axis ("Pohled z +X"); a
  * press flies the camera to look from that side (the orbit flight of the preset views, a jump with reduced motion).
  *
- * Faces turned away are hidden (`backface-visibility`) and take no clicks; only the buttons take pointer input, so a
+ * Faces turned away are hidden (`data-away`, #305: not `backface-visibility`) and take no clicks; only the buttons take pointer input, so a
  * drag next to the cube still turns the model. All six faces stay in the tab order (a fixed order, not one that changes
  * with the camera): a focused face may point away, so the cube shows its ring and a caption with the face's name and
  * key – the caption is visual only (`aria-hidden`), the name comes from `aria-label`, Escape hides it (WCAG 1.4.13).
@@ -140,7 +153,7 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
 
   // On mount and whenever the cube comes back from collapsed: it shows the camera's current turn.
   useLayoutEffect(() => {
-    if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turnRef.current);
+    writeTurn(cubeRef.current, turnRef.current);
     writeLabels(facesRef.current, turnRef.current);
     currentRef.current.current = null;
     writeCurrent(cubeRef.current, currentView(turnRef.current), currentRef.current);
@@ -170,7 +183,7 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
     () => ({
       turn(turn) {
         turnRef.current = turn;
-        if (cubeRef.current) cubeRef.current.style.transform = cubeTransform(turn);
+        writeTurn(cubeRef.current, turn);
         writeLabels(facesRef.current, turn);
         writeCurrent(cubeRef.current, currentView(turn), currentRef.current);
         // The parts move under a resting pointer, which may not report the change: its highlight is void.
@@ -279,8 +292,9 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
   const cellLook = ({ face, cell }: Placement, target: CubeView) => ({
     className: styles.cubeCell,
     'data-kind': target.kind,
+    'data-on': face.preset,
     style: {
-      transform: cellTransform(face, cell),
+      transform: turned(cellTransform(face, cell)),
       inlineSize: cell.column === 0 ? 'calc(var(--cube-face) - 2 * var(--cube-edge))' : 'var(--cube-edge)',
       blockSize: cell.row === 0 ? 'calc(var(--cube-face) - 2 * var(--cube-edge))' : 'var(--cube-edge)',
     },
@@ -367,7 +381,8 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
                   type="button"
                   {...common}
                   className={styles.cubeFace}
-                  style={{ transform: faceTransform(face) }}
+                  style={{ transform: turned(faceTransform(face)) }}
+                  data-on={face.preset}
                   data-axis={face.preset}
                   aria-keyshortcuts={ARIA_SHORTCUTS[`view:${face.preset}`]}
                 >

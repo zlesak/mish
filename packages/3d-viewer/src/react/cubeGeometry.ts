@@ -83,10 +83,36 @@ export function cubeMatrix(turn: CameraTurn): number[] {
   return m;
 }
 
-/** The CSS transform of the cube for this camera orientation. */
+/**
+ * The CSS transform of the cube for this camera orientation. It is not set on the cube's element but as the custom
+ * property {@link CUBE_TURN} on it, and every part carries it in front of its own transform ({@link turned}) – see there.
+ */
 export function cubeTransform(turn: CameraTurn): string {
   const m = cubeMatrix(turn);
   return matrix3d(m.slice(0, 3), m.slice(4, 7), m.slice(8, 11));
+}
+
+/** The custom property of the cube's element that holds {@link cubeTransform}. */
+export const CUBE_TURN = '--cube-turn';
+
+/**
+ * #305: a part of the cube (a face, an edge or corner area) with the cube's turn in front of its own transform, so one
+ * element carries the whole matrix. The cube is not a CSS 3D rendering context (`transform-style: preserve-3d` with
+ * the cube turned and the parts moved inside it): where a snapshot of the page is painted without that context (the
+ * WebKit that Playwright drives, locally and in CI) every element's transform is flattened on its own, and the cube
+ * painted the one face that has no turn of its own – in the wrong place – and none of the others. The cube is seen
+ * without perspective and is convex, so the parts that look at the camera never cover each other and the order of the
+ * DOM is enough; the parts turned away are marked by {@link awayFaces} instead of `backface-visibility`.
+ */
+export const turned = (transform: string) => `var(${CUBE_TURN}) ${transform}`;
+
+/** The faces of the cube turned away from the camera (their normal does not point towards the viewer). */
+export function awayFaces(turn: CameraTurn): ViewPreset[] {
+  const m = cubeMatrix(turn);
+  // The z of the face's normal on the screen: the third row of the cube's matrix, column-major.
+  return CUBE_FACES.filter((f) => m[2]! * f.normal[0] + m[6]! * f.normal[1] + m[10]! * f.normal[2] <= 0).map(
+    (f) => f.preset,
+  );
 }
 
 /** The CSS transform of a face: turned onto its axis, then moved out by half the cube (`--cube-half`). */

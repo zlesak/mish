@@ -1,7 +1,8 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react';
+import * as THREE from 'three';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import type { CameraActions } from '../scene/CameraActions';
-import { ViewCube } from './ViewCube';
+import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
@@ -193,5 +194,66 @@ export const WithViewCube320: Story = {
     const bar = page.getByRole('group', { name: 'Ovládání modelu' });
     await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     toggle.blur();
+  },
+};
+
+/**
+ * #305: the cube is really painted, not only hit-testable. Each story ends in a state the test-runner checks by pixels
+ * (tag `cube-paint`, .storybook/test-runner.ts): every face that looks at the camera must change the screenshot where
+ * it lies. WebKit once painted only the face with no turn of its own; the other faces, edges and corners were there for
+ * the hit test and invisible. Run it in WebKit too: `pnpm --filter @mish/3d-viewer test-storybook:webkit`.
+ */
+const cubeHandle: { current: ViewCubeHandle | null } = { current: null };
+const paintedCube: Story['render'] = (args) => (
+  <>
+    <ViewCube
+      actions={args.actions ?? null}
+      ref={(handle) => {
+        cubeHandle.current = handle;
+      }}
+    />
+    <ViewerControls {...args} />
+  </>
+);
+/** The camera at `position`, looking at the model's middle, as the scene reports its turn. */
+const turnOf = (x: number, y: number, z: number) => {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(x, y, z);
+  camera.lookAt(0, 0, 0);
+  return camera.quaternion.toArray() as [number, number, number, number];
+};
+const unfold = async (canvasElement: HTMLElement) => {
+  const cube = within(canvasElement).getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  await userEvent.click(within(cube).getByRole('button', { name: 'Zobrazit kostku pohledů' }));
+  await expect(cube).toHaveAttribute('data-open', 'true');
+  (document.activeElement as HTMLElement | null)?.blur();
+};
+
+/** Unfolded in the default view (+Z in front, −X and +Y beside it): all three faces painted. */
+export const ViewCubePaintedDefault: Story = {
+  tags: ['cube-paint'],
+  render: paintedCube,
+  play: async ({ canvasElement }) => {
+    await unfold(canvasElement);
+  },
+};
+
+/** Turned while open, as a drag of the model does: another three faces, none of them the one with no turn. */
+export const ViewCubePaintedTurned: Story = {
+  tags: ['cube-paint'],
+  render: paintedCube,
+  play: async ({ canvasElement }) => {
+    await unfold(canvasElement);
+    cubeHandle.current?.turn(turnOf(3, 2.5, -4));
+  },
+};
+
+/** Turned while folded, then unfolded: the cube comes back showing the camera's turn on every face. */
+export const ViewCubePaintedUnfolded: Story = {
+  tags: ['cube-paint'],
+  render: paintedCube,
+  play: async ({ canvasElement }) => {
+    cubeHandle.current?.turn(turnOf(-4, -2, -3));
+    await unfold(canvasElement);
   },
 };

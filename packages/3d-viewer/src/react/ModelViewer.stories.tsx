@@ -361,9 +361,9 @@ export const ViewCube: Story = {
     });
     await openCube(canvasElement);
     const cube = page.getByTestId('view-cube');
-    const before = cube.style.transform;
+    const before = cube.style.getPropertyValue('--cube-turn');
     page.getByRole('button', { name: 'Pohled z +Y' }).click();
-    await waitFor(() => expect(cube.style.transform).not.toBe(before), { timeout: 5000 });
+    await waitFor(() => expect(cube.style.getPropertyValue('--cube-turn')).not.toBe(before), { timeout: 5000 });
   },
 };
 

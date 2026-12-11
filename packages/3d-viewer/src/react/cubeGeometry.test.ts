@@ -8,7 +8,9 @@ import {
   type ViewPreset,
 } from '../scene/CameraActions';
 import {
+  awayFaces,
   CUBE_FACES,
+  CUBE_TURN,
   CUBE_VIEWS,
   cellsOf,
   composeLatin,
@@ -20,6 +22,7 @@ import {
   faceTransform,
   stepView,
   termsOf,
+  turned,
   viewText,
   type ViewOrientation,
 } from './cubeGeometry';
@@ -351,5 +354,29 @@ describe('#290 Latin directions from an orientation (front and up axis)', () => 
   it('26 distinct sets of terms, each a pair or triple of different axes', () => {
     const sets = CUBE_VIEWS.map((v) => names(orientation, v.id).join('+'));
     expect(new Set(sets).size).toBe(26);
+  });
+});
+
+// #305: the cube is not one CSS 3D rendering context (WebKit's snapshot flattens each element's transform on its own and
+// painted one face, in the wrong place): each part carries the cube's turn in front of its own transform, and the faces
+// turned away are listed instead of `backface-visibility`.
+describe('#305 parts that carry the whole matrix', () => {
+  it('a part is the cube’s turn (a custom property) in front of its own transform', () => {
+    expect(CUBE_TURN).toBe('--cube-turn');
+    expect(turned('matrix3d(1)')).toBe('var(--cube-turn) matrix3d(1)');
+  });
+
+  it('three faces look at the camera in an oblique view, the opposite three are turned away', () => {
+    // The default view looks from the front, right and above: +Z, −X (the cube's left) and +Y are seen.
+    expect(awayFaces(DEFAULT_CAMERA_TURN).sort()).toEqual(['+x', '-y', '-z']);
+    // From the other corner (behind, left and below) it is the other way round.
+    expect(awayFaces(cameraFrom([-1, -1, -1])).sort()).toEqual(['+x', '+y', '+z']);
+  });
+
+  it.each(VIEW_PRESETS)('seen from %s, that face is not turned away and the one opposite it is', (preset) => {
+    const away = awayFaces(cameraFrom(PRESET_DIRECTIONS[preset]));
+    const opposite = (preset.startsWith('+') ? '-' : '+') + preset[1];
+    expect(away).not.toContain(preset);
+    expect(away).toContain(opposite);
   });
 });
