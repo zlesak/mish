@@ -91,8 +91,11 @@ describe('verify-lib.sh wait_services_healthy (stub compose and docker)', () => 
   });
 
   describe.each([
-    ['health_of always says healthy', (t: string) => t.replace(/^health_of\(\) \{.*$/m, "health_of() { echo 'running healthy'; }")],
-    ['only nginx is selected', (t: string) => t.replace("| .key'", "| select(.key == \"nginx\") | .key'")],
+    [
+      'health_of always says healthy',
+      (t: string) => t.replace(/^health_of\(\) \{.*$/m, "health_of() { echo 'running healthy'; }"),
+    ],
+    ['only nginx is selected', (t: string) => t.replace("| .key'", '| select(.key == "nginx") | .key\'')],
   ])('mutant: %s', (_name, mutate) => {
     it('is caught by the unhealthy-clamd case', () => {
       const dir = mkdtempSync(path.join(tmpdir(), 'verify-mutant-'));
@@ -168,7 +171,8 @@ describe.skipIf(!linux)('infra/clamd/supervise.sh (fake /init, Linux /proc)', ()
       await new Promise((r) => setTimeout(r, 50));
     }
   };
-  const FAKE_INIT = (dir: string) => `#!/bin/sh\n${dir}/clamd 600 &\necho $! >${dir}/clamd.pid\nexec tail -f /dev/null\n`;
+  const FAKE_INIT = (dir: string) =>
+    `#!/bin/sh\n${dir}/clamd 600 &\necho $! >${dir}/clamd.pid\nexec tail -f /dev/null\n`;
 
   it('exits 1 when clamd is killed, although the dead clamd stays a zombie under the never-reaping tail', async () => {
     const { dir, initPath } = fixture(FAKE_INIT);
