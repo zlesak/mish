@@ -8,6 +8,9 @@
 #   - the empty module (ping) answers through nginx;
 #   - inside the network GET /api/health/ready is UP (Mongo + Keycloak); from outside /api/health/ready is 404;
 #   - the index migrations are recorded in Mongo (platform_migrations, as the application user);
+#   - every service with a healthcheck (clamd included: file checks depend on it, #304) is `healthy`, waiting up to
+#     HEALTH_WAIT_S seconds (default 180, clamd's start_period is 120) for services still starting; the failing
+#     service is named;
 #   - the app container runs as a non-root user.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,8 +22,9 @@ env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1; }
 BASE="$(env_value EXTERNAL_BASE_URL)"
 MISH_REGISTRY="${MISH_REGISTRY:-$(env_value MISH_REGISTRY)}"
 
-FAILED=0
-check() { local d="$1"; shift; if "$@"; then printf '  ok    %s\n' "$d"; else printf '  FAIL  %s\n' "$d"; FAILED=$((FAILED + 1)); fi; }
+# check(), health_of() and wait_services_healthy() live in verify-lib.sh so tools/ci can run them against stubs.
+# shellcheck source=verify-lib.sh
+. "$HERE/verify-lib.sh"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 dc exec -T nginx cat /etc/nginx/ssl/fullchain.pem >"$TMP/ca.pem"
@@ -71,13 +75,13 @@ for image in app web; do
   user="$(docker image inspect -f '{{.Config.User}}' "${MISH_REGISTRY}mish-$image:$VERSION" 2>/dev/null)"
   check "image mish-$image:$VERSION declares a non-root USER ($user)" bash -c '[ -n "$1" ] && [[ ! "$1" =~ ^(root|0)(:|$) ]]' _ "$user"
 done
-# Every process of every long-running service runs as non-root, except one documented one (docs/runbooks/deploy.md,
-# threat model T-X-02): the clamav image's `tail -F` of the clamd log in its entrypoint (clamd and freshclam
-# themselves run as clamav). nginx has no exception since W15: the stock nginx image runs with `user: 101:101`
+# Every process of every long-running service runs as non-root, except two documented ones (docs/runbooks/deploy.md,
+# threat model T-X-02): the clamav image's `tail -f /dev/null` and the infra/clamd/supervise.sh wrapper that ends the
+# container when clamd dies (#304); clamd and freshclam themselves run as clamav. nginx has no exception since W15: the stock nginx image runs with `user: 101:101`
 # (infra/compose.yaml), master process included.
 root_exception() { # <service> <args>
   case "$1" in
-    clamd) [[ "$2" == tail* ]] ;;
+    clamd) [[ "$2" == tail* || "$2" == "/bin/bash /usr/local/bin/clamd-supervise.sh" ]] ;;
     *) false ;;
   esac
 }
@@ -87,6 +91,9 @@ root_exception() { # <service> <args>
 SERVICES="$(dc config --format json | jq -r '.services | to_entries[] | select(.value.restart != null and .value.restart != "no") | .key' | sort)"
 RUNNING="$(dc ps --status running --services | sort)"
 check "long-running services: $(echo $SERVICES)" test -n "$SERVICES"
+# Every service that has a healthcheck must be `healthy`, not only running (#304, verify-lib.sh).
+HEALTH_WAIT_S="${HEALTH_WAIT_S:-180}"
+wait_services_healthy
 # stdin: "pid ppid uid args" lines; stdout: "pid uid args" of the processes descending from (or being) pid $1.
 service_tree() {
   awk -v main="$1" '
@@ -110,6 +117,12 @@ for service in $SERVICES; do
   # `docker exec` sessions (this script's own included) are separate, short-lived and run as the image's default
   # user; a mongosh healthcheck caught mid-run as root once failed a deploy here (W11 round 4).
   main_pid="$(docker inspect -f '{{.State.Pid}}' "$cid")"
+  # The healthcheck can pass up to a second before the clamav image's /init has exec'd its final `tail`; until then
+  # its `sh /init` (and a `sleep 1`) are root processes of the tree. Wait (bounded) until they are gone.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    docker top "$cid" -eo pid,ppid,uid,args 2>/dev/null | tail -n +2 | service_tree "$main_pid" | init_running || break
+    sleep 1
+  done
   while read -r _pid uid args; do
     count=$((count + 1))
     [ "$uid" = 0 ] || continue
