@@ -32,6 +32,7 @@ import { CHAPTERS_COLLECTION, GROUP_GUARDS_COLLECTION, type ChapterDocument } fr
 import { ChaptersModule, ChaptersPublicApi } from '../index';
 import { ChapterTextSearch, OwnerDirectory } from '../ports';
 import { MAX_READ_SUBCHAPTERS, READING_COLLECTION, readingId, type ReadingDocument } from './reading';
+import { ReadingSummarySource } from './summary';
 
 // Reading progress (#88, ADR 0007 R56; CH-030, CH-031, CH-032, S12) on a Testcontainers Mongo replica set: the three
 // operations over HTTP, the union write, access as `getChapter` decides it, only the caller's own row, and what happens
@@ -680,6 +681,64 @@ describe('CH-036: learning events of reading (AN-010…AN-012, AN-007, AN-014)',
     expect(docs).toHaveLength(2);
     expect(JSON.stringify(docs)).not.toContain('bart');
     expect(docs.every((d) => d.envelope.aggregate.id === BART_KEY)).toBe(true);
+  });
+});
+
+describe('AN-6: the counts of "Moje studium" come from the caller\'s own reading progress (ReadingSummarySource)', () => {
+  const principal = (sub: string) => ({ sub, roles: new Set(['student' as const]) });
+  const counts = (sub: string) => app.get(ReadingSummarySource).readingCounts(principal(sub));
+
+  it('AN-6: all subchapters read = completed; some read or only opened = in progress; nothing stored = zero', async () => {
+    for (const id of ['done', 'half', 'opened', 'untouched']) await seedChapter(id);
+    for (const s of ['h1', 'h2', 'h3']) await put(bart, 'done', { subchapterId: s, read: true });
+    await put(bart, 'half', { subchapterId: 'h1', read: true });
+    await put(bart, 'opened', { subchapterId: 'h2', read: false });
+    expect(await counts('bart')).toEqual({ inProgress: 2, completed: 1 });
+    expect(await counts('erik')).toEqual({ inProgress: 0, completed: 0 });
+  });
+
+  it("AN-6 (AN-030): only the caller's rows count, another student's progress never does", async () => {
+    await seedChapter('ch-1');
+    for (const s of ['h1', 'h2', 'h3']) await put(erik, 'ch-1', { subchapterId: s, read: true });
+    await put(bart, 'ch-1', { subchapterId: 'h1', read: true });
+    expect(await counts('bart')).toEqual({ inProgress: 1, completed: 0 });
+    expect(await counts('erik')).toEqual({ inProgress: 0, completed: 1 });
+  });
+
+  it('AN-6 (CH-032): a chapter the caller may not read any more is not counted, in progress or completed', async () => {
+    await seedChapter('ch-open');
+    await seedChapter('ch-gone');
+    for (const s of ['h1', 'h2', 'h3']) await put(bart, 'ch-gone', { subchapterId: s, read: true });
+    await put(bart, 'ch-open', { subchapterId: 'h1', read: true });
+    await chapters().updateOne({ _id: 'ch-gone' }, { $set: { state: 'draft', accessGrants: [] } });
+    expect(await counts('bart')).toEqual({ inProgress: 1, completed: 0 });
+  });
+
+  it('AN-6 (CH-032): subchapters deleted from the content since are ignored: the rest read is completed', async () => {
+    await seedChapter('ch-1');
+    await put(bart, 'ch-1', { subchapterId: 'h1', read: true });
+    await put(bart, 'ch-1', { subchapterId: 'h2', read: true });
+    expect(await counts('bart')).toEqual({ inProgress: 1, completed: 0 });
+    await chapters().updateOne({ _id: 'ch-1' }, { $set: { 'content.blocks': blocks().filter((b) => b.id !== 'h3') } });
+    expect(await counts('bart')).toEqual({ inProgress: 0, completed: 1 });
+    // h3 was read before it was deleted: the stored id stays, but it is neither needed nor counted as read
+    await reading().updateOne({ _id: readingId('bart', 'ch-1') }, { $addToSet: { readSubchapterIds: 'h3' } });
+    expect(await counts('bart')).toEqual({ inProgress: 0, completed: 1 });
+    await chapters().updateOne({ _id: 'ch-1' }, { $set: { 'content.blocks': blocks().filter((b) => b.id !== 'h1') } });
+    expect(await counts('bart')).toEqual({ inProgress: 0, completed: 1 });
+  });
+
+  it('AN-6: a chapter without subchapters has nothing to complete and is not counted', async () => {
+    await seedChapter('ch-flat', { blocks: [para('p0', 'jen text')] });
+    await reading().insertOne({
+      _id: readingId('bart', 'ch-flat'),
+      userId: 'bart',
+      chapterId: 'ch-flat',
+      lastSubchapterId: null,
+      readSubchapterIds: [],
+      lastVisited: new Date(),
+    });
+    expect(await counts('bart')).toEqual({ inProgress: 0, completed: 0 });
   });
 });
 

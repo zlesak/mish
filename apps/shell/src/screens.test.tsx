@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Shell screens of W13 (#61 header, #62 profile, #68 cookie notice): component tests over the real components.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -21,13 +22,16 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   await i18n.changeLanguage('cs');
 });
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'shell', ...options });
 const wrap = (node: React.ReactNode, path = '/') => (
   <I18nextProvider i18n={i18n}>
-    <MemoryRouter initialEntries={[path]}>{node}</MemoryRouter>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>{node}</MemoryRouter>
+    </QueryClientProvider>
   </I18nextProvider>
 );
 
@@ -98,6 +102,18 @@ describe('cookie notice (#68)', () => {
 
 describe('profile (#62 for v1)', () => {
   async function renderProfile(roles: string[]) {
+    // "Moje studium" (AN-6) of a student asks the API; these tests are about the rest of the profile (MyStudy.test.tsx).
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          chapters: { inProgress: 0, completed: 0 },
+          weakSpots: [],
+          recommendations: [],
+          quizAverages: [],
+        }),
+      ),
+    );
     const setup = await freshAuth(tokensFor('alice', roles, 'Alice Učitelová'));
     const { ProfilePage } = await import('./profile/ProfilePage');
     render(wrap(<ProfilePage />, '/profil'));

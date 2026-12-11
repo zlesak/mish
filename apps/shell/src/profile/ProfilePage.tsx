@@ -1,6 +1,7 @@
-import { useId } from 'react';
+import { lazy, Suspense, useId } from 'react';
 import { useAuth } from '@mish/auth';
 import { useTranslation, type Language } from '@mish/i18n';
+import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import actions from '../layout/actions.module.css';
 import { ShellPage } from '../layout/ShellPage';
@@ -8,13 +9,19 @@ import { chooseLanguage, offeredLanguages } from '../prefs/language';
 import { setThemeMode, themeModes, useThemeMode, type ThemeMode } from '../prefs/theme';
 import styles from './ProfilePage.module.css';
 
+/** "Moje studium" (AN-6) is its own chunk: the profile loads without the API client of analytics. */
+const MyStudy = lazy(() => import('./MyStudy'));
+
 /**
  * Můj profil (#62 for v1): the account (name only: neither roles nor the identity provider's account console are shown or
- * linked to), appearance and language (remembered in this browser) and sign-out. "Moje studium" is v1.1.
+ * linked to), appearance and language (remembered in this browser) and sign-out, and for a student "Moje studium"
+ * (AN-6). A teacher or an admin has none: the learning records of their own use are never made (AN-012), so it would
+ * only ever be empty.
  */
 export function ProfilePage() {
   const { t, i18n } = useTranslation('shell');
-  const { user, signOut } = useAuth();
+  const { user, signOut, hasRole } = useAuth();
+  const learner = !hasRole('teacher') && !hasRole('admin');
   const { mode } = useThemeMode();
   const accountId = useId();
   const settingsId = useId();
@@ -30,6 +37,12 @@ export function ProfilePage() {
             </div>
           </dl>
         </section>
+
+        {learner ? (
+          <Suspense fallback={<Skeleton label={t('profile.study.loading')} rows={3} />}>
+            <MyStudy />
+          </Suspense>
+        ) : null}
 
         <section className={styles.panel} aria-labelledby={settingsId}>
           <h2 id={settingsId}>{t('profile.settings')}</h2>

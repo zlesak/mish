@@ -142,7 +142,63 @@
     "themeHint": "You can also switch quickly with the icon in the header.",
     "language": "Language",
     "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "study": {
+      "title": "My studies",
+      "lead": "Only you can see this overview. It is based on what you have read and how your latest quiz results turned out, and it helps you decide where to go back to.",
+      "loading": "Loading My studies",
+      "error": {
+        "title": "My studies could not be loaded",
+        "text": "The rest of your profile works. Please try again.",
+        "retry": "Try again"
+      },
+      "reading": {
+        "title": "Reading",
+        "inProgress": "Chapters in progress",
+        "completed": "Chapters finished",
+        "empty": "You have not started reading a chapter yet. Once you do, it will show up here.",
+        "emptyAction": "Choose a chapter"
+      },
+      "tips": {
+        "title": "What to review",
+        "intro": "The tips are based on your latest result in each quiz. Treat them as an aid, not as a grade.",
+        "chapter": "Review the chapter “{name}”",
+        "chapterAction": "Open chapter",
+        "area": "Have a look at the area “{area}” in the model “{model}”",
+        "areaAction": "Open model",
+        "linkLabel": "{action}: {name}",
+        "emptyNone": "Once you finish your first quiz, tips on what to review will show up here.",
+        "emptyGood": "In every quiz your latest result was at least {threshold}. There is nothing you need to revisit right now.",
+        "emptyNoTip": "We have no specific tip yet, but below you can see the quizzes worth going back to."
+      },
+      "weak": {
+        "title": "Quizzes worth going back to",
+        "intro": "Your latest result in these quizzes was below {threshold}. Only the latest one counts, so another attempt can change it.",
+        "result": "Latest result: {percentage}",
+        "areas": "Areas to practise: {areas}",
+        "area": "{area} (model {model})",
+        "action": "Open quiz",
+        "linkLabel": "{action}: {name}"
+      },
+      "results": {
+        "title": "My quiz results",
+        "caption": "Latest result in each quiz and the quiz average",
+        "quiz": "Quiz",
+        "own": "My latest result",
+        "cohort": "Quiz average",
+        "band": "{from} to under {to}%",
+        "fewData": "Not enough data yet",
+        "hint": "The quiz average appears once at least five students have a result in the quiz, and it is rounded to a five-point band. There is never a ranking or a comparison with other students.",
+        "empty": "You have not finished a quiz yet.",
+        "emptyAction": "Choose a quiz"
+      },
+      "compact": {
+        "title": "My studies",
+        "counts": "Chapters in progress: {inProgress} · chapters finished: {completed}",
+        "empty": "Once you start reading or finish your first quiz, an overview and tips on what to review will show up here.",
+        "more": "All of My studies"
+      }
+    }
   },
   "cookies": {
     "label": "About cookies",

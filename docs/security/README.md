@@ -250,7 +250,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `documentation.read-other-roles` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | ne (404) – návod jiné role | ne (404) – návod jiné role | ne (404) – návod jiné role |  |
 | `documentation.edit` | – (mimo API) | nikdo | nikdo | nikdo |  |
 | `learning-event.ingest` | `ingestLearningEvents` (planned, AN-7) | **ano** | **ano** (záznam zahozen, AN-012) | **ano** (záznam zahozen) | Nové ve fázi 3 (ADR 0008). |
-| `analytics.read-own` | `getMyLearningSummary`, `getMyLearningData` (planned, AN-6, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
+| `analytics.read-own` | `getMyLearningSummary` (AN-6), `getMyLearningData` (planned, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
 | `analytics.preferences-own` | `updateMyLearningPreferences` (planned, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
 | `analytics.export` | `startLearningExport` (planned, AN-9) | ne | ne | **ano** | Nové ve fázi 3. |
 | `analytics.export-download` | `downloadLearningExport` (planned, AN-9) | ne | ne | **ano** – spustil ji (jinak 403) | Nové ve fázi 3. |

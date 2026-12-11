@@ -31,6 +31,9 @@ import {
   type ReadingUpdate,
 } from './reading';
 
+/** The newest rows of one student that `counts` (AN-6) looks at. */
+const SUMMARY_ROWS = 500;
+
 /**
  * Reading progress (#88, R56). Authorization happened in the guard (matrix `chapter.reading-progress*`: only the caller's
  * own row is ever addressed, there is no operation that takes a user id, CH-032); the domain rules come here.
@@ -225,6 +228,44 @@ export class ReadingService {
       return [{ chapter: quick, progress: toProgressView(id, row, existing), subchapterCount: existing.length }];
     });
     return { total, page: query.page, elements };
+  }
+
+  /**
+   * AN-6 ("Moje studium"): how many of the caller's chapters are in progress and how many are completed. Only the
+   * caller's own rows, and only chapters the caller may read now (the same `listChapters` access as `list`, so a draft or
+   * a lapsed grant counts nowhere, S12). A chapter is completed when every subchapter of its CURRENT content is read
+   * (ids deleted since are ignored, CH-032); in progress when something is read or a subchapter was opened but not all
+   * are read; a chapter with no subchapters is neither. The newest SUMMARY_ROWS rows are looked at (a student has
+   * nowhere near that many chapters); the chapters stream through one cursor so no more than one content is held.
+   */
+  async counts(principal: Principal): Promise<{ inProgress: number; completed: number }> {
+    const none = { inProgress: 0, completed: 0 };
+    const filter = pendingFilterFor(this.matrix, 'listChapters', principal);
+    const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const access = readFilter(filter, principal, groupIds, new Date());
+    if (access === null) return none;
+    const rows = await this.collection
+      .find({ userId: principal.sub })
+      .sort({ lastVisited: -1, _id: 1 })
+      .limit(SUMMARY_ROWS)
+      .toArray();
+    if (rows.length === 0) return none;
+    const byChapter = new Map(rows.map((r) => [r.chapterId, r]));
+    const cursor = this.chapters.collection.find(
+      { $and: [access, { _id: { $in: [...byChapter.keys()] } }] },
+      { projection: { content: 1 } },
+    );
+    const counts = { ...none };
+    for await (const chapter of cursor) {
+      const row = byChapter.get(chapter._id);
+      if (row === undefined) continue;
+      const existing = subchapterIdsOf(chapter);
+      if (existing.length === 0) continue;
+      const progress = toProgressView(chapter._id, row, existing);
+      if (progress.readSubchapterIds.length === existing.length) counts.completed += 1;
+      else if (progress.readSubchapterIds.length > 0 || progress.lastSubchapterId !== null) counts.inProgress += 1;
+    }
+    return counts;
   }
 
   /** The user's erasure (#110, `ChaptersPublicApi.erase`): all progress of `sub`. Idempotent. */

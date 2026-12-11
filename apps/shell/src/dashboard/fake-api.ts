@@ -138,3 +138,12 @@ export const overview = (quizId: string, over: Record<string, unknown> = {}) => 
   ],
   ...over,
 });
+
+/** The body of `GET /analytics/me/summary` ("Moje studium", AN-6); nothing read, nothing finished by default. */
+export const studySummary = (over: Record<string, unknown> = {}) => ({
+  chapters: { inProgress: 0, completed: 0 },
+  weakSpots: [],
+  recommendations: [],
+  quizAverages: [],
+  ...over,
+});

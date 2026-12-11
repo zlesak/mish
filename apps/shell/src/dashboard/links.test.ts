@@ -25,6 +25,7 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(quizzes).toContain("results: { path: 'vysledky' }");
     expect(quizzes).toContain("result: { path: 'vysledky/:resultId'");
     expect(routes('models')).toContain("create: { path: 'novy'");
+    expect(routes('models')).toContain("detail: { path: ':modelId'");
   });
 
   it('builds the links of the design, with ids and subchapters encoded', () => {
@@ -37,6 +38,8 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(links.editQuiz('q1')).toBe('/quizzes/q1/upravit');
     expect(links.quizResults('q1')).toBe('/quizzes/q1/vysledky');
     expect(links.result('r1')).toBe('/quizzes/vysledky/r1');
+    expect(links.model('m1')).toBe('/models/m1');
+    expect(links.model('a/b')).toBe('/models/a%2Fb');
     expect([links.newChapter, links.newModel, links.newQuiz]).toEqual([
       '/chapters/novy',
       '/models/novy',

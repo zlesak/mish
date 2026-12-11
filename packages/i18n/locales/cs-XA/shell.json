@@ -142,7 +142,63 @@
     "themeHint": "⟦Řýýčhlě přěěpňóůůť jďě íí íkóóňóůů v hlávííččě.⟧",
     "language": "⟦Jáážýk⟧",
     "languageName": "⟦{language,select,cs{Čěěšťíňáá} en{ĚĚňglíšh} other{{language}}}⟧",
-    "signOut": "⟦ÓÓďhlášííť šě⟧"
+    "signOut": "⟦ÓÓďhlášííť šě⟧",
+    "study": {
+      "title": "⟦Móójě šťůůďíůům⟧",
+      "lead": "⟦Ťěěňťó přěěhlěď vííďíťěě jěň výý. Výčhááží ž ťóóhó, čóó jšťě čěěťlí áá ják jšťěě ňápóóšlěďýý ďópááďlí v kvíížěčh, áá má váám ůšňááďňíť řóóžhóďňóóůť, káám šě vřááťíť.⟧",
+      "loading": "⟦Ňááčíťáám Mójěě šťůďííům⟧",
+      "error": {
+        "title": "⟦Móójě šťůůďíůům šě ňěěpóďáářílóó ňáčííšť⟧",
+        "text": "⟦Žbýýťěk přóófílůů fůňgůůjě. Žkůůšťě ťóó přóšíím žňóvůů.⟧",
+        "retry": "⟦Žkůůšíť žňóóvů⟧"
+      },
+      "reading": {
+        "title": "⟦Čťěěňí⟧",
+        "inProgress": "⟦Řóóžěčťěěňé káápíťóólý⟧",
+        "completed": "⟦Ďóóčťěňéé kápííťólýý⟧",
+        "empty": "⟦Žááťím jšťěě ňěžááčálíí číšť žááďňóůů kápííťólůů. Áž šěě ďó ňěějákéé půšťííťě, óóbjěvíí šě ťůů.⟧",
+        "emptyAction": "⟦Výýbřáť káápíťóólů⟧"
+      },
+      "tips": {
+        "title": "⟦Čóó ší žóópákóóváť⟧",
+        "intro": "⟦Ťíípý výýčhážěějí ž váášěhóó póšlěěďňíhóó výšlěěďků v káážďém kvíížů. Běěřťě jěě jákóó pómůůčků, ňěě jákóó hóďňóóčěňíí.⟧",
+        "chapter": "⟦Žóópákůůjťě šíí kápííťólůů „{name}“⟧",
+        "chapterAction": "⟦ÓÓťěvřííť kápííťólůů⟧",
+        "area": "⟦Přóóhléďňěěťě šíí óbláášť „{area}“ v móóďělůů „{model}“⟧",
+        "areaAction": "⟦ÓÓťěvřííť móďěěl⟧",
+        "linkLabel": "⟦{action}: {name}⟧",
+        "emptyNone": "⟦ÁÁž ďókóóňčíťěě přvňí kvííž, óbjěěví šěě ťů ťíípý, čóó ší příípáďňěě žópáákóvááť.⟧",
+        "emptyGood": "⟦Věě všěčh kvíížěčh jšťěě ňápóóšlěďýý ďóšááhlí áášpóň {threshold}. Ťěěď ťů ňěěňí ňííč, čó býý býlóó póťřěěbá žóópákóóváť.⟧",
+        "emptyNoTip": "⟦Kóóňkřéťňíí ťíp žááťím ňěěmáměě, álěě ňížěě víďííťě kvíížý, kěě kťěřýým šě výýpláťíí vřáťííť.⟧"
+      },
+      "weak": {
+        "title": "⟦Kvíížý, kěě kťěřýým šě výýpláťíí vřáťííť⟧",
+        "intro": "⟦Póóšlěďňíí výšlěěďěk v ťěěčhťó kvíížěčh býýl póď {threshold}. Póóčíťáá šě vžďýý ťěň póóšlěďňíí, ťákžěě ďálšíí pókůůš ťó můůžě žměěňíť.⟧",
+        "result": "⟦Póóšlěďňíí výšlěěďěk: {percentage}⟧",
+        "areas": "⟦ÓÓblášťíí k přóčvííčěňíí: {areas}⟧",
+        "area": "⟦{area} (móóďěl {model})⟧",
+        "action": "⟦ÓÓťěvřííť kvíž⟧",
+        "linkLabel": "⟦{action}: {name}⟧"
+      },
+      "results": {
+        "title": "⟦Móójě výýšlěďkýý v kvížěěčh⟧",
+        "caption": "⟦Póóšlěďňíí výšlěěďěk v káážďém kvíížů áá přůměěř kvížůů⟧",
+        "quiz": "⟦Kvííž⟧",
+        "own": "⟦Můůj póšlěěďňí výýšlěďěěk⟧",
+        "cohort": "⟦Přůůměř kvíížů⟧",
+        "band": "⟦{from} ááž póď {to} %⟧",
+        "fewData": "⟦Žááťím mááló ďááť⟧",
+        "hint": "⟦Přůůměř kvíížů šěě ůkáážě, ááž má kvííž výšlěěďký áášpóň pěěťí šťůůďěňťůů, á jěě žáóókřóůůhlěňýý ňá pěěťíbóóďóvéé pášmóó. Póřááďí ááňí šřóóvňáňíí š jěďňóóťlívýýmí špóólůžááký ťůů ňíkďýý ňěbůůďě.⟧",
+        "empty": "⟦Žááťím jšťěě ňěďóókóňčíílí žááďňý kvííž.⟧",
+        "emptyAction": "⟦Výýbřáť kvííž⟧"
+      },
+      "compact": {
+        "title": "⟦Móójě šťůůďíůům⟧",
+        "counts": "⟦Řóóžěčťěěňé káápíťóólý: {inProgress} · ďóóčťěňéé kápííťólýý: {completed}⟧",
+        "empty": "⟦ÁÁž žáčňěěťě čííšť ňěbóó ďókóóňčíťěě přvňí kvííž, óbjěěví šěě ťů přěěhlěď áá ťípýý, čó šíí žópáákóvááť.⟧",
+        "more": "⟦Čěělé Móójě šťůůďíůům⟧"
+      }
+    }
   },
   "cookies": {
     "label": "⟦ÍÍňfóřmááčě óó čóóókíěěš⟧",
