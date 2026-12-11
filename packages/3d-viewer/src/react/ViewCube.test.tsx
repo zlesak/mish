@@ -140,7 +140,7 @@ describe('#302 folded by default at every stage width, the choice remembered', (
     await user.click(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }));
     act(() => ref.current!.turn(cameraFrom(0, 0, 5)));
     await user.click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
-    expect(screen.getByTestId('view-cube').style.transform).toBe(
+    expect(screen.getByTestId('view-cube').style.getPropertyValue('--cube-turn')).toBe(
       'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
     );
   });
@@ -411,5 +411,53 @@ describe('#290 stylesheet: edges and corners, none for touch', () => {
   it('#290 the current view and the pointed one are marked on the faces and the areas', () => {
     expect(css()).toContain('.cubeFace[data-current],\n.cubeCell[data-current]');
     expect(css()).toContain('.cubeCell[data-hot]');
+  });
+});
+
+// #305: no CSS 3D rendering context. Every part carries the cube's turn (the custom property of the cube's element) in
+// its own transform, and the faces turned away are marked on the cube – hidden by the stylesheet, not by
+// `backface-visibility` – so the cube is painted by a WebKit that flattens each element's transform on its own too.
+describe('#305 the cube without a 3D rendering context', () => {
+  const awayOf = (cube: HTMLElement) =>
+    (cube.querySelector('[data-testid="view-cube"]')!.getAttribute('data-away') ?? '').split(' ');
+
+  it('#305 every face, edge and corner area on a face carries the turn in front of its transform and names its face', async () => {
+    const { cube } = await setup();
+    const parts = [...cube.querySelectorAll<HTMLElement>('[data-on]')];
+    // 6 faces and the 8 areas on each of them.
+    expect(parts).toHaveLength(6 + 6 * 8);
+    for (const part of parts) expect(part.style.transform).toMatch(/^var\(--cube-turn\) matrix3d\(/);
+    expect(new Set(parts.map((p) => p.dataset['on']))).toEqual(new Set(['+x', '-x', '+y', '-y', '+z', '-z']));
+    // The cube's own element has no transform: it would be applied twice.
+    expect(cube.querySelector<HTMLElement>('[data-testid="view-cube"]')!.style.transform).toBe('');
+  });
+
+  it('#305 the faces turned away are listed on the cube and follow the camera', async () => {
+    const { cube, ref } = await setup();
+    // The default view: +Z, −X and +Y in sight.
+    expect(awayOf(cube).sort()).toEqual(['+x', '-y', '-z']);
+    act(() => ref.current!.turn(cameraFrom(-5, -4, -3)));
+    expect(awayOf(cube).sort()).toEqual(['+x', '+y', '+z']);
+  });
+
+  it('#305 a face turned away stays in the tab order and keeps its name (only hidden and out of the pointer’s reach)', async () => {
+    const { cube, ref } = await setup();
+    act(() => ref.current!.turn(cameraFrom(0, 0, 5)));
+    const away = within(cube).getByRole('button', { name: 'Pohled z −Z' });
+    expect(away.getAttribute('data-on')).toBe('-z');
+    expect(awayOf(cube)).toContain('-z');
+    expect(away.hasAttribute('disabled')).toBe(false);
+    expect(away.hidden).toBe(false);
+  });
+
+  it('#305 the stylesheet: not a CSS 3D context (no preserve-3d, no backface-visibility), the away faces hidden by data-away', () => {
+    const sheet = css();
+    expect(sheet).not.toMatch(/^\s*(?:-webkit-)?transform-style:/m);
+    expect(sheet).not.toMatch(/^\s*(?:-webkit-)?backface-visibility:/m);
+    for (const face of ['+x', '-x', '+y', '-y', '+z', '-z']) {
+      expect(sheet).toContain(`.cube[data-away~='${face}'] [data-on='${face}']`);
+    }
+    const hidden = rule(".cube[data-away~='-z'] [data-on='-z']", sheet.slice(sheet.indexOf(".cube[data-away~='+x']")));
+    expect(hidden).toContain('clip-path: inset(50%)');
   });
 });

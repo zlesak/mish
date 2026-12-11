@@ -496,14 +496,14 @@ describe('VUI overlay controls in the scene', () => {
   it('VUI the cube turns with the camera the scene reports, without a React render per frame', async () => {
     await viewer();
     const cube = screen.getByTestId('view-cube');
-    const initial = cube.style.transform;
+    const initial = cube.style.getPropertyValue('--cube-turn');
     expect(initial).toMatch(/^matrix3d\(/);
     const front = new THREE.PerspectiveCamera();
     front.position.set(0, 0, 5);
     front.lookAt(0, 0, 0);
     act(() => scene.callbacks!.onCameraTurn!(front.quaternion.toArray() as [number, number, number, number]));
-    expect(cube.style.transform).toBe('matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)');
-    expect(initial).not.toBe(cube.style.transform);
+    expect(cube.style.getPropertyValue('--cube-turn')).toBe('matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)');
+    expect(initial).not.toBe(cube.style.getPropertyValue('--cube-turn'));
   });
 
   it('VUI a focused or pointed face shows a caption with its name and key; Escape hides it (WCAG 1.4.13)', async () => {
@@ -726,7 +726,7 @@ describe('#302 view cube: no arrows, folded by default', () => {
     await viewer();
     await unfold(user);
     const renders = () => vi.mocked(faceTransform).mock.calls.length / 6;
-    const transform = () => screen.getByTestId('view-cube').style.transform;
+    const transform = () => screen.getByTestId('view-cube').style.getPropertyValue('--cube-turn');
     // The first turn may render once (React's bail-out of an unchanged state); a drag of 20 more frames none.
     turnTo(-1.8, 0.8, 2.9);
     const before = { renders: renders(), transform: transform() };

@@ -460,12 +460,30 @@
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
+/* #305: no `transform-style: preserve-3d`, no `backface-visibility`. Every part (face, edge or corner area) carries the
+   whole matrix, the cube's turn (--cube-turn, written by ViewCube) first, in its own `transform`. A CSS 3D rendering
+   context is lost where the page is painted by a snapshot (the WebKit of Playwright, locally and in CI): each part was
+   flattened on its own and the cube showed one face, in the wrong place. The cube is seen without perspective and is
+   convex, so the parts that look at the camera never cover each other; the ones turned away are marked on the cube
+   (data-away, a list of faces, ViewCube) and hidden below. */
 .cube {
   position: relative;
   z-index: var(--layer-cube);
   inline-size: var(--cube-face);
   block-size: var(--cube-face);
-  transform-style: preserve-3d;
+}
+
+/* Turned away: not painted and not under the pointer (the way `backface-visibility: hidden` did), but still focusable –
+   a focused face may point away, the cube shows the ring and the caption names it. A clip of no area does both: it
+   hides the part and takes it out of the hit test in every engine, where `visibility: hidden` would also drop the
+   focus, and `pointer-events: none` would keep the part in sight. */
+.cube[data-away~='+x'] [data-on='+x'],
+.cube[data-away~='-x'] [data-on='-x'],
+.cube[data-away~='+y'] [data-on='+y'],
+.cube[data-away~='-y'] [data-on='-y'],
+.cube[data-away~='+z'] [data-on='+z'],
+.cube[data-away~='-z'] [data-on='-z'] {
+  clip-path: inset(50%);
 }
 
 .cubeFace {
@@ -485,7 +503,6 @@
   /* Half see-through, so the model shows behind the cube; the edges and letters stay at full strength. */
   background: color-mix(in srgb, var(--mish-color-surface) 45%, transparent);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  backface-visibility: hidden;
 }
 
 .cubeFace:hover,
@@ -514,7 +531,6 @@
   pointer-events: auto;
   background: transparent;
   border: var(--mish-border-width) solid color-mix(in srgb, var(--mish-color-border-strong) 40%, transparent);
-  backface-visibility: hidden;
 }
 
 .cubeCell:hover,
