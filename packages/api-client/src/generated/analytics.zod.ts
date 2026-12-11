@@ -20,7 +20,7 @@
  * **Kdo co vidí (R77).** Student jen sám sebe (`learnerKey` z jeho tokenu – žádná operace nebere id uživatele);
  * učitel jen agregace vlastních kapitol, modelů a kvízů s **k ≥ 5** studenty (kromě toho, co už vidí ve výsledcích
  * svých kvízů), nikdy aktivitu jednotlivce; správce všechny agregace a export. Studenti s námitkou (čl. 21) se
- * z agregací vynechávají celí (AN-052).
+ * z agregací i z exportu vynechávají celí (AN-052).
  *
  * **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
  * `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
@@ -505,7 +505,7 @@ export const GetMyLearningDataResponse = zod
  * **Fáze 3, implementuje AN-8** ([ADR 0008](../adr/0008-analytika-uceni.md) R74; AN-050, AN-052, AUD-010).
  * `objection: true` = námitka podle čl. 21 GDPR: příjem T2 od přihlášeného nic nezapíše (server ji ověří při
  * každém příjmu, ne jen klient), sběrač přestane posílat bez obnovení stránky a student se vynechá ze všech
- * agregací (celý, ne jen nové záznamy, AN-052). Námitka se ukládá podle pseudonymu (`analytics_preferences`),
+ * agregací i z exportu pro výzkum (celý, ne jen nové záznamy, AN-052). Námitka se ukládá podle pseudonymu (`analytics_preferences`),
  * ne v `users`. Zápis je idempotentní; změna se zapíše do auditu `analytics.objection` bez obsahu (AUD-010).
  * @summary Podat nebo vzít zpět námitku proti sběru
  */
@@ -782,7 +782,8 @@ export const GetQuizStudyImpactResponse = zod.object({
  * **Fáze 3, implementuje AN-9** ([ADR 0008](../adr/0008-analytika-uceni.md) R80; AN-060…AN-063, AUD-010). Jen
  * správce (`analytics.export`). Spustí operaci `analytics-export` (`202`, AS-01): záznamy za období
  * (nejvýš 13 měsíců, `from` < `to`, jinak `422 VALIDATION_FAILED`), volitelně jen jednoho kvízu nebo kapitoly,
- * jako NDJSON podle xAPI 1.0.3. Pseudonymy jsou **překlíčované náhodným klíčem jednoho exportu**, který se
+ * jako NDJSON podle xAPI 1.0.3, **bez záznamů studentů s námitkou** (AN-052; když seznam nejde přečíst, start
+ * odpoví `500` a běh selže bez souboru). Hotová operace má `progress.percent` 100. Pseudonymy jsou **překlíčované náhodným klíčem jednoho exportu**, který se
  * nikam neukládá (exporty nejdou spojit mezi sebou ani s databází, AN-061); bez jmen. Dokončení kvízu se rozepíše
  * na `completed` + `answered` po otázkách; id statementů jsou deterministická jen **uvnitř** exportu (UUID v5
  * s jmenným prostorem odvozeným z klíče exportu), mezi exporty se liší, aby je nešlo spojit (AN-062). Čas jen

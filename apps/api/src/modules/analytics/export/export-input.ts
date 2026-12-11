@@ -71,10 +71,15 @@ export function validateExportInput(input: LearningExportInput): Result<ExportSc
   });
 }
 
-/** The statements of a scope: `ts` in [from, to), and the quiz's or chapter's records (by context). */
-export function scopeFilter(scope: ExportScope): Filter<LearningStatement> {
+/**
+ * The statements of a scope: `ts` in [from, to), and the quiz's or chapter's records (by context), without any record
+ * of a learner who objected (AN-052, ADR 0008 R74: the objection covers the research export like the aggregates).
+ * `objectors` is the full list (`objectors()` of exclusions.ts, which fails rather than cut it).
+ */
+export function scopeFilter(scope: ExportScope, objectors: readonly string[]): Filter<LearningStatement> {
   return {
     ts: { $gte: new Date(scope.from), $lt: new Date(scope.to) },
+    k: { $nin: [...objectors] },
     ...(scope.quizId === undefined ? {} : { 'c.quizId': scope.quizId }),
     ...(scope.chapterId === undefined ? {} : { 'c.chapterId': scope.chapterId }),
   };

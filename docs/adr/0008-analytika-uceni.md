@@ -164,7 +164,7 @@ Kromě R69–R84 tu jsou tři zápisy tvaru, které z rozhodnutí plynou a nejso
   (výuka; předpoklad čl. 6(1)(e) – **k potvrzení**), **T2** až po schválení; dva příznaky `analytics.collect` (T1
   a příjem) a `analytics.client` (T2), **v produkci výchozí vypnuto**, na stagingu a v e2e zapnuto; student v profilu
   vidí kategorie a počty svých záznamů a může podat **námitku** (čl. 21): T2 se přestane posílat i přijímat a jeho
-  záznamy se vynechají z agregací; odstavec na stránce Informace se zástupnými místy; b) souhlas (opt-in) pro T1 i T2,
+  záznamy se vynechají z agregací i z exportu pro výzkum (R80, AN-052); odstavec na stránce Informace se zástupnými místy; b) souhlas (opt-in) pro T1 i T2,
   výchozí vypnuto; c) bez námitky, jen informace.
 - **Volba:** a. Námitka vylučuje z agregací **celého studenta** (i starší záznamy), ne jen nové (AN-052): jednodušší
   a srozumitelnější. Je uložená v `analytics_preferences` podle pseudonymu (ne v `users`) a server ji ověří při každém
@@ -285,7 +285,8 @@ Kromě R69–R84 tu jsou tři zápisy tvaru, které z rozhodnutí plynou a nejso
   dovolily spojit řádek přes výsledky kvízu s osobou bez klíče (stejné obejití jako `attemptId`, R73) a dva exporty
   mezi sebou. Čas poslední odpovědi na otázku (`lastMs`) se taky neexportuje: s dobou pokusu by ho otiskoval
   (DEVCR-AN-9 R2). Doby se zaokrouhlují jednou konstantou (`DURATION_STEP_MS`, teď 1 s; minuty na přání).
-  **Zbytkové riziko (nezmenšovat):** kdo čte `assessment_attempts`/`assessment_results` (provozovatel, záloha),
+  Záznamy studentů s námitkou export vynechá celé (AN-052; seznam se čte na začátku běhu, při chybě běh selže bez
+  souboru). **Zbytkové riziko (nezmenšovat):** kdo čte `assessment_attempts`/`assessment_results` (provozovatel, záloha),
   přiřadí podle hodiny, skóre a doby v sekundách řádek `completed` k pokusu téměř jednoznačně v jakkoli velké
   skupině – a přes pseudonym exportu všechny řádky téhož studenta; překrývající se exporty jdou spárovat. Export
   chrání jen proti příjemci bez přístupu k DB a je pseudonymní osobní údaj

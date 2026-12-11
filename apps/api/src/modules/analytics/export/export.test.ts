@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -22,7 +23,7 @@ import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo
 import { configureApp, createExpress } from '../../../configure-app';
 import { runMigrations } from '../../../migrations/run-migrations';
 import { OperationsModule, OperationsService } from '../../operations';
-import { STATEMENTS_COLLECTION } from '../statements';
+import { PREFERENCES_COLLECTION, STATEMENTS_COLLECTION } from '../statements';
 import { EXPORT_CLEANUP, exportCleanupTask } from './cleanup';
 import { LearningExportService } from './export.service';
 import { LearningExportModule } from './export.module';
@@ -60,6 +61,19 @@ vi.mock('./xapi', async (importOriginal) => {
           return out;
         },
       };
+    },
+  };
+});
+// The objection list (AN-052) is the real one; a test makes it fail to prove the export fails closed.
+// `passes` = how many more reads succeed before every read fails (null = never fails).
+const objectionList = vi.hoisted(() => ({ passes: null as number | null }));
+vi.mock('../exclusions', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../exclusions')>();
+  return {
+    ...real,
+    objectors: async (...args: Parameters<typeof real.objectors>) => {
+      if (objectionList.passes !== null && objectionList.passes-- <= 0) throw new Error('preferences unavailable');
+      return real.objectors(...args);
     },
   };
 });
@@ -108,6 +122,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await t.db.collection(STATEMENTS_COLLECTION).deleteMany({});
+  await t.db.collection(PREFERENCES_COLLECTION).deleteMany({});
   await t.db.collection('operations').deleteMany({});
   await t.db.collection(`${EXPORTS_BUCKET}.files`).deleteMany({});
   await t.db.collection(`${EXPORTS_BUCKET}.chunks`).deleteMany({});
@@ -197,6 +212,7 @@ type OperationBody = {
   state: string;
   result: { statementCount: number; expiresAt: string } | null;
   resource: { type: string; id: string; location?: string } | null;
+  progress: { percent: number | null; step?: string } | null;
 };
 let idem = 0;
 async function startExport(body: Record<string, unknown> = PERIOD, who = carol) {
@@ -328,6 +344,8 @@ describe('the export file (NDJSON xAPI 1.0.3)', () => {
     // 3 quiz completions × (1 + 2) + 2 chapter openings in October.
     expect(lines).toHaveLength(11);
     expect(op.result?.statementCount).toBe(11);
+    // A finished export reports completion, not the last estimate of the loop (it stayed at 95 % before, AN-10 review).
+    expect(op.progress).toEqual({ percent: 100, step: 'EXPORTING' });
     expect(op.resource).toMatchObject({ type: 'learning-export', location: `/api/analytics/exports/${op.id}/file` });
     expect(operationSchema(op), JSON.stringify(operationSchema.errors)).toBe(true);
     expect(Date.parse(op.result!.expiresAt) - Date.now()).toBeGreaterThan(23 * 3600_000);
@@ -435,6 +453,93 @@ describe('the export file (NDJSON xAPI 1.0.3)', () => {
     const empty = await exportOf({ ...PERIOD, chapterId: 'ch-unknown' });
     expect(empty.lines).toEqual([]);
     expect(empty.op.result?.statementCount).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------------------------------ objection (AN-052)
+describe('the objection applies to the export (AN-052, ADR 0008 R74)', () => {
+  const OBJECTOR = 'learner-04-objector-aaa';
+  /** The objector's T1 and T2 records on the same objects as the others: the exclusion is by learner, not by object. */
+  async function seedObjector(): Promise<void> {
+    await seed([
+      quizCompleted(OBJECTOR, 'qz1', IN(6), 'ch1'),
+      chapterOpened(OBJECTOR, 'ch1', IN(7)),
+      {
+        k: OBJECTOR,
+        v: 'interacted' as const,
+        o: { t: 'model' as const, id: 'm1' },
+        r: { durationMs: 5000, rot: 3 },
+        c: ctx({ modelId: 'm1', modelVersion: 1 }),
+        ts: IN(8),
+      },
+    ]);
+    await t.db
+      .collection(PREFERENCES_COLLECTION)
+      .insertOne({ _id: OBJECTOR as never, objection: true, updated: new Date() });
+  }
+  const pseudonymOf = (k: string, key: Buffer) =>
+    createHmac('sha256', key).update(k).digest().subarray(0, 16).toString('base64url');
+
+  it('none of an objector’s T1 or T2 rows is exported, the other learners’ rows are; the audit counts only exported records', async () => {
+    await seedOctober();
+    await seedObjector();
+    const mark = log.lines().length;
+    const before = runs.keys.length;
+    const { statements, op } = await exportOf();
+    // seedOctober: 3 completions × 3 statements + 2 openings = 11; the objector's 3 + 1 + 1 are gone.
+    expect(statements).toHaveLength(11);
+    expect(op.result?.statementCount).toBe(11);
+    expect(new Set(statements.map((s) => s.actor.account.name)).size).toBe(3);
+    const [key] = runs.keys.slice(before);
+    const objectorName = pseudonymOf(OBJECTOR, key!);
+    expect(new Set(statements.map((s) => s.actor.account.name))).toContain(pseudonymOf(KEYS[0]!, key!));
+    expect(statements.some((s) => s.actor.account.name === objectorName)).toBe(false);
+    expect(statements.some((s) => s.verb.id.endsWith('/interacted'))).toBe(false);
+    // With a filter too (DEVCR mK): the objector's qz1 completion is not in the quiz export.
+    const quizBefore = runs.keys.length;
+    const quiz = await exportOf({ ...PERIOD, quizId: 'qz1' });
+    const [quizKey] = runs.keys.slice(quizBefore);
+    expect(quiz.statements).toHaveLength(6);
+    expect(quiz.statements.some((s) => s.actor.account.name === pseudonymOf(OBJECTOR, quizKey!))).toBe(false);
+    const audit = log
+      .lines()
+      .slice(mark)
+      .find((l) => l['event.action'] === 'analytics.export');
+    expect(audit?.['mish.scope.count']).toBe(5);
+  });
+
+  it('fails closed: when the objection list cannot be read the start answers 500, a run fails and leaves no file', async () => {
+    await seedOctober();
+    await seedObjector();
+    try {
+      // The start reads it for the audited count: no operation, no audit.
+      objectionList.passes = 0;
+      const refused = await startExport();
+      expect(refused.status).toBe(500);
+      expect(await t.db.collection('operations').countDocuments()).toBe(0);
+      // The start reads it, every run of the job cannot.
+      objectionList.passes = 1;
+      const started = await startExport();
+      expect(started.status).toBe(202);
+      const id = started.body.id as string;
+      const jobs = t.db.collection(JOBS_COLLECTION);
+      await expect
+        .poll(
+          async () => {
+            await jobs.updateMany(
+              { 'payload.operationId': id, state: 'queued', attempts: { $gt: 0 } },
+              { $set: { runAt: new Date() } },
+            );
+            return (await operations().get(id))?.state;
+          },
+          { timeout: ciMs(15_000), interval: 50 },
+        )
+        .toMatch(/^(succeeded|failed)$/);
+      expect((await operations().get(id))?.state).toBe('failed');
+      expect(await fileCounts()).toEqual([0, 0]);
+    } finally {
+      objectionList.passes = null;
+    }
   });
 });
 

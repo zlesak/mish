@@ -63,6 +63,8 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
   nechrání přístup k DB. Databázi chrání stejná opatření jako dnešní výsledky kvízů; klíč se drží jako ostatní
   tajemství (runbook, AN-10).
 - **Rotace klíče** = nová řada pseudonymů; staré záznamy doběhnou retencí (runbook).
+- Export **neobsahuje záznamy studentů s námitkou** (AN-052): seznam se čte na začátku každého běhu; když ho nejde
+  přečíst, export selže a nezůstane po něm soubor (fail closed). Počet záznamů v auditu je bez nich, spočítaný při spuštění exportu (námitka podaná mezi spuštěním a během se v souboru projeví, v počtu ne).
 - Pseudonymy v **exportu** jsou překlíčované náhodným klíčem jednoho exportu, který se neukládá – **podle
   identifikátoru** export nejde spojit s databází ani s jiným exportem (R80). Soubor (NDJSON xAPI 1.0.3) nese na
   řádek: překlíčovaný pseudonym, sloveso, objekt (kapitola, podkapitola, kvíz, otázka, model, oblast), **hodinu**
@@ -101,14 +103,15 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Správce | všechny agregace, export pro výzkum | export auditovaný, překlíčovaný (pseudonymy i id statementů), jen správce, který ho spustil, ho stáhne |
 | Nikdo | aktivita konkrétního studenta (co četl, jak dlouho) | taková operace v aplikaci neexistuje (zbytková rizika agregací viz Rizika) |
 
-Studenti s námitkou se do žádné agregace nezapočítají.
+Studenti s námitkou se do žádné agregace nezapočítají a **export pro výzkum** neobsahuje žádný jejich záznam (AN-052).
 
 ## Práva studenta
 
 - **Informace a přístup (čl. 13–15):** v profilu „Data o mém učení“ vidí kategorie a počty svých záznamů, retenci
   a stav sběru (AN-8); odstavec na stránce Informace (text schvaluje #136).
 - **Námitka (čl. 21):** přepínačem v profilu. Od té chvíle se z jeho prohlížeče nic neposílá a server nic nepřijme,
-  a student se **vynechá ze všech agregací celý** (i se staršími záznamy). Námitku jde vzít zpět. Otázka pro
+  a student se **vynechá ze všech agregací i z exportu pro výzkum celý** (i se staršími záznamy; export, který už
+  běží nebo byl stažen, to nezmění – platí od dalšího exportu). Námitku jde vzít zpět. Otázka pro
   pověřence: má námitka zastavit i T1 (server), nebo jen T2 a agregace? Dnes: T1 se dál zapisuje, ale do ničeho se
   nezapočítá; po rozhodnutí jde T1 při námitce také vypnout.
 - **Výmaz (čl. 17):** výmaz osobních dat (port `erase`, spouští #110) smaže záznamy, námitku i čekající záznamy
@@ -151,6 +154,8 @@ Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-
 3. Retence surových záznamů (návrh 13 měsíců) a měsíčních souhrnů (návrh bez limitu, jen k ≥ 5).
 4. Pseudonym v outboxu (R72): přijatelné s výmazem i v outboxu?
 5. Export pro výzkum: kdo smí být příjemcem, dohoda o použití (včetně zákazu re-identifikace), je potřeba DPIA?
+   Studenti s námitkou v exportu nejsou; námitka podaná po stažení souboru ale u výzkumníka nic nesmaže – má to
+   řešit dohoda (výmaz na žádost), nebo stačí krátká doba souboru (24 h) a nové exporty bez nich?
    Export je pseudonymní, ne anonymní: kdo má přístup k výsledkům kvízů (provozovatel, záloha), přiřadí podle
    hodiny, skóre a doby v sekundách řádek k osobě téměř jednoznačně v jakkoli velké skupině, a tím všechny řádky
    téhož studenta (viz Pseudonymizace). Chrání jen proti příjemci bez přístupu k DB. Stačí to (s dohodou a DPIA),

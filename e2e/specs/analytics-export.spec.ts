@@ -19,6 +19,28 @@ interface Line {
   version: string;
   actor: { objectType: string; account: Record<string, string> };
   verb: { id: string };
+  timestamp: string;
+}
+
+/**
+ * Structural check of every line in one pass, without an `expect` per line (on a stack with a large volume thousands
+ * of `expect` calls in two exports ran past the test timeout): returns the first few lines that break a rule.
+ */
+function badLines(lines: readonly Line[]): string[] {
+  const bad: string[] = [];
+  for (const [i, line] of lines.entries()) {
+    const keys = Object.keys(line.actor?.account ?? {}).sort();
+    const ok =
+      line.version === '1.0.3' &&
+      line.actor?.objectType === 'Agent' &&
+      keys.length === 2 &&
+      keys[0] === 'homePage' &&
+      keys[1] === 'name' &&
+      /^http:\/\/adlnet\.gov\/expapi\/verbs\//.test(line.verb?.id ?? '') &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:00:00\.000Z$/.test(line.timestamp ?? '');
+    if (!ok && bad.push(`line ${i + 1}: ${JSON.stringify(line).slice(0, 300)}`) >= 5) break;
+  }
+  return bad;
 }
 
 const now = new Date();
@@ -64,6 +86,8 @@ test.describe('research export through the API on the stack (AN-9)', { tag: ['@a
   }
 
   test('AN-060/063: only the admin exports and downloads; the file is NDJSON xAPI 1.0.3 with account actors only', async () => {
+    // Two exports of a month of whatever the stack holds: generating and downloading them is the slow part.
+    test.slow();
     for (const api of [alice, bart]) {
       const res = await api.post('/api/analytics/exports', {
         headers: { 'Idempotency-Key': randomUUID() },
@@ -74,20 +98,15 @@ test.describe('research export through the API on the stack (AN-9)', { tag: ['@a
     }
     const first = await exportOnce();
     for (const api of [alice, bart]) expect((await api.get(first.op.resource!.location!)).status()).toBe(403);
-    for (const line of first.lines) {
-      expect(line.version).toBe('1.0.3');
-      expect(line.actor.objectType).toBe('Agent');
-      expect(Object.keys(line.actor.account).sort()).toEqual(['homePage', 'name']);
-      expect(line.verb.id).toMatch(/^http:\/\/adlnet\.gov\/expapi\/verbs\//);
-    }
+    // Every line of the file, one pass, one assertion (version, account-only actor, ADL verb, hour timestamp).
+    expect(badLines(first.lines)).toEqual([]);
 
     // AN-061/062: another export of the same period – no shared pseudonym, no shared id.
     const second = await exportOnce();
     const names = new Set(first.lines.map((l) => l.actor.account['name']));
     const ids = new Set(first.lines.map((l) => l.id));
-    for (const line of second.lines) {
-      expect(names.has(line.actor.account['name'])).toBe(false);
-      expect(ids.has(line.id)).toBe(false);
-    }
+    expect(badLines(second.lines)).toEqual([]);
+    expect(second.lines.filter((l) => names.has(l.actor.account['name'])).length).toBe(0);
+    expect(second.lines.filter((l) => ids.has(l.id)).length).toBe(0);
   });
 });

@@ -221,6 +221,7 @@ interface LearningStatement {
   (zaokrouhleno dolů), `result.duration` v celých sekundách (`DURATION_STEP_MS`); `c.attempt`, `lastMs` a
   `key` (správná odpověď) se **neexportují** – správnost nese `result.success`. Id statementů vznikají jen ze
   `statementId` (náhodné UUID v4 z outboxu, bez času) a `questionId`, takže čas nenesou.
+  Záznamy studentů s námitkou (`analytics_preferences`) export vynechá celé (AN-052).
 
 ## Projekce a co UI ukáže, než doběhnou (AS-05)
 

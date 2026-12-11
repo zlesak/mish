@@ -4,6 +4,7 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ObjectId, type MongoClient } from 'mongodb';
 import { AuditLog, KIT_AUDIT, KIT_CONFIG, KIT_MONGO, type AppConfig, type LearningStatement } from '@mish/service-kit';
 import { OperationsService, type OperationContext, type OperationView } from '../../operations';
+import { objectors } from '../exclusions';
 import { STATEMENTS_COLLECTION } from '../statements';
 import { scopeFilter, type ExportScope } from './export-input';
 import {
@@ -63,10 +64,12 @@ export class LearningExportService implements OnModuleInit {
   }
 
   async start(initiatorId: string, scope: ExportScope): Promise<OperationView> {
-    const count = await this.mongo
-      .db()
+    // The audited count is of the records the export will contain: without the objectors (AN-052). A failed read of
+    // the objection list fails the request (500, fail closed), like the aggregates.
+    const db = this.mongo.db();
+    const count = await db
       .collection<LearningStatement>(STATEMENTS_COLLECTION)
-      .countDocuments(scopeFilter(scope));
+      .countDocuments(scopeFilter(scope, await objectors(db)));
     const session = this.mongo.startSession();
     let view: OperationView;
     try {
@@ -95,7 +98,9 @@ export class LearningExportService implements OnModuleInit {
   private async run(ctx: OperationContext<ExportScope>) {
     const scope = ctx.payload;
     const statements = ctx.db.collection<LearningStatement>(STATEMENTS_COLLECTION);
-    const filter = scopeFilter(scope);
+    // Read once per run, before the file is opened: an objection taken after this point applies to the next export.
+    // If it cannot be read the run throws here (fail closed): no file, the queue retries, then the operation fails.
+    const filter = scopeFilter(scope, await objectors(ctx.db));
     const total = await statements.countDocuments(filter);
     await ctx.progress(0, 'EXPORTING');
     const op = await this.operations.get(ctx.operationId);
@@ -132,6 +137,9 @@ export class LearningExportService implements OnModuleInit {
       await deleteExportFile(ctx.db, fileId);
       throw e;
     }
+    // The loop reports an estimate only every PROGRESS_EVERY records (capped at 99): a finished export says 100 %
+    // (it stayed at the last estimate, e.g. 95 %, before – AN-10 review). Ignored if a cancel already ended it.
+    await ctx.progress(100);
     const written = upload.gridFSFile?.uploadDate ?? new Date();
     const result: LearningExportResult = {
       statementCount,
