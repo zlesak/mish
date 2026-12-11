@@ -2,9 +2,12 @@
 // of apps/api (a load test of the 400 path would measure nothing), stay within the per-user and per-process limits, and
 // every synthetic stored statement must pass the kit's closed statement schema with the server's pseudonym.
 import { describe, expect, it } from 'vitest';
-import { learningBatchSchema, LEARNING_MAX_EVENTS } from '../../../apps/api/src/modules/analytics/ingest/schema.ts';
+import {
+  learningBatchSchema,
+  LEARNING_MAX_EVENTS,
+  MAX_STORED_DURATION_MS,
+} from '../../../apps/api/src/modules/analytics/ingest/schema.ts';
 import { LEARNING_LIMIT_DEFAULTS } from '../../../apps/api/src/modules/analytics/ingest/rate-limit.ts';
-import { MAX_STORED_DURATION_MS } from '../../../apps/api/src/modules/analytics/ingest/ingest.service.ts';
 import { learnerKey } from '../../../packages/service-kit/src/learning/learner-key.ts';
 import { learningStatementSchema } from '../../../packages/service-kit/src/learning/statement.ts';
 import { envValue, learnerKeyOf, toEjson } from '../learning-volume.ts';

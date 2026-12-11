@@ -17,10 +17,10 @@ import { ChaptersPublicApi } from '../../chapters';
 import { ModelsPublicApi } from '../../models';
 import { preferencesOf } from '../preferences';
 import { STATEMENTS_COLLECTION } from '../statements';
-import type { LearningBatch, LearningEventIn } from './schema';
+import { MAX_STORED_DURATION_MS, type LearningBatch, type LearningEventIn } from './schema';
 
-/** AN-045: what is stored at most, whatever the client sent within the contract. */
-export const MAX_STORED_DURATION_MS = 30 * 60_000;
+export { MAX_STORED_DURATION_MS };
+
 export const MAX_STORED_GESTURES = 10_000;
 /** R81: UV of an area pick on a grid of 1/256 of the texture. */
 export const UV_GRID = 256;
