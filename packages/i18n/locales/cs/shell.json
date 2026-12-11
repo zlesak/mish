@@ -142,7 +142,63 @@
     "themeHint": "Rychle přepnout jde i ikonou v hlavičce.",
     "language": "Jazyk",
     "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
-    "signOut": "Odhlásit se"
+    "signOut": "Odhlásit se",
+    "study": {
+      "title": "Moje studium",
+      "lead": "Tento přehled vidíte jen vy. Vychází z toho, co jste četli a jak jste naposledy dopadli v kvízech, a má vám usnadnit rozhodnout, kam se vrátit.",
+      "loading": "Načítám Moje studium",
+      "error": {
+        "title": "Moje studium se nepodařilo načíst",
+        "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
+        "retry": "Zkusit znovu"
+      },
+      "reading": {
+        "title": "Čtení",
+        "inProgress": "Rozečtené kapitoly",
+        "completed": "Dočtené kapitoly",
+        "empty": "Zatím jste nezačali číst žádnou kapitolu. Až se do nějaké pustíte, objeví se tu.",
+        "emptyAction": "Vybrat kapitolu"
+      },
+      "tips": {
+        "title": "Co si zopakovat",
+        "intro": "Tipy vycházejí z vašeho posledního výsledku v každém kvízu. Berte je jako pomůcku, ne jako hodnocení.",
+        "chapter": "Zopakujte si kapitolu „{name}“",
+        "chapterAction": "Otevřít kapitolu",
+        "area": "Prohlédněte si oblast „{area}“ v modelu „{model}“",
+        "areaAction": "Otevřít model",
+        "linkLabel": "{action}: {name}",
+        "emptyNone": "Až dokončíte první kvíz, objeví se tu tipy, co si případně zopakovat.",
+        "emptyGood": "Ve všech kvízech jste naposledy dosáhli aspoň {threshold}. Teď tu není nic, co by bylo potřeba zopakovat.",
+        "emptyNoTip": "Konkrétní tip zatím nemáme, ale níže vidíte kvízy, ke kterým se vyplatí vrátit."
+      },
+      "weak": {
+        "title": "Kvízy, ke kterým se vyplatí vrátit",
+        "intro": "Poslední výsledek v těchto kvízech byl pod {threshold}. Počítá se vždy ten poslední, takže další pokus to může změnit.",
+        "result": "Poslední výsledek: {percentage}",
+        "areas": "Oblasti k procvičení: {areas}",
+        "area": "{area} (model {model})",
+        "action": "Otevřít kvíz",
+        "linkLabel": "{action}: {name}"
+      },
+      "results": {
+        "title": "Moje výsledky v kvízech",
+        "caption": "Poslední výsledek v každém kvízu a průměr kvízu",
+        "quiz": "Kvíz",
+        "own": "Můj poslední výsledek",
+        "cohort": "Průměr kvízu",
+        "band": "{from} až pod {to} %",
+        "fewData": "Zatím málo dat",
+        "hint": "Průměr kvízu se ukáže, až má kvíz výsledky aspoň pěti studentů, a je zaokrouhlený na pětibodové pásmo. Pořadí ani srovnání s jednotlivými spolužáky tu nikdy nebude.",
+        "empty": "Zatím jste nedokončili žádný kvíz.",
+        "emptyAction": "Vybrat kvíz"
+      },
+      "compact": {
+        "title": "Moje studium",
+        "counts": "Rozečtené kapitoly: {inProgress} · dočtené kapitoly: {completed}",
+        "empty": "Až začnete číst nebo dokončíte první kvíz, objeví se tu přehled a tipy, co si zopakovat.",
+        "more": "Celé Moje studium"
+      }
+    }
   },
   "cookies": {
     "label": "Informace o cookies",

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
-import { KIT_MONGO } from '@mish/service-kit';
-import { ATTEMPTS_COLLECTION, type AttemptDocument } from './attempt';
+import { KIT_MONGO, type Principal } from '@mish/service-kit';
+import { ATTEMPTS_COLLECTION, RESULTS_COLLECTION, type AttemptDocument, type ResultDocument } from './attempt';
 import { ASSESSMENT_CLOCK, TOLERANCE_MS, type Clock } from './time';
 import { ResultsService } from './results.service';
 
@@ -35,7 +35,32 @@ export abstract class AssessmentPublicApi {
    * (no owner entry, no result); `ownerId: null` = known, without an owner.
    */
   abstract quizOwnership(quizId: string): Promise<{ readonly ownerId: string | null } | null>;
+
+  /**
+   * AN-6 (AN-032, R47, S8): for the caller's OWN results of the given attempts (`attempt` = the attempt number, as the
+   * learning statement carries it), the texture questions of those whose result may show the correct answers, keyed by
+   * quiz. The decision is the one `getQuizResult` makes (the result's own facts through the matrix action
+   * `result.read-correct-answers`: the quiz's setting now, for a deleted quiz the one at the start of the attempt), not a
+   * second copy of it. A result that may not show the key gives NO entry, so the caller cannot even tell there was a
+   * texture question. Only ever the caller's results (the query carries `principal.sub`); at most REVEALED_PICKS_LIMIT
+   * picks (more is a programming error: throws). Nothing of the key is returned: where the question was, not where the
+   * answer was.
+   */
+  abstract revealedTextureQuestions(
+    principal: Principal,
+    picks: readonly { readonly quizId: string; readonly attempt: number }[],
+  ): Promise<ReadonlyMap<string, readonly TextureQuestionRef[]>>;
 }
+
+/** A texture question of a result: where in which model the student was asked to find an area (no colour, no name). */
+export interface TextureQuestionRef {
+  readonly questionId: string;
+  readonly modelId: string;
+  readonly textureId: string;
+}
+
+/** The most results `revealedTextureQuestions` reads at once (the analytics summary asks for at most 20 weak spots). */
+export const REVEALED_PICKS_LIMIT = 50;
 
 @Injectable()
 export class AssessmentPublicApiImpl extends AssessmentPublicApi {
@@ -88,5 +113,39 @@ export class AssessmentPublicApiImpl extends AssessmentPublicApi {
   async quizOwnership(quizId: string): Promise<{ readonly ownerId: string | null } | null> {
     if (!(await this.results.quizKnown(quizId))) return null;
     return { ownerId: await this.results.ownerOf(quizId) };
+  }
+
+  async revealedTextureQuestions(
+    principal: Principal,
+    picks: readonly { readonly quizId: string; readonly attempt: number }[],
+  ): Promise<ReadonlyMap<string, readonly TextureQuestionRef[]>> {
+    const revealed = new Map<string, readonly TextureQuestionRef[]>();
+    if (picks.length === 0) return revealed;
+    if (picks.length > REVEALED_PICKS_LIMIT)
+      throw new Error(`revealedTextureQuestions takes at most ${REVEALED_PICKS_LIMIT} picks`);
+    const docs = await this.mongo
+      .db()
+      .collection<ResultDocument>(RESULTS_COLLECTION)
+      .find({
+        userId: principal.sub,
+        $or: picks.map((p) => ({ quizId: { $eq: p.quizId }, attemptNumber: { $eq: p.attempt } })),
+      })
+      .toArray();
+    for (const doc of docs) {
+      if (!this.results.reveals(principal, await this.results.factsOf(doc, principal, true))) continue;
+      const questions = doc.items.flatMap((item) =>
+        item.question.type === 'TEXTURE_CLICK'
+          ? [
+              {
+                questionId: item.questionId,
+                modelId: item.question.model.modelId,
+                textureId: item.question.model.textureId,
+              },
+            ]
+          : [],
+      );
+      if (questions.length > 0) revealed.set(doc.quizId, questions);
+    }
+    return revealed;
   }
 }

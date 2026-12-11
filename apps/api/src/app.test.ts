@@ -149,6 +149,8 @@ describe('api app', () => {
         'getChapterReach',
         'getModelProblemAreas',
         'getQuizStudyImpact',
+        // AN-6: "Moje studium" lives in AnalyticsMeModule; dropping it from AppModule must fail here
+        'getMyLearningSummary',
       ]),
     );
     const apiDir = path.resolve(__dirname, '../../../docs/api');

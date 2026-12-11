@@ -6,7 +6,8 @@ import type { ChapterDocument, QuickChapterView } from '../chapter';
 /**
  * Reading progress (#88, ADR 0007 R56, CH-030…032): one document per user and chapter, in the `chapters` module. It is
  * operational data of the student's own reading, not analytics: analytics never reads it (ADR 0007 R56 addendum,
- * ADR 0008). A write by a learner emits learning events next to it instead (CH-036, `./learning.ts`). The row dies with
+ * ADR 0008); "Moje studium" (AN-6) gets the counts through `ReadingSummarySource`, this module reading its own rows.
+ * A write by a learner emits learning events next to it instead (CH-036, `./learning.ts`). The row dies with
  * the chapter (same transaction as `deleteChapter`) and with the user (`ChaptersPublicApi.erase`).
  */
 export const READING_COLLECTION = 'chapter_reading';

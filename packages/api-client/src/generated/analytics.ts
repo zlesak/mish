@@ -24,7 +24,7 @@
  *
  * **Kontrakt dopředu.** Operace nesou v popisu položku, která je implementuje. Dokud ji položka nedodá, mají
  * `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
- * `ingestLearningEvents` (AN-7); ostatní čekají na AN-5, AN-6, AN-8 a AN-9.
+ * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5) a `getMyLearningSummary` (AN-6); ostatní čekají na AN-8 a AN-9.
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -1182,7 +1182,9 @@ export const getGetMyLearningSummaryUrl = () => {
  * slabá místa = kvízy, jejichž poslední výsledek je pod 60 % (AN-031), doporučení a průměry kvízů. Doporučení
  * „oblast v modelu“ a názvy oblastí u slabého místa jsou **jen u výsledku, který dovoluje zobrazit správné
  * odpovědi** (R47, AN-032), jinak by prozradily klíč. Průměr kvízu (`cohort`) jen při ≥ 5 studentech, nikdy
- * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76).
+ * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76). Slabá místa, doporučení a průměry se
+ * počítají ze záznamů o dokončených pokusech (T1), takže jsou prázdné, dokud je sběr `analytics.collect` vypnutý a
+ * nikdo nic nedokončil; počty kapitol se čtou z postupu čtení a na sběru nezávisí.
  * @summary Moje studium – souhrn pro studenta
  */
 export const getMyLearningSummary = async (options?: Parameters<typeof apiFetch>[1]): Promise<LearningSummary> => {
@@ -1226,7 +1228,9 @@ export type GetMyLearningSummaryQueryError = Problem;
  * slabá místa = kvízy, jejichž poslední výsledek je pod 60 % (AN-031), doporučení a průměry kvízů. Doporučení
  * „oblast v modelu“ a názvy oblastí u slabého místa jsou **jen u výsledku, který dovoluje zobrazit správné
  * odpovědi** (R47, AN-032), jinak by prozradily klíč. Průměr kvízu (`cohort`) jen při ≥ 5 studentech, nikdy
- * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76).
+ * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76). Slabá místa, doporučení a průměry se
+ * počítají ze záznamů o dokončených pokusech (T1), takže jsou prázdné, dokud je sběr `analytics.collect` vypnutý a
+ * nikdo nic nedokončil; počty kapitol se čtou z postupu čtení a na sběru nezávisí.
  * @summary Moje studium – souhrn pro studenta
  */
 export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyLearningSummary>>, TError = Problem>(
@@ -1250,7 +1254,9 @@ export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyL
  * slabá místa = kvízy, jejichž poslední výsledek je pod 60 % (AN-031), doporučení a průměry kvízů. Doporučení
  * „oblast v modelu“ a názvy oblastí u slabého místa jsou **jen u výsledku, který dovoluje zobrazit správné
  * odpovědi** (R47, AN-032), jinak by prozradily klíč. Průměr kvízu (`cohort`) jen při ≥ 5 studentech, nikdy
- * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76).
+ * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76). Slabá místa, doporučení a průměry se
+ * počítají ze záznamů o dokončených pokusech (T1), takže jsou prázdné, dokud je sběr `analytics.collect` vypnutý a
+ * nikdo nic nedokončil; počty kapitol se čtou z postupu čtení a na sběru nezávisí.
  * @summary Moje studium – souhrn pro studenta
  */
 export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyLearningSummary>>, TError = Problem>(
@@ -1274,7 +1280,9 @@ export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyL
  * slabá místa = kvízy, jejichž poslední výsledek je pod 60 % (AN-031), doporučení a průměry kvízů. Doporučení
  * „oblast v modelu“ a názvy oblastí u slabého místa jsou **jen u výsledku, který dovoluje zobrazit správné
  * odpovědi** (R47, AN-032), jinak by prozradily klíč. Průměr kvízu (`cohort`) jen při ≥ 5 studentech, nikdy
- * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76).
+ * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76). Slabá místa, doporučení a průměry se
+ * počítají ze záznamů o dokončených pokusech (T1), takže jsou prázdné, dokud je sběr `analytics.collect` vypnutý a
+ * nikdo nic nedokončil; počty kapitol se čtou z postupu čtení a na sběru nezávisí.
  * @summary Moje studium – souhrn pro studenta
  */
 export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyLearningSummary>>, TError = Problem>(
@@ -1290,7 +1298,9 @@ export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyL
  * slabá místa = kvízy, jejichž poslední výsledek je pod 60 % (AN-031), doporučení a průměry kvízů. Doporučení
  * „oblast v modelu“ a názvy oblastí u slabého místa jsou **jen u výsledku, který dovoluje zobrazit správné
  * odpovědi** (R47, AN-032), jinak by prozradily klíč. Průměr kvízu (`cohort`) jen při ≥ 5 studentech, nikdy
- * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76).
+ * pořadí ani percentil (AN-033). Doporučení jsou pravidla, ne model (R76). Slabá místa, doporučení a průměry se
+ * počítají ze záznamů o dokončených pokusech (T1), takže jsou prázdné, dokud je sběr `analytics.collect` vypnutý a
+ * nikdo nic nedokončil; počty kapitol se čtou z postupu čtení a na sběru nezávisí.
  * @summary Moje studium – souhrn pro studenta
  */
 export function useGetMyLearningSummary<TData = Awaited<ReturnType<typeof getMyLearningSummary>>, TError = Problem>(

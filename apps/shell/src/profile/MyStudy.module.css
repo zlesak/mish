@@ -1,0 +1,131 @@
+/* "Moje studium" in the profile (AN-6): a panel like the others of the profile, sections with tables, no chart on its own. */
+.panel {
+  display: grid;
+  gap: var(--mish-space-4);
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  min-inline-size: 0;
+}
+
+.lead {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.sections {
+  display: grid;
+  gap: var(--mish-space-6);
+}
+
+.section {
+  display: grid;
+  gap: var(--mish-space-3);
+  min-inline-size: 0;
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.hint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.empty {
+  display: grid;
+  gap: var(--mish-space-3);
+  justify-items: start;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.empty p {
+  margin: 0;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  margin: 0;
+}
+
+.counts div {
+  display: grid;
+  gap: var(--mish-space-1);
+  min-inline-size: 10rem;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+}
+
+.counts dt {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.counts dd {
+  margin: 0;
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: 700;
+  line-height: var(--mish-text-h2-line-height);
+}
+
+/* A table never makes the page scroll sideways (320 px): it scrolls inside its own box. */
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-label-weight);
+}
+
+.table tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.caption {
+  padding-block-end: var(--mish-space-2);
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  text-align: start;
+}
+
+.table .number {
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* The one line of the compact block on the overview. */
+.line {
+  margin: 0;
+}

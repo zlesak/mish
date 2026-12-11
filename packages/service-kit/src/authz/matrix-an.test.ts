@@ -51,6 +51,7 @@ const IMPLEMENTED = new Set<string>([
   'getChapterReach', // AN-5
   'getModelProblemAreas',
   'getQuizStudyImpact',
+  'getMyLearningSummary', // AN-6
 ]);
 
 describe('phase 3 matrix and contract (ADR 0008)', () => {

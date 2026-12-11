@@ -20,6 +20,7 @@ import { ChaptersPublishedCount } from './published-count';
 import { ReadingController } from './reading/reading.controller';
 import { ReadingLoader } from './reading/reading.loader';
 import { ReadingService } from './reading/reading.service';
+import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summary';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
 // Other modules use it only through index.ts (AR-03): ChaptersPublicApi.
@@ -53,6 +54,7 @@ import { ReadingService } from './reading/reading.service';
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
     { provide: ChaptersPublishedCount, useExisting: ChaptersService },
     { provide: ChapterOutlineSource, useClass: ChapterOutlineSourceImpl },
+    { provide: ReadingSummarySource, useClass: ReadingSummarySourceImpl },
     {
       provide: OwnerDirectory,
       inject: [UsersPublicApi],
@@ -72,6 +74,6 @@ import { ReadingService } from './reading/reading.service';
     },
     GroupDeletedConsumer,
   ],
-  exports: [ChaptersPublicApi, ChaptersPublishedCount, ChapterOutlineSource],
+  exports: [ChaptersPublicApi, ChaptersPublishedCount, ChapterOutlineSource, ReadingSummarySource],
 })
 export class ChaptersModule {}

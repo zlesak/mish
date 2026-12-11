@@ -14,6 +14,7 @@ export const links = {
   chapter: (chapterId: string, subchapterId?: string | null) =>
     `${chapters}/${id(chapterId)}${subchapterId ? `?podkapitola=${id(subchapterId)}` : ''}`,
   editChapter: (chapterId: string) => `${chapters}/${id(chapterId)}/upravit`,
+  model: (modelId: string) => `${models}/${id(modelId)}`,
   newChapter: `${chapters}/novy`,
   newModel: `${models}/novy`,
   quizzes,

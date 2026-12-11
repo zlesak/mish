@@ -312,6 +312,52 @@ describe('the erasure port (#110, R49, DEVCR-M3-5 NIT-3)', () => {
   });
 });
 
+// ----------------------------------------------------------------------------------- AN-032: areas only where R47 shows
+
+describe('AssessmentPublicApi.revealedTextureQuestions (AN-032, S8): the texture questions of an own result, only where it may show the key', () => {
+  const api = () => h.app.get(AssessmentPublicApi, { strict: false });
+  const principal = (sub: string) => ({ sub, roles: new Set(['student' as const]) });
+
+  it('AN-032: a quiz that shows correct answers gives its texture question with model and texture, nothing else', async () => {
+    h.quizzes.put('quiz-1', { quiz: fullQuiz({ showCorrectAnswers: true }) });
+    await takeQuiz('quiz-1', bart, 1);
+    const got = await api().revealedTextureQuestions(principal('bart'), [{ quizId: 'quiz-1', attempt: 1 }]);
+    expect(got.get('quiz-1')).toEqual([{ questionId: 'q6', modelId: 'm1', textureId: 't1' }]);
+    expect(JSON.stringify([...got])).not.toMatch(/#ca1a1a|kanarek/i);
+  });
+
+  it('AN-032 (R47): a quiz without correct answers gives nothing, not even an empty entry that says "there was a texture"', async () => {
+    h.quizzes.put('quiz-1', { quiz: fullQuiz({ showCorrectAnswers: false }) });
+    await takeQuiz('quiz-1', bart, 1);
+    const got = await api().revealedTextureQuestions(principal('bart'), [{ quizId: 'quiz-1', attempt: 1 }]);
+    expect([...got]).toEqual([]);
+  });
+
+  it('AN-032 (R47, display time): the setting now decides, as for the result itself; for a deleted quiz the attempt snapshot', async () => {
+    h.quizzes.put('quiz-1', { quiz: fullQuiz({ showCorrectAnswers: false }) });
+    await takeQuiz('quiz-1', bart, 1);
+    const pick = [{ quizId: 'quiz-1', attempt: 1 }];
+    h.quizzes.quizzes.get('quiz-1')!.quiz = fullQuiz({ showCorrectAnswers: true });
+    expect([...(await api().revealedTextureQuestions(principal('bart'), pick)).keys()]).toEqual(['quiz-1']);
+    h.quizzes.quizzes.get('quiz-1')!.quiz = fullQuiz({ showCorrectAnswers: false });
+    expect([...(await api().revealedTextureQuestions(principal('bart'), pick)).keys()]).toEqual([]);
+    h.quizzes.quizzes.get('quiz-1')!.deleted = true; // the snapshot at the start said: not shown
+    expect([...(await api().revealedTextureQuestions(principal('bart'), pick)).keys()]).toEqual([]);
+  });
+
+  it("AN-030: only the caller's own result is read: another student's attempt number gives nothing, even to the quiz owner", async () => {
+    // alice owns the quiz, so the result's own facts would let her see the key of ANY result of it (R49): the query must
+    // never reach bart's result in the first place.
+    await ownerEvent('quiz-1', 'alice', 1);
+    h.quizzes.put('quiz-1', { quiz: fullQuiz({ showCorrectAnswers: false }) });
+    await takeQuiz('quiz-1', bart, 1);
+    const pick = [{ quizId: 'quiz-1', attempt: 1 }];
+    const owner = { sub: 'alice', roles: new Set(['teacher' as const]) };
+    expect([...(await api().revealedTextureQuestions(owner, pick))]).toEqual([]);
+    expect([...(await api().revealedTextureQuestions(principal('bert'), pick))]).toEqual([]);
+  });
+});
+
 // ------------------------------------------------------------------------------------------------ filters (R46, #91)
 
 describe('filters and sorting (R46, ASM-059, #91)', () => {

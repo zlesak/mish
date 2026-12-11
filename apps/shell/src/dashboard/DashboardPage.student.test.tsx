@@ -6,14 +6,28 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../test/auth';
-import { attempt, chapter, fakeApi, json, page, problem, quiz, reading, result, type Handler } from './fake-api';
+import {
+  attempt,
+  chapter,
+  fakeApi,
+  json,
+  page,
+  problem,
+  quiz,
+  reading,
+  result,
+  studySummary,
+  type Handler,
+} from './fake-api';
 
 // NAV-005, R55: the student's overview (#63). One persona per file (@mish/auth is one module graph per page).
 let i18n: I18n;
 let Dashboard: ComponentType;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`dashboard:${key}`, values);
 
-type Answers = Partial<Record<'progress' | 'attempts' | 'quizzes' | 'results' | 'chapters' | 'other', Handler>>;
+type Answers = Partial<
+  Record<'progress' | 'attempts' | 'quizzes' | 'results' | 'chapters' | 'study' | 'other', Handler>
+>;
 let answers: Answers;
 const empty = () => json(page([]));
 const defaults = (): Answers => ({
@@ -22,6 +36,7 @@ const defaults = (): Answers => ({
   quizzes: empty,
   results: empty,
   chapters: empty,
+  study: () => json(studySummary()),
 });
 const api = fakeApi({
   '/api/chapters/reading-progress': (u) => (answers.progress ?? empty)(u),
@@ -29,6 +44,7 @@ const api = fakeApi({
   '/api/quizzes': (u) => (answers.quizzes ?? empty)(u),
   '/api/results': (u) => (answers.results ?? empty)(u),
   '/api/chapters': (u) => (answers.chapters ?? empty)(u),
+  '/api/analytics/me/summary': (u) => (answers.study ?? (() => json(studySummary())))(u),
   '/api/results/overview': (u) => (answers.other ?? empty)(u),
 });
 
@@ -305,7 +321,7 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
     expect(within(todo).queryByText(/Kosti stehna/)).toBeNull();
   });
 
-  it('R55: five calls, all reads of what a student may read; none of the teacher’s (drafts, hasIssues, overview)', async () => {
+  it('R55: six calls (five listings and "Moje studium"), all reads of what a student may read; none of the teacher’s', async () => {
     renderDashboard();
     await settled();
     const paths = api
@@ -313,7 +329,14 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
       .map((u) => u.pathname)
       .sort();
     expect(paths).toEqual(
-      ['/api/attempts/mine', '/api/chapters', '/api/chapters/reading-progress', '/api/quizzes', '/api/results'].sort(),
+      [
+        '/api/analytics/me/summary',
+        '/api/attempts/mine',
+        '/api/chapters',
+        '/api/chapters/reading-progress',
+        '/api/quizzes',
+        '/api/results',
+      ].sort(),
     );
     expect(api.all().length).toBeLessThanOrEqual(8);
     for (const u of api.all()) {
@@ -322,5 +345,67 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
       expect(u.searchParams.get('state')).not.toBe('draft');
     }
     expect(api.requests('/api/attempts/mine')[0]!.searchParams.get('state')).toBe('in-progress');
+    // AN-030: no operation takes a user id: the summary is asked without any parameter
+    expect([...api.requests('/api/analytics/me/summary')[0]!.searchParams.keys()]).toEqual([]);
+  });
+});
+
+// AN-6: the block "Moje studium" of the overview (the short form of the profile's section).
+describe('student overview: Moje studium (AN-6)', () => {
+  const ts = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:${key}`, values);
+  const study = () => screen.getByRole('region', { name: ts('profile.study.compact.title') });
+
+  it('shows the two counts, at most three tips with links, and a link to the whole of it in the profile', async () => {
+    answers.study = () =>
+      json(
+        studySummary({
+          chapters: { inProgress: 2, completed: 1 },
+          recommendations: [
+            { kind: 'chapter', quizId: 'q1', chapterId: 'c1', chapterName: 'Mozek' },
+            { kind: 'chapter', quizId: 'q2', chapterId: 'c2', chapterName: 'Srdce' },
+            { kind: 'model-area', quizId: 'q2', area: { modelId: 'm1', modelName: 'Model srdce', areaName: 'Síň' } },
+            { kind: 'chapter', quizId: 'q3', chapterId: 'c3', chapterName: 'Plíce' },
+          ],
+          quizAverages: [{ quizId: 'q1', quizName: 'Kvíz', own: 40, cohort: null }],
+        }),
+      );
+    renderDashboard();
+    const block1 = study();
+    await within(block1).findByText(ts('profile.study.compact.counts', { inProgress: 2, completed: 1 }));
+    expect(within(block1).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(block1).getByRole('link', { name: /Mozek/ }).getAttribute('href')).toBe('/chapters/c1');
+    expect(
+      within(block1)
+        .getByRole('link', { name: /Model srdce/ })
+        .getAttribute('href'),
+    ).toBe('/models/m1');
+    expect(within(block1).queryByText(/Plíce/)).toBeNull();
+    expect(
+      within(block1)
+        .getByRole('link', { name: ts('profile.study.compact.more') })
+        .getAttribute('href'),
+    ).toBe('/profil');
+  });
+
+  it('nothing read and nothing finished: an encouraging empty state with a way to start, no error', async () => {
+    renderDashboard();
+    const block1 = study();
+    expect(await within(block1).findByText(ts('profile.study.compact.empty'))).toBeTruthy();
+    expect(within(block1).getByRole('link', { name: ts('profile.study.reading.emptyAction') })).toBeTruthy();
+    expect(within(block1).queryByRole('alert')).toBeNull();
+  });
+
+  it('R55: it fails on its own, with a retry, and the other blocks keep working', async () => {
+    answers.study = () => problem(500);
+    answers.results = () => json(page([result('r1', 'q1', 'Kosti stehna')]));
+    renderDashboard();
+    const failed = await within(study()).findByRole('alert');
+    expect(failed.textContent).toContain(t('error.title', { title: ts('profile.study.compact.title') }));
+    expect(await within(block('results.title')).findByText(/Kosti stehna/)).toBeTruthy();
+    answers.study = () => json(studySummary({ chapters: { inProgress: 1, completed: 0 } }));
+    fireEvent.click(within(failed.parentElement!).getByRole('button', { name: t('error.retry') }));
+    expect(
+      await within(study()).findByText(ts('profile.study.compact.counts', { inProgress: 1, completed: 0 })),
+    ).toBeTruthy();
   });
 });
