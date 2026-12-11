@@ -6,7 +6,9 @@
   T-X-06, [zbytková rizika M3](#zbytková-rizika-m3-kvízy)); aktualizace v1.1 2026-12-02 (V11-11: obrázky kapitol jako
   soubory, nové hranice B9 skupiny a B10 data v prohlížeči, starší soubory modelu –
   [v1.1](#v11--obrázky-skupiny-data-v-prohlížeči-a-starší-soubory-modelu),
-  [zbytková rizika v1.1](#zbytková-rizika-v11); T-M2-R10 uzavřené pro obrázky kapitol). Aktualizuje se s každou změnou hranic důvěry
+  [zbytková rizika v1.1](#zbytková-rizika-v11); T-M2-R10 uzavřené pro obrázky kapitol); aktualizace fáze 3
+  2026-12-11 (AN-10: nová hranice [B11 – učební události](#b11--učební-události-prohlížeč--příjem-outbox--analytics-export),
+  [zbytková rizika fáze 3](#zbytková-rizika-fáze-3-analytika-učení)). Aktualizuje se s každou změnou hranic důvěry
   (nová komponenta, nový externí systém, nový druh vstupu) a před penetračním testem (M5).
 - **Rozsah:** podoba v1 podle [ADR 0001](../adr/0001-stack-v1.md) a [0002](../adr/0002-hosting.md):
   šest komponent v docker compose na jednom VM. Kafka, služby a k8s z původního textu #94 ve v1
@@ -72,6 +74,7 @@ flowchart LR
 | **B8** pokus o kvíz (M3) | start pokusu, otázky ve studentském tvaru, zápisy odpovědí, odevzdání, výsledek; čas pokusu | student (i ten, kdo volá API přímo, posouvá hodiny, opakuje požadavky, sdílí odpovědi) |
 | **B9** skupiny a zpřístupnění (v1.1) | skupiny učitele, členství, kód pro zápis, zpřístupnění kapitoly skupině, hledání studentů, postup čtení | student (hádá kód, zkouší id cizích skupin a kapitol), jiný učitel (cizí skupiny), bývalý člen skupiny |
 | **B10** data v prohlížeči (v1.1) | IndexedDB `mish-attempts` (neuložené odpovědi pokusu, R65) a `mish-drafts` (rozepsaná verze editoru, R57) na zařízení uživatele | další uživatel téhož prohlížeče (sdílené PC v učebně), skript na stránce, klient s upravenou frontou |
+| **B11** učební události (fáze 3) | záznamy T1 (outbox `LearningEventRecorded` → `analytics_statements`), dávky T2 `POST /api/learning-events` z prohlížeče, agregace pro učitele a studenta, námitka, export NDJSON xAPI pro správce | student (podvrhne nebo zahltí události, obejde námitku), učitel (odvozuje jednotlivce z agregací), příjemce exportu, kdo má DB, zálohu nebo klíč pseudonymu |
 
 Mimo hranice v1 (pokryje se, až vzniknou): Moodle / LTI (#121, #52, po v1), univerzitní IdP (#100,
 M4), monitoring mimo VM (#96), úložiště záloh (#93, M4).
@@ -274,6 +277,46 @@ souborů, které už nejsou aktuální verzí modelu. Hrozby PLAN-V11 §4 S1–S
 | T-V11-R6 | B4 (T-B4-12) | `previousTrees` modelu roste bez stropu (zlomyslný vlastník ~15 náhrad → dokument 16 MiB, pak model nejde uložit); náhled dopadů nemá vlastní limit (~64 MiB čtení na volání). | Jen vlastník svého modelu, zóna `api`; follow-up 8 (úklid po smazání posledního kvízu). | velikost `previousTrees` > 10 % úložiště | přijaté (follow-up) |
 | T-V11-R7 | B10 / klient | Čistič vloženého obsahu v prohlížeči nemá strop CPU (hluboce vnořený HTML zamrazí kartu autora). | Dopad jen na autora, který obsah vkládá; server je brána. | podnět od učitele | přijaté (follow-up) |
 
+### B11 – učební události (prohlížeč ↔ příjem, outbox ↔ analytics, export)
+
+Fáze 3 (AN-1…AN-10, [ADR 0008](../adr/0008-analytika-uceni.md), [katalog AN](../domain-rules.md)). Nová data jsou
+**pseudonymní osobní údaje o učení** (pseudonym `k` = HMAC-SHA-256 `sub` klíčem `ANALYTICS_LEARNER_KEY` mimo DB,
+22 znaků base64url): záznamy T1 ze serveru (otevření kapitoly, dočtení podkapitoly, pokus a dokončení kvízu) jdou
+outboxem `LearningEventRecorded` do `analytics_statements`, záznamy T2 z prohlížeče (doba čtení, zobrazení modelu,
+výběr oblasti) přes `POST /api/learning-events`. Učitel vidí jen agregace svých kvízů, kapitol a modelů (k ≥ 5), student
+jen sebe, správce exportuje NDJSON xAPI s překlíčovanými pseudonymy. Útočník: student, který volá API přímo
+(podvrhne nebo zahltí události, obejde námitku), zvědavý učitel (chce z agregací poznat jednotlivce), kdo dostane
+export nebo přístup k DB a záloze, a provozovatel s klíčem.
+
+| ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
+|---|---|---|---|---|---|
+| T-B11-01 (S1) | I | Re-identifikace: pseudonym v DB, outboxu, logu nebo exportu se spojí se studentem. | `sub`, jméno ani e-mail nejdou do `analytics_*` ani do outboxu (AN-001), klíč HMAC jen v env (`ensure-keys.sh`, produkce odmítne chybějící, krátký, vývojový i veřejný klíč); export překlíčovaný náhodným klíčem jednoho exportu, i id statementů (AN-061); souhrny bez pseudonymu, k ≥ 5 (AN-006). | AN-2, AN-9 | splněno (unit, integrační, exit-an: DB i outbox bez `sub`/jména/e-mailu, export bez DB pseudonymu); zbytek T-AN-R1, R2 |
+| T-B11-02 (S2) | E, I | Učitel čte analytiku cizího kvízu, kapitoly nebo modelu. | Stejné podmínky jako zdroj (`quiz-owner`, `owner`; AN-025, AN-027, AN-028), správce jen čte; buňky matice generované do testů. | AN-4, AN-5 | splněno (integrační, exit-an: `dana` `403` na přehled, dosah i studium) |
+| T-B11-03 (S3) | I | Odvození jednotlivce z malé agregace (dosah podkapitoly, průměr skupiny, kohorta „Moje studium“). | Prah k ≥ 5 na serveru, ne v UI; u dosahu podkapitoly obě strany ≥ 5 (AN-026), u studia obě skupiny ≥ 5 a průměr jen jako 5bodové pásmo (AN-029, AN-033); text špatné odpovědi až od 2 studentů a 5 prvních pokusů (AN-022). | AN-4, AN-5, AN-6 | splněno (unit + mutanty, exit-an „Zatím málo dat“); zbytek T-AN-R3 |
+| T-B11-04 (S4) | S, T | Podvržené události z prohlížeče: cizí pseudonym, falešné dokončení, objekt, který volající nevidí. | Identita jen z tokenu, `learnerKey` v těle = `400` (AN-040); prohlížeč nesmí slovesa a objekty T1 (AN-041); objekt musí být čitelný volajícím, jinak zahozen a započten (AN-044); doby a gesta oříznuté (AN-045). | AN-7 | splněno (integrační); zbytek T-AN-R4 (vymyšlená doba čtení) |
+| T-B11-05 (S5) | D | Zahlcení příjmu nebo DB událostmi. | Tělo ≤ 8 kB, 1–20 událostí (AN-042), 120 událostí/min na uživatele a 6 000/min na proces před schématem (AN-043), nginx zóna `learning` 20 r/s na IP, burst 40; vypínač `analytics.collect`; sběrač posílá nejvýš dávku za 30 s. | AN-7, AN-10 | splněno (unit, k6 `learning.js`: 300 studentů z jedné IP bez `429`, [acceptance-an.md](../acceptance-an.md#exit-a-zátěž-an-10)) |
+| T-B11-06 (S6) | I | Osobní data zůstanou v outboxu nebo v analytice po výmazu nebo déle, než dovolí retence. | `erase(sub)` maže záznamy, námitku a outbox `LearningEventRecorded` ve všech stavech, doručení během výmazu na něj počká nebo nic nezapíše (AN-004); předané záznamy outboxu mají TTL 7 dní nad `publishedAt`, **mrtvé (`dead`) TTL nemají** (`relay.ts`) a zůstávají, dokud je provozovatel nedoručí nebo nesmaže (runbook analytiky, Co sledovat). | AN-2 | splněno (integrační); routa výmazu až #110 (T-AN-R5); mrtvé záznamy T-AN-R10 |
+| T-B11-07 (S7) | I | Volný text studenta (otevřená odpověď) prozradí autora v přehledu. | Jen normalizovaný text od ≥ 2 studentů, nejvýš 5, nejvýš 100 znaků; nikdy do logu ani outboxu (AN-022, AN-013 jen tokeny `correct`/`wrong`). | AN-4 | splněno (unit + mutant) |
+| T-B11-08 (S8) | I | Doporučení „Moje studium“ prozradí klíč kvízu (správnou oblast). | Název oblasti, model a barva jen u výsledku, který smí ukázat správné odpovědi (R47, AN-032); export klíč nenese, jen zda byla odpověď správně. | AN-6, AN-9 | splněno (unit + mutant, exit-an: skrytý kvíz bez názvu oblasti) |
+| T-B11-09 (S9) | I | Analytická data v logu (pseudonym, obsah záznamu). | Log příjmu jen počty a typ (`mish.analytics`), nikdy `learnerKey` ani obsah; audit námitky a exportu jen `user.id`, stav a počty (AUD-010). | AN-7, AN-8, AN-9 | splněno (test logu a auditu) |
+| T-B11-10 (S10) | I, R | Únik exportu (jiný uživatel ho spustí nebo stáhne, soubor zůstane ležet) a export dat studenta s námitkou. | Jen správce (AN-060), operace s iniciátorem, stáhne jen iniciátor (jiný správce `403`), soubor 24 h a úklid (AN-063), spuštění auditované s obdobím a počtem (AUD-010); **export vynechá studenty s platnou námitkou a při nečitelném seznamu námitek selže** (AN-9, oprava v #312). | AN-9 | splněno (integrační, API e2e, exit-an `alice` `403`); vynechání námitek: `export.test.ts` „none of an objector’s T1 or T2 rows is exported…“ a „fails closed: when the objection list cannot be read…“; zbytky T-AN-R2, T-AN-R9 |
+| T-B11-11 (S11) | T | Námitka obejitá klientem (stará karta, přímé volání API). | Server čte námitku při každém příjmu (`202`, nic se nezapíše) a vynechá studenta z agregací (přepočet měsíce, AN-052) i z exportu (AN-9); sběrač ji nečte jen z UI (AN-050). Záznamy T1 ze serveru se zapisují i při námitce, jen se nepoužijí. **Dávka, která už je na cestě ve chvíli uložení námitky, se ještě uloží** (příjem čte námitku na začátku zpracování); agregace a export ji vynechají s celým studentem. | AN-8, AN-9 | splněno (integrační, exit-an: přímá dávka po námitce nic neuloží, po zpětvzetí právě jeden záznam); zbytky T-AN-R6, T-AN-R8, T-AN-R9 |
+
+### Zbytková rizika fáze 3 (analytika učení)
+
+| ID | Kde | Riziko | Proč přijatelné / zmírnění | Spouštěč přehodnocení | Stav |
+|---|---|---|---|---|---|
+| T-AN-R1 | B11 (T-B11-01), B3 | Je to pseudonymizace, ne anonymizace: kdo má DB (nebo zálohu) a klíč `ANALYTICS_LEARNER_KEY`, spojí záznamy se studentem; bez klíče je spojí přes výsledky kvízů (čas, kvíz). | Klíč mimo DB a repo (sops), přístup k DB jen provozovatel; účel a rizika v [analytics.md](../analytics.md) pro pověřence. | rozhodnutí pověřence (#110) | otevřené (čeká na pověřence) |
+| T-AN-R2 | B11 (T-B11-10) | Export je spojitelný: kdo čte výsledky kvízů, přiřadí řádek dokončení podle hodiny, skóre a doby téměř jednoznačně a s ním všechny řádky studenta; dva exporty s překryvem jdou spárovat; doby v exportu jsou v sekundách. | Export jen správce, předání jen podle dohody o použití dat; zhrubnutí je otevřená otázka 5 pro pověřence. | odpověď pověřence na otázku 5; první předání výzkumníkovi | otevřené (čeká na pověřence) |
+| T-AN-R3 | B11 (T-B11-03) | Rozdílový útok: učitel porovná agregace v čase (5 → 6 studentů) a odvodí jednoho; prah k ≥ 5 brání jen jednomu dotazu. | Agregace jen nad vlastním obsahem učitele, pásma po 5 bodech, text odpovědi od 2 studentů; skupiny ve výuce jsou známé i bez analytiky. | podnět studenta nebo pověřence | přijaté |
+| T-AN-R4 | B11 (T-B11-04) | Student si do vlastních záznamů vymyslí dobu čtení nebo zobrazení modelu (až 30 min na záznam, 120 událostí/min) a zkreslí agregace a svůj přehled. | T2 nikdy nerozhoduje o hodnocení; vlastní objekty a limity; dosah počítá T1 ze serveru. | použití T2 pro hodnocení | přijaté |
+| T-AN-R5 | B11 (T-B11-06) | Výmaz nemá routu (#110, M4). Po rotaci klíče najde výmaz jen nový pseudonym: staré záznamy téhož studenta zůstanou, pokud se stará řada nezahodí. | Port `erase` je hotový a testovaný. Runbook rotace starou řadu před novým zapnutím sběru zahodí (pak starý klíč není potřeba a smaže se); bez zahození zůstává starý klíč offline do konce retence, aby šel výmaz staré řady provést ([runbook](../runbooks/analytics.md#klíč-pseudonymu-analytics_learner_key)). | #110 (M4); rotace klíče | otevřené (M4) |
+| T-AN-R6 | B11 (T-B11-11), B3 | Námitka podaná během denního přepočtu: souhrn měsíce zůstane až 24 h bez ní; měsíc mimo retenci surových záznamů nejde přepočítat vůbec (souhrny jsou bez pseudonymu, k ≥ 5). | Souhrny nenesou pseudonym ani počty pod 5; další denní běh měsíc přepočítá. | — | přijaté |
+| T-AN-R7 | B11 (T-B11-05) | Zóna nginx `learning` (20 r/s na IP, burst 40) stačí pro ~600 studentů za jedním NAT; při víc se dávky začnou odmítat `429` (sběrač je zahodí, data chybí, ne výpadek). | k6 při 300 studentech z jedné IP bez `429`; dávky se nezkoušejí znovu do nekonečna. | > 400 souběžných studentů za jedním NAT nebo `429` zóny `learning` v logu | přijaté (měření) |
+| T-AN-R8 | B11, B10, B3 | **Rotace klíče:** námitka je uložená pod pseudonymem (`_id` = `k`), ne pod `userId`, takže po rotaci neplatí – záznamy T1 nového pseudonymu jdou do agregací i exportu, dokud ji student nepodá znovu; a agregace počítají různé pseudonymy přes celou retenci bez hranice rotace (`reach.ts`), takže jeden student jsou dva a **prah k ≥ 5 přestane chránit** (3 skuteční čtenáři = `learnerCount` 6) až na 395 dní. Navíc: jiná otevřená karta po námitce posílá dávky, dokud se nenačte znovu. | Rotace jen při úniku; runbook: vypnout sběr, zahodit starou řadu (statements, námitky, učební události v outboxu), nový klíč, oznámit opakování námitek, pak sběr zapnout. Bez zahození jen jako přijaté riziko s rozhodnutím pověřence. Stará karta: server dávky po námitce zahodí (S11). Follow-up: převod pseudonymů (PLAN-AN 7) nebo hranice rotace v agregacích. | rotace klíče | přijaté jen s postupem runbooku |
+| T-AN-R9 | B11 (T-B11-10, T-B11-11) | Záznamy exportované **před** podáním námitky zůstávají u příjemce exportu; MISH je nestáhne zpět a překlíčovaný pseudonym příjemci nedovolí studenta najít. | Export po námitce studenta vynechá; předání jen podle dohody o použití dat. | odpověď pověřence (dohoda o použití, otázka 5) | otevřené (čeká na pověřence) |
+| T-AN-R10 | B11 (T-B11-06), B3 | Mrtvé záznamy outboxu `LearningEventRecorded` (konzument selhal 5×) nemají TTL a drží pseudonym a záznam i po retenci 395 dní. | Runbook: dead-letter doručit znovu nebo smazat do retence; výmaz (`erase`) je maže také. Follow-up: TTL i pro mrtvé učební události (kód `relay.ts`). | první mrtvý `LearningEventRecorded` | otevřené (follow-up) |
+
 ### Napříč hranicemi
 
 | ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
@@ -331,6 +374,18 @@ souborů, které už nejsou aktuální verzí modelu. Hrozby PLAN-V11 §4 S1–S
 - **V11-2, V11-3 (#67, #137):** T-B10-01 až T-B10-03 — zbytky T-V11-R2, T-V11-R3.
 - **V11-11:** testy ke každé hrozbě v [acceptance-v11.md](../acceptance-v11.md), [ASVS](asvs-l2.md) řádky „(v1.1)“,
   exit-v11 na nasazeném image (skupina, obrázek bez metadat, starší strom modelu, offline fronta).
+
+## Co z analýzy plyne pro fázi 3 (analytika učení)
+
+- **AN-2, AN-3, AN-7:** T-B11-01, T-B11-04, T-B11-05, T-B11-06, T-B11-09 — pseudonym bez `sub`, příjem z prohlížeče jen
+  pro vlastní identitu a čitelné objekty, limity; zbytky T-AN-R1, T-AN-R4, T-AN-R7.
+- **AN-4, AN-5, AN-6:** T-B11-02, T-B11-03, T-B11-07, T-B11-08 — oprávnění podle zdroje, k ≥ 5 na serveru; zbytek
+  T-AN-R3.
+- **AN-8:** T-B11-11 — námitka na serveru i v souhrnech; zbytky T-AN-R6, T-AN-R8 (rotace klíče). **AN-9:** T-B11-10 —
+  export bez studentů s námitkou (#312); zbytky T-AN-R2, T-AN-R9. Mrtvé záznamy outboxu: T-AN-R10 (follow-up).
+- **AN-10:** testy ke každé hrozbě v [acceptance-an.md](../acceptance-an.md), [ASVS](asvs-l2.md) řádky „(fáze 3)“,
+  exit-an na nasazeném image a k6 příjmu; provoz v [runbooku analytiky](../runbooks/analytics.md).
+- **Před zapnutím v produkci:** pověřenec (#110) rozhodne T-AN-R1, T-AN-R2 a retenci; výmaz (T-AN-R5) přinese #110.
 
 ## Kdy analýzu aktualizovat
 

@@ -4,7 +4,8 @@
   importu a převodu z M2-4, M2-5, M2-11, M2-12); aktualizace M3 2026-12-01 (M3-12: V4 pro kvízy a výsledky, nová
   kapitola V11 business logika – limity, časování, souběh pokusu); aktualizace v1.1 2026-12-02 (V11-11: řádky „(v1.1)“
   pro obrázky kapitol, skupiny a kód pro zápis, data v prohlížeči a starší soubory modelu; hrozby T-B7-07…11, T-B9-*,
-  T-B10-*, T-B4-12 v [analýze](threat-model.md#v11--obrázky-skupiny-data-v-prohlížeči-a-starší-soubory-modelu)).
+  T-B10-*, T-B4-12 v [analýze](threat-model.md#v11--obrázky-skupiny-data-v-prohlížeči-a-starší-soubory-modelu)); aktualizace fáze 3 2026-12-11 (AN-10: řádky „(fáze 3)“ ve V4 a V8
+  pro analytiku učení, hrozby T-B11-* a T-AN-R* v [analýze](threat-model.md#b11--učební-události-prohlížeč--příjem-outbox--analytics-export)).
   Cílová úroveň **ASVS 4.0.3, Level 2**.
 - **Rozsah:** kapitoly V1–V5, V7–V9, V11–V14 (požadavky úrovně L1 a L2; L3 jen kde je zmíněno).
   V6 (uložená kryptografie) a V10 (škodlivý kód) doplní #94 v dalším kroku před penetračním testem (M5).
@@ -150,11 +151,13 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 4.1.3 | Nejmenší oprávnění | Matice s výchozím `deny` (chybějící role, `undecided`) | #111, #17 | návrh |
 | 4.1.3 (M3) | Nejmenší oprávnění u výsledků | Učitel vidí výsledky jen kvízů, které právě vlastní (R49); správce jen čte; `conversionWarning` modelu dostane jen učitel a správce (M3-12, i v API) | M3-5, M3-12 | splněno |
 | 4.1.3 (v1.1) | Nejmenší oprávnění u skupin a hledání studentů | Učitel jen své skupiny, cizí `404` (Q14 B, CRS-019); hledání studentů samostatná operace jen pro učitele a správce, ≥ 3 znaky, ≤ 20, bez e-mailu a rolí (AUTH-026); postup čtení jen vlastní (CH-032) | V11-4, V11-7 | splněno (generované buňky, `courses.test.ts`, `users.test.ts`) |
+| 4.1.3 (fáze 3) | Nejmenší oprávnění u analytiky učení | Učitel jen agregace svých kvízů, kapitol a modelů (`quiz-owner`, `owner`; AN-025, AN-027, AN-028), student jen sebe (identita z tokenu, AN-030), export jen správce (AN-060); jednotlivé záznamy nevidí nikdo v UI | AN-4…AN-6, AN-9 | splněno (generované buňky matice, exit-an: `dana` 403, `alice` export 403) |
 | 4.1.5 | Bezpečné selhání (i při výjimce) | Výjimka v kontrole = zamítnutí, ne povolení; test pro každou buňku včetně `deny` | #17 | návrh |
 | 4.2.1 | Ochrana proti IDOR | Každá operace s ID načte objekt a ověří podmínku matice; soubor proti stromu modelu (FILE-019); D7 404 | #17, #23 | návrh |
 | 4.2.1 (M3) | IDOR u pokusů a výsledků | Cizí pokus `404` (ASM-017); výsledek čte student, aktuální vlastník kvízu (projekce s náhrobkem) a správce s auditem, jiný učitel `403` (ASM-055); generované buňky matice | M3-5 | splněno (buňky matice, e2e S6 bart i dana) |
 | 4.2.1 (v1.1) | IDOR u obrázků, skupin a starších souborů modelu | Obrázek jen přes kapitolu, kterou volající smí číst (FILE-026, uložení ověří každé `imageId`, CH-033); cizí skupina neexistuje (CRS-019); starší soubor modelu jen pro snímek pokusu/výsledku nebo učitele/správce (FILE-028); vše `404` + audit `denied` | V11-5, V11-7, V11-9 | splněno (e2e `chapter-images.spec.ts`, `models-impact.spec.ts`, exit-v11) |
 | 4.2.1 (v1.1, přístup přes skupinu) | Odebraný člen ztratí přístup hned | Členství se čte při každém požadavku; detail, výpis, obrázky a postup ze stejné definice (`access.ts`, CRS-016); smazání skupiny odebere granty (`GroupDeleted`, CRS-020) | V11-7 | splněno (exit-v11: odebraný člen hned `404`; Done-list mutant „skupina bez kontroly v detailu“) |
+| 4.2.1 (fáze 3) | IDOR u učebních událostí a exportu | Příjem bere identitu jen z tokenu, pseudonym v těle = `400` (AN-040), objekt musí být čitelný volajícím (AN-044); „Moje studium“ ignoruje id uživatele i pseudonym v dotazu (AN-030); soubor exportu stáhne jen iniciátor, jiný správce `403` (AN-063) | AN-6, AN-7, AN-9 | splněno (`ingest.test.ts`, `me.test.ts`, `export.test.ts`, e2e `analytics-export.spec.ts`) |
 | 4.2.2 | Ochrana proti CSRF | Autentizace jen hlavičkou `Authorization` (prohlížeč ji sám nepřidá), žádné cookies v app; CORS bez cizích originů | #17, #14 | návrh |
 | 4.3.1 | Administrační rozhraní s vícefaktorovým ověřením | Administrační centrum v app se ruší (#28); konzole Keycloaku blokovaná na bráně (W2, #14), účty `MISH-spravci` s OTP (T-B5-06) | #94, #14 | mezera (OTP); konzole v řešení |
 | 4.3.2 | Výpis adresářů vypnutý, metadata (`.git`, `.DS_Store`) nedostupná | nginx bez `autoindex`, adresář vydání obsahuje jen výstup buildu | #14, #101 | návrh |
@@ -220,6 +223,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 8.1.2 | Dočasné kopie citlivých dat chráněné nebo smazané | Dočasné soubory nahrávání se mažou po operaci (AS-06); dumpy záloh šifrované age už při streamování, nešifrované na disk nejdou (W15) | #17, #93 | splněno (zálohy), návrh (nahrávání) |
 | 8.1.3 | Minimum parametrů v požadavku | Kontrakty bez skrytých polí; identita jen z tokenu | #8 | návrh |
 | 8.1.4 | Detekce a alert na neobvyklý počet požadavků | Rate limit v nginx + alert z monitoringu (#96) | #96 | mezera (M4) |
+| 8.1.4 (fáze 3) | Limit a alert u příjmu učebních událostí | 120 událostí/min na uživatele, 6 000/min na proces (AN-043), nginx zóna `learning` 20 r/s na IP; varování `learning-rate-limited` v logu (bez pseudonymu); alert až s #96 | AN-7, AN-10 | splněno (limity, k6 `learning.js` 300 studentů bez `429`); alert mezera (M4) |
 | 8.2.1 | Hlavičky proti cachování citlivých dat v prohlížeči | `/api` JSON `Cache-Control: no-store`; výjimka soubory modelu `private, immutable` (učební obsah, ne osobní údaje, R16) | #17, #14 | návrh |
 | 8.2.2 | V úložišti prohlížeče nejsou citlivá data | Tokeny jen v paměti (R16); v `localStorage` jen nastavení (jazyk, režim) | #21 | návrh |
 | 8.2.2 (v1.1) | IndexedDB: neuložené odpovědi a rozepsané koncepty | `mish-attempts` (R65) a `mish-drafts` (R57) drží jen vlastní odpovědi studenta / rozepsaný obsah učitele pod klíčem `sub`, nikdy token, klíč ani výsledek; fronta ≤ 20 záznamů × 100 odpovědí, smazání po odevzdání, uzavření, `deadline + 15 s`/24 h, koncept po uložení a 7 dnech (T-B10-01, T-B10-02) | V11-2, V11-3 | splněno; zbytek T-V11-R2 (sdílené PC do konce pokusu) |
@@ -227,13 +231,19 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 8.2.3 (v1.1) | Odhlášení smaže data v IndexedDB | `signOut` čeká na `clearLocalData()` (smaže `mish-attempts` i `mish-drafts`, max 500 ms, nikdy nevyhodí); test i s `indexedDB`, který vyhodí výjimku | V11-3 | splněno (e2e odhlášení v `kvizy-offline.feature`); zbytek T-V11-R3 (jiná karta) |
 | 8.3.1 | Citlivá data v těle nebo hlavičce, ne v URL | ID v cestě nejsou osobní údaje; filtry podle jména autora jsou veřejné údaje obsahu; tokeny v hlavičce | #8 | návrh |
 | 8.3.1 (v1.1) | Kód pro zápis jen v těle | `joinGroup` nese kód v těle `POST`, nikdy v URL; pole `autoComplete=off`; kód se nikdy neloguje ani neaudituje (CRS-017) | V11-7, V11-8 | splněno |
+| 8.3.1 (fáze 3) | Pseudonym ani identita v URL | Příjem i přehledy berou identitu z tokenu; období a filtr exportu v těle `POST`; pseudonym nikdy v URL ani v logu (S9) | AN-7, AN-9 | splněno |
 | 8.3.2 | Uživatel může data exportovat a smazat | Výpis a výmaz osobních dat (zástupná operace `/personal-data/**`, #110) | #110 | mezera (M4) |
+| 8.3.2 (fáze 3) | Student vidí svá analytická data, export a výmaz | „Data o mém učení“ v profilu: kategorie, počty, nejstarší záznam, retence (AN-051); port `erase` maže záznamy, námitku i outbox (AN-004), routa výmazu až #110; export pro výzkum jen správce, překlíčovaný (AN-061) | AN-2, AN-8, AN-9 | splněno (přehled, port výmazu); routa výmazu mezera (M4, #110) |
 | 8.3.3 | Jasné informace o zpracování a souhlas | Informační cookie lišta (#68), prohlášení o zpracování (#39, #110); RUM bez souhlasu, protože bez osobních údajů | #68, #39, #110 | mezera (M4) |
+| 8.3.3 (fáze 3) | Informace o zpracování a námitka | Stránka Informace `#analytika-uceni` (zástupná místa `[DOPLNÍ PROVOZOVATEL]` do schválení, #136), námitka v profilu, kterou server ověří při každém příjmu, v souhrnech a v exportu (AN-050, AN-052, AN-9); sběr v produkci vypnutý do schválení pověřencem | AN-8 | splněno (námitka, exit-an); text a schválení mezera (#110, #136) |
 | 8.3.4 | Citlivá data identifikovaná, politika zacházení | Jako 1.8.1 | #110 | mezera (M4) |
+| 8.3.4 (fáze 3) | Klasifikace analytických dat | Pseudonymní osobní údaje o učení, popis pro pověřence v [analytics.md](../analytics.md) (účel, kategorie, retence, kdo co vidí, otevřené otázky); hranice B11 v [analýze hrozeb](threat-model.md#b11--učební-události-prohlížeč--příjem-outbox--analytics-export) | AN-1, AN-10 | návrh (čeká na pověřence, T-AN-R1) |
 | 8.3.5 | Přístup k citlivým datům auditovaný, pokud to vyžaduje předpis | Čtení výsledků cizích studentů se ve v1 neaudituje; rozhodne pověřenec (#110) | #110 | mezera (M4) |
+| 8.3.5 (fáze 3) | Audit přístupu k analytickým datům | Spuštění exportu a změna námitky auditované (AUD-010: iniciátor, období, počet; bez pseudonymu); čtení agregací se neaudituje (bez osobních údajů, k ≥ 5) | AN-8, AN-9 | splněno |
 | 8.3.6 | Citlivé údaje v paměti přepsané po použití | JavaScript neumí spolehlivě přepsat paměť; tokeny krátce žijí | – | odchylka: omezení platformy |
 | 8.3.7 | Šifrování citlivých dat schválenými algoritmy | Disk VM šifruje provozovatel (k dohodě #114), zálohy šifrované (#93); šifrování na úrovni polí ve v1 ne | #93, #114 | mezera (M4) |
 | 8.3.8 | Retence osobních dat a automatické mazání | Doby uchování a úloha výmazu (#110) | #110 | mezera (M4) |
+| 8.3.8 (fáze 3) | Retence analytických dat | TTL 395 dní nad `ts` (AN-003, migrace), předaný outbox 7 dní (mrtvé záznamy outboxu bez TTL, T-AN-R10), export 24 h (AN-063), souhrny bez pseudonymu bez limitu (k ≥ 5); změna retence novou migrací ([runbook](../runbooks/analytics.md#změna-retence-surových-záznamů)) | AN-2, AN-8, AN-9 | splněno (TTL index, úklid exportu); délka retence k potvrzení pověřencem |
 
 ## V9 Komunikace
 

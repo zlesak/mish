@@ -22,6 +22,7 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 | `specs/release-stack.spec.ts` | M1 exit (W11): vydání = commit z `/api/health`, `/api/ping`, PKCE přihlášení alice/bart a token přijatý API | Chromium, jen `@stack` |
 | `perf/smoke.js` | k6 smoke (3 VU, 30 s): shell, `remoteEntry`, `/api/health`, discovery Keycloaku; prahy jen „vše prošlo“ | – |
 | `perf/k6/{exam,zones,bulkhead,search-cap}.js` | **M3-11 (#130), ručně a exkluzivně:** zkouškové (300 VU), kalibrace zón nginx, bulkhead proti 150 MB, měření nestránkovaného hledání; prahy z [nfr.md](../nfr.md) – viz „Zátěž k6“ níže | – |
+| `perf/k6/learning.js` | **AN-10, ručně, souběžně s `exam.js`:** příjem učebních událostí 300 studentů z jedné IP; objem `perf/k6/seed-learning-volume.sh`; postup a prahy v [an-exit.md](an-exit.md) a [nfr.md](../nfr.md) | – |
 
 **Seed dat pro routy s id ze serveru (M2-7):** routa, jejíž parametr je id vytvořené serverem (`/models/:modelId`),
 má v `routes.ts` příklad `seed:<druh>` (dnes `seed:model`). Projekt `warm-up-<prohlížeč>` na stacku v **jednom**
@@ -112,6 +113,9 @@ workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znov
   dostane `401`; po novém stacku soubory smazat (follow-up: klíčovat cache i podle vydání).
 - **Exit v1.1** (`exit-v11.feature`, projekt `exit`): mimo běžnou sadu, běží ručně podle
   [v11-exit.md](v11-exit.md) nad seedem.
+- **Exit analytiky učení** (`exit-an.feature`, projekt `exit`, `--grep @exit-an`): mimo běžnou sadu, běží ručně podle
+  [an-exit.md](an-exit.md) nad seedem, se syntetickými studenty k6 (`seed:analytics`) a s `DOCKER_HOST` na Docker
+  stacku (čte Mongo stacku jen pro čtení, `e2e/lib/stack-db.ts`).
 
 ## Flaky testy v M3 (opravené)
 

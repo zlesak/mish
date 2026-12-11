@@ -84,9 +84,10 @@ export default defineConfig({
       },
     ]),
     {
-      // M2, M3 and v1.1 exit (docs/runbooks/m2-exit.md, m3-exit.md, v11-exit.md): features/exit-m2.feature,
-      // exit-m3.feature and exit-v11.feature on the staging-like stack with the seed of scripts/seed, selected
-      // explicitly (`--project=exit`, add `--grep @exit-v11` for one of them), never part of the usual run.
+      // M2, M3, v1.1 and analytics exit (docs/runbooks/m2-exit.md, m3-exit.md, v11-exit.md, an-exit.md):
+      // features/exit-m2.feature, exit-m3.feature, exit-v11.feature and exit-an.feature on the staging-like stack with
+      // the seed of scripts/seed (exit-an also needs the k6 students and reads the stack's Mongo), selected explicitly
+      // (`--project=exit`, add `--grep @exit-v11` for one of them), never part of the usual run.
       name: 'exit',
       testDir: bddDir,
       testMatch: /\.spec\.js$/,

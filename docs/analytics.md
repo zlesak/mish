@@ -174,3 +174,6 @@ Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-
 8. Stačí zbytková ochrana agregací (k ≥ 5, potlačení u „studia a výsledku“ a dosahu), nebo chcete pásma či šum
    (např. `learnerCount` pod 5 nevracet přesně)? Přijatelné je, že záznamy jsou s přístupem k DB re-identifikovatelné
    (pseudonymizace, ne anonymizace)?
+9. Námitka a export: export po námitce studenta vynechá, ale co bylo předáno dřív, zůstává u příjemce (export nese
+   jen překlíčovaný pseudonym, příjemce studenta nenajde). Má dohoda o použití dat ukládat příjemci něco při námitce
+   podané po předání?
