@@ -165,6 +165,12 @@ describe('result items (R45, R47)', () => {
     const matching = await goToQuestion(4, 'Unanswered');
     expect(within(matching).getByRole('columnheader', { name: t('result.correctMatch') })).toBeTruthy();
     expect(within(matching).getByRole('cell', { name: 'm. gluteus medius' })).toBeTruthy();
+    // #320: the matching table scrolls at 320 px in a named region the keyboard reaches
+    const region = within(matching).getByRole('region', { name: t('result.matchingTable') });
+    expect(region.tabIndex).toBe(0);
+    // named by the table's own caption, like the other tables (the table and the region carry the same name)
+    expect(region.contains(within(matching).getByRole('table', { name: t('result.matchingTable') }))).toBe(true);
+    expect(region.getAttribute('aria-labelledby')).toBe(region.querySelector('caption')?.id);
     const texture = await goToQuestion(6, 'Incorrect');
     await within(texture).findByTestId('viewer');
     // The outline comes only from correctAnswer's letter → that letter's colour in the attempt.

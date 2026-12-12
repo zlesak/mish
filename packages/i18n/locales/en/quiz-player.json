@@ -183,6 +183,7 @@
     "item": "Item",
     "yourMatch": "Your match",
     "correctMatch": "Correct",
+    "matchingTable": "Item matches",
     "acceptable": "Accepted answers: {answers}",
     "exactMatch": "Letter case must match too.",
     "area": "Area {letter}",

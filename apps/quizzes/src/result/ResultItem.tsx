@@ -2,8 +2,9 @@
 // `correctAnswer` – the correct one. Everything comes from the item itself (the question snapshot of the attempt, matched
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
 // from `correctAnswer.letter`). Plain text only (R42, S12).
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useId } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
 import styles from '../player/Player.module.css';
@@ -48,6 +49,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
   const { t } = useTranslation('quiz-player');
   const typeLabel = useTypeLabel();
   const answerText = useAnswerText();
+  const captionId = useId();
   const q = item.question;
   const correct = item.correctAnswer;
   const outcome =
@@ -73,9 +75,14 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         </h2>
       </div>
 
+      {/* A long item or three columns are wider than a phone: the table scrolls in a box the keyboard reaches (#320). */}
       {q.type === 'MATCHING' ? (
-        <div className={styles.tableWrap}>
+        <ScrollRegion aria-labelledby={captionId}>
           <table className={styles.table}>
+            {/* Named like the other tables, by its caption; hidden, the question heading above already says it. */}
+            <caption id={captionId} className={styles.visuallyHidden}>
+              {t('result.matchingTable')}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">{t('result.item')}</th>
@@ -97,7 +104,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       ) : (
         <dl className={styles.answerLine}>
           <dt>{t('result.yourAnswer')}</dt>

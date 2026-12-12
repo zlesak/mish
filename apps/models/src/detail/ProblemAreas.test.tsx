@@ -65,6 +65,15 @@ describe('ProblemAreas in the model detail', () => {
     expect(screen.getByText(t('areas.quizzes', { count: 2 }))).toBeTruthy();
   });
 
+  it('#320: the table scrolls in a region named by its caption that the keyboard reaches', async () => {
+    areas = () => json(result);
+    render(remote(i18n, '/models/m1'));
+    const table = await screen.findByRole('table', { name: t('areas.caption') });
+    const region = screen.getByRole('region', { name: t('areas.caption') });
+    expect(region.contains(table)).toBe(true);
+    expect(region.tabIndex).toBe(0);
+  });
+
   it('every bar repeats a number of the table and is hidden from assistive technology', async () => {
     areas = () => json(result);
     render(remote(i18n, '/models/m1'));

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, Suspense, useId, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import {
@@ -11,6 +11,7 @@ import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { Notification } from '@mish/ui/notification';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
@@ -97,6 +98,8 @@ export function QuizOverviewPage({
 
 function Overview({ overview, basePath, quizId }: { overview: QuizResultsOverview; basePath: string; quizId: string }) {
   const { t } = useTranslation('quiz-results');
+  const distributionId = useId();
+  const questionsId = useId();
   const format = useFormat();
   const percent = (value: number) => format.percentage(value, { maximumFractionDigits: 0 });
   const peak = Math.max(1, ...overview.distribution.map((band) => band.count));
@@ -126,10 +129,12 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
         <h2 id="overview-distribution" className={styles.h2}>
           {t('overview.distribution.title')}
         </h2>
-        {/* On a 320 px screen the table is wider than the page: it scrolls itself, not the page. */}
-        <div className={styles.scroll}>
+        {/* On a 320 px screen the table is wider than the page: it scrolls itself, not the page, and the keyboard reaches it (#320). */}
+        <ScrollRegion aria-labelledby={distributionId}>
           <table className={styles.table}>
-            <caption className={styles.caption}>{t('overview.distribution.caption')}</caption>
+            <caption id={distributionId} className={styles.caption}>
+              {t('overview.distribution.caption')}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">{t('overview.distribution.band')}</th>
@@ -156,16 +161,18 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </section>
 
       <section aria-labelledby="overview-questions" className={styles.section}>
         <h2 id="overview-questions" className={styles.h2}>
           {t('overview.questions.title')}
         </h2>
-        <div className={styles.scroll}>
+        <ScrollRegion aria-labelledby={questionsId}>
           <table className={styles.table}>
-            <caption className={styles.caption}>{t('overview.questions.caption')}</caption>
+            <caption id={questionsId} className={styles.caption}>
+              {t('overview.questions.caption')}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">{t('overview.questions.question')}</th>
@@ -198,7 +205,7 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </section>
 
       <Suspense fallback={null}>

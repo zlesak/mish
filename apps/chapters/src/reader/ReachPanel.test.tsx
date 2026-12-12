@@ -3,6 +3,7 @@
 // a hidden figure (null) that says why instead of showing 0, and the table that carries every number the bars show.
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
@@ -88,6 +89,16 @@ describe('ReachPanel', () => {
     expect(meters[0]!.getAttribute('aria-hidden')).toBe('true');
     expect(meters[0]!.getAttribute('value')).toBe('6');
     expect(meters[0]!.getAttribute('max')).toBe('12');
+  });
+
+  it('#320: the table scrolls in a region named by its caption that Tab reaches (a keyboard user can scroll it at 320 px)', async () => {
+    answer = () => json(sufficient);
+    panel();
+    const table = await screen.findByRole('table', { name: t('reach.caption') });
+    const region = screen.getByRole('region', { name: t('reach.caption') });
+    expect(region.contains(table)).toBe(true);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(region);
   });
 
   it('below 5 students only the count and "Zatím málo dat", no table', async () => {

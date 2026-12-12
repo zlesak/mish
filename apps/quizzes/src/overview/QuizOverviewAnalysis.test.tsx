@@ -124,6 +124,10 @@ describe('"Kvalita otázek"', () => {
     // a negative index is flagged in words, not by sign alone
     expect(within(second).getByText(new RegExp(t('overview.quality.level.negative').slice(0, 12)))).toBeTruthy();
     expect(screen.getByText(t('overview.quality.intro'))).toBeTruthy();
+    // #320: the table scrolls at 320 px in a region named by the caption that the keyboard reaches
+    const region = screen.getByRole('region', { name: t('overview.quality.caption') });
+    expect(region.tabIndex).toBe(0);
+    expect(region.contains(table)).toBe(true);
   });
 
   it('below 10 students the discrimination says "Zatím málo dat" instead of a number', async () => {
@@ -234,8 +238,11 @@ describe('"Studium a výsledek"', () => {
     expect(meters.map((m) => m.getAttribute('value'))).toEqual(['70', '55']);
     for (const m of meters) expect(m.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getByText(t('overview.study.intro'))).toBeTruthy();
-    // 320 px: the table scrolls inside its own wrapper, not the page (as the distribution table)
-    expect(table.parentElement?.className).toMatch(/scroll/);
+    // 320 px: the table scrolls inside its own wrapper, not the page (as the distribution table); #320: a region named by
+    // the caption that the keyboard reaches
+    const region = screen.getByRole('region', { name: t('overview.study.caption') });
+    expect(region.tabIndex).toBe(0);
+    expect(region.contains(table)).toBe(true);
   });
 
   it('a group below 5 (the API sends null) is "Zatím málo dat", no table, no zero', async () => {

@@ -105,6 +105,10 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     ).toBe('/informace#analytika-uceni');
     expect(await within(panel).findByText(t('collection', { state: 'all' }))).toBeTruthy();
     const table = within(panel).getByRole('table', { name: t('records.caption') });
+    // the table scrolls at 320 px in a region named by its caption that the keyboard reaches (#320)
+    const box = within(panel).getByRole('region', { name: t('records.caption') });
+    expect(box.tabIndex).toBe(0);
+    expect(box.contains(table)).toBe(true);
     const rows = within(table)
       .getAllByRole('row')
       .slice(1)

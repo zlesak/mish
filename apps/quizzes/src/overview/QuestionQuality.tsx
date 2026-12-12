@@ -1,7 +1,8 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useGetQuiz, type Question } from '@mish/api-client/quizzes';
 import type { QuizResultsOverview, QuizResultsOverviewQuestionsItem } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import { DETAIL_MIN_STUDENTS, DISCRIMINATION_MIN_STUDENTS, discriminationLevel } from './quality';
 import styles from './Overview.module.css';
 
@@ -22,6 +23,7 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const captionId = useId();
   // The options' texts only when a detail is open: the overview carries option ids, not their words.
   const quiz = useGetQuiz(quizId, { query: { enabled: open.size > 0, retry: false } });
   const toggle = (id: string) =>
@@ -40,9 +42,11 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
       <p className={styles.note}>{t('overview.quality.intro')}</p>
       <p className={styles.note}>{t('overview.quality.basis', { count: students })}</p>
       <p className={styles.note}>{t('overview.quality.levelHint')}</p>
-      <div className={styles.scroll}>
+      <ScrollRegion aria-labelledby={captionId}>
         <table className={styles.table}>
-          <caption className={styles.caption}>{t('overview.quality.caption')}</caption>
+          <caption id={captionId} className={styles.caption}>
+            {t('overview.quality.caption')}
+          </caption>
           <thead>
             <tr>
               <th scope="col">{t('overview.quality.question')}</th>
@@ -129,7 +133,7 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </section>
   );
 }

@@ -63,10 +63,6 @@
   line-height: var(--mish-text-h3-line-height);
 }
 
-.scroll {
-  overflow-x: auto;
-}
-
 .table {
   inline-size: 100%;
   border-collapse: collapse;

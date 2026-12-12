@@ -63,6 +63,9 @@ export const singletons = Object.freeze({
   '@mish/ui/progress': '@mish/ui',
   '@mish/ui/check-panel': '@mish/ui',
   '@mish/ui/select-dialog': '@mish/ui',
+  // A table wider than the screen that the keyboard can scroll (#320): the teachers' overviews, the student's quiz
+  // result and the profile; all lazy routes or panels, loaded with them.
+  '@mish/ui/scroll-region': '@mish/ui',
   // Editors only (V11-2, #67): the leave dialog and the local draft; not on any listing or detail route.
   '@mish/ui/leave-guard': '@mish/ui',
   '@mish/ui/local-draft': '@mish/ui',

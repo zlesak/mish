@@ -1,0 +1,11 @@
+/* #320: a box that scrolls sideways what is wider than the screen and that the keyboard reaches (see ScrollRegion.tsx).
+   The ring is drawn here too, not only by the global :focus-visible rule, so it stays if that rule changes. */
+.scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.scroll:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
