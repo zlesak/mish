@@ -11,12 +11,14 @@ import styles from './ProfilePage.module.css';
 
 /** "Moje studium" (AN-6) is its own chunk: the profile loads without the API client of analytics. */
 const MyStudy = lazy(() => import('./MyStudy'));
+/** "Data o mém učení" with the objection (AN-8): its own chunk too. */
+const LearningData = lazy(() => import('./LearningData'));
 
 /**
  * Můj profil (#62 for v1): the account (name only: neither roles nor the identity provider's account console are shown or
  * linked to), appearance and language (remembered in this browser) and sign-out, and for a student "Moje studium"
- * (AN-6). A teacher or an admin has none: the learning records of their own use are never made (AN-012), so it would
- * only ever be empty.
+ * (AN-6) and "Data o mém učení" with the objection (AN-8). A teacher or an admin has neither: the learning records of
+ * their own use are never made (AN-012), so they would only ever be empty.
  */
 export function ProfilePage() {
   const { t, i18n } = useTranslation('shell');
@@ -41,6 +43,12 @@ export function ProfilePage() {
         {learner ? (
           <Suspense fallback={<Skeleton label={t('profile.study.loading')} rows={3} />}>
             <MyStudy />
+          </Suspense>
+        ) : null}
+
+        {learner ? (
+          <Suspense fallback={<Skeleton label={t('profile.data.loading')} rows={3} />}>
+            <LearningData />
           </Suspense>
         ) : null}
 

@@ -636,6 +636,9 @@ importers:
       '@mish/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@mish/learning':
+        specifier: workspace:*
+        version: link:../../packages/learning
       '@mish/rum':
         specifier: workspace:*
         version: link:../../packages/rum

@@ -103,15 +103,24 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Správce | všechny agregace, export pro výzkum | export auditovaný, překlíčovaný (pseudonymy i id statementů), jen správce, který ho spustil, ho stáhne |
 | Nikdo | aktivita konkrétního studenta (co četl, jak dlouho) | taková operace v aplikaci neexistuje (zbytková rizika agregací viz Rizika) |
 
-Studenti s námitkou se do žádné agregace nezapočítají a **export pro výzkum** neobsahuje žádný jejich záznam (AN-052).
+Studenti s námitkou se do žádné agregace nezapočítají a **export pro výzkum** neobsahuje žádný jejich záznam (AN-052). Dotazy nad surovými záznamy je vynechají při každém volání;
+uložené měsíční souhrny se po podané námitce přepočítají (námitka zařadí běh souhrnu do fronty workeru, nikdy ne
+v požadavku, a sdílí ho s denním během – v celém clusteru běží nebo čeká nejvýš jeden; každý běh přepočítá uzavřený
+měsíc, jehož souhrn ještě neviděl nejnovější platnou námitku). Přepočítat jde
+jen měsíce, jejichž surové záznamy ještě drží retence (13 měsíců): souhrn staršího měsíce už nejde spočítat znovu
+a zůstává, jak je – jsou to jen počty bez pseudonymu za skupiny aspoň pěti studentů. U nejstaršího, retencí už
+zčásti smazaného měsíce přepočet započítá jen záznamy, které zbyly. Zpětvzetí námitky souhrny nepřepočítává.
 
 ## Práva studenta
 
 - **Informace a přístup (čl. 13–15):** v profilu „Data o mém učení“ vidí kategorie a počty svých záznamů, retenci
   a stav sběru (AN-8); odstavec na stránce Informace (text schvaluje #136).
-- **Námitka (čl. 21):** přepínačem v profilu. Od té chvíle se z jeho prohlížeče nic neposílá a server nic nepřijme,
-  a student se **vynechá ze všech agregací i z exportu pro výzkum celý** (i se staršími záznamy; export, který už
-  běží nebo byl stažen, to nezmění – platí od dalšího exportu). Námitku jde vzít zpět. Otázka pro
+- **Námitka (čl. 21):** přepínačem v profilu („Data o mém učení“). Od té chvíle se z jeho prohlížeče nic neposílá a
+  server nic nepřijme, a student se **vynechá ze všech agregací celý** (i se staršími záznamy) **i z exportu pro výzkum** (export, který už běží nebo byl stažen, to nezmění – platí
+  od dalšího exportu). Námitku jde vzít zpět;
+  záznam o námitce se tím smaže (drží se jen po dobu námitky) a změna se zapíše do auditu (`analytics.objection`,
+  bez pseudonymu). Sběrač v téže kartě přestane posílat hned, bez obnovení stránky; jiná už otevřená karta může do
+  obnovení dávky posílat dál, ale server je od studenta s námitkou nepřijme (ověřuje ji při každém příjmu). Otázka pro
   pověřence: má námitka zastavit i T1 (server), nebo jen T2 a agregace? Dnes: T1 se dál zapisuje, ale do ničeho se
   nezapočítá; po rozhodnutí jde T1 při námitce také vypnout.
 - **Výmaz (čl. 17):** výmaz osobních dat (port `erase`, spouští #110) smaže záznamy, námitku i čekající záznamy

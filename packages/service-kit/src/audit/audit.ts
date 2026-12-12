@@ -31,6 +31,8 @@ export interface AuditEvent {
    * many records were in it. Typed on purpose (no free-form map), so nothing personal can ride along.
    */
   readonly scope?: AuditScope;
+  /** The new state of a learner's objection to analytics (AUD-010): a boolean, never the pseudonym it is stored under. */
+  readonly objection?: boolean;
 }
 
 export interface AuditScope {
@@ -92,6 +94,7 @@ export class AuditLog {
       }
       if (event.scope.count !== undefined) fields['mish.scope.count'] = event.scope.count;
     }
+    if (event.objection !== undefined) fields['mish.analytics.objection'] = event.objection;
     this.logger.info(fields, `audit ${fields['event.action'] as string} ${event.outcome}`);
   }
 }

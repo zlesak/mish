@@ -1,11 +1,14 @@
-// Steps of features/analytika-prohlizec.feature (AN-7): the browser collector of learning events against the stack, seen
-// through the page's network log. The seeded chapter and model come from the warm-up (`seed:chapter`, `seed:model`).
+// Steps of features/analytika-prohlizec.feature (AN-7, AN-8): the browser collector of learning events against the stack,
+// seen through the page's network log. The seeded chapter and model come from the warm-up (`seed:chapter`, `seed:model`).
+// The objection scenario (AN-8) was written without a stack: NOT RUN locally, to be verified by the first CI run.
 import { expect, type Page, type Request } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
 import type { TestUser } from '../lib/keycloak';
+import { apiAs } from '../lib/api';
 import { modelRendered, sceneCanvas } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
 
 interface Batch {
   release: string;
@@ -18,23 +21,37 @@ interface Learning {
   sent: { at: number; request: Request }[];
   /** The seeded chapter, once opened. */
   chapterId?: string;
+  /** What GET /api/analytics/me/data answered about the objection, in order (AN-8). */
+  objection: unknown[];
+  /** How many times the page asked for /release.json: the collector's loader runs only with no objection (AN-8). */
+  releaseAsked: number;
 }
 
 const test = base.extend<{ learning: Learning }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
-  learning: async ({}, use) => use({ openedAt: 0, sent: [] }),
+  learning: async ({}, use) => use({ openedAt: 0, sent: [], objection: [], releaseAsked: 0 }),
 });
 export { test };
 
-const { Given, When, Then } = createBdd(test);
+const { Given, When, Then, After } = createBdd(test);
 
 const INGEST = '/api/learning-events';
+const ME_DATA = '/api/analytics/me/data';
 const body = (r: Request) => r.postDataJSON() as Batch;
 const progressBar = (page: Page) => page.getByRole('navigation', { name: /^Podkapitoly: / });
 
 function record(page: Page, learning: Learning) {
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === INGEST) learning.sent.push({ at: Date.now(), request });
+    const path = new URL(request.url()).pathname;
+    if (path === INGEST) learning.sent.push({ at: Date.now(), request });
+    if (path === '/release.json') learning.releaseAsked++;
+  });
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname !== ME_DATA || response.request().method() !== 'GET') return;
+    void response
+      .json()
+      .then((b: { objection?: { objection?: unknown } }) => learning.objection.push(b.objection?.objection))
+      .catch(() => learning.objection.push(`status ${response.status()}`));
   });
 }
 
@@ -165,4 +182,71 @@ Then('neodejde žádná dávka učebních událostí', async ({ page, learning }
   // The hide send is immediate (fetch keepalive right in visibilitychange); a short wait covers a slow loader.
   await page.waitForTimeout(3_000);
   expect(learning.sent).toEqual([]);
+});
+
+// ------------------------------------------------------------------------------------------- AN-8: the objection
+
+const PREFERENCES = '/api/analytics/me/preferences';
+const objectionBox = (page: Page) =>
+  page
+    .getByRole('region', { name: catalogText('shell:profile.data.title') })
+    .getByRole('checkbox', { name: catalogText('shell:profile.data.objection.label') });
+
+/** Client-side navigation (React Router listens to popstate): the page, its remotes and their collectors stay loaded. */
+async function navigateInApp(page: Page, path: string) {
+  await page.evaluate((to) => {
+    window.history.pushState({}, '', to);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+}
+
+After({ tags: '@namitka' }, async () => {
+  // bart is shared by every scenario: never leave his objection standing (the server would drop his batches).
+  const api = await apiAs('bart');
+  try {
+    await api.put(PREFERENCES, { data: { objection: false } });
+  } finally {
+    await api.dispose();
+  }
+});
+
+When('v aplikaci přejde do profilu a zaškrtne námitku proti sběru', async ({ page, learning }) => {
+  // Not vacuous (DEVCR-AN-8 #4): the chapter's collector was running before the objection – the server said "no
+  // objection" and the loader asked for release.json (it does so only then). Otherwise "no batch" proves nothing.
+  await expect.poll(() => learning.objection, { timeout: 15_000 }).toContain(false);
+  await expect.poll(() => learning.releaseAsked, { timeout: 15_000 }).toBeGreaterThan(0);
+  // A marker that a reload would lose (checked at the end).
+  await page.evaluate(() => Object.assign(window, { __mishNoReload: true }));
+  await navigateInApp(page, '/profil');
+  const box = objectionBox(page);
+  await expect(box).not.toBeChecked();
+  const saved = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === PREFERENCES && r.request().method() === 'PUT',
+  );
+  // click(), not check(): the box is controlled by the server's answer, so it ticks only after the PUT – Playwright's
+  // check() asserts the state right after the click and fails on slower engines (firefox, webkit)
+  await box.click();
+  expect((await saved).status()).toBe(200);
+  await expect(box).toBeChecked();
+});
+
+When('se v aplikaci vrátí ke kapitole', async ({ page, learning }) => {
+  await navigateInApp(page, `/chapters/${learning.chapterId}`);
+  await expect(progressBar(page)).toBeVisible();
+});
+
+Then('stránka se mezitím neobnovila', async ({ page }) => {
+  expect(await page.evaluate(() => (window as { __mishNoReload?: boolean }).__mishNoReload)).toBe(true);
+});
+
+Then('po zpětvzetí námitky v profilu je přepínač zase nezaškrtnutý', async ({ page }) => {
+  await navigateInApp(page, '/profil');
+  const box = objectionBox(page);
+  await expect(box).toBeChecked();
+  const withdrawn = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === PREFERENCES && r.request().method() === 'PUT',
+  );
+  await box.click();
+  expect((await withdrawn).status()).toBe(200);
+  await expect(box).not.toBeChecked();
 });

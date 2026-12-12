@@ -433,6 +433,68 @@ describe('monthly rollup (R70, R73)', () => {
     });
   });
 
+  it('AN-052 (P1): 5 learners in a closed month, 1 with an objection → 4 learners: no row, the marker has no counts', async () => {
+    const five = learners(5, 'objecting');
+    await statements().insertMany(five.map((k) => quizCompletion(k, 'quiz-obj', 1)));
+    await t.db
+      .collection(PREFERENCES_COLLECTION)
+      .insertOne({ _id: five[2] as never, objection: true, updated: new Date() });
+    await rollupMonth(t.db, monthKey(CLOSED));
+    expect(await t.db.collection(ROLLUPS_COLLECTION).countDocuments({ id: 'quiz-obj' })).toBe(0);
+    expect(
+      await t.db.collection<RollupDocument>(ROLLUPS_COLLECTION).findOne({ _id: `${monthKey(CLOSED)}:month:all` }),
+    ).toMatchObject({ learners: null, statements: null });
+    // with 6 learners the objector still does not count: learners 5, statements 5
+    await statements().insertOne(quizCompletion(learnerKey('objecting-extra', KEY), 'quiz-obj', 1));
+    await rollupMonth(t.db, monthKey(CLOSED));
+    expect(await t.db.collection<RollupDocument>(ROLLUPS_COLLECTION).findOne({ id: 'quiz-obj' })).toMatchObject({
+      learners: 5,
+      statements: 5,
+    });
+    expect(
+      await t.db.collection<RollupDocument>(ROLLUPS_COLLECTION).findOne({ _id: `${monthKey(CLOSED)}:month:all` }),
+    ).toMatchObject({ learners: 5, statements: 5 });
+  });
+
+  it('AN-052: an objection raised after a month was rolled up makes the next run compute it again without the learner', async () => {
+    const five = learners(5, 'later');
+    await statements().insertMany(five.map((k) => quizCompletion(k, 'quiz-later', 1)));
+    // an older objection of someone else: only the NEWEST objection decides whether a marker is current
+    await t.db.collection(PREFERENCES_COLLECTION).insertOne({
+      _id: learnerKey('long-ago', KEY) as never,
+      objection: true,
+      updated: new Date(Date.now() - 86_400_000),
+    });
+    expect(await runRollup(t.db, T0)).toContain(monthKey(CLOSED));
+    expect(await t.db.collection(ROLLUPS_COLLECTION).countDocuments({ id: 'quiz-later' })).toBe(1);
+    expect(await runRollup(t.db, T0)).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await t.db
+      .collection(PREFERENCES_COLLECTION)
+      .insertOne({ _id: five[0] as never, objection: true, updated: new Date() });
+    expect(await runRollup(t.db, T0)).toContain(monthKey(CLOSED));
+    expect(await t.db.collection(ROLLUPS_COLLECTION).countDocuments({ id: 'quiz-later' })).toBe(0);
+    // computed after the objection: current again, nothing more to do
+    expect(await runRollup(t.db, T0)).toEqual([]);
+  });
+
+  it('AN-052 (window): an objection written after the run read the objectors, dated before it, makes the month stale', async () => {
+    const five = learners(5, 'window');
+    await statements().insertMany(five.map((k) => quizCompletion(k, 'quiz-window', 1)));
+    expect(await runRollup(t.db, T0)).toContain(monthKey(CLOSED));
+    const marker = () =>
+      t.db.collection<RollupDocument>(ROLLUPS_COLLECTION).findOne({ _id: `${monthKey(CLOSED)}:month:all` });
+    expect((await marker())?.objectionsUpTo).toBeNull();
+    // The API took `updated` before the run started and wrote the objection after the run had read the objectors: the
+    // objection is older than `computedAt`, yet the run did not see it.
+    const updated = new Date(((await marker())?.computedAt as Date).getTime() - 60_000);
+    await t.db.collection(PREFERENCES_COLLECTION).insertOne({ _id: five[1] as never, objection: true, updated });
+    expect(await runRollup(t.db, T0)).toContain(monthKey(CLOSED));
+    expect(await t.db.collection(ROLLUPS_COLLECTION).countDocuments({ id: 'quiz-window' })).toBe(0);
+    expect((await marker())?.objectionsUpTo).toEqual(updated);
+    expect(await runRollup(t.db, T0)).toEqual([]);
+  });
+
   it('runs as the queue job `analytics-rollup` on the worker (clock of the module)', async () => {
     await statements().insertMany(learners(5, 'student').map((k) => quizCompletion(k, 'quiz-job', 1)));
     await app.get(JobQueue).enqueue({ kind: ROLLUP_JOB, payload: {} });

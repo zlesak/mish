@@ -14,6 +14,11 @@ export function InfoPage() {
   const sections: { id: InfoSection; title: string; text: string }[] = [
     { id: 'pristupnost', title: t('info.accessibility'), text: t('info.accessibilityText') },
     { id: 'osobni-udaje', title: t('info.privacy'), text: t('info.privacyText') },
+    // AN-8 (ADR 0008 R74): learning analytics, linked from the profile's "Data o mém učení"; final text #136 (M4).
+    // "13 měsíců" in the text is ANALYTICS_RAW_RETENTION_DAYS (395, apps/api analytics/statements.ts) written out: the
+    // page is public and prerendered, so it does not ask the API. A change of the retention (#110) changes this text.
+    // The signed-in student sees the configured value in the profile (`retentionDays` of getMyLearningData).
+    { id: 'analytika-uceni', title: t('info.analytics'), text: t('info.analyticsText') },
     { id: 'cookies', title: t('info.cookies'), text: t('info.cookiesText') },
     { id: 'licence', title: t('info.licences'), text: t('info.licencesText') },
     { id: 'dokumentace', title: t('info.docs'), text: t('info.docsText') },

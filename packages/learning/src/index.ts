@@ -2,20 +2,78 @@ import { useEffect, useState } from 'react';
 import { getAccessToken, useAuth } from '@mish/auth';
 import { flagValue, useFlag } from '@mish/flags/web';
 import type { LearningCollector } from './collector';
+import { LEARNING_PREFERENCES_EVENT, type LearningPreferencesDetail } from './signal';
 
 /**
  * @mish/learning (T2, ADR 0008 R78): what a remote imports statically is only this file (the hook and the loader,
  * a few hundred bytes); the collector is a separate chunk fetched the first time the hook runs with
  * `analytics.client` on, for a signed-in student. Bundled into each remote that uses it (chapters, models, quizzes),
- * never into the shell and never an MF shared module (`@mish/mf-config` does not list it), so it adds nothing to
- * the shared JS of any route. One collector per remote bundle and page.
+ * never an MF shared module (`@mish/mf-config` does not list it), so it adds nothing to the shared JS of any route. The
+ * shell imports only `./signal` (a few dozen bytes, no fetch, no React): this file and the collector never reach it.
+ * One collector per remote bundle and page.
  *
- * The objection (R74, AN-050) is enforced by the server on every batch; the client check against
- * `GET /analytics/me/data` comes with AN-8.
+ * The objection (R74, AN-050, AN-8) is enforced by the server on every batch; the client respects it too, so nothing is
+ * sent in vain: the collector loads only when `GET /api/analytics/me/data` says there is none, and a change announced
+ * by the profile (`./signal`) stops or starts it at once, without a reload. An unknown state (the request failed)
+ * counts as an objection: nothing is sent, and the next page that needs the collector asks again.
  */
 export type { LearningCollector, LearningEvent, VisibleTimer } from './collector';
 
 let loading: Promise<LearningCollector | null> | undefined;
+
+/** The objection of the signed-in learner as this page knows it: null = not known (yet). */
+let objected: boolean | null = null;
+/** Whose objection it is (a different user on the same page asks again). */
+let objectedSub: string | null = null;
+let asking: Promise<void> | undefined;
+const watchers = new Set<() => void>();
+let listening = false;
+
+function storeObjection(value: boolean | null): void {
+  objected = value;
+  for (const watch of watchers) watch();
+}
+
+/** Listens once per page (per bundle) for the profile's announcement (AN-8). */
+function listen(): void {
+  if (listening) return;
+  listening = true;
+  window.addEventListener(LEARNING_PREFERENCES_EVENT, (event) => {
+    const objection = (event as CustomEvent<LearningPreferencesDetail>).detail?.objection;
+    storeObjection(typeof objection === 'boolean' ? objection : null);
+  });
+}
+
+/** Asks the server once per page for the objection of `sub` (the token's user: the route takes no id). */
+function askObjection(sub: string): Promise<void> {
+  if (objectedSub !== sub) {
+    objectedSub = sub;
+    objected = null;
+    asking = undefined;
+  }
+  if (objected !== null) return Promise.resolve();
+  asking ??= (async () => {
+    const token = await getAccessToken();
+    const res =
+      token === null
+        ? null
+        : await fetch('/api/analytics/me/data', {
+            credentials: 'omit',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+    const body: unknown = res?.ok ? await res.json() : null;
+    const objection = (body as { objection?: { objection?: unknown } } | null)?.objection?.objection;
+    // A late answer never wins: not over an announcement made while it was in flight (the profile saved a newer
+    // state), not for a user who is no longer the one signed in on this page.
+    if (objectedSub === sub && objected === null && typeof objection === 'boolean') storeObjection(objection);
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      // Asked again by the next page that needs it when the answer was no answer (fail closed until then).
+      if (objected === null) asking = undefined;
+    });
+  return asking;
+}
 
 /** The release this page was loaded from (`release.json`, MF-04); a dev server has none and then nothing starts. */
 async function release(): Promise<string | null> {
@@ -33,7 +91,8 @@ export function loadLearningCollector(): Promise<LearningCollector | null> {
     return createLearningCollector({
       release: version,
       getToken: getAccessToken,
-      enabled: () => flagValue('analytics.client'),
+      // Read before every send: an objection announced a second ago drops what is queued (AN-050, AN-8).
+      enabled: () => flagValue('analytics.client') && objected === false,
     });
   })().catch(() => null);
   return loading;
@@ -41,8 +100,8 @@ export function loadLearningCollector(): Promise<LearningCollector | null> {
 
 /**
  * The page's collector for a hook, or `null`: flag `analytics.client` off (R74), not signed in, not a student (the matrix
- * would refuse the batch), or a teacher or an admin (AN-012: their events are not recorded, so they are not sent
- * either; the server drops them anyway).
+ * would refuse the batch), a teacher or an admin (AN-012: their events are not recorded, so they are not sent either;
+ * the server drops them anyway), or a learner with an objection or whose objection is not known (AN-050, AN-8).
  */
 export function useLearningCollector(): LearningCollector | null {
   const on = useFlag('analytics.client');
@@ -52,8 +111,24 @@ export function useLearningCollector(): LearningCollector | null {
     user.roles.includes('student') &&
     !user.roles.includes('teacher') &&
     !user.roles.includes('admin');
+  const sub = student ? user.id : null;
   const [collector, setCollector] = useState<LearningCollector | null>(null);
-  const active = on && student;
+  const [objection, setObjection] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!on || sub === null) return;
+    let alive = true;
+    const sync = (): void => {
+      if (alive) setObjection(objectedSub === sub ? objected : null);
+    };
+    listen();
+    watchers.add(sync);
+    void askObjection(sub).then(sync);
+    return () => {
+      alive = false;
+      watchers.delete(sync);
+    };
+  }, [on, sub]);
+  const active = on && sub !== null && objection === false;
   useEffect(() => {
     if (!active) return;
     let alive = true;
@@ -67,8 +142,11 @@ export function useLearningCollector(): LearningCollector | null {
   return active ? collector : null;
 }
 
-/** Tests: forget the loaded collector. */
+/** Tests: forget the loaded collector and the objection. */
 export function resetLearningCollector(): void {
   void loading?.then((c) => c?.stop());
   loading = undefined;
+  objected = null;
+  objectedSub = null;
+  asking = undefined;
 }

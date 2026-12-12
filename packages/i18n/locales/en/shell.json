@@ -47,7 +47,9 @@
     "accessibility": "Accessibility statement",
     "accessibilityText": "The University of Hradec Králové is committed to making MISH accessible in accordance with Act No. 99/2019 Coll. on the accessibility of websites and mobile applications and Decree No. 515/2020 Coll. Compliance status, inaccessible content, date of preparation and review: [TO BE COMPLETED BY THE OPERATOR]. Feedback: [OPERATOR CONTACT]. If you get no answer, you can turn to the supervisory authority.",
     "privacy": "Privacy",
-    "privacyText": "Controller: University of Hradec Králové, [ADDRESS]. Data protection officer: [DPO CONTACT]. We process the name and role from sign-in and quiz results for teaching. Legal basis, retention, recipients and your rights: [TO BE COMPLETED BY THE OPERATOR].",
+    "privacyText": "Controller: University of Hradec Králové, [ADDRESS]. Data protection officer: [DPO CONTACT]. We process the name and role from sign-in and quiz results for teaching; records about learning are described under Learning analytics. Legal basis, retention, recipients and your rights: [TO BE COMPLETED BY THE OPERATOR].",
+    "analytics": "Learning analytics",
+    "analyticsText": "To improve quizzes and study texts and to let students see what to revise, MISH records how you use it for learning: opening and finishing chapters and quiz attempts, and, when it is switched on, reading time and model viewing from your browser. The records carry a pseudonym instead of your name. Teachers see only summaries of groups of at least five students, never what one person did, and analytics is not used for grading. The records delete themselves after 13 months. In your profile, under My learning data, you can see what has been recorded about you and object to the collection. Legal basis, retention, recipients and your other rights: [TO BE COMPLETED BY THE OPERATOR].",
     "cookies": "Cookies",
     "cookiesText": "The application uses only the necessary sign-in cookies (the session in the university sign-in system). While you sign in it keeps the sign-in state briefly in the browser's session storage (sessionStorage, removed after sign-in), and it keeps your appearance and language choice and that you have seen the cookie notice in browser storage. It uses no analytics or advertising cookies, so it asks for no consent.",
     "licences": "Licences and authorship",
@@ -197,6 +199,40 @@
         "counts": "Chapters in progress: {inProgress} · chapters finished: {completed}",
         "empty": "Once you start reading or finish your first quiz, an overview and tips on what to review will show up here.",
         "more": "All of My studies"
+      }
+    },
+    "data": {
+      "title": "My learning data",
+      "lead": "So that teachers can improve quizzes and study texts and you can see what to revise, MISH records how you use it for learning. The records carry a pseudonym instead of your name. Teachers see only summaries of groups of at least five students, never records of what you read or viewed (they see the results of their own quizzes as before).",
+      "infoLink": "Details about learning analytics on the About page",
+      "loading": "Loading my learning data",
+      "error": {
+        "title": "My learning data could not be loaded",
+        "text": "The rest of the profile works. Please try again.",
+        "retry": "Try again"
+      },
+      "collection": "{state, select, off {Collection is off: nothing new about your learning is recorded.} objection {Your objection stands: your browser sends nothing and you are not counted in summaries.} server {Only what the server sees when you act is recorded (opening chapters, quiz attempts). Your browser sends nothing.} other {What the server sees when you act is recorded, and what your browser sends (reading time, model viewing).}}",
+      "records": {
+        "title": "What has been recorded about me",
+        "caption": "My records by kind",
+        "kind": "Kind of record",
+        "source": "Source",
+        "count": "Count",
+        "none": "There is no record about you yet.",
+        "oldest": "The oldest record is from {date}.",
+        "retention": "Every record deletes itself {days, plural, one {# day} other {# days}} after it was made."
+      },
+      "category": "{category, select, chapterOpened {Chapter opened} subchapterCompleted {Subchapter read to the end} quizAttempted {Quiz attempt started} quizCompleted {Quiz attempt finished (result and answers, no free text)} subchapterDwell {Subchapter reading time} modelView {Model viewed (time, number of turns and zooms)} areaSelect {Area picked on a model} other {Other record}}",
+      "tier": "{tier, select, T1 {server} other {browser}}",
+      "objection": {
+        "title": "Objection to collection",
+        "label": "I object to the collection of data about my use (objection)",
+        "effect": "After you object, your browser stops sending reading and model-viewing data and the server does not accept it from you. You are not counted in teachers' summaries, not even with older records. Quizzes, their results and My studies keep working; records made on the server are still stored for teaching but are not counted in summaries. You can take the objection back at any time.",
+        "since": "The objection applies since {date}.",
+        "saving": "Saving the change…",
+        "saved": "The objection is saved. Your browser no longer sends anything and you are not counted in summaries.",
+        "withdrawn": "The objection is taken back.",
+        "failed": "The change could not be saved. Please try again."
       }
     }
   },

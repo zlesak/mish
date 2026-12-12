@@ -154,6 +154,9 @@ describe('api app', () => {
         // AN-9: the research export lives in LearningExportModule
         'startLearningExport',
         'downloadLearningExport',
+        // AN-8: "Data o mém učení" and the objection, also in AnalyticsMeModule
+        'getMyLearningData',
+        'updateMyLearningPreferences',
       ]),
     );
     const apiDir = path.resolve(__dirname, '../../../docs/api');

@@ -68,8 +68,15 @@ describe('Moje studium in the profile (AN-6)', () => {
     const study = await section();
     expect(within(study).getByRole('heading', { level: 2, name: t('title') })).toBeTruthy();
     expect(within(study).getByText(t('lead'))).toBeTruthy();
+    // "Data o mém učení" (AN-8) is its own lazy chunk: wait for it before reading the order, or a slow runner sees 3
+    await screen.findByRole('heading', { level: 2, name: i18n.t('shell:profile.data.title') });
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual([i18n.t('shell:profile.account'), t('title'), i18n.t('shell:profile.settings')]);
+    expect(headings).toEqual([
+      i18n.t('shell:profile.account'),
+      t('title'),
+      i18n.t('shell:profile.data.title'),
+      i18n.t('shell:profile.settings'),
+    ]);
     await vi.waitFor(() => expect(api.requests('/api/analytics/me/summary')).toHaveLength(1));
     expect([...api.requests('/api/analytics/me/summary')[0]!.searchParams.keys()]).toEqual([]);
   });

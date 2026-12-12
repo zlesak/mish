@@ -54,6 +54,8 @@ const IMPLEMENTED = new Set<string>([
   'getMyLearningSummary', // AN-6
   'startLearningExport', // AN-9
   'downloadLearningExport',
+  'getMyLearningData', // AN-8
+  'updateMyLearningPreferences',
 ]);
 
 describe('phase 3 matrix and contract (ADR 0008)', () => {

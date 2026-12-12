@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { LEARNING_PREFERENCES_EVENT } from '@mish/learning/signal';
+import { json, problem, studySummary } from '../dashboard/fake-api';
+import { freshAuth, tokensFor } from '../test/auth';
+
+// "Data o mém učení" in the profile (AN-8, ADR 0008 R74; AN-050, AN-051): the student sees what is recorded, how much
+// and for how long, and can object. The page holds no privacy logic (the server stores and enforces the objection), so
+// these tests feed it the contract's shapes, toggle the objection and check what is sent, what is shown and that the
+// collectors of the page are told (the window event of @mish/learning/signal) only after the server saved the change.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
+let i18n: I18n;
+const DATA = '/api/analytics/me/data';
+const PREFS = '/api/analytics/me/preferences';
+
+const learningData = (over: Record<string, unknown> = {}) => ({
+  collection: { collect: true, client: true },
+  objection: { objection: false, since: null },
+  retentionDays: 395,
+  oldestRecord: '2026-11-02T09:00:00Z',
+  categories: [
+    { category: 'chapterOpened', tier: 'T1', count: 3 },
+    { category: 'subchapter-completed', tier: 'T1', count: 0 },
+    { category: 'quiz-attempted', tier: 'T1', count: 2 },
+    { category: 'quiz-completed', tier: 'T1', count: 1 },
+    { category: 'subchapterDwell', tier: 'T2', count: 1250 },
+    { category: 'model-view', tier: 'T2', count: 0 },
+    { category: 'area-select', tier: 'T2', count: 0 },
+  ],
+  ...over,
+});
+
+let data: () => Response;
+let save: (body: { objection: boolean }) => Response | Promise<Response>;
+const calls: { method: string; path: string; body: unknown; search: string }[] = [];
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
+  calls.push({ method, path: url.pathname, body, search: url.search });
+  if (url.pathname === DATA) return data();
+  if (url.pathname === PREFS && method === 'PUT') return save(body as { objection: boolean });
+  if (url.pathname === '/api/analytics/me/summary') return json(studySummary());
+  return problem(404, 'NOT_FOUND');
+});
+const announced: boolean[] = [];
+const onAnnounce = (event: Event) => announced.push((event as CustomEvent<{ objection: boolean }>).detail.objection);
+
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell'] });
+});
+beforeEach(() => {
+  data = () => json(learningData());
+  save = ({ objection }) => json({ objection, since: objection ? '2026-12-11T08:30:00Z' : null });
+  calls.length = 0;
+  announced.length = 0;
+  window.addEventListener(LEARNING_PREFERENCES_EVENT, onAnnounce);
+  vi.resetModules();
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  window.removeEventListener(LEARNING_PREFERENCES_EVENT, onAnnounce);
+  fetchSpy.mockClear();
+  vi.unstubAllGlobals();
+});
+
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:profile.data.${key}`, values);
+
+async function renderProfile(roles: string[] = ['student']) {
+  const setup = await freshAuth(tokensFor('bart-sub', roles, 'Bart'));
+  vi.stubGlobal('fetch', fetchSpy);
+  const { ProfilePage } = await import('./ProfilePage');
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/profil']}>
+          <ProfilePage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+  await act(() => setup.client.restore());
+}
+const section = () => screen.findByRole('region', { name: t('title') });
+const checkbox = async () => within(await section()).findByRole('checkbox', { name: t('objection.label') });
+const requests = (p: string, method = 'GET') => calls.filter((c) => c.path === p && c.method === method);
+
+describe('Data o mém učení in the profile (AN-8)', () => {
+  it('AN-051: a student sees why, a link to Informace, the collection state and a table of record kinds with counts', async () => {
+    await renderProfile();
+    const panel = await section();
+    expect(within(panel).getByRole('heading', { level: 2, name: t('title') })).toBeTruthy();
+    expect(within(panel).getByText(t('lead'))).toBeTruthy();
+    expect(
+      within(panel)
+        .getByRole('link', { name: t('infoLink') })
+        .getAttribute('href'),
+    ).toBe('/informace#analytika-uceni');
+    expect(await within(panel).findByText(t('collection', { state: 'all' }))).toBeTruthy();
+    const table = within(panel).getByRole('table', { name: t('records.caption') });
+    const rows = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => [...row.querySelectorAll('th, td')].map((c) => c.textContent?.replaceAll('\u00a0', ' ')));
+    expect(rows[0]).toEqual([t('category', { category: 'chapterOpened' }), t('tier', { tier: 'T1' }), '3']);
+    expect(rows[4]).toEqual([t('category', { category: 'subchapterDwell' }), t('tier', { tier: 'T2' }), '1 250']);
+    expect(rows).toHaveLength(7);
+    // the catalog's select really resolves (a broken ICU message would render the same garbage on both sides)
+    expect(rows[0]![0]).toBe('Otevření kapitoly');
+    expect(rows[4]![1]).toBe('prohlížeč');
+    expect(within(panel).getByText(new RegExp(t('records.oldest', { date: '2. 11. 2026' })))).toBeTruthy();
+    expect(within(panel).getByText(new RegExp(t('records.retention', { days: 395 })))).toBeTruthy();
+    // the one read carries no user id
+    expect(requests(DATA).map((r) => r.search)).toEqual(['']);
+  });
+
+  it('AN-051: without records it says so; with collection off or browser collection off it says that, calmly', async () => {
+    data = () =>
+      json(learningData({ oldestRecord: null, collection: { collect: false, client: false }, categories: [] }));
+    await renderProfile();
+    const panel = await section();
+    expect(await within(panel).findByText(t('collection', { state: 'off' }))).toBeTruthy();
+    expect(within(panel).getByText(new RegExp(t('records.none')))).toBeTruthy();
+    cleanup();
+    data = () => json(learningData({ collection: { collect: true, client: false } }));
+    await renderProfile();
+    expect(await within(await section()).findByText(t('collection', { state: 'server' }))).toBeTruthy();
+  });
+
+  it('AN-050: the objection is a labelled checkbox with its effect explained; checking it saves, shows the date and tells the collectors', async () => {
+    await renderProfile();
+    const box = await checkbox();
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(box.getAttribute('aria-describedby')).toBeTruthy();
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe(t('objection.effect'));
+    expect(announced).toEqual([]);
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(announced).toEqual([true]));
+    expect(requests(PREFS, 'PUT').map((r) => r.body)).toEqual([{ objection: true }]);
+    expect(((await checkbox()) as HTMLInputElement).checked).toBe(true);
+    const panel = await section();
+    expect(within(panel).getByText(t('objection.since', { date: '11. 12. 2026' }))).toBeTruthy();
+    expect(within(panel).getByRole('status').textContent).toBe(t('objection.saved'));
+    // the collection line no longer says the browser sends (DEVCR-AN-8 #2)
+    expect(within(panel).getByText(t('collection', { state: 'objection' }))).toBeTruthy();
+    expect(within(panel).queryByText(t('collection', { state: 'all' }))).toBeNull();
+  });
+
+  it('AN-050: a standing objection shows checked with its date; unchecking takes it back and tells the collectors', async () => {
+    data = () => json(learningData({ objection: { objection: true, since: '2026-12-01T10:00:00Z' } }));
+    await renderProfile();
+    const box = await checkbox();
+    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(within(await section()).getByText(t('objection.since', { date: '1. 12. 2026' }))).toBeTruthy();
+    expect(within(await section()).getByText(t('collection', { state: 'objection' }))).toBeTruthy();
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(announced).toEqual([false]));
+    expect(requests(PREFS, 'PUT').map((r) => r.body)).toEqual([{ objection: false }]);
+    await vi.waitFor(async () => expect(((await checkbox()) as HTMLInputElement).checked).toBe(false));
+    expect(within(await section()).queryByText(/Námitka platí od/)).toBeNull();
+    expect(within(await section()).getByRole('status').textContent).toBe(t('objection.withdrawn'));
+  });
+
+  it('AN-050: when saving fails the checkbox stays as the server has it, the failure is said, and the collectors are not told', async () => {
+    save = () => problem(500);
+    await renderProfile();
+    fireEvent.click(await checkbox());
+    await vi.waitFor(async () =>
+      expect(within(await section()).getByRole('status').textContent).toBe(t('objection.failed')),
+    );
+    expect(((await checkbox()) as HTMLInputElement).checked).toBe(false);
+    expect(announced).toEqual([]);
+  });
+
+  it('AN-050: while saving the box keeps the focus, says so, and a second click sends nothing more', async () => {
+    let finish: (r: Response) => void = () => undefined;
+    save = () => new Promise<Response>((resolve) => (finish = resolve));
+    await renderProfile();
+    const box = await checkbox();
+    box.focus();
+    fireEvent.click(box);
+    await vi.waitFor(async () =>
+      expect(within(await section()).getByRole('status').textContent).toBe(t('objection.saving')),
+    );
+    fireEvent.click(box);
+    expect((box as HTMLInputElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(box);
+    finish(json({ objection: true, since: '2026-12-11T08:30:00Z' }));
+    await vi.waitFor(() => expect(announced).toEqual([true]));
+    expect(requests(PREFS, 'PUT')).toHaveLength(1);
+  });
+
+  it('a failed read shows an error with a retry; the rest of the profile works', async () => {
+    data = () => problem(500);
+    await renderProfile();
+    const panel = await section();
+    expect(await within(panel).findByText(t('error.title'))).toBeTruthy();
+    data = () => json(learningData());
+    fireEvent.click(within(panel).getByRole('button', { name: t('error.retry') }));
+    expect(await within(panel).findByRole('checkbox', { name: t('objection.label') })).toBeTruthy();
+  });
+
+  it('AN-012: a teacher or an admin has no section and no request (their own use is never recorded)', async () => {
+    for (const roles of [
+      ['student', 'teacher'],
+      ['student', 'admin'],
+    ]) {
+      await renderProfile(roles);
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByRole('region', { name: t('title') })).toBeNull();
+      cleanup();
+    }
+    expect(requests(DATA)).toEqual([]);
+  });
+});

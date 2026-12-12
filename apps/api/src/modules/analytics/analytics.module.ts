@@ -15,7 +15,8 @@ import { ANALYTICS_CLOCK, RollupScheduler, type Clock } from './rollup.scheduler
  * (only app.module does; a test pins it). No HTTP routes here: the browser ingest (AN-7) is its own module
  * `ingest/` (LearningIngestModule, registered by app.module: it needs the chapters, models and assessment modules, which
  * this module, used by their producers, must not import), and the teacher routes (reach, problem areas, study impact;
- * AN-5) are in AnalyticsTeacherModule; the other operations stay planned until their items (AN-6…AN-9) add them.
+ * AN-5) are in AnalyticsTeacherModule, the student's own (summary AN-6, data and objection AN-8) in AnalyticsMeModule;
+ * the export stays planned until AN-9 adds it.
  */
 @Global()
 @Module({
