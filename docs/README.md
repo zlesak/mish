@@ -29,15 +29,16 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 ## Runbooky ([`runbooks/`](runbooks))
 
 Postupy pro provoz a vývoj: [lokální stack](runbooks/local-stack.md), [nasazení](runbooks/deploy.md),
-[záloha a obnova](runbooks/backup-restore.md), [e2e](runbooks/e2e.md), [CI](runbooks/ci.md).
+[záloha a obnova](runbooks/backup-restore.md), [e2e](runbooks/e2e.md), [CI](runbooks/ci.md),
+[analytika učení](runbooks/analytics.md).
 
 ## Záznamy o uzavření milníků
 
 Historické záznamy, co se při uzavření ověřilo a jak (neměnit zpětně, jen opravovat odkazy):
 
-- exit runbooky: [M2](runbooks/m2-exit.md), [M3](runbooks/m3-exit.md), [v1.1](runbooks/v11-exit.md) (ruční kontrolní
+- exit runbooky: [M2](runbooks/m2-exit.md), [M3](runbooks/m3-exit.md), [v1.1](runbooks/v11-exit.md), [analytika učení](runbooks/an-exit.md) (ruční kontrolní
   seznam; automatizují ho `exit-*.feature` v [`e2e/features`](../e2e/features));
-- pokrytí pravidel a scénářů: [M2](acceptance-m2.md), [M3](acceptance-m3.md), [v1.1](acceptance-v11.md) (každé
+- pokrytí pravidel a scénářů: [M2](acceptance-m2.md), [M3](acceptance-m3.md), [v1.1](acceptance-v11.md), [analytika učení](acceptance-an.md) (každé
   issue a pravidlo → kde je ověřené).
 
 Další rozcestníky: [kořenové README](../README.md), [`packages/`](../packages/README.md),

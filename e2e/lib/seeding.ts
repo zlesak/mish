@@ -9,7 +9,11 @@ import { groupSeeder, seedGroup, signInViaApi, studentId } from './groups';
 import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
 import { quizInput, SEED_QUIZ_NAME } from './seed-quiz';
 import type { TestUser } from './keycloak';
-import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type SeedKind } from './seed';
+import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type WarmUpSeedKind } from './seed';
+
+// `seed:analytics` (AN-10) is seeded on demand by the exit of the analytics phase, not by the warm-up: it needs the
+// synthetic students of perf/k6/create-users.sh (lib/seed-analytics.ts).
+export { ensureAnalyticsSeed } from './seed-analytics';
 
 export interface Seeder {
   user: TestUser;
@@ -22,7 +26,7 @@ export interface Seeder {
   create: (api: APIRequestContext) => Promise<string>;
 }
 
-export const seeders: Record<SeedKind, Seeder> = {
+export const seeders: Record<WarmUpSeedKind, Seeder> = {
   model: {
     user: 'alice',
     listing: '/api/models',

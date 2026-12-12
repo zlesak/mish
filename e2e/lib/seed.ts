@@ -14,7 +14,13 @@ const PREFIX = 'seed:';
 /** Kinds the warm-up knows how to seed; a route example `seed:<kind>` must name one of them. */
 /** Order matters: a kind may use the ones before it (the chapter uses the seeded model, the quiz the chapter). */
 export const seedKinds = ['model', 'chapter', 'quiz', 'group'] as const;
-export type SeedKind = (typeof seedKinds)[number];
+/**
+ * Kinds seeded on demand, never by the warm-up: `analytics` (AN-10, lib/seed-analytics.ts) needs the synthetic students
+ * of the test realm (perf/k6/create-users.sh), which only the exit and load-test stacks have.
+ */
+export const onDemandSeedKinds = ['analytics'] as const;
+export type WarmUpSeedKind = (typeof seedKinds)[number];
+export type SeedKind = WarmUpSeedKind | (typeof onDemandSeedKinds)[number];
 
 /** Name of the seeded model (a page title in the sweep, unique among the pages). */
 export const SEED_MODEL_NAME = 'Ukázková koule (e2e)';
@@ -28,7 +34,7 @@ export const NO_STACK_ID = 'bez-stacku';
 /** Every seeded kind → id (kinds not seeded are absent). */
 export function readSeed(): Partial<Record<SeedKind, string>> {
   const seeded: Partial<Record<SeedKind, string>> = {};
-  for (const kind of seedKinds) {
+  for (const kind of [...seedKinds, ...onDemandSeedKinds]) {
     const file = seedFile(kind);
     if (existsSync(file)) seeded[kind] = (JSON.parse(readFileSync(file, 'utf8')) as { id: string }).id;
   }

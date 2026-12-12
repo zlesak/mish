@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** AN-045: what is stored at most, whatever the client sent within the contract. */
+export const MAX_STORED_DURATION_MS = 30 * 60_000;
+
 /**
  * docs/api/analytics.yaml `LearningEventBatch` (AN-040…AN-042), strict: an unknown field anywhere (`learnerKey`, `sub`,
  * `ts`, a T1 verb in `kind`) refuses the whole batch with 400 and nothing is written. The generated zod of
