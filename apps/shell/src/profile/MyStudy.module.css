@@ -82,11 +82,6 @@
   line-height: var(--mish-text-h2-line-height);
 }
 
-/* A table never makes the page scroll sideways (320 px): it scrolls inside its own box. */
-.scroll {
-  overflow-x: auto;
-}
-
 .table {
   inline-size: 100%;
   border-collapse: collapse;

@@ -67,8 +67,15 @@ describe('overview of a quiz', () => {
     expect(within(summary).getByText(/63\s?%|62\s?%/)).toBeTruthy();
 
     const distribution = screen.getByRole('table', { name: t('overview.distribution.caption') });
-    // the 320 px overflow (AN-5 axe run): the table scrolls inside its own wrapper, not the page
-    expect(distribution.parentElement?.className).toMatch(/scroll/);
+    // the 320 px overflow (AN-5 axe run): the table scrolls inside its own wrapper, not the page; #320: the wrapper is a
+    // region named by the caption that the keyboard reaches, so a keyboard user can scroll it
+    const scrollable = (caption: string) => {
+      const region = screen.getByRole('region', { name: caption });
+      expect(region.tabIndex).toBe(0);
+      expect(region.contains(screen.getByRole('table', { name: caption }))).toBe(true);
+    };
+    scrollable(t('overview.distribution.caption'));
+    scrollable(t('overview.questions.caption'));
     const bands = within(distribution).getAllByRole('row').slice(1);
     expect(bands).toHaveLength(10);
     expect(within(bands[6]!).getByText('3')).toBeTruthy();

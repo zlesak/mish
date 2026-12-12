@@ -1,7 +1,9 @@
+import { useId } from 'react';
 import { useGetChapterReach, type ChapterReachSubchaptersItem } from '@mish/api-client/analytics';
 import { useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import { useProblemText } from '../common/problem';
 import styles from './ReachPanel.module.css';
 
@@ -14,6 +16,7 @@ import styles from './ReachPanel.module.css';
 export default function ReachPanel({ chapterId }: { chapterId: string }) {
   const { t } = useTranslation('analytics');
   const problemText = useProblemText();
+  const captionId = useId();
   const reach = useGetChapterReach(chapterId, { query: { enabled: chapterId !== '', retry: false } });
   const data = reach.data;
   return (
@@ -35,9 +38,11 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
           ) : data.subchapters.length === 0 ? (
             <p>{t('reach.noSubchapters')}</p>
           ) : (
-            <div className={styles.scroll}>
+            <ScrollRegion aria-labelledby={captionId}>
               <table className={styles.table}>
-                <caption className={styles.caption}>{t('reach.caption')}</caption>
+                <caption id={captionId} className={styles.caption}>
+                  {t('reach.caption')}
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">{t('reach.subchapter')}</th>
@@ -61,7 +66,7 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </>
       ) : reach.isError ? (

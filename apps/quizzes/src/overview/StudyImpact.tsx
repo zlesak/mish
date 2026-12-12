@@ -1,8 +1,10 @@
+import { useId } from 'react';
 import { useGetQuizStudyImpact, type StudyGroup } from '@mish/api-client/analytics';
 import { isApiError } from '@mish/api-client';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import { useProblemText } from '../common/problem';
 import styles from './Overview.module.css';
 
@@ -16,6 +18,7 @@ export default function StudyImpact({ quizId }: { quizId: string }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
   const problemText = useProblemText('quiz-results');
+  const captionId = useId();
   const query = useGetQuizStudyImpact(quizId, { query: { retry: (count, error) => !isApiError(error) && count < 2 } });
   const data = query.data;
   const row = (label: string, group: StudyGroup) => (
@@ -42,9 +45,11 @@ export default function StudyImpact({ quizId }: { quizId: string }) {
             {t('overview.study.notEnough')}
           </Notification>
         ) : (
-          <div className={styles.scroll}>
+          <ScrollRegion aria-labelledby={captionId}>
             <table className={styles.table}>
-              <caption className={styles.caption}>{t('overview.study.caption')}</caption>
+              <caption id={captionId} className={styles.caption}>
+                {t('overview.study.caption')}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{t('overview.study.group')}</th>
@@ -64,7 +69,7 @@ export default function StudyImpact({ quizId }: { quizId: string }) {
                 {row(t('overview.study.others'), data.others)}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )
       ) : query.isError ? (
         <Notification tone="danger" title={t('overview.study.error')}>

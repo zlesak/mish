@@ -1,7 +1,9 @@
+import { useId } from 'react';
 import { useGetModelProblemAreas } from '@mish/api-client/analytics';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import { useProblemText } from '../common/problem';
 import styles from './ProblemAreas.module.css';
 
@@ -15,6 +17,7 @@ export default function ProblemAreas({ modelId }: { modelId: string }) {
   const { t } = useTranslation('analytics');
   const format = useFormat();
   const problemText = useProblemText();
+  const captionId = useId();
   const query = useGetModelProblemAreas(modelId, { query: { enabled: modelId !== '', retry: false } });
   const data = query.data;
   return (
@@ -31,9 +34,11 @@ export default function ProblemAreas({ modelId }: { modelId: string }) {
         ) : (
           <>
             <p className={styles.count}>{t('areas.quizzes', { count: data.quizCount })}</p>
-            <div className={styles.scroll}>
+            <ScrollRegion aria-labelledby={captionId}>
               <table className={styles.table}>
-                <caption className={styles.caption}>{t('areas.caption')}</caption>
+                <caption id={captionId} className={styles.caption}>
+                  {t('areas.caption')}
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">{t('areas.area')}</th>
@@ -67,7 +72,7 @@ export default function ProblemAreas({ modelId }: { modelId: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           </>
         )
       ) : query.isError ? (

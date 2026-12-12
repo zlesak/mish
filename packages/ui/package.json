@@ -35,6 +35,7 @@
     "./progress": "./src/entries/progress.ts",
     "./check-panel": "./src/entries/check-panel.ts",
     "./select-dialog": "./src/entries/select-dialog.ts",
+    "./scroll-region": "./src/entries/scroll-region.ts",
     "./leave-guard": "./src/entries/leave-guard.ts",
     "./local-draft": "./src/entries/local-draft.ts",
     "./global.css": "./src/global.css"

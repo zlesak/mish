@@ -8,6 +8,7 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import actions from '../layout/actions.module.css';
 import { Block, blockState, ButtonLink, Item } from '../dashboard/Block';
 import dashboard from '../dashboard/Dashboard.module.css';
@@ -207,7 +208,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
           </div>
         ) : (
           <>
-            <div className={styles.scroll} role="region" tabIndex={0} aria-labelledby={captionId}>
+            <ScrollRegion aria-labelledby={captionId}>
               <table className={styles.table}>
                 <caption id={captionId} className={styles.caption}>
                   {t('profile.study.results.caption')}
@@ -237,7 +238,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
             <p className={styles.hint}>{t('profile.study.results.hint')}</p>
           </>
         )}

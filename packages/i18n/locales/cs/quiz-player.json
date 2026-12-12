@@ -183,6 +183,7 @@
     "item": "Položka",
     "yourMatch": "Vaše přiřazení",
     "correctMatch": "Správně",
+    "matchingTable": "Přiřazení položek",
     "acceptable": "Uznávané odpovědi: {answers}",
     "exactMatch": "Musí sedět i velikost písmen.",
     "area": "Oblast {letter}",

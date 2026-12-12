@@ -11,6 +11,7 @@ import { announceLearningPreferences } from '@mish/learning/signal';
 import { Checkbox } from '@mish/ui/checkbox';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { ScrollRegion } from '@mish/ui/scroll-region';
 import actions from '../layout/actions.module.css';
 import { infoHref } from '../paths';
 import styles from './MyStudy.module.css';
@@ -88,7 +89,7 @@ export function DataFull({ data }: { data: LearningDataBody }) {
         <h3 id={recordsId} className={styles.heading}>
           {t('profile.data.records.title')}
         </h3>
-        <div className={styles.scroll} role="region" tabIndex={0} aria-labelledby={captionId}>
+        <ScrollRegion aria-labelledby={captionId}>
           <table className={styles.table}>
             <caption id={captionId} className={styles.caption}>
               {t('profile.data.records.caption')}
@@ -112,7 +113,7 @@ export function DataFull({ data }: { data: LearningDataBody }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
         <p className={styles.hint}>
           {data.oldestRecord === null
             ? t('profile.data.records.none')
