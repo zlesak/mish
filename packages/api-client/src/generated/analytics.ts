@@ -232,7 +232,8 @@ export const ChapterRecommendationKind = {
 } as const;
 
 /**
- * „Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7).
+ * „Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7). Každá
+ * kapitola nejvýš jednou (AN-031): `quizId` je nejslabší slabý kvíz kapitoly a ten určuje i pořadí doporučení.
  */
 export interface ChapterRecommendation {
   kind: ChapterRecommendationKind;
@@ -249,7 +250,9 @@ export const ModelAreaRecommendationKind = {
 } as const;
 
 /**
- * „Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032).
+ * „Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032). Každá
+ * oblast modelu (`modelId` a `areaName`) nejvýš jednou (AN-031): `quizId` je nejslabší slabý kvíz, který ji
+ * přinese, a ten určuje i pořadí doporučení.
  */
 export interface ModelAreaRecommendation {
   kind: ModelAreaRecommendationKind;

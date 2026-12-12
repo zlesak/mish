@@ -276,9 +276,13 @@ export function StudyCompact({ summary }: { summary: LearningSummary }) {
 export const studyIsEmpty = (s: LearningSummary): boolean =>
   s.chapters.inProgress === 0 && s.chapters.completed === 0 && s.quizAverages.length === 0;
 
-/** A tip is told apart by what it points to (a chapter, or an area of a model), never by its place in the list. */
+/**
+ * A tip is told apart by what it points to (a chapter, or an area of a model), never by its place in the list. The API
+ * gives each chapter and each area of a model at most one tip (AN-031), so the key is unique; `:` cannot occur in an
+ * id, so a model id with `-` never runs into the area name.
+ */
 const tipKey = (tip: LearningRecommendation): string =>
-  tip.kind === 'chapter' ? `chapter-${tip.chapterId}` : `area-${tip.area.modelId}-${tip.area.areaName}`;
+  tip.kind === 'chapter' ? `chapter:${tip.chapterId}` : `area:${tip.area.modelId}:${tip.area.areaName}`;
 
 /** The block of the overview: its own state (R55), the compact summary, an encouraging empty state. */
 export function StudyBlock({ query }: { query: ReturnType<typeof useMyStudy> }) {

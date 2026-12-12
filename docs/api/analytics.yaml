@@ -640,7 +640,9 @@ components:
       type: object
       additionalProperties: false
       required: [kind, quizId, chapterId, chapterName]
-      description: „Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7).
+      description: |
+        „Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7). Každá
+        kapitola nejvýš jednou (AN-031): `quizId` je nejslabší slabý kvíz kapitoly a ten určuje i pořadí doporučení.
       properties:
         kind:
           type: string
@@ -656,7 +658,10 @@ components:
       type: object
       additionalProperties: false
       required: [kind, quizId, area]
-      description: „Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032).
+      description: |
+        „Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032). Každá
+        oblast modelu (`modelId` a `areaName`) nejvýš jednou (AN-031): `quizId` je nejslabší slabý kvíz, který ji
+        přinese, a ten určuje i pořadí doporučení.
       properties:
         kind:
           type: string

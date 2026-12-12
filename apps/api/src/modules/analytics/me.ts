@@ -120,7 +120,8 @@ async function cohorts(
  * "Moje studium" (AN-6, R76): the caller's own summary. `k` is the caller's pseudonym (from their token, AN-030): the only
  * records read for the student are theirs. Rules, all of them pure choices over what the sources and the statements
  * say, no model (R76):
- *  - AN-031 weak spot = the last result of a quiz is below 60 %, lowest first;
+ *  - AN-031 weak spot = the last result of a quiz is below 60 %, lowest first; a chapter is recommended once, for its
+ *    weakest quiz, and so is an area of a model (#316);
  *  - AN-032 an area is named, and a "view area Y in model Z" recommendation made, ONLY for a result the caller may see
  *    the correct answers of (the sources decide that with the rule of the result itself, R47); otherwise only the
  *    chapter is recommended, because an area name is the answer key in the student's words;
@@ -207,6 +208,14 @@ export async function myLearningSummary(
 
   const weakSpots: WeakSpot[] = [];
   const recommendations: LearningRecommendation[] = [];
+  // One tip per chapter and per area of a model (#316): `weak` is lowest first, so the first weak quiz that brings a
+  // chapter or an area is its weakest one; that quiz decides the tip's place and is the `quizId` it carries. Later weak
+  // quizzes keep their weak spot (chapter, areas), but do not repeat the tip and so leave the slot to the next one.
+  // An area has no stable id in the summary (`LearningArea`), so it is told apart by model and name, as in `areasOf`.
+  // The per-quiz cap counts after that: a quiz's areas that already have a tip are left out first, then the next
+  // AREA_RECOMMENDATIONS_PER_QUIZ are taken, so a later quiz still gives its own new areas.
+  const tipped = new Set<string>();
+  const tippedAreas = new Set<string>();
   for (const w of weak) {
     const quiz = quizzes.get(w.r._id)!;
     const chapterName = quiz.chapterId === null ? undefined : readable.get(quiz.chapterId);
@@ -218,10 +227,15 @@ export async function myLearningSummary(
       ...(quiz.chapterId !== null && chapterName !== undefined ? { chapterId: quiz.chapterId, chapterName } : {}),
       ...(areas.length > 0 ? { areas } : {}),
     });
-    if (quiz.chapterId !== null && chapterName !== undefined)
+    if (quiz.chapterId !== null && chapterName !== undefined && !tipped.has(quiz.chapterId)) {
+      tipped.add(quiz.chapterId);
       recommendations.push({ kind: 'chapter', quizId: w.r._id, chapterId: quiz.chapterId, chapterName });
-    for (const area of areas.slice(0, AREA_RECOMMENDATIONS_PER_QUIZ))
+    }
+    const areaId = (a: LearningArea) => `${a.modelId}\u0000${a.areaName}`;
+    for (const area of areas.filter((a) => !tippedAreas.has(areaId(a))).slice(0, AREA_RECOMMENDATIONS_PER_QUIZ)) {
+      tippedAreas.add(areaId(area));
       recommendations.push({ kind: 'model-area', quizId: w.r._id, area });
+    }
   }
   return {
     chapters: { inProgress: chapters.inProgress, completed: chapters.completed },

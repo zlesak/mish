@@ -168,7 +168,6 @@ Zbytková rizika s bezpečnostním dopadem jsou v [analýze hrozeb](security/thr
 | Matice záměn oblastí je klíčovaná barvou oblasti; změna modelu mění barvy | R43, R50; #231 (trvalá id oblastí) | AN-023 |
 | Filtr analytiky podle skupiny není | #229 | – |
 | API spec exportu kontroluje každý řádek exportu v testu s limitem 60 s: na stacku po k6 (tisíce záznamů za 30 dní) nestihne | test AN-9, ne aplikace (operace ~0,4 s); follow-up: kontrolovat vzorek nebo prodloužit čas testu | `specs/analytics-export.spec.ts` |
-| Dva slabé kvízy téže kapitoly dají v „Moje studium“ dvě stejná doporučení „Zopakujte si kapitolu …“ | `me.ts` dává doporučení kapitoly za každé slabé místo; follow-up (sloučit podle kapitoly) | exit-an (`.first()`) |
 | Výmaz (#110) a bulkhead při převodu (AN-3) na nasazeném image neověřeny | port bez routy; bulkhead potřebuje exkluzivní VM | runbook [an-exit.md](runbooks/an-exit.md) |
 | Neběželo v AN-10: celá sada chromium, Full CI, firefox a webkit pro nové scénáře (projekt `exit` je jen chromium) | **ověří CI na PR** (štítek `full-ci`) | – |
 | Přehledy učitele (dosah, kvalita otázek, studium a výsledek) se pod zátěží k6 neměřily; k6 měří jen „Data o mém učení“ | test výkonu AN-5 (`ciMs`, 1 M záznamů) | [nfr.md](nfr.md) |

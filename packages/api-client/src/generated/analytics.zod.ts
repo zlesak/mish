@@ -372,7 +372,7 @@ export const GetMyLearningSummaryResponse = zod
                 chapterName: zod.string(),
               })
               .describe(
-                '„Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7).',
+                '„Zopakuj kapitolu X“ – kapitola kvízu se slabým výsledkem; jen kapitola, kterou student teď smí číst (D7). Každá\nkapitola nejvýš jednou (AN-031): `quizId` je nejslabší slabý kvíz kapitoly a ten určuje i pořadí doporučení.\n',
               ),
             zod
               .object({
@@ -404,7 +404,7 @@ export const GetMyLearningSummaryResponse = zod
                   .describe('Oblast (klíč v pojmech studenta); doporučení vznikne jen za podmínky R47 (AN-032).'),
               })
               .describe(
-                '„Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032).',
+                '„Prohlédni si oblast Y v modelu Z“ – jen u výsledku se zobrazením správných odpovědí (R47, R76, AN-032). Každá\noblast modelu (`modelId` a `areaName`) nejvýš jednou (AN-031): `quizId` je nejslabší slabý kvíz, který ji\npřinese, a ten určuje i pořadí doporučení.\n',
               ),
           ])
           .describe('Doporučení podle pravidel (R76); `model-area` jen za podmínky AN-032.'),

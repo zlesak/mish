@@ -314,6 +314,54 @@ describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => 
     sources.quizzesNow.set('qz1', { name: 'Kvíz o mozku', chapterId: null });
     expect((await summary()).body.recommendations).toEqual([]);
   });
+
+  it("AN-031 (#316): a chapter is recommended once, at its weakest quiz's place and with that quiz's id", async () => {
+    sources.quizzesNow.set('qz2', { name: 'Kvíz o srdci', chapterId: 'ch2' });
+    sources.quizzesNow.set('qz3', { name: 'Kvíz o mozku 2', chapterId: 'ch1' });
+    sources.readable.set('ch2', 'Srdce');
+    await completed('bart', 'qz1', 0.2);
+    await completed('bart', 'qz2', 0.3);
+    await completed('bart', 'qz3', 0.4);
+    const res = (await summary()).body;
+    // both quizzes of ch1 stay weak spots with their chapter; only the advice is not repeated
+    expect(res.weakSpots.map((w: { quizId: string; chapterId?: string }) => [w.quizId, w.chapterId])).toEqual([
+      ['qz1', 'ch1'],
+      ['qz2', 'ch2'],
+      ['qz3', 'ch1'],
+    ]);
+    expect(res.recommendations).toEqual([
+      { kind: 'chapter', quizId: 'qz1', chapterId: 'ch1', chapterName: 'Mozek' },
+      { kind: 'chapter', quizId: 'qz2', chapterId: 'ch2', chapterName: 'Srdce' },
+    ]);
+    expectShape('LearningSummary', res);
+  });
+
+  it('AN-031 (#316): the slot a repeated chapter would take goes to the next recommendation', async () => {
+    // 20 weak quizzes (the most): w0 and w1 share chapter c0, the others have a chapter each; the weakest-last w19
+    // shows the key and brings 2 areas. Repeated: 20 chapter tips fill all 20 slots. Once: 19 chapters + 1 area.
+    for (let i = 0; i < 20; i++) {
+      const chapterId = i === 1 ? 'c0' : `c${i}`;
+      sources.quizzesNow.set(`w${i}`, { name: `W${i}`, chapterId });
+      sources.readable.set(chapterId, `Kapitola ${chapterId}`);
+      await completed(
+        'bart',
+        `w${i}`,
+        0.1 + i / 100,
+        i === 19 ? { q: [{ id: 'qa', o: 'incorrect', key: [RED] }] } : {},
+      );
+    }
+    sources.revealed.set('w19', [{ questionId: 'qa', modelId: 'm1', textureId: 't1' }]);
+    const recs = (await summary()).body.recommendations as { kind: string; quizId: string; chapterId?: string }[];
+    expect(recs).toHaveLength(20);
+    const chapters = recs.filter((r) => r.kind === 'chapter').map((r) => r.chapterId);
+    expect(chapters).toHaveLength(19);
+    expect(new Set(chapters).size).toBe(19);
+    expect(recs.at(-1)).toEqual({
+      kind: 'model-area',
+      quizId: 'w19',
+      area: { modelId: 'm1', modelName: 'Model mozku', areaName: CANARY },
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------- AN-032
@@ -373,6 +421,71 @@ describe('AN-032 (R47, S8): an area is named only for a result that may show the
         (r: { kind: string; quizId: string }) => r.kind === 'model-area' && r.quizId === 'qz2',
       ),
     ).toEqual([]);
+  });
+
+  it("AN-031 (#316): an area of a model is recommended once, at its weakest quiz's place; the next tip takes the slot", async () => {
+    sources.quizzesNow.set('qz2', { name: 'Kvíz o srdci', chapterId: null });
+    const red: Q[] = [{ id: 'qa', o: 'incorrect', key: [RED] }];
+    await completed('bart', 'qz1', 0.4, { q: red });
+    await completed('bart', 'qz2', 0.3, { q: red });
+    sources.revealed.set('qz1', [asked[0]!]);
+    sources.revealed.set('qz2', [asked[0]!]);
+    const res = (await summary()).body;
+    // both weak spots still name the area they missed; only the advice is not repeated
+    for (const w of res.weakSpots)
+      expect(w.areas).toEqual([{ modelId: 'm1', modelName: 'Model mozku', areaName: CANARY }]);
+    expect(res.recommendations).toEqual([
+      { kind: 'model-area', quizId: 'qz2', area: { modelId: 'm1', modelName: 'Model mozku', areaName: CANARY } },
+      { kind: 'chapter', quizId: 'qz1', chapterId: 'ch1', chapterName: 'Mozek' },
+    ]);
+    expectShape('LearningSummary', res);
+  });
+
+  it('AN-031 (#316): the per-quiz cap counts area tips after the repeats are left out, so the next area gets the slot', async () => {
+    // A (20 %) misses X, Y; B (30 %) misses X, Y, Z: X and Y are A's tips, B's two are X, Y left out, then Z
+    sources.quizzesNow.set('qz2', { name: 'Kvíz o srdci', chapterId: null });
+    const miss = (ids: string[]): Q[] =>
+      ids.map((id) => texture.find((q) => q.id === id)!).map((q) => ({ ...q, o: 'incorrect' }));
+    await completed('bart', 'qz1', 0.2, { q: miss(['qa', 'qc']) });
+    await completed('bart', 'qz2', 0.3, { q: miss(['qa', 'qc', 'qb']) });
+    sources.revealed.set('qz1', asked);
+    sources.revealed.set('qz2', asked);
+    const area = (areaName: string) => ({ modelId: 'm1', modelName: 'Model mozku', areaName });
+    expect((await summary()).body.recommendations).toEqual([
+      { kind: 'chapter', quizId: 'qz1', chapterId: 'ch1', chapterName: 'Mozek' },
+      { kind: 'model-area', quizId: 'qz1', area: area(CANARY) },
+      { kind: 'model-area', quizId: 'qz1', area: area('Krk') },
+      { kind: 'model-area', quizId: 'qz2', area: area('Čelo') },
+    ]);
+  });
+
+  it('AN-031: one quiz that misses 3 areas gives at most 2 area tips', async () => {
+    await completed('bart', 'qz1', 0.2, {
+      q: texture.filter((q) => q.id !== 'qd').map((q) => ({ ...q, o: 'incorrect' })),
+    });
+    sources.revealed.set('qz1', asked);
+    const res = (await summary()).body;
+    expect(res.weakSpots[0].areas).toHaveLength(3);
+    expect(
+      res.recommendations
+        .filter((r: { kind: string }) => r.kind === 'model-area')
+        .map((r: { area: { areaName: string } }) => r.area.areaName),
+    ).toEqual([CANARY, 'Čelo']);
+  });
+
+  it('AN-031 (#316): the same area name in two models is two areas, each with its tip', async () => {
+    sources.quizzesNow.set('qz2', { name: 'Kvíz o srdci', chapterId: null });
+    sources.names.set('m2/t2', new Map([[RED, CANARY]]));
+    sources.models.set('m2', 'Model srdce');
+    const red: Q[] = [{ id: 'qa', o: 'incorrect', key: [RED] }];
+    await completed('bart', 'qz1', 0.2, { q: red });
+    await completed('bart', 'qz2', 0.3, { q: red });
+    sources.revealed.set('qz1', [{ questionId: 'qa', modelId: 'm1', textureId: 't1' }]);
+    sources.revealed.set('qz2', [{ questionId: 'qa', modelId: 'm2', textureId: 't2' }]);
+    expect((await summary()).body.recommendations.filter((r: { kind: string }) => r.kind === 'model-area')).toEqual([
+      { kind: 'model-area', quizId: 'qz1', area: { modelId: 'm1', modelName: 'Model mozku', areaName: CANARY } },
+      { kind: 'model-area', quizId: 'qz2', area: { modelId: 'm2', modelName: 'Model srdce', areaName: CANARY } },
+    ]);
   });
 
   it('AN-032: an area the model no longer has, or whose model has no name, is left out, never guessed', async () => {
