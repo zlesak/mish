@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DEV_ANALYTICS_LEARNER_KEY } from '../learning/learner-key';
+import { OUTBOX_DEAD_RETENTION_DAYS_DEFAULT, OUTBOX_DEAD_RETENTION_DAYS_MAX } from '../outbox/relay';
 
 /**
  * Application configuration from the environment (KD-05, 12-factor). Validated once at startup: a wrong or missing
@@ -49,6 +50,20 @@ export const configSchema = z
      */
     QUEUE_SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(300_000).default(7_000),
     OUTBOX_POLL_MS: z.coerce.number().int().min(10).max(60_000).default(500),
+    /**
+     * Days a dead-lettered outbox entry is kept after the dead-letter, then a TTL index deletes it (#317, T-AN-R10). At
+     * least a week, so the operator sees the dead-letter line first; at most 395, the retention of the learning records
+     * whose pseudonym `LearningEventRecorded` entries carry (R73). A change applies to existing entries on the next
+     * start: the relay replaces the index (drop + create: the readWrite app user has no collMod). If that fails, it
+     * logs a warning (`dead-ttl-index-failed`), the other indexes are still created, and until a later start succeeds
+     * the index keeps the old limit or is missing (dead entries then wait longer; none is deleted early).
+     */
+    OUTBOX_DEAD_RETENTION_DAYS: z.coerce
+      .number()
+      .int()
+      .min(7)
+      .max(OUTBOX_DEAD_RETENTION_DAYS_MAX)
+      .default(OUTBOX_DEAD_RETENTION_DAYS_DEFAULT),
     /** Interval of the recurring cleanup job (AS-06), seconds. */
     CLEANUP_INTERVAL_S: z.coerce
       .number()

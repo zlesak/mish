@@ -9,12 +9,14 @@ import { defaultFlagValues, type FlagName } from '@mish/flags';
 import type { ServerFlags } from '@mish/flags/server';
 import {
   CONSUMED_COLLECTION,
+  DEAD_TTL_INDEX,
   JOBS_COLLECTION,
   JobQueue,
   KIT_MONGO,
   LearningEventPublisher,
   learnerKey,
   OUTBOX_COLLECTION,
+  OUTBOX_DEAD_RETENTION_DAYS_MAX,
   OutboxRelay,
   QueueWorker,
   ServiceKitModule,
@@ -207,7 +209,12 @@ describe('publisher → outbox → consumer (R72)', () => {
     );
     const mark = log.raw().length;
     await relay().drain();
-    expect(await outbox().findOne({ _id: envelope!.eventId })).toMatchObject({ status: 'dead', attempts: 8 });
+    // deadAt starts the TTL of dead entries (#317, T-AN-R10): the pseudonym does not stay past the retention.
+    expect(await outbox().findOne({ _id: envelope!.eventId })).toMatchObject({
+      status: 'dead',
+      attempts: 8,
+      deadAt: expect.any(Date),
+    });
     expect(await statements().countDocuments()).toBe(0);
     const written = log.raw().slice(mark);
     expect(written).toContain('dead-letter');
@@ -321,6 +328,15 @@ describe('retention (R73)', () => {
     expect(indexes.map((i) => i.name)).toEqual(
       expect.arrayContaining(['k_ts', 'object_verb_ts', 'quiz_verb', 'model_objectType']),
     );
+  });
+
+  it('T-AN-R10: dead outbox entries (with a pseudonym in learning events) expire no later than the raw records (#317)', async () => {
+    await expect
+      .poll(async () => (await outbox().indexes()).find((i) => i.name === DEAD_TTL_INDEX), { timeout: 10_000 })
+      .toMatchObject({ key: { deadAt: 1 }, partialFilterExpression: { status: 'dead' } });
+    const ttl = (await outbox().indexes()).find((i) => i.name === DEAD_TTL_INDEX);
+    expect(ttl?.expireAfterSeconds).toBeLessThanOrEqual(ANALYTICS_RAW_RETENTION_S);
+    expect(OUTBOX_DEAD_RETENTION_DAYS_MAX).toBeLessThanOrEqual(ANALYTICS_RAW_RETENTION_DAYS);
   });
 
   it('the erasure finds a learner’s outbox entries through a partial index over learning events only', async () => {

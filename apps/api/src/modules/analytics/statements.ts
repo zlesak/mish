@@ -4,7 +4,8 @@ import type { LearningEventData, LearningStatement } from '@mish/service-kit';
 /**
  * Collections of the `analytics` module (AR-02: the module name is the prefix; ADR 0008 R70). Raw statements expire
  * after ANALYTICS_RAW_RETENTION_DAYS by a TTL index on `ts` (migration 20261203000000, AN-003); changing the retention
- * is a new migration (`collMod`), runbook. The rollups carry no pseudonym and stay (R73, until #110 decides).
+ * is a new migration that drops and re-creates the index (not `collMod`: migrations run as the readWrite app user),
+ * runbook. The rollups carry no pseudonym and stay (R73, until #110 decides).
  */
 export const STATEMENTS_COLLECTION = 'analytics_statements';
 export const PREFERENCES_COLLECTION = 'analytics_preferences';

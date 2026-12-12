@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { MongoClient, type ClientSession } from 'mongodb';
+import { MongoClient, type ClientSession, type Db } from 'mongodb';
 import {
   DomainEventPublisher,
   OUTBOX_COLLECTION,
@@ -10,7 +10,13 @@ import {
 import { requestContext } from '../logging/context';
 import { captureLogger } from '../testing';
 import { testDatabase, type TestDatabase } from '../testing/mongo';
-import { CONSUMED_COLLECTION, OutboxRelay, type EventConsumer } from './relay';
+import {
+  CONSUMED_COLLECTION,
+  DEAD_TTL_INDEX,
+  OUTBOX_DEAD_RETENTION_DAYS_DEFAULT,
+  OutboxRelay,
+  type EventConsumer,
+} from './relay';
 
 // Integration tests on a Testcontainers Mongo replica set (W7 Done: "rollback = no event; relay restart in the middle =
 // the consumer processes the event exactly once"). AS-03, AS-04, T-B3-04.
@@ -320,5 +326,183 @@ describe('OutboxRelay (AS-04, T-B3-04)', () => {
     await Promise.all([first, b.runOnce()]);
     expect(await effects('search-index', 'm1')).toBe(1);
     expect(log.lines().filter((l) => l['log.level'] !== 'info')).toEqual([]);
+  });
+});
+
+describe('dead-letter retention (#317, T-AN-R10, T-B3-06)', () => {
+  const DAY_S = 24 * 3600;
+  const deadTtl = async () => (await outbox().indexes()).find((i) => i.name === DEAD_TTL_INDEX);
+
+  /** Dead-letters one ModelProcessed event (maxAttempts 1) and returns its outbox entry. */
+  async function deadLetter(id: string) {
+    await writeModel(id);
+    await failingRelay().runOnce();
+    return outbox().findOne({ 'envelope.aggregate.id': id });
+  }
+
+  /** A relay whose only consumer always fails, dead-lettering at the first failure. */
+  function failingRelay(): OutboxRelay {
+    const relay = new OutboxRelay(t.client, t.db, captureLogger().logger, { maxAttempts: 1 });
+    relay.register({ name: 'broken', types: ['*'], handle: () => Promise.reject(new Error('poison')) });
+    return relay;
+  }
+
+  it('dead entries expire: a TTL index on deadAt, only over dead entries, after the default of 365 days', async () => {
+    expect(OUTBOX_DEAD_RETENTION_DAYS_DEFAULT).toBe(365);
+    expect(await deadTtl()).toMatchObject({
+      key: { deadAt: 1 },
+      expireAfterSeconds: 365 * DAY_S,
+      partialFilterExpression: { status: 'dead' },
+    });
+    // Exactly status = dead: a redelivered entry (status back to pending) or a published one must not expire through it.
+    expect((await deadTtl())?.partialFilterExpression).toEqual({ status: 'dead' });
+  });
+
+  it('the dead-letter stamps deadAt (when it died, not when it was written); pending and published entries carry none', async () => {
+    await writeModel('ok');
+    const relay = new OutboxRelay(t.client, t.db, captureLogger().logger);
+    relay.register(counting('search-index'));
+    await relay.drain();
+    await writeModel('poison');
+    // Written a day ago (e.g. it waited while the relay was down): deadAt must still be the time it died.
+    const dayAgo = new Date(Date.now() - DAY_S * 1000);
+    await outbox().updateOne({ 'envelope.aggregate.id': 'poison' }, { $set: { createdAt: dayAgo } });
+    const before = Date.now();
+    await failingRelay().runOnce();
+    const dead = await outbox().findOne({ 'envelope.aggregate.id': 'poison' });
+    expect(dead?.status).toBe('dead');
+    expect(dead?.deadAt).toBeInstanceOf(Date);
+    expect(dead!.deadAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(await outbox().findOne({ 'envelope.aggregate.id': 'ok' })).toMatchObject({ status: 'published' });
+    expect((await outbox().findOne({ 'envelope.aggregate.id': 'ok' }))?.deadAt).toBeUndefined();
+    await writeModel('waiting');
+    expect((await outbox().findOne({ 'envelope.aggregate.id': 'waiting' }))?.deadAt).toBeUndefined();
+  });
+
+  it('runbook redelivery (status pending, attempts 0): delivered and published, or dead again with a new deadAt', async () => {
+    const redeliver = (id: string) =>
+      outbox().updateOne({ 'envelope.aggregate.id': id }, { $set: { status: 'pending', attempts: 0 } });
+    await deadLetter('fixed');
+    await deadLetter('still-broken');
+    // Both died a day ago, so a re-death that kept the old stamp would be visible (and deleted early by the TTL).
+    const dayAgo = new Date(Date.now() - DAY_S * 1000);
+    await outbox().updateMany({ status: 'dead' }, { $set: { deadAt: dayAgo } });
+
+    await redeliver('fixed');
+    const working = new OutboxRelay(t.client, t.db, captureLogger().logger);
+    working.register(counting('search-index'));
+    expect(await working.drain()).toBe(1);
+    expect(await effects('search-index', 'fixed')).toBe(1);
+    expect(await outbox().findOne({ 'envelope.aggregate.id': 'fixed' })).toMatchObject({
+      status: 'published',
+      publishedAt: expect.any(Date),
+    });
+
+    await redeliver('still-broken');
+    const before = Date.now();
+    expect(await failingRelay().drain()).toBe(1);
+    const again = await outbox().findOne({ 'envelope.aggregate.id': 'still-broken' });
+    expect(again).toMatchObject({ status: 'dead', attempts: 1 });
+    expect(again!.deadAt!.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('a changed OUTBOX_DEAD_RETENTION_DAYS replaces the existing index on the next start, and the other indexes still get created', async () => {
+    try {
+      await new OutboxRelay(t.client, t.db, captureLogger().logger, { deadRetentionDays: 30 }).ensureIndexes();
+      expect(await deadTtl()).toMatchObject({
+        expireAfterSeconds: 30 * DAY_S,
+        partialFilterExpression: { status: 'dead' },
+      });
+      await t.db.collection(CONSUMED_COLLECTION).dropIndexes();
+      const log = captureLogger();
+      await new OutboxRelay(t.client, t.db, log.logger, { deadRetentionDays: 90 }).ensureIndexes();
+      expect((await deadTtl())?.expireAfterSeconds).toBe(90 * DAY_S);
+      expect(log.lines().filter((l) => l['log.level'] !== 'info')).toEqual([]);
+      // The consumed TTL comes after the outbox indexes: a conflict on the dead TTL must not stop it.
+      expect(await t.db.collection(CONSUMED_COLLECTION).indexes()).toContainEqual(
+        expect.objectContaining({ key: { at: 1 } }),
+      );
+    } finally {
+      await new OutboxRelay(t.client, t.db, captureLogger().logger).ensureIndexes();
+    }
+    expect((await deadTtl())?.expireAfterSeconds).toBe(365 * DAY_S);
+  });
+
+  it('two instances starting with a new value at once both succeed and leave one index with the new expiry', async () => {
+    try {
+      const log = captureLogger();
+      const starts = Array.from({ length: 4 }, () =>
+        new OutboxRelay(t.client, t.db, log.logger, { deadRetentionDays: 60 }).ensureIndexes(),
+      );
+      await Promise.all(starts);
+      expect((await deadTtl())?.expireAfterSeconds).toBe(60 * DAY_S);
+      expect(log.lines().filter((l) => l['log.level'] !== 'info')).toEqual([]);
+    } finally {
+      await new OutboxRelay(t.client, t.db, captureLogger().logger).ensureIndexes();
+    }
+  });
+
+  it('another instance dropping the old index first (IndexNotFound on our drop) is no error', async () => {
+    // The outbox collection's dropIndex drops the index once more before ours: exactly what a faster instance does.
+    const outboxOf = (db: Db) => {
+      const c = db.collection(OUTBOX_COLLECTION);
+      return new Proxy(c, {
+        get: (target, prop) =>
+          prop === 'dropIndex'
+            ? async (name: string) => {
+                await target.dropIndex(name);
+                return target.dropIndex(name);
+              }
+            : (Reflect.get(target, prop) as unknown),
+      });
+    };
+    const racing = new Proxy(t.db, {
+      get: (target, prop) =>
+        prop === 'collection'
+          ? (name: string) => (name === OUTBOX_COLLECTION ? outboxOf(target) : target.collection(name))
+          : (Reflect.get(target, prop) as unknown),
+    });
+    try {
+      const log = captureLogger();
+      await new OutboxRelay(t.client, racing, log.logger, { deadRetentionDays: 45 }).ensureIndexes();
+      expect((await deadTtl())?.expireAfterSeconds).toBe(45 * DAY_S);
+      expect(log.lines().filter((l) => l['log.level'] !== 'info')).toEqual([]);
+    } finally {
+      await new OutboxRelay(t.client, t.db, captureLogger().logger).ensureIndexes();
+    }
+  });
+
+  it('a dead TTL index that cannot be created is a warning, not a failed start: the consumed TTL is still created', async () => {
+    const log = captureLogger();
+    try {
+      // Same name, another key: createIndex fails with IndexKeySpecsConflict (86), which nothing here repairs.
+      await outbox().dropIndex(DEAD_TTL_INDEX);
+      await outbox().createIndex({ createdAt: 1 }, { name: DEAD_TTL_INDEX });
+      await t.db.collection(CONSUMED_COLLECTION).dropIndexes();
+      await expect(new OutboxRelay(t.client, t.db, log.logger).ensureIndexes()).resolves.toBeUndefined();
+      expect(await t.db.collection(CONSUMED_COLLECTION).indexes()).toContainEqual(
+        expect.objectContaining({ key: { at: 1 } }),
+      );
+      expect(log.lines()).toContainEqual(
+        expect.objectContaining({
+          'log.level': 'warn',
+          'event.dataset': 'mish.outbox',
+          'event.action': 'dead-ttl-index-failed',
+        }),
+      );
+    } finally {
+      await outbox().dropIndex(DEAD_TTL_INDEX);
+      await new OutboxRelay(t.client, t.db, captureLogger().logger).ensureIndexes();
+    }
+    expect((await deadTtl())?.expireAfterSeconds).toBe(365 * DAY_S);
+  });
+
+  it('refuses a retention outside 1..395 days (the learning events in the outbox are kept 395 days at most, R73)', () => {
+    const relay = (days: number) =>
+      new OutboxRelay(t.client, t.db, captureLogger().logger, { deadRetentionDays: days });
+    expect(() => relay(396)).toThrow(/deadRetentionDays/);
+    expect(() => relay(0)).toThrow(/deadRetentionDays/);
+    expect(() => relay(1.5)).toThrow(/deadRetentionDays/);
+    expect(() => relay(395)).not.toThrow();
   });
 });

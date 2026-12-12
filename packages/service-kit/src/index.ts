@@ -121,7 +121,10 @@ export {
 } from './events/events';
 export {
   CONSUMED_COLLECTION,
+  DEAD_TTL_INDEX,
   isDuplicateKey,
+  OUTBOX_DEAD_RETENTION_DAYS_DEFAULT,
+  OUTBOX_DEAD_RETENTION_DAYS_MAX,
   OutboxRelay,
   type EventConsumer,
   type OutboxRelayOptions,

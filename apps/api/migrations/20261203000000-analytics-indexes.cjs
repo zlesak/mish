@@ -3,7 +3,8 @@
 // - `{ 'o.id', v, ts: -1 }` reach of a chapter/subchapter and everything about one object;
 // - `{ 'c.quizId', v }` study and result of a quiz; `{ 'c.modelId', 'o.t' }` problem areas of a model;
 // - TTL `{ ts }`: raw records expire 395 days after they happened (AN-003, R73). The TTL monitor uses the database's
-//   clock. Changing the retention is a new migration with `collMod` (runbook), never an edit of this one.
+//   clock. Changing the retention is a new migration that drops and re-creates `ts_ttl` (not `collMod`: migrations run
+//   as the readWrite app user; runbook), never an edit of this one.
 // `analytics_preferences` and `analytics_rollups` are looked up by `_id` only. createIndex with the same spec is a no-op.
 const RETENTION_S = 395 * 24 * 3600;
 

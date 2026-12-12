@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEV_ANALYTICS_LEARNER_KEY } from '../learning/learner-key';
+import { OUTBOX_DEAD_RETENTION_DAYS_DEFAULT } from '../outbox/relay';
 import { ConfigError, loadConfig } from './config';
 
 // NODE_ENV defaults to production, which requires the learner key (AN-001).
@@ -89,5 +90,13 @@ describe('loadConfig (KD-05)', () => {
       'https://mish.example.cz',
     );
     expect(() => loadConfig({ ...valid, ANALYTICS_EXPORT_ORIGIN: 'mish' })).toThrow(/ANALYTICS_EXPORT_ORIGIN/);
+  });
+
+  it('OUTBOX_DEAD_RETENTION_DAYS: 365 by default, 7..395 (≥ a week for the operator, ≤ the learning events’ retention, #317)', () => {
+    expect(loadConfig(valid).OUTBOX_DEAD_RETENTION_DAYS).toBe(OUTBOX_DEAD_RETENTION_DAYS_DEFAULT);
+    expect(loadConfig({ ...valid, OUTBOX_DEAD_RETENTION_DAYS: '30' }).OUTBOX_DEAD_RETENTION_DAYS).toBe(30);
+    expect(loadConfig({ ...valid, OUTBOX_DEAD_RETENTION_DAYS: '395' }).OUTBOX_DEAD_RETENTION_DAYS).toBe(395);
+    for (const bad of ['396', '6', '0', '30.5', 'never'])
+      expect(() => loadConfig({ ...valid, OUTBOX_DEAD_RETENTION_DAYS: bad })).toThrow(/OUTBOX_DEAD_RETENTION_DAYS/);
   });
 });

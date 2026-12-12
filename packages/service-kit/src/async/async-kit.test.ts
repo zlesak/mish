@@ -9,7 +9,8 @@ import { parseMatrix } from '../authz/matrix';
 import { DomainEventPublisher } from '../events/events';
 import { ServiceKitModule } from '../nest/service-kit.module';
 import { KIT_MONGO } from '../nest/tokens';
-import { OutboxRelay } from '../outbox/relay';
+import { CONSUMED_COLLECTION, DEAD_TTL_INDEX, OutboxRelay } from '../outbox/relay';
+import { IDEMPOTENCY_COLLECTION } from '../idempotency/idempotency';
 import { JOBS_COLLECTION, JobQueue, QueueWorker } from '../queue/queue';
 import { captureLogger, createTestIssuer, testConfig } from '../testing';
 import { testDatabase, type TestDatabase } from '../testing/mongo';
@@ -64,7 +65,13 @@ beforeAll(async () => {
   const ref = await Test.createTestingModule({
     imports: [
       ServiceKitModule.forRoot({
-        config: testConfig({ MONGO_URL: t.url, QUEUE_POLL_MS: '20', OUTBOX_POLL_MS: '20', QUEUE_POOL_SIZE: '3' }),
+        config: testConfig({
+          MONGO_URL: t.url,
+          QUEUE_POLL_MS: '20',
+          OUTBOX_POLL_MS: '20',
+          QUEUE_POOL_SIZE: '3',
+          OUTBOX_DEAD_RETENTION_DAYS: '30',
+        }),
         matrix,
         logger: log.logger,
         keys: issuer.keys,
@@ -143,6 +150,14 @@ describe('async kit in Nest', () => {
       .toBeGreaterThan(1);
     const outbox = await t.db.collection('kit_outbox').indexes();
     expect(outbox).toContainEqual(expect.objectContaining({ key: { publishedAt: 1 }, expireAfterSeconds: 604_800 }));
+    // Dead entries expire after OUTBOX_DEAD_RETENTION_DAYS (#317).
+    expect(outbox).toContainEqual(
+      expect.objectContaining({
+        key: { deadAt: 1 },
+        expireAfterSeconds: 30 * 24 * 3600,
+        partialFilterExpression: { status: 'dead' },
+      }),
+    );
     const jobs = await t.db.collection(JOBS_COLLECTION).indexes();
     expect(jobs).toContainEqual(expect.objectContaining({ key: { dedupeKey: 1 }, unique: true }));
   });
@@ -167,6 +182,47 @@ describe('WORKERS_ENABLED=false', () => {
       await new JobQueue(other.db).enqueue({ kind: CLEANUP_JOB, payload: {} });
       await new Promise((r) => setTimeout(r, 200));
       expect((await other.db.collection(JOBS_COLLECTION).findOne({ kind: CLEANUP_JOB }))?.state).toBe('queued');
+      await a.close();
+    } finally {
+      await other.close();
+    }
+  });
+});
+
+describe('dead TTL index failure (#317)', () => {
+  it('a dead TTL index that cannot be created leaves a warning; the consumed, queue and idempotency indexes still exist', async () => {
+    const other = await testDatabase(inject('mongoUrl'));
+    const warnLog = captureLogger();
+    try {
+      // Same name, another key: the dead TTL step fails (IndexKeySpecsConflict) on every start.
+      await other.db.collection('kit_outbox').createIndex({ createdAt: 1 }, { name: DEAD_TTL_INDEX });
+      const ref = await Test.createTestingModule({
+        imports: [
+          ServiceKitModule.forRoot({
+            config: testConfig({ MONGO_URL: other.url, WORKERS_ENABLED: 'false' }),
+            matrix,
+            logger: warnLog.logger,
+            keys: (await createTestIssuer()).keys,
+          }),
+        ],
+      }).compile();
+      const a = ref.createNestApplication({ logger: false });
+      await a.init();
+      const keys = async (c: string) =>
+        (
+          await other.db
+            .collection(c)
+            .indexes()
+            .catch(() => [])
+        ).map((i) => i.key);
+      await expect.poll(() => keys(IDEMPOTENCY_COLLECTION), { timeout: 5_000 }).toContainEqual({ createdAt: 1 });
+      expect(await keys(CONSUMED_COLLECTION)).toContainEqual({ at: 1 });
+      expect(await keys(JOBS_COLLECTION)).toContainEqual({ dedupeKey: 1 });
+      expect(warnLog.lines()).toContainEqual(
+        expect.objectContaining({ 'log.level': 'warn', 'event.action': 'dead-ttl-index-failed' }),
+      );
+      // Not the startup retry loop: the failure is reported once, the other indexes went through.
+      expect(warnLog.lines().filter((l) => l['event.dataset'] === 'mish.queue')).toEqual([]);
       await a.close();
     } finally {
       await other.close();

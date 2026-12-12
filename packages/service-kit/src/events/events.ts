@@ -54,6 +54,8 @@ export interface OutboxDocument {
   leaseOwner: string | null;
   createdAt: Date;
   publishedAt?: Date;
+  /** When it was dead-lettered; a TTL index over dead entries deletes it OUTBOX_DEAD_RETENTION_DAYS later (#317). */
+  deadAt?: Date;
   lastError?: string;
 }
 

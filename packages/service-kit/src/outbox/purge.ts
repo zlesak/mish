@@ -11,7 +11,7 @@ const FIELD = /^[A-Za-z][A-Za-z0-9]*$/;
 
 /**
  * Removes outbox entries of one type whose data match, in any state: pending, published (kept 7 days by TTL) and dead
- * (dead-lettered entries have no TTL). The erasure of learning analytics uses it, since `LearningEventRecorded` is the
+ * (kept OUTBOX_DEAD_RETENTION_DAYS after the dead-letter by TTL, #317). The erasure of learning analytics uses it, since `LearningEventRecorded` is the
  * one type allowed to carry a pseudonym in the outbox (ADR 0008 R72, AN-004). Returns how many were removed.
  */
 export async function purgeOutbox(

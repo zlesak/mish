@@ -279,7 +279,7 @@ HMAC kódů pro zápis do skupiny – jeho změna zneplatní vydané kódy, R62,
 pseudonymu studenta v analytice učení – ADR 0008 R73: povinný, ≥ 32 znaků, vývojový klíč app odmítne; jeho změna
 začne novou řadu pseudonymů, staré záznamy doběhnou retencí 395 dní a přehled studenta o sobě je přestane vidět;
 retence surových záznamů je TTL index z migrace `20261203000000-analytics-indexes.cjs`, změna = nová migrace
-`collMod`, ne úprava té staré; vygeneruje ho `infra/deploy/ensure-keys.sh` a patří do `staging.env.sops`, veřejný ani
+(drop + create indexu, ne `collMod`: migrace běží pod uživatelem app s `readWrite`), ne úprava té staré; vygeneruje ho `infra/deploy/ensure-keys.sh` a patří do `staging.env.sops`, veřejný ani
 krátký klíč app v produkci nepřijme), **`FEATURE_FLAGS` bez `"analytics.collect":true`, dokud sběr neschválí
 pověřenec (ADR 0008 R74, #110)**, skutečný certifikát
 ve svazku `gateway-certs`, `MISH_REGISTRY` s registrem (image se stahují, ne staví), Keycloak v režimu
