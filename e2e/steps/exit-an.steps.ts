@@ -444,11 +444,9 @@ Then(
     const study = studyRegion(page);
     await expect(study).toBeVisible();
     const own = an.own!;
-    // .first(): both quizzes of the exit chapter are weak and each brings its own chapter tip (one per weak spot, me.ts
-    // – two identical rows; reported in AN-10, not changed here)
-    await expect(
-      study.getByText(fill(t('shell:profile.study.tips.chapter'), { name: own.chapter.name })).first(),
-    ).toBeVisible();
+    // AN-031 (#316): both quizzes of the exit chapter are weak, the chapter is still recommended exactly once
+    const chapterTip = fill(t('shell:profile.study.tips.chapter'), { name: own.chapter.name });
+    await expect(study.getByText(chapterTip)).toHaveCount(1);
     const hidden = study.getByRole('listitem').filter({ hasText: own.hidden.name });
     const revealed = study.getByRole('listitem').filter({ hasText: own.revealed.name });
     await expect(hidden).toHaveCount(1);
