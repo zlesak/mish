@@ -923,7 +923,9 @@ export const StartLearningExportResponse = zod
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
-      .describe('Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.'),
+      .describe(
+        'Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`. Operace ve stavu `succeeded` má vždy `{ "percent": 100 }` bez `step` a `params` (hotová operace nemá aktuální krok); `failed` a `cancelled` si nechají poslední průběh (krok, ve kterém skončily).',
+      ),
     resource: zod
       .object({
         type: zod

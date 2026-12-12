@@ -38,7 +38,10 @@ export interface OperationContext<P> {
   readonly attempt: number;
   /** Aborted when cancelling was requested (reason OperationCancelledError), on timeout and on shutdown. */
   readonly signal: AbortSignal;
-  /** Step code and percent (never decreases, OPS-002); percent null = cannot be estimated. */
+  /**
+   * Step code and percent (never decreases, OPS-002); percent null = cannot be estimated. No need to report 100 at the
+   * end: a succeeded operation reports `{ percent: 100 }` on its own (#318).
+   */
   progress(percent: number | null, step?: string, params?: Record<string, unknown>): Promise<void>;
   /** The worker's own pool (bulkhead). */
   readonly client: MongoClient;
@@ -92,6 +95,13 @@ interface OperationJobPayload {
   readonly operationId: string;
   readonly input: unknown;
 }
+
+/**
+ * The progress of every succeeded operation (#318), whatever its kind reported last (a kind's steps may end below
+ * 100, or it could not estimate at all). No `step`: `step` is the code of the *current* step (common.yaml) and a
+ * finished operation has none, so a client never shows a stale step such as `EXPORTING` next to `succeeded`.
+ */
+const SUCCEEDED_PROGRESS: OperationProgress = { percent: 100 };
 
 /** How often a running job looks for a cancel request made by another process (in-process requests are immediate). */
 const CANCEL_POLL_MS = 1_000;
@@ -199,7 +209,7 @@ export class OperationsService implements OnModuleInit {
       _id: randomUUID(),
       kind: input.kind,
       state: 'succeeded',
-      progress: null,
+      progress: SUCCEEDED_PROGRESS,
       resource: input.resource ?? null,
       error: null,
       kindCancellable: false,
@@ -298,7 +308,10 @@ export class OperationsService implements OnModuleInit {
     this.changes.emit(id);
   }
 
-  /** Conditional terminal write: only from a non-terminal state, so a terminal state never changes (OPS-002). */
+  /**
+   * Conditional terminal write: only from a non-terminal state, so a terminal state never changes (OPS-002).
+   * `succeeded` also sets progress to 100 % without a step (#318); `failed` and `cancelled` keep the last progress.
+   */
   private async finish(
     id: string,
     state: 'succeeded' | 'failed' | 'cancelled',
@@ -314,6 +327,9 @@ export class OperationsService implements OnModuleInit {
             state,
             updated: now,
             finished: now,
+            // #318: succeeded says 100 % in the same write as the state (one SSE event); failed and cancelled keep the
+            // last progress, which tells where the run stopped.
+            ...(state === 'succeeded' ? { progress: SUCCEEDED_PROGRESS } : {}),
             ...(extra.error === undefined ? {} : { error: extra.error }),
             ...(extra.resource === undefined || extra.resource === null ? {} : { resource: extra.resource }),
             ...(extra.result === undefined ? {} : { result: extra.result }),

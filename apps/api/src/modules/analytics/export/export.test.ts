@@ -344,8 +344,9 @@ describe('the export file (NDJSON xAPI 1.0.3)', () => {
     // 3 quiz completions × (1 + 2) + 2 chapter openings in October.
     expect(lines).toHaveLength(11);
     expect(op.result?.statementCount).toBe(11);
-    // A finished export reports completion, not the last estimate of the loop (it stayed at 95 % before, AN-10 review).
-    expect(op.progress).toEqual({ percent: 100, step: 'EXPORTING' });
+    // A finished export reports completion, not the last estimate of the loop (it stayed at 95 % before, AN-10 review),
+    // and no stale step: the operations kit sets this on every succeeded operation (#318).
+    expect(op.progress).toEqual({ percent: 100 });
     expect(op.resource).toMatchObject({ type: 'learning-export', location: `/api/analytics/exports/${op.id}/file` });
     expect(operationSchema(op), JSON.stringify(operationSchema.errors)).toBe(true);
     expect(Date.parse(op.result!.expiresAt) - Date.now()).toBeGreaterThan(23 * 3600_000);

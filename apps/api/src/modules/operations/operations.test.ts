@@ -311,6 +311,8 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     const last = JSON.parse(stream.events.at(-1)!.data!);
     expect(last.resource).toEqual({ type: 'model', id: 'model-x' });
     expect(last.cancellable).toBe(false);
+    // #318: the terminal event says 100 % with no stale step, in the same event as the state.
+    expect(last.progress).toEqual({ percent: 100 });
     const percents = stream.events.map((e) => JSON.parse(e.data!).progress?.percent ?? 0);
     expect(percents).toEqual([...percents].sort((a, b) => a - b));
   });
@@ -474,6 +476,79 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     g.open();
   });
 
+  it('#318: a succeeded operation reports 100 % and no step, whatever it reported before (or nothing)', async () => {
+    const view = async (id: string) =>
+      (
+        await http()
+          .get(`/api/operations/${id}`)
+          .set(await auth('alice'))
+      ).body;
+    // Stopped short of 100 with a step and params, as model processing (90 SAVE) or chapter import (85 CHAPTER) do.
+    kind.script = async (ctx) => {
+      await ctx.progress(90, 'SAVE', { file: 2 });
+    };
+    const stepped = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(stepped), { timeout: 5_000 }).toBe('succeeded');
+    expect((await ops().findOne({ _id: stepped }))?.progress).toEqual({ percent: 100 });
+    const body = await view(stepped);
+    expect(body.progress).toEqual({ percent: 100 });
+    expectShape(OPERATION, body);
+    // Could not estimate (null, as search reindex), or never reported anything.
+    kind.script = async (ctx) => {
+      await ctx.progress(null, 'INDEXING');
+    };
+    const unknown = (await startSample()).body.id as string;
+    kind.script = async () => undefined;
+    const silent = (await startSample()).body.id as string;
+    for (const id of [unknown, silent]) {
+      await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+      expect((await view(id)).progress).toEqual({ percent: 100 });
+    }
+  });
+
+  it('#318: a late progress report after succeeded changes nothing (stays 100 %, seq unchanged)', async () => {
+    let kept: OperationContext<{ name: string }> | undefined;
+    kind.script = async (ctx) => {
+      kept = ctx;
+    };
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+    const before = await ops().findOne({ _id: id });
+    expect(before?.progress).toEqual({ percent: 100 });
+    await kept!.progress(50, 'LATE');
+    const after = await ops().findOne({ _id: id });
+    expect(after?.progress).toEqual({ percent: 100 });
+    expect(after?.seq).toBe(before?.seq);
+  });
+
+  it('#318: an operation finished when created (startFinished) reports 100 % too', async () => {
+    const operations = app.get(OperationsService);
+    const created = await operations.startFinished(undefined, { kind: 'model-processing', initiatorId: 'alice' });
+    expect(created.progress).toEqual({ percent: 100 });
+    expect((await ops().findOne({ _id: created.id }))?.progress).toEqual({ percent: 100 });
+  });
+
+  it('#318: failed operations keep their last progress (final failure and dead letter)', async () => {
+    kind.script = async (ctx) => {
+      await ctx.progress(40, 'VIRUS_SCAN', { file: 1 });
+      throw new OperationFailedError({ code: 'VALIDATION_FAILED', errors: [{ code: 'MALWARE_FOUND' }] });
+    };
+    const rejected = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(rejected), { timeout: 5_000 }).toBe('failed');
+    expect((await ops().findOne({ _id: rejected }))?.progress).toEqual({
+      percent: 40,
+      step: 'VIRUS_SCAN',
+      params: { file: 1 },
+    });
+    kind.script = async (ctx) => {
+      await ctx.progress(60, 'TEXTURES');
+      throw new Error('textures exploded');
+    };
+    const crashed = (await startSample()).body.id as string;
+    await expect.poll(() => stateOf(crashed), { timeout: 5_000 }).toBe('failed');
+    expect((await ops().findOne({ _id: crashed }))?.progress).toEqual({ percent: 60, step: 'TEXTURES' });
+  });
+
   it('the operation and its job commit with the module’s data: a rolled-back start leaves neither', async () => {
     const operations = app.get(OperationsService);
     const mongo = app.get<MongoClient>(KIT_MONGO);
@@ -605,6 +680,7 @@ describe('cancel (OPS-004, decision W7-B)', () => {
       .set(await auth('alice'));
     expect(res.status).toBe(202);
     expect(res.body.state).toBe('cancelled');
+    expect(res.body.progress).toBeNull(); // #318: only succeeded reports 100 %
     expectShape(OPERATION, res.body);
     // Release the job: it finds a terminal operation and does nothing.
     await t.db
@@ -648,6 +724,8 @@ describe('cancel (OPS-004, decision W7-B)', () => {
     expect(res.body.state).toBe('running');
     await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('cancelled');
     expect(compensated).toBe(true);
+    // A cancelled operation keeps where it stopped (#318: only succeeded reports 100 %).
+    expect((await ops().findOne({ _id: id }))?.progress).toEqual({ percent: 10, step: 'VIRUS_SCAN' });
     // Repeated cancel is idempotent.
     const again = await http()
       .post(`/api/operations/${id}/cancel`)

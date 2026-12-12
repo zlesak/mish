@@ -49,7 +49,7 @@ Klient zapisuje jen svá pole (`*Input`); `id`, `creatorId`, `creatorName`, `cre
 **Asynchronní operace.** Dlouhé operace (kontrola nahraného souboru, zpracování a náhrada souborů
 modelu, import z Moodlu, reindex, výmaz dat) odpoví po synchronních kontrolách `202 Accepted`, hlavičkou `Location` na
 `/operations/{operationId}` a tělem `Operation` (`common.yaml`): `kind`, `state`
-(`queued`/`running`/`succeeded`/`failed`/`cancelled`), `progress` (`percent`, `step` jako kód),
+(`queued`/`running`/`succeeded`/`failed`/`cancelled`), `progress` (`percent`, `step` jako kód; `succeeded` má `percent` 100 bez `step`),
 `resource` (zdroj, kterého se týká) a u `failed` `error` ve tvaru `Problem`. Průběh se sleduje přes
 SSE `/operations/{operationId}/events` čtené přes `fetch` se streamem a hlavičkou `Authorization`
 (ne `EventSource`, rozhodnutí 23), záložně dotazováním na detail s `Retry-After`; zrušení

@@ -588,7 +588,7 @@ export const OperationState = {
 export type OperationProgressParams = { [key: string]: unknown };
 
 /**
- * Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.
+ * Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`. Operace ve stavu `succeeded` má vždy `{ "percent": 100 }` bez `step` a `params` (hotová operace nemá aktuální krok); `failed` a `cancelled` si nechají poslední průběh (krok, ve kterém skončily).
  * @nullable
  */
 export type OperationProgress = {
@@ -911,7 +911,7 @@ export interface Operation {
   kind: OperationKind;
   state: OperationState;
   /**
-   * Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`.
+   * Průběh; `percent` neklesá. Text kroku skládá UI z katalogu podle `step` a `params`. Operace ve stavu `succeeded` má vždy `{ "percent": 100 }` bez `step` a `params` (hotová operace nemá aktuální krok); `failed` a `cancelled` si nechají poslední průběh (krok, ve kterém skončily).
    * @nullable
    */
   progress?: OperationProgress;
