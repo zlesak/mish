@@ -68,7 +68,7 @@ export const configSchema = z
      * Rotating it starts a new series of pseudonyms (runbook).
      */
     ANALYTICS_LEARNER_KEY: z.string().min(32).optional(),
-    /** Origin of the activity IRIs in the xAPI export (R80, AN-9), e.g. https://mish.example.cz. */
+    /** Origin of the activity IRIs in the xAPI export (R80, AN-9), e.g. https://mish.example.cz; unset = OIDC_ISSUER's origin. */
     ANALYTICS_EXPORT_ORIGIN: url.optional(),
   })
   .transform((c, ctx) => {

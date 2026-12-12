@@ -26,6 +26,19 @@ export interface AuditEvent {
   readonly file?: { readonly sha256: string; readonly size?: number };
   /** Antivirus signature of a rejected file (R31): in the audit only, the teacher never sees it. */
   readonly signature?: string;
+  /**
+   * What a bulk export covered (AUD-010, analytics export): the period and the one filter it was started with and how
+   * many records were in it. Typed on purpose (no free-form map), so nothing personal can ride along.
+   */
+  readonly scope?: AuditScope;
+}
+
+export interface AuditScope {
+  /** ISO 8601 bounds of the period. */
+  readonly from: string;
+  readonly to: string;
+  readonly filter?: { readonly type: string; readonly id: string };
+  readonly count?: number;
 }
 
 export const AUDIT_DATASET = 'mish.audit';
@@ -70,6 +83,15 @@ export class AuditLog {
       if (event.file.size !== undefined) fields['file.size'] = event.file.size;
     }
     if (event.signature !== undefined) fields['mish.malware.signature'] = event.signature;
+    if (event.scope !== undefined) {
+      fields['mish.scope.from'] = event.scope.from;
+      fields['mish.scope.to'] = event.scope.to;
+      if (event.scope.filter !== undefined) {
+        fields['mish.scope.filter.type'] = event.scope.filter.type;
+        fields['mish.scope.filter.id'] = event.scope.filter.id;
+      }
+      if (event.scope.count !== undefined) fields['mish.scope.count'] = event.scope.count;
+    }
     this.logger.info(fields, `audit ${fields['event.action'] as string} ${event.outcome}`);
   }
 }

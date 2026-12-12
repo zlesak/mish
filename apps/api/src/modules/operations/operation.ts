@@ -13,6 +13,7 @@ export const OPERATION_KINDS = [
   'chapter-import-moodle',
   'search-reindex',
   'personal-data-erasure',
+  'analytics-export',
 ] as const;
 export type OperationKind = (typeof OPERATION_KINDS)[number];
 
@@ -28,7 +29,7 @@ export interface OperationProgress {
 }
 
 export interface OperationResource {
-  readonly type: 'model' | 'model-upload' | 'chapter' | 'search-index' | 'user';
+  readonly type: 'model' | 'model-upload' | 'chapter' | 'search-index' | 'user' | 'learning-export';
   readonly id: string;
   /** Valid only after `succeeded` (contract). */
   readonly location?: string;

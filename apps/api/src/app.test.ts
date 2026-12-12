@@ -151,6 +151,9 @@ describe('api app', () => {
         'getQuizStudyImpact',
         // AN-6: "Moje studium" lives in AnalyticsMeModule; dropping it from AppModule must fail here
         'getMyLearningSummary',
+        // AN-9: the research export lives in LearningExportModule
+        'startLearningExport',
+        'downloadLearningExport',
       ]),
     );
     const apiDir = path.resolve(__dirname, '../../../docs/api');

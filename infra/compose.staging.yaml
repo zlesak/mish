@@ -40,6 +40,8 @@ services:
       # HMAC key of the learner pseudonym (ADR 0008 R73, AN-001): learning analytics store HMAC(sub, key), never sub.
       # Required in production, ≥ 32 characters (openssl rand -hex 32); the app refuses to start without it.
       ANALYTICS_LEARNER_KEY: ${ANALYTICS_LEARNER_KEY:?set ANALYTICS_LEARNER_KEY}
+      # Origin of the activity IRIs in the research export (ADR 0008 R80, AN-9): the app's public address.
+      ANALYTICS_EXPORT_ORIGIN: ${ANALYTICS_EXPORT_ORIGIN:-${EXTERNAL_BASE_URL}}
       QUEUE_SHUTDOWN_GRACE_MS: "7000"
       SSE_HEARTBEAT_S: "15"
     depends_on:

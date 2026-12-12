@@ -208,7 +208,20 @@ interface LearningStatement {
   nebo byla uložena **po `deadline`** v toleranci 15 s; její `lastMs` je čas přijetí serverem (AN-3).
 - `c.rel` = verze vydání (server: verze app, klient: `release` z dávky).
 - Slovník sloves a objektů po vrstvách je v ADR 0008 R71; slovesa → IRI ADL `http://adlnet.gov/expapi/verbs/<verb>`,
-  objekty → `https://<origin>/xapi/activities/<t>/<id>` (origin z `ANALYTICS_EXPORT_ORIGIN`, AN-9).
+  objekty → `https://<origin>/xapi/activities/<t>/<id>`, s rodičem `…/<t>/<p>/<id>` (id podkapitoly a oblasti je
+  jedinečné jen v kapitole či modelu), otázka `…/question/<quizId>/<questionId>` (id otázky je jedinečné jen
+  v kvízu, QZ-025); origin z `ANALYTICS_EXPORT_ORIGIN` (staging: výchozí `EXTERNAL_BASE_URL`), bez něj origin
+  `OIDC_ISSUER` (AN-9). Export (R80): actor jen `account` s `homePage` = origin a jménem překlíčeným klíčem
+  exportu; typy aktivit ADL (`module`, `lesson`, `assessment`, `cmi.interaction`, `media`, `interaction`); rodič
+  (`o.p`) a kvíz u otázky v `context.contextActivities.parent`, kapitola kvízu v `grouping`; `answered` vzniká jen pro
+  zodpovězenou otázku (vynechaná otázka žádný nemá, ve skóre `completed` je započtená) a odkazuje na svůj `completed`
+  přes `context.statement`; `c.src`, `c.rel`, `c.modelVersion` a pole `r` bez
+  protějšku v xAPI (`completion`, gesta, `uv`, `o`, `off`) jako rozšíření `https://<origin>/xapi/extensions/<název>`.
+  **Hrubost (R80, rozhodnutí uživatele k DEVCR-AN-9 MAJOR-1 a MAJOR-2):** `timestamp` = hodina `ts` v UTC
+  (zaokrouhleno dolů), `result.duration` v celých sekundách (`DURATION_STEP_MS`); `c.attempt`, `lastMs` a
+  `key` (správná odpověď) se **neexportují** – správnost nese `result.success`. Id statementů vznikají jen ze
+  `statementId` (náhodné UUID v4 z outboxu, bez času) a `questionId`, takže čas nenesou.
+  Záznamy studentů s námitkou (`analytics_preferences`) export vynechá celé (AN-052).
 
 ## Projekce a co UI ukáže, než doběhnou (AS-05)
 
