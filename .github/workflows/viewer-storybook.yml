@@ -3,7 +3,9 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 
 # @mish/3d-viewer (#20): axe on every story in light and dark plus 320 px reflow (FE-04, #39), and proof that the
 # test model is really drawn by WebGL 2 on the runner (no GPU: Chromium uses SwiftShader). Full Chromium
-# (`channel: 'chromium'`): the headless shell has no WebGL.
+# (`channel: 'chromium'`): the headless shell has no WebGL. Then WebKit (#319) runs only the stories tagged `cube-paint`:
+# the pixel check of the CSS view cube (#305) fails there, not in Chromium, when the cube relies on a 3D rendering
+# context again; the rest stays in Chromium (one engine is enough for axe and reflow, ~15 s instead of ~1 min).
 # When (variant B, docs/runbooks/ci.md): on a PR that clearly touches the viewer or the design system (paths below,
 # = PR_PATHS in tools/ci/full-ci-plan.mjs); after a change of the wider inputs (dependencies, .nvmrc, i18n) in the next
 # nightly run on main; for the PR label `full-ci` and by hand (full-ci.yml dispatches it).
@@ -52,6 +54,7 @@ jobs:
       - name: Playwright version matches the image
         run: test "$(node -p "require('./packages/3d-viewer/node_modules/playwright/package.json').version")" = 1.65.1
       - name: Build Storybook
+        id: build
         run: pnpm --filter @mish/3d-viewer build-storybook
       - name: axe, reflow and WebGL render check (test-storybook), then repeated WebGL smoke
         working-directory: packages/3d-viewer
@@ -59,14 +62,31 @@ jobs:
           node scripts/serve.mjs 6009 &
           server=$!
           trap 'kill "$server"' EXIT
+          ready=
           for _ in $(seq 30); do
-            node -e "fetch('http://127.0.0.1:6009/index.json').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && break
+            node -e "fetch('http://127.0.0.1:6009/index.json').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && { ready=1; break; }
             sleep 1
           done
+          [ -n "$ready" ] || { echo "::error::Storybook server on 6009 not ready after 30 s"; exit 1; }
           pnpm test-storybook --maxWorkers=2
           # The log (GL renderer line: SwiftShader on the runner) is printed and kept as an artifact on failure.
           if ! pnpm webgl-smoke 5 > webgl-smoke.log 2>&1; then cat webgl-smoke.log; exit 1; fi
           cat webgl-smoke.log
+      # Also after a failure above, so one run reports both engines. The image has WebKit of the same Playwright version.
+      - name: View cube paint check in WebKit (test-storybook, stories tagged cube-paint)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: packages/3d-viewer
+        run: |
+          node scripts/serve.mjs 6009 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          ready=
+          for _ in $(seq 30); do
+            node -e "fetch('http://127.0.0.1:6009/index.json').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && { ready=1; break; }
+            sleep 1
+          done
+          [ -n "$ready" ] || { echo "::error::Storybook server on 6009 not ready after 30 s"; exit 1; }
+          pnpm test-storybook:webkit --maxWorkers=2 --includeTags cube-paint
       - name: Upload Storybook and smoke log
         if: failure()
         uses: actions/upload-artifact@v7
