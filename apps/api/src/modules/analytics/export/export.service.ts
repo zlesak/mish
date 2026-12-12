@@ -137,9 +137,6 @@ export class LearningExportService implements OnModuleInit {
       await deleteExportFile(ctx.db, fileId);
       throw e;
     }
-    // The loop reports an estimate only every PROGRESS_EVERY records (capped at 99): a finished export says 100 %
-    // (it stayed at the last estimate, e.g. 95 %, before – AN-10 review). Ignored if a cancel already ended it.
-    await ctx.progress(100);
     const written = upload.gridFSFile?.uploadDate ?? new Date();
     const result: LearningExportResult = {
       statementCount,
