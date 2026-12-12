@@ -34,7 +34,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **API lint** `Spectral (OpenAPI)` | | `docs/api/**`, `.spectral.yaml`, `scripts/api/**` | | | | ano (stejné cesty) |
 | **Security matrix** `Matrix vs. contracts` | | `docs/security/**`, `docs/api/**`, service-kit | | | | ano (stejné cesty) |
 | **Storybook** `Storybook axe and visual regression` | | `packages/ui/**`, `packages/tokens/**`, `stylelint.config.js` | závislosti, `.nvmrc`, mf-config, flags, content, i18n | | ano | |
-| **3D viewer Storybook** `3D viewer axe and WebGL render` | | `packages/3d-viewer/**` + design systém | závislosti, `.nvmrc`, i18n | | ano | |
+| **3D viewer Storybook** `3D viewer axe and WebGL render` (Chromium; příběhy `cube-paint` i ve WebKitu, #319) | | `packages/3d-viewer/**` + design systém | závislosti, `.nvmrc`, i18n | | ano | |
 | **Content Storybook** `Content reader axe and reflow` | | `packages/content/**` + design systém | závislosti, `.nvmrc` | | ano | |
 | **Security scan** `Dependencies (pnpm-lock.yaml)`, `Third-party images of infra/compose.yaml` | | lockfile, workspace, `infra/compose.yaml`, `infra/security/**`, `.trivyignore.yaml` | | ano | ano | |
 | **Backup and restore** `Seed → backup → down -v → restore → counts match` | | `infra/backup/**`, `infra/compose.yaml`, `infra/mongo/**`, `infra/keycloak/**` | | ano | ano | |
@@ -117,7 +117,7 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | E2E `E2E (chromium)` | ~495 s |
 | E2E `E2E (firefox)` / `E2E (webkit)` | ~250 s |
 | E2E `… and SBOM` (trivy + syft, bez buildu) | ~150 s |
-| Storybook / viewer / content | 340–420 / ~105 / ~100 s |
+| Storybook / viewer / content | 340–420 / ~105 (+ ~20 s WebKit od #319, odhad z lokálního běhu) / ~100 s |
 | Security scan (deps + third-party) | 40 + 95 s |
 | Backup and restore | 170–190 s |
 | MF checks, Spectral, matice | ~40–60 s |

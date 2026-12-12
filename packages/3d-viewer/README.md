@@ -223,10 +223,13 @@ zůstávají bezeztrátové (JPG/PNG), protože zvýraznění oblastí čte jeji
 `fixtures/sample_model_meshopt.glb` (stejná koule s Meshopt, 20 088 B; encoder `meshoptimizer` jen jako devDependency).
 Příběhy `WithModel` a `WithMeshoptModel` ověřují v test-runneru skutečné vykreslení s texturou (≥ 50 barev ve středu
 canvasu); `LoadError`, `Unavailable` a `WithoutWebGL` hlídají svůj konečný stav (`parameters.viewerState`). Axe ve
-světlém i tmavém režimu a reflow 320 px u všech příběhů.
+světlém i tmavém režimu a reflow 320 px u všech příběhů. Příběhy se štítkem `cube-paint` (kostka os, #305) navíc
+pixelově ověří, že je vidět každá stěna otočená ke kameře; v CI běží i ve WebKitu (#319), kde chyba vykreslení kostky
+vzniká – Chromium ji nezachytí.
 
 ```sh
 pnpm build-storybook && node scripts/serve.mjs 6009 & pnpm test-storybook
+pnpm test-storybook:webkit --includeTags cube-paint   # jako v CI (.github/workflows/viewer-storybook.yml)
 ```
 
 ## Rozpočet
