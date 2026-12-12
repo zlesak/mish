@@ -91,6 +91,7 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Námitka (`analytics_preferences`) | dokud ji student nevezme zpět nebo do výmazu | nese jen pseudonym, stav a datum |
 | Měsíční souhrny (`analytics_rollups`) | bez limitu **do rozhodnutí #110** (k potvrzení) | jen počty bez pseudonymu a jen za skupiny ≥ 5 studentů – nejsou osobní údaje |
 | Záznamy čekající v outboxu | nejvýš 7 dní po předání | výmaz je maže také |
+| Mrtvé záznamy outboxu (doručení selhalo 8×) | **365 dní** od dead-letteru (`OUTBOX_DEAD_RETENTION_DAYS`, 7–395), pak je smaže databáze sama (TTL nad `deadAt`, #317) | provozovatel je do té doby doručí znovu nebo smaže (runbook); 30 dní pod retencí surových záznamů kryje událost, která před dead-letterem čekala; výmaz je maže také |
 | Zálohy | nejvýš 12 měsíců (#128) | zálohy obsahují `analytics_*` jako ostatní data |
 | Export pro výzkum (GridFS `analytics_exports`) | soubor ke stažení 24 h od zapsání, pak ho úklid smaže | po stažení odpovídá za data výzkumník (k potvrzení: dohoda o použití) |
 

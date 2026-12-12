@@ -42,6 +42,9 @@ services:
       ANALYTICS_LEARNER_KEY: ${ANALYTICS_LEARNER_KEY:?set ANALYTICS_LEARNER_KEY}
       # Origin of the activity IRIs in the research export (ADR 0008 R80, AN-9): the app's public address.
       ANALYTICS_EXPORT_ORIGIN: ${ANALYTICS_EXPORT_ORIGIN:-${EXTERNAL_BASE_URL}}
+      # Days a dead-lettered outbox entry is kept before a TTL index deletes it (#317, T-AN-R10): 7..395. The fallback
+      # repeats the app's default, because an empty value would fail validation.
+      OUTBOX_DEAD_RETENTION_DAYS: ${OUTBOX_DEAD_RETENTION_DAYS:-365}
       QUEUE_SHUTDOWN_GRACE_MS: "7000"
       SSE_HEARTBEAT_S: "15"
     depends_on:

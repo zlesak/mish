@@ -243,7 +243,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 8.3.6 | Citlivé údaje v paměti přepsané po použití | JavaScript neumí spolehlivě přepsat paměť; tokeny krátce žijí | – | odchylka: omezení platformy |
 | 8.3.7 | Šifrování citlivých dat schválenými algoritmy | Disk VM šifruje provozovatel (k dohodě #114), zálohy šifrované (#93); šifrování na úrovni polí ve v1 ne | #93, #114 | mezera (M4) |
 | 8.3.8 | Retence osobních dat a automatické mazání | Doby uchování a úloha výmazu (#110) | #110 | mezera (M4) |
-| 8.3.8 (fáze 3) | Retence analytických dat | TTL 395 dní nad `ts` (AN-003, migrace), předaný outbox 7 dní (mrtvé záznamy outboxu bez TTL, T-AN-R10), export 24 h (AN-063), souhrny bez pseudonymu bez limitu (k ≥ 5); změna retence novou migrací ([runbook](../runbooks/analytics.md#změna-retence-surových-záznamů)) | AN-2, AN-8, AN-9 | splněno (TTL index, úklid exportu); délka retence k potvrzení pověřencem |
+| 8.3.8 (fáze 3) | Retence analytických dat | TTL 395 dní nad `ts` (AN-003, migrace), předaný outbox 7 dní, mrtvé záznamy outboxu 365 dní od dead-letteru (`OUTBOX_DEAD_RETENTION_DAYS` ≤ 395, #317, T-AN-R10), export 24 h (AN-063), souhrny bez pseudonymu bez limitu (k ≥ 5); změna retence novou migrací ([runbook](../runbooks/analytics.md#změna-retence-surových-záznamů)) | AN-2, AN-8, AN-9 | splněno (TTL index, úklid exportu); délka retence k potvrzení pověřencem |
 
 ## V9 Komunikace
 

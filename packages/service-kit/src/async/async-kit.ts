@@ -95,7 +95,10 @@ export function asyncKitProviders(config: AppConfig): Provider[] {
       provide: OutboxRelay,
       inject: [KIT_MONGO, KIT_LOGGER],
       useFactory: (mongo: MongoClient, logger: Logger) =>
-        new OutboxRelay(mongo, mongo.db(), logger, { pollMs: config.OUTBOX_POLL_MS }),
+        new OutboxRelay(mongo, mongo.db(), logger, {
+          pollMs: config.OUTBOX_POLL_MS,
+          deadRetentionDays: config.OUTBOX_DEAD_RETENTION_DAYS,
+        }),
     },
     {
       provide: QueueWorker,

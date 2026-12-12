@@ -155,7 +155,7 @@ Kromě R69–R84 tu jsou tři zápisy tvaru, které z rozhodnutí plynou a nejso
   Vynechání `attemptId` brání jen triviálnímu spojení, ne spojení přes čas a kvíz. Pseudonym chrání export
   (překlíčovaný), logy, outbox a konzumenty, ne přístup k DB; ochrana DB je stejná jako u výsledků dnes.
   13 měsíců pokryje dva semestry a srovnání se stejným semestrem loni.
-- **Otevřít znovu, když:** rozhodnutí #110 o retenci → změna proměnné a TTL indexu (migrace `collMod`); únik klíče →
+- **Otevřít znovu, když:** rozhodnutí #110 o retenci → změna proměnné a TTL indexu (migrace: drop + create indexu, ne `collMod` – uživatel app má jen `readWrite`); únik klíče →
   rotace (nová řada).
 
 ### R74 – Právní titul, souhlas a transparentnost

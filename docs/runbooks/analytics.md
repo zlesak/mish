@@ -11,7 +11,7 @@ to, co dělá provozovatel nebo správce: zapnutí sběru, klíč pseudonymu, re
 | Co | Kde | Kdo zapisuje | Retence |
 |---|---|---|---|
 | Surové záznamy (T1 ze serveru, T2 z prohlížeče) | `analytics_statements` | konzument outboxu (T1), příjem `POST /api/learning-events` (T2) | TTL 395 dní nad `ts` (AN-003) |
-| Učební události na cestě do modulu | `kit_outbox`, typ `LearningEventRecorded` | `chapters`, `assessment` ve stejné transakci jako zápis dat (AN-014) | předané: 7 dní po předání (TTL nad `publishedAt`); **mrtvé (`dead`) bez TTL – zůstanou, dokud je někdo nedoručí nebo nesmaže** |
+| Učební události na cestě do modulu | `kit_outbox`, typ `LearningEventRecorded` | `chapters`, `assessment` ve stejné transakci jako zápis dat (AN-014) | předané: 7 dní po předání (TTL nad `publishedAt`); mrtvé (`dead`): `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní) od dead-letteru (TTL `deadAt_ttl` nad `deadAt`, #317) |
 | Námitka studenta | `analytics_preferences` (`_id` = pseudonym) | `PUT /api/analytics/me/preferences` | dokud ji student nevezme zpět (zpětvzetí dokument smaže) |
 | Měsíční souhrny bez pseudonymu | `analytics_rollups` | denní úloha `analytics-rollup` (fronta) | bez limitu, jen skupiny k ≥ 5 (AN-006) |
 | Soubory exportu | GridFS `analytics_exports.files` / `.chunks` | operace `analytics-export` | 24 h, pak úklid (AN-063) |
@@ -95,8 +95,12 @@ Retence je TTL index `ts_ttl` z migrace `apps/api/migrations/20261203000000-anal
 `ANALYTICS_RAW_RETENTION_DAYS` v `apps/api/src/modules/analytics/statements.ts` (profil studenta ji ukazuje). Změna
 (rozhodnutí pověřence, #110):
 
-1. Nová migrace (nikdy úprava té staré): `collMod` na `analytics_statements` s `index: { name: 'ts_ttl',
-   expireAfterSeconds: <dny × 86400> }`; `down()` vrací původních 395 dní (jen ruční použití, D8).
+1. Nová migrace (nikdy úprava té staré): `dropIndex('ts_ttl')` na `analytics_statements` a `createIndex({ ts: 1 },
+   { name: 'ts_ttl', expireAfterSeconds: <dny × 86400> })`; `down()` vrací původních 395 dní (jen ruční použití, D8).
+   **Ne `collMod`:** migrace běží při startu app pod uživatelem aplikace (`MONGO_URL`, jen `readWrite`,
+   `infra/mongo/init-app-user.js`, T-B3-03), který `collMod` nesmí – start by selhal. Mezi smazáním a založením indexu
+   se jen nic nemaže (#317 ověřil drop + create pod `readWrite`). Chybu `27` (index nenalezen) u `dropIndex` ignorovat
+   jako `relay.ts`: když app spadne mezi smazáním a založením, migrace není zapsaná a při dalším startu běží znovu.
 2. Konstanta `ANALYTICS_RAW_RETENTION_DAYS`, text stránky Informace („13 měsíců“ je v `shell.json` `info.analyticsText`,
    InfoPage.tsx na konstantu odkazuje), `docs/analytics.md` (Retence) a [katalog](../domain-rules.md) AN-003.
 3. **Zkrácení** smaže starší záznamy hned při dalším průchodu TTL monitoru (každých 60 s): rozhodnutí je nevratné.
@@ -153,7 +157,7 @@ studenta ve všech stavech (AN-004); je idempotentní. **Žádná routa ho dnes 
 | `learning-rate-limited` (warn, `mish.analytics`) | log app | limit 120 událostí/min na uživatele nebo 6 000/min na proces: jednotlivě klient mimo sběrač; hromadně spočítat, zda nepřibyla zátěž (k6 `learning.js`: 300 studentů × 3 události × 2/min = 1 800/min) |
 | `429` na `/api/learning-events` v access logu nginx | log nginx, zóna `learning` | 20 r/s na IP, burst 40: víc než ~600 studentů za jedním NAT; zvýšit zónu po měření |
 | `learning-ingest` `mish.analytics.dropped` > 0 | log app (jen počty) | události nad nečitelnými objekty (koncept, smazaná kapitola): občas normální, trvale = chyba klienta |
-| Dead-letter `LearningEventRecorded` | fronta, outbox (`dead`) | konzument selhal 5×: prověřit log `analytics` a do retence surových záznamů (395 dní) záznam doručit znovu, nebo smazat – mrtvé záznamy outboxu nemají TTL a nesou pseudonym |
+| Dead-letter `LearningEventRecorded` | log app (`error`, `event.action: dead-letter`), outbox (`status: 'dead'`, `deadAt`) | konzument selhal 8×: prověřit log `analytics` a záznam doručit znovu (`status` zpět na `pending`, `attempts: 0`), nebo smazat. Jinak ho TTL smaže `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní) po `deadAt` – nese pseudonym, nenechávat ho ležet déle, než je nutné. Znovu doručený záznam z TTL indexu vypadne (index je jen nad `dead`); když umře znovu, dostane nové `deadAt` |
 | Úloha `analytics-rollup` | fronta | běží denně (sdílený klíč `recurring:analytics-rollup`); námitka spustí přepočet |
 | Počet záznamů `analytics_statements` | `db.analytics_statements.estimatedDocumentCount()` | spouštěč R82: > 20 M záznamů nebo p95 přehledu > 1 s → plán Kafka/ClickHouse |
 
@@ -166,8 +170,9 @@ studenta ve všech stavech (AN-004); je idempotentní. **Žádná routa ho dnes 
 - Jiná otevřená karta studenta posílá po námitce dál, dokud se nenačte znovu; server dávky odmítne (S11). Dávka, která
   už je na cestě ve chvíli uložení námitky, se ještě uloží (příjem čte námitku na začátku zpracování); agregace a export
   studenta s námitkou vynechají celého.
-- Mrtvé záznamy outboxu (`dead`) nemají TTL (`relay.ts`: TTL jen nad `publishedAt`); follow-up: TTL i pro mrtvé učební
-  události.
+- Mrtvé záznamy outboxu (`dead`) maže TTL `OUTBOX_DEAD_RETENTION_DAYS` od dead-letteru, ne od vzniku události (#317):
+  událost, která před dead-letterem čekala v outboxu přes 30 dní, nebo znovu doručená a znovu mrtvá, přežije retenci
+  surových záznamů (T-AN-R10).
 - Export vynechá studenty s námitkou, ale co už bylo předáno, zůstává u příjemce.
 - Export je spojitelný s DB pro toho, kdo čte výsledky kvízů (viz Export).
 - Úplné zhrubnutí exportu (minuty, bez délky, den, zamíchané pořadí) je otevřená otázka 5 pro pověřence.

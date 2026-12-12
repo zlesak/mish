@@ -30,6 +30,12 @@ konzumentům zaregistrovaným v `onModuleInit` (`relay.register({ name, types, h
 Po `maxAttempts` selháních jde událost do stavu `dead` a do logu řádek `error` s `event.action: dead-letter`
 (podklad pro alert, #96). Selhání je **každá** chyba konzumenta, i duplicitní klíč z jeho vlastních zápisů; jako
 „už zpracováno“ platí jen nalezený záznam o zpracování (DEVCR M3). Zveřejněné události maže TTL index po 7 dnech.
+Mrtvé události dostanou `deadAt` a TTL index `deadAt_ttl` (jen nad `status: 'dead'`) je smaže po
+`OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní, 7–395: ne déle než retence učebních záznamů s pseudonymem, R73; #317).
+Změnu hodnoty převezme index při dalším startu: relay ho smaže a založí znovu (uživatel aplikace má jen `readWrite`,
+bez `collMod`, T-B3-03). Když to selže, zapíše `warn` s `event.action: dead-ttl-index-failed`, ostatní indexy založí
+tak jako tak a do dalšího úspěšného startu platí stará lhůta (nebo index chybí a mrtvé záznamy čekají; dřív se nesmaže
+nic). Před vypršením lhůty je provozovatel doručí znovu nebo smaže (runbook analytiky).
 
 **Pořadí není zaručené.** Relay bere události podle `availableAt` a `createdAt`; událost, která čeká na nový
 pokus (backoff), předběhnou pozdější události, i stejného agregátu. Konzument proto nesmí na pořadí spoléhat:
