@@ -24,6 +24,7 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 | Příznaky funkcí | [`feature-flags.md`](feature-flags.md) |
 | Texty, překlady a formáty | [`i18n.md`](i18n.md) |
 | Matice oprávnění, analýza hrozeb, ASVS L2 | [`security/`](security/README.md) |
+| Persony pro exploratorní testování | [`testing/personas.md`](testing/personas.md) |
 | Snímky obrazovek původního systému (reference) | [`current-ui/`](current-ui) |
 
 ## Runbooky ([`runbooks/`](runbooks))
