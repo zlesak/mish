@@ -277,8 +277,9 @@ nepokrývá.
 
 ## Kdy rozhodnutí otevřít znovu
 
-- **Kafka (#16):** začne se sbírat analytika učení (fáze 3), přibude další fakulta nebo škola, nebo
-  je potřeba napojit LMS / datový sklad nebo přepočítávat historii (spouštěče z #3).
+- **Kafka (#16):** spouštěče teď určuje [ADR 0008 R82](0008-analytika-uceni.md#r82--kdy-kafka-a-clickhouse);
+  sběr analytiky učení už spouštěčem není (fáze 3 běží v Mongu). Původní znění: začne se sbírat analytika
+  učení, přibude další fakulta nebo škola, nebo je potřeba napojit LMS / datový sklad nebo přepočítávat historii.
 - **Služby (#2):** k6 (#95) ukáže, že assessment při plném ročníku zpomaluje obsah, nebo vznikne druhý
   tým s vlastní doménou. První kandidát je Model Service (#2), případně assessment (varianta B).
 - **Nezávislé vydávání remotů:** druhý tým, který potřebuje vydávat svůj řez nezávisle.

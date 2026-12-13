@@ -15,7 +15,9 @@ zapsané jako [katalog pravidel](docs/domain-rules.md), ne jeho data ani kód.
   hotové.** Doklady: [`docs/acceptance-m2.md`](docs/acceptance-m2.md),
   [`docs/acceptance-m3.md`](docs/acceptance-m3.md), [`docs/acceptance-v11.md`](docs/acceptance-v11.md) a exit runbooky
   ([M2](docs/runbooks/m2-exit.md), [M3](docs/runbooks/m3-exit.md), [v1.1](docs/runbooks/v11-exit.md)).
-- **Teď:** fáze analytiky, rozpracovaná.
+- **Analytika učení (fáze 3) je hotová** podle [ADR 0008](docs/adr/0008-analytika-uceni.md): sběr, přehledy, námitka a
+  export v Mongu, bez nových komponent. Doklad: [`docs/acceptance-an.md`](docs/acceptance-an.md). V produkci se sbírá až
+  po schválení pověřencem (příznaky výchozí vypnuté).
 - **Dál:** M4 Pilot, potom první ostré spuštění, **„Spuštění v1“**.
 
 ## Architektura v1
@@ -135,6 +137,7 @@ jsou zvětšením originálu. Případná změna loga je jen výměna těchto so
 
 ## Po v1
 
-Cílem zůstává architektura z epicu: remoty vydávané nezávisle, mikroslužby podle domén a Kafka se
-Schema Registry, hlavně kvůli analytice učení. Zavádí se až s konkrétním důvodem (druhý tým, zátěž,
-analytika); spouštěče jsou v [ADR 0001](docs/adr/0001-stack-v1.md).
+Cílem zůstává architektura z epicu: remoty vydávané nezávisle a mikroslužby podle domén. Zavádí se až
+s konkrétním důvodem (druhý tým, zátěž); spouštěče jsou v [ADR 0001](docs/adr/0001-stack-v1.md). Kafka a ClickHouse
+přijdou jen při spouštěči [ADR 0008 R82](docs/adr/0008-analytika-uceni.md#r82--kdy-kafka-a-clickhouse) (objem dat,
+druhá škola, přepočet historie nebo proudové napojení skladu, #16); analytika učení dnes běží v Mongu.
