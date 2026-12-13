@@ -17,6 +17,14 @@ info:
     Operace kurzů a zápisů (`/courses/**`, `/enrollments`) nesou `x-mish-status: planned`: tvar zůstává, aby se
     schéma kapitol nemuselo měnit, ale implementují se až s kurzy po v1.1 (nová issue, PLAN-V11 §3); do té doby
     na ně aplikace nemá route (`404`).
+
+    **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R85, R86):** štíhlý řez kurzů – kurzy, seřazené kapitoly, zpřístupnění
+    kurzu s rozpisem na zděděná zpřístupnění kapitol, Moje kurzy odvozené z přístupu. Operace kurzů a jejich
+    zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) nesou `x-mish-status:
+    planned`, dokud je neimplementuje položka **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
+    `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
+    Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
+    Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -41,10 +49,11 @@ paths:
       tags: [courses]
       operationId: listCourses
       x-mish-status: planned
-      summary: Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+      summary: Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
       description: |
         Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
-        číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
+        číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+        Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
       x-mish-roles: []
       x-mish-permission: [course.read-visible, course.read-own, course.read-others]
       parameters:
@@ -53,6 +62,31 @@ paths:
         - $ref: './common.yaml#/components/parameters/SortBy'
         - $ref: './common.yaml#/components/parameters/SortDir'
         - $ref: './common.yaml#/components/parameters/Name'
+        - name: mine
+          in: query
+          required: false
+          description: |
+            `true` = jen kurzy, mezi jejichž vlastníky je přihlášený („Moje kurzy“ učitele). Student nevlastní nic,
+            dostane prázdnou stránku.
+          schema:
+            type: boolean
+            default: false
+        - name: visible
+          in: query
+          required: false
+          description: |
+            `true` = jen publikované kurzy, ve kterých přihlášený smí číst aspoň jednu kapitolu („Moje kurzy“
+            studenta, CRS-030); u učitele a správce bez vlastních a cizích konceptů. Přístup se odvodí ze
+            zpřístupnění kapitol, ne ze zápisů (R85).
+          schema:
+            type: boolean
+            default: false
+        - name: chapterId
+          in: query
+          required: false
+          description: Jen kurzy, které obsahují tuto kapitolu („Další kapitola“ v čtečce, NAV-009).
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
       responses:
         '200':
           description: Stránka kurzů.
@@ -68,8 +102,11 @@ paths:
       tags: [courses]
       operationId: createCourse
       x-mish-status: planned
-      summary: Vytvoření kurzu (po v1.1, ADR 0007 R60)
-      description: Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
+      summary: Vytvoření kurzu (Po v1, implementuje PV-3)
+      description: |
+        Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
+        R85): vlastník má nejvýš 200 kurzů; další je `422 COURSE_LIMIT_REACHED` (`params.maxCourses`, CRS-031), jako
+        skupiny (`GROUP_LIMIT_REACHED`, CRS-021). Kurz má nejvýš 100 kapitol (`chapterIds` `maxItems`, jinak `400`).
       x-mish-roles: [teacher]
       x-mish-permission: [course.create]
       parameters:
@@ -106,10 +143,12 @@ paths:
       tags: [courses]
       operationId: getCourse
       x-mish-status: planned
-      summary: Detail kurzu (po v1.1, ADR 0007 R60)
+      summary: Detail kurzu (Po v1, implementuje PV-3)
       description: |
         Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
-        kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
+        kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+        stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+        (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
       x-mish-roles: []
       x-mish-permission: [course.read-visible, course.read-own, course.read-others]
       responses:
@@ -129,12 +168,15 @@ paths:
       tags: [courses]
       operationId: updateCourse
       x-mish-status: planned
-      summary: Úprava kurzu (po v1.1, ADR 0007 R60)
+      summary: Úprava kurzu (Po v1, implementuje PV-3)
       description: |
         Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
         Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
-        `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
-        je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
+        `course.manage-owners` (Q15 ano: vlastník kurzu i správce, ADR 0009 R86). Nový vlastník musí být učitel
+        (`422 VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`); posledního vlastníka odebrat nejde
+        (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Přidaná kapitola dostane zděděná zpřístupnění
+        kurzu (jen kapitola některého vlastníka kurzu, Q13 ne), odebraná je ztratí (CRS-027). `version` je očekávaná
+        verze; při neshodě `409 VERSION_CONFLICT`. **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.edit-own, course.edit-others, course.manage-owners]
       requestBody:
@@ -166,10 +208,10 @@ paths:
       tags: [courses]
       operationId: deleteCourse
       x-mish-status: planned
-      summary: Smazání kurzu (po v1.1, ADR 0007 R60)
+      summary: Smazání kurzu (Po v1, implementuje PV-3)
       description: |
-        Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
-        zpřístupnění zůstanou.
+        Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol (náhrobek `CourseDeleted`, CRS-028). Kapitoly
+        a jejich přímá zpřístupnění zůstanou. **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.delete]
       responses:
@@ -191,8 +233,8 @@ paths:
       tags: [courses]
       operationId: listCourseAccessGrants
       x-mish-status: planned
-      summary: Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
-      description: Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
+      summary: Zpřístupnění kurzu (Po v1, implementuje PV-3)
+      description: Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.grant-access]
       responses:
@@ -216,11 +258,14 @@ paths:
       tags: [courses]
       operationId: createCourseAccessGrant
       x-mish-status: planned
-      summary: Zpřístupnit kurz (po v1.1, ADR 0007 R60)
+      summary: Zpřístupnit kurz (Po v1, implementuje PV-3)
       description: |
         Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
         od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
-        course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
+        course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
+        kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
+        zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
+        (`createdByAdmin`). **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.grant-access]
       parameters:
@@ -260,8 +305,10 @@ paths:
       tags: [courses]
       operationId: deleteCourseAccessGrant
       x-mish-status: planned
-      summary: Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
-      description: Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
+      summary: Zrušit zpřístupnění kurzu (Po v1, implementuje PV-3)
+      description: |
+        Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol (CRS-028). Přímá zpřístupnění kapitol
+        zůstanou. **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.grant-access]
       responses:
@@ -283,7 +330,7 @@ paths:
       tags: [enrollments]
       operationId: listEnrollments
       x-mish-status: planned
-      summary: Zápisy kurzu (po v1.1, ADR 0007 R60)
+      summary: Zápisy kurzu (po Po v1, ADR 0009 R85)
       description: Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [enrollment.manage]
@@ -308,7 +355,7 @@ paths:
       tags: [enrollments]
       operationId: createEnrollment
       x-mish-status: planned
-      summary: Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
+      summary: Zapsat studenta nebo skupinu do kurzu (po Po v1, ADR 0009 R85)
       description: Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [enrollment.manage]
@@ -354,7 +401,7 @@ paths:
       tags: [enrollments]
       operationId: deleteEnrollment
       x-mish-status: planned
-      summary: Odepsat z kurzu (po v1.1, ADR 0007 R60)
+      summary: Odepsat z kurzu (po Po v1, ADR 0009 R85)
       description: Zruší zápis. Výsledky studenta zůstanou (retence #110).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [enrollment.manage]
@@ -375,7 +422,7 @@ paths:
       tags: [enrollments]
       operationId: listMyEnrollments
       x-mish-status: planned
-      summary: Moje zápisy (po v1.1, ADR 0007 R60)
+      summary: Moje zápisy (po Po v1, ADR 0009 R85)
       description: Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“, #120).
       x-mish-roles: []
       x-mish-permission: [enrollment.read-own]
@@ -811,9 +858,43 @@ components:
               $ref: './common.yaml#/components/schemas/PublicationState'
             chapterIds:
               type: array
+              maxItems: 100
               description: Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.
               items:
                 $ref: './common.yaml#/components/schemas/Id'
+            chapters:
+              type: array
+              maxItems: 100
+              description: |
+                Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako
+                `chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí
+                číst (CRS-006).
+              items:
+                $ref: '#/components/schemas/CourseChapter'
+
+    CourseChapter:
+      type: object
+      additionalProperties: false
+      description: Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).
+      required: [chapterId, name, state, accessible, ownedByCourseOwner]
+      properties:
+        chapterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        state:
+          $ref: './common.yaml#/components/schemas/PublicationState'
+        accessible:
+          type: boolean
+          description: |
+            Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u
+            něj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na
+            kapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.
+        ownedByCourseOwner:
+          type: boolean
+          description: |
+            Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =
+            „zpřístupňuje vlastník kapitoly“.
 
     CourseInput:
       type: object
@@ -831,7 +912,8 @@ components:
         chapterIds:
           type: array
           uniqueItems: true
-          description: Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`).
+          maxItems: 100
+          description: Seřazené kapitoly (nejvýš 100, CRS-031); každá musí existovat a vlastník ji musí smět číst (jinak `422`).
           items:
             $ref: './common.yaml#/components/schemas/Id'
 
@@ -876,6 +958,12 @@ components:
             creatorId:
               type: string
               readOnly: true
+            createdByAdmin:
+              type: boolean
+              readOnly: true
+              description: |
+                Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly
+                vlastníků kurzu (Q13 ne, ADR 0009 R86, CRS-026).
             created:
               type: string
               format: date-time

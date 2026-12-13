@@ -400,6 +400,14 @@ components:
           type: integer
           minimum: 0
           description: Počet převedených obrázků (CH-027).
+        mode:
+          x-mish-status: planned
+          type: string
+          enum: [new, replace, append]
+          description: |
+            **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+            nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+            chybí (vždy nová kapitola).
         skipped:
           type: array
           description: Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.
@@ -478,6 +486,7 @@ components:
         - IMAGE_TOO_LARGE
         - IMAGE_QUOTA_EXCEEDED
         - GROUP_LIMIT_REACHED
+        - COURSE_LIMIT_REACHED
         - CHAPTER_TOO_LARGE
         - ARCHIVE_REJECTED
         - MODEL_CONVERSION_FAILED

@@ -27,6 +27,10 @@
  * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6), `getMyLearningData`,
  * `updateMyLearningPreferences` (AN-8) a export (AN-9).
  *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
+ * implementuje PV-9, `x-mish-status: planned`); filtr `groupId`/`courseId` u `getQuizStudyImpact` (R87, PV-5) a
+ * oblasti klíčované trvalým `areaId` (R88, PV-6) jsou plánované parametry a vlastnosti obsluhovaných operací.
+ *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
@@ -616,7 +620,8 @@ export const GetChapterReachResponse = zod.object({
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+ * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
  * @summary Problémové oblasti modelu napříč kvízy vlastníka
@@ -640,6 +645,9 @@ export const getModelProblemAreasResponseModelIdRegExp = new RegExp('^[A-Za-z0-9
 export const getModelProblemAreasResponseQuizCountMin = 0;
 
 export const getModelProblemAreasResponseAreasItemColorRegExp = new RegExp('^#[0-9a-f]{6}$');
+export const getModelProblemAreasResponseAreasItemAreaIdMax = 64;
+
+export const getModelProblemAreasResponseAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getModelProblemAreasResponseAreasItemAnswerCountMin = 0;
 
 export const getModelProblemAreasResponseAreasItemErrorShareMin = 0;
@@ -667,6 +675,15 @@ export const GetModelProblemAreasResponse = zod.object({
           .string()
           .regex(getModelProblemAreasResponseAreasItemColorRegExp)
           .describe('Barva oblasti, kterou měla otázka jako správnou (R43); jen pro učitele a správce.'),
+        areaId: zod
+          .string()
+          .min(1)
+          .max(getModelProblemAreasResponseAreasItemAreaIdMax)
+          .regex(getModelProblemAreasResponseAreasItemAreaIdRegExp)
+          .optional()
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
         areaName: zod
           .string()
           .nullable()
@@ -696,6 +713,9 @@ export const GetModelProblemAreasResponse = zod.object({
  * proto pásmo.
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+ * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export const getQuizStudyImpactPathQuizIdMax = 64;
@@ -709,6 +729,34 @@ export const GetQuizStudyImpactParams = zod.object({
     .max(getQuizStudyImpactPathQuizIdMax)
     .regex(getQuizStudyImpactPathQuizIdRegExp)
     .describe('ID kvízu.'),
+});
+
+export const getQuizStudyImpactQueryGroupIdMax = 64;
+
+export const getQuizStudyImpactQueryGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizStudyImpactQueryCourseIdMax = 64;
+
+export const getQuizStudyImpactQueryCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetQuizStudyImpactQueryParams = zod.object({
+  groupId: zod
+    .string()
+    .min(1)
+    .max(getQuizStudyImpactQueryGroupIdMax)
+    .regex(getQuizStudyImpactQueryGroupIdRegExp)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-5** (R87, ASM-067, akce `result.filter-group`). Jen aktuální členové skupiny; učitel\njen vlastní skupinu, cizí nebo neexistující `404` (Q14 B), správce libovolnou. Do implementace aplikace\nparametr ignoruje.\n',
+    ),
+  courseId: zod
+    .string()
+    .min(1)
+    .max(getQuizStudyImpactQueryCourseIdMax)
+    .regex(getQuizStudyImpactQueryCourseIdRegExp)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-5** (R87, CRS-032, akce `result.filter-course`; po PV-3). Jen studenti, kterým\nkurz zpřístupňuje; učitel jen vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do\nimplementace aplikace parametr ignoruje.\n',
+    ),
 });
 
 export const getQuizStudyImpactResponseQuizIdMax = 64;
@@ -785,6 +833,149 @@ export const GetQuizStudyImpactResponse = zod.object({
     ])
     .describe('Ostatní; `null`, když má kterákoli skupina méně než 5 studentů.'),
 });
+
+/**
+ * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+ * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+ * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+ * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+ * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+ * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+ * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+ */
+export const getModelSelectionHeatmapPathModelIdMax = 64;
+
+export const getModelSelectionHeatmapPathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetModelSelectionHeatmapParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(getModelSelectionHeatmapPathModelIdMax)
+    .regex(getModelSelectionHeatmapPathModelIdRegExp)
+    .describe('ID modelu.'),
+});
+
+export const getModelSelectionHeatmapQueryTextureIdMax = 64;
+
+export const getModelSelectionHeatmapQueryTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSelectionHeatmapQueryContextDefault = `model`;
+export const getModelSelectionHeatmapQueryQuizIdMax = 64;
+
+export const getModelSelectionHeatmapQueryQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetModelSelectionHeatmapQueryParams = zod.object({
+  textureId: zod
+    .string()
+    .min(1)
+    .max(getModelSelectionHeatmapQueryTextureIdMax)
+    .regex(getModelSelectionHeatmapQueryTextureIdRegExp)
+    .describe('Trvalé id textury modelu (`Texture.id`, PV-6).'),
+  context: zod
+    .enum(['model', 'quiz'])
+    .default(getModelSelectionHeatmapQueryContextDefault)
+    .describe('Kde výběry vznikly; výchozí `model`.'),
+  quizId: zod
+    .string()
+    .min(1)
+    .max(getModelSelectionHeatmapQueryQuizIdMax)
+    .regex(getModelSelectionHeatmapQueryQuizIdRegExp)
+    .optional()
+    .describe('Povinný s `context=quiz` (jinak `400 REQUEST_INVALID`); kvíz, jehož výběry se počítají.'),
+});
+
+export const getModelSelectionHeatmapResponseModelIdMax = 64;
+
+export const getModelSelectionHeatmapResponseModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSelectionHeatmapResponseTextureIdMax = 64;
+
+export const getModelSelectionHeatmapResponseTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const getModelSelectionHeatmapResponseLearnerCountMin = 5;
+
+export const getModelSelectionHeatmapResponseCellsItemXMin = 0;
+export const getModelSelectionHeatmapResponseCellsItemXMax = 31;
+
+export const getModelSelectionHeatmapResponseCellsItemYMin = 0;
+export const getModelSelectionHeatmapResponseCellsItemYMax = 31;
+
+export const getModelSelectionHeatmapResponseCellsItemLearnersMin = 5;
+
+export const getModelSelectionHeatmapResponseCellsItemAreaIdOneMax = 64;
+
+export const getModelSelectionHeatmapResponseCellsItemAreaIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSelectionHeatmapResponseCellsMax = 1024;
+
+export const GetModelSelectionHeatmapResponse = zod
+  .object({
+    modelId: zod
+      .string()
+      .min(1)
+      .max(getModelSelectionHeatmapResponseModelIdMax)
+      .regex(getModelSelectionHeatmapResponseModelIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    textureId: zod
+      .string()
+      .min(1)
+      .max(getModelSelectionHeatmapResponseTextureIdMax)
+      .regex(getModelSelectionHeatmapResponseTextureIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    modelVersion: zod
+      .int()
+      .min(1)
+      .describe('Verze modelu, ke které se výběry počítají (aktuální; starší verze textury se nezapočtou, AN-069).'),
+    grid: zod.literal(32).describe('Počet buněk na stranu mřížky (buňka = `floor(u·32)`, `floor(v·32)`).'),
+    learnerCount: zod
+      .int()
+      .min(getModelSelectionHeatmapResponseLearnerCountMin)
+      .nullable()
+      .describe(
+        'Počet různých studentů bez námitky s aspoň jedním výběrem na této verzi textury; `null` pod 5 (i nikdo,\nR91), pak je `cells` prázdné.\n',
+      ),
+    cells: zod
+      .array(
+        zod.object({
+          x: zod
+            .int()
+            .min(getModelSelectionHeatmapResponseCellsItemXMin)
+            .max(getModelSelectionHeatmapResponseCellsItemXMax)
+            .describe('Sloupec mřížky (`floor(u·32)`, `u` = 1 patří do sloupce 31).'),
+          y: zod
+            .int()
+            .min(getModelSelectionHeatmapResponseCellsItemYMin)
+            .max(getModelSelectionHeatmapResponseCellsItemYMax)
+            .describe('Řádek mřížky (`floor(v·32)`, `v` = 1 patří do řádku 31).'),
+          learners: zod
+            .int()
+            .min(getModelSelectionHeatmapResponseCellsItemLearnersMin)
+            .describe('Počet různých studentů bez námitky s výběrem v buňce.'),
+          areaId: zod
+            .union([
+              zod
+                .string()
+                .min(1)
+                .max(getModelSelectionHeatmapResponseCellsItemAreaIdOneMax)
+                .regex(getModelSelectionHeatmapResponseCellsItemAreaIdOneRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              zod.null(),
+            ])
+            .describe(
+              'Nejčastější oblast masky textury v buňce (trvalé id, PV-6); `null`, když buňka leží mimo oblasti nebo\nserver masku nerozkóduje (rozhodne PV-9).\n',
+            ),
+        }),
+      )
+      .max(getModelSelectionHeatmapResponseCellsMax)
+      .describe('Jen buňky s ≥ 5 různými studenty (AN-067); ostatní chybí.'),
+  })
+  .describe('Heatmapa výběrů oblastí jedné verze textury (Po v1, R90, PV-9).');
 
 /**
  * **Fáze 3, implementuje AN-9** ([ADR 0008](../adr/0008-analytika-uceni.md) R80; AN-060…AN-063, AUD-010). Jen
@@ -988,6 +1179,12 @@ export const StartLearningExportResponse = zod
               .min(startLearningExportResponseResultTwoImagesMin)
               .optional()
               .describe('Počet převedených obrázků (CH-027).'),
+            mode: zod
+              .enum(['new', 'replace', 'append'])
+              .optional()
+              .describe(
+                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+              ),
             skipped: zod
               .array(
                 zod.object({
@@ -1097,6 +1294,7 @@ export const StartLearningExportResponse = zod
                 'IMAGE_TOO_LARGE',
                 'IMAGE_QUOTA_EXCEEDED',
                 'GROUP_LIMIT_REACHED',
+                'COURSE_LIMIT_REACHED',
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',

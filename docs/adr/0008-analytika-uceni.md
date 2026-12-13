@@ -1,7 +1,7 @@
 # 0008 – Analytika učení
 
 - **Stav:** přijato
-- **Datum:** 2026-12-02, dodatek 2026-12-13 (Po v1, R91)
+- **Datum:** 2026-12-02, dodatek 2026-12-13 (Po v1, R90 a R91, [ADR 0009](0009-po-v1.md))
 - **Issue:** milník „Analytika učení“ (fáze 3): #29 (epic), #4, #30, #31, #32, #33, #105; #16 jen spouštěče (R82).
   Rozhodnutí uživatele 2. 12. 2026 v plánu fáze 3 (R69–R84, „Schválit vše“, všude varianta a)
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, outbox, bod 4 výměna adaptéru za Kafku; řádek
@@ -391,6 +391,10 @@ nového ADR (R84 b) – dodatky by přepisovaly přijatý záznam a roztříšti
 
 Text výše se nemění; milník „Po v1“ (plán PLAN-PV1, rozhodnutí uživatele 13. 12. 2026) ho upřesňuje takto:
 
+- **R81 → R90:** follow-up „Heatmapa výběrů oblastí“ (#326) se implementuje jako **2D mapa** nad obrázkem textury
+  v detailu modelu (`getModelSelectionHeatmap`, PV-9), ne vrstva ve vieweru: mřížka 32 × 32 nad UV, jen aktuální verze
+  textury, buňka jen při ≥ 5 různých studentech bez námitky, jen vlastník modelu a správce. Sběr (`area-select`, R81)
+  se nemění; 3D vrstva ve vieweru zůstává follow-up (s #160).
 - **R91 (dosah pod 5 čtenáři):** dosah kapitoly pod 5 různými studenty bez námitky nevrací ani přesný počet –
   `learnerCount` je `null` i při nule, protože 0 proti 1–4 by v malé kapitole spolu s jinými kanály prozradilo, že už
   někdo čte (AN-026, [kontrakt](../api/analytics.yaml) `ChapterReach`).

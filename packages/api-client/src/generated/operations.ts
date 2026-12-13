@@ -140,6 +140,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -169,6 +182,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -280,6 +299,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',

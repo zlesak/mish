@@ -2,7 +2,7 @@
 
 - **Stav:** přijato (body označené „k potvrzení“ jsou otevřené otázky matice oprávnění)
 - **Datum:** 2026-11-27, doplněno 2026-11-28 o rozhodnutí M0 D1, D5–D8 ([přehled](README.md#rozhodnutí-m0)); dodatek
-  2026-12-01 z [ADR 0007](0007-rozsireni-v11.md)
+  2026-12-01 z [ADR 0007](0007-rozsireni-v11.md), dodatek 2026-12-13 z [ADR 0009](0009-po-v1.md)
 - **Issue:** #119 (rozhodnutí v těle a komentáři), matice #111, vlastník #113
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, hranice modulů), #65 (role),
   #56 (výsledky pro učitele), #97 (zrušené přijaté riziko F16), #53 (pořadí kapitol),
@@ -174,3 +174,21 @@ Text výše se nemění; v1.1 ho upřesňuje takto:
   „Vyhledání uživatele podle loginu“ v části Zbývá, e-mail MISH nemá.
 - **Kód pro zápis patří skupině (R62),** ne kurzu: zápis do kurzu přístup nedává (pravidlo 8), takže kód má smysl jen
   u skupiny. Smazání skupiny odebere její zpřístupnění přes událost `GroupDeleted`.
+
+## Dodatek Po v1 ([ADR 0009](0009-po-v1.md))
+
+Text výše se nemění; Po v1 ho upřesňuje takto:
+
+- **Štíhlé kurzy (R85):** PV-3 implementuje kurzy, seřazené kapitoly a zpřístupnění kurzu s rozpisem na zděděná
+  zpřístupnění kapitol; Moje kurzy se odvodí z přístupu (publikované kurzy s aspoň jednou kapitolou, kterou student
+  smí číst). **Zápisy do kurzů zůstávají `planned`** (zápis přístup nedává, pravidlo 8); kontrakt zápisů se nemění.
+- **Q10 rozhodnuta pro kurzy, varianta A (R86):** učitel vidí všechny kurzy včetně konceptů, jako kapitoly (ADR 0005
+  R35) a kvízy (ADR 0006 R49).
+- **Q13 rozhodnuta, ne (R86):** zpřístupnění kurzu se rozepíše jen na kapitoly, které vlastní některý vlastník kurzu;
+  zpřístupnění, které založil správce, na všechny kapitoly kurzu. Cizí kapitolu v kurzu zpřístupňuje její vlastník
+  (D1); student ji na stránce kurzu nevidí, dokud k ní nemá přístup.
+- **Q15 rozhodnuta, ano (R86):** vlastník kurzu přidává a odebírá spoluvlastníky (najde je omezeným hledáním učitelů
+  `searchTeachers`), posledního vlastníka odebrat nejde, každá změna se audituje.
+- **Výsledky podle kurzu (R87):** jen filtr, který zužuje to, co učitel vidí (`quiz-owner`), a jen podle kurzu, který
+  učitel vlastní (cizí kurz `403`, jinak by prozradil zpřístupnění a členství cizích skupin; zúženo 13. 12. 2026); Q12 a podmínka
+  `course-teacher` zůstávají odložené.

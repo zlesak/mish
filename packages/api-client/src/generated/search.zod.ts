@@ -173,6 +173,12 @@ export const ReindexSearchResponse = zod
               .min(reindexSearchResponseResultTwoImagesMin)
               .optional()
               .describe('Počet převedených obrázků (CH-027).'),
+            mode: zod
+              .enum(['new', 'replace', 'append'])
+              .optional()
+              .describe(
+                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+              ),
             skipped: zod
               .array(
                 zod.object({
@@ -282,6 +288,7 @@ export const ReindexSearchResponse = zod
                 'IMAGE_TOO_LARGE',
                 'IMAGE_QUOTA_EXCEEDED',
                 'GROUP_LIMIT_REACHED',
+                'COURSE_LIMIT_REACHED',
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
@@ -364,32 +371,57 @@ export const ReindexSearchResponse = zod
  * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
+ *
+ * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
+ * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
+ * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
+ * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
+ * implementace `snippets` chybí a `limit` se ignoruje.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export const searchChaptersQueryQMax = 500;
 
+export const searchChaptersQueryLimitDefault = 50;
+export const searchChaptersQueryLimitMax = 50;
+
 export const SearchChaptersQueryParams = zod.object({
   q: zod.string().max(searchChaptersQueryQMax).describe('Text zadaný uživatelem; slova se oddělují bílými znaky.'),
+  limit: zod
+    .int()
+    .min(1)
+    .max(searchChaptersQueryLimitMax)
+    .default(searchChaptersQueryLimitDefault)
+    .describe('**Po v1, implementuje PV-11** (SRC-025). Kolik kapitol nejvýš, 1–50, výchozí 50.'),
 });
 
-export const searchChaptersResponseOneIdMax = 64;
+export const searchChaptersResponseOneOneIdMax = 64;
 
-export const searchChaptersResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const searchChaptersResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const searchChaptersResponseTwoMainModelIdMax = 64;
+export const searchChaptersResponseOneTwoMainModelIdMax = 64;
 
-export const searchChaptersResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseTwoModelIdsItemMax = 64;
+export const searchChaptersResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const searchChaptersResponseOneTwoModelIdsItemMax = 64;
 
-export const searchChaptersResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const searchChaptersResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const searchChaptersResponseOneTwoIssueCountMin = 0;
+
+export const searchChaptersResponseTwoSnippetsItemSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const searchChaptersResponseTwoSnippetsItemTextMax = 160;
+
+export const searchChaptersResponseTwoSnippetsItemHighlightsItemStartMin = 0;
+
+export const searchChaptersResponseTwoSnippetsItemHighlightsMax = 20;
+
+export const searchChaptersResponseTwoSnippetsMax = 3;
 
 export const SearchChaptersResponseItem = zod
   .object({
     id: zod
       .string()
       .min(1)
-      .max(searchChaptersResponseOneIdMax)
-      .regex(searchChaptersResponseOneIdRegExp)
+      .max(searchChaptersResponseOneOneIdMax)
+      .regex(searchChaptersResponseOneOneIdRegExp)
       .optional()
       .describe(
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
@@ -434,8 +466,8 @@ export const SearchChaptersResponseItem = zod
       mainModelId: zod
         .string()
         .min(1)
-        .max(searchChaptersResponseTwoMainModelIdMax)
-        .regex(searchChaptersResponseTwoMainModelIdRegExp)
+        .max(searchChaptersResponseOneTwoMainModelIdMax)
+        .regex(searchChaptersResponseOneTwoMainModelIdRegExp)
         .optional()
         .describe(
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
@@ -445,8 +477,8 @@ export const SearchChaptersResponseItem = zod
           zod
             .string()
             .min(1)
-            .max(searchChaptersResponseTwoModelIdsItemMax)
-            .regex(searchChaptersResponseTwoModelIdsItemRegExp)
+            .max(searchChaptersResponseOneTwoModelIdsItemMax)
+            .regex(searchChaptersResponseOneTwoModelIdsItemRegExp)
             .describe(
               'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
             ),
@@ -455,7 +487,55 @@ export const SearchChaptersResponseItem = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      issueCount: zod
+        .int()
+        .min(searchChaptersResponseOneTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
     }),
   )
-  .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');
+  .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
+  .and(
+    zod.object({
+      snippets: zod
+        .array(
+          zod
+            .object({
+              subchapterId: zod
+                .string()
+                .regex(searchChaptersResponseTwoSnippetsItemSubchapterIdRegExp)
+                .nullable()
+                .describe(
+                  '`id` bloku nadpisu podkapitoly, ve které úryvek je (CH-018); `null` = text před první podkapitolou.',
+                ),
+              text: zod
+                .string()
+                .max(searchChaptersResponseTwoSnippetsItemTextMax)
+                .describe(
+                  'Původní text úryvku (s diakritikou, bez značek), prostý text – klient ho nevkládá jako HTML.',
+                ),
+              highlights: zod
+                .array(
+                  zod.object({
+                    start: zod.int().min(searchChaptersResponseTwoSnippetsItemHighlightsItemStartMin),
+                    length: zod.int().min(1),
+                  }),
+                )
+                .max(searchChaptersResponseTwoSnippetsItemHighlightsMax)
+                .describe(
+                  'Zvýraznění jako offsety do `text` (v jednotkách UTF-16, jak je počítá JavaScript), seřazené, bez překryvu.',
+                ),
+            })
+            .describe('Úryvek textu kapitoly se zvýrazněním (Po v1, SRC-022, SRC-023).'),
+        )
+        .max(searchChaptersResponseTwoSnippetsMax)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-11** (SRC-022). Úryvky s výskyty slov dotazu v pořadí dokumentu. Prázdné, když\ndotaz odpovídá jen názvu. Do implementace chybí.\n',
+        ),
+    }),
+  )
+  .describe('Nalezená kapitola bez obsahu (`QuickChapter`), po v1 s úryvky (PV-11).');
 export const SearchChaptersResponse = zod.array(SearchChaptersResponseItem);

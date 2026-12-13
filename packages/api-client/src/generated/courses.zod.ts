@@ -16,14 +16,23 @@
  * schéma kapitol nemuselo měnit, ale implementují se až s kurzy po v1.1 (nová issue, PLAN-V11 §3); do té doby
  * na ně aplikace nemá route (`404`).
  *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R85, R86):** štíhlý řez kurzů – kurzy, seřazené kapitoly, zpřístupnění
+ * kurzu s rozpisem na zděděná zpřístupnění kapitol, Moje kurzy odvozené z přístupu. Operace kurzů a jejich
+ * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) nesou `x-mish-status:
+ * planned`, dokud je neimplementuje položka **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
+ * `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
+ * Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
+ * Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
+ *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
- * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+ * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+ * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export const listCoursesQueryPageDefault = 0;
 export const listCoursesQueryPageMin = 0;
@@ -33,6 +42,11 @@ export const listCoursesQuerySizeMax = 100;
 
 export const listCoursesQuerySortByDefault = `name`;
 export const listCoursesQuerySortDirDefault = `asc`;
+export const listCoursesQueryMineDefault = false;
+export const listCoursesQueryVisibleDefault = false;
+export const listCoursesQueryChapterIdMax = 64;
+
+export const listCoursesQueryChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const ListCoursesQueryParams = zod.object({
   page: zod
@@ -52,6 +66,25 @@ export const ListCoursesQueryParams = zod.object({
     .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
   sortDir: zod.enum(['asc', 'desc']).default(listCoursesQuerySortDirDefault).describe('Směr řazení.'),
   name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  mine: zod
+    .boolean()
+    .default(listCoursesQueryMineDefault)
+    .describe(
+      '`true` = jen kurzy, mezi jejichž vlastníky je přihlášený („Moje kurzy“ učitele). Student nevlastní nic,\ndostane prázdnou stránku.\n',
+    ),
+  visible: zod
+    .boolean()
+    .default(listCoursesQueryVisibleDefault)
+    .describe(
+      '`true` = jen publikované kurzy, ve kterých přihlášený smí číst aspoň jednu kapitolu („Moje kurzy“\nstudenta, CRS-030); u učitele a správce bez vlastních a cizích konceptů. Přístup se odvodí ze\nzpřístupnění kapitol, ne ze zápisů (R85).\n',
+    ),
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(listCoursesQueryChapterIdMax)
+    .regex(listCoursesQueryChapterIdRegExp)
+    .optional()
+    .describe('Jen kurzy, které obsahují tuto kapitolu („Další kapitola“ v čtečce, NAV-009).'),
 });
 
 export const listCoursesResponseOneTotalMin = 0;
@@ -65,6 +98,12 @@ export const listCoursesResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-
 export const listCoursesResponseTwoElementsItemTwoChapterIdsItemMax = 64;
 
 export const listCoursesResponseTwoElementsItemTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listCoursesResponseTwoElementsItemTwoChapterIdsMax = 100;
+
+export const listCoursesResponseTwoElementsItemTwoChaptersItemChapterIdMax = 64;
+
+export const listCoursesResponseTwoElementsItemTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listCoursesResponseTwoElementsItemTwoChaptersMax = 100;
 
 export const ListCoursesResponse = zod
   .object({
@@ -138,8 +177,45 @@ export const ListCoursesResponse = zod
                       'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                     ),
                 )
+                .max(listCoursesResponseTwoElementsItemTwoChapterIdsMax)
                 .describe(
                   'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
+                ),
+              chapters: zod
+                .array(
+                  zod
+                    .object({
+                      chapterId: zod
+                        .string()
+                        .min(1)
+                        .max(listCoursesResponseTwoElementsItemTwoChaptersItemChapterIdMax)
+                        .regex(listCoursesResponseTwoElementsItemTwoChaptersItemChapterIdRegExp)
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
+                      name: zod.string(),
+                      state: zod
+                        .enum(['draft', 'published'])
+                        .describe(
+                          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                        ),
+                      accessible: zod
+                        .boolean()
+                        .describe(
+                          'Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u\nněj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na\nkapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.\n',
+                        ),
+                      ownedByCourseOwner: zod
+                        .boolean()
+                        .describe(
+                          'Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =\n„zpřístupňuje vlastník kapitoly“.\n',
+                        ),
+                    })
+                    .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
+                )
+                .max(listCoursesResponseTwoElementsItemTwoChaptersMax)
+                .optional()
+                .describe(
+                  'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
                 ),
             }),
           )
@@ -150,8 +226,10 @@ export const ListCoursesResponse = zod
   .describe('Stránka kurzů.');
 
 /**
- * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
- * @summary Vytvoření kurzu (po v1.1, ADR 0007 R60)
+ * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
+ * R85): vlastník má nejvýš 200 kurzů; další je `422 COURSE_LIMIT_REACHED` (`params.maxCourses`, CRS-031), jako
+ * skupiny (`GROUP_LIMIT_REACHED`, CRS-021). Kurz má nejvýš 100 kapitol (`chapterIds` `maxItems`, jinak `400`).
+ * @summary Vytvoření kurzu (Po v1, implementuje PV-3)
  */
 export const createCourseHeaderIdempotencyKeyMin = 8;
 export const createCourseHeaderIdempotencyKeyMax = 128;
@@ -173,6 +251,7 @@ export const CreateCourseHeader = zod.object({
 export const createCourseBodyChapterIdsItemMax = 64;
 
 export const createCourseBodyChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createCourseBodyChapterIdsMax = 100;
 
 export const CreateCourseBody = zod
   .object({
@@ -195,7 +274,10 @@ export const CreateCourseBody = zod
             'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
           ),
       )
-      .describe('Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`).'),
+      .max(createCourseBodyChapterIdsMax)
+      .describe(
+        'Seřazené kapitoly (nejvýš 100, CRS-031); každá musí existovat a vlastník ji musí smět číst (jinak `422`).',
+      ),
   })
   .describe('Data kurzu zapisovaná klientem.');
 
@@ -206,6 +288,12 @@ export const createCourseResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createCourseResponseTwoChapterIdsItemMax = 64;
 
 export const createCourseResponseTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createCourseResponseTwoChapterIdsMax = 100;
+
+export const createCourseResponseTwoChaptersItemChapterIdMax = 64;
+
+export const createCourseResponseTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createCourseResponseTwoChaptersMax = 100;
 
 export const CreateCourseResponse = zod
   .object({
@@ -265,8 +353,45 @@ export const CreateCourseResponse = zod
               'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
             ),
         )
+        .max(createCourseResponseTwoChapterIdsMax)
         .describe(
           'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
+        ),
+      chapters: zod
+        .array(
+          zod
+            .object({
+              chapterId: zod
+                .string()
+                .min(1)
+                .max(createCourseResponseTwoChaptersItemChapterIdMax)
+                .regex(createCourseResponseTwoChaptersItemChapterIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string(),
+              state: zod
+                .enum(['draft', 'published'])
+                .describe(
+                  'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                ),
+              accessible: zod
+                .boolean()
+                .describe(
+                  'Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u\nněj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na\nkapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.\n',
+                ),
+              ownedByCourseOwner: zod
+                .boolean()
+                .describe(
+                  'Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =\n„zpřístupňuje vlastník kapitoly“.\n',
+                ),
+            })
+            .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
+        )
+        .max(createCourseResponseTwoChaptersMax)
+        .optional()
+        .describe(
+          'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
         ),
     }),
   )
@@ -274,8 +399,10 @@ export const CreateCourseResponse = zod
 
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
- * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu (po v1.1, ADR 0007 R60)
+ * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+ * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export const getCoursePathCourseIdMax = 64;
 
@@ -292,6 +419,12 @@ export const getCourseResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getCourseResponseTwoChapterIdsItemMax = 64;
 
 export const getCourseResponseTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getCourseResponseTwoChapterIdsMax = 100;
+
+export const getCourseResponseTwoChaptersItemChapterIdMax = 64;
+
+export const getCourseResponseTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getCourseResponseTwoChaptersMax = 100;
 
 export const GetCourseResponse = zod
   .object({
@@ -351,8 +484,45 @@ export const GetCourseResponse = zod
               'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
             ),
         )
+        .max(getCourseResponseTwoChapterIdsMax)
         .describe(
           'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
+        ),
+      chapters: zod
+        .array(
+          zod
+            .object({
+              chapterId: zod
+                .string()
+                .min(1)
+                .max(getCourseResponseTwoChaptersItemChapterIdMax)
+                .regex(getCourseResponseTwoChaptersItemChapterIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string(),
+              state: zod
+                .enum(['draft', 'published'])
+                .describe(
+                  'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                ),
+              accessible: zod
+                .boolean()
+                .describe(
+                  'Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u\nněj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na\nkapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.\n',
+                ),
+              ownedByCourseOwner: zod
+                .boolean()
+                .describe(
+                  'Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =\n„zpřístupňuje vlastník kapitoly“.\n',
+                ),
+            })
+            .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
+        )
+        .max(getCourseResponseTwoChaptersMax)
+        .optional()
+        .describe(
+          'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
         ),
     }),
   )
@@ -361,9 +531,12 @@ export const GetCourseResponse = zod
 /**
  * Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
- * `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
- * je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
- * @summary Úprava kurzu (po v1.1, ADR 0007 R60)
+ * `course.manage-owners` (Q15 ano: vlastník kurzu i správce, ADR 0009 R86). Nový vlastník musí být učitel
+ * (`422 VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`); posledního vlastníka odebrat nejde
+ * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Přidaná kapitola dostane zděděná zpřístupnění
+ * kurzu (jen kapitola některého vlastníka kurzu, Q13 ne), odebraná je ztratí (CRS-027). `version` je očekávaná
+ * verze; při neshodě `409 VERSION_CONFLICT`. **Implementuje PV-3.**
+ * @summary Úprava kurzu (Po v1, implementuje PV-3)
  */
 export const updateCoursePathCourseIdMax = 64;
 
@@ -381,6 +554,7 @@ export const UpdateCourseParams = zod.object({
 export const updateCourseBodyOneChapterIdsItemMax = 64;
 
 export const updateCourseBodyOneChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateCourseBodyOneChapterIdsMax = 100;
 
 export const UpdateCourseBody = zod
   .object({
@@ -403,7 +577,10 @@ export const UpdateCourseBody = zod
             'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
           ),
       )
-      .describe('Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`).'),
+      .max(updateCourseBodyOneChapterIdsMax)
+      .describe(
+        'Seřazené kapitoly (nejvýš 100, CRS-031); každá musí existovat a vlastník ji musí smět číst (jinak `422`).',
+      ),
   })
   .describe('Data kurzu zapisovaná klientem.')
   .and(
@@ -426,6 +603,12 @@ export const updateCourseResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateCourseResponseTwoChapterIdsItemMax = 64;
 
 export const updateCourseResponseTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateCourseResponseTwoChapterIdsMax = 100;
+
+export const updateCourseResponseTwoChaptersItemChapterIdMax = 64;
+
+export const updateCourseResponseTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateCourseResponseTwoChaptersMax = 100;
 
 export const UpdateCourseResponse = zod
   .object({
@@ -485,17 +668,54 @@ export const UpdateCourseResponse = zod
               'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
             ),
         )
+        .max(updateCourseResponseTwoChapterIdsMax)
         .describe(
           'Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.',
+        ),
+      chapters: zod
+        .array(
+          zod
+            .object({
+              chapterId: zod
+                .string()
+                .min(1)
+                .max(updateCourseResponseTwoChaptersItemChapterIdMax)
+                .regex(updateCourseResponseTwoChaptersItemChapterIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              name: zod.string(),
+              state: zod
+                .enum(['draft', 'published'])
+                .describe(
+                  'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+                ),
+              accessible: zod
+                .boolean()
+                .describe(
+                  'Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u\nněj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na\nkapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.\n',
+                ),
+              ownedByCourseOwner: zod
+                .boolean()
+                .describe(
+                  'Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =\n„zpřístupňuje vlastník kapitoly“.\n',
+                ),
+            })
+            .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
+        )
+        .max(updateCourseResponseTwoChaptersMax)
+        .optional()
+        .describe(
+          'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
         ),
     }),
   )
   .describe('Kurz – seskupení kapitol bez vlastního oprávnění (zlesak/mish#119).');
 
 /**
- * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
- * zpřístupnění zůstanou.
- * @summary Smazání kurzu (po v1.1, ADR 0007 R60)
+ * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol (náhrobek `CourseDeleted`, CRS-028). Kapitoly
+ * a jejich přímá zpřístupnění zůstanou. **Implementuje PV-3.**
+ * @summary Smazání kurzu (Po v1, implementuje PV-3)
  */
 export const deleteCoursePathCourseIdMax = 64;
 
@@ -513,8 +733,8 @@ export const DeleteCourseParams = zod.object({
 export const DeleteCourseResponse = zod.void();
 
 /**
- * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
+ * @summary Zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export const listCourseAccessGrantsPathCourseIdMax = 64;
 
@@ -584,6 +804,12 @@ export const ListCourseAccessGrantsResponseItem = zod
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
         ),
       creatorId: zod.string().optional(),
+      createdByAdmin: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly\nvlastníků kurzu (Q13 ne, ADR 0009 R86, CRS-026).\n',
+        ),
       created: zod.iso.datetime({ offset: true }).optional(),
     }),
   )
@@ -593,8 +819,11 @@ export const ListCourseAccessGrantsResponse = zod.array(ListCourseAccessGrantsRe
 /**
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
- * course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
- * @summary Zpřístupnit kurz (po v1.1, ADR 0007 R60)
+ * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
+ * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
+ * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
+ * (`createdByAdmin`). **Implementuje PV-3.**
+ * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const createCourseAccessGrantPathCourseIdMax = 64;
 
@@ -712,14 +941,21 @@ export const CreateCourseAccessGrantResponse = zod
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
         ),
       creatorId: zod.string().optional(),
+      createdByAdmin: zod
+        .boolean()
+        .optional()
+        .describe(
+          'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly\nvlastníků kurzu (Q13 ne, ADR 0009 R86, CRS-026).\n',
+        ),
       created: zod.iso.datetime({ offset: true }).optional(),
     }),
   )
   .describe('Hromadné zpřístupnění kurzu; rozepisuje se na zděděná zpřístupnění kapitol.');
 
 /**
- * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
- * @summary Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol (CRS-028). Přímá zpřístupnění kapitol
+ * zůstanou. **Implementuje PV-3.**
+ * @summary Zrušit zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export const deleteCourseAccessGrantPathCourseIdMax = 64;
 
@@ -747,7 +983,7 @@ export const DeleteCourseAccessGrantResponse = zod.void();
 
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zápisy kurzu (po Po v1, ADR 0009 R85)
  */
 export const listEnrollmentsPathCourseIdMax = 64;
 
@@ -813,7 +1049,7 @@ export const ListEnrollmentsResponse = zod.array(ListEnrollmentsResponseItem);
 
 /**
  * Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
- * @summary Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zapsat studenta nebo skupinu do kurzu (po Po v1, ADR 0009 R85)
  */
 export const createEnrollmentPathCourseIdMax = 64;
 
@@ -917,7 +1153,7 @@ export const CreateEnrollmentResponse = zod
 
 /**
  * Zruší zápis. Výsledky studenta zůstanou (retence
- * @summary Odepsat z kurzu (po v1.1, ADR 0007 R60)
+ * @summary Odepsat z kurzu (po Po v1, ADR 0009 R85)
  */
 export const deleteEnrollmentPathCourseIdMax = 64;
 
@@ -945,7 +1181,7 @@ export const DeleteEnrollmentResponse = zod.void();
 
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy (po v1.1, ADR 0007 R60)
+ * @summary Moje zápisy (po Po v1, ADR 0009 R85)
  */
 export const listMyEnrollmentsResponseIdMax = 64;
 

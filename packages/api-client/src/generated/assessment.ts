@@ -259,7 +259,9 @@ export type TextureClickAttemptQuestion = AttemptQuestionBase & {
   /**
    * Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je
    * seřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči
-   * k výběru oblasti klikem; názvy oblastí nejsou.
+   * k výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé
+   * `areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,
+   * položka nese jen `letter` a `color` (R50, ASM-068).
    */
   letters: TextureClickAttemptQuestionLettersItem[];
 };
@@ -694,9 +696,12 @@ export interface WrongAnswer {
 }
 
 /**
- * Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce.
+ * Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. **Po v1, implementuje
+ * PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065): klíčem matice je trvalé `chosenAreaId` místo barvy a
+ * `areaName` je název podle verze modelu ze snímku pokusu (MOD-033); PV-6 `chosenColor` odebere (D8).
  */
 export interface AreaConfusion {
+  chosenAreaId?: Id;
   /**
    * Barva vybrané oblasti (klíč matice záměn, R43); správnou oblast učitel zná z klíče kvízu.
    * @pattern ^#[0-9a-f]{6}$
@@ -1039,6 +1044,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -1068,6 +1086,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -1179,6 +1203,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -1454,7 +1479,9 @@ export type OrderingQuestion = QuestionBase & {
 
 /**
  * Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je
- * `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`).
+ * `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé
+ * `areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.
  */
 export type TextureClickQuestion = QuestionBase & {
   type: 'TEXTURE_CLICK';
@@ -1602,7 +1629,9 @@ export const TextureClickQuestionWithKeyType = {
 } as const;
 
 /**
- * Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky.
+ * Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,
+ * implementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere
+ * a `areaId` udělá povinným (D8, bez migrace).
  */
 export interface TextureClickAnswerKey {
   type: 'TEXTURE_CLICK';
@@ -1611,6 +1640,7 @@ export interface TextureClickAnswerKey {
    * @pattern ^#[0-9A-Fa-f]{6}$
    */
   areaColor: string;
+  areaId?: Id;
 }
 
 export type TextureClickQuestionWithKey = TextureClickQuestion & {
@@ -1759,6 +1789,20 @@ export type ListQuizResultsParams = {
   userId?: SubFilter;
   /** Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu. */
   latestPerQuiz?: boolean;
+  /**
+   * **Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
+   * výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
+   * (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce
+   * libovolnou. Do implementace aplikace parametr ignoruje.
+   */
+  groupId?: Id;
+  /**
+   * **Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
+   * studentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen
+   * vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr
+   * ignoruje.
+   */
+  courseId?: Id;
 };
 
 export type ListQuizResultsSortBy = (typeof ListQuizResultsSortBy)[keyof typeof ListQuizResultsSortBy];
@@ -1781,6 +1825,20 @@ export const ListQuizResultsSortDir = {
 export type GetQuizResultsOverviewParams = {
   /** Kvíz. */
   quizId: Id;
+  /**
+   * **Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
+   * výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
+   * (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce
+   * libovolnou. Do implementace aplikace parametr ignoruje.
+   */
+  groupId?: Id;
+  /**
+   * **Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
+   * studentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen
+   * vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr
+   * ignoruje.
+   */
+  courseId?: Id;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -2784,6 +2842,10 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+ * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export const getQuizResultsOverview = async (
@@ -2837,6 +2899,10 @@ export type GetQuizResultsOverviewQueryError = Problem;
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+ * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2865,6 +2931,10 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+ * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2893,6 +2963,10 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+ * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(
@@ -2913,6 +2987,10 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+ * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQuizResultsOverview>>, TError = Problem>(

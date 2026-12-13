@@ -68,11 +68,12 @@ pro dvojici uživatel + kvíz, `createEnrollment`, `addGroupMembers`) jsou idemp
 **Zástupné operace.** `x-mish-placeholder: '#N'` označuje operaci, jejíž tvar je pevný jen v tom,
 co už je rozhodnuté (zde asynchronnost), a obsah doplní uvedené issue: výmaz osobních dat (#110).
 Import kapitoly z Moodlu už zástupný není (do nové kapitoly ve v1, [ADR 0005](../adr/0005-obsah-v1.md) R33;
-do existující #52 po v1). Generovaný klient je smí vystavit, implementace ne dřív než issue.
+do existující kapitoly popsán dopředu, implementuje PV-12, [ADR 0009](../adr/0009-po-v1.md) R93). Generovaný klient je smí vystavit, implementace ne dřív než issue.
 
 **Kontrakty dopředu (`x-mish-status: planned`, v1.1).** Operace, parametr nebo vlastnost, kterou kontrakt popisuje
 dřív, než ji aplikace implementuje, nese `x-mish-status: planned` a popis jmenuje položku, která ji implementuje
-(např. „**v1.1, implementuje V11-4**“, ve fázi 3 „**Fáze 3, implementuje AN-7**“), nebo „po v1.1“ (kurzy). Aplikace pro plánovanou operaci nemá route (`404`),
+(např. „**v1.1, implementuje V11-4**“, ve fázi 3 „**Fáze 3, implementuje AN-7**“, po v1 „**Po v1, implementuje
+PV-3**“), nebo „po Po v1“ (zápisy do kurzů, [ADR 0009](../adr/0009-po-v1.md) R85). Aplikace pro plánovanou operaci nemá route (`404`),
 generovaný klient ji vystavit smí. Nová akce matice u operace, kterou aplikace už obsluhuje, má do implementace
 `operations: []` a `contractGap` (matice by jinak platila nad starým kódem). Implementující položka značku odstraní.
 Jediná povolená hodnota hlídá Spectral (`mish-status-known`); důvod v [ADR 0007](../adr/0007-rozsireni-v11.md)
@@ -164,6 +165,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, v1.1 R58) obrázek kapitoly má podle hlavičky rozměry nad 8192 × 8192 (velikost nad 5 MB je `FILE_TOO_LARGE`) | 422 | `/problems/image-too-large` | `IMAGE_TOO_LARGE` | `maxWidth`, `maxHeight` |
 | (nové, #234) nahrání obrázku kapitoly (`uploadChapterImage`), když nahrávající už má 200 nepoužitých obrázků (FILE-029) | 422 | `/problems/image-quota-exceeded` | `IMAGE_QUOTA_EXCEEDED` | `maxImages` |
 | (nové, #234) vytvoření skupiny, když vlastník už má 200 skupin (CRS-021) | 422 | `/problems/group-limit-reached` | `GROUP_LIMIT_REACHED` | `maxGroups` |
+| (nové, Po v1, PV-3) vytvoření kurzu, když vlastník už má 200 kurzů (CRS-031) | 422 | `/problems/course-limit-reached` | `COURSE_LIMIT_REACHED` | `maxCourses` |
 | (nové, #234) požadavek uložení kapitoly (`createChapter`, `updateChapter`) nad 2 MiB; odpoví nginx i aplikace | 413 | `/problems/chapter-too-large` | `CHAPTER_TOO_LARGE` | `maxMegabytes` |
 | (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |
 | (nové, R28/R29, M2-12) převod souboru modelu se nepovedl; **upozornění**, ne chyba: v `ModelProcessingResult.warnings` a `Model.conversionWarning`, operace `succeeded`, model se zobrazí z originálu | 422 | `/problems/model-conversion-failed` | `MODEL_CONVERSION_FAILED` | `reason` (`TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`), `fileName` |
@@ -173,7 +175,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R44) nový pokus nad `maxAttempts` kvízu | 422 | `/problems/attempt-limit-reached` | `ATTEMPT_LIMIT_REACHED` | `maxAttempts` |
 | (nové, R43) spuštění kvízu, jehož otázka už neodpovídá modelu (model nepublikovaný, oblast zmizela) | 422 | `/problems/quiz-needs-repair` | `QUIZ_NEEDS_REPAIR` | – |
 | (nové, R42, R48) odpověď studenta neodpovídá snímku pokusu (neznámá otázka, jiný typ, `itemId` mimo otázku, neznámé písmeno, text nad 1000 znaků); hláška klíč neprozradí | 422 | `/problems/answer-invalid` | `ANSWER_INVALID` | v `errors[]` (`pointer` nebo `parameter`) |
-| (nové, R43) barva oblasti otázky na texturu není oblastí textury (uložení i publikování kvízu) | 422 | `/problems/area-not-found` | `AREA_NOT_FOUND` | v `errors[]` (`pointer` `/questions/{i}/key/areaColor`) |
+| (nové, R43) barva oblasti otázky na texturu není oblastí textury (uložení i publikování kvízu); po v1 (PV-6) `areaId` neexistuje v aktuální verzi modelu | 422 | `/problems/area-not-found` | `AREA_NOT_FOUND` | v `errors[]` (`pointer` `/questions/{i}/key/areaColor`, po v1 `/questions/{i}/key/areaId`) |
 | neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
 | (nové) výpadek závislosti, např. nedostupné klíče Keycloaku (hlavička `Retry-After`); UI nabídne zkusit to znovu, neodhlašuje | 503 | `about:blank` | `SERVICE_UNAVAILABLE` | – |
 
@@ -250,7 +252,10 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 `getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`. Ve fázi 3 přibylo v
 `analytics.yaml` 9 plánovaných operací (`ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
 `updateMyLearningPreferences`, `getChapterReach`, `getModelProblemAreas`, `getQuizStudyImpact`, `startLearningExport`,
-`downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)).
+`downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)). Po v1 ([ADR 0009](../adr/0009-po-v1.md), PV-1)
+přidává 5 plánovaných operací: users 1 (`searchTeachers`), chapter 3 (`listChapterVersions`, `getChapterVersion`,
+`restoreChapterVersion`), analytics 1 (`getModelSelectionHeatmap`); operace kurzů (8) zůstávají `planned` s položkou
+PV-3 a zápisy (4) s odkazem na R85.
 
 ### Schémata
 
@@ -387,6 +392,17 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 37. **Export jako asynchronní operace se souborem jen pro iniciátora** (`startLearningExport` → `analytics-export`,
     `downloadLearningExport`, R80): soubor má vlastní adresu pod analytikou, protože jde o NDJSON ke stažení s tokenem
     a 24h platností; `Operation.resource` (`learning-export`) na něj míří, `Operation.result` nese jen počet a platnost.
+38. **Po v1 s jediným novým kódem** ([ADR 0009](../adr/0009-po-v1.md) „Chyby a příznaky“): `COURSE_LIMIT_REACHED`
+    (`422`, `params.maxCourses`, CRS-031) jako `GROUP_LIMIT_REACHED`; jinak poslední
+    vlastník kurzu je `400 REQUEST_INVALID` ze schématu (`ownerIds` `minItems: 1`), vlastník bez role učitele `422`
+    `OWNER_NOT_TEACHER`; cíl importu `404`/`403`/`409 VERSION_CONFLICT`, neúplná pole `400` `IMPORT_TARGET_INCOMPLETE`;
+    nekolmá orientace `422` `ORIENTATION_NOT_PERPENDICULAR`; chybné ruční přiřazení oblasti `422`
+    `AREA_MAPPING_INVALID`. Tyto kódy jsou v `errors[].code`, ne v `ProblemCode`.
+39. **Náhrada tvaru obsluhovaných operací vedle starého pole** (PV-1): `areaId` u klíče otázky na texturu, matice záměn
+    a problémových oblastí a `data-area-id` v odkazu kapitoly jsou `planned` vedle `areaColor`/`chosenColor`/`color`/
+    `data-color`; PV-6 staré pole odebere (D8). Generovaný klient tak mezi PV-1 a PV-6 nerozbije aplikace, které ho
+    používají. Historie verzí kapitoly má v cestě `{versionNumber}`, aby dotaz `?version=` u obnovy znamenal očekávanou
+    aktuální verzi jako u `DELETE` (ADR 0005 R36).
 
 ## Otevřené otázky
 

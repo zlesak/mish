@@ -28,6 +28,10 @@ info:
     `x-mish-status: planned` a aplikace pro ně nemá route (`404`, ADR 0007 „Kontrakty dopředu“). Implementované:
     `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6), `getMyLearningData`,
     `updateMyLearningPreferences` (AN-8) a export (AN-9).
+
+    **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
+    implementuje PV-9, `x-mish-status: planned`); filtr `groupId`/`courseId` u `getQuizStudyImpact` (R87, PV-5) a
+    oblasti klíčované trvalým `areaId` (R88, PV-6) jsou plánované parametry a vlastnosti obsluhovaných operací.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -236,7 +240,8 @@ paths:
         vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
         Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
         modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
-        (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+        (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+        v modelu není (#231). Seřazeno podle
         podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
         jednotlivě (výjimka R77, jako přehled kvízu T0).
       x-mish-roles: [teacher, admin]
@@ -275,8 +280,32 @@ paths:
         proto pásmo.
         Kvíz bez kapitoly: `chapterId: null` a obě `null`.
         Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+
+        **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+        studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.read-study-impact]
+      parameters:
+        - name: groupId
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-5** (R87, ASM-067, akce `result.filter-group`). Jen aktuální členové skupiny; učitel
+            jen vlastní skupinu, cizí nebo neexistující `404` (Q14 B), správce libovolnou. Do implementace aplikace
+            parametr ignoruje.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: courseId
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-5** (R87, CRS-032, akce `result.filter-course`; po PV-3). Jen studenti, kterým
+            kurz zpřístupňuje; učitel jen vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do
+            implementace aplikace parametr ignoruje.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
       responses:
         '200':
           description: Porovnání.
@@ -284,6 +313,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/QuizStudyImpact'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /analytics/models/{modelId}/selection-heatmap:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+    get:
+      tags: [analytics]
+      operationId: getModelSelectionHeatmap
+      x-mish-status: planned
+      summary: Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+      description: |
+        **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+        klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+        textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+        ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+        výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+        Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+        různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+        jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.read-selection-heatmap]
+      parameters:
+        - name: textureId
+          in: query
+          required: true
+          description: Trvalé id textury modelu (`Texture.id`, PV-6).
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: context
+          in: query
+          required: false
+          description: Kde výběry vznikly; výchozí `model`.
+          schema:
+            type: string
+            enum: [model, quiz]
+            default: model
+        - name: quizId
+          in: query
+          required: false
+          description: Povinný s `context=quiz` (jinak `400 REQUEST_INVALID`); kvíz, jehož výběry se počítají.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: Heatmapa.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelSelectionHeatmap'
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
@@ -832,6 +917,12 @@ components:
                 type: string
                 pattern: '^#[0-9a-f]{6}$'
                 description: Barva oblasti, kterou měla otázka jako správnou (R43); jen pro učitele a správce.
+              areaId:
+                x-mish-status: planned
+                $ref: './common.yaml#/components/schemas/Id'
+                description: |
+                  **Po v1, implementuje PV-6** (R88, AN-065). Trvalé id oblasti, podle kterého se odpovědi sčítají místo
+                  barvy; PV-6 `color` odebere (D8). Do implementace chybí.
               areaName:
                 type: [string, 'null']
                 description: Název z aktuální verze modelu; `null` = oblast už v modelu není (#231).
@@ -845,6 +936,64 @@ components:
                 minimum: 0
                 maximum: 1
                 description: Podíl odpovědí `incorrect` nebo `unanswered`.
+
+    ModelSelectionHeatmap:
+      type: object
+      additionalProperties: false
+      description: Heatmapa výběrů oblastí jedné verze textury (Po v1, R90, PV-9).
+      required: [modelId, textureId, modelVersion, grid, learnerCount, cells]
+      properties:
+        modelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        textureId:
+          $ref: './common.yaml#/components/schemas/Id'
+        modelVersion:
+          type: integer
+          minimum: 1
+          description: Verze modelu, ke které se výběry počítají (aktuální; starší verze textury se nezapočtou, AN-069).
+        grid:
+          type: integer
+          const: 32
+          description: Počet buněk na stranu mřížky (buňka = `floor(u·32)`, `floor(v·32)`).
+        learnerCount:
+          type: [integer, 'null']
+          minimum: 5
+          description: |
+            Počet různých studentů bez námitky s aspoň jedním výběrem na této verzi textury; `null` pod 5 (i nikdo,
+            R91), pak je `cells` prázdné.
+        cells:
+          type: array
+          maxItems: 1024
+          description: Jen buňky s ≥ 5 různými studenty (AN-067); ostatní chybí.
+          items:
+            $ref: '#/components/schemas/HeatmapCell'
+
+    HeatmapCell:
+      type: object
+      additionalProperties: false
+      required: [x, y, learners, areaId]
+      properties:
+        x:
+          type: integer
+          minimum: 0
+          maximum: 31
+          description: Sloupec mřížky (`floor(u·32)`, `u` = 1 patří do sloupce 31).
+        y:
+          type: integer
+          minimum: 0
+          maximum: 31
+          description: Řádek mřížky (`floor(v·32)`, `v` = 1 patří do řádku 31).
+        learners:
+          type: integer
+          minimum: 5
+          description: Počet různých studentů bez námitky s výběrem v buňce.
+        areaId:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+          description: |
+            Nejčastější oblast masky textury v buňce (trvalé id, PV-6); `null`, když buňka leží mimo oblasti nebo
+            server masku nerozkóduje (rozhodne PV-9).
 
     QuizStudyImpact:
       type: object

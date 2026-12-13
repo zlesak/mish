@@ -27,6 +27,10 @@
  * `ingestLearningEvents` (AN-7), přehledy učitele (AN-5), `getMyLearningSummary` (AN-6), `getMyLearningData`,
  * `updateMyLearningPreferences` (AN-8) a export (AN-9).
  *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
+ * implementuje PV-9, `x-mish-status: planned`); filtr `groupId`/`courseId` u `getQuizStudyImpact` (R87, PV-5) a
+ * oblasti klíčované trvalým `areaId` (R88, PV-6) jsou plánované parametry a vlastnosti obsluhovaných operací.
+ *
  * OpenAPI spec version: 0.1.0
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -433,6 +437,7 @@ export type ModelProblemAreasAreasItem = {
    * @pattern ^#[0-9a-f]{6}$
    */
   color: string;
+  areaId?: Id;
   /**
    * Název z aktuální verze modelu; `null` = oblast už v modelu není (#231).
    * @nullable
@@ -460,6 +465,58 @@ export interface ModelProblemAreas {
   quizCount: number;
   /** @maxItems 500 */
   areas: ModelProblemAreasAreasItem[];
+}
+
+export interface HeatmapCell {
+  /**
+   * Sloupec mřížky (`floor(u·32)`, `u` = 1 patří do sloupce 31).
+   * @minimum 0
+   * @maximum 31
+   */
+  x: number;
+  /**
+   * Řádek mřížky (`floor(v·32)`, `v` = 1 patří do řádku 31).
+   * @minimum 0
+   * @maximum 31
+   */
+  y: number;
+  /**
+   * Počet různých studentů bez námitky s výběrem v buňce.
+   * @minimum 5
+   */
+  learners: number;
+  /**
+   * Nejčastější oblast masky textury v buňce (trvalé id, PV-6); `null`, když buňka leží mimo oblasti nebo
+   * server masku nerozkóduje (rozhodne PV-9).
+   */
+  areaId: Id | null;
+}
+
+/**
+ * Heatmapa výběrů oblastí jedné verze textury (Po v1, R90, PV-9).
+ */
+export interface ModelSelectionHeatmap {
+  modelId: Id;
+  textureId: Id;
+  /**
+   * Verze modelu, ke které se výběry počítají (aktuální; starší verze textury se nezapočtou, AN-069).
+   * @minimum 1
+   */
+  modelVersion: number;
+  /** Počet buněk na stranu mřížky (buňka = `floor(u·32)`, `floor(v·32)`). */
+  grid: 32;
+  /**
+   * Počet různých studentů bez námitky s aspoň jedním výběrem na této verzi textury; `null` pod 5 (i nikdo,
+   * R91), pak je `cells` prázdné.
+   * @minimum 5
+   * @nullable
+   */
+  learnerCount: number | null;
+  /**
+   * Jen buňky s ≥ 5 různými studenty (AN-067); ostatní chybí.
+   * @maxItems 1024
+   */
+  cells: HeatmapCell[];
 }
 
 export interface StudyGroup {
@@ -749,6 +806,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -778,6 +848,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -889,6 +965,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -1031,6 +1108,38 @@ export interface PageInfo {
    */
   page: number;
 }
+
+export type GetQuizStudyImpactParams = {
+  /**
+   * **Po v1, implementuje PV-5** (R87, ASM-067, akce `result.filter-group`). Jen aktuální členové skupiny; učitel
+   * jen vlastní skupinu, cizí nebo neexistující `404` (Q14 B), správce libovolnou. Do implementace aplikace
+   * parametr ignoruje.
+   */
+  groupId?: Id;
+  /**
+   * **Po v1, implementuje PV-5** (R87, CRS-032, akce `result.filter-course`; po PV-3). Jen studenti, kterým
+   * kurz zpřístupňuje; učitel jen vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do
+   * implementace aplikace parametr ignoruje.
+   */
+  courseId?: Id;
+};
+
+export type GetModelSelectionHeatmapParams = {
+  /** Trvalé id textury modelu (`Texture.id`, PV-6). */
+  textureId: Id;
+  /** Kde výběry vznikly; výchozí `model`. */
+  context?: GetModelSelectionHeatmapContext;
+  /** Povinný s `context=quiz` (jinak `400 REQUEST_INVALID`); kvíz, jehož výběry se počítají. */
+  quizId?: Id;
+};
+
+export type GetModelSelectionHeatmapContext =
+  (typeof GetModelSelectionHeatmapContext)[keyof typeof GetModelSelectionHeatmapContext];
+
+export const GetModelSelectionHeatmapContext = {
+  model: 'model',
+  quiz: 'quiz',
+} as const;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
@@ -1730,7 +1839,8 @@ export const getGetModelProblemAreasUrl = (modelId: string) => {
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+ * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
  * @summary Problémové oblasti modelu napříč kvízy vlastníka
@@ -1781,7 +1891,8 @@ export type GetModelProblemAreasQueryError = Problem;
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+ * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
  * @summary Problémové oblasti modelu napříč kvízy vlastníka
@@ -1807,7 +1918,8 @@ export function useGetModelProblemAreas<TData = Awaited<ReturnType<typeof getMod
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+ * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
  * @summary Problémové oblasti modelu napříč kvízy vlastníka
@@ -1833,7 +1945,8 @@ export function useGetModelProblemAreas<TData = Awaited<ReturnType<typeof getMod
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+ * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
  * @summary Problémové oblasti modelu napříč kvízy vlastníka
@@ -1851,7 +1964,8 @@ export function useGetModelProblemAreas<TData = Awaited<ReturnType<typeof getMod
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43); název z aktuální verze modelu, `areaName: null` = oblast už v modelu není (#231). Seřazeno podle
+ * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
  * @summary Problémové oblasti modelu napříč kvízy vlastníka
@@ -1873,8 +1987,20 @@ export function useGetModelProblemAreas<TData = Awaited<ReturnType<typeof getMod
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getGetQuizStudyImpactUrl = (quizId: string) => {
-  return `/api/analytics/quizzes/${quizId}/study-impact`;
+export const getGetQuizStudyImpactUrl = (quizId: string, params?: GetQuizStudyImpactParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/analytics/quizzes/${quizId}/study-impact?${stringifiedParams}`
+    : `/api/analytics/quizzes/${quizId}/study-impact`;
 };
 
 /**
@@ -1888,20 +2014,24 @@ export const getGetQuizStudyImpactUrl = (quizId: string) => {
  * proto pásmo.
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+ * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export const getQuizStudyImpact = async (
   quizId: string,
+  params?: GetQuizStudyImpactParams,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<QuizStudyImpact> => {
-  return apiFetch<QuizStudyImpact>(getGetQuizStudyImpactUrl(quizId), {
+  return apiFetch<QuizStudyImpact>(getGetQuizStudyImpactUrl(quizId, params), {
     ...options,
     method: 'GET',
   });
 };
 
-export const getGetQuizStudyImpactQueryKey = (quizId: string) => {
-  return [`/api/analytics/quizzes/${quizId}/study-impact`] as const;
+export const getGetQuizStudyImpactQueryKey = (quizId: string, params?: GetQuizStudyImpactParams) => {
+  return [`/api/analytics/quizzes/${quizId}/study-impact`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetQuizStudyImpactQueryOptions = <
@@ -1909,6 +2039,7 @@ export const getGetQuizStudyImpactQueryOptions = <
   TError = Problem,
 >(
   quizId: string,
+  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
@@ -1916,10 +2047,10 @@ export const getGetQuizStudyImpactQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetQuizStudyImpactQueryKey(quizId);
+  const queryKey = queryOptions?.queryKey ?? getGetQuizStudyImpactQueryKey(quizId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuizStudyImpact>>> = ({ signal }) =>
-    getQuizStudyImpact(quizId, { signal, ...requestOptions });
+    getQuizStudyImpact(quizId, params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, enabled: quizId !== null && quizId !== undefined, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof getQuizStudyImpact>>,
@@ -1942,10 +2073,14 @@ export type GetQuizStudyImpactQueryError = Problem;
  * proto pásmo.
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+ * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
+  params: undefined | GetQuizStudyImpactParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>> &
       Pick<
@@ -1971,10 +2106,14 @@ export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizS
  * proto pásmo.
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+ * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
+  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>> &
       Pick<
@@ -2000,10 +2139,14 @@ export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizS
  * proto pásmo.
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+ * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
+  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
@@ -2021,17 +2164,208 @@ export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizS
  * proto pásmo.
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
+ * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
+  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetQuizStudyImpactQueryOptions(quizId, options);
+  const queryOptions = getGetQuizStudyImpactQueryOptions(quizId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetModelSelectionHeatmapUrl = (modelId: string, params: GetModelSelectionHeatmapParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/analytics/models/${modelId}/selection-heatmap?${stringifiedParams}`
+    : `/api/analytics/models/${modelId}/selection-heatmap`;
+};
+
+/**
+ * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+ * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+ * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+ * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+ * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+ * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+ * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+ */
+export const getModelSelectionHeatmap = async (
+  modelId: string,
+  params: GetModelSelectionHeatmapParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ModelSelectionHeatmap> => {
+  return apiFetch<ModelSelectionHeatmap>(getGetModelSelectionHeatmapUrl(modelId, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetModelSelectionHeatmapQueryKey = (modelId: string, params?: GetModelSelectionHeatmapParams) => {
+  return [`/api/analytics/models/${modelId}/selection-heatmap`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetModelSelectionHeatmapQueryOptions = <
+  TData = Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+  TError = Problem,
+>(
+  modelId: string,
+  params: GetModelSelectionHeatmapParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelSelectionHeatmap>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetModelSelectionHeatmapQueryKey(modelId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getModelSelectionHeatmap>>> = ({ signal }) =>
+    getModelSelectionHeatmap(modelId, params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: modelId !== null && modelId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetModelSelectionHeatmapQueryResult = NonNullable<Awaited<ReturnType<typeof getModelSelectionHeatmap>>>;
+export type GetModelSelectionHeatmapQueryError = Problem;
+
+/**
+ * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+ * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+ * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+ * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+ * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+ * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+ * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+ */
+export function useGetModelSelectionHeatmap<
+  TData = Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+  TError = Problem,
+>(
+  modelId: string,
+  params: GetModelSelectionHeatmapParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelSelectionHeatmap>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+          TError,
+          Awaited<ReturnType<typeof getModelSelectionHeatmap>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+ * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+ * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+ * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+ * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+ * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+ * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+ */
+export function useGetModelSelectionHeatmap<
+  TData = Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+  TError = Problem,
+>(
+  modelId: string,
+  params: GetModelSelectionHeatmapParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelSelectionHeatmap>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+          TError,
+          Awaited<ReturnType<typeof getModelSelectionHeatmap>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+ * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+ * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+ * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+ * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+ * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+ * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+ */
+export function useGetModelSelectionHeatmap<
+  TData = Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+  TError = Problem,
+>(
+  modelId: string,
+  params: GetModelSelectionHeatmapParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelSelectionHeatmap>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
+ * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
+ * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
+ * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
+ * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
+ * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
+ * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
+ */
+export function useGetModelSelectionHeatmap<
+  TData = Awaited<ReturnType<typeof getModelSelectionHeatmap>>,
+  TError = Problem,
+>(
+  modelId: string,
+  params: GetModelSelectionHeatmapParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getModelSelectionHeatmap>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetModelSelectionHeatmapQueryOptions(modelId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

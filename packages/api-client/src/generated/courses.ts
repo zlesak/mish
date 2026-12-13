@@ -16,6 +16,14 @@
  * schéma kapitol nemuselo měnit, ale implementují se až s kurzy po v1.1 (nová issue, PLAN-V11 §3); do té doby
  * na ně aplikace nemá route (`404`).
  *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R85, R86):** štíhlý řez kurzů – kurzy, seřazené kapitoly, zpřístupnění
+ * kurzu s rozpisem na zděděná zpřístupnění kapitol, Moje kurzy odvozené z přístupu. Operace kurzů a jejich
+ * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) nesou `x-mish-status:
+ * planned`, dokud je neimplementuje položka **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
+ * `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
+ * Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
+ * Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
+ *
  * OpenAPI spec version: 0.1.0
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -103,6 +111,26 @@ export const PublicationState = {
 } as const;
 
 /**
+ * Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).
+ */
+export interface CourseChapter {
+  chapterId: Id;
+  name: string;
+  state: PublicationState;
+  /**
+   * Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u
+   * něj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na
+   * kapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.
+   */
+  accessible: boolean;
+  /**
+   * Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =
+   * „zpřístupňuje vlastník kapitoly“.
+   */
+  ownedByCourseOwner: boolean;
+}
+
+/**
  * Kurz – seskupení kapitol bez vlastního oprávnění (zlesak/mish#119).
  */
 export type Course = EntityBase & {
@@ -113,8 +141,18 @@ export type Course = EntityBase & {
    */
   ownerIds: string[];
   state: PublicationState;
-  /** Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup. */
+  /**
+   * Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.
+   * @maxItems 100
+   */
   chapterIds: Id[];
+  /**
+   * Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako
+   * `chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí
+   * číst (CRS-006).
+   * @maxItems 100
+   */
+  chapters?: CourseChapter[];
 };
 
 /**
@@ -129,7 +167,10 @@ export interface CourseInput {
   /** @nullable */
   description?: string | null;
   state?: PublicationState;
-  /** Seřazené kapitoly; každá musí existovat a vlastník ji musí smět číst (jinak `422`). */
+  /**
+   * Seřazené kapitoly (nejvýš 100, CRS-031); každá musí existovat a vlastník ji musí smět číst (jinak `422`).
+   * @maxItems 100
+   */
   chapterIds: Id[];
 }
 
@@ -217,6 +258,11 @@ export type CourseAccessGrant = AccessGrantInput & {
   id: Id;
   courseId: Id;
   readonly creatorId?: string;
+  /**
+   * Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly
+   * vlastníků kurzu (Q13 ne, ADR 0009 R86, CRS-026).
+   */
+  readonly createdByAdmin?: boolean;
   readonly created?: string;
 };
 
@@ -577,6 +623,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -606,6 +665,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -717,6 +782,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -873,6 +939,24 @@ export interface KnownUser {
 }
 
 /**
+ * Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).
+ */
+export interface TeacherSummary {
+  /** Claim `sub` (hodnota do `Course.ownerIds`). */
+  id: string;
+  /**
+   * Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný nebo smazaný.
+   * @nullable
+   */
+  login: string | null;
+}
+
+/**
  * Stránka známých uživatelů.
  */
 export type KnownUserPage = PageInfo & {
@@ -909,6 +993,19 @@ export type ListCoursesParams = {
   sortDir?: ListCoursesSortDir;
   /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). */
   name?: string;
+  /**
+   * `true` = jen kurzy, mezi jejichž vlastníky je přihlášený („Moje kurzy“ učitele). Student nevlastní nic,
+   * dostane prázdnou stránku.
+   */
+  mine?: boolean;
+  /**
+   * `true` = jen publikované kurzy, ve kterých přihlášený smí číst aspoň jednu kapitolu („Moje kurzy“
+   * studenta, CRS-030); u učitele a správce bez vlastních a cizích konceptů. Přístup se odvodí ze
+   * zpřístupnění kapitol, ne ze zápisů (R85).
+   */
+  visible?: boolean;
+  /** Jen kurzy, které obsahují tuto kapitolu („Další kapitola“ v čtečce, NAV-009). */
+  chapterId?: Id;
 };
 
 export type ListCoursesSortBy = (typeof ListCoursesSortBy)[keyof typeof ListCoursesSortBy];
@@ -1001,8 +1098,9 @@ export const getListCoursesUrl = (params?: ListCoursesParams) => {
 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
- * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+ * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+ * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export const listCourses = async (
   params?: ListCoursesParams,
@@ -1044,8 +1142,9 @@ export type ListCoursesQueryError = Problem;
 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
- * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+ * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+ * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params: undefined | ListCoursesParams,
@@ -1065,8 +1164,9 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
- * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+ * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+ * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params?: ListCoursesParams,
@@ -1086,8 +1186,9 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
- * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+ * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+ * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params?: ListCoursesParams,
@@ -1099,8 +1200,9 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
- * číst; vlastní kurzy; u správce všechny. Ostatní se vynechají, `403` nevzniká.
- * @summary Stránkovaný výpis kurzů (po v1.1, ADR 0007 R60)
+ * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
+ * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
   params?: ListCoursesParams,
@@ -1124,8 +1226,10 @@ export const getCreateCourseUrl = () => {
 };
 
 /**
- * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
- * @summary Vytvoření kurzu (po v1.1, ADR 0007 R60)
+ * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
+ * R85): vlastník má nejvýš 200 kurzů; další je `422 COURSE_LIMIT_REACHED` (`params.maxCourses`, CRS-031), jako
+ * skupiny (`GROUP_LIMIT_REACHED`, CRS-021). Kurz má nejvýš 100 kapitol (`chapterIds` `maxItems`, jinak `400`).
+ * @summary Vytvoření kurzu (Po v1, implementuje PV-3)
  */
 export const createCourse = async (
   courseInput: CourseInput,
@@ -1174,8 +1278,10 @@ export type CreateCourseMutationError = Problem;
 export type CreateCourseMutationVariables = { data: CourseInput };
 
 /**
- * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept.
- * @summary Vytvoření kurzu (po v1.1, ADR 0007 R60)
+ * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
+ * R85): vlastník má nejvýš 200 kurzů; další je `422 COURSE_LIMIT_REACHED` (`params.maxCourses`, CRS-031), jako
+ * skupiny (`GROUP_LIMIT_REACHED`, CRS-021). Kurz má nejvýš 100 kapitol (`chapterIds` `maxItems`, jinak `400`).
+ * @summary Vytvoření kurzu (Po v1, implementuje PV-3)
  */
 export const useCreateCourse = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1198,8 +1304,10 @@ export const getGetCourseUrl = (courseId: string) => {
 
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
- * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu (po v1.1, ADR 0007 R60)
+ * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+ * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export const getCourse = async (courseId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Course> => {
   return apiFetch<Course>(getGetCourseUrl(courseId), {
@@ -1241,8 +1349,10 @@ export type GetCourseQueryError = Problem;
 
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
- * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu (po v1.1, ADR 0007 R60)
+ * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+ * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1258,8 +1368,10 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
- * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu (po v1.1, ADR 0007 R60)
+ * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+ * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1279,8 +1391,10 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
- * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu (po v1.1, ADR 0007 R60)
+ * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+ * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1292,8 +1406,10 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
- * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119).
- * @summary Detail kurzu (po v1.1, ADR 0007 R60)
+ * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
+ * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
   courseId: string,
@@ -1319,9 +1435,12 @@ export const getUpdateCourseUrl = (courseId: string) => {
 /**
  * Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
- * `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
- * je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
- * @summary Úprava kurzu (po v1.1, ADR 0007 R60)
+ * `course.manage-owners` (Q15 ano: vlastník kurzu i správce, ADR 0009 R86). Nový vlastník musí být učitel
+ * (`422 VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`); posledního vlastníka odebrat nejde
+ * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Přidaná kapitola dostane zděděná zpřístupnění
+ * kurzu (jen kapitola některého vlastníka kurzu, Q13 ne), odebraná je ztratí (CRS-027). `version` je očekávaná
+ * verze; při neshodě `409 VERSION_CONFLICT`. **Implementuje PV-3.**
+ * @summary Úprava kurzu (Po v1, implementuje PV-3)
  */
 export const updateCourse = async (
   courseId: string,
@@ -1373,9 +1492,12 @@ export type UpdateCourseMutationVariables = { courseId: string; data: CourseUpda
 /**
  * Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
- * `course.manage-owners`. Přidaná kapitola dostane zděděná zpřístupnění kurzu, odebraná
- * je ztratí. `version` je očekávaná verze; při neshodě `409 VERSION_CONFLICT`.
- * @summary Úprava kurzu (po v1.1, ADR 0007 R60)
+ * `course.manage-owners` (Q15 ano: vlastník kurzu i správce, ADR 0009 R86). Nový vlastník musí být učitel
+ * (`422 VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`); posledního vlastníka odebrat nejde
+ * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Přidaná kapitola dostane zděděná zpřístupnění
+ * kurzu (jen kapitola některého vlastníka kurzu, Q13 ne), odebraná je ztratí (CRS-027). `version` je očekávaná
+ * verze; při neshodě `409 VERSION_CONFLICT`. **Implementuje PV-3.**
+ * @summary Úprava kurzu (Po v1, implementuje PV-3)
  */
 export const useUpdateCourse = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1397,9 +1519,9 @@ export const getDeleteCourseUrl = (courseId: string) => {
 };
 
 /**
- * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
- * zpřístupnění zůstanou.
- * @summary Smazání kurzu (po v1.1, ADR 0007 R60)
+ * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol (náhrobek `CourseDeleted`, CRS-028). Kapitoly
+ * a jejich přímá zpřístupnění zůstanou. **Implementuje PV-3.**
+ * @summary Smazání kurzu (Po v1, implementuje PV-3)
  */
 export const deleteCourse = async (courseId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
   return apiFetch<void>(getDeleteCourseUrl(courseId), {
@@ -1443,9 +1565,9 @@ export type DeleteCourseMutationError = Problem;
 export type DeleteCourseMutationVariables = { courseId: string };
 
 /**
- * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol. Kapitoly a jejich přímá
- * zpřístupnění zůstanou.
- * @summary Smazání kurzu (po v1.1, ADR 0007 R60)
+ * Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol (náhrobek `CourseDeleted`, CRS-028). Kapitoly
+ * a jejich přímá zpřístupnění zůstanou. **Implementuje PV-3.**
+ * @summary Smazání kurzu (Po v1, implementuje PV-3)
  */
 export const useDeleteCourse = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1467,8 +1589,8 @@ export const getListCourseAccessGrantsUrl = (courseId: string) => {
 };
 
 /**
- * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
+ * @summary Zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export const listCourseAccessGrants = async (
   courseId: string,
@@ -1515,8 +1637,8 @@ export type ListCourseAccessGrantsQueryResult = NonNullable<Awaited<ReturnType<t
 export type ListCourseAccessGrantsQueryError = Problem;
 
 /**
- * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
+ * @summary Zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1535,8 +1657,8 @@ export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof list
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
+ * @summary Zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1555,8 +1677,8 @@ export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof list
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
+ * @summary Zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1567,8 +1689,8 @@ export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof list
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol.
- * @summary Zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
+ * @summary Zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export function useListCourseAccessGrants<TData = Awaited<ReturnType<typeof listCourseAccessGrants>>, TError = Problem>(
   courseId: string,
@@ -1594,8 +1716,11 @@ export const getCreateCourseAccessGrantUrl = (courseId: string) => {
 /**
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
- * course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
- * @summary Zpřístupnit kurz (po v1.1, ADR 0007 R60)
+ * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
+ * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
+ * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
+ * (`createdByAdmin`). **Implementuje PV-3.**
+ * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const createCourseAccessGrant = async (
   courseId: string,
@@ -1653,8 +1778,11 @@ export type CreateCourseAccessGrantMutationVariables = { courseId: string; data:
 /**
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
- * course`); kapitoly přidané později ho dostanou také. Cizí kapitoly v kurzu: Q13.
- * @summary Zpřístupnit kurz (po v1.1, ADR 0007 R60)
+ * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
+ * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
+ * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
+ * (`createdByAdmin`). **Implementuje PV-3.**
+ * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const useCreateCourseAccessGrant = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1681,8 +1809,9 @@ export const getDeleteCourseAccessGrantUrl = (courseId: string, grantId: string)
 };
 
 /**
- * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
- * @summary Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol (CRS-028). Přímá zpřístupnění kapitol
+ * zůstanou. **Implementuje PV-3.**
+ * @summary Zrušit zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export const deleteCourseAccessGrant = async (
   courseId: string,
@@ -1736,8 +1865,9 @@ export type DeleteCourseAccessGrantMutationError = Problem;
 export type DeleteCourseAccessGrantMutationVariables = { courseId: string; grantId: string };
 
 /**
- * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol. Přímá zpřístupnění kapitol zůstanou.
- * @summary Zrušit zpřístupnění kurzu (po v1.1, ADR 0007 R60)
+ * Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol (CRS-028). Přímá zpřístupnění kapitol
+ * zůstanou. **Implementuje PV-3.**
+ * @summary Zrušit zpřístupnění kurzu (Po v1, implementuje PV-3)
  */
 export const useDeleteCourseAccessGrant = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1765,7 +1895,7 @@ export const getListEnrollmentsUrl = (courseId: string) => {
 
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zápisy kurzu (po Po v1, ADR 0009 R85)
  */
 export const listEnrollments = async (
   courseId: string,
@@ -1810,7 +1940,7 @@ export type ListEnrollmentsQueryError = Problem;
 
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zápisy kurzu (po Po v1, ADR 0009 R85)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1830,7 +1960,7 @@ export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollm
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zápisy kurzu (po Po v1, ADR 0009 R85)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1850,7 +1980,7 @@ export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollm
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zápisy kurzu (po Po v1, ADR 0009 R85)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1862,7 +1992,7 @@ export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollm
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Studenti a skupiny zapsané v kurzu. Zápis sám přístup ke kapitolám nedává.
- * @summary Zápisy kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zápisy kurzu (po Po v1, ADR 0009 R85)
  */
 export function useListEnrollments<TData = Awaited<ReturnType<typeof listEnrollments>>, TError = Problem>(
   courseId: string,
@@ -1887,7 +2017,7 @@ export const getCreateEnrollmentUrl = (courseId: string) => {
 
 /**
  * Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
- * @summary Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zapsat studenta nebo skupinu do kurzu (po Po v1, ADR 0009 R85)
  */
 export const createEnrollment = async (
   courseId: string,
@@ -1944,7 +2074,7 @@ export type CreateEnrollmentMutationVariables = { courseId: string; data: Enroll
 
 /**
  * Zapsání téhož studenta nebo skupiny podruhé je idempotentní (vrátí existující zápis).
- * @summary Zapsat studenta nebo skupinu do kurzu (po v1.1, ADR 0007 R60)
+ * @summary Zapsat studenta nebo skupinu do kurzu (po Po v1, ADR 0009 R85)
  */
 export const useCreateEnrollment = <TError = Problem, TContext = unknown>(
   options?: {
@@ -1972,7 +2102,7 @@ export const getDeleteEnrollmentUrl = (courseId: string, enrollmentId: Id) => {
 
 /**
  * Zruší zápis. Výsledky studenta zůstanou (retence
- * @summary Odepsat z kurzu (po v1.1, ADR 0007 R60)
+ * @summary Odepsat z kurzu (po Po v1, ADR 0009 R85)
  */
 export const deleteEnrollment = async (
   courseId: string,
@@ -2027,7 +2157,7 @@ export type DeleteEnrollmentMutationVariables = { courseId: string; enrollmentId
 
 /**
  * Zruší zápis. Výsledky studenta zůstanou (retence
- * @summary Odepsat z kurzu (po v1.1, ADR 0007 R60)
+ * @summary Odepsat z kurzu (po Po v1, ADR 0009 R85)
  */
 export const useDeleteEnrollment = <TError = Problem, TContext = unknown>(
   options?: {
@@ -2055,7 +2185,7 @@ export const getListMyEnrollmentsUrl = () => {
 
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy (po v1.1, ADR 0007 R60)
+ * @summary Moje zápisy (po Po v1, ADR 0009 R85)
  */
 export const listMyEnrollments = async (options?: Parameters<typeof apiFetch>[1]): Promise<Enrollment[]> => {
   return apiFetch<Enrollment[]>(getListMyEnrollmentsUrl(), {
@@ -2094,7 +2224,7 @@ export type ListMyEnrollmentsQueryError = Problem;
 
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy (po v1.1, ADR 0007 R60)
+ * @summary Moje zápisy (po Po v1, ADR 0009 R85)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options: {
@@ -2113,7 +2243,7 @@ export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnr
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy (po v1.1, ADR 0007 R60)
+ * @summary Moje zápisy (po Po v1, ADR 0009 R85)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options?: {
@@ -2132,7 +2262,7 @@ export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnr
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy (po v1.1, ADR 0007 R60)
+ * @summary Moje zápisy (po Po v1, ADR 0009 R85)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options?: {
@@ -2143,7 +2273,7 @@ export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnr
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Kurzy, do kterých je přihlášený zapsaný přímo nebo přes skupinu („Moje kurzy“,
- * @summary Moje zápisy (po v1.1, ADR 0007 R60)
+ * @summary Moje zápisy (po Po v1, ADR 0009 R85)
  */
 export function useListMyEnrollments<TData = Awaited<ReturnType<typeof listMyEnrollments>>, TError = Problem>(
   options?: {

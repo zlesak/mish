@@ -206,6 +206,12 @@ export const ListOperationsResponse = zod
                       .min(listOperationsResponseTwoElementsItemResultTwoImagesMin)
                       .optional()
                       .describe('Počet převedených obrázků (CH-027).'),
+                    mode: zod
+                      .enum(['new', 'replace', 'append'])
+                      .optional()
+                      .describe(
+                        '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+                      ),
                     skipped: zod
                       .array(
                         zod.object({
@@ -318,6 +324,7 @@ export const ListOperationsResponse = zod
                         'IMAGE_TOO_LARGE',
                         'IMAGE_QUOTA_EXCEEDED',
                         'GROUP_LIMIT_REACHED',
+                        'COURSE_LIMIT_REACHED',
                         'CHAPTER_TOO_LARGE',
                         'ARCHIVE_REJECTED',
                         'MODEL_CONVERSION_FAILED',
@@ -555,6 +562,12 @@ export const GetOperationResponse = zod
               .min(getOperationResponseResultTwoImagesMin)
               .optional()
               .describe('Počet převedených obrázků (CH-027).'),
+            mode: zod
+              .enum(['new', 'replace', 'append'])
+              .optional()
+              .describe(
+                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+              ),
             skipped: zod
               .array(
                 zod.object({
@@ -664,6 +677,7 @@ export const GetOperationResponse = zod
                 'IMAGE_TOO_LARGE',
                 'IMAGE_QUOTA_EXCEEDED',
                 'GROUP_LIMIT_REACHED',
+                'COURSE_LIMIT_REACHED',
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
@@ -928,6 +942,12 @@ export const CancelOperationResponse = zod
               .min(cancelOperationResponseResultTwoImagesMin)
               .optional()
               .describe('Počet převedených obrázků (CH-027).'),
+            mode: zod
+              .enum(['new', 'replace', 'append'])
+              .optional()
+              .describe(
+                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+              ),
             skipped: zod
               .array(
                 zod.object({
@@ -1037,6 +1057,7 @@ export const CancelOperationResponse = zod
                 'IMAGE_TOO_LARGE',
                 'IMAGE_QUOTA_EXCEEDED',
                 'GROUP_LIMIT_REACHED',
+                'COURSE_LIMIT_REACHED',
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
@@ -1274,6 +1295,12 @@ export const RequestPersonalDataErasureResponse = zod
               .min(requestPersonalDataErasureResponseResultTwoImagesMin)
               .optional()
               .describe('Počet převedených obrázků (CH-027).'),
+            mode: zod
+              .enum(['new', 'replace', 'append'])
+              .optional()
+              .describe(
+                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+              ),
             skipped: zod
               .array(
                 zod.object({
@@ -1383,6 +1410,7 @@ export const RequestPersonalDataErasureResponse = zod
                 'IMAGE_TOO_LARGE',
                 'IMAGE_QUOTA_EXCEEDED',
                 'GROUP_LIMIT_REACHED',
+                'COURSE_LIMIT_REACHED',
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',

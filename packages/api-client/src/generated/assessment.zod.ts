@@ -530,7 +530,7 @@ export const StartQuizAttemptResponse = zod
                         }),
                       )
                       .describe(
-                        'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou.\n',
+                        'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé\n`areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,\npoložka nese jen `letter` a `color` (R50, ASM-068).\n',
                       ),
                   }),
                 )
@@ -1365,7 +1365,7 @@ export const GetQuizAttemptResponse = zod
                         }),
                       )
                       .describe(
-                        'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou.\n',
+                        'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé\n`areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,\npoložka nese jen `letter` a `color` (R50, ASM-068).\n',
                       ),
                   }),
                 )
@@ -2320,7 +2320,7 @@ export const SubmitQuizAttemptResponse = zod
                           }),
                         )
                         .describe(
-                          'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou.\n',
+                          'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé\n`areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,\npoložka nese jen `letter` a `color` (R50, ASM-068).\n',
                         ),
                     }),
                   )
@@ -2541,6 +2541,12 @@ export const listQuizResultsQueryUserIdTwoItemMax = 64;
 export const listQuizResultsQueryUserIdTwoMax = 20;
 
 export const listQuizResultsQueryLatestPerQuizDefault = false;
+export const listQuizResultsQueryGroupIdMax = 64;
+
+export const listQuizResultsQueryGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultsQueryCourseIdMax = 64;
+
+export const listQuizResultsQueryCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const ListQuizResultsQueryParams = zod.object({
   page: zod
@@ -2637,6 +2643,24 @@ export const ListQuizResultsQueryParams = zod.object({
     .boolean()
     .default(listQuizResultsQueryLatestPerQuizDefault)
     .describe('Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu.'),
+  groupId: zod
+    .string()
+    .min(1)
+    .max(listQuizResultsQueryGroupIdMax)
+    .regex(listQuizResultsQueryGroupIdRegExp)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen\nvýsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět\n(`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce\nlibovolnou. Do implementace aplikace parametr ignoruje.\n',
+    ),
+  courseId: zod
+    .string()
+    .min(1)
+    .max(listQuizResultsQueryCourseIdMax)
+    .regex(listQuizResultsQueryCourseIdRegExp)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky\nstudentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen\nvlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr\nignoruje.\n',
+    ),
 });
 
 export const listQuizResultsResponseOneTotalMin = 0;
@@ -2767,11 +2791,21 @@ export const ListQuizResultsResponse = zod
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
+ *
+ * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+ * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
  */
 export const getQuizResultsOverviewQueryQuizIdMax = 64;
 
 export const getQuizResultsOverviewQueryQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizResultsOverviewQueryGroupIdMax = 64;
+
+export const getQuizResultsOverviewQueryGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizResultsOverviewQueryCourseIdMax = 64;
+
+export const getQuizResultsOverviewQueryCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const GetQuizResultsOverviewQueryParams = zod.object({
   quizId: zod
@@ -2780,6 +2814,24 @@ export const GetQuizResultsOverviewQueryParams = zod.object({
     .max(getQuizResultsOverviewQueryQuizIdMax)
     .regex(getQuizResultsOverviewQueryQuizIdRegExp)
     .describe('Kvíz.'),
+  groupId: zod
+    .string()
+    .min(1)
+    .max(getQuizResultsOverviewQueryGroupIdMax)
+    .regex(getQuizResultsOverviewQueryGroupIdRegExp)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen\nvýsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět\n(`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce\nlibovolnou. Do implementace aplikace parametr ignoruje.\n',
+    ),
+  courseId: zod
+    .string()
+    .min(1)
+    .max(getQuizResultsOverviewQueryCourseIdMax)
+    .regex(getQuizResultsOverviewQueryCourseIdRegExp)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky\nstudentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen\nvlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr\nignoruje.\n',
+    ),
 });
 
 export const getQuizResultsOverviewResponseQuizIdMax = 64;
@@ -2824,6 +2876,11 @@ export const getQuizResultsOverviewResponseQuestionsItemWrongAnswersItemTextMax 
 
 export const getQuizResultsOverviewResponseQuestionsItemWrongAnswersMax = 5;
 
+export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdMax = 64;
+
+export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]+$',
+);
 export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenColorRegExp = new RegExp(
   '^#[0-9a-f]{6}$',
 );
@@ -2946,6 +3003,15 @@ export const GetQuizResultsOverviewResponse = zod
             .array(
               zod
                 .object({
+                  chosenAreaId: zod
+                    .string()
+                    .min(1)
+                    .max(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdMax)
+                    .regex(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdRegExp)
+                    .optional()
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
                   chosenColor: zod
                     .string()
                     .regex(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenColorRegExp)
@@ -2958,7 +3024,9 @@ export const GetQuizResultsOverviewResponse = zod
                     .describe('Název z aktuální verze modelu; `null` = oblast už v modelu není.'),
                   count: zod.int().min(1),
                 })
-                .describe('Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce.'),
+                .describe(
+                  'Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. **Po v1, implementuje\nPV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065): klíčem matice je trvalé `chosenAreaId` místo barvy a\n`areaName` je název podle verze modelu ze snímku pokusu (MOD-033); PV-6 `chosenColor` odebere (D8).\n',
+                ),
             )
             .max(getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax)
             .nullish()
@@ -3528,7 +3596,7 @@ export const GetQuizResultResponse = zod
                           }),
                         )
                         .describe(
-                          'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou.\n',
+                          'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé\n`areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,\npoložka nese jen `letter` a `color` (R50, ASM-068).\n',
                         ),
                     }),
                   )

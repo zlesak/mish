@@ -103,13 +103,13 @@ describe('v1.1 matrix (ADR 0007)', () => {
     expect(planned.length).toBeGreaterThanOrEqual(12);
     for (const { file, op } of planned) {
       const text = `${op.summary ?? ''} ${op.description ?? ''}`;
-      expect(/V11-\d+|AN-\d+|po v1\.1/.test(text), `${file} ${op.operationId}`).toBe(true);
+      expect(/V11-\d+|AN-\d+|PV-\d+|po v1\.1|po Po v1/.test(text), `${file} ${op.operationId}`).toBe(true);
     }
-    // The courses and enrollments of course.yaml are after v1.1; everything else planned is a v1.1 item or an item of
-    // phase 3 (ADR 0008, matrix-an.test.ts pins those).
+    // The enrollments of course.yaml stay planned after Po v1 (ADR 0009 R85); everything else planned is a v1.1 item, an
+    // item of phase 3 (ADR 0008, matrix-an.test.ts pins those) or of Po v1 (ADR 0009, matrix-pv1.test.ts).
     const later = planned
-      .filter(({ op }) => !/V11-\d+|AN-\d+/.test(op.description ?? ''))
+      .filter(({ op }) => !/V11-\d+|AN-\d+|PV-\d+/.test(`${op.summary ?? ''} ${op.description ?? ''}`))
       .map(({ op }) => op.operationId);
-    expect(later.every((id) => /Course|Enrollment/.test(id ?? ''))).toBe(true);
+    expect(later.every((id) => /Enrollment/.test(id ?? ''))).toBe(true);
   });
 });

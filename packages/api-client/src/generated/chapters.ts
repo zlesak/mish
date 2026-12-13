@@ -112,7 +112,42 @@ export type QuickChapter = EntityBase & {
    * (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
    */
   readonly modelIds?: readonly Id[];
+  /**
+   * **Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená
+   * projekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
+   * `hasIssues=true`; jinak chybí.
+   * @minimum 0
+   */
+  readonly issueCount?: number;
 };
+
+/**
+ * Kdo verzi uložil.
+ */
+export interface ChapterVersionAuthor {
+  /** Claim `sub`. */
+  id: string;
+  /**
+   * Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+}
+
+/**
+ * Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).
+ */
+export interface ChapterVersionSummary {
+  /**
+   * Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).
+   * @minimum 1
+   */
+  version: number;
+  savedAt: string;
+  savedBy: ChapterVersionAuthor;
+  /** Název kapitoly v této verzi. */
+  name: string;
+}
 
 /**
  * Data nástroje podle schématu v `@mish/content`.
@@ -154,6 +189,13 @@ export interface ContentBlock {
  * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
+ *
+ * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy
+ * `data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id
+ * textury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu
+ * pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije
+ * (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -163,6 +205,37 @@ export interface ChapterContent {
   /** @maxItems 2000 */
   blocks: ContentBlock[];
 }
+
+/**
+ * Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
+ */
+export type ChapterVersion = ChapterVersionSummary & {
+  content: ChapterContent;
+};
+
+/**
+ * Metadata stránky výpisu (`PageResult` bez prvků).
+ */
+export interface PageInfo {
+  /**
+   * Celkový počet záznamů odpovídajících filtru.
+   * @minimum 0
+   */
+  total: number;
+  /**
+   * Číslo vrácené stránky (od nuly).
+   * @minimum 0
+   */
+  page: number;
+}
+
+/**
+ * Stránka historie verzí kapitoly.
+ */
+export type ChapterVersionPage = PageInfo & {
+  /** @maxItems 20 */
+  elements: ChapterVersionSummary[];
+};
 
 /**
  * Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.
@@ -417,22 +490,6 @@ export interface ReadingChapter {
 }
 
 /**
- * Metadata stránky výpisu (`PageResult` bez prvků).
- */
-export interface PageInfo {
-  /**
-   * Celkový počet záznamů odpovídajících filtru.
-   * @minimum 0
-   */
-  total: number;
-  /**
-   * Číslo vrácené stránky (od nuly).
-   * @minimum 0
-   */
-  page: number;
-}
-
-/**
  * Stránka rozečtených kapitol, řazená podle `progress.lastVisited` sestupně.
  */
 export type ReadingChapterPage = PageInfo & {
@@ -673,6 +730,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -702,6 +772,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -813,6 +889,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -996,6 +1073,13 @@ export type ListChaptersParams = {
   modelId?: IdFilter;
   /** Část názvu modelu, který kapitola musí obsahovat. */
   modelName?: string;
+  /**
+   * **Po v1, implementuje PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`).
+   * `true` = jen kapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen
+   * vlastní, správce všechny; student dostane prázdnou stránku. `total` je skutečný počet (blok „Vyžaduje
+   * pozornost“, NAV-010). Do implementace aplikace parametr ignoruje.
+   */
+  hasIssues?: boolean;
 };
 
 export type ListChaptersSortBy = (typeof ListChaptersSortBy)[keyof typeof ListChaptersSortBy];
@@ -1016,8 +1100,34 @@ export const ListChaptersSortDir = {
   desc: 'desc',
 } as const;
 
+/**
+ * **Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely
+ * podkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.
+ * Povinný s `targetChapterId`. Část předchází `file`.
+ */
+export type ImportChapterFromMoodleBodyMode =
+  (typeof ImportChapterFromMoodleBodyMode)[keyof typeof ImportChapterFromMoodleBodyMode];
+
+export const ImportChapterFromMoodleBodyMode = {
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type ImportChapterFromMoodleBody = {
   mainModelId: Id;
+  targetChapterId?: Id;
+  /**
+   * **Po v1, implementuje PV-12.** Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`.
+   * Část předchází `file`.
+   * @minimum 1
+   */
+  targetVersion?: number;
+  /**
+   * **Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely
+   * podkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.
+   * Povinný s `targetChapterId`. Část předchází `file`.
+   */
+  mode?: ImportChapterFromMoodleBodyMode;
   /** Export z Moodlu (ZIP), nejvýš 150 MB; bezpečné zpracování archivu */
   file: Blob | File;
 };
@@ -1046,6 +1156,25 @@ export type DeleteChapterParams = {
    * Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,
    * kterou uživatel viděl; jinak `409 VERSION_CONFLICT` s `params.currentVersion` a nic se nesmaže.
    */
+  version: ExpectedVersion;
+};
+
+export type ListChapterVersionsParams = {
+  /**
+   * Číslo stránky od nuly (`PageRequest.pageNumber`).
+   * @minimum 0
+   */
+  page?: number;
+  /**
+   * Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
+};
+
+export type RestoreChapterVersionParams = {
+  /** Očekávaná aktuální verze kapitoly (F18); při neshodě `409 VERSION_CONFLICT`. */
   version: ExpectedVersion;
 };
 
@@ -1371,7 +1500,14 @@ export const getImportChapterFromMoodleUrl = () => {
 
 /**
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
- * kapitoly (F14); import do existující kapitoly je po v1 (#52). **Asynchronní:** `202` s operací
+ * kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
+ * kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
+ * do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
+ * `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
+ * cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
+ * operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
+ * nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
+ * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
  * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
@@ -1388,6 +1524,15 @@ export const importChapterFromMoodle = async (
 ): Promise<Operation> => {
   const formData = new FormData();
   formData.append(`mainModelId`, importChapterFromMoodleBody.mainModelId);
+  if (importChapterFromMoodleBody.targetChapterId !== undefined) {
+    formData.append(`targetChapterId`, importChapterFromMoodleBody.targetChapterId);
+  }
+  if (importChapterFromMoodleBody.targetVersion !== undefined) {
+    formData.append(`targetVersion`, importChapterFromMoodleBody.targetVersion.toString());
+  }
+  if (importChapterFromMoodleBody.mode !== undefined) {
+    formData.append(`mode`, importChapterFromMoodleBody.mode);
+  }
   formData.append(`file`, importChapterFromMoodleBody.file);
 
   return apiFetch<Operation>(getImportChapterFromMoodleUrl(), {
@@ -1439,7 +1584,14 @@ export type ImportChapterFromMoodleMutationVariables = { data: ImportChapterFrom
 
 /**
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
- * kapitoly (F14); import do existující kapitoly je po v1 (#52). **Asynchronní:** `202` s operací
+ * kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
+ * kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
+ * do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
+ * `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
+ * cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
+ * operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
+ * nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
+ * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
  * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
@@ -2635,6 +2787,424 @@ export const useChangeChapterOwner = <TError = Problem, TContext = unknown>(
   TContext
 > => {
   return useMutation(getChangeChapterOwnerMutationOptions(options), queryClient);
+};
+
+export const getListChapterVersionsUrl = (chapterId: string, params?: ListChapterVersionsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/chapters/${chapterId}/versions?${stringifiedParams}`
+    : `/api/chapters/${chapterId}/versions`;
+};
+
+/**
+ * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+ * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+ * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
+ */
+export const listChapterVersions = async (
+  chapterId: string,
+  params?: ListChapterVersionsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ChapterVersionPage> => {
+  return apiFetch<ChapterVersionPage>(getListChapterVersionsUrl(chapterId, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListChapterVersionsQueryKey = (chapterId: string, params?: ListChapterVersionsParams) => {
+  return [`/api/chapters/${chapterId}/versions`, ...(params ? [params] : [])] as const;
+};
+
+export const getListChapterVersionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listChapterVersions>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  params?: ListChapterVersionsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterVersions>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListChapterVersionsQueryKey(chapterId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listChapterVersions>>> = ({ signal }) =>
+    listChapterVersions(chapterId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: chapterId !== null && chapterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listChapterVersions>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListChapterVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof listChapterVersions>>>;
+export type ListChapterVersionsQueryError = Problem;
+
+/**
+ * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+ * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+ * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
+ */
+export function useListChapterVersions<TData = Awaited<ReturnType<typeof listChapterVersions>>, TError = Problem>(
+  chapterId: string,
+  params: undefined | ListChapterVersionsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterVersions>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChapterVersions>>,
+          TError,
+          Awaited<ReturnType<typeof listChapterVersions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+ * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+ * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
+ */
+export function useListChapterVersions<TData = Awaited<ReturnType<typeof listChapterVersions>>, TError = Problem>(
+  chapterId: string,
+  params?: ListChapterVersionsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterVersions>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChapterVersions>>,
+          TError,
+          Awaited<ReturnType<typeof listChapterVersions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+ * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+ * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
+ */
+export function useListChapterVersions<TData = Awaited<ReturnType<typeof listChapterVersions>>, TError = Problem>(
+  chapterId: string,
+  params?: ListChapterVersionsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterVersions>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+ * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+ * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
+ */
+export function useListChapterVersions<TData = Awaited<ReturnType<typeof listChapterVersions>>, TError = Problem>(
+  chapterId: string,
+  params?: ListChapterVersionsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterVersions>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListChapterVersionsQueryOptions(chapterId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetChapterVersionUrl = (chapterId: string, versionNumber: number) => {
+  return `/api/chapters/${chapterId}/versions/${versionNumber}`;
+};
+
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+ * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+ */
+export const getChapterVersion = async (
+  chapterId: string,
+  versionNumber: number,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ChapterVersion> => {
+  return apiFetch<ChapterVersion>(getGetChapterVersionUrl(chapterId, versionNumber), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterVersionQueryKey = (chapterId: string, versionNumber: number) => {
+  return [`/api/chapters/${chapterId}/versions/${versionNumber}`] as const;
+};
+
+export const getGetChapterVersionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChapterVersion>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  versionNumber: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterVersion>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterVersionQueryKey(chapterId, versionNumber);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterVersion>>> = ({ signal }) =>
+    getChapterVersion(chapterId, versionNumber, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: chapterId !== null && chapterId !== undefined && versionNumber !== null && versionNumber !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getChapterVersion>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetChapterVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getChapterVersion>>>;
+export type GetChapterVersionQueryError = Problem;
+
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+ * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+ */
+export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
+  chapterId: string,
+  versionNumber: number,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterVersion>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterVersion>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterVersion>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+ * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+ */
+export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
+  chapterId: string,
+  versionNumber: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterVersion>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterVersion>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterVersion>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+ * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+ */
+export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
+  chapterId: string,
+  versionNumber: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterVersion>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+ * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+ */
+export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
+  chapterId: string,
+  versionNumber: number,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterVersion>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterVersionQueryOptions(chapterId, versionNumber, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getRestoreChapterVersionUrl = (
+  chapterId: string,
+  versionNumber: number,
+  params: RestoreChapterVersionParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/chapters/${chapterId}/versions/${versionNumber}/restore?${stringifiedParams}`
+    : `/api/chapters/${chapterId}/versions/${versionNumber}/restore`;
+};
+
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber` přes stejnou
+ * validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly, CH-*); stav,
+ * modely kapitoly a zpřístupnění se nemění. Dotaz `version` je aktuální verze kapitoly, kterou uživatel viděl
+ * (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí stav
+ * zůstane v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
+ * `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`).
+ * @summary Obnovit verzi kapitoly (Po v1, implementuje PV-13)
+ */
+export const restoreChapterVersion = async (
+  chapterId: string,
+  versionNumber: number,
+  params: RestoreChapterVersionParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Chapter> => {
+  return apiFetch<Chapter>(getRestoreChapterVersionUrl(chapterId, versionNumber, params), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getRestoreChapterVersionMutationKey = () => ['restoreChapterVersion'] as const;
+
+export const getRestoreChapterVersionMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof restoreChapterVersion>>,
+    TError,
+    RestoreChapterVersionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof restoreChapterVersion>>,
+  TError,
+  RestoreChapterVersionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRestoreChapterVersionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof restoreChapterVersion>>,
+    RestoreChapterVersionMutationVariables
+  > = (props) => {
+    const { chapterId, versionNumber, params } = props ?? {};
+
+    return restoreChapterVersion(chapterId, versionNumber, params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RestoreChapterVersionMutationResult = NonNullable<Awaited<ReturnType<typeof restoreChapterVersion>>>;
+
+export type RestoreChapterVersionMutationError = Problem;
+export type RestoreChapterVersionMutationVariables = {
+  chapterId: string;
+  versionNumber: number;
+  params: RestoreChapterVersionParams;
+};
+
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber` přes stejnou
+ * validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly, CH-*); stav,
+ * modely kapitoly a zpřístupnění se nemění. Dotaz `version` je aktuální verze kapitoly, kterou uživatel viděl
+ * (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí stav
+ * zůstane v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
+ * `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`).
+ * @summary Obnovit verzi kapitoly (Po v1, implementuje PV-13)
+ */
+export const useRestoreChapterVersion = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof restoreChapterVersion>>,
+      TError,
+      RestoreChapterVersionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof restoreChapterVersion>>,
+  TError,
+  RestoreChapterVersionMutationVariables,
+  TContext
+> => {
+  return useMutation(getRestoreChapterVersionMutationOptions(options), queryClient);
 };
 
 export const getGetChapterReadingProgressUrl = (chapterId: string) => {

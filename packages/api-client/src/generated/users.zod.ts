@@ -18,6 +18,10 @@
  * (`q` povinné a aspoň 3 znaky, nejvýš 20 výsledků) a užší tvar (bez rolí a `lastSeen`), takže celé pravidlo
  * zůstává v matici a `listUsers` (jména a role učitelů) dál vidí jen správce.
  *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R86, implementuje PV-3):** vlastník kurzu přidává spoluvlastníky
+ * (Q15 ano), proto smí stejně omezeně hledat **učitele** (`searchTeachers`, vzor `searchStudents`). `listUsers`
+ * zůstává jen pro správce.
+ *
  * OpenAPI spec version: 0.1.0
  */
 import * as zod from 'zod';
@@ -65,6 +69,47 @@ export const SearchStudentsResponseItem = zod
   })
   .describe('Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n');
 export const SearchStudentsResponse = zod.array(SearchStudentsResponseItem).max(20);
+
+/**
+ * **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+ * při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+ * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+ * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+ * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+ * (`user.search-teachers`); student `403`.
+ * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+ */
+export const searchTeachersQueryQMin = 3;
+export const searchTeachersQueryQMax = 100;
+
+export const searchTeachersQuerySizeDefault = 20;
+export const searchTeachersQuerySizeMax = 20;
+
+export const SearchTeachersQueryParams = zod.object({
+  q: zod
+    .string()
+    .min(searchTeachersQueryQMin)
+    .max(searchTeachersQueryQMax)
+    .describe('Část jména nebo loginu, 3–100 znaků.'),
+  size: zod
+    .int()
+    .min(1)
+    .max(searchTeachersQuerySizeMax)
+    .default(searchTeachersQuerySizeDefault)
+    .describe('Kolik výsledků nejvýš, 1–20, výchozí 20.'),
+});
+
+export const SearchTeachersResponseItem = zod
+  .object({
+    id: zod.string().describe('Claim `sub` (hodnota do `Course.ownerIds`).'),
+    name: zod
+      .string()
+      .nullable()
+      .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+    login: zod.string().nullable().describe('Login (`preferred_username`); `null` = ještě nezapsaný nebo smazaný.'),
+  })
+  .describe('Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).\n');
+export const SearchTeachersResponse = zod.array(SearchTeachersResponseItem).max(20);
 
 /**
  * Stránkovaný výpis uživatelů, kteří se aspoň jednou přihlásili, s rolí `role` (ve v1 jen

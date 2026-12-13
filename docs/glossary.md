@@ -78,7 +78,10 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | role souboru | file role | co soubor v modelu znamená: model, hlavní textura, další textura, CSV, pozadí | **N4**: kontrakt `FileSenseType` / `senseType` (převzato ze starého kódu), hodnoty velkými písmeny (`MAIN_TEXTURE`) na rozdíl od ostatních výčtů (`draft`, `manual`) |
 | hlavní textura | main texture | první textura modelu (`MAIN_TEXTURE`, `isPrimary`) | — |
 | další textura | other texture | ostatní textury (`OTHER_TEXTURE`, `otherTextures`) | **N5**: UI „Další textury“, katalog „ostatní textury“; platí „další“ |
-| oblast | area | pojmenovaná část textury určená barvou | **N6**: kontrakt nemá anglický název (jen `hexColor`, `csvContent`); starý kód `TextureArea…`; platí `area` |
+| oblast | area | pojmenovaná část textury určená barvou | **N6** (Po v1 vyřešeno): kontrakt má `TextureArea` (`areaId`, `color`, `name`, [ADR 0009](adr/0009-po-v1.md) R88) |
+| trvalé id textury / oblasti | persistent texture id / area id (`textureId`, `areaId`) | id přidělené serverem, které náhrada souborů zachová u spárované textury a oblasti (oblast: stejná barva, jinak jednoznačně stejný název); odkazuje na něj otázka na texturu a odkaz v kapitole (R88) | dříve id textury = id souboru, oblast jen barvou |
+| přepojení | relink (`relinked`, `areaMapping`) | po náhradě souborů modelu zůstane otázka i odkaz na oblast platný: automaticky (stejné `areaId`, jiná barva nebo název) nebo ručním přiřazením odebrané oblasti k nové (R88) | — |
+| orientace modelu | model orientation (`orientation { front, up }`) | která osa modelu míří anatomicky dopředu a nahoru; podle ní kostka pohledů pojmenuje strany (R94, #296) | — |
 | anotace oblastí (CSV) | area annotation | CSV „barva → název oblasti“ k textuře | UI „Popis oblastí (CSV)“ |
 | ~~pokročilý model~~ → model s texturami | has textures (`hasTextures`) | model s aspoň jednou texturou (MOD-005); typ se pozná ze souborů (#46) | **N7** rozhodnuto: `isAdvanced` z kontraktu zmizel ([ADR 0005](adr/0005-obsah-v1.md)), v UI pojem „pokročilý model“ ani „pokročilé nahrání“ není |
 | náhled | thumbnail | obrázek modelu pro výpis | — |
@@ -102,7 +105,8 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | postup čtení | reading progress | poslední podkapitola a přečtené podkapitoly uživatele v kapitole; přečteno = doscrollováno na konec ([ADR 0007](adr/0007-rozsireni-v11.md) R56) | — |
 | obrázek kapitoly | chapter image (`imageId`) | obrázek v obsahu kapitoly uložený jako soubor (R58); dříve data URL | — |
 | rozepsaná verze | local draft | neuložená verze editoru kapitoly nebo kvízu v prohlížeči (IndexedDB, R57); není to koncept (`draft` na serveru) | **N13**: „koncept“ = stav entity na serveru, „rozepsaná verze“ = jen v prohlížeči; v kódu `localDraft`, nikdy jen `draft` |
-| import z Moodlu | Moodle import | převod zálohy / exportu z Moodlu (ZIP) na kapitolu | `OperationKind` `chapter-import-moodle` |
+| import z Moodlu | Moodle import | převod zálohy / exportu z Moodlu (ZIP) na kapitolu; po v1 i do existující kapitoly („Nahradit“ / „Přidat na konec“, `mode` `replace` / `append`, R93) | `OperationKind` `chapter-import-moodle` |
+| historie verzí | version history (`listChapterVersions`) | posledních 20 uložení kapitoly (nejdéle 180 dní) s náhledem a obnovou; obnova = nové uložení staré verze (R92); jen vlastník a správce | „verze“ = celé číslo `version` (F18), ne rozepsaná verze |
 
 ## Kvíz
 
@@ -157,7 +161,8 @@ Typy otázek (`QuestionType`):
 
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
-| kurz | course | seskupení a pořadí kapitol, bez vlastního oprávnění | nový pojem (#119) |
+| kurz | course | seskupení a pořadí kapitol s jedním nebo více vlastníky, bez vlastního oprávnění; zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol, které vlastní některý vlastník kurzu (Q13 ne, [ADR 0009](adr/0009-po-v1.md) R86); „Moje kurzy“ = publikované kurzy, ve kterých student smí číst aspoň jednu kapitolu (R85) | nový pojem (#119) |
+| hledání učitelů | teacher search (`searchTeachers`) | omezené hledání učitelů podle jména nebo loginu pro přidání spoluvlastníka kurzu (Q15, R86) | — |
 | skupina | group | seznam studentů | **N11**: „skupina“ znamená i skupinu Keycloaku (`MISH-ucitele`), která přiděluje roli; v kódu ta druhá je vždy `keycloakGroup` / „skupina Keycloaku“ |
 | zdroj skupiny | group source | `manual` (ručně) nebo `moodle` (synchronizace) | — |
 | člen | member (`memberIds`) | student ve skupině | — |
@@ -213,7 +218,8 @@ Typy otázek (`QuestionType`):
 | dosah kapitoly | chapter reach | kolik studentů otevřelo a dočetlo podkapitoly, jen při ≥ 5 studentech (R75) | — |
 | slabé místo | weak spot | kvíz, jehož poslední výsledek studenta je pod 60 % (R76) | — |
 | rozlišovací schopnost | discrimination | rozdíl úspěšnosti otázky u horních a dolních 27 % studentů (R75) | — |
-| matice záměn oblastí | area confusion | kolikrát studenti u otázky na texturu vybrali kterou oblast (R75) | — |
+| matice záměn oblastí | area confusion | kolikrát studenti u otázky na texturu vybrali kterou oblast (R75); po v1 podle `areaId` | — |
+| heatmapa výběrů | selection heatmap (`getModelSelectionHeatmap`) | kam studenti na textuře klikali, po buňkách mřížky 32 × 32, buňka jen při ≥ 5 studentech; 2D nad obrázkem textury, jen vlastník modelu a správce ([ADR 0009](adr/0009-po-v1.md) R90) | ADR 0008 R81 „heatmapa kliků“ |
 
 ## Nesoulady
 
@@ -228,7 +234,7 @@ mění kontrakt nebo katalog, patří do PR, který daný soubor mění (kontrak
 | N3 | učitel / vyučující | UI „vyučující“, katalog a role „učitel“ / `teacher` | v UI i katalogu **učitel** (kratší, sedí s rolí); k potvrzení — „vyučující“ je formálnější a v UI fakulty běžné |
 | N4 | výčty | `FileSenseType` a `QuestionType` velkými písmeny, ostatní výčty malými s pomlčkou | dnes ponechány, protože jsou tak v kontraktech a generovaném klientu (`@mish/api-client`) a změna by sáhla do všech tří vrstev najednou. Sjednocení velikosti písmen **rozhodne uživatel** (do první implementace řezu Models je to levné); nové výčty malými písmeny |
 | N5 | další / ostatní textury | UI „Další“, katalog „ostatní“ | **další** |
-| N6 | oblast | v kontraktu bez anglického názvu | **area** v kódu; při příští změně `model.yaml` doplnit do popisů |
+| N6 | oblast | v kontraktu bez anglického názvu | **Vyřešeno (Po v1):** `model.yaml` má `TextureArea` a `areaId`; v kódu **area** |
 | N7 | pokročilý model | tři různé významy (MOD-005, popis v `model.yaml`, „pokročilé nahrání“ v UI) | **Rozhodnuto (M2-1):** `model.yaml` má `hasTextures` podle MOD-005, `isAdvanced` zaniká (#46) |
 | N8 | kvíz v URL | staré routy `/quizes`, `/quizes-results` | nové routy `/quizzes`, `/results`; staré přesměrovat (F12) |
 | N9 | odpověď | UI „odpověď“ pro správnou odpověď autora, odpověď studenta i typ otázky „Otevřená odpověď“ | v kódu striktně **answer** (správná, autor) vs. **submission** (studentova); v UI „správná odpověď“ vs. „vaše odpověď“ / „odpověď studenta“ |

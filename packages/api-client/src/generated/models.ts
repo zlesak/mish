@@ -92,6 +92,21 @@ export interface QuickTexture {
 }
 
 /**
+ * Oblast textury (area) s trvalým id (Po v1, R88): `areaId` přidělí server a náhrada souborů ho zachová, když
+ * oblast spáruje (stejná barva, jinak jednoznačně stejný název, MOD-030).
+ */
+export interface TextureArea {
+  areaId: Id;
+  /**
+   * Barva oblasti v masce textury (z CSV, malá písmena).
+   * @pattern ^#[0-9a-fA-F]{6}$
+   */
+  color: string;
+  /** Název oblasti z CSV. */
+  name: string;
+}
+
+/**
  * Textura v detailu modelu, s obsahem CSV oblastí (area annotation) pro prohlížeč.
  */
 export type Texture = QuickTexture & {
@@ -100,7 +115,37 @@ export type Texture = QuickTexture & {
    * @nullable
    */
   csvContent?: string | null;
+  /**
+   * **Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v
+   * `csvContent`, které zůstává pro prohlížeč). Do implementace chybí.
+   * @maxItems 1000
+   */
+  areas?: TextureArea[];
 };
+
+/**
+ * Osa souřadnic modelu se směrem.
+ */
+export type ModelAxis = (typeof ModelAxis)[keyof typeof ModelAxis];
+
+export const ModelAxis = {
+  '+x': '+x',
+  '-x': '-x',
+  '+y': '+y',
+  '-y': '-y',
+  '+z': '+z',
+  '-z': '-z',
+} as const;
+
+/**
+ * Anatomická orientace modelu pro kostku pohledů (Po v1, R94, MOD-034, #296): která osa modelu míří dopředu
+ * (anteriorně) a která nahoru (kraniálně). Osy musí být kolmé (různé osy, ne `+x` a `-x`), jinak `422
+ * VALIDATION_FAILED` (`ORIENTATION_NOT_PERPENDICULAR`).
+ */
+export interface ModelOrientation {
+  front: ModelAxis;
+  up: ModelAxis;
+}
 
 /**
  * Stav zpracování souborů modelu: `processing` = běží operace `model-processing` (CSV, textury,
@@ -261,6 +306,11 @@ export type ModelBase = EntityBase & {
    * `isAdvanced` („pokročilé nahrání“) zanikla.
    */
   readonly hasTextures?: boolean;
+  /**
+   * **Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;
+   * `null` = neurčená (kostka ukáže osy). Do implementace chybí.
+   */
+  orientation?: ModelOrientation | null;
 };
 
 /**
@@ -355,6 +405,21 @@ export interface ModelInput {
    */
   studentDescription?: string | null;
   files: InputFileDesc;
+  /** **Po v1, implementuje PV-14** (R94). Nepovinná orientace nového modelu; chybí = `null`. */
+  orientation?: ModelOrientation | null;
+}
+
+/**
+ * Ruční přiřazení odebrané oblasti (Po v1, R88, MOD-031). Nová oblast ještě nemá id (vznikne až zpracováním),
+ * proto ji určuje barva v CSV nové verze téže textury.
+ */
+export interface AreaMapping {
+  fromAreaId: Id;
+  /**
+   * Barva oblasti v CSV nové verze téže textury (`ModelImpact.added[].color`), která převezme `fromAreaId`.
+   * @pattern ^#[0-9a-fA-F]{6}$
+   */
+  toColor: string;
 }
 
 /**
@@ -389,6 +454,16 @@ export interface ModelUpdate {
    */
   studentDescription?: string | null;
   files?: InputFileDesc;
+  /** **Po v1, implementuje PV-14** (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. */
+  orientation?: ModelOrientation | null;
+  /**
+   * **Po v1, implementuje PV-6** (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada
+   * odebrala (`ModelImpact.removed`), k oblastem nové verze téže textury (`ModelImpact.added`). Cílová oblast
+   * převezme `fromAreaId`, takže otázky a odkazy na ni zůstanou platné; přiřazení přepíše automatické
+   * párování jen u odebraných oblastí.
+   * @maxItems 1000
+   */
+  areaMapping?: AreaMapping[];
   version: ExpectedVersion;
 }
 
@@ -402,7 +477,8 @@ export interface ModelImpactInput {
 
 /**
  * Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;
- * `AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí.
+ * `AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí (po v1, PV-6: oblast nemá pár podle
+ * barvy ani jednoznačného názvu, R88).
  */
 export type ModelImpactReason = (typeof ModelImpactReason)[keyof typeof ModelImpactReason];
 
@@ -442,15 +518,70 @@ export type ModelImpactChaptersItem = {
   links: number;
 };
 
+export type ModelImpactRelinkedItemChangesItem =
+  (typeof ModelImpactRelinkedItemChangesItem)[keyof typeof ModelImpactRelinkedItemChangesItem];
+
+export const ModelImpactRelinkedItemChangesItem = {
+  color: 'color',
+  name: 'name',
+  texture: 'texture',
+} as const;
+
+export type ModelImpactRelinkedItem = {
+  textureId: Id;
+  areaId: Id;
+  /**
+   * Co se změnilo, i několik najednou (např. nový soubor textury a jiná barva oblasti); `texture` = nový
+   * soubor spárované textury.
+   * @minItems 1
+   * @maxItems 3
+   */
+  changes: ModelImpactRelinkedItemChangesItem[];
+};
+
+export type ModelImpactRemovedItem = {
+  textureId: Id;
+  areaId: Id;
+  /** Název oblasti v současné verzi. */
+  name: string;
+};
+
+export type ModelImpactAddedItem = {
+  textureId: Id;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  color: string;
+  name: string;
+};
+
 /**
  * Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění
- * otázek a bez barev oblastí (klíč odpovědí kvízu).
+ * otázek a bez barev oblastí otázek (klíč odpovědí kvízu).
+ * Po v1 (PV-6) navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba
+ * otázky na oblast – klíč cizího kvízu (Q16) z nich nevyčte víc, než kolik ví z toho, co sám v CSV změnil.
  */
 export interface ModelImpact {
   /** @maxItems 200 */
   quizzes: ModelImpactQuizzesItem[];
   /** @maxItems 200 */
   chapters: ModelImpactChaptersItem[];
+  /**
+   * **Po v1, implementuje PV-6** (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId`
+   * v nové verzi, změnila se jen barva, název nebo soubor textury. Do implementace chybí.
+   * @maxItems 1000
+   */
+  relinked?: ModelImpactRelinkedItem[];
+  /**
+   * **Po v1, implementuje PV-6** (R88, MOD-032). Oblasti současné verze bez páru v nové verzi; otázky a
+   * odkazy na ně hlásí `quizzes` a `chapters`. Do implementace chybí.
+   * @maxItems 1000
+   */
+  removed?: ModelImpactRemovedItem[];
+  /**
+   * **Po v1, implementuje PV-6** (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi),
+   * cíle ručního přiřazení (`AreaMapping.toColor`). Do implementace chybí.
+   * @maxItems 1000
+   */
+  added?: ModelImpactAddedItem[];
 }
 
 export type ModelUsageChaptersItem = {
@@ -681,6 +812,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -710,6 +854,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -780,6 +930,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -1704,6 +1855,13 @@ export const getUpdateModelUrl = (modelId: string) => {
  * celý výsledek; soubor, který nejmenuje, se uvolní (nebo zachová pro starší strom, MOD-020). Soubor jiného
  * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
+ *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (implementuje PV-6, R88, MOD-031) ručně přiřadí
+ * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
+ * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
+ * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
+ * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
+ * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const updateModel = async (
@@ -1769,6 +1927,13 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  * celý výsledek; soubor, který nejmenuje, se uvolní (nebo zachová pro starší strom, MOD-020). Soubor jiného
  * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
+ *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (implementuje PV-6, R88, MOD-031) ručně přiřadí
+ * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
+ * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
+ * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
+ * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
+ * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const useUpdateModel = <TError = Problem, TContext = unknown>(
@@ -2436,6 +2601,13 @@ export const getPreviewModelImpactUrl = (modelId: string) => {
  * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
  * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
  * nefungovaly.
+ *
+ * **Po v1, implementuje PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
+ * trvalá id a náhled je páruje (textura: hlavní ↔ hlavní, ostatní podle názvu souboru; oblast: stejná barva →
+ * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
+ * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
+ * spárovaných textur, ke kterým jde odebranou oblast ručně přiřadit (`areaMapping` v `updateModel`). Otázky a
+ * odkazy hlásí jen odebrané oblasti.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const previewModelImpact = async (
@@ -2512,6 +2684,13 @@ export type PreviewModelImpactMutationVariables = { modelId: string; data: Model
  * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
  * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
  * nefungovaly.
+ *
+ * **Po v1, implementuje PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
+ * trvalá id a náhled je páruje (textura: hlavní ↔ hlavní, ostatní podle názvu souboru; oblast: stejná barva →
+ * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
+ * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
+ * spárovaných textur, ke kterým jde odebranou oblast ručně přiřadit (`areaMapping` v `updateModel`). Otázky a
+ * odkazy hlásí jen odebrané oblasti.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const usePreviewModelImpact = <TError = Problem | ScanPendingResponse, TContext = unknown>(

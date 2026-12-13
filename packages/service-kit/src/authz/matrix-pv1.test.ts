@@ -1,0 +1,221 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { REPO_ROOT } from '../testing/repo';
+import { decide, requiredRoles } from './engine';
+import { loadMatrix } from './matrix';
+
+// "Po v1" decisions in the matrix and the contracts (ADR 0009 R85–R93, PV-1). The generated cell tests follow whatever
+// the matrix says; these pin what the user decided (Q10 A, Q13 no, Q15 yes, filters only narrow, history only for the
+// owner, heatmap never for students), so changing it is a visible, reviewed edit.
+const matrix = loadMatrix(path.join(REPO_ROOT, 'docs/security/permissions.yaml'));
+const raw = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/security/permissions.yaml'), 'utf8')) as {
+  questions: Record<string, unknown>;
+  objects: Record<string, { actions: Record<string, { operations: string[]; contractGap?: string }> }>;
+};
+
+const alice = { sub: 'alice', roles: new Set(['student', 'teacher'] as const) };
+const bart = { sub: 'bart', roles: new Set(['student'] as const) };
+const carol = { sub: 'carol', roles: new Set(['student', 'admin'] as const) };
+
+interface ContractOp {
+  operationId?: string;
+  summary?: string;
+  description?: string;
+  'x-mish-status'?: string;
+  'x-mish-roles'?: string[];
+}
+function contractOps(): { file: string; op: ContractOp }[] {
+  const dir = path.join(REPO_ROOT, 'docs/api');
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.yaml'))
+    .flatMap((file) => {
+      const doc = parse(fs.readFileSync(path.join(dir, file), 'utf8')) as {
+        paths?: Record<string, Record<string, unknown>>;
+      };
+      return Object.values(doc.paths ?? {}).flatMap((item) =>
+        Object.entries(item)
+          .filter(([m]) => ['get', 'put', 'post', 'delete', 'patch'].includes(m))
+          .map(([, op]) => ({ file, op: op as ContractOp })),
+      );
+    });
+}
+const opById = (id: string) => contractOps().find(({ op }) => op.operationId === id)?.op;
+
+/** New operations of Po v1 and the item that implements each (planned until it lands). */
+const PV_OPERATIONS = {
+  listCourses: 'PV-3',
+  createCourse: 'PV-3',
+  getCourse: 'PV-3',
+  updateCourse: 'PV-3',
+  deleteCourse: 'PV-3',
+  listCourseAccessGrants: 'PV-3',
+  createCourseAccessGrant: 'PV-3',
+  deleteCourseAccessGrant: 'PV-3',
+  searchTeachers: 'PV-3',
+  listChapterVersions: 'PV-13',
+  getChapterVersion: 'PV-13',
+  restoreChapterVersion: 'PV-13',
+  getModelSelectionHeatmap: 'PV-9',
+} as const;
+
+describe('Po v1 matrix and contracts (ADR 0009)', () => {
+  it('Q10 A (R86): a teacher sees every course, a draft of another teacher too; a student never sees a hidden one (404)', () => {
+    expect(matrix.actions.get('course.read-others')?.cells.teacher).toMatchObject({ effect: 'allow', when: [] });
+    const actions = matrix.operations.get('getCourse') ?? [];
+    const foreignDraft = { conditions: { 'course-owner': false, published: false, 'course-visible': false } };
+    expect(decide(matrix, actions, alice, foreignDraft).ok).toBe(true);
+    const student = decide(matrix, actions, bart, foreignDraft);
+    expect(student.ok).toBe(false);
+    if (!student.ok) expect(student.error.code).toBe('NOT_FOUND');
+    expect(Object.keys(raw.questions)).not.toContain('Q10');
+  });
+
+  it('Q15 yes (R86): a course owner manages co-owners, another teacher does not; teachers are found by searchTeachers', () => {
+    expect(matrix.actions.get('course.manage-owners')?.cells.teacher).toMatchObject({
+      effect: 'allow',
+      when: ['course-owner'],
+    });
+    expect(decide(matrix, ['course.manage-owners'], alice, { conditions: { 'course-owner': true } }).ok).toBe(true);
+    expect(decide(matrix, ['course.manage-owners'], alice, { conditions: { 'course-owner': false } }).ok).toBe(false);
+    expect(Object.keys(raw.questions)).not.toContain('Q15');
+    // The search is as narrow as searchStudents; listUsers (names with roles) stays admin-only.
+    expect(requiredRoles(matrix, 'searchTeachers')).toEqual(['teacher', 'admin']);
+    expect(requiredRoles(matrix, 'listUsers')).toEqual(['admin']);
+    const search = opById('searchTeachers');
+    expect(search?.['x-mish-roles']).toEqual(['teacher', 'admin']);
+    // Only id, name and login (no e-mail, roles or lastSeen), and nothing can be added unnoticed.
+    const users = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/api/users.yaml'), 'utf8')) as {
+      components: {
+        schemas: { TeacherSummary: { properties: Record<string, unknown>; additionalProperties?: boolean } };
+      };
+    };
+    const teacher = users.components.schemas.TeacherSummary;
+    expect(Object.keys(teacher.properties).sort()).toEqual(['id', 'login', 'name']);
+    expect(teacher.additionalProperties).toBe(false);
+    // The last owner cannot be removed: the contract keeps ownerIds non-empty (400, CRS-024).
+    const course = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/api/course.yaml'), 'utf8')) as {
+      components: { schemas: { CourseUpdate: { allOf: { properties?: { ownerIds?: { minItems?: number } } }[] } } };
+    };
+    expect(course.components.schemas.CourseUpdate.allOf[1]?.properties?.ownerIds?.minItems).toBe(1);
+  });
+
+  it('Q13 no (R86): granting a course is the owner’s action without a question; the module limits the fan-out', () => {
+    const cells = matrix.actions.get('course.grant-access')?.cells;
+    expect(cells?.teacher).toEqual({ effect: 'allow', when: ['course-owner'] });
+    expect(cells?.admin).toEqual({ effect: 'allow', when: [] });
+    expect(Object.keys(raw.questions)).not.toContain('Q13');
+    // No undecided cell is left on courses (Q5 on audit.read is the only one in the matrix).
+    const undecided = [...matrix.actions.values()].filter((a) =>
+      Object.values(a.cells).some((c) => c?.effect === 'undecided'),
+    );
+    expect(undecided.map((a) => a.id)).toEqual(['audit.read']);
+    const grant = opById('createCourseAccessGrant');
+    expect(grant?.description).toMatch(/Q13 ne/);
+    expect(grant?.description).toMatch(/vlastník kurzu/);
+  });
+
+  it('R87: a result filter by another teacher’s group is 404 (Q14 B), by her own group allowed, any group for the admin', () => {
+    const actions = ['result.filter-group', 'result.filter-group-others'];
+    const foreign = decide(matrix, actions, alice, {
+      conditions: { 'group-owner': false, 'not-group-owner': true },
+    });
+    expect(foreign.ok).toBe(false);
+    if (!foreign.ok) expect(foreign.error.code).toBe('NOT_FOUND');
+    expect(decide(matrix, actions, alice, { conditions: { 'group-owner': true, 'not-group-owner': false } }).ok).toBe(
+      true,
+    );
+    expect(decide(matrix, actions, carol, { conditions: { 'group-owner': false, 'not-group-owner': true } }).ok).toBe(
+      true,
+    );
+    // A student has no filter cell at all (she sees only herself).
+    for (const a of [...actions, 'result.filter-course'])
+      expect(matrix.actions.get(a)?.cells.student, a).toBeUndefined();
+  });
+
+  it('R87 (narrowed 13. 12.): a result filter by course only for the course owner – a foreign course 403, the admin any', () => {
+    // A foreign course would reveal whom it grants to and so who is in another teacher's groups (S3, Q14 B).
+    expect(matrix.actions.get('result.filter-course')?.cells.teacher).toEqual(
+      expect.objectContaining({ effect: 'allow', when: ['course-owner'] }),
+    );
+    const actions = ['result.filter-course'];
+    expect(decide(matrix, actions, alice, { conditions: { 'course-owner': true } }).ok).toBe(true);
+    const foreign = decide(matrix, actions, alice, { conditions: { 'course-owner': false } });
+    expect(foreign.ok).toBe(false);
+    // 403, not 404: the course itself is visible to every teacher (Q10 A), so the refusal reveals nothing.
+    if (!foreign.ok) expect(foreign.error.code).toBe('NOT_PERMITTED');
+    expect(decide(matrix, actions, carol, { conditions: { 'course-owner': false } }).ok).toBe(true);
+  });
+
+  it('R87 fail closed: the filters attach to served operations only with PV-5, so today’s gates do not change', () => {
+    for (const a of ['filter-group', 'filter-group-others', 'filter-course']) {
+      const def = raw.objects['result']?.actions[a];
+      expect(def?.operations, a).toEqual([]);
+      expect(def?.contractGap, a).toMatch(/PV-5/);
+    }
+    expect(matrix.operations.get('listQuizResults')).toEqual(['result.read-own', 'result.read-others']);
+    expect(matrix.operations.get('getQuizResultsOverview')).toEqual(['result.read-overview']);
+    expect(matrix.operations.get('getQuizStudyImpact')).toEqual(['quiz.read-study-impact']);
+  });
+
+  it('R92: chapter history only for the owner and the admin – another teacher 403 (not Q10 A), a student never', () => {
+    expect(requiredRoles(matrix, 'listChapterVersions')).toEqual(['teacher', 'admin']);
+    expect(requiredRoles(matrix, 'restoreChapterVersion')).toEqual(['teacher', 'admin']);
+    for (const action of ['chapter.read-history', 'chapter.restore-version']) {
+      expect(matrix.actions.get(action)?.cells.teacher, action).toMatchObject({ effect: 'allow', when: ['owner'] });
+      expect(matrix.actions.get(action)?.cells.student, action).toBeUndefined();
+      expect(decide(matrix, [action], alice, { ownerId: 'alice' }).ok, action).toBe(true);
+      const foreign = decide(matrix, [action], alice, { ownerId: 'dana' });
+      expect(foreign.ok, action).toBe(false);
+      if (!foreign.ok) expect(foreign.error.code).toBe('NOT_PERMITTED');
+      expect(decide(matrix, [action], carol, { ownerId: 'dana' }).ok, action).toBe(true);
+    }
+  });
+
+  it('R90: the selection heatmap only for the model owner and the admin; no student cell, another teacher 403', () => {
+    expect(requiredRoles(matrix, 'getModelSelectionHeatmap')).toEqual(['teacher', 'admin']);
+    const cells = matrix.actions.get('model.read-selection-heatmap')?.cells;
+    expect(cells).toEqual({ teacher: { effect: 'allow', when: ['owner'] }, admin: { effect: 'allow', when: [] } });
+    expect(decide(matrix, ['model.read-selection-heatmap'], alice, { ownerId: 'dana' }).ok).toBe(false);
+    expect(decide(matrix, ['model.read-selection-heatmap'], bart, { ownerId: 'bart' }).ok).toBe(false);
+  });
+
+  it('R93: import into an existing chapter is an edit of it (owner / admin), only with a target; new chapters stay D2', () => {
+    const def = raw.objects['chapter']?.actions['import-moodle-existing'];
+    expect(def?.operations).toEqual([]);
+    expect(def?.contractGap).toMatch(/PV-12/);
+    const cells = matrix.actions.get('chapter.import-moodle-existing')?.cells;
+    expect(cells?.teacher).toMatchObject({ effect: 'allow', when: ['import-target', 'owner'] });
+    expect(cells?.admin).toMatchObject({ effect: 'allow', when: ['import-target', 'not-owner'] });
+    expect(matrix.actions.get('chapter.import-moodle')?.cells.admin?.effect).toBe('deny');
+    expect(requiredRoles(matrix, 'importChapterFromMoodle')).toEqual(['teacher']);
+  });
+
+  it('#233: chapters with broken links attach to listChapters only with PV-8 (fail closed), own chapters for a teacher', () => {
+    const def = raw.objects['chapter']?.actions['list-issues'];
+    expect(def?.operations).toEqual([]);
+    expect(def?.contractGap).toMatch(/PV-8/);
+    expect(matrix.actions.get('chapter.list-issues')?.cells.teacher).toMatchObject({
+      effect: 'allow',
+      when: ['owner'],
+    });
+    expect(requiredRoles(matrix, 'listChapters')).toEqual([]);
+  });
+
+  it('every new operation is planned, names its PV item and maps to an action of its own', () => {
+    for (const [id, item] of Object.entries(PV_OPERATIONS)) {
+      const op = opById(id);
+      expect(op?.['x-mish-status'], id).toBe('planned');
+      expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain(`implementuje ${item}`);
+      expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
+    }
+    // Enrollments stay planned after Po v1 (R85).
+    for (const id of ['listEnrollments', 'createEnrollment', 'deleteEnrollment', 'listMyEnrollments']) {
+      const op = opById(id);
+      expect(op?.['x-mish-status'], id).toBe('planned');
+      expect(op?.summary, id).toMatch(/R85/);
+    }
+  });
+});

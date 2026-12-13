@@ -18,6 +18,10 @@
  * (`q` povinné a aspoň 3 znaky, nejvýš 20 výsledků) a užší tvar (bez rolí a `lastSeen`), takže celé pravidlo
  * zůstává v matici a `listUsers` (jména a role učitelů) dál vidí jen správce.
  *
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R86, implementuje PV-3):** vlastník kurzu přidává spoluvlastníky
+ * (Q15 ano), proto smí stejně omezeně hledat **učitele** (`searchTeachers`, vzor `searchStudents`). `listUsers`
+ * zůstává jen pro správce.
+ *
  * OpenAPI spec version: 0.1.0
  */
 import { useQuery } from '@tanstack/react-query';
@@ -75,6 +79,24 @@ export interface StudentSummary {
   name: string | null;
   /**
    * Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.
+   * @nullable
+   */
+  login: string | null;
+}
+
+/**
+ * Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).
+ */
+export interface TeacherSummary {
+  /** Claim `sub` (hodnota do `Course.ownerIds`). */
+  id: string;
+  /**
+   * Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný nebo smazaný.
    * @nullable
    */
   login: string | null;
@@ -370,6 +392,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -399,6 +434,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -510,6 +551,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -638,6 +680,21 @@ export interface Operation {
 }
 
 export type SearchStudentsParams = {
+  /**
+   * Část jména nebo loginu, 3–100 znaků.
+   * @minLength 3
+   * @maxLength 100
+   */
+  q: string;
+  /**
+   * Kolik výsledků nejvýš, 1–20, výchozí 20.
+   * @minimum 1
+   * @maximum 20
+   */
+  size?: number;
+};
+
+export type SearchTeachersParams = {
   /**
    * Část jména nebo loginu, 3–100 znaků.
    * @minLength 3
@@ -842,6 +899,160 @@ export function useSearchStudents<TData = Awaited<ReturnType<typeof searchStuden
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getSearchStudentsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getSearchTeachersUrl = (params: SearchTeachersParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/users/teachers?${stringifiedParams}` : `/api/users/teachers`;
+};
+
+/**
+ * **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+ * při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+ * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+ * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+ * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+ * (`user.search-teachers`); student `403`.
+ * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+ */
+export const searchTeachers = async (
+  params: SearchTeachersParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<TeacherSummary[]> => {
+  return apiFetch<TeacherSummary[]>(getSearchTeachersUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getSearchTeachersQueryKey = (params?: SearchTeachersParams) => {
+  return [`/api/users/teachers`, ...(params ? [params] : [])] as const;
+};
+
+export const getSearchTeachersQueryOptions = <TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
+  params: SearchTeachersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchTeachers>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getSearchTeachersQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof searchTeachers>>> = ({ signal }) =>
+    searchTeachers(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof searchTeachers>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type SearchTeachersQueryResult = NonNullable<Awaited<ReturnType<typeof searchTeachers>>>;
+export type SearchTeachersQueryError = Problem;
+
+/**
+ * **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+ * při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+ * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+ * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+ * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+ * (`user.search-teachers`); student `403`.
+ * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+ */
+export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
+  params: SearchTeachersParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchTeachers>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchTeachers>>,
+          TError,
+          Awaited<ReturnType<typeof searchTeachers>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+ * při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+ * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+ * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+ * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+ * (`user.search-teachers`); student `403`.
+ * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+ */
+export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
+  params: SearchTeachersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchTeachers>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchTeachers>>,
+          TError,
+          Awaited<ReturnType<typeof searchTeachers>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+ * při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+ * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+ * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+ * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+ * (`user.search-teachers`); student `403`.
+ * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+ */
+export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
+  params: SearchTeachersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchTeachers>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+ * při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+ * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+ * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+ * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+ * (`user.search-teachers`); student `403`.
+ * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+ */
+export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
+  params: SearchTeachersParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchTeachers>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getSearchTeachersQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

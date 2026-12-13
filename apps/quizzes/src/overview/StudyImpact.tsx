@@ -19,7 +19,10 @@ export default function StudyImpact({ quizId }: { quizId: string }) {
   const format = useFormat();
   const problemText = useProblemText('quiz-results');
   const captionId = useId();
-  const query = useGetQuizStudyImpact(quizId, { query: { retry: (count, error) => !isApiError(error) && count < 2 } });
+  // No group/course filter yet (PV-5 adds it, ADR 0009 R87): params stay undefined.
+  const query = useGetQuizStudyImpact(quizId, undefined, {
+    query: { retry: (count, error) => !isApiError(error) && count < 2 },
+  });
   const data = query.data;
   const row = (label: string, group: StudyGroup) => (
     <tr>

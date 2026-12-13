@@ -19,6 +19,10 @@ info:
     Je to samostatná operace, ne další hodnota `role` u `listUsers`: má jinou bránu rolí (učitel), jiné meze
     (`q` povinné a aspoň 3 znaky, nejvýš 20 výsledků) a užší tvar (bez rolí a `lastSeen`), takže celé pravidlo
     zůstává v matici a `listUsers` (jména a role učitelů) dál vidí jen správce.
+
+    **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R86, implementuje PV-3):** vlastník kurzu přidává spoluvlastníky
+    (Q15 ano), proto smí stejně omezeně hledat **učitele** (`searchTeachers`, vzor `searchStudents`). `listUsers`
+    zůstává jen pro správce.
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -76,6 +80,56 @@ paths:
                 maxItems: 20
                 items:
                   $ref: '#/components/schemas/StudentSummary'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /users/teachers:
+    get:
+      tags: [users]
+      operationId: searchTeachers
+      x-mish-status: planned
+      summary: Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
+      description: |
+        **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli
+        při posledním přihlášení roli `teacher`, hledaní podle části jména nebo loginu (`q` aspoň 3 znaky po
+        oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
+        bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
+        kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
+        (`user.search-teachers`); student `403`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [user.search-teachers]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Část jména nebo loginu, 3–100 znaků.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 100
+        - name: size
+          in: query
+          required: false
+          description: Kolik výsledků nejvýš, 1–20, výchozí 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        '200':
+          description: Nalezení učitelé (nejvýš `size`).
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: '#/components/schemas/TeacherSummary'
         '400':
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
@@ -173,6 +227,23 @@ components:
         login:
           type: [string, 'null']
           description: Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.
+
+    TeacherSummary:
+      type: object
+      description: |
+        Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).
+      required: [id, name, login]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: Claim `sub` (hodnota do `Course.ownerIds`).
+        name:
+          type: [string, 'null']
+          description: Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).
+        login:
+          type: [string, 'null']
+          description: Login (`preferred_username`); `null` = ještě nezapsaný nebo smazaný.
 
     KnownUserPage:
       description: Stránka známých uživatelů.

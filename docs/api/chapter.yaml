@@ -81,6 +81,18 @@ paths:
           description: Část názvu modelu, který kapitola musí obsahovat.
           schema:
             type: string
+        - name: hasIssues
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`).
+            `true` = jen kapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen
+            vlastní, správce všechny; student dostane prázdnou stránku. `total` je skutečný počet (blok „Vyžaduje
+            pozornost“, NAV-010). Do implementace aplikace parametr ignoruje.
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           description: Stránka kapitol bez obsahu.
@@ -142,7 +154,14 @@ paths:
       summary: Import kapitoly z Moodlu do nové kapitoly
       description: |
         Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
-        kapitoly (F14); import do existující kapitoly je po v1 (#52). **Asynchronní:** `202` s operací
+        kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
+        kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
+        do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
+        `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
+        cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
+        operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
+        nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
+        `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
         `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
         velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
         bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
@@ -169,6 +188,28 @@ paths:
                     při zápisu kapitoly). Část **musí předcházet** části `file`: archiv se ukládá proudem, takže
                     model uvedený až za souborem = `400` (`errors[].code` `MAIN_MODEL_BEFORE_FILE`).
                   $ref: './common.yaml#/components/schemas/Id'
+                targetChapterId:
+                  x-mish-status: planned
+                  description: |
+                    **Po v1, implementuje PV-12** (R93). Existující kapitola, do které se import zapíše místo nové;
+                    s ní se `mainModelId` nepoužije (PV-12 ho z `required` odebere, dnes ho aplikace vyžaduje).
+                    Část předchází `file` (jako `mainModelId`).
+                  $ref: './common.yaml#/components/schemas/Id'
+                targetVersion:
+                  x-mish-status: planned
+                  description: |
+                    **Po v1, implementuje PV-12.** Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`.
+                    Část předchází `file`.
+                  type: integer
+                  minimum: 1
+                mode:
+                  x-mish-status: planned
+                  description: |
+                    **Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely
+                    podkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.
+                    Povinný s `targetChapterId`. Část předchází `file`.
+                  type: string
+                  enum: [replace, append]
                 file:
                   type: string
                   contentMediaType: application/zip
@@ -631,6 +672,118 @@ paths:
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
+  /chapters/{chapterId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    get:
+      tags: [chapters]
+      operationId: listChapterVersions
+      x-mish-status: planned
+      summary: Historie verzí kapitoly (Po v1, implementuje PV-13)
+      description: |
+        **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+        kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+        `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+        (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+        student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.read-history]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Size'
+      responses:
+        '200':
+          description: Stránka verzí bez obsahu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterVersionPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /chapters/{chapterId}/versions/{versionNumber}:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+      - $ref: '#/components/parameters/ChapterVersionNumber'
+    get:
+      tags: [chapters]
+      operationId: getChapterVersion
+      x-mish-status: planned
+      summary: Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+      description: |
+        **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+        (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+        `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.read-history]
+      responses:
+        '200':
+          description: Verze kapitoly s obsahem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChapterVersion'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /chapters/{chapterId}/versions/{versionNumber}/restore:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+      - $ref: '#/components/parameters/ChapterVersionNumber'
+    post:
+      tags: [chapters]
+      operationId: restoreChapterVersion
+      x-mish-status: planned
+      summary: Obnovit verzi kapitoly (Po v1, implementuje PV-13)
+      description: |
+        **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber` přes stejnou
+        validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly, CH-*); stav,
+        modely kapitoly a zpřístupnění se nemění. Dotaz `version` je aktuální verze kapitoly, kterou uživatel viděl
+        (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí stav
+        zůstane v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
+        `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.restore-version]
+      parameters:
+        - name: version
+          in: query
+          required: true
+          description: Očekávaná aktuální verze kapitoly (F18); při neshodě `409 VERSION_CONFLICT`.
+          schema:
+            $ref: './common.yaml#/components/schemas/ExpectedVersion'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Verze obnovena; kapitola po obnově.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chapter'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
   /chapters/{chapterId}/reading-progress:
     parameters:
       - $ref: '#/components/parameters/ChapterId'
@@ -827,6 +980,14 @@ components:
       description: ID kapitoly.
       schema:
         $ref: './common.yaml#/components/schemas/Id'
+    ChapterVersionNumber:
+      name: versionNumber
+      in: path
+      required: true
+      description: Číslo verze kapitoly z historie (`ChapterVersionSummary.version`, Po v1, R92).
+      schema:
+        type: integer
+        minimum: 1
 
   schemas:
     QuickChapter:
@@ -855,6 +1016,69 @@ components:
                 (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
               items:
                 $ref: './common.yaml#/components/schemas/Id'
+            issueCount:
+              x-mish-status: planned
+              type: integer
+              minimum: 0
+              readOnly: true
+              description: |
+                **Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená
+                projekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
+                `hasIssues=true`; jinak chybí.
+
+    ChapterVersionSummary:
+      type: object
+      description: Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).
+      required: [version, savedAt, savedBy, name]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).
+        savedAt:
+          type: string
+          format: date-time
+        savedBy:
+          $ref: '#/components/schemas/ChapterVersionAuthor'
+        name:
+          type: string
+          description: Název kapitoly v této verzi.
+
+    ChapterVersionAuthor:
+      type: object
+      additionalProperties: false
+      description: Kdo verzi uložil.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: Claim `sub`.
+        name:
+          type: [string, 'null']
+          description: Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).
+
+    ChapterVersion:
+      description: Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
+      allOf:
+        - $ref: '#/components/schemas/ChapterVersionSummary'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              $ref: '#/components/schemas/ChapterContent'
+
+    ChapterVersionPage:
+      description: Stránka historie verzí kapitoly.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              maxItems: 20
+              items:
+                $ref: '#/components/schemas/ChapterVersionSummary'
 
     Chapter:
       description: |
@@ -893,6 +1117,13 @@ components:
         obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
         16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
         16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
+
+        **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy
+        `data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**
+        ([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id
+        textury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu
+        pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije
+        (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
       required: [blocks]
       properties:
         time:

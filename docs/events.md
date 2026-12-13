@@ -81,17 +81,17 @@ cest je dražší než zápis dnes.
 
 | Událost | Kdy | `data` | Konzumenti |
 |---|---|---|---|
-| `ModelChanged` | model vznikl po `model-processing` `succeeded`, změnila se metadata, soubory (po přepnutí) nebo vlastník | `modelId`, `name`, `state`, `version`, `ownerId` | ve v1 žádný |
+| `ModelChanged` | model vznikl po `model-processing` `succeeded`, změnila se metadata, soubory (po přepnutí) nebo vlastník | `modelId`, `name`, `state`, `version`, `ownerId` | ve v1 žádný; po v1 `quizzes` a `chapters` (přepočet uložené projekce problémů `issueCount` přes `ModelsPublicApi.getAreas`, PV-8, [ADR 0009](adr/0009-po-v1.md) R88) |
 | `ModelPublished` | `publishModel` (koncept → publikováno) | `modelId`, `name`, `version` | ve v1 žádný |
 | `ModelUnpublished` | `unpublishModel` (publikováno → koncept) | `modelId`, `name`, `version` | ve v1 žádný; kapitola na zrušení publikování nereaguje, student uvidí „Model teď není dostupný“ (#50, R25) |
-| `ModelDeleted` | `deleteModel` po úspěšném podmíněném smazání | `modelId`, `name`, `version` (poslední + 1, náhrobek) | ve v1 žádný; kapitola na smazání nereaguje (#82: smazání používaného modelu se blokuje) |
+| `ModelDeleted` | `deleteModel` po úspěšném podmíněném smazání | `modelId`, `name`, `version` (poslední + 1, náhrobek) | ve v1 žádný; kapitola na smazání nereaguje (#82: smazání používaného modelu se blokuje); po v1 `quizzes` a `chapters` (projekce problémů, PV-8) |
 
 ### Kapitoly (modul `chapters`)
 
 | Událost | Kdy | `data` | Konzumenti |
 |---|---|---|---|
 | `ChapterCreated` | `createChapter`, import z Moodlu (nová kapitola) | `chapterId`, `name`, `state`, `version` | `search` (index) |
-| `ChapterUpdated` | `updateChapter`, `changeChapterOwner`, `publishChapter`, `unpublishChapter` | `chapterId`, `name`, `state`, `version` | `search` (index) |
+| `ChapterUpdated` | `updateChapter`, `changeChapterOwner`, `publishChapter`, `unpublishChapter`; po v1 i `restoreChapterVersion` a import do existující kapitoly | `chapterId`, `name`, `state`, `version`; po v1 i `ownerId` (PV-3, nové pole, zpětně kompatibilní) | `search` (index); po v1 `chapters` sám po změně vlastníka přepočítá zděděná zpřístupnění z kurzů (CRS-029, port `CoursesPublicApi.coursesOf`) |
 | `ChapterDeleted` | `deleteChapter` | `chapterId`, `modelIds` (poslední stav), `version` (poslední + 1, náhrobek) | `search` (vyřadí z indexu), `models` (projekce použití), `quizzes` (odpojí kvízy, CH-009, QZ-031; idempotentně podle `eventId`, každý odpojený kvíz vydá `QuizChanged`) |
 | `ChapterModelsChanged` | změnily se modely kapitoly (`mainModelId`, `subchapterModels`), její název nebo stav; vždy i při vytvoření | `chapterId`, `name`, `state`, `modelIds` (úplný seznam, CH-017), `version` | `models` (projekce použití) |
 | `ChapterPublished` | `publishChapter` (koncept → publikováno; spolu s `ChapterUpdated`) | `chapterId`, `name`, `version` | ve v1 žádný; zpřístupnění „všem přihlášeným“ (D5) zakládá `chapters` ve stejné transakci, ne konzument |
@@ -152,6 +152,29 @@ nálezu zápis zruší a vrátí `422 GROUP_NOT_FOUND`. Takové zpřístupnění
 členy); náhrobek jen brání trvalému záznamu „Smazaná skupina“ v panelu. **Členství se událostmi neposílá:** přístup ke kapitole ho čte při
 každém požadavku (ADR 0003, CRS-016, S6), takže odchod ze skupiny platí hned; událost o změně členství by ve v1.1
 nikdo nečetl (pro budoucí kurzy ji přidá jejich issue).
+
+## Události Po v1
+
+[ADR 0009](adr/0009-po-v1.md) (R85, R86, R88). `version: 1`. Události kurzů implementuje PV-3, konzumenty
+`ModelChanged`/`ModelDeleted` PV-8 (výše u modelů), `ownerId` v `ChapterUpdated` PV-3 (výše u kapitol).
+
+### Kurzy (modul `courses`)
+
+| Událost | Kdy | `data` | Konzumenti |
+|---|---|---|---|
+| `CourseAccessGranted` | `createCourseAccessGrant` | `courseId`, `grantId`, `target` (`AccessTarget`), `validFrom`, `validTo`, `chapterIds` (úplný seznam kurzu), `ownerIds`, `createdByAdmin`, `version` | `chapters`: zapíše zpřístupnění do své projekce zpřístupnění kurzů (`courseId`, `grantId`, `target`, platnost, `createdByAdmin`) a založí zděděná zpřístupnění (`origin.type: course`, `courseId`, `courseGrantId`) jen na kapitoly, jejichž `ownerId` je mezi `ownerIds` (Q13 ne, CRS-026), při `createdByAdmin` na všechny |
+| `CourseAccessRevoked` | `deleteCourseAccessGrant` | `courseId`, `grantId`, `version` | `chapters`: odebere zpřístupnění z projekce a zděděná zpřístupnění s `courseGrantId` = `grantId` (CRS-028) |
+| `CourseChaptersChanged` | `createCourse`, `updateCourse` se změnou kapitol nebo vlastníků | `courseId`, `chapterIds` (úplný seznam v pořadí), `ownerIds`, `version` | `chapters`: srovná zděděná zpřístupnění všech zpřístupnění kurzu **ze své projekce** (plněné `CourseAccessGranted`/`CourseAccessRevoked`, bez synchronního volání `courses`) s novým seznamem kapitol a vlastníků (přidaná kapitola dostane, odebraná ztratí, CRS-027) |
+| `CourseDeleted` | `deleteCourse` | `courseId`, `version` (poslední + 1, náhrobek) | `chapters`: odebere všechna zděděná zpřístupnění kurzu i jeho zpřístupnění z projekce a zapíše náhrobek (`courseId`, `deletedAtVersion`, CRS-028) |
+
+**Proč události:** `chapters` volá `courses` synchronně (členství skupin pro přístup); volání `courses → chapters`
+by závislost otočilo (stejně jako `GroupDeleted`). Zpřístupnění kurzu drží `chapters` ve vlastní projekci (ADR 0009,
+PV-3): `CourseChaptersChanged` nese jen kapitoly a vlastníky, a projekce zpracovaná ve stejném pořadí podle `version`
+kurzu je konzistentní s nimi – synchronní čtení `CoursesPublicApi` uprostřed konzumenta by mohlo vidět novější stav
+kurzu než zpracovávaná událost. Konzument je idempotentní podle `eventId`, ignoruje starší
+`version` kurzu a drží náhrobek, takže `CourseAccessGranted` doručené po `CourseDeleted` nic nezaloží. Zděděné
+zpřístupnění se nesmaže u kapitoly (`409 GRANT_INHERITED`), jen v kurzu. Nese úplné seznamy (`chapterIds`,
+`ownerIds`), ne rozdíl, jako `ChapterModelsChanged`.
 
 ## Události fáze 3
 
@@ -232,6 +255,8 @@ interface LearningStatement {
 | Vlastník kvízu (ADR 0006 R49) | `assessment` | `QuizChanged`, `QuizDeleted` (náhrobek s posledním vlastníkem) | Po změně vlastníka (`changeQuizOwner`) vidí výsledky kvízu nový vlastník až po doběhnutí konzumenta (obvykle do sekundy) a do té doby je vidí předchozí; UI na to neupozorňuje: okno je kratší než cesta na stránku výsledků. Výsledek kvízu, jehož `QuizChanged` ještě nedoběhl, vidí jen student a správce. Smazaný kvíz: výsledky vidí poslední vlastník. | vlastník v `quizzes` (`ownerId`) |
 | Zpřístupnění smazané skupiny (ADR 0007, CRS-020) | `chapters` | `GroupDeleted` | Panel zpřístupnění kapitoly může chvíli ukazovat zpřístupnění skupině s `groupName: null` („Smazaná skupina“). **Přístup nedává nikomu**: členství se čte synchronně z `courses` a smazaná skupina nemá členy. | skupina v `courses` |
 | Učební záznamy (ADR 0008 R72) | `analytics` | `LearningEventRecorded` (T1); příjem z prohlížeče zapisuje přímo (T2) | Přehledy analytiky (dosah, problémové oblasti, Moje studium) mohou chvíli nezahrnovat právě dokončený pokus nebo dočtenou podkapitolu; UI to neoznačuje, jde o trend, ne o výsledek (výsledek pokusu je hned v `assessment`). | výsledky v `assessment`, postup čtení v `chapters` |
+| Zděděná zpřístupnění z kurzu (ADR 0009 R85, CRS-005) | `chapters` | `CourseAccessGranted`, `CourseAccessRevoked`, `CourseChaptersChanged`, `CourseDeleted`; po `changeChapterOwner` přepočet v `chapters` | Kapitola přidaná do zpřístupněného kurzu je pro studenta přístupná až po doběhnutí konzumenta (obvykle do sekundy); po zrušení zpřístupnění nebo smazání kurzu může přístup chvíli trvat. Stránka kurzu ukazuje jen kapitoly, které student právě smí číst (CRS-006), takže nikdy neukáže kapitolu, kterou by neotevřel. | kurz v `courses` |
+| Problémy kvízů a kapitol (ADR 0009 R88, QZ-049, CH-039) | `quizzes`, `chapters` | vlastní zápis kvízu a kapitoly; `ModelChanged`, `ModelDeleted` | Po náhradě souborů modelu může blok „Vyžaduje pozornost“ chvíli ukazovat předchozí počet; Kontrola v editoru kvízu a kapitoly čte oblasti synchronně, takže při otevření ukáže aktuální stav. | oblasti v `models` |
 | Známí uživatelé (R32) | `users` | zápis při přihlášeném požadavku (ne událost) | Učitel, který se ještě nepřihlásil, ve výběru vlastníka není; UI to řekne. Změna role se projeví při dalším přihlášení. | Keycloak |
 
 ## Jak přidat událost

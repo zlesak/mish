@@ -51,6 +51,16 @@
 #     (analytics.read-own, analytics.preferences-own, self = pseudonym z tokenu); příjem událostí z prohlížeče
 #     s tokenem (learning-event.ingest, R78); export jen správce, stažení jen iniciátor (analytics.export*, R80);
 #     cizí obsah i cizí export je 403, ne 404 (dnešní chování, výklad „jako dnes“ v ADR 0008 R77).
+#   - ADR 0009 „Po v1“ (docs/adr/0009-po-v1.md, rozhodnutí uživatele 13. 12. 2026):
+#     R86 Q10 A učitel vidí všechny kurzy (course.read-others), Q13 ne – zpřístupnění kurzu se rozepíše jen na kapitoly
+#     vlastníků kurzu (podmínka v modulu, course.grant-access), Q15 ano – vlastník kurzu mění spoluvlastníky
+#     (course.manage-owners), najde je omezeným hledáním učitelů (user.search-teachers); R87 filtr výsledků podle
+#     skupiny a kurzu jen zužuje (result.filter-group, cizí skupina 404; result.filter-course jen vlastní kurz, cizí 403 –
+#     zúženo po review 13. 12. 2026); R92 historie verzí
+#     kapitoly jen vlastník a správce (chapter.read-history, chapter.restore-version); R93 import do existující
+#     kapitoly jako její úprava (chapter.import-moodle-existing); R90 heatmapa výběrů jen vlastník modelu a správce
+#     (model.read-selection-heatmap); kapitoly s rozbitými odkazy (chapter.list-issues). Zápisy do kurzů (enrollment.*)
+#     zůstávají planned (R85).
 #
 # Operace, které ještě nemají implementaci (v kontraktu x-mish-status: planned), nemají v aplikaci route, takže na
 # ně nic nedosáhne (404). Nová akce, která patří k operaci, kterou aplikace UŽ obsluhuje, má do implementace
@@ -128,6 +138,14 @@ conditions:
     description: Přihlášený vlastní kapitolu, ke které zpřístupnění patří.
   group-owner:
     description: Přihlášený je vlastníkem skupiny (kdo ji založil; po změně vlastníka nový vlastník).
+  import-target:
+    description: >-
+      Import z Moodlu míří do existující kapitoly (targetChapterId, ADR 0009 R93); owner a not-owner se pak počítají nad
+      ní. Import do nové kapitoly ji nesplní, takže ho dál rozhoduje jen chapter.import-moodle (admin deny, D2).
+  not-group-owner:
+    description: >-
+      Opak group-owner: skupinu z filtru výsledků (groupId) vlastní jiný učitel; je pro přihlášeného jako
+      neexistující (404, Q14 B, ADR 0009 R87).
   group-manual:
     description: Skupina má zdroj manual. Skupinu se zdrojem moodle mění jen synchronizace (#121); ruční změna vrátí 409 GROUP_SYNCED.
   enrolled-self:
@@ -200,38 +218,20 @@ questions:
   # Q7 (kdo mění globální pořadí kapitol) zrušena: pořadí je v kurzu (#119), mění ho vlastník kurzu.
   # Q8 rozhodnuta (ADR 0005 R36): DELETE ověřuje version (?version=, 409 VERSION_CONFLICT), mechanismus F18.
   # Q9 rozhodnuta (D6): samostatné ownerId.
-  Q10:
-    issue: '#47, #119'
-    note: Kurzy jsou po v1.1 (ADR 0007 R60); pro kurzy zůstává otevřená.
-    question: >-
-      Vidí učitel cizí kapitolu (a kurz), ke které nemá zpřístupnění? #47 říká „koncept vidí jen
-      učitelé“, #119 „kapitola bez zpřístupnění je vidět jen učitelům (vlastníkům) a správci“.
-      Rozhoduje i to, zda smí učitel vložit cizí kapitolu do svého kurzu a zda vidí kvíz, jehož
-      kapitolu číst nesmí. Do rozhodnutí: ne (deny). Pro kapitoly rozhodnuto ADR 0005 R35 (varianta A,
-      chapter.read-others), pro kvízy ADR 0006 R49 (varianta A, quiz.read-others bez klíče); kurz (v1.1,
-      #120) zůstává otevřený.
-    options:
-      - 'A: každý učitel vidí všechny kapitoly a kurzy (i koncepty)'
-      - 'B: jen vlastník a správce; ostatní učitelé jako studenti přes zpřístupnění'
+  # Q10 rozhodnuta: kapitoly ADR 0005 R35, kvízy ADR 0006 R49, kurzy ADR 0009 R86 (varianta A, course.read-others).
   # Q11 rozhodnuta (ADR 0006 R49, varianta A): publikovaný kvíz bez kapitoly vidí a spustí každý přihlášený.
   Q12:
     issue: '#56, #119'
     question: Vidí učitel všechny výsledky studentů svého kurzu, nebo jen výsledky kvízů z kapitol toho kurzu?
     proposal: jen kvízy z kapitol kurzu (jinak by viděl výsledky z cizích předmětů)
     note: >-
-      Odloženo s kurzy za v1.1 (#119, #120; ADR 0006 R49, ADR 0007 R60). Ve v1 a v1.1 vidí učitel výsledky kvízů,
-      které vlastní (podmínka quiz-owner); žádná buňka na Q12 neodkazuje.
-  Q13:
-    issue: '#119'
-    question: >-
-      Rozepíše se zpřístupnění kurzu i na kapitoly kurzu, které vlastní jiný učitel? Pokud ano,
-      vlastník kurzu zpřístupňuje cizí obsah.
-    note: Kurzy jsou po v1.1 (ADR 0007 R60); otevřená do jejich issue.
+      Odloženo s kurzy za v1.1 (#119, #120; ADR 0006 R49, ADR 0007 R60) a dál po Po v1 (ADR 0009 R87: výsledky podle
+      skupiny a kurzu jsou filtr, ne nové právo). Učitel vidí výsledky kvízů, které vlastní (podmínka quiz-owner);
+      žádná buňka na Q12 neodkazuje.
+  # Q13 rozhodnuta (ADR 0009 R86): ne – zpřístupnění kurzu se rozepíše jen na kapitoly, které vlastní některý vlastník
+  # kurzu (zpřístupnění, které založil správce, na všechny); cizí kapitolu zpřístupňuje její vlastník (D1).
   # Q14 rozhodnuta (ADR 0007 R61, varianta B): učitel vidí jen své skupiny, cizí skupina je pro něj 404; správce všechny.
-  Q15:
-    issue: '#119'
-    question: Smí vlastník kurzu přidat a odebrat další vlastníky (spoluvlastníky), nebo jen správce?
-    note: Kurzy jsou po v1.1 (ADR 0007 R60); otevřená do jejich issue.
+  # Q15 rozhodnuta (ADR 0009 R86): ano – vlastník kurzu přidává a odebírá spoluvlastníky, posledního odebrat nejde.
   # Q16 rozhodnuta (ADR 0006 R49): ne – klíč odpovědí čte jen vlastník kvízu a správce.
 
 # Veřejné operace: přijímají požadavek bez tokenu. Nejsou to buňky (anonymous dál nesmí nic, co matice
@@ -359,7 +359,23 @@ objects:
         cells:
           teacher: { effect: allow }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
-        note: Import do nové kapitoly (F14, ADR 0005 R33); vzniká koncept, oprávnění jako create. Import do existující kapitoly #52 po v1.
+        note: >-
+          Import do nové kapitoly (F14, ADR 0005 R33); vzniká koncept, oprávnění jako create. Import do existující
+          kapitoly (targetChapterId) rozhoduje import-moodle-existing (ADR 0009 R93).
+      import-moodle-existing:
+        operations: []
+        contractGap: >-
+          PV-12 připojí importChapterFromMoodle s targetChapterId (dnes obsluhovaná operace s bránou teacher; nová
+          akce by jinak hned pustila správce, fail closed, ADR 0007).
+        basis: ['#52', CH-040, 'ADR 0009 R93', 'ADR 0005 R36']
+        cells:
+          teacher: { effect: allow, when: [import-target, owner], note: 'jen vlastní kapitola v jakémkoli stavu (R93), jako chapter.edit-own' }
+          admin:   { effect: allow, when: [import-target, not-owner], note: 'jako chapter.edit-others (D1); import do nové kapitoly správce dál nesmí (D2)' }
+        note: >-
+          Import do existující kapitoly je její úprava: podmínky se počítají nad cílovou kapitolou (targetChapterId),
+          při startu operace i při zápisu výsledku (S9); zápis nad targetVersion (409). Jiný učitel 403 (kapitolu
+          vidí, R35), neexistující cíl 404.
+        change: Nové po v1 (#52).
       reading-progress:
         operations: [getChapterReadingProgress, updateChapterReadingProgress, listChapterReadingProgress]
         basis: ['#88', CH-030, CH-031, CH-032, 'ADR 0007 R56']
@@ -420,6 +436,38 @@ objects:
           studenty bez námitky; práh drží server (AN-026). Nikdy aktivita jednotlivce (R77). Student nedostane nic
           (ROLE_REQUIRED). Implementuje AN-5.
         change: Nové ve fázi 3 (ADR 0008).
+      list-issues:
+        operations: []
+        contractGap: PV-8 připojí listChapters?hasIssues=true (dnes obsluhovaná operace, fail closed, ADR 0007).
+        basis: ['#233', CH-039, 'ADR 0009 R88']
+        cells:
+          teacher: { effect: allow, when: [owner] }
+          admin:   { effect: allow }
+        note: >-
+          „Vyžaduje pozornost“ v přehledu učitele: jen vlastní kapitoly s rozbitým odkazem na oblast (issueCount > 0),
+          správce všechny; vzor quiz.list-issues. Student filtr nedostane (prázdná stránka, ne 403). Cizí kapitoly
+          učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru.
+        change: Nové po v1.
+      read-history:
+        operations: [listChapterVersions, getChapterVersion]
+        basis: ['#54', CH-042, CH-044, 'ADR 0009 R92']
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'ne Q10 A: historie může nést smazané pasáže; jiný učitel 403' }
+          admin:   { effect: allow }
+        note: >-
+          Posledních 20 uložení kapitoly, nejdéle 180 dní (R92). Student nedostane nic (ROLE_REQUIRED), neexistující
+          kapitola 404. Implementuje PV-13.
+        change: Nové po v1 (#54).
+      restore-version:
+        operations: [restoreChapterVersion]
+        basis: ['#54', CH-043, 'ADR 0009 R92']
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'jako chapter.edit-own' }
+          admin:   { effect: allow, note: 'jako chapter.edit-others (D1)' }
+        note: >-
+          Obnova = nové uložení staré verze přes běžnou validaci CH-* nad aktuální verzí (?version=, 409
+          VERSION_CONFLICT); audit chapter.restore (AUD-011). Implementuje PV-13.
+        change: Nové po v1 (#54).
       # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
 
   model:
@@ -540,8 +588,19 @@ objects:
           admin:   { effect: allow }
         note: >-
           Problémové oblasti modelu z odpovědí na otázky na texturu jen v kvízech vlastníka modelu (výsledky cizích
-          kvízů vlastník modelu nevidí, R49). Implementuje AN-5.
+          kvízů vlastník modelu nevidí, R49). Implementuje AN-5; po Po v1 klíčované trvalým areaId (PV-6, ADR 0009 R88).
         change: Nové ve fázi 3 (ADR 0008).
+      read-selection-heatmap:
+        operations: [getModelSelectionHeatmap]
+        basis: ['#326', AN-066, AN-067, AN-068, AN-069, 'ADR 0009 R90', 'ADR 0008 R77']
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'jen vlastní model; jiný učitel 403 (model vidí, analytiku ne)' }
+          admin:   { effect: allow }
+        note: >-
+          Heatmapa výběrů oblastí nad texturou (mřížka 32 × 32), buňka jen při ≥ 5 různých studentech bez námitky
+          (AN-067), nikdy výběr jednotlivce. Kontext kvízu (quizId) navíc vyžaduje quiz-owner kvízu – kontroluje modul
+          jako u quiz.read-study-impact, jinak 403. Student nedostane nic (ROLE_REQUIRED). Implementuje PV-9.
+        change: Nové po v1 (#326).
 
   quiz:
     contract: docs/api/quiz.yaml
@@ -749,6 +808,39 @@ objects:
           admin:   { effect: allow, note: 'Q4 (R49)' }
         note: Přehled po kvízu (počty, průměr, rozložení, úspěšnost otázek) počítaný z výsledků.
         change: Nové.
+      filter-group:
+        operations: []
+        contractGap: >-
+          PV-5 připojí listQuizResults, getQuizResultsOverview a getQuizStudyImpact s groupId (dnes obsluhované
+          operace, fail closed, ADR 0007).
+        basis: ['#229', ASM-067, AN-064, 'ADR 0009 R87', 'ADR 0007 R61']
+        cells:
+          teacher: { effect: allow, when: [group-owner] }
+          admin:   { effect: allow }
+        note: >-
+          Filtr jen zužuje výsledky, které přihlášený už smí číst (result.read-others s quiz-owner, R49); nikdy je
+          nerozšíří. Skupina = její aktuální členové (CRS-016). Student filtr nemá (vidí jen sebe).
+        change: Nové po v1 (#229).
+      filter-group-others:
+        operations: []
+        contractGap: PV-5 spolu s result.filter-group.
+        basis: ['#229', ASM-067, 'ADR 0009 R87', 'ADR 0007 R61', S4]
+        cells:
+          teacher: { effect: deny, when: [not-group-owner], denyAs: 404, note: 'Q14 B: cizí skupina neprozradí, že existuje, ani své členy' }
+        note: Cizí skupina ve filtru je pro učitele 404 jako getGroup (group.read-others), aby filtr neodhalil členství.
+      filter-course:
+        operations: []
+        contractGap: PV-5 připojí listQuizResults, getQuizResultsOverview a getQuizStudyImpact s courseId (po PV-3).
+        basis: ['#229', ASM-067, AN-064, CRS-032, 'ADR 0009 R87', 'ADR 0009 R86']
+        cells:
+          teacher: { effect: allow, when: [course-owner], note: 'jen vlastní kurz; cizí 403 výchozím zamítnutím (kurz vidí, Q10 A, ale jeho zpřístupnění ne)' }
+          admin:   { effect: allow }
+        note: >-
+          Filtr jen zužuje (jako filter-group): kurz = studenti, kterým kurz zpřístupňuje (skupiny a jednotlivci ze
+          zpřístupnění kurzu, CRS-032). Cizí kurz by prozradil, komu kurz zpřístupňuje a kdo je v cizích skupinách
+          (S3, obchází Q14 B), proto jen vlastník kurzu (rozhodnutí uživatele 13. 12. 2026 po review); cizí kurz 403
+          (kurz sám je viditelný, Q10 A, takže 403 nic neprozradí), neexistující 404. Q12 a CRS-010 (course-teacher) zůstávají odložené.
+        change: Nové po v1 (#229).
       edit-or-delete:
         operations: []
         basis: ['docs/api/README.md rozhodnutí 5', ASM-061]
@@ -777,8 +869,9 @@ objects:
         basis: ['#119']
         cells:
           student: { effect: deny, denyAs: 404, note: D7 }
-          teacher: { effect: undecided, question: Q10 }
+          teacher: { effect: allow, note: 'Q10 A (ADR 0009 R86): učitel vidí všechny kurzy včetně konceptů, jako kapitoly a kvízy' }
           admin:   { effect: allow }
+        note: Kapitoly cizího kurzu vidí učitel podle svých práv ke kapitolám (všechny, R35). Implementuje PV-3.
       create:
         operations: [createCourse]
         basis: ['#119']
@@ -804,8 +897,12 @@ objects:
         operations: [updateCourse]
         basis: ['#119', '#113']
         cells:
-          teacher: { effect: undecided, when: [course-owner], question: Q15 }
+          teacher: { effect: allow, when: [course-owner], note: 'Q15 ano (ADR 0009 R86)' }
           admin:   { effect: allow }
+        note: >-
+          Změna ownerIds. Nový vlastník musí být známý uživatel s rolí teacher (422 VALIDATION_FAILED OWNER_NOT_TEACHER),
+          najde ho user.search-teachers; posledního vlastníka odebrat nejde (ownerIds minItems 1 → 400 REQUEST_INVALID,
+          CRS-024). Každá změna se audituje (AUD-011). Implementuje PV-3.
       delete:
         operations: [deleteCourse]
         basis: ['#119']
@@ -817,9 +914,13 @@ objects:
         operations: [listCourseAccessGrants, createCourseAccessGrant, deleteCourseAccessGrant]
         basis: ['#119', CRS-005]
         cells:
-          teacher: { effect: allow, when: [course-owner], question: Q13 }
+          teacher: { effect: allow, when: [course-owner] }
           admin:   { effect: allow }
-        note: Zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol kurzu (u cizích kapitol podle Q13).
+        note: >-
+          Zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol kurzu. Q13 ne (ADR 0009 R86): jen na kapitoly,
+          které vlastní některý vlastník kurzu; zpřístupnění, které založil správce, na všechny (CRS-026). Je to pravidlo
+          rozpisu v modulu, ne podmínka buňky: vlastník kurzu zpřístupnění založí vždy, cizí kapitolu jím ale
+          nezpřístupní (D1). Implementuje PV-3.
 
   group:
     contract: docs/api/course.yaml
@@ -894,7 +995,9 @@ objects:
         cells:
           teacher: { effect: allow, when: [course-owner], note: 'zapsat lze skupinu, kterou učitel vidí (Q14)' }
           admin:   { effect: allow }
-        note: Zápis sám přístup nedává; přístup dávají zpřístupnění kapitol (#119).
+        note: >-
+          Zápis sám přístup nedává; přístup dávají zpřístupnění kapitol (#119). Operace zůstávají planned i po Po v1
+          (ADR 0009 R85): Moje kurzy se odvodí z přístupu (CRS-030).
 
   access-grant:
     contract: docs/api/chapter.yaml
@@ -981,6 +1084,16 @@ objects:
           (bez e-mailu a rolí). Samostatná operace, ne listUsers: listUsers (učitelé s rolemi) zůstává jen pro správce
           (ADR 0007 R61). Implementuje V11-7.
         change: Nové ve v1.1.
+      search-teachers:
+        operations: [searchTeachers]
+        basis: ['#228', CRS-024, 'ADR 0009 R86', 'ADR 0007 R61', S7]
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: allow }
+        note: >-
+          Hledání učitelů pro přidání spoluvlastníka kurzu (Q15 ano): vzor read-students – q aspoň 3 znaky, nejvýš 20
+          výsledků, jen id, jméno a login (bez e-mailu a rolí). listUsers zůstává jen pro správce. Implementuje PV-3.
+        change: Nové po v1.
 
   documentation:
     contract: docs/api/docs.yaml

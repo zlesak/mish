@@ -286,7 +286,9 @@ export type OrderingQuestion = QuestionBase & {
 
 /**
  * Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je
- * `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`).
+ * `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé
+ * `areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.
  */
 export type TextureClickQuestion = QuestionBase & {
   type: 'TEXTURE_CLICK';
@@ -481,7 +483,9 @@ export const TextureClickQuestionWithKeyType = {
 } as const;
 
 /**
- * Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky.
+ * Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,
+ * implementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere
+ * a `areaId` udělá povinným (D8, bez migrace).
  */
 export interface TextureClickAnswerKey {
   type: 'TEXTURE_CLICK';
@@ -490,6 +494,7 @@ export interface TextureClickAnswerKey {
    * @pattern ^#[0-9A-Fa-f]{6}$
    */
   areaColor: string;
+  areaId?: Id;
 }
 
 export type TextureClickQuestionWithKey = TextureClickQuestion & {
@@ -790,6 +795,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -819,6 +837,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -930,6 +954,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -1971,7 +1996,8 @@ export const getPublishQuizUrl = (quizId: string) => {
  * správce, D1). Server ověří kvíz (`checkQuizForPublish`, QZ-034) v tomto pořadí: pravidla kvízu
  * (`422 VALIDATION_FAILED`), modely otázek musí být publikované (`422 MODEL_NOT_PUBLISHED`,
  * `params.models` = `{ id, name }`, `errors[].pointer` `/questions/{i}/modelId`), barvy oblastí musí být
- * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46).
+ * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46; po v1
+ * `/questions/{i}/key/areaId`, PV-6).
  * Modely a oblasti se čtou synchronně přes `ModelsPublicApi`. Už publikovaný kvíz zůstane publikovaný.
  * Vydá `QuizPublished`, `QuizChanged` a `QuizModelsChanged` (stav). Tělo nese očekávanou verzi jako
  * `publishChapter`.
@@ -2029,7 +2055,8 @@ export type PublishQuizMutationVariables = { quizId: string; data: VersionInput 
  * správce, D1). Server ověří kvíz (`checkQuizForPublish`, QZ-034) v tomto pořadí: pravidla kvízu
  * (`422 VALIDATION_FAILED`), modely otázek musí být publikované (`422 MODEL_NOT_PUBLISHED`,
  * `params.models` = `{ id, name }`, `errors[].pointer` `/questions/{i}/modelId`), barvy oblastí musí být
- * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46).
+ * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46; po v1
+ * `/questions/{i}/key/areaId`, PV-6).
  * Modely a oblasti se čtou synchronně přes `ModelsPublicApi`. Už publikovaný kvíz zůstane publikovaný.
  * Vydá `QuizPublished`, `QuizChanged` a `QuizModelsChanged` (stav). Tělo nese očekávanou verzi jako
  * `publishChapter`.

@@ -39,6 +39,7 @@ export const PROBLEM_CODES = [
   'IMAGE_TOO_LARGE',
   'IMAGE_QUOTA_EXCEEDED',
   'GROUP_LIMIT_REACHED',
+  'COURSE_LIMIT_REACHED',
   'CHAPTER_TOO_LARGE',
   'ARCHIVE_REJECTED',
   'MODEL_CONVERSION_FAILED',
@@ -134,6 +135,8 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   // chapter save over the request limit (CH-033; nginx answers the same body for its own 413).
   IMAGE_QUOTA_EXCEEDED: { status: 422, type: '/problems/image-quota-exceeded', title: 'Image quota exceeded' },
   GROUP_LIMIT_REACHED: { status: 422, type: '/problems/group-limit-reached', title: 'Group limit reached' },
+  // Po v1 (ADR 0009 R85, CRS-031): courses per owner, the twin of GROUP_LIMIT_REACHED; implemented by PV-3.
+  COURSE_LIMIT_REACHED: { status: 422, type: '/problems/course-limit-reached', title: 'Course limit reached' },
   CHAPTER_TOO_LARGE: { status: 413, type: '/problems/chapter-too-large', title: 'Chapter too large' },
   ARCHIVE_REJECTED: { status: 422, type: '/problems/archive-rejected', title: 'Archive rejected' },
   // Only ever a warning of a succeeded model-processing (M2-12), never an HTTP response; the row keeps the table total.

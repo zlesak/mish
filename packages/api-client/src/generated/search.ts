@@ -41,19 +41,6 @@ import { apiFetch } from '../fetcher.ts';
 export type Id = string;
 
 /**
- * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
- * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
- * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
- * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
- */
-export type IdFilter = Id | Id[];
-
-/**
- * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
- */
-export type SubFilter = string | string[];
-
-/**
  * Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.
  */
 export interface EntityBase {
@@ -98,6 +85,101 @@ export interface EntityBase {
 }
 
 /**
+ * Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi
+ * `publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i
+ * modelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník
+ * a správce (D1).
+ */
+export type PublicationState = (typeof PublicationState)[keyof typeof PublicationState];
+
+export const PublicationState = {
+  draft: 'draft',
+  published: 'published',
+} as const;
+
+/**
+ * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
+ */
+export type QuickChapter = EntityBase & {
+  /**
+   * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
+   * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
+   * bez vlastníka, mění jen správce (AUTH-009).
+   * @nullable
+   */
+  readonly ownerId?: string | null;
+  state?: PublicationState;
+  mainModelId?: Id;
+  /**
+   * Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý
+   * jednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely
+   * (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
+   */
+  readonly modelIds?: readonly Id[];
+  /**
+   * **Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená
+   * projekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
+   * `hasIssues=true`; jinak chybí.
+   * @minimum 0
+   */
+  readonly issueCount?: number;
+};
+
+export type SearchSnippetHighlightsItem = {
+  /** @minimum 0 */
+  start: number;
+  /** @minimum 1 */
+  length: number;
+};
+
+/**
+ * Úryvek textu kapitoly se zvýrazněním (Po v1, SRC-022, SRC-023).
+ */
+export interface SearchSnippet {
+  /**
+   * `id` bloku nadpisu podkapitoly, ve které úryvek je (CH-018); `null` = text před první podkapitolou.
+   * @nullable
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId: string | null;
+  /**
+   * Původní text úryvku (s diakritikou, bez značek), prostý text – klient ho nevkládá jako HTML.
+   * @maxLength 160
+   */
+  text: string;
+  /**
+   * Zvýraznění jako offsety do `text` (v jednotkách UTF-16, jak je počítá JavaScript), seřazené, bez překryvu.
+   * @maxItems 20
+   */
+  highlights: SearchSnippetHighlightsItem[];
+}
+
+/**
+ * Nalezená kapitola bez obsahu (`QuickChapter`), po v1 s úryvky (PV-11).
+ */
+export type ChapterSearchHit = QuickChapter & {
+  /**
+   * **Po v1, implementuje PV-11** (SRC-022). Úryvky s výskyty slov dotazu v pořadí dokumentu. Prázdné, když
+   * dotaz odpovídá jen názvu. Do implementace chybí.
+   * @maxItems 3
+   */
+  snippets?: SearchSnippet[];
+};
+
+/**
+ * Filtr výpisu podle jednoho nebo více id (SRC-021, zlesak/mish#253): parametr jednou, nebo opakovaný
+ * (`chapterId=a&chapterId=b`, `style: form, explode: true`). Hodnoty platí jako NEBO uvnitř filtru, různé
+ * filtry jako A. Duplicity se počítají jednou, prázdné hodnoty se ignorují (SRC-012), víc než 20 hodnot je
+ * `400 REQUEST_INVALID` s názvem parametru. Jedna hodnota zůstává platná (aditivní změna).
+ */
+export type IdFilter = Id | Id[];
+
+/**
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ */
+export type SubFilter = string | string[];
+
+/**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
  * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
@@ -126,19 +208,6 @@ export interface OwnerChange {
   ownerId: string;
   version: ExpectedVersion;
 }
-
-/**
- * Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi
- * `publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i
- * modelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník
- * a správce (D1).
- */
-export type PublicationState = (typeof PublicationState)[keyof typeof PublicationState];
-
-export const PublicationState = {
-  draft: 'draft',
-  published: 'published',
-} as const;
 
 export type AccessTargetType = (typeof AccessTargetType)[keyof typeof AccessTargetType];
 
@@ -297,6 +366,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -326,6 +408,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -437,6 +525,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -581,25 +670,32 @@ export interface PageInfo {
 }
 
 /**
- * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
+ * Kdo verzi uložil.
  */
-export type QuickChapter = EntityBase & {
+export interface ChapterVersionAuthor {
+  /** Claim `sub`. */
+  id: string;
   /**
-   * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
-   * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
-   * bez vlastníka, mění jen správce (AUTH-009).
+   * Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).
    * @nullable
    */
-  readonly ownerId?: string | null;
-  state?: PublicationState;
-  mainModelId?: Id;
+  name: string | null;
+}
+
+/**
+ * Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).
+ */
+export interface ChapterVersionSummary {
   /**
-   * Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý
-   * jednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely
-   * (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
+   * Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).
+   * @minimum 1
    */
-  readonly modelIds?: readonly Id[];
-};
+  version: number;
+  savedAt: string;
+  savedBy: ChapterVersionAuthor;
+  /** Název kapitoly v této verzi. */
+  name: string;
+}
 
 /**
  * Data nástroje podle schématu v `@mish/content`.
@@ -641,6 +737,13 @@ export interface ContentBlock {
  * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
+ *
+ * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy
+ * `data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id
+ * textury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu
+ * pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije
+ * (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -650,6 +753,21 @@ export interface ChapterContent {
   /** @maxItems 2000 */
   blocks: ContentBlock[];
 }
+
+/**
+ * Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
+ */
+export type ChapterVersion = ChapterVersionSummary & {
+  content: ChapterContent;
+};
+
+/**
+ * Stránka historie verzí kapitoly.
+ */
+export type ChapterVersionPage = PageInfo & {
+  /** @maxItems 20 */
+  elements: ChapterVersionSummary[];
+};
 
 /**
  * Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.
@@ -950,6 +1068,12 @@ export type SearchChaptersParams = {
    * @maxLength 500
    */
   q: string;
+  /**
+   * **Po v1, implementuje PV-11** (SRC-025). Kolik kapitol nejvýš, 1–50, výchozí 50.
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -1051,13 +1175,19 @@ export const getSearchChaptersUrl = (params: SearchChaptersParams) => {
  * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
+ *
+ * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
+ * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
+ * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
+ * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
+ * implementace `snippets` chybí a `limit` se ignoruje.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export const searchChapters = async (
   params: SearchChaptersParams,
   options?: Parameters<typeof apiFetch>[1],
-): Promise<QuickChapter[]> => {
-  return apiFetch<QuickChapter[]>(getSearchChaptersUrl(params), {
+): Promise<ChapterSearchHit[]> => {
+  return apiFetch<ChapterSearchHit[]>(getSearchChaptersUrl(params), {
     ...options,
     method: 'GET',
   });
@@ -1098,6 +1228,12 @@ export type SearchChaptersQueryError = Problem;
  * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
+ *
+ * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
+ * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
+ * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
+ * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
+ * implementace `snippets` chybí a `limit` se ignoruje.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1123,6 +1259,12 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
  * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
+ *
+ * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
+ * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
+ * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
+ * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
+ * implementace `snippets` chybí a `limit` se ignoruje.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1148,6 +1290,12 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
  * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
+ *
+ * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
+ * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
+ * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
+ * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
+ * implementace `snippets` chybí a `limit` se ignoruje.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1165,6 +1313,12 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
  * dotaz vrátí prázdný seznam. Výsledek není stránkovaný ani řazený podle relevance. Vrací jen
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
+ *
+ * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
+ * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
+ * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
+ * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
+ * implementace `snippets` chybí a `limit` se ignoruje.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(

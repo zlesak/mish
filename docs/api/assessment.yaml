@@ -377,6 +377,28 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: groupId
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
+            výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
+            (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce
+            libovolnou. Do implementace aplikace parametr ignoruje.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: courseId
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
+            studentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen
+            vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr
+            ignoruje.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
       responses:
         '200':
           description: Stránka výsledků bez rozpisu po otázkách.
@@ -404,6 +426,10 @@ paths:
         oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
         otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
         Nic nového se nesbírá.
+
+        **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+        studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
+        textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [result.read-overview]
       parameters:
@@ -411,6 +437,28 @@ paths:
           in: query
           required: true
           description: Kvíz.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: groupId
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
+            výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
+            (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce
+            libovolnou. Do implementace aplikace parametr ignoruje.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: courseId
+          in: query
+          required: false
+          x-mish-status: planned
+          description: |
+            **Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
+            studentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen
+            vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr
+            ignoruje.
           schema:
             $ref: './common.yaml#/components/schemas/Id'
       responses:
@@ -835,10 +883,13 @@ components:
               description: |
                 Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je
                 seřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči
-                k výběru oblasti klikem; názvy oblastí nejsou.
+                k výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé
+                `areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,
+                položka nese jen `letter` a `color` (R50, ASM-068).
               items:
                 type: object
                 required: [letter, color]
+                additionalProperties: false
                 properties:
                   letter:
                     $ref: '#/components/schemas/AreaLetter'
@@ -1267,8 +1318,15 @@ components:
       type: object
       additionalProperties: false
       required: [chosenColor, areaName, count]
-      description: Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce.
+      description: |
+        Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. **Po v1, implementuje
+        PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065): klíčem matice je trvalé `chosenAreaId` místo barvy a
+        `areaName` je název podle verze modelu ze snímku pokusu (MOD-033); PV-6 `chosenColor` odebere (D8).
       properties:
+        chosenAreaId:
+          x-mish-status: planned
+          $ref: './common.yaml#/components/schemas/Id'
+          description: '**Po v1, implementuje PV-6** (AN-065). Trvalé id vybrané oblasti. Do implementace chybí.'
         chosenColor:
           type: string
           pattern: '^#[0-9a-f]{6}$'

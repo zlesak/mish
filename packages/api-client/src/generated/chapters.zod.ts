@@ -48,6 +48,8 @@ export const listChaptersQueryModelIdTwoItemMax = 64;
 export const listChaptersQueryModelIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listChaptersQueryModelIdTwoMax = 20;
 
+export const listChaptersQueryHasIssuesDefault = false;
+
 export const ListChaptersQueryParams = zod.object({
   page: zod
     .int()
@@ -137,6 +139,12 @@ export const ListChaptersQueryParams = zod.object({
       'Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu\nv dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem\n(`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).\n',
     ),
   modelName: zod.string().optional().describe('Část názvu modelu, který kapitola musí obsahovat.'),
+  hasIssues: zod
+    .boolean()
+    .default(listChaptersQueryHasIssuesDefault)
+    .describe(
+      '**Po v1, implementuje PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`).\n`true` = jen kapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen\nvlastní, správce všechny; student dostane prázdnou stránku. `total` je skutečný počet (blok „Vyžaduje\npozornost“, NAV-010). Do implementace aplikace parametr ignoruje.\n',
+    ),
 });
 
 export const listChaptersResponseOneTotalMin = 0;
@@ -153,6 +161,7 @@ export const listChaptersResponseTwoElementsItemTwoMainModelIdRegExp = new RegEx
 export const listChaptersResponseTwoElementsItemTwoModelIdsItemMax = 64;
 
 export const listChaptersResponseTwoElementsItemTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChaptersResponseTwoElementsItemTwoIssueCountMin = 0;
 
 export const ListChaptersResponse = zod
   .object({
@@ -239,6 +248,13 @@ export const ListChaptersResponse = zod
                 .optional()
                 .describe(
                   'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+                ),
+              issueCount: zod
+                .int()
+                .min(listChaptersResponseTwoElementsItemTwoIssueCountMin)
+                .optional()
+                .describe(
+                  '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
                 ),
             }),
           )
@@ -329,7 +345,7 @@ export const CreateChapterBody = zod
           .max(createChapterBodyContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
       ),
     mainModelId: zod
       .string()
@@ -378,6 +394,7 @@ export const createChapterResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9
 export const createChapterResponseTwoModelIdsItemMax = 64;
 
 export const createChapterResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createChapterResponseTwoIssueCountMin = 0;
 
 export const CreateChapterResponse = zod
   .object({
@@ -451,13 +468,27 @@ export const CreateChapterResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      issueCount: zod
+        .int()
+        .min(createChapterResponseTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');
 
 /**
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
- * kapitoly (F14); import do existující kapitoly je po v1 (#52). **Asynchronní:** `202` s operací
+ * kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
+ * kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
+ * do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
+ * `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
+ * cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
+ * operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
+ * nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
+ * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
  * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
@@ -487,6 +518,9 @@ export const ImportChapterFromMoodleHeader = zod.object({
 export const importChapterFromMoodleBodyMainModelIdMax = 64;
 
 export const importChapterFromMoodleBodyMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const importChapterFromMoodleBodyTargetChapterIdMax = 64;
+
+export const importChapterFromMoodleBodyTargetChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const ImportChapterFromMoodleBody = zod.object({
   mainModelId: zod
@@ -496,6 +530,28 @@ export const ImportChapterFromMoodleBody = zod.object({
     .regex(importChapterFromMoodleBodyMainModelIdRegExp)
     .describe(
       'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+    ),
+  targetChapterId: zod
+    .string()
+    .min(1)
+    .max(importChapterFromMoodleBodyTargetChapterIdMax)
+    .regex(importChapterFromMoodleBodyTargetChapterIdRegExp)
+    .optional()
+    .describe(
+      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+    ),
+  targetVersion: zod
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-12.** Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`.\nČást předchází `file`.\n',
+    ),
+  mode: zod
+    .enum(['replace', 'append'])
+    .optional()
+    .describe(
+      '**Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely\npodkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.\nPovinný s `targetChapterId`. Část předchází `file`.\n',
     ),
   file: zod.instanceof(Blob),
 });
@@ -634,6 +690,12 @@ export const ImportChapterFromMoodleResponse = zod
               .min(importChapterFromMoodleResponseResultTwoImagesMin)
               .optional()
               .describe('Počet převedených obrázků (CH-027).'),
+            mode: zod
+              .enum(['new', 'replace', 'append'])
+              .optional()
+              .describe(
+                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+              ),
             skipped: zod
               .array(
                 zod.object({
@@ -743,6 +805,7 @@ export const ImportChapterFromMoodleResponse = zod
                 'IMAGE_TOO_LARGE',
                 'IMAGE_QUOTA_EXCEEDED',
                 'GROUP_LIMIT_REACHED',
+                'COURSE_LIMIT_REACHED',
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
@@ -865,6 +928,8 @@ export const listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIds
 export const listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]+$',
 );
+export const listChapterReadingProgressResponseTwoElementsItemChapterTwoIssueCountMin = 0;
+
 export const listChapterReadingProgressResponseTwoElementsItemProgressChapterIdMax = 64;
 
 export const listChapterReadingProgressResponseTwoElementsItemProgressChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -968,6 +1033,13 @@ export const ListChapterReadingProgressResponse = zod
                     .optional()
                     .describe(
                       'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+                    ),
+                  issueCount: zod
+                    .int()
+                    .min(listChapterReadingProgressResponseTwoElementsItemChapterTwoIssueCountMin)
+                    .optional()
+                    .describe(
+                      '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
                     ),
                 }),
               )
@@ -1137,6 +1209,8 @@ export const getChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9
 export const getChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const getChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterResponseOneTwoIssueCountMin = 0;
+
 export const getChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getChapterResponseTwoContentBlocksMax = 2000;
 
@@ -1217,6 +1291,13 @@ export const GetChapterResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      issueCount: zod
+        .int()
+        .min(getChapterResponseOneTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
@@ -1247,7 +1328,7 @@ export const GetChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1357,7 +1438,7 @@ export const UpdateChapterBody = zod
           .max(updateChapterBodyOneContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
       ),
     mainModelId: zod
       .string()
@@ -1417,6 +1498,8 @@ export const updateChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z
 export const updateChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const updateChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterResponseOneTwoIssueCountMin = 0;
+
 export const updateChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateChapterResponseTwoContentBlocksMax = 2000;
 
@@ -1497,6 +1580,13 @@ export const UpdateChapterResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      issueCount: zod
+        .int()
+        .min(updateChapterResponseOneTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
@@ -1527,7 +1617,7 @@ export const UpdateChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1617,6 +1707,7 @@ export const getChapterSummaryResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-
 export const getChapterSummaryResponseTwoModelIdsItemMax = 64;
 
 export const getChapterSummaryResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterSummaryResponseTwoIssueCountMin = 0;
 
 export const GetChapterSummaryResponse = zod
   .object({
@@ -1689,6 +1780,13 @@ export const GetChapterSummaryResponse = zod
         .optional()
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+      issueCount: zod
+        .int()
+        .min(getChapterSummaryResponseTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -1803,6 +1901,8 @@ export const publishChapterResponseChapterOneTwoMainModelIdRegExp = new RegExp('
 export const publishChapterResponseChapterOneTwoModelIdsItemMax = 64;
 
 export const publishChapterResponseChapterOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterResponseChapterOneTwoIssueCountMin = 0;
+
 export const publishChapterResponseChapterTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const publishChapterResponseChapterTwoContentBlocksMax = 2000;
 
@@ -1888,6 +1988,13 @@ export const PublishChapterResponse = zod
             .describe(
               'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
             ),
+          issueCount: zod
+            .int()
+            .min(publishChapterResponseChapterOneTwoIssueCountMin)
+            .optional()
+            .describe(
+              '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+            ),
         }),
       )
       .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
@@ -1918,7 +2025,7 @@ export const PublishChapterResponse = zod
             })
             .optional()
             .describe(
-              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
             ),
           subchapterModels: zod
             .array(
@@ -2007,6 +2114,8 @@ export const unpublishChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Z
 export const unpublishChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const unpublishChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishChapterResponseOneTwoIssueCountMin = 0;
+
 export const unpublishChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const unpublishChapterResponseTwoContentBlocksMax = 2000;
 
@@ -2087,6 +2196,13 @@ export const UnpublishChapterResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      issueCount: zod
+        .int()
+        .min(unpublishChapterResponseOneTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
@@ -2117,7 +2233,7 @@ export const UnpublishChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -2197,6 +2313,8 @@ export const changeChapterOwnerResponseOneTwoMainModelIdRegExp = new RegExp('^[A
 export const changeChapterOwnerResponseOneTwoModelIdsItemMax = 64;
 
 export const changeChapterOwnerResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeChapterOwnerResponseOneTwoIssueCountMin = 0;
+
 export const changeChapterOwnerResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const changeChapterOwnerResponseTwoContentBlocksMax = 2000;
 
@@ -2279,6 +2397,13 @@ export const ChangeChapterOwnerResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      issueCount: zod
+        .int()
+        .min(changeChapterOwnerResponseOneTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
     }),
   )
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
@@ -2309,7 +2434,7 @@ export const ChangeChapterOwnerResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -2324,6 +2449,374 @@ export const ChangeChapterOwnerResponse = zod
                 .min(1)
                 .max(changeChapterOwnerResponseTwoSubchapterModelsItemModelIdMax)
                 .regex(changeChapterOwnerResponseTwoSubchapterModelsItemModelIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+            })
+            .describe(
+              'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+            ),
+        )
+        .optional()
+        .describe('Modely podkapitol (#50).'),
+    }),
+  )
+  .describe(
+    'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
+  );
+
+/**
+ * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
+ * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
+ * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
+ */
+export const listChapterVersionsPathChapterIdMax = 64;
+
+export const listChapterVersionsPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListChapterVersionsParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(listChapterVersionsPathChapterIdMax)
+    .regex(listChapterVersionsPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const listChapterVersionsQueryPageDefault = 0;
+export const listChapterVersionsQueryPageMin = 0;
+
+export const listChapterVersionsQuerySizeDefault = 10;
+export const listChapterVersionsQuerySizeMax = 100;
+
+export const ListChapterVersionsQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listChapterVersionsQueryPageMin)
+    .default(listChapterVersionsQueryPageDefault)
+    .describe('Číslo stránky od nuly (`PageRequest.pageNumber`).'),
+  size: zod
+    .int()
+    .min(1)
+    .max(listChapterVersionsQuerySizeMax)
+    .default(listChapterVersionsQuerySizeDefault)
+    .describe('Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.'),
+});
+
+export const listChapterVersionsResponseOneTotalMin = 0;
+
+export const listChapterVersionsResponseOnePageMin = 0;
+
+export const listChapterVersionsResponseTwoElementsMax = 20;
+
+export const ListChapterVersionsResponse = zod
+  .object({
+    total: zod
+      .int()
+      .min(listChapterVersionsResponseOneTotalMin)
+      .describe('Celkový počet záznamů odpovídajících filtru.'),
+    page: zod.int().min(listChapterVersionsResponseOnePageMin).describe('Číslo vrácené stránky (od nuly).'),
+  })
+  .describe('Metadata stránky výpisu (`PageResult` bez prvků).')
+  .and(
+    zod.object({
+      elements: zod
+        .array(
+          zod
+            .object({
+              version: zod
+                .int()
+                .min(1)
+                .describe('Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).'),
+              savedAt: zod.iso.datetime({ offset: true }),
+              savedBy: zod
+                .object({
+                  id: zod.string().describe('Claim `sub`.'),
+                  name: zod
+                    .string()
+                    .nullable()
+                    .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
+                })
+                .describe('Kdo verzi uložil.'),
+              name: zod.string().describe('Název kapitoly v této verzi.'),
+            })
+            .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).'),
+        )
+        .max(listChapterVersionsResponseTwoElementsMax),
+    }),
+  )
+  .describe('Stránka historie verzí kapitoly.');
+
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
+ * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
+ */
+export const getChapterVersionPathChapterIdMax = 64;
+
+export const getChapterVersionPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetChapterVersionParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(getChapterVersionPathChapterIdMax)
+    .regex(getChapterVersionPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+  versionNumber: zod
+    .int()
+    .min(1)
+    .describe('Číslo verze kapitoly z historie (`ChapterVersionSummary.version`, Po v1, R92).'),
+});
+
+export const getChapterVersionResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterVersionResponseTwoContentBlocksMax = 2000;
+
+export const GetChapterVersionResponse = zod
+  .object({
+    version: zod.int().min(1).describe('Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).'),
+    savedAt: zod.iso.datetime({ offset: true }),
+    savedBy: zod
+      .object({
+        id: zod.string().describe('Claim `sub`.'),
+        name: zod
+          .string()
+          .nullable()
+          .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
+      })
+      .describe('Kdo verzi uložil.'),
+    name: zod.string().describe('Název kapitoly v této verzi.'),
+  })
+  .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).')
+  .and(
+    zod.object({
+      content: zod
+        .object({
+          time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+          version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+          blocks: zod
+            .array(
+              zod
+                .object({
+                  id: zod.string().regex(getChapterVersionResponseTwoContentBlocksItemIdRegExp),
+                  type: zod
+                    .string()
+                    .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                  data: zod
+                    .record(zod.string(), zod.unknown())
+                    .describe('Data nástroje podle schématu v `@mish/content`.'),
+                  tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                })
+                .describe(
+                  'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                ),
+            )
+            .max(getChapterVersionResponseTwoContentBlocksMax),
+        })
+        .describe(
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+        ),
+    }),
+  )
+  .describe('Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).');
+
+/**
+ * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber` přes stejnou
+ * validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly, CH-*); stav,
+ * modely kapitoly a zpřístupnění se nemění. Dotaz `version` je aktuální verze kapitoly, kterou uživatel viděl
+ * (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí stav
+ * zůstane v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
+ * `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`).
+ * @summary Obnovit verzi kapitoly (Po v1, implementuje PV-13)
+ */
+export const restoreChapterVersionPathChapterIdMax = 64;
+
+export const restoreChapterVersionPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const RestoreChapterVersionParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(restoreChapterVersionPathChapterIdMax)
+    .regex(restoreChapterVersionPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+  versionNumber: zod
+    .int()
+    .min(1)
+    .describe('Číslo verze kapitoly z historie (`ChapterVersionSummary.version`, Po v1, R92).'),
+});
+
+export const RestoreChapterVersionQueryParams = zod.object({
+  version: zod.int().min(1).describe('Očekávaná aktuální verze kapitoly (F18); při neshodě `409 VERSION_CONFLICT`.'),
+});
+
+export const restoreChapterVersionHeaderIdempotencyKeyMin = 8;
+export const restoreChapterVersionHeaderIdempotencyKeyMax = 128;
+
+export const restoreChapterVersionHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const RestoreChapterVersionHeader = zod.object({
+  'Idempotency-Key': zod
+    .string()
+    .min(restoreChapterVersionHeaderIdempotencyKeyMin)
+    .max(restoreChapterVersionHeaderIdempotencyKeyMax)
+    .regex(restoreChapterVersionHeaderIdempotencyKeyRegExp)
+    .optional()
+    .describe(
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+    ),
+});
+
+export const restoreChapterVersionResponseOneOneIdMax = 64;
+
+export const restoreChapterVersionResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const restoreChapterVersionResponseOneTwoMainModelIdMax = 64;
+
+export const restoreChapterVersionResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const restoreChapterVersionResponseOneTwoModelIdsItemMax = 64;
+
+export const restoreChapterVersionResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const restoreChapterVersionResponseOneTwoIssueCountMin = 0;
+
+export const restoreChapterVersionResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const restoreChapterVersionResponseTwoContentBlocksMax = 2000;
+
+export const restoreChapterVersionResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const restoreChapterVersionResponseTwoSubchapterModelsItemModelIdMax = 64;
+
+export const restoreChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const RestoreChapterVersionResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(restoreChapterVersionResponseOneOneIdMax)
+      .regex(restoreChapterVersionResponseOneOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      ownerId: zod
+        .string()
+        .nullish()
+        .describe(
+          'Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má\n`ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =\nbez vlastníka, mění jen správce (AUTH-009).\n',
+        ),
+      state: zod
+        .enum(['draft', 'published'])
+        .optional()
+        .describe(
+          'Stav Koncept / Publikováno (#46, #47, #58, #119). Nový obsah je koncept; mění se jen operacemi\n`publish*` / `unpublish*`. Koncept student nevidí (`404`, D7); učitelé vidí koncepty kapitol i\nmodelů (ADR 0005 R35, matice `chapter.read-others`, `model.read-draft`), upravuje je jen vlastník\na správce (D1).\n',
+        ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(restoreChapterVersionResponseOneTwoMainModelIdMax)
+        .regex(restoreChapterVersionResponseOneTwoMainModelIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      modelIds: zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(restoreChapterVersionResponseOneTwoModelIdsItemMax)
+            .regex(restoreChapterVersionResponseOneTwoModelIdsItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .optional()
+        .describe(
+          'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+      issueCount: zod
+        .int()
+        .min(restoreChapterVersionResponseOneTwoIssueCountMin)
+        .optional()
+        .describe(
+          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+        ),
+    }),
+  )
+  .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.')
+  .and(
+    zod.object({
+      content: zod
+        .object({
+          time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+          version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+          blocks: zod
+            .array(
+              zod
+                .object({
+                  id: zod.string().regex(restoreChapterVersionResponseTwoContentBlocksItemIdRegExp),
+                  type: zod
+                    .string()
+                    .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                  data: zod
+                    .record(zod.string(), zod.unknown())
+                    .describe('Data nástroje podle schématu v `@mish/content`.'),
+                  tunes: zod.record(zod.string(), zod.unknown()).optional(),
+                })
+                .describe(
+                  'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+                ),
+            )
+            .max(restoreChapterVersionResponseTwoContentBlocksMax),
+        })
+        .optional()
+        .describe(
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy\n`data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id\ntextury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu\npro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+        ),
+      subchapterModels: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(restoreChapterVersionResponseTwoSubchapterModelsItemHeadingBlockIdRegExp)
+                .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+              modelId: zod
+                .string()
+                .min(1)
+                .max(restoreChapterVersionResponseTwoSubchapterModelsItemModelIdMax)
+                .regex(restoreChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
                   'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                 ),

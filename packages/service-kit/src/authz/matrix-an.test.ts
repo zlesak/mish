@@ -27,11 +27,15 @@ interface Op {
   'x-mish-roles'?: string[];
   'x-mish-public'?: boolean;
 }
-const ops: Op[] = Object.values(contract.paths).flatMap((item) =>
-  Object.entries(item)
-    .filter(([m]) => ['get', 'put', 'post', 'delete', 'patch'].includes(m))
-    .map(([, op]) => op as Op),
-);
+// Analytics operations of phase 3; operations added by Po v1 (ADR 0009, description opening "**Po v1, implementuje
+// PV-…") are pinned in matrix-pv1.test.ts. Phase 3 operations that Po v1 only extends keep their AN item.
+const ops: Op[] = Object.values(contract.paths)
+  .flatMap((item) =>
+    Object.entries(item)
+      .filter(([m]) => ['get', 'put', 'post', 'delete', 'patch'].includes(m))
+      .map(([, op]) => op as Op),
+  )
+  .filter((op) => !/^\*\*Po v1, implementuje PV-\d+/.test(op.description ?? ''));
 
 const AN_OPERATIONS = {
   ingestLearningEvents: ['learning-event.ingest'],

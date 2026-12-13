@@ -383,6 +383,19 @@ export interface FileCheckResult {
   expiresAt?: string;
 }
 
+/**
+ * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+ * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+ * chybí (vždy nová kapitola).
+ */
+export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
+
+export const MoodleImportSummaryMode = {
+  new: 'new',
+  replace: 'replace',
+  append: 'append',
+} as const;
+
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -412,6 +425,12 @@ export interface MoodleImportSummary {
    * @minimum 0
    */
   images?: number;
+  /**
+   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
+   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
+   * chybí (vždy nová kapitola).
+   */
+  mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
   skipped: MoodleImportSummarySkippedItem[];
 }
@@ -523,6 +542,7 @@ export const ProblemCode = {
   IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
   IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
   GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
@@ -685,7 +705,42 @@ export type QuickChapter = EntityBase & {
    * (`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).
    */
   readonly modelIds?: readonly Id[];
+  /**
+   * **Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená
+   * projekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
+   * `hasIssues=true`; jinak chybí.
+   * @minimum 0
+   */
+  readonly issueCount?: number;
 };
+
+/**
+ * Kdo verzi uložil.
+ */
+export interface ChapterVersionAuthor {
+  /** Claim `sub`. */
+  id: string;
+  /**
+   * Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+}
+
+/**
+ * Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).
+ */
+export interface ChapterVersionSummary {
+  /**
+   * Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).
+   * @minimum 1
+   */
+  version: number;
+  savedAt: string;
+  savedBy: ChapterVersionAuthor;
+  /** Název kapitoly v této verzi. */
+  name: string;
+}
 
 /**
  * Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
@@ -706,6 +761,13 @@ export type QuickChapter = EntityBase & {
  * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
+ *
+ * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy
+ * `data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id
+ * textury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu
+ * pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije
+ * (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
  */
 export interface ChapterContent {
   /** Čas uložení v editoru (ms), jen informativní. */
@@ -715,6 +777,21 @@ export interface ChapterContent {
   /** @maxItems 2000 */
   blocks: ContentBlock[];
 }
+
+/**
+ * Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
+ */
+export type ChapterVersion = ChapterVersionSummary & {
+  content: ChapterContent;
+};
+
+/**
+ * Stránka historie verzí kapitoly.
+ */
+export type ChapterVersionPage = PageInfo & {
+  /** @maxItems 20 */
+  elements: ChapterVersionSummary[];
+};
 
 /**
  * Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.

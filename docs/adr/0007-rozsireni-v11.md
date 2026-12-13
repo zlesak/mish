@@ -1,7 +1,8 @@
 # 0007 – Rozšíření v1.1
 
 - **Stav:** přijato
-- **Datum:** 2026-12-01, dodatek 2026-12-02 z [ADR 0008](0008-analytika-uceni.md)
+- **Datum:** 2026-12-01, dodatek 2026-12-02 z [ADR 0008](0008-analytika-uceni.md), dodatek 2026-12-13 z
+  [ADR 0009](0009-po-v1.md)
 - **Issue:** milník v1.1 „Rozšíření nad paritu“: #63, #67, #88, #51, #42, #120, #137, #160, #135 (epic #22);
   rozhodnutí uživatele 1. 12. 2026 v plánu v1.1 (R54–R68, všechna doporučení, varianta a)
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, outbox), [0003](0003-kurzy-a-pristup.md)
@@ -323,3 +324,17 @@ Text výše se nemění; fáze 3 ho upřesňuje takto:
   nejvýš 1× za 30 min, první dočtení podkapitoly; CH-036, AN-010, AN-011), jen pro studenta a jen při zapnutém
   `analytics.collect`. Moje studium (R76) čte rozečtené a dočtené kapitoly přes veřejné API `chapters` jako vlastník
   dat, ne kolekci.
+
+## Dodatek Po v1 ([ADR 0009](0009-po-v1.md))
+
+Text výše se nemění; Po v1 ho upřesňuje takto:
+
+- **R63 → R88:** „verze a trvalá id oblastí jako nová issue“ se naplnilo (#231). Textury a oblasti dostanou trvalá id
+  (`textureId`, `areaId`) přidělená serverem a náhrada souborů je páruje (barva, pak jednoznačný název); otázky na
+  texturu a odkazy v kapitolách odkazují na id, takže změna jen barvy nebo názvu je nerozbije. Náhled dopadů
+  (`previewModelImpact`) přestane hlásit každou náhradu jako `TEXTURE_REMOVED`: vrátí přepojené, odebrané a nové
+  oblasti a `updateModel` přijme ruční přiřazení (`areaMapping`). Implementuje PV-6 a PV-7.
+- **R64 → R89:** starší strom souborů se neuvolní, dokud na jeho soubory odkazuje **kterýkoli** pokus nebo výsledek
+  (nejen kvíz, který model právě používá, takže i kvíz smazaný před náhradou); denní úloha uvolní stromy bez odkazu
+  nejdřív 24 h po odložení; tvrdý strop není, při > 20 stromech modelu nebo > 10 % `MODELS_STORAGE_BUDGET_GB` u starších
+  stromů všech modelů se jen varuje (řádek logu `models.previous_trees`). Implementuje PV-2.
