@@ -1,7 +1,7 @@
 import { Global, Inject, Injectable, Module } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
 import { KIT_MONGO } from '@mish/service-kit';
-import { AttemptSnapshotFiles } from '../models';
+import { AttemptSnapshotFiles, type SnapshotTransaction } from '../models';
 import { ATTEMPTS_COLLECTION, RESULTS_COLLECTION, type AttemptDocument, type ResultDocument } from './attempt';
 
 /**
@@ -30,6 +30,35 @@ export class AttemptSnapshotFilesImpl extends AttemptSnapshotFiles {
     const result = await db
       .collection<ResultDocument>(RESULTS_COLLECTION)
       .countDocuments({ userId: sub, items: { $elemMatch: names('question.model') } }, { limit: 1 });
+    return result > 0;
+  }
+
+  /**
+   * MOD-026, MOD-027 (R89): any user's attempt or result. Both queries start from the model (indexes
+   * attempts_snapshot_model and results_snapshot_model, migration 20261213000200), not from a user. With `tx` the
+   * read is part of that transaction.
+   */
+  override async anySnapshotFile(
+    modelId: string,
+    fileIds: readonly string[],
+    tx?: SnapshotTransaction,
+  ): Promise<boolean> {
+    if (fileIds.length === 0) return false;
+    // A session can only be used with the client that started it, hence its own database handle.
+    const db = tx?.db ?? this.mongo.db();
+    const options = tx === undefined ? { limit: 1 } : { limit: 1, session: tx.session };
+    const ids = [...fileIds];
+    const names = (prefix: string) => ({
+      [`${prefix}.modelId`]: modelId,
+      $or: [{ [`${prefix}.fileId`]: { $in: ids } }, { [`${prefix}.textures.textureFileId`]: { $in: ids } }],
+    });
+    const attempt = await db
+      .collection<AttemptDocument>(ATTEMPTS_COLLECTION)
+      .countDocuments({ 'snapshot.questions': { $elemMatch: names('model') } }, options);
+    if (attempt > 0) return true;
+    const result = await db
+      .collection<ResultDocument>(RESULTS_COLLECTION)
+      .countDocuments({ items: { $elemMatch: names('question.model') } }, options);
     return result > 0;
   }
 }

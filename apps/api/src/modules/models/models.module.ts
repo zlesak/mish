@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { OperationsModule } from '../operations';
-import { ModelsCleanup } from './cleanup';
+import { ModelsCleanup, PreviousTreesCleanup } from './cleanup';
 import { ModelLoader } from './model.loader';
 import { ModelsController } from './models.controller';
 import { ModelsService } from './models.service';
@@ -44,6 +44,7 @@ import { UsageConsumer } from './usage.consumer';
     ModelLoader,
     UsageConsumer,
     ModelsCleanup,
+    PreviousTreesCleanup,
     { provide: ModelsPublicApi, useClass: ModelsPublicApiImpl },
     { provide: ModelsPublishedCount, useExisting: ModelsService },
     { provide: ModelAreaNames, useClass: ModelAreaNamesImpl },

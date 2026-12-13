@@ -3,11 +3,12 @@ import { Readable } from 'node:stream';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { ObjectId } from 'mongodb';
+import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import {
   loadMatrix,
+  KIT_MONGO,
   OUTBOX_COLLECTION,
   ServiceKitModule,
   type ScanVerdict,
@@ -22,8 +23,9 @@ import { AssessmentModule } from '../assessment';
 import { ChaptersModule, ChapterTextSearch, ModelChapterAreaLinksModule } from '../chapters';
 import { FlagsModule } from '../flags';
 import { QuizzesModule } from '../quizzes';
-import { MODELS_COLLECTION, type ModelDocument } from './model';
-import { ModelsModule } from './index';
+import { PREVIOUS_TREE_GRACE_MS, PreviousTreesCleanup, type PreviousTreesJob } from './cleanup';
+import { MODELS_COLLECTION, UPLOADS_COLLECTION, type ModelDocument } from './model';
+import { AttemptSnapshotFiles, ModelsModule } from './index';
 import { MODELS_OPTIONS, modelsOptionsSchema, VIRUS_SCANNER } from './options';
 
 // V11-9 end to end with the REAL modules (models, quizzes, chapters, assessment) and the outbox relay: the bug from
@@ -319,5 +321,228 @@ describe('V11-9: a model replaced during a running attempt (MOD-019, MOD-020, MO
     const files = t.db.collection('models_files.files');
     expect(await files.countDocuments({ _id: { $in: before.fileIds.map((f) => new ObjectId(f)) } })).toBe(0);
     expect(await t.db.collection(OUTBOX_COLLECTION).countDocuments({ 'envelope.type': 'ModelDeleted' })).toBe(1);
+  });
+});
+
+// ---------------------------------------------------- PV-2 (#232): older trees kept for results, released by the job
+
+/** A published model with texture areas and a published quiz asking about one of them; returns their ids. */
+async function modelWithQuiz(name: string) {
+  const first = await tree(11, '#aabbcc;Lalok\n#00ff00;Krk\n');
+  const created = await http()
+    .post('/api/models')
+    .set(await auth('alice', ['teacher']))
+    .set('Idempotency-Key', key())
+    .send({ name, files: first.files });
+  expect(created.status, JSON.stringify(created.body)).toBe(202);
+  await waitOperation(created.body.id);
+  const modelId = created.body.resource.id as string;
+  const pub = await http()
+    .post(`/api/models/${modelId}/publish`)
+    .set(await auth('alice', ['teacher']))
+    .send({ version: 1 });
+  expect(pub.status).toBe(200);
+  const quiz = await http()
+    .post('/api/quizzes')
+    .set(await auth('alice', ['teacher']))
+    .send({
+      name,
+      description: 'Popis',
+      chapterId: null,
+      timeLimit: 0,
+      maxAttempts: null,
+      showCorrectAnswers: false,
+      questions: [
+        {
+          type: 'TEXTURE_CLICK',
+          questionText: 'Klikněte na lalok',
+          points: 1,
+          modelId,
+          textureId: first.detail,
+          key: { type: 'TEXTURE_CLICK', areaColor: '#aabbcc' },
+        },
+      ],
+    });
+  expect(quiz.status, JSON.stringify(quiz.body)).toBe(201);
+  const quizId = quiz.body.id as string;
+  const published = await http()
+    .post(`/api/quizzes/${quizId}/publish`)
+    .set(await auth('alice', ['teacher']))
+    .send({ version: quiz.body.version });
+  expect(published.status).toBe(200);
+  await settled(async () => expect((await modelDoc(modelId)).usage.quizzes ?? []).toHaveLength(1));
+  return { modelId, quizId, first };
+}
+
+async function deleteQuiz(modelId: string, quizId: string) {
+  const q = await http()
+    .get(`/api/quizzes/${quizId}/summary`)
+    .set(await auth('alice', ['teacher']));
+  const res = await http()
+    .delete(`/api/quizzes/${quizId}?version=${q.body.version}`)
+    .set(await auth('alice', ['teacher']));
+  expect(res.status).toBe(204);
+  await settled(async () => expect((await modelDoc(modelId)).usage.quizzes ?? []).toHaveLength(0));
+}
+
+async function replaceFiles(modelId: string, seed: number) {
+  const next = await tree(seed, '#00ff00;Krk\n#123456;Nová\n');
+  const doc = await modelDoc(modelId);
+  const res = await http()
+    .put(`/api/models/${modelId}`)
+    .set(await auth('alice', ['teacher']))
+    .set('Idempotency-Key', key())
+    .send({ name: doc.name, version: doc.version, files: next.files });
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  await waitOperation(res.body.id);
+  return modelDoc(modelId);
+}
+
+const client = () => app.get<MongoClient>(KIT_MONGO);
+const jobOf = (): PreviousTreesJob => ({
+  db: client().db(),
+  client: client(),
+  signal: new AbortController().signal,
+  fence: async () => undefined,
+});
+const ageTrees = (modelId: string) =>
+  t.db
+    .collection<ModelDocument>(MODELS_COLLECTION)
+    .updateOne(
+      { _id: new ObjectId(modelId) },
+      { $set: { 'previousTrees.$[].retainedAt': new Date(Date.now() - PREVIOUS_TREE_GRACE_MS - 3600_000) } },
+    );
+const storedCount = (ids: readonly string[]) =>
+  t.db.collection('models_files.files').countDocuments({ _id: { $in: ids.map((f) => new ObjectId(f)) } });
+
+describe('PV-2: older trees kept while an attempt or result names them (MOD-026, MOD-027, FILE-028, R89)', () => {
+  it('MOD-026: a quiz deleted before the replacement – bart’s result keeps its scene; MOD-027 releases it after the last result', async () => {
+    const { modelId, quizId, first } = await modelWithQuiz('Srdce');
+    const attempt = await http()
+      .post('/api/attempts')
+      .set(await auth('bart', ['student']))
+      .send({ quizId });
+    expect(attempt.status, JSON.stringify(attempt.body)).toBe(201);
+    const submitted = await http()
+      .post(`/api/attempts/${attempt.body.attemptId}/submit`)
+      .set(await auth('bart', ['student']))
+      .set('Idempotency-Key', key())
+      .send({ answers: [] });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(201);
+    // ASM-043: deleting the quiz keeps bart's result; no quiz uses the model any more.
+    await deleteQuiz(modelId, quizId);
+    const before = await modelDoc(modelId);
+    const oldViewer = before.viewerFileId ?? before.files!.id;
+
+    const after = await replaceFiles(modelId, 21);
+    expect(after.previousTrees?.map((tr) => tr.fileIds)).toEqual([before.fileIds]);
+    expect(await download(modelId, oldViewer, 'bart', ['student'])).toBe(200);
+    expect(await download(modelId, first.detail, 'bart', ['student'])).toBe(200);
+    expect(await download(modelId, oldViewer, 'erik', ['student'])).toBe(404);
+
+    // The daily job keeps the tree while the result names it, past the grace too.
+    await ageTrees(modelId);
+    const cleanup = app.get(PreviousTreesCleanup);
+    expect(await cleanup.run(jobOf())).toMatchObject({ releasedTrees: 0 });
+    expect(await storedCount(before.fileIds)).toBe(before.fileIds.length);
+
+    // The last result goes (#110 later): the next run releases the tree and deletes only its own files.
+    await t.db.collection('assessment_results').deleteMany({ userId: 'bart' });
+    await t.db.collection('assessment_attempts').deleteMany({ userId: 'bart' });
+    expect(await cleanup.run(jobOf())).toMatchObject({ releasedTrees: 1, releasedFiles: before.fileIds.length });
+    expect(await storedCount(before.fileIds)).toBe(0);
+    expect(await storedCount(after.fileIds)).toBe(after.fileIds.length);
+    expect((await modelDoc(modelId)).previousTrees).toEqual([]);
+    expect(await download(modelId, oldViewer, 'bart', ['student'])).toBe(404);
+    expect(await download(modelId, after.fileIds[0]!, 'erik', ['student'])).toBe(200);
+  });
+
+  it('MOD-027 (S6): an attempt that starts naming the old tree while the job runs keeps it (real port, re-check in the transaction)', async () => {
+    const { modelId, quizId } = await modelWithQuiz('Plíce');
+    const before = await modelDoc(modelId);
+    // The quiz still uses the model: the replacement keeps the old tree (MOD-020); nobody has an attempt yet.
+    const after = await replaceFiles(modelId, 31);
+    expect(after.previousTrees).toHaveLength(1);
+    await ageTrees(modelId);
+    const oldViewer = before.viewerFileId ?? before.files!.id;
+
+    // Between the job's scan and its transaction an attempt is inserted whose snapshot names the old viewer file
+    // (it read the model before the switch).
+    const port = app.get(AttemptSnapshotFiles);
+    const original = port.anySnapshotFile.bind(port);
+    const spy = vi.spyOn(port, 'anySnapshotFile').mockImplementation(async (id, files, tx) => {
+      const answer = await original(id, files, tx);
+      if (tx === undefined && id === modelId)
+        await t.db.collection('assessment_attempts').insertOne({
+          _id: 'pv2-racing-attempt',
+          userId: 'erik',
+          quizId,
+          state: 'in-progress',
+          snapshot: {
+            questions: [
+              {
+                type: 'TEXTURE_CLICK',
+                model: { modelId, version: 1, fileId: oldViewer, textures: [] },
+              },
+            ],
+          },
+        } as never);
+      return answer;
+    });
+    try {
+      expect(await app.get(PreviousTreesCleanup).run(jobOf())).toMatchObject({ releasedTrees: 0 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await modelDoc(modelId)).previousTrees).toHaveLength(1);
+    expect(await storedCount(before.fileIds)).toBe(before.fileIds.length);
+    const uploads = await t.db
+      .collection(UPLOADS_COLLECTION)
+      .find({ _id: { $in: before.fileIds.map((f) => new ObjectId(f)) } })
+      .toArray();
+    expect(uploads.every((u) => u['state'] === 'retained' && u['modelId'] === modelId)).toBe(true);
+    expect(await download(modelId, oldViewer, 'erik', ['student'])).toBe(200);
+  });
+
+  it('MOD-027 (S6, grace): an attempt that read the model before the switch and commits after the re-check keeps the tree', async () => {
+    const { modelId, quizId } = await modelWithQuiz('Ledviny');
+    const before = await modelDoc(modelId);
+    const after = await replaceFiles(modelId, 41);
+    expect(after.previousTrees).toHaveLength(1);
+    const oldViewer = before.viewerFileId ?? before.files!.id;
+    // The tree was retired just now (no ageTrees). A start that read the model before the switch commits its
+    // snapshot OUTSIDE the cleanup's session, after the in-transaction re-check: snapshot isolation cannot see it,
+    // only the grace keeps the tree.
+    const racing = {
+      _id: 'pv2-late-attempt',
+      userId: 'erik',
+      quizId,
+      state: 'in-progress',
+      snapshot: {
+        questions: [{ type: 'TEXTURE_CLICK', model: { modelId, version: 1, fileId: oldViewer, textures: [] } }],
+      },
+    };
+    let committed = false;
+    const commit = async () => {
+      if (committed) return;
+      committed = true;
+      await t.db.collection('assessment_attempts').insertOne(racing as never);
+    };
+    const port = app.get(AttemptSnapshotFiles);
+    const original = port.anySnapshotFile.bind(port);
+    const spy = vi.spyOn(port, 'anySnapshotFile').mockImplementation(async (id, files, tx) => {
+      const answer = await original(id, files, tx);
+      if (tx !== undefined && id === modelId) await commit();
+      return answer;
+    });
+    try {
+      await app.get(PreviousTreesCleanup).run(jobOf());
+    } finally {
+      spy.mockRestore();
+    }
+    await commit(); // the start commits anyway, whether or not the job got that far
+    expect((await modelDoc(modelId)).previousTrees).toHaveLength(1);
+    expect(await storedCount(before.fileIds)).toBe(before.fileIds.length);
+    expect(await download(modelId, oldViewer, 'erik', ['student'])).toBe(200);
   });
 });

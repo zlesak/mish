@@ -77,14 +77,16 @@ export interface ModelDocument {
    */
   usage: { chapters: UsageChapter[]; quizzes?: UsageQuiz[] };
   /**
-   * Older trees kept because a quiz used the model when its files were replaced (MOD-020, ADR 0007 R64): their uploads
-   * stay `retained` for this model, FILE-028 lets an attempt's snapshot download them, deleteModel deletes them
-   * (MOD-021). Absent on documents written before v1.1 = none. Never part of a response.
+   * Older trees kept because a quiz used the model, or an attempt or result named one of their files, when the files
+   * were replaced (MOD-020, MOD-026; ADR 0007 R64, R89): their uploads stay `retained` for this model, FILE-028 lets an
+   * attempt's snapshot download them, the daily cleanup releases a tree no attempt or result names any more
+   * (MOD-027, cleanup.ts), deleteModel deletes them all (MOD-021). Absent on documents written before v1.1 = none.
+   * Never part of a response.
    */
   previousTrees?: PreviousTree[];
 }
 
-/** One older tree (MOD-020). */
+/** One older tree (MOD-020, MOD-026). */
 export interface PreviousTree {
   /** The model's version when the replacement retired this tree. */
   readonly version: number;
@@ -113,8 +115,9 @@ export interface ConversionWarning {
  * reservable by a request; otherwise treated like the model's other files.
  * `released`: the file of an old tree after a replacement switched the model (MOD-008). Terminal: never reservable
  * again, only deleted (DEVCR MINOR-2: "an upload is used once").
- * `retained`: the file of an old tree kept for attempts and results (MOD-020); still reserved for its model
- * (`modelId`), so the orphan cleanup never takes it while the model exists; deleted with the model (MOD-021).
+ * `retained`: the file of an old tree kept for attempts and results (MOD-020, MOD-026); still reserved for its model
+ * (`modelId`), so the orphan cleanup never takes it while the model exists; deleted with the model (MOD-021), or
+ * `released` by the daily cleanup once no attempt or result names it (MOD-027).
  */
 export type UploadState = 'checking' | 'clean' | 'failed' | 'released' | 'derived' | 'retained';
 

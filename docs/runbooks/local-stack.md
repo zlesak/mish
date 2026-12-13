@@ -168,6 +168,7 @@ proces, každý v novém vlákně:
 | `MODEL_CONVERSION_MAX_MEMORY_MB` | 512 | všechny ArrayBuffery převodu (typovaná pole, paměť wasm, kopie zapisovače) se odečtou **před** alokací; halda je nepočítá. Vlákno tak nepřesáhne ~0,9 GB (512 + halda 256 + mladá generace 32 + ~60 kód a wasm), v mezích app 0,5–1 GB (ADR 0002) |
 | `MODEL_CONVERSION_GLB_RECODE_MAX_MB` | 32 | GLB větší než tohle se znovu nekóduje (`unchanged`, servíruje se, jak je; R28: GLB jen optimalizace) |
 | `FEATURE_FLAGS='{"models.conversion":false}'` | zapnuto | vypne převod úplně (D4): modely se servírují, jak byly nahrané |
+| `MODELS_STORAGE_BUDGET_GB` | 200 | rozpočet úložiště souborů modelů (disk z ADR 0002); nic neodmítá, jen denní úklid starších stromů zapíše varování `models.previous_trees`, když starší stromy všech modelů dohromady přesáhnou 10 % (MOD-028, runbook deploy.md) |
 
 Selhání převodu (limit, timeout, nečitelný soubor) zpracování nezastaví: model zůstane s originálem, operace
 `succeeded` s upozorněním `MODEL_CONVERSION_FAILED` (`reason`: `TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`)

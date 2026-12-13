@@ -60,3 +60,37 @@ describe('AttemptSnapshotFilesImpl (FILE-028)', () => {
     expect(await impl.hasSnapshotFile('bart', 'm-1', 'other')).toBe(false);
   });
 });
+
+describe('AttemptSnapshotFilesImpl.anySnapshotFile (MOD-026, MOD-027)', () => {
+  it('MOD-026: an attempt or a result of ANY user over this model naming one of the files counts', async () => {
+    expect(await impl.anySnapshotFile('m-1', ['nothing', 'glb-old'])).toBe(true);
+    expect(await impl.anySnapshotFile('m-1', ['tex-old'])).toBe(true);
+    expect(await impl.anySnapshotFile('m-1', ['glb-r'])).toBe(true);
+    expect(await impl.anySnapshotFile('m-1', ['tex-r', 'x'])).toBe(true);
+  });
+
+  it('MOD-026: another model, files no snapshot names, or no files at all do not count', async () => {
+    expect(await impl.anySnapshotFile('m-2', ['glb-old', 'tex-r'])).toBe(false);
+    expect(await impl.anySnapshotFile('m-1', ['other', 'csv'])).toBe(false);
+    expect(await impl.anySnapshotFile('m-1', [])).toBe(false);
+  });
+
+  it('MOD-027: in a session it reads inside that transaction (what the cleanup re-checks)', async () => {
+    const session = t.client.startSession();
+    try {
+      session.startTransaction();
+      await t.db
+        .collection(RESULTS_COLLECTION)
+        .insertOne(
+          { _id: 'r-tx', userId: 'erik', items: [{ question: { model: model('m-3', 'glb-tx', 'tex-tx') } }] } as never,
+          { session },
+        );
+      // Not committed: only the transaction sees it.
+      expect(await impl.anySnapshotFile('m-3', ['glb-tx'], { db: t.db, session })).toBe(true);
+      expect(await impl.anySnapshotFile('m-3', ['glb-tx'])).toBe(false);
+      await session.abortTransaction();
+    } finally {
+      await session.endSession();
+    }
+  });
+});

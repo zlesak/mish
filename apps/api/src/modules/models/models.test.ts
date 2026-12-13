@@ -29,7 +29,13 @@ import { configureApp } from '../../configure-app';
 import { runMigrations } from '../../migrations/run-migrations';
 import { OperationsModule, type OperationResource, type OperationState } from '../operations';
 import { UsersPublicApi } from '../users';
-import { orphanCleanupTask } from './cleanup';
+import {
+  orphanCleanupTask,
+  PREVIOUS_TREE_GRACE_MS,
+  PreviousTreesCleanup,
+  previousTreesCleanup,
+  type PreviousTreesJob,
+} from './cleanup';
 import { deleteFiles, storeStream } from './file-store';
 import {
   FILES_BUCKET,
@@ -56,6 +62,7 @@ import {
   type ChapterAreaLinkLoss,
   type ModelAreas,
   type ModelQuizUse,
+  type SnapshotTransaction,
 } from './index';
 import { uploadDeadlineMs, UploadsService } from './uploads.service';
 import { UsageConsumer } from './usage.consumer';
@@ -111,6 +118,16 @@ class FakeSnapshots extends AttemptSnapshotFiles {
   override async hasSnapshotFile(sub: string, modelId: string, fileId: string): Promise<boolean> {
     this.calls.push(`${sub} ${modelId} ${fileId}`);
     return this.files.has(`${sub} ${modelId} ${fileId}`);
+  }
+  /** anySnapshotFile calls: model, files, and whether inside a transaction (MOD-026, MOD-027). */
+  readonly anyCalls: { modelId: string; fileIds: string[]; inTransaction: boolean }[] = [];
+  /** Overrides the answer of anySnapshotFile (a reference that appears between two calls). */
+  answer: ((call: { modelId: string; fileIds: string[]; inTransaction: boolean }) => boolean) | null = null;
+  override async anySnapshotFile(modelId: string, fileIds: readonly string[], tx?: SnapshotTransaction) {
+    const call = { modelId, fileIds: [...fileIds], inTransaction: tx?.session.inTransaction() === true };
+    this.anyCalls.push(call);
+    if (this.answer !== null) return this.answer(call);
+    return [...this.files].some((f) => fileIds.some((id) => f.endsWith(` ${modelId} ${id}`)));
   }
 }
 class FakeQuizQuestions extends ModelQuizQuestions {
@@ -192,6 +209,8 @@ beforeEach(async () => {
   scanner.mode = 'clean';
   snapshots.files.clear();
   snapshots.calls.length = 0;
+  snapshots.anyCalls.length = 0;
+  snapshots.answer = null;
   quizQuestions.uses.clear();
   chapterLinks.seen.length = 0;
   chapterLinks.losses = [];
@@ -3053,5 +3072,296 @@ describe('MOD-023: a kept model file is not converted again (#262)', () => {
     const after = (await models().findOne({ _id: doc._id }))!;
     expect(after.conversionWarning ?? null).toBeNull();
     expect((await download(id, viewer, 'alice-sub', ['teacher'])).status).toBe(200);
+  });
+});
+
+// ------------------------------------------------------- PV-2 older trees: kept for snapshots, released daily (#232)
+
+/** A stored file with its upload document reserved for `modelId` in `state` (a seeded tree file). */
+async function storedUpload(modelId: string, state: UploadDocument['state'], fileName: string, size = 72) {
+  const stored = await storeStream(t.db, Readable.from([glb(size)]), { ownerId: 'x', fileName }, MAX_BYTES);
+  await uploads().insertOne({
+    _id: stored.id,
+    ownerId: 'alice-sub',
+    key: `seed-${stored.id.toHexString()}`,
+    fileName,
+    size: stored.size,
+    sha256: stored.sha256,
+    fileType: 'glb',
+    state,
+    operationId: 'seed',
+    created: new Date(),
+    expiresAt: new Date(0),
+    modelId,
+  });
+  return stored.id.toHexString();
+}
+
+/** Appends an older tree naming `fileIds` (as MOD-020/MOD-026 leave it), retired `ageMs` ago. */
+const pushTree = (modelId: string, fileIds: string[], ageMs = PREVIOUS_TREE_GRACE_MS + 3600_000, version = 1) =>
+  models().updateOne(
+    { _id: new ObjectId(modelId) },
+    {
+      $push: {
+        previousTrees: {
+          version,
+          fileIds,
+          files: { id: fileIds[0]!, name: 'old.glb', senseType: 'MODEL', relatedFiles: [] },
+          retainedAt: new Date(Date.now() - ageMs),
+        },
+      },
+    },
+  );
+
+/** Every older tree of the model retired more than the grace ago (the daily job may look at them). */
+const ageTrees = (id: string) =>
+  models().updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { 'previousTrees.$[].retainedAt': new Date(Date.now() - PREVIOUS_TREE_GRACE_MS - 3600_000) } },
+  );
+
+/** What the queue hands the daily job: the worker's client and database, its signal and fence. */
+const jobOf = (fence: PreviousTreesJob['fence'] = async () => undefined): PreviousTreesJob => ({
+  db: appClient().db(),
+  client: appClient(),
+  signal: new AbortController().signal,
+  fence,
+});
+const runCleanup = (job = jobOf()) => app.get(PreviousTreesCleanup).run(job);
+const stored = async (ids: readonly string[]) =>
+  gridFiles().countDocuments({ _id: { $in: ids.map((f) => new ObjectId(f)) } });
+
+describe('PV-2: older trees kept for snapshots and released by the daily cleanup (MOD-026, MOD-027, MOD-028, R89)', () => {
+  it('MOD-026: a model no quiz uses keeps its old tree when a result names one of its files (quiz deleted before)', async () => {
+    const { id, doc } = await createModel();
+    const old = doc.viewerFileId ?? doc.files!.id;
+    // No quiz uses the model any more (deleted before the replacement), bart's result still names the old file.
+    snapshots.files.add(`bart-sub ${id} ${old}`);
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.previousTrees?.map((tr) => tr.fileIds)).toEqual([doc.fileIds]);
+    expect(await stored(doc.fileIds)).toBe(4);
+    const kept = await uploads()
+      .find({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })
+      .toArray();
+    expect(kept.map((u) => [u.state, u.modelId])).toEqual(doc.fileIds.map(() => ['retained', id]));
+    // Decided inside the switch transaction, over the files leaving the model.
+    expect(snapshots.anyCalls).toEqual([{ modelId: id, fileIds: doc.fileIds, inTransaction: true }]);
+  });
+
+  it('MOD-026: no quiz and no snapshot naming the old files releases the tree as before (MOD-008)', async () => {
+    const { id, doc } = await createModel();
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    expect((await models().findOne({ _id: doc._id }))!.previousTrees ?? []).toEqual([]);
+    expect(await stored(doc.fileIds)).toBe(0);
+  });
+
+  it('MOD-027: the daily cleanup releases an older tree nothing names: tree gone, its files deleted, the current tree intact', async () => {
+    const { id, doc } = await createModel();
+    await usedByQuiz(id);
+    expect((await replace(id, await replacementTree(), 1)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.previousTrees).toHaveLength(1);
+    await ageTrees(id);
+
+    const run = await runCleanup();
+    expect(run).toMatchObject({ releasedTrees: 1, releasedFiles: 4, keptTrees: 0 });
+    const cleaned = (await models().findOne({ _id: doc._id }))!;
+    expect(cleaned.previousTrees).toEqual([]);
+    expect(cleaned.fileIds).toEqual(after.fileIds);
+    expect(cleaned.version).toBe(after.version);
+    expect(await stored(doc.fileIds)).toBe(0);
+    expect(await uploads().countDocuments({ _id: { $in: doc.fileIds.map((f) => new ObjectId(f)) } })).toBe(0);
+    expect(await stored(after.fileIds)).toBe(after.fileIds.length);
+    expect((await download(id, after.fileIds[0]!, 'alice-sub', ['teacher'])).status).toBe(200);
+    // The reference was checked again inside the releasing transaction.
+    expect(snapshots.anyCalls.filter((c) => c.inTransaction)).toHaveLength(1);
+    // Idempotent: nothing left to do.
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 0, releasedFiles: 0 });
+  });
+
+  it('MOD-027: a tree a snapshot names stays, and so does a tree retired less than a day ago (the start of an attempt)', async () => {
+    const named = await seedModel();
+    const namedId = named._id.toHexString();
+    const file = await storedUpload(namedId, 'retained', 'named.glb');
+    await pushTree(namedId, [file]);
+    snapshots.files.add(`bart-sub ${namedId} ${file}`);
+    const fresh = await seedModel({ name: 'Fresh' });
+    const freshId = fresh._id.toHexString();
+    const young = await storedUpload(freshId, 'retained', 'young.glb');
+    await pushTree(freshId, [young], 60_000);
+
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 0, keptTrees: 2 });
+    expect(await stored([file, young])).toBe(2);
+    expect((await models().findOne({ _id: named._id }))!.previousTrees).toHaveLength(1);
+    expect((await models().findOne({ _id: fresh._id }))!.previousTrees).toHaveLength(1);
+    // The day is over and the last result is gone (#110 later): both go.
+    snapshots.files.clear();
+    await ageTrees(freshId);
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 2, releasedFiles: 2 });
+    expect(await stored([file, young])).toBe(0);
+  });
+
+  it('MOD-027 (S6): a reference that appears after the scan is seen by the re-check in the transaction; the tree stays', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const file = await storedUpload(id, 'retained', 'old.glb');
+    await pushTree(id, [file]);
+    // The scan finds nothing; an attempt starts naming the file before the releasing transaction.
+    snapshots.answer = (call) => call.inTransaction;
+
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 0, keptTrees: 1 });
+    expect((await models().findOne({ _id: m._id }))!.previousTrees).toHaveLength(1);
+    expect(await stored([file])).toBe(1);
+    expect(await uploads().findOne({ _id: new ObjectId(file) })).toMatchObject({ state: 'retained', modelId: id });
+  });
+
+  it('MOD-027 (MOD-022, MOD-023): a file the current tree or another kept tree names is never deleted', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const current = m.fileIds[0]!;
+    const [shared, onlyA, onlyB] = [
+      await storedUpload(id, 'retained', 'shared.jpg'),
+      await storedUpload(id, 'retained', 'a.csv'),
+      await storedUpload(id, 'retained', 'b.csv'),
+    ];
+    // Tree A names the current model file (kept across replacements), a file tree B names too, and one of its own.
+    await pushTree(id, [current, shared, onlyA], undefined, 2);
+    await pushTree(id, [shared, onlyB], undefined, 3);
+    snapshots.files.add(`bart-sub ${id} ${onlyB}`); // B stays
+
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 1, releasedFiles: 1, keptTrees: 1 });
+    expect(await stored([onlyA])).toBe(0);
+    expect(await stored([current, shared, onlyB])).toBe(3);
+    expect(await uploads().findOne({ _id: new ObjectId(shared) })).toMatchObject({ state: 'retained', modelId: id });
+    expect(await uploads().findOne({ _id: new ObjectId(current) })).toMatchObject({ state: 'clean', modelId: id });
+    // Only A's own file was asked about: the others stay whatever a snapshot says.
+    expect(snapshots.anyCalls.some((c) => c.fileIds.includes(current))).toBe(false);
+    const left = (await models().findOne({ _id: m._id }))!;
+    expect(left.previousTrees?.map((tr) => tr.version)).toEqual([3]);
+
+    // B goes too once nothing names it: now the shared file is its own, the current one never.
+    snapshots.files.clear();
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 1, releasedFiles: 2 });
+    expect(await stored([shared, onlyB])).toBe(0);
+    expect(await stored([current])).toBe(1);
+    expect((await download(id, current, 'alice-sub', ['teacher'])).status).toBe(200);
+  });
+
+  it('MOD-027: releasedFiles counts only the uploads it released; a file reserved elsewhere is neither counted nor deleted', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const own = await storedUpload(id, 'retained', 'own.glb');
+    const foreign = await storedUpload('other-model', 'retained', 'foreign.glb');
+    await pushTree(id, [own, foreign]);
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 1, releasedFiles: 1 });
+    expect(await stored([own])).toBe(0);
+    expect(await stored([foreign])).toBe(1);
+    expect(await uploads().findOne({ _id: new ObjectId(foreign) })).toMatchObject({
+      state: 'retained',
+      modelId: 'other-model',
+    });
+  });
+
+  it('MOD-027 (W7): a cleanup that lost its lease commits nothing', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    const file = await storedUpload(id, 'retained', 'old.glb');
+    await pushTree(id, [file]);
+    const lost = jobOf(async () => {
+      throw new Error('lease lost');
+    });
+    await expect(runCleanup(lost)).rejects.toThrow('lease lost');
+    expect((await models().findOne({ _id: m._id }))!.previousTrees).toHaveLength(1);
+    expect(await uploads().findOne({ _id: new ObjectId(file) })).toMatchObject({ state: 'retained', modelId: id });
+    expect(await stored([file])).toBe(1);
+  });
+
+  it('MOD-027: the job logs ids and counts only, never a model or file name', async () => {
+    const m = await seedModel({ name: 'Tajný název' });
+    const id = m._id.toHexString();
+    await pushTree(id, [await storedUpload(id, 'retained', 'tajny-soubor.glb')]);
+    const before = log.lines().length;
+    await runCleanup();
+    const lines = log.lines().slice(before);
+    const done = lines.find((l) => l['event.action'] === 'models-previous-trees');
+    expect(done).toMatchObject({
+      'event.dataset': 'mish.models',
+      'mish.models.released_trees': 1,
+      'mish.models.released_files': 1,
+      'mish.models.kept_trees': 0,
+    });
+    expect(JSON.stringify(lines)).not.toMatch(/Tajný|tajny-soubor/);
+  });
+
+  it('MOD-028: more than 20 older trees warns with the model id and counts, 20 do not; nothing is deleted', async () => {
+    const many = await seedModel({ name: 'Many' });
+    const manyId = many._id.toHexString();
+    const twenty = await seedModel({ name: 'Twenty' });
+    const twentyId = twenty._id.toHexString();
+    for (let i = 0; i < 21; i++) {
+      const f = await storedUpload(manyId, 'retained', `m${i}.glb`);
+      snapshots.files.add(`bart-sub ${manyId} ${f}`);
+      await pushTree(manyId, [f], undefined, i + 2);
+      if (i < 20) {
+        const g = await storedUpload(twentyId, 'retained', `t${i}.glb`);
+        snapshots.files.add(`bart-sub ${twentyId} ${g}`);
+        await pushTree(twentyId, [g], undefined, i + 2);
+      }
+    }
+    const before = log.lines().length;
+    expect(await runCleanup()).toMatchObject({ releasedTrees: 0, keptTrees: 41, warnings: 1 });
+    const warnings = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.action'] === 'models.previous_trees');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({
+      'log.level': 'warn',
+      'event.reason': 'TREE_COUNT',
+      'mish.model.id': manyId,
+      'mish.models.previous_trees': 21,
+    });
+    expect(JSON.stringify(warnings)).not.toMatch(/Many|\.glb/);
+    expect((await models().findOne({ _id: many._id }))!.previousTrees).toHaveLength(21);
+  });
+
+  it('MOD-028: the older trees of all models together over 10 % of the storage budget warn once; each alone is under it', async () => {
+    const kept: string[] = [];
+    for (const name of ['A', 'B']) {
+      const m = await seedModel({ name });
+      const id = m._id.toHexString();
+      const f = await storedUpload(id, 'retained', `${name}.glb`, 400);
+      snapshots.files.add(`bart-sub ${id} ${f}`);
+      // A file the current tree keeps is not counted (it would be stored anyway).
+      await pushTree(id, [f, m.fileIds[0]!]);
+      kept.push(f);
+    }
+    const job = (budgetBytes: number) =>
+      previousTreesCleanup({
+        snapshots,
+        deleteReleased: (db, ids) => app.get(ModelsService).deleteReleased(db, ids),
+        logger: log.logger,
+        budgetBytes,
+      })(jobOf());
+    // 10 % of the budget: 799 bytes < 400 + 400, while each model's 400 is under it.
+    const before = log.lines().length;
+    expect(await job(7990)).toMatchObject({ warnings: 1 });
+    const warnings = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.action'] === 'models.previous_trees');
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        'log.level': 'warn',
+        'event.reason': 'STORAGE_SHARE',
+        'mish.models.previous_tree_bytes': 800,
+        'mish.models.budget_bytes': 7990,
+      }),
+    ]);
+    expect(warnings[0]).not.toHaveProperty('mish.model.id');
+    // Exactly 10 % does not warn; nothing is deleted either way.
+    expect(await job(8000)).toMatchObject({ warnings: 0 });
+    expect(await stored(kept)).toBe(2);
   });
 });

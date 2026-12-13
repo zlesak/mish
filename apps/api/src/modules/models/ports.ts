@@ -6,6 +6,7 @@
 //
 // The ports are injected @Optional() and every reader fails closed when one is missing (a test that builds only
 // ModelsModule): no older file is downloadable and the impact preview refuses rather than report "no impact".
+import type { ClientSession, Db } from 'mongodb';
 import type { ModelAreas } from './public-api';
 
 // ------------------------------------------------------------------------------------------- quizzes (R63, MOD-019)
@@ -52,6 +53,12 @@ export abstract class ModelChapterAreaLinks {
 
 // ---------------------------------------------------------------------------------- assessment (R64, FILE-028, S8)
 
+/** A transaction to read in: the session and the database of the client that started it. */
+export interface SnapshotTransaction {
+  readonly db: Db;
+  readonly session: ClientSession;
+}
+
 /** `assessment` implements it (assessment/snapshot-files.ts): the matrix condition `attempt-snapshot`. */
 export abstract class AttemptSnapshotFiles {
   /**
@@ -59,4 +66,12 @@ export abstract class AttemptSnapshotFiles {
    * `fileId` (the viewer file or a texture file). Reads only; no authorization (the models loader asks for the caller).
    */
   abstract hasSnapshotFile(sub: string, modelId: string, fileId: string): Promise<boolean>;
+
+  /**
+   * MOD-026, MOD-027 (R89): whether an attempt (any state) or a result of ANY user names one of `fileIds` in its model
+   * snapshot of a texture question over `modelId`. Decides whether an older tree may go; an empty list is false.
+   * With `tx` it reads inside that transaction (`db` of the client that started `session`: the queue worker's pool),
+   * so the switch and the cleanup decide in the same transaction that keeps or releases the tree.
+   */
+  abstract anySnapshotFile(modelId: string, fileIds: readonly string[], tx?: SnapshotTransaction): Promise<boolean>;
 }

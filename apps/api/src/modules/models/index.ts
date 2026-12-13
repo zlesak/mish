@@ -17,6 +17,7 @@ export {
   type ChapterAreaLinkLoss,
   type ModelQuizUse,
   type ModelTextureQuestion,
+  type SnapshotTransaction,
 } from './ports';
 /**
  * JSON body limit of createModel / updateModel, sized for the worst case of MOD-017 (DEVCR-M2-4 MINOR-1): a

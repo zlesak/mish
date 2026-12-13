@@ -165,6 +165,26 @@ infra/deploy/compose.sh --profile tools down -v          # úplný úklid lokál
 Stará vydání ve svazku zatím nikdo nemaže (jedno vydání má jednotky MB); úklid starších než N vydání
 je úkol na M4 spolu s VM.
 
+### Starší stromy souborů modelů (MOD-026…028, R89)
+
+Náhrada souborů modelu ponechá starý strom (`previousTrees`), když model používá kvíz nebo když na některý jeho soubor
+odkazuje pokus či výsledek. Denní úloha fronty `models.previous-trees` (běží po startu app a pak jednou za 24 h)
+uvolní strom, na jehož vlastní soubory už žádný pokus ani výsledek neodkazuje a který je starší než 24 h; soubory
+současného stromu a jiného ponechaného stromu nikdy nemaže. Po každém běhu zapíše jeden řádek logu (jen počty):
+
+```bash
+infra/deploy/compose.sh logs app | grep '"event.action":"models-previous-trees"'
+# mish.models.models, .released_trees, .released_files, .kept_trees, .previous_tree_bytes, .warnings
+```
+
+Varování `"event.action":"models.previous_trees"` (úroveň `warn`) má dva důvody v `event.reason`: `TREE_COUNT`
+(model s více než 20 staršími stromy, pole `mish.model.id`, `mish.models.previous_trees`) a `STORAGE_SHARE` (starší
+stromy všech modelů dohromady přes 10 % rozpočtu `MODELS_STORAGE_BUDGET_GB`, výchozí 200 podle disku z ADR 0002;
+pole `mish.models.previous_tree_bytes`, `mish.models.budget_bytes`). Úloha přitom nic navíc nemaže: stromy drží
+výsledky studentů. Co dál: zjistit, proč se model tak často nahrazuje (vlastník), a při plném disku
+otevřít R89 b (strop počtu stromů) – výsledky by pak přišly o scénu. Úloha, která selže 3×, skončí ve stavu `dead`
+s alertem v logu jako ostatní úlohy fronty; další běh přijde s restartem app nebo za 24 h.
+
 ## Seed data (D8, M2-14, M3-12, V11-11)
 
 Nový systém startuje bez dat starého systému (D8), staging-like stack proto dostane **ukázková seed data**: 3 modely

@@ -45,7 +45,13 @@ import {
 import { MAX_IMPACT_ITEMS, quizImpacts, type QuizImpact } from './impact';
 import { distinctCsvIds, MAX_PREVIEW_CSV_FILES, readCsvs, storedTree } from './tree-files';
 import { OwnerDirectory } from './options';
-import { ModelChapterAreaLinks, ModelQuizQuestions, type ChapterAreaLinkLoss } from './ports';
+import {
+  AttemptSnapshotFiles,
+  ModelChapterAreaLinks,
+  ModelQuizQuestions,
+  type ChapterAreaLinkLoss,
+  type SnapshotTransaction,
+} from './ports';
 import { ModelConversion, type ConversionOutcome } from './processing/convert/conversion';
 
 interface ProcessingPayload {
@@ -79,6 +85,8 @@ export class ModelsService implements OnModuleInit {
     // refuses without them instead of reporting "no impact".
     @Optional() @Inject(ModelQuizQuestions) private readonly quizQuestions?: ModelQuizQuestions,
     @Optional() @Inject(ModelChapterAreaLinks) private readonly chapterLinks?: ModelChapterAreaLinks,
+    // The `assessment` port (MOD-026): without it a replacement keeps the old tree.
+    @Optional() @Inject(AttemptSnapshotFiles) private readonly snapshots?: AttemptSnapshotFiles,
   ) {}
 
   models(db: Db = this.mongo.db()): Collection<ModelDocument> {
@@ -522,11 +530,6 @@ export class ModelsService implements OnModuleInit {
     // The converted file belongs to the model like the tree's files: downloads (FILE-019), release and delete.
     const fileIds = conversion.viewerFileId === null ? ids : [...ids, conversion.viewerFileId];
     const oldIds = model.fileIds.filter((id) => !fileIds.includes(id));
-    // MOD-022 keeps files across a replacement, so a file dropped now may still be part of an older tree (MOD-020):
-    // it stays retained for that tree's snapshots, never released.
-    const olderIds = new Set(previousFileIds(model));
-    const stillOlder = oldIds.filter((id) => olderIds.has(id));
-    const releasable = oldIds.filter((id) => !olderIds.has(id));
 
     await ctx.progress(90, 'SAVE');
     const switched = await this.inTransaction(async (session) => {
@@ -550,10 +553,20 @@ export class ModelsService implements OnModuleInit {
         { session, returnDocument: 'after' },
       );
       if (after === null) return null;
-      // MOD-020 (R64): a model a quiz uses keeps its old tree for the attempts and results whose snapshot names it.
-      // Decided in this transaction on the switched document: the usage consumer writes the same document, so a
-      // concurrent QuizModelsChanged conflicts with the switch and one of them retries.
-      const retain = oldIds.length > 0 && (after.usage.quizzes ?? []).length > 0;
+      // MOD-022 keeps files across a replacement, so a file dropped now may still be part of an older tree (MOD-020):
+      // it stays retained for that tree's snapshots, never released. Read from the switched document, inside this
+      // transaction: the daily cleanup (MOD-027) may have dropped an older tree since `model` was read.
+      const olderIds = new Set(previousFileIds(after));
+      const stillOlder = oldIds.filter((id) => olderIds.has(id));
+      const releasable = oldIds.filter((id) => !olderIds.has(id));
+      // MOD-020 / MOD-026 (R64, R89): the old tree is kept when a quiz uses the model OR any attempt or result names
+      // a file the switch would release (a quiz deleted before the replacement leaves its results). Decided in this
+      // transaction on the switched document: the usage consumer writes the same document, so a concurrent
+      // QuizModelsChanged conflicts with the switch and one of them retries. Without the `assessment` port the tree
+      // is kept (fail closed, ports.ts): a file a result may show is never deleted on a guess.
+      const usedByQuiz = (after.usage.quizzes ?? []).length > 0;
+      const retain =
+        oldIds.length > 0 && (usedByQuiz || (await this.namedBySnapshot(modelId, releasable, { db: ctx.db, session })));
       if (retain) {
         // The whole old tree (PreviousTree.fileIds: every stored file of it), also the files the new tree keeps
         // (MOD-022): when a later replacement drops one of them, this tree still holds it.
@@ -599,7 +612,7 @@ export class ModelsService implements OnModuleInit {
         aggregate: { type: 'model', id: modelId },
         data: { modelId, name: after.name, state: after.state, version: after.version, ownerId: after.ownerId },
       });
-      return { after, retain };
+      return { after, retain, releasable };
     }, ctx.client);
     if (switched === null) {
       await this.releaseIfDeleted(ctx.db, modelId);
@@ -607,12 +620,18 @@ export class ModelsService implements OnModuleInit {
     }
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
-    if (!switched.retain) await this.deleteReleased(ctx.db, releasable).catch(() => undefined);
+    if (!switched.retain) await this.deleteReleased(ctx.db, switched.releasable).catch(() => undefined);
     // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
     return {
       resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },
       result: { warnings: conversion.warning === null ? [] : [conversion.warning] },
     };
+  }
+
+  /** MOD-026: whether an attempt or result names one of the files; true without the port (fail closed). */
+  private async namedBySnapshot(modelId: string, fileIds: readonly string[], tx: SnapshotTransaction) {
+    if (fileIds.length === 0) return false;
+    return this.snapshots === undefined || this.snapshots.anySnapshotFile(modelId, fileIds, tx);
   }
 
   /**

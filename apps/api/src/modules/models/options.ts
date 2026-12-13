@@ -54,6 +54,12 @@ export const modelsOptionsSchema = z.object({
    * optimised). Re-coding needs up to ~17× the file (DEVCR-M2-12 round 3b, G3), so 32 MB stays within the budget.
    */
   MODEL_CONVERSION_GLB_RECODE_MAX_MB: z.coerce.number().int().min(1).max(150).default(32),
+  /**
+   * The storage the models' files may take, GB: the 200 GB disk of ADR 0002 (docs/nfr.md "Obsah"). Nothing is refused
+   * by it; the daily cleanup of older trees warns when the older trees of all models take more than 10 % of it
+   * (MOD-028, R89).
+   */
+  MODELS_STORAGE_BUDGET_GB: z.coerce.number().int().min(1).max(100_000).default(200),
 });
 export type ModelsOptions = z.output<typeof modelsOptionsSchema>;
 

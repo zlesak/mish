@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Readable } from 'node:stream';
-import type { INestApplication } from '@nestjs/common';
+import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -39,7 +39,7 @@ import {
   type UploadDocument,
 } from '../../model';
 import { MODELS_OPTIONS, modelsOptionsSchema, VIRUS_SCANNER } from '../../options';
-import { ModelsModule } from '../../index';
+import { AttemptSnapshotFiles, ModelsModule } from '../../index';
 import { ModelConversion } from './conversion';
 
 // The CONVERT step inside model-processing, end to end on a Testcontainers Mongo replica set (M2-12, ADR 0005
@@ -86,6 +86,25 @@ let issuer: TestIssuer;
 let conversion: ModelConversion;
 const log = captureLogger();
 
+/**
+ * The `assessment` port (MOD-026) answering "no attempt or result names it": without any port a replacement keeps the
+ * old tree (fail closed), and this file tests that a replacement of a model nobody uses releases the old GLB.
+ */
+@Global()
+@Module({
+  providers: [
+    {
+      provide: AttemptSnapshotFiles,
+      useValue: {
+        hasSnapshotFile: async () => false,
+        anySnapshotFile: async () => false,
+      } satisfies AttemptSnapshotFiles,
+    },
+  ],
+  exports: [AttemptSnapshotFiles],
+})
+class NoSnapshotsModule {}
+
 beforeAll(async () => {
   t = await testDatabase(inject('mongoUrl'));
   await runMigrations({ url: withDatabase(inject('mongoUrl'), t.db.databaseName) });
@@ -105,6 +124,7 @@ beforeAll(async () => {
       }),
       FlagsModule.forRoot(defaultFlagValues()),
       OperationsModule,
+      NoSnapshotsModule,
       ModelsModule,
     ],
     // The real liveness probe of the app (src/app.module.ts).
