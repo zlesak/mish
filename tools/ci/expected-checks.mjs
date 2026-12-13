@@ -26,7 +26,7 @@ import { any, fullCiAdvised, fullCiRequired, needsImageScan } from './full-ci-pl
 
 const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
 
-/** @typedef {{ name?: string, if?: string }} Job */
+/** @typedef {{ name?: string, if?: string, strategy?: { matrix?: Record<string, unknown> } }} Job */
 /** @typedef {{ paths?: string[], 'paths-ignore'?: string[] } | null} PullRequest */
 /** @typedef {{ on: Record<string, unknown>, jobs: Record<string, Job> }} Workflow */
 
@@ -37,14 +37,19 @@ const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
  */
 export const CONDITIONS = {
   'e2e.yml/scan': needsImageScan,
+  // firefox and webkit: dispatched runs only (nightly, the label full-ci, by hand), never on a PR.
+  'e2e.yml/engines': () => false,
   // Skipped without the label; with it, `result` stands for the dispatched runs (--full-ci).
   'full-ci.yml/plan': () => false,
   'full-ci.yml/dispatch': () => false,
   'full-ci.yml/result': () => false,
 };
 
-/** Jobs with an `if:` that is always true on a PR (`event_name == 'pull_request'`, chromium is always planned). */
-export const ALWAYS_ON_PR = ['ci.yml/dependency-review', 'e2e.yml/e2e'];
+/**
+ * Jobs with an `if:` that is always true on a PR (`event_name == 'pull_request'`, chromium is always planned: its three
+ * shards, the two perf halves and the check `E2E (chromium)` that sums them up, #336).
+ */
+export const ALWAYS_ON_PR = ['ci.yml/dependency-review', 'e2e.yml/chromium', 'e2e.yml/perf', 'e2e.yml/e2e'];
 
 /** @param {string} file */
 export const readWorkflow = (file) => /** @type {Workflow} */ (parse(readFileSync(path.join(WORKFLOWS, file), 'utf8')));
@@ -52,15 +57,23 @@ export const readWorkflow = (file) => /** @type {Workflow} */ (parse(readFileSyn
 export const workflowFiles = () => readdirSync(WORKFLOWS).filter((file) => file.endsWith('.yml'));
 
 /**
+ * The check names of a job: its name with every `${{ matrix.<key> }}` filled in, one name per combination. The engines
+ * come from the run (`browsers`); any other matrix key from the job's own literal list (the chromium shards, the perf halves).
  * @param {Job} job
  * @param {string} key
  * @param {string[]} browsers engines of the run (the e2e matrix)
+ * @returns {string[]}
  */
-function jobNames(job, key, browsers) {
-  const name = job.name ?? key;
-  return name.includes('${{ matrix.browser }}')
-    ? browsers.map((browser) => name.replace('${{ matrix.browser }}', browser))
-    : [name];
+export function jobNames(job, key, browsers) {
+  /** @type {string[]} */
+  let names = [job.name ?? key];
+  for (const match of (job.name ?? '').matchAll(/\$\{\{ matrix\.([\w-]+) \}\}/g)) {
+    const variable = match[1] ?? '';
+    const values = variable === 'browser' ? browsers : job.strategy?.matrix?.[variable];
+    if (!Array.isArray(values)) throw new Error(`job ${key}: matrix.${variable} is not a literal list`);
+    names = names.flatMap((name) => values.map((value) => name.replace(`\${{ matrix.${variable} }}`, String(value))));
+  }
+  return names;
 }
 
 /**

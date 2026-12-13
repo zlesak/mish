@@ -16,6 +16,7 @@
     "steps",
     "setup",
     "playwright.config.ts",
+    "merge.config.ts",
     "vitest.config.ts",
     "../scripts/seed",
     "../perf/upload-150mb.ts",

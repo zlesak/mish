@@ -9,6 +9,7 @@ coverage/
 .DS_Store
 test-results/
 playwright-report/
+blob-report/
 # Root only: the assembled releases of `pnpm build:release` (a directory named release elsewhere is source).
 /release/
 # Default output of infra/backup/backup.sh when run from the root (encrypted, but never a repository file).

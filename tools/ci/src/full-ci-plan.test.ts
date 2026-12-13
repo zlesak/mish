@@ -200,7 +200,9 @@ describe('CLI', () => {
 describe('workflows (variant B)', () => {
   it('e2e.yml runs only chromium on a PR and takes the browsers and the scan from the dispatch inputs', () => {
     const e2e = workflow('e2e.yml');
-    expect(Object.keys(e2e.on.workflow_dispatch?.inputs ?? {})).toEqual(['full_ci_id', 'browsers', 'scan']);
+    expect(Object.keys(e2e.on.workflow_dispatch?.inputs ?? {})).toEqual(['full_ci_id', 'browsers', 'scan', 'workers']);
+    // #336: the trial of 3 workers per chromium shard is by hand only; every other run (PR, full-ci, night) uses 2.
+    expect(e2e.on.workflow_dispatch?.inputs?.['workers']).toMatchObject({ type: 'choice', default: '2' });
     const planStep = e2e.jobs.images!.steps.find((step) => /full-ci-plan\.mjs scan/.test(step.run ?? ''));
     expect(planStep?.run).toMatch(/browsers='\["chromium"\]'/);
   });

@@ -211,14 +211,16 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     expect(firstModel).toBeLessThan(FIRST_MODEL_LIMIT_MS);
   });
 
-  // DEVCR MAJOR-2: the real expiry of a 1-minute limit, no clock shifting (the server's Clock and the browser's
-  // monotonic one). Both paths wait for the actual minute (+15 s tolerance for the server's closing): ~80 s each, in
-  // parallel workers. Chromium only (not @cross-browser).
+  // The page's side of the end of a 1-minute limit on Playwright's clock (#336): the countdown runs on the page's
+  // monotonic clock (`performance.now`, apps/quizzes countdown.ts) and the page submits by itself when its own count
+  // reaches the margin (ASM-013, ASM-015), so jumping the page's clock past the minute is the student's minute without
+  // waiting for it (~60 s before). The server keeps its real clock: the submission arrives before its deadline, as a
+  // client one always does. The server's own end of a limit (deadline + 15 s on its clock) is ASM-048 below and the
+  // fourth scenario of kvizy-offline.feature, which wait for the real minute (DEVCR MAJOR-2). Chromium only.
   test('ASM-013, ASM-014: at the end of a 1-minute limit the page submits once, with the answer being typed', async ({
     page,
     context,
   }) => {
-    test.setTimeout(180_000);
     const quiz = await quizOfAlice({ texture: false, timeLimit: 1 });
     await useSession(context, 'bart');
     const submits: string[] = [];
@@ -226,6 +228,8 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
       if (request.method() === 'POST' && /\/api\/attempts\/[^/]+\/submit$/.test(new URL(request.url()).pathname))
         submits.push(request.headers()['idempotency-key'] ?? '');
     });
+    // Fake timers from the first page on; time flows as usual until the jump.
+    await page.clock.install();
     await openAttempt(page, quiz);
     await expect(page.getByRole('timer')).toHaveText(p.timer.underMinute); // 60 s and less
     await stepButton(page, 3).click();
@@ -235,7 +239,10 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     // The cursor stays in the field; the warning came once and the dialog comes by itself when the time is up.
     await expect(page.getByText(p.timer.warningTitle, { exact: true })).toHaveCount(1);
     const dialog = page.getByRole('alertdialog', { name: p.expired.title });
-    await expect(dialog).toBeVisible({ timeout: 90_000 });
+    await expect(dialog).toHaveCount(0); // not before the time is up
+    expect(submits).toEqual([]);
+    await page.clock.fastForward('01:00');
+    await expect(dialog).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(submits).toHaveLength(1);
     await dialog.getByRole('button', { name: p.expired.show }).click();

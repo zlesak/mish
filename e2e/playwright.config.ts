@@ -6,16 +6,30 @@
 // Projects: `warm-up-<browser>` signs alice and bart in once (in that browser) before anything else (old system #60: the first Keycloak login after
 // start is slow or discarded); `chromium` runs every spec, `firefox` and `webkit` the specs tagged @cross-browser (shell
 // navigation, MF-06, the 3D scene: what differs between engines); `<browser>-bdd` runs the Czech features (sign-in and
-// roles) in every browser; `perf` runs alone after
-// `chromium` (LCP/CLS on a quiet machine; Chromium only, network emulation and LCP need the DevTools protocol).
+// roles) in every browser; `perf` measures LCP/CLS on a quiet machine (Chromium only, network emulation and LCP need the
+// DevTools protocol), in two halves perf-a and perf-b (#336, lib/perf-split.ts): locally after `chromium` and one half
+// after the other (perf-b depends on perf-a; one perf test at a time, as the single serial project before), on CI one
+// half per job on its own stack (E2E_PERF_ALONE=1 E2E_PERF_HALF=1), so nothing in the suite waits for perf.
+// Before perf (as before #336) nothing stops a later project such as chromium-bdd from running next to it locally.
+// CI (#336): the chromium suite runs in three shards (`--shard=N/3`, each on its own runner and stack); the shards and
+// perf write a blob report each (E2E_BLOB=<name>) and the job `E2E (chromium)` merges them into the one HTML/JUnit/JSON
+// report of the run (merge.config.ts).
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { defineBddConfig } from 'playwright-bdd';
+import { PERF_A } from './lib/perf-split';
 
 export const RELEASE_PORT = 6010;
 /** The compose stack's browser-facing URL; unset = local release server. */
 const stack = process.env['BASE_URL'];
 const ci = !!process.env['CI'];
+/** A part of a CI run (a chromium shard, perf): one blob report `<E2E_BLOB>.zip` for `playwright merge-reports`
+ * (merge.config.ts) instead of the reports. */
+const blob = process.env['E2E_BLOB'];
+/** perf without the suite: only the warm-up (sign-ins, seed) before it, not the whole `chromium` project. */
+const perfAlone = !!process.env['E2E_PERF_ALONE'];
+/** One perf half on its own (CI: a job per half, its own stack): perf-b does not wait for perf-a. */
+const perfHalf = !!process.env['E2E_PERF_HALF'];
 
 // Generates .features-gen/ from the Czech feature files (TS-02); `pnpm e2e` runs bddgen first. playwright-bdd needs
 // its generated tests in a project whose testDir is this output, hence a `<browser>-bdd` project next to each browser.
@@ -46,12 +60,14 @@ export default defineConfig({
   workers: Number(process.env['E2E_WORKERS'] ?? 2),
   timeout: 60_000,
   expect: { timeout: ci ? 15_000 : 10_000 },
-  reporter: [
-    ['list'],
-    ['html', { open: 'never', outputFolder: 'playwright-report' }],
-    ['junit', { outputFile: 'test-results/junit.xml' }],
-    ['json', { outputFile: 'test-results/results.json' }],
-  ],
+  reporter: blob
+    ? [['list'], ['blob', { outputDir: 'blob-report', fileName: `${blob}.zip` }]]
+    : [
+        ['list'],
+        ['html', { open: 'never', outputFolder: 'playwright-report' }],
+        ['junit', { outputFile: 'test-results/junit.xml' }],
+        ['json', { outputFile: 'test-results/results.json' }],
+      ],
   use: {
     baseURL: stack ?? `http://127.0.0.1:${RELEASE_PORT}`,
     // The compose stack has a self-signed certificate.
@@ -96,12 +112,25 @@ export default defineConfig({
       grepInvert: notOnLocalServer,
       dependencies: stack ? ['warm-up-chromium'] : [],
     },
-    {
-      name: 'perf',
+    // perf in two halves of about the same length (#336, lib/perf-split.ts; on CI one job and one stack each,
+    // `E2E (perf 1/2)` and `2/2`): perf-a takes the tests whose titles match PERF_A, perf-b every other perf test, so
+    // together they are exactly specs/perf.spec.ts and a new perf test lands in perf-b. Run together (`--project=perf`,
+    // `pnpm e2e`), perf-b waits for perf-a, so one perf test measures at a time; as with the serial project before, a
+    // failure in perf-a skips the rest. `perf` has no tests of its own and runs both halves. Thresholds and p75 live
+    // in the spec and lib/vitals.ts, not here.
+    ...(['perf-a', 'perf-b'] as const).map((name) => ({
+      name,
       use: chromium,
       testMatch: /specs\/perf\.spec\.ts$/,
-      grepInvert: notOnLocalServer,
-      dependencies: ['chromium'],
+      ...(name === 'perf-a' ? { grep: PERF_A } : {}),
+      grepInvert: [...(name === 'perf-b' ? [PERF_A] : []), ...(notOnLocalServer ? [notOnLocalServer] : [])],
+      dependencies:
+        name === 'perf-b' && !perfHalf ? ['perf-a'] : perfAlone ? (stack ? ['warm-up-chromium'] : []) : ['chromium'],
+    })),
+    {
+      name: 'perf',
+      testMatch: /^$/,
+      dependencies: ['perf-a', 'perf-b'],
     },
   ],
   webServer: stack

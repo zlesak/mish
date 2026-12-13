@@ -7,15 +7,18 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 # - images:   mish-app and mish-web built **once per run** exactly as infra/deploy/build-images.sh builds them, checked
 #             (non-root, commit label, no package manager, release.json, config refusal; formerly images.yml) and handed
 #             to the other jobs as an artifact, so nothing builds them a second time for this commit.
-# - e2e:      one job per engine on its own stack, in parallel. A PR runs chromium: the whole suite (BDD sign-in and
-#             roles, sweeps over every route: axe, title/h1, security headers; MF-01 network checks, route budgets),
-#             then the perf project (LCP/CLS on the reference network, alone) and the k6 smoke. firefox and webkit
+# - e2e:      every engine on its own stack, in parallel (#336). A PR runs chromium: the whole suite (BDD sign-in and
+#             roles, sweeps over every route: axe, title/h1, security headers; MF-01 network checks, route budgets) in
+#             three shards `E2E (chromium 1/3)` … `3/3`, perf (LCP/CLS on the reference network) in two halves alone
+#             on their own stacks, `E2E (perf 1/2)` (then the k6 smoke) and `2/2`, and `E2E (chromium)`, the one
+#             required check, which merges their reports and is green only when all of them are. firefox and webkit
 #             (the Czech features and the @cross-browser specs, where the engines differ) run when dispatched: nightly
 #             on main together with chromium (PR runs test heads, the night tests the merged main), for the PR label
 #             `full-ci` (full-ci.yml) or by hand. A red run on main opens an issue (ci-alert.yml).
 # - scan:     trivy gate and SBOM of the same images (W15, #94; formerly a second build in security-scan.yml). On a PR
 #             only when the images' inputs change (tools/ci/full-ci-plan.mjs scan), weekly for new CVEs, when dispatched.
-# Reports (HTML, JUnit, JSON, route budgets, vitals) are uploaded per engine. Runtime target ≤ 15 min (W14 report).
+# Reports (HTML, JUnit, JSON, route budgets, vitals) are uploaded per engine (chromium: one merged report). Target: a PR
+# waits ≤ 13 min (images + the longest chromium part, #336).
 # Because of paths-ignore (= DOCS in tools/ci/full-ci-plan.mjs, tested), a docs-only PR reports no e2e checks; the
 # merge guard derives the expected checks from the changed files (tools/ci/expected-checks.mjs).
 on:
@@ -40,6 +43,11 @@ on:
         description: Trivy gate and SBOM of the images
         type: boolean
         default: true
+      workers:
+        description: Playwright workers per chromium shard (E2E_WORKERS); 2 unless trying 3 (docs/runbooks/ci.md)
+        type: choice
+        options: ['2', '3']
+        default: '2'
 
 permissions:
   contents: read
@@ -61,6 +69,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       browsers: ${{ steps.plan.outputs.browsers }}
+      chromium: ${{ steps.plan.outputs.chromium }}
+      engines: ${{ steps.plan.outputs.engines }}
       scan: ${{ steps.plan.outputs.scan }}
     steps:
       - uses: actions/checkout@v7
@@ -94,9 +104,16 @@ jobs:
               jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
               scan="$SCAN" ;;
           esac
-          echo "browsers=$browsers scan=$scan"
-          echo "browsers=$browsers" >> "$GITHUB_OUTPUT"
-          echo "scan=$scan" >> "$GITHUB_OUTPUT"
+          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: one job per other engine.
+          chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
+          engines="$(jq -c 'map(select(. != "chromium"))' <<<"$browsers")"
+          echo "browsers=$browsers chromium=$chromium engines=$engines scan=$scan"
+          {
+            echo "browsers=$browsers"
+            echo "chromium=$chromium"
+            echo "engines=$engines"
+            echo "scan=$scan"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - name: Version
         id: version
@@ -170,16 +187,209 @@ jobs:
           path: ${{ runner.temp }}/mish-*.tar
           retention-days: 1
 
+  # The chromium suite (chromium + chromium-bdd) in three shards, each on its own runner and stack (#336; three, not
+  # two: Playwright splits by test count and two shards leave the slow tests in one of them, docs/runbooks/ci.md). Each
+  # writes a blob report; the job `E2E (chromium)` below merges them. E2E_WORKERS: 2 (old system: a runner also hosts
+  # the stack); dispatch with `workers: 3` to try three (docs/runbooks/ci.md).
+  chromium:
+    name: E2E (chromium ${{ matrix.shard }}/3)
+    needs: images
+    if: needs.images.outputs.chromium == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      CI: 'true'
+      VERSION: ${{ needs.images.outputs.version }}
+      BASE_URL: https://localhost:9543
+      E2E_WORKERS: ${{ inputs.workers || '2' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/images
+      - name: Load the release images
+        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
+      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
+        run: e2e/scripts/stack.sh up "$VERSION"
+      - name: Playwright browser
+        run: pnpm --filter @mish/e2e exec playwright install --with-deps chromium
+      - name: E2E suite (chromium, shard ${{ matrix.shard }}/3)
+        run: |
+          echo "workers: $E2E_WORKERS"
+          pnpm --filter @mish/e2e exec bddgen
+          pnpm --filter @mish/e2e exec playwright test --project=chromium --project=chromium-bdd --shard=${{ matrix.shard }}/3
+        env:
+          RELEASE_DIR: release/${{ env.VERSION }}
+          E2E_BLOB: chromium-${{ matrix.shard }}
+      - name: Stack logs on failure
+        if: failure()
+        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
+      - name: Upload the shard's blob report and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-part-chromium-${{ matrix.shard }}
+          path: |
+            e2e/blob-report/
+            e2e/test-results/
+          retention-days: 1
+      - name: Stack down
+        if: always()
+        run: e2e/scripts/stack.sh down
+
+  # LCP/CLS of every route (TS-06) in two halves (projects perf-a and perf-b, e2e/playwright.config.ts), each alone on
+  # its own stack, parallel to the shards: nothing waits for perf and no other test loads the machine while it measures
+  # (#336). Part 1 then runs the k6 smoke on its stack, after the measurements (only there).
+  perf:
+    name: E2E (perf ${{ matrix.part }}/2)
+    needs: images
+    if: needs.images.outputs.chromium == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      CI: 'true'
+      VERSION: ${{ needs.images.outputs.version }}
+      BASE_URL: https://localhost:9543
+      PERF_PROJECT: ${{ matrix.part == 1 && 'perf-a' || 'perf-b' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/images
+      - name: Load the release images
+        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
+      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
+        run: e2e/scripts/stack.sh up "$VERSION"
+      - name: Playwright browser
+        run: pnpm --filter @mish/e2e exec playwright install --with-deps chromium
+      - name: Perf (warm-up, then ${{ env.PERF_PROJECT }} alone)
+        run: |
+          pnpm --filter @mish/e2e exec bddgen
+          pnpm --filter @mish/e2e exec playwright test "--project=$PERF_PROJECT"
+        env:
+          RELEASE_DIR: release/${{ env.VERSION }}
+          E2E_PERF_ALONE: '1'
+          E2E_PERF_HALF: '1'
+          E2E_BLOB: perf-${{ matrix.part }}
+      - name: k6 smoke
+        if: matrix.part == 1
+        run: >-
+          docker run --rm --network host -v "$PWD/perf:/perf:ro" -e BASE_URL="$BASE_URL"
+          grafana/k6:1.0.0 run --quiet /perf/smoke.js
+      - name: Stack logs on failure
+        if: failure()
+        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
+      - name: Upload the blob report and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-part-perf-${{ matrix.part }}
+          path: |
+            e2e/blob-report/
+            e2e/test-results/
+          retention-days: 1
+      - name: Stack down
+        if: always()
+        run: e2e/scripts/stack.sh down
+
+  # The one check `E2E (chromium)` (branch ruleset, tools/ci/expected-checks.mjs): green only when all shards and both
+  # perf halves are. It merges their blob reports into the run's one report (artifact e2e-chromium: HTML, JUnit, JSON;
+  # the parts' own results, vitals and budgets under test-results/<part>/). Not skipped when a part fails (the check must be red),
+  # and on a PR not skipped when the images fail either (a skipped required check counts as passed).
   e2e:
+    name: E2E (chromium)
+    needs: [images, chromium, perf]
+    if: ${{ !cancelled() && (needs.images.outputs.chromium == 'true' || (github.event_name == 'pull_request' && needs.images.result != 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        if: needs.images.outputs.chromium == 'true'
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6
+        if: needs.images.outputs.chromium == 'true'
+      - uses: actions/setup-node@v7
+        if: needs.images.outputs.chromium == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: needs.images.outputs.chromium == 'true'
+      - uses: actions/download-artifact@v7
+        if: needs.images.outputs.chromium == 'true'
+        with:
+          pattern: e2e-part-*
+          path: ${{ runner.temp }}/parts
+      - name: Merge the reports of the shards and perf
+        if: needs.images.outputs.chromium == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p e2e/blob-reports e2e/test-results
+          for part in "$RUNNER_TEMP"/parts/e2e-part-*; do
+            name="${part##*/e2e-part-}"
+            cp "$part"/blob-report/*.zip e2e/blob-reports/ 2>/dev/null || echo "::warning title=e2e report::no blob report from $name"
+            if [ -d "$part/test-results" ]; then cp -R "$part/test-results" "e2e/test-results/$name"; fi
+          done
+          ls -l e2e/blob-reports
+          if compgen -G 'e2e/blob-reports/*.zip' >/dev/null; then
+            cd e2e && pnpm exec playwright merge-reports --config merge.config.ts blob-reports
+          fi
+      - name: Upload report
+        if: needs.images.outputs.chromium == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-chromium
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+      - name: Shards and perf passed
+        env:
+          IMAGES: ${{ needs.images.result }}
+          SHARDS: ${{ needs.chromium.result }}
+          PERF: ${{ needs.perf.result }}
+        run: |
+          echo "images=$IMAGES shards=$SHARDS perf=$PERF"
+          [ "$IMAGES" = success ] && [ "$SHARDS" = success ] && [ "$PERF" = success ]
+
+  # firefox and webkit (dispatched: nightly, the label full-ci, by hand): one job per engine on its own stack.
+  engines:
     name: E2E (${{ matrix.browser }})
     needs: images
-    if: needs.images.outputs.browsers != '[]'
+    if: needs.images.outputs.engines != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ fromJSON(needs.images.outputs.browsers) }}
+        browser: ${{ fromJSON(needs.images.outputs.engines) }}
     env:
       CI: 'true'
       VERSION: ${{ needs.images.outputs.version }}
@@ -206,17 +416,10 @@ jobs:
         run: pnpm --filter @mish/e2e exec playwright install --with-deps ${{ matrix.browser }}
       - name: E2E suite (${{ matrix.browser }})
         run: |
-          projects=(--project=${{ matrix.browser }} --project=${{ matrix.browser }}-bdd)
-          [ "${{ matrix.browser }}" = chromium ] && projects+=(--project=perf)
           pnpm --filter @mish/e2e exec bddgen
-          pnpm --filter @mish/e2e exec playwright test "${projects[@]}"
+          pnpm --filter @mish/e2e exec playwright test --project=${{ matrix.browser }} --project=${{ matrix.browser }}-bdd
         env:
           RELEASE_DIR: release/${{ env.VERSION }}
-      - name: k6 smoke
-        if: matrix.browser == 'chromium'
-        run: >-
-          docker run --rm --network host -v "$PWD/perf:/perf:ro" -e BASE_URL="$BASE_URL"
-          grafana/k6:1.0.0 run --quiet /perf/smoke.js
       - name: Stack logs on failure
         if: failure()
         run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true

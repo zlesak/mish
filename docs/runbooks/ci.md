@@ -27,7 +27,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **CI** `Secret scan (KD-05)` | ano | | | | | ano |
 | **CI** `Dependency review` | ano (`pnpm audit` blokuje, jen když PR mění závislosti) | | | | | |
 | **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací | | ano | ano | ano | |
-| **E2E** `E2E (chromium)` (celá sada, perf, k6) | ano, kromě PR jen s dokumentací | | ano (po změně kódu; sloučený `main`) | | ručně (výchozí vstup) | |
+| **E2E** `E2E (chromium 1/3)` … `E2E (chromium 3/3)` (sada chromium + chromium-bdd ve třech shardech), `E2E (perf 1/2)`, `E2E (perf 2/2)` (perf ve dvou polovinách, každá sama na vlastním stacku; k6 smoke jen po 1/2), `E2E (chromium)` (souhrn: spojený report, zelený jen se zelenými shardy a oběma polovinami perf; povinný check) | ano, kromě PR jen s dokumentací | | ano (po změně kódu; sloučený `main`) | | ručně (výchozí vstup) | |
 | **E2E** `E2E (firefox)`, `E2E (webkit)` | | | ano (po změně kódu) | | ano | |
 | **E2E** `Release images (mish-app, mish-web) and SBOM` (trivy + SBOM našich image) | | `infra/**`, `.dockerignore`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.trivyignore.yaml`, `e2e.yml` | | ano | ano | |
 | **MF checks** `Release build and MF-01` | | shell, models, chapters, `packages/**`, mf-config, turbo, závislosti | | | | |
@@ -49,7 +49,15 @@ Každý workflow má i vlastní soubor workflow ve svém filtru cest, takže zm�
 
 - **E2E**: image `mish-app` a `mish-web` se staví jednou v jobu `Release images`, zkontrolují (non-root, label commitu,
   žádný správce balíčků, `release.json`, odmítnutí špatné konfigurace) a jako artefakt jdou do e2e i do trivy. Chromium
-  pokrývá celou sadu včetně sweepů, axe, rozpočtů a perf; Firefox a WebKit spouštějí jen české featury a
+  pokrývá celou sadu včetně sweepů, axe, rozpočtů a perf: od #336 ve **třech shardech** (`--shard=N/3`, každý na
+  vlastním runneru s vlastním stackem) a perf ve **dvou souběžných jobech** `E2E (perf 1/2)` a `2/2`, každý s
+  vlastním stackem (projekty `perf-a` a `perf-b` v `e2e/playwright.config.ts`, `E2E_PERF_HALF=1`: perf-a vybírá testy podle názvu, perf-b
+  bere všechny ostatní, takže dohromady jsou přesně `specs/perf.spec.ts`; prahy a p75 beze změny). Měření nezatěžují
+  jiné testy a nic na ně nečeká; k6 smoke běží jen v `E2E (perf 1/2)`, po měření. Job `E2E (chromium)` je jediný povinný check
+  (ruleset i `expected-checks` beze změny jména): počká na shardy a obě poloviny perf, spojí jejich blob reporty
+  (`playwright merge-reports`, `e2e/merge.config.ts`) do jednoho HTML/JUnit/JSON reportu v artefaktu `e2e-chromium`
+  (výsledky, vitals a rozpočty částí v `test-results/<část>/`) a je zelený, jen když jsou zelené všechny; na PR
+  zčervená i při selhání image (přeskočený povinný check by GitHub bral jako splněný). Firefox a WebKit spouštějí jen české featury a
   `@cross-browser` specy, kde se enginy liší; ty stačí ověřit v noci a se štítkem `full-ci` (RISKY PR). Push na
   `main` e2e neopakuje, ale **noc pouští všechny tři prohlížeče nad sloučeným `main`**: běh PR testuje head větve,
   ne sloučení s `main`, a dva zelené PR spolu můžou `main` rozbít.
@@ -114,7 +122,10 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | CI `Lint, typecheck, test, build` (PR affected / `main` s cache) | 100–370 s |
 | CI `Secret scan`, `Dependency review` | ~10 s |
 | E2E `Release images` (build s cache, kontroly, `docker save`) | 200–270 s |
-| E2E `E2E (chromium)` | ~495 s |
+| E2E `E2E (chromium)` (do #336 celá sada + perf + k6 v jednom jobu; 13 PR 13. 12. 2026) | medián 19,6 min, max 22,3 min (sada 1179 s, stack 76 s) |
+| E2E `E2E (chromium 1/3)` / `2/3` / `3/3` (#336, odhad z dob testů běhu 49160004179, 2 workery) | ~2,5 min režie (stack, prohlížeč) + ~3,5 / ~4,8 / ~5,4 min sada |
+| E2E `E2E (perf 1/2)` / `2/2` (#336, odhad; perf-a: M2 přihlášeně, přehled, první model; perf-b: každá routa, M3) | ~2,5 min režie + warm-up ~0,3 min + ~2,8 / ~2,9 min perf (+ ~0,5 min k6 v 1/2) ≈ ~6,2 / ~5,8 min |
+| E2E `E2E (chromium)` souhrn (#336) | ~1 min (instalace, `merge-reports`) |
 | E2E `E2E (firefox)` / `E2E (webkit)` | ~250 s |
 | E2E `… and SBOM` (trivy + syft, bez buildu) | ~150 s |
 | Storybook / viewer / content | 340–420 / ~105 (+ ~20 s WebKit od #319, odhad z lokálního běhu) / ~100 s |
@@ -122,11 +133,40 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | Backup and restore | 170–190 s |
 | MF checks, Spectral, matice | ~40–60 s |
 
-Wall time PR: ~13–15 min (CI a e2e běží souběžně; e2e = image ~4 min + Chromium ~8 min). Se štítkem `full-ci`
+Wall time PR: do #336 ~25 min (image ~4,5 min + `E2E (chromium)` ~20 min). Od #336 odhad ~13,5 min: image ~4,5 min +
+nejdelší část ~7,9 min (`E2E (chromium 3/3)`) + souhrn ~1 min; cíl ≤ 13 min. Perf v jednom jobu by trval ~9 min
+(5,7 min testů sériově + warm-up + stack + k6) a čekání by určoval on (~14,5 min), proto je rozdělený na dvě
+poloviny (~6,2 a ~5,8 min).
+
+Proč tři shardy (#336, odhad stejným modelem nad během 49160004179, 2 workery na shard; součet testů / sada / job):
+
+| Rozvržení | Shardy | Nejdelší job |
+|---|---|---|
+| 2 shardy, pořadí projektů chromium, chromium-bdd | 131 testů 10,0 / 5,3 / ~7,8 min; 130 testů 15,4 / 8,0 / ~10,5 min | ~10,5 min |
+| 2 shardy, chromium-bdd první | 131 testů 11,6 / 6,1 / ~8,6 min; 130 testů 13,8 / 7,2 / ~9,7 min | ~9,7 min |
+| **3 shardy, chromium, chromium-bdd (zvoleno)** | 87 testů 6,4 / 3,5 / ~6,0 min; 87 testů 8,9 / 4,8 / ~7,3 min; 87 testů 10,1 / 5,4 / ~7,9 min | **~7,9 min** |
+| 3 shardy, chromium-bdd první | 87 testů 8,0 / 4,3; 6,7 / 3,7; 10,7 / 5,7 min | ~8,2 min |
+
+Playwright dělí shardy podle počtu testů v pořadí projektů a souborů (soubory abecedně), ne podle doby; ze
+zdokumentovaných prostředků jde měnit jen počet shardů a pořadí projektů. Pořadí souborů by znamenalo přejmenovat
+specy a i dokonale vyvážené tři shardy (~8,5 min součtu, ~4,6 min sady) by ušetřily ≤ 1 min čekání PR. Váhy shardů (interní `PWTEST_SHARD_WEIGHTS`) se nepoužívají. Se štítkem `full-ci`
 přibude druhý build image v dispečovaném běhu (~4 min) a ~5 min Firefox/WebKit souběžně; `Full CI result` je hotové
 ~10–12 min po dispatchi (čeká na nejdelší běh, e2e). Minuty na standardních
 runnerech veřejného repozitáře se neúčtují; úložiště artefaktů veřejného repozitáře se také neúčtuje, přesto mají
 image (`release-images`) retenci 1 den a reporty e2e 14 dní.
+
+## Počet workerů na shard (zkouška 3, #336)
+
+Workery řídí `E2E_WORKERS` (`e2e/playwright.config.ts`, výchozí 2: runner nese i stack). Zkouška tří: Actions →
+**E2E** → Run workflow na zvolené větvi, `browsers` = `chromium`, `scan` vypnout, `workers` = `3` (jen shardy; perf
+běží sériově, Firefox a WebKit s výchozími 2). Ponechat 3 jen tehdy, když **≥ 3 běhy po sobě** projdou bez flaky
+testu (report `E2E (chromium)`, záložka Flaky; retry na CI je 1) a bez zpomalení stacku (doby jednotlivých testů v
+reportu a logy stacku proti běhu se 2). Jinak zůstávají 2 a výsledek se zapíše sem. Odhad z dob testů: 3 workery
+se 3 shardy ~2,6 / ~3,2 / ~3,6 min sady (bez zpomalení stacku); nejdelší job by pak byl ~6,4 min (shard 3/3; `E2E (perf 1/2)` ~6,2 min), čekání PR ~12 min.
+
+| Datum | Běhy | Výsledek |
+|---|---|---|
+| – | – | zkouška zatím neproběhla; výchozí 2 |
 
 ## Nastavení veřejného repozitáře
 

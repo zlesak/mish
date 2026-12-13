@@ -10,13 +10,23 @@ import {
   expectedChecks,
   filesFromJson,
   fullCiChecks,
+  jobNames,
   readWorkflow,
   workflowFiles,
 } from '../expected-checks.mjs';
 
 const script = path.resolve(import.meta.dirname, '../expected-checks.mjs');
 const BASE = ['Lint, typecheck, test, build', 'Secret scan (KD-05)', 'Dependency review'];
-const E2E = ['Release images', 'E2E (chromium)'];
+// #336: three chromium shards and two perf halves in parallel; `E2E (chromium)` sums them up (the check of the branch ruleset).
+const E2E = [
+  'Release images',
+  'E2E (chromium 1/3)',
+  'E2E (chromium 2/3)',
+  'E2E (chromium 3/3)',
+  'E2E (perf 1/2)',
+  'E2E (perf 2/2)',
+  'E2E (chromium)',
+];
 const SCAN = 'Release images (mish-app, mish-web) and SBOM';
 const checks = (...files: string[]) => expectedChecks(files).checks;
 
@@ -79,6 +89,28 @@ describe('expected checks of a PR', () => {
     expect(result).toEqual([...BASE, ...E2E, 'Full CI result']);
     for (const dispatched of ['E2E (firefox)', 'E2E (webkit)', 'Dispatch full CI'])
       expect(result).not.toContain(dispatched);
+  });
+
+  it('the one required e2e check stays `E2E (chromium)`, the job that needs the shards and perf (#336)', () => {
+    const jobs = readWorkflow('e2e.yml').jobs as Record<string, { name?: string; needs?: string[] }>;
+    const named = Object.entries(jobs).filter(([, job]) => job.name === 'E2E (chromium)');
+    expect(named.map(([key]) => key)).toEqual(['e2e']);
+    expect(named[0]![1].needs).toEqual(expect.arrayContaining(['chromium', 'perf']));
+  });
+
+  it('job names fill in every matrix variable: the engines of the run, other keys from the literal list', () => {
+    const job = { name: 'X (${{ matrix.browser }} ${{ matrix.shard }}/2)', strategy: { matrix: { shard: [1, 2] } } };
+    expect(jobNames(job, 'x', ['chromium', 'webkit'])).toEqual([
+      'X (chromium 1/2)',
+      'X (chromium 2/2)',
+      'X (webkit 1/2)',
+      'X (webkit 2/2)',
+    ]);
+    expect(jobNames({ name: 'Plain' }, 'p', ['chromium'])).toEqual(['Plain']);
+    expect(jobNames({}, 'key', ['chromium'])).toEqual(['key']);
+    expect(() =>
+      jobNames({ name: 'Y (${{ matrix.shard }})', strategy: { matrix: { shard: '${{ x }}' } } }, 'y', []),
+    ).toThrow(/not a literal list/);
   });
 
   it('a change of the CI itself requires full-ci (fullCiRequired), other PRs do not', () => {
@@ -187,10 +219,10 @@ describe('agreement with the workflows', () => {
     const jobs = workflowFiles().flatMap((file) => {
       const workflow = readWorkflow(file);
       if (!('pull_request' in workflow.on) || file === 'full-ci.yml') return [];
-      return Object.entries(workflow.jobs).map(([key, job]) => job.name ?? key);
+      return Object.entries(workflow.jobs).flatMap(([key, job]) => jobNames(job, key, ['chromium']));
     });
     for (const job of jobs) {
-      expect(all, job).toContain(job.replace('${{ matrix.browser }}', 'chromium'));
+      expect(all, job).toContain(job);
     }
   });
 });

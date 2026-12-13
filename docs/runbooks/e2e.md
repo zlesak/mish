@@ -13,12 +13,12 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 | `features/modely.feature`, `specs/models-*.spec.ts` | modely (M2-7): nahrání OBJ+JPG+CSV a publikování, student vybere oblast, koncept student nevidí, cizí model (server 403), EICAR zablokován s auditem, vypršení přihlášení při nahrávání, konflikty souborů, filtry v URL, smazání s výčtem kapitol, LCP výpisu učitelky | feature, EICAR, přihlášení a konflikty všechny tři; ostatní Chromium |
 | `features/prihlaseni.feature` | přihlášení a role (alice učitel, bart student), 403, obnovení relace po reloadu, odhlášení, chybné jméno nebo heslo = chyba přihlášení (ne timeout; zkouší se na neexistujícím jménu, aby Keycloak nezamkl alici ani barta), tokeny mimo Web Storage | všechny tři |
 | `specs/sweep.spec.ts` | **všechny routy ze seznamů aplikací** (`apps/shell/src/paths.ts` + `apps/<remote>/src/routes.ts`, sestavené v `e2e/lib/route-list.ts`) pro anonyma, alici a barta; odkazy stránek a menu účtu jako doplněk. Selže, když routa ze seznamu nebyla navštívená, nebo když odkaz vede na routu, kterou žádný seznam nezná. Na každé stránce: jeden `h1`, titulek „`h1` – MISH“ unikátní (kromě sdílených stránek 404 a 403), axe 0 serious/critical, každý obrázek obsahu (`main figure img`) s neprázdným `alt` (axe bere `alt=""` jako dekoraci; seed kapitola obrázek má, M2-14), 0 porušení CSP, scéna vykreslená **s texturou**. Bezpečnostní hlavičky všech odpovědí aplikace (CSP, `frame-ancestors 'none'` kromě `/auth-callback.*`, XFO, HSTS, nosniff, Referrer-Policy, Permissions-Policy) | Chromium |
-| `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)); **M2-14:** všechny routy M2 přihlášeně nad seed daty (alice každou včetně úprav, bart výpisy a detaily), **M3-12:** všechny routy kvízů přihlášeně (alice nad seed kvízem, bart výpis, detail, Moje výsledky, start pokusu a výsledek nad kvízem a pokusem vytvořeným pro běh) a první zobrazení seed modelu (otevření detailu → scéna s texturou) < 5 s p75 na síti 50 Mbit/s a 20 ms; LCP se čte až po nahlášení záznamu (`readVitals`, viz Flaky testy) | Chromium (projekt `perf`, běží sám po ostatních) |
+| `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)); **M2-14:** všechny routy M2 přihlášeně nad seed daty (alice každou včetně úprav, bart výpisy a detaily), **M3-12:** všechny routy kvízů přihlášeně (alice nad seed kvízem, bart výpis, detail, Moje výsledky, start pokusu a výsledek nad kvízem a pokusem vytvořeným pro běh) a první zobrazení seed modelu (otevření detailu → scéna s texturou) < 5 s p75 na síti 50 Mbit/s a 20 ms; LCP se čte až po nahlášení záznamu (`readVitals`, viz Flaky testy) | Chromium (projekt `perf` = poloviny `perf-a` a `perf-b`; lokálně po projektu `chromium` a poloviny po sobě, `perf-b` až po `perf-a`, takže měří vždy jeden test; v CI ve dvou jobech `E2E (perf 1/2)` a `2/2`, každý s vlastním stackem, #336) |
 | `specs/scene.spec.ts` | `three` a prohlížeč scény stažené jednou i při přechodu mezi scénami obou remotů (MF-01 v síťovém logu); scéna v každém prohlížeči (bez WebGL 2 náhradní hláška) | Chromium; scéna všechny tři |
 | `specs/budgets.spec.ts` | rozpočty MF-05 po routách (z map chunků vydání) | Chromium |
 | `specs/shell.spec.ts`, `navigation.spec.ts` | navigace, MF-06, líné menu, toasty, písma, CSP hashe React Aria, 404 | Chromium; navigace, MF-06, menu všechny tři |
 | `specs/chapter-crud.spec.ts`, `chapters-list.spec.ts`, `admin-redirect.spec.ts` | **M2-14 (F13, staré specy):** smazání kapitoly z editoru (zmizí z výpisu, API i z použití modelu; CH-009 bez kvízů), ořezání hledaného textu a řazení výpisu (SRC-013/016/018), student na každé stránce učitele (`/models/novy`, `/chapters/novy`, úprava modelu i kapitoly) dostane 403 s důvodem | Chromium |
-| `features/kvizy-*.feature`, `specs/quiz-editor.spec.ts`, `specs/quiz-network.spec.ts`, `specs/quiz-security.spec.ts` | **M3 (kvízy):** tvorba všech šesti typů a Kontrola (M3-8), výpis a publikování (M3-7), vyplnění po jedné otázce, pokračování po zavření okna, mobil, skutečný 1min pokus (automatické odeslání a uzavření serverem) a síťové S1/S3/R47/R51 (M3-9), výsledky a přehled (M3-10); **M3-12** ochrana klíče přes API na nasazeném image: kanárek i názvy polí klíče v žádné odpovědi studentovi, 8 položek řazení a pravý sloupec nikdy v autorském pořadí, cizí výsledek pro barta i danu 403/404 | Chromium |
+| `features/kvizy-*.feature`, `specs/quiz-editor.spec.ts`, `specs/quiz-network.spec.ts`, `specs/quiz-security.spec.ts` | **M3 (kvízy):** tvorba všech šesti typů a Kontrola (M3-8), výpis a publikování (M3-7), vyplnění po jedné otázce, pokračování po zavření okna, mobil, 1min pokus (automatické odeslání stránkou na hodinách Playwrightu `page.clock`, uzavření serverem na skutečném čase) a síťové S1/S3/R47/R51 (M3-9), výsledky a přehled (M3-10); **M3-12** ochrana klíče přes API na nasazeném image: kanárek i názvy polí klíče v žádné odpovědi studentovi, 8 položek řazení a pravý sloupec nikdy v autorském pořadí, cizí výsledek pro barta i danu 403/404 | Chromium |
 | `specs/release-stack.spec.ts` | M1 exit (W11): vydání = commit z `/api/health`, `/api/ping`, PKCE přihlášení alice/bart a token přijatý API | Chromium, jen `@stack` |
 | `perf/smoke.js` | k6 smoke (3 VU, 30 s): shell, `remoteEntry`, `/api/health`, discovery Keycloaku; prahy jen „vše prošlo“ | – |
 | `perf/k6/{exam,zones,bulkhead,search-cap}.js` | **M3-11 (#130), ručně a exkluzivně:** zkouškové (300 VU), kalibrace zón nginx, bulkhead proti 150 MB, měření nestránkovaného hledání; prahy z [nfr.md](../nfr.md) – viz „Zátěž k6“ níže | – |
@@ -62,6 +62,19 @@ BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> \
 e2e/scripts/stack.sh down                    # vždy; smaže i svazky
 ```
 
+Lokálně čeká `perf` na celý projekt `chromium`; `--project=perf` (i `pnpm e2e`) pustí obě poloviny **po sobě**:
+`perf-b` závisí na `perf-a`, takže měří vždy jeden test jako dřív jediný sériový projekt (a selhání v `perf-a`
+přeskočí `perf-b`, jako dřív sériový režim přeskočil zbytek). Projekt `perf` sám testy nemá. Jako dřív může vedle perf
+lokálně běžet jiný projekt, který na `chromium` nečeká (`chromium-bdd`); pro čisté měření pusť perf zvlášť. Jen perf
+bez sady: `E2E_PERF_ALONE=1 … playwright test --project=perf` (před ním jen warm-up: přihlášení a seed; poloviny dál po
+sobě). Jedna polovina samostatně jako job `E2E (perf 1/2)` / `2/2` v CI: `E2E_PERF_ALONE=1 E2E_PERF_HALF=1 …
+--project=perf-a` / `perf-b` (bez `E2E_PERF_HALF` by `--project=perf-b` pustil i `perf-a`). `perf-a` vybírá testy podle
+názvu (`PERF_A_TITLES` v `lib/perf-split.ts`, hlídá `lib/perf-split.test.ts`: přejmenovaný test perf-a test shodí),
+`perf-b` bere ostatní: nový perf test patří do `perf-b`, dokud se nepřidá do `PERF_A_TITLES`. Jeden shard jako v CI:
+`… playwright test --project=chromium --project=chromium-bdd --shard=1/3` (warm-up běží v každém shardu); s
+`E2E_BLOB=<jméno>` místo reportů jeden blob `blob-report/<jméno>.zip` a spojení
+`pnpm exec playwright merge-reports --config merge.config.ts <adresář se ziply>`.
+
 Stack má vlastní projekt `mishv1-e2e` a stav v `e2e/.stack/`, takže se svazky staging-like stacku nemíchá. Porty:
 testovací realm přijímá přesměrování klienta `mish-spa` jen na 9543 (staging-like) a 9443 (vývojový stack); když je
 9543 obsazený, `E2E_PORT=9443 e2e/scripts/stack.sh up <verze>` a `BASE_URL=https://localhost:9443`.
@@ -73,7 +86,13 @@ Bez stacku: `pnpm build:release`, potom `cd e2e && pnpm e2e` (server vydání na
 **Od varianty B ([ci.md](ci.md)) běží `e2e.yml` znovu na GitHubu:** Chromium na každém PR (kromě čistě
 dokumentačních), všechny tři prohlížeče v noci po změně `main` (nad sloučeným stavem) a Firefox a WebKit se štítkem
 `full-ci`. Měřeno na GitHubu (29. 11. 2026):
-`Release images` ~4 min, `E2E (chromium)` ~8 min, Firefox a WebKit ~4 min. Níže je historie z doby lokální brány.
+`Release images` ~4 min, `E2E (chromium)` ~8 min, Firefox a WebKit ~4 min. Do 13. 12. 2026 sada narostla:
+`E2E (chromium)` medián 19,6 min (max 22,3, limit 30; 13 PR), součet testů 32 min na 2 workerech (chromium 20,
+chromium-bdd 6,2, perf 5,7 min na konci). **Od #336:** tři shardy chromium + chromium-bdd (odhad ~3,5 / ~4,8 / ~5,4 min sady,
+3 × 87 testů + warm-up), perf souběžně ve dvou jobech (~2,8 a ~2,9 min testů) a test ASM-013/014 na `page.clock` (60 s → pár sekund);
+nejdelší testy jsou teď ty, které potřebují čas serveru (ASM-048 a 4. scénář `kvizy-offline.feature`, ~78 s), a
+sweep po personách (72 s a 60 s). Rozpis a zkouška 3 workerů: [ci.md](ci.md) „Doba běhu“ a „Počet workerů na shard“.
+Níže je historie z doby lokální brány.
 
 Od 29. 11. 2026 jsou těžké workflow na GitHubu vypnuté (šetření minut Actions) a celé CI včetně `e2e.yml` ve třech
 prohlížečích běží v **lokálním gate** (`mish-gate <PR>`, PLAN-M2 §8); merge bez jeho záznamu pro hlavu PR nejde.
