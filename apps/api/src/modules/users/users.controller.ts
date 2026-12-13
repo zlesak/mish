@@ -48,4 +48,21 @@ export class UsersController {
     }
     return (await this.users.searchStudents(parsed.data)).map(toStudentSummary);
   }
+
+  /**
+   * searchTeachers (user.search-teachers, teacher and admin; Po v1 CRS-024, R86, S7): teachers to add as course
+   * co-owners, the same narrow shape and bounds as searchStudents (id, name and login only, ≤ 20, no total).
+   */
+  @Get('teachers')
+  @Operation('searchTeachers')
+  async searchTeachers(@Query() raw: Record<string, unknown>): Promise<StudentSummaryView[]> {
+    const parsed = studentQuerySchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new ProblemException({
+        code: 'REQUEST_INVALID',
+        errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? 'q'), code: i.code.toUpperCase() })),
+      });
+    }
+    return (await this.users.searchTeachers(parsed.data)).map(toStudentSummary);
+  }
 }

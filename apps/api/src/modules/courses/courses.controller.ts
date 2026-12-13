@@ -1,0 +1,143 @@
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import {
+  CurrentPrincipal,
+  decide,
+  KIT_MATRIX,
+  ListFilter,
+  LoadedResource,
+  Operation,
+  ProblemException,
+  unwrap,
+  ZodBody,
+  type PendingFilter,
+  type PermissionMatrix,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
+import {
+  courseGrantInputSchema,
+  courseGrantLocation,
+  courseInputSchema,
+  courseListQuerySchema,
+  courseLocation,
+  courseUpdateSchema,
+  idSchema,
+  type CourseGrantInput,
+  type CourseGrantView,
+  type CourseInput,
+  type CourseUpdate,
+  type CourseView,
+} from './course';
+import { CourseLoader, type LoadedCourse } from './course.loader';
+import { CoursesService } from './courses.service';
+
+const loaded = (resource: ResourceFacts) => resource.entity as LoadedCourse;
+
+/**
+ * docs/api/course.yaml, courses (ADR 0009 R85, R86; PV-3). Enrollments stay `x-mish-status: planned` (R85, no route).
+ * Every route is a matrix operation; the loader feeds published, course-visible and course-owner.
+ */
+@Controller('courses')
+export class CoursesController {
+  constructor(
+    private readonly courses: CoursesService,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+  ) {}
+
+  @Get()
+  @Operation('listCourses', { filter: true })
+  list(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<{ total: number; page: number; elements: CourseView[] }> {
+    const parsed = courseListQuerySchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new ProblemException({
+        code: 'REQUEST_INVALID',
+        errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? ''), code: i.code.toUpperCase() })),
+      });
+    }
+    return this.courses.list(parsed.data, filter, principal);
+  }
+
+  @Post()
+  @Operation('createCourse', { idempotency: 'optional', audit: { action: 'course.create', entity: 'course' } })
+  async create(
+    @Body(new ZodBody(courseInputSchema)) body: CourseInput,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CourseView> {
+    const course = unwrap(await this.courses.create(body, principal));
+    res.setHeader('Location', courseLocation(course.id));
+    return course;
+  }
+
+  @Get(':courseId')
+  @Operation('getCourse', { load: CourseLoader })
+  get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): Promise<CourseView> {
+    const { course, readable } = loaded(resource);
+    return this.courses.detail(course, principal, readable);
+  }
+
+  /**
+   * The guard decides the edit itself (`course.edit-own` / `course.edit-others`); a change of `ownerIds` additionally
+   * needs `course.manage-owners` (Q15, CRS-024), decided here on the same facts, so the matrix stays the only rule.
+   */
+  @Put(':courseId')
+  @Operation('updateCourse', {
+    load: CourseLoader,
+    actions: ['course.edit-own', 'course.edit-others'],
+    audit: { action: 'course.update', entity: 'course' },
+  })
+  async update(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(courseUpdateSchema)) body: CourseUpdate,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<CourseView> {
+    const mayManageOwners = decide(this.matrix, ['course.manage-owners'], principal, resource).ok;
+    return unwrap(await this.courses.update(loaded(resource).course, body, principal, mayManageOwners));
+  }
+
+  @Delete(':courseId')
+  @HttpCode(204)
+  @Operation('deleteCourse', { load: CourseLoader, audit: { action: 'course.delete', entity: 'course' } })
+  async delete(@LoadedResource() resource: ResourceFacts): Promise<void> {
+    unwrap(await this.courses.delete(loaded(resource).course));
+  }
+
+  @Get(':courseId/access-grants')
+  @Operation('listCourseAccessGrants', { load: CourseLoader })
+  listGrants(@LoadedResource() resource: ResourceFacts): CourseGrantView[] {
+    return this.courses.listGrants(loaded(resource).course);
+  }
+
+  @Post(':courseId/access-grants')
+  @Operation('createCourseAccessGrant', {
+    load: CourseLoader,
+    idempotency: 'optional',
+    audit: { action: 'course.grant', entity: 'course' },
+  })
+  async createGrant(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(courseGrantInputSchema)) body: CourseGrantInput,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<CourseGrantView> {
+    const grant = unwrap(await this.courses.createGrant(loaded(resource).course, body, principal));
+    res.setHeader('Location', courseGrantLocation(grant.courseId, grant.id));
+    return grant;
+  }
+
+  @Delete(':courseId/access-grants/:grantId')
+  @HttpCode(204)
+  @Operation('deleteCourseAccessGrant', { load: CourseLoader, audit: { action: 'course.revoke', entity: 'course' } })
+  async deleteGrant(@LoadedResource() resource: ResourceFacts, @Param('grantId') grantId: string): Promise<void> {
+    const id = idSchema.safeParse(grantId);
+    if (!id.success) {
+      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'grantId', code: 'PATTERN' }] });
+    }
+    unwrap(await this.courses.deleteGrant(loaded(resource).course, id.data));
+  }
+}

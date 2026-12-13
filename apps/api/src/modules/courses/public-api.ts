@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { Principal } from '@mish/service-kit';
 import { visibleTo } from './access';
+import { CoursesService, type CourseStudentScope } from './courses.service';
 import { GroupsService } from './groups.service';
 
+export type { CourseStudentScope };
+
 /**
- * Public API of `courses` for other modules (AR-03, ADR 0007 R60). `chapters` reads group membership for the access
+ * Public API of `courses` for other modules (AR-03, ADR 0007 R60, ADR 0009 R87). `chapters` reads group membership for the access
  * condition `access-grant` (CRS-016: on every request, no cache across requests, S6) and checks the group of a new
  * chapter access grant. No authorization of its own beyond `grantableGroup` (the caller authorized its operation).
  */
@@ -22,12 +25,35 @@ export abstract class CoursesPublicApi {
    * one, so its name never reaches a teacher through a chapter's grant list.
    */
   abstract groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /**
+   * The current members of a group `viewer` may see (own group; an admin any), for the result filter by group (PV-5,
+   * R87, CRS-016); null = no such group or another teacher's (Q14 B: the caller answers 404).
+   */
+  abstract memberIdsOf(groupId: string, viewer: Principal): Promise<readonly string[] | null>;
+  /**
+   * The students a course is for (CRS-032, PV-5 result filter by course): users of its user grants and the current
+   * members of its group grants; `allAuthenticated` when a grant is "to all signed-in" (the filter does not narrow).
+   * null = no such course. No authorization: the caller checked `result.filter-course` (course owner / admin, R87).
+   */
+  abstract studentScopeOfCourse(courseId: string): Promise<CourseStudentScope | null>;
 }
 
 @Injectable()
 export class CoursesPublicApiImpl extends CoursesPublicApi {
-  constructor(private readonly groups: GroupsService) {
+  constructor(
+    private readonly groups: GroupsService,
+    private readonly courses: CoursesService,
+  ) {
     super();
+  }
+
+  async memberIdsOf(groupId: string, viewer: Principal): Promise<readonly string[] | null> {
+    const doc = await this.groups.get(groupId);
+    return doc === null || !visibleTo(doc, viewer) ? null : [...doc.memberIds];
+  }
+
+  studentScopeOfCourse(courseId: string): Promise<CourseStudentScope | null> {
+    return this.courses.studentScope(courseId);
   }
 
   groupIdsOf(sub: string): Promise<readonly string[]> {

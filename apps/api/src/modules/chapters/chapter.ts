@@ -70,6 +70,12 @@ export interface ChapterDocument {
   /** F18 / CH-023: optimistic locking, 1 for a new chapter, +1 on every write. */
   version: number;
   accessGrants: AccessGrantDocument[];
+  /**
+   * PV-3 (course-grants.ts): a counter every writer of inherited course grants bumps on each chapter it decides about,
+   * so two such transactions always conflict on the chapter (no write skew between a course event and an owner change).
+   * Not part of any view.
+   */
+  courseSync?: number;
 }
 
 /** At most this many direct grants per chapter: the grants live in the chapter document. */

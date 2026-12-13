@@ -1,0 +1,211 @@
+import { z } from 'zod';
+import { queryText } from '../../shared/query-text';
+import { idSchema, nameKey } from './group';
+
+/**
+ * Courses of the `courses` module (docs/api/course.yaml `/courses/**`, ADR 0003, ADR 0009 R85, R86; CRS-004…006,
+ * CRS-024…032). A course orders chapters and grants them in bulk; it carries no permission of its own: its grants are
+ * written out as inherited grants of its chapters by `chapters` (events CourseAccessGranted, CourseAccessRevoked,
+ * CourseChaptersChanged, CourseDeleted). Enrollments stay `x-mish-status: planned` (R85).
+ */
+export const COURSES_COLLECTION = 'courses_courses';
+/**
+ * One document per course owner, `{ _id: sub }`, written by every write that makes someone an owner (createCourse,
+ * updateCourse adding co-owners) in its transaction: concurrent writes for one owner conflict and are retried, so the
+ * CRS-031 count read after it includes the other's course (as GROUP_OWNERS_COLLECTION for groups, CRS-021).
+ */
+export const COURSE_OWNERS_COLLECTION = 'courses_course_owners';
+
+/** CRS-031: an owner has at most this many courses. */
+export const MAX_COURSES_PER_OWNER = 200;
+/** CRS-031, `chapterIds` maxItems: a course has at most this many chapters. */
+export const MAX_COURSE_CHAPTERS = 100;
+/**
+ * At most this many grants per course (as MAX_ACCESS_GRANTS of a chapter): each grant becomes an inherited grant of
+ * every chapter it reaches, and `chapters` keeps them all in one projection document.
+ */
+export const MAX_COURSE_GRANTS = 500;
+/** `Course.ownerIds`: no bound in the contract; a course is shared by a few teachers. Over this = 400. */
+export const MAX_COURSE_OWNERS = 50;
+
+export type CourseState = 'draft' | 'published';
+
+export interface CourseTarget {
+  readonly type: 'user' | 'group' | 'all-authenticated';
+  readonly userId?: string;
+  readonly groupId?: string;
+}
+
+export interface CourseGrantDocument {
+  readonly id: string;
+  readonly target: CourseTarget;
+  readonly validFrom: Date | null;
+  readonly validTo: Date | null;
+  readonly creatorId: string;
+  /** CRS-026: granted by an admin → written out to every chapter of the course; else only to the owners' chapters. */
+  readonly createdByAdmin: boolean;
+  readonly created: Date;
+}
+
+export interface CourseDocument {
+  _id: string;
+  name: string;
+  /** `name` normalized for filtering and sorting (lower case, no diacritics). */
+  nameKey: string;
+  description: string | null;
+  state: CourseState;
+  /** D6: permissions use ownerIds (`course-owner`); creatorId is history. Never empty (CRS-024). */
+  ownerIds: string[];
+  /** Ordered, each once, ≤ MAX_COURSE_CHAPTERS (CRS-004, CRS-031). */
+  chapterIds: string[];
+  accessGrants: CourseGrantDocument[];
+  creatorId: string;
+  creatorName: string | null;
+  created: Date;
+  updated: Date;
+  /** Optimistic lock of updateCourse (name, description, state, chapters, owners). Grants do not change it. */
+  version: number;
+  /**
+   * Order of the course's events (docs/events.md `version` of Course* events): +1 on every write that publishes one
+   * (create, update, grant, revoke); CourseDeleted carries revision + 1 (the tombstone). Separate from `version`, so
+   * granting the course does not make an open course editor conflict.
+   */
+  revision: number;
+}
+
+// ------------------------------------------------------------------------------------------------------------ views
+
+export interface CourseChapterView {
+  readonly chapterId: string;
+  readonly name: string;
+  readonly state: CourseState;
+  readonly accessible: boolean;
+  readonly ownedByCourseOwner: boolean;
+}
+
+export interface CourseView {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly state: CourseState;
+  readonly ownerIds: readonly string[];
+  readonly chapterIds: readonly string[];
+  readonly chapters?: readonly CourseChapterView[];
+  readonly creatorId: string;
+  readonly creatorName: string | null;
+  readonly created: string;
+  readonly updated: string;
+  readonly version: number;
+}
+
+export interface CourseGrantView {
+  readonly id: string;
+  readonly courseId: string;
+  readonly target: CourseTarget;
+  readonly validFrom: string | null;
+  readonly validTo: string | null;
+  readonly creatorId: string;
+  readonly createdByAdmin: boolean;
+  readonly created: string;
+}
+
+/** A course as the caller sees it: `chapterIds` are only the chapters the caller may read now (CRS-006). */
+export function toCourseView(
+  doc: CourseDocument,
+  readable: ReadonlySet<string>,
+  chapters?: readonly CourseChapterView[],
+): CourseView {
+  return {
+    id: doc._id,
+    name: doc.name,
+    description: doc.description,
+    state: doc.state,
+    ownerIds: [...doc.ownerIds],
+    chapterIds: doc.chapterIds.filter((id) => readable.has(id)),
+    ...(chapters === undefined ? {} : { chapters }),
+    creatorId: doc.creatorId,
+    creatorName: doc.creatorName,
+    created: doc.created.toISOString(),
+    updated: doc.updated.toISOString(),
+    version: doc.version,
+  };
+}
+
+export function toGrantView(courseId: string, g: CourseGrantDocument): CourseGrantView {
+  return {
+    id: g.id,
+    courseId,
+    target: g.target,
+    validFrom: g.validFrom?.toISOString() ?? null,
+    validTo: g.validTo?.toISOString() ?? null,
+    creatorId: g.creatorId,
+    createdByAdmin: g.createdByAdmin,
+    created: g.created.toISOString(),
+  };
+}
+
+export const courseLocation = (id: string): string => `/api/courses/${id}`;
+export const courseGrantLocation = (courseId: string, grantId: string): string =>
+  `/api/courses/${courseId}/access-grants/${grantId}`;
+export const courseNameKey = (name: string): string => nameKey(name);
+
+// ---------------------------------------------------------------------------------------------------------- inputs
+
+export { idSchema };
+const expectedVersion = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const dateTime = z.iso.datetime({ offset: true });
+const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
+
+/**
+ * CourseInput: shape only (400). `chapterIds` unique and ≤ MAX_COURSE_CHAPTERS (CRS-031: the 101st is 400); whether
+ * each chapter exists and may be read is a domain rule (422, the service). Name and description are bounded like a
+ * group's (the contract gives no bound; see PV-3 report).
+ */
+export const courseInputSchema = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().max(2000).nullable().optional(),
+  state: z.enum(['draft', 'published']).optional(),
+  chapterIds: z.array(idSchema).max(MAX_COURSE_CHAPTERS).refine(unique, 'uniqueItems'),
+});
+export type CourseInput = z.infer<typeof courseInputSchema>;
+
+/**
+ * CourseUpdate: `ownerIds` optional (absent = unchanged), at least one (CRS-024, Q15: the last owner cannot be removed
+ * → 400 REQUEST_INVALID at /ownerIds).
+ */
+export const courseUpdateSchema = courseInputSchema.extend({
+  ownerIds: z.array(z.string().min(1).max(64)).min(1).max(MAX_COURSE_OWNERS).optional(),
+  version: expectedVersion,
+});
+export type CourseUpdate = z.infer<typeof courseUpdateSchema>;
+
+/** AccessGrantInput (common.yaml): the same shape as a chapter grant. */
+export const courseGrantInputSchema = z.object({
+  target: z.strictObject({
+    type: z.enum(['user', 'group', 'all-authenticated']),
+    userId: z.string().min(1).max(64).optional(),
+    groupId: idSchema.optional(),
+  }),
+  validFrom: dateTime.nullable().optional(),
+  validTo: dateTime.nullable().optional(),
+});
+export type CourseGrantInput = z.infer<typeof courseGrantInputSchema>;
+
+const flag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((v) => v === 'true');
+
+export const COURSE_SORT_FIELDS = ['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'] as const;
+
+export const courseListQuerySchema = z.object({
+  page: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  size: z.coerce.number().int().min(1).max(100).default(10),
+  sortBy: z.enum(COURSE_SORT_FIELDS).default('name'),
+  sortDir: z.enum(['asc', 'desc']).default('asc'),
+  name: queryText(200).optional(),
+  mine: flag,
+  visible: flag,
+  chapterId: idSchema.optional(),
+});
+export type CourseListQuery = z.infer<typeof courseListQuerySchema>;

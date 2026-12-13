@@ -12,6 +12,8 @@ import { MoodleImportService } from './import/import.service';
 import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportOptions } from './import/options';
 import { UsersModule, UsersPublicApi } from '../users';
 import { CoursesModule, CoursesPublicApi } from '../courses';
+import { CourseChaptersModule } from './course-chapters';
+import { CourseGrantsConsumer } from './course-grants.consumer';
 import { GroupDeletedConsumer } from './group-deleted.consumer';
 import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
@@ -30,8 +32,10 @@ import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summar
   // ModelsPublicApi (R25, #49): published models and areas for publishing and the chapter check.
   // UsersPublicApi (R32): known teachers for changeChapterOwner; display names of user grants (#234).
   // OperationsModule: the Moodle import runs as the operation `chapter-import-moodle` (M2-11).
-  // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted.
-  imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule],
+  // CoursesPublicApi (ADR 0007 R60): group membership for access grants to a group (CRS-016), and GroupDeleted;
+  // course events (ADR 0009 R85, PV-3) arrive through the outbox (CourseGrantsConsumer), never by a call to `courses`.
+  // CourseChaptersModule (global, PV-3): provides the `courses` port CourseChapterDirectory wherever `chapters` is.
+  imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule, CourseChaptersModule],
   // ImagesController and ReadingController first: their static paths (/chapters/images, R58, V11-5;
   // /chapters/reading-progress, R56, V11-4) must not be taken for /chapters/:chapterId.
   controllers: [ImagesController, ReadingController, ChaptersController, MoodleImportController],
@@ -73,6 +77,8 @@ import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summar
       }),
     },
     GroupDeletedConsumer,
+    // PV-3: course events → the course projection and the inherited grants of the course's chapters (CRS-005).
+    CourseGrantsConsumer,
   ],
   exports: [ChaptersPublicApi, ChaptersPublishedCount, ChapterOutlineSource, ReadingSummarySource],
 })

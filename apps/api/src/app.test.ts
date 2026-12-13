@@ -157,6 +157,11 @@ describe('api app', () => {
         // AN-8: "Data o mém učení" and the objection, also in AnalyticsMeModule
         'getMyLearningData',
         'updateMyLearningPreferences',
+        // PV-3: courses and the teacher search
+        'listCourses',
+        'getCourse',
+        'createCourseAccessGrant',
+        'searchTeachers',
       ]),
     );
     const apiDir = path.resolve(__dirname, '../../../docs/api');
@@ -173,9 +178,9 @@ describe('api app', () => {
             .map((o) => o.operationId as string),
         );
       });
-    // Not vacuous either: the courses and enrollments of course.yaml stay planned after v1.1 (R60, 12 operations);
-    // each v1.1 item that implements its operations drops their markers, so the count only shrinks to that floor.
-    expect(planned.length).toBeGreaterThanOrEqual(12);
+    // Not vacuous either: the enrollments of course.yaml stay planned after Po v1 (R85, 4 operations); each item that
+    // implements its operations drops their markers (the courses with PV-3), so the count only shrinks to that floor.
+    expect(planned.length).toBeGreaterThanOrEqual(4);
     expect(planned.filter((op) => served.has(op))).toEqual([]);
   });
 

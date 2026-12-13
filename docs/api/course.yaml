@@ -20,8 +20,8 @@ info:
 
     **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R85, R86):** štíhlý řez kurzů – kurzy, seřazené kapitoly, zpřístupnění
     kurzu s rozpisem na zděděná zpřístupnění kapitol, Moje kurzy odvozené z přístupu. Operace kurzů a jejich
-    zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) nesou `x-mish-status:
-    planned`, dokud je neimplementuje položka **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
+    zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) implementuje položka
+    **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
     `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
     Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
     Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
@@ -48,7 +48,6 @@ paths:
     get:
       tags: [courses]
       operationId: listCourses
-      x-mish-status: planned
       summary: Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
       description: |
         Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
@@ -101,7 +100,6 @@ paths:
     post:
       tags: [courses]
       operationId: createCourse
-      x-mish-status: planned
       summary: Vytvoření kurzu (Po v1, implementuje PV-3)
       description: |
         Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
@@ -142,7 +140,6 @@ paths:
     get:
       tags: [courses]
       operationId: getCourse
-      x-mish-status: planned
       summary: Detail kurzu (Po v1, implementuje PV-3)
       description: |
         Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
@@ -167,7 +164,6 @@ paths:
     put:
       tags: [courses]
       operationId: updateCourse
-      x-mish-status: planned
       summary: Úprava kurzu (Po v1, implementuje PV-3)
       description: |
         Název, popis, stav, seřazený seznam kapitol (pořadí a „Další kapitola“, #53) a vlastníci.
@@ -207,7 +203,6 @@ paths:
     delete:
       tags: [courses]
       operationId: deleteCourse
-      x-mish-status: planned
       summary: Smazání kurzu (Po v1, implementuje PV-3)
       description: |
         Smaže kurz, jeho zápisy a zděděná zpřístupnění jeho kapitol (náhrobek `CourseDeleted`, CRS-028). Kapitoly
@@ -232,7 +227,6 @@ paths:
     get:
       tags: [courses]
       operationId: listCourseAccessGrants
-      x-mish-status: planned
       summary: Zpřístupnění kurzu (Po v1, implementuje PV-3)
       description: Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
@@ -257,7 +251,6 @@ paths:
     post:
       tags: [courses]
       operationId: createCourseAccessGrant
-      x-mish-status: planned
       summary: Zpřístupnit kurz (Po v1, implementuje PV-3)
       description: |
         Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
@@ -265,7 +258,9 @@ paths:
         course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
         kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
         zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
-        (`createdByAdmin`). **Implementuje PV-3.**
+        (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
+        ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
+        GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
       x-mish-roles: [teacher, admin]
       x-mish-permission: [course.grant-access]
       parameters:
@@ -304,7 +299,6 @@ paths:
     delete:
       tags: [courses]
       operationId: deleteCourseAccessGrant
-      x-mish-status: planned
       summary: Zrušit zpřístupnění kurzu (Po v1, implementuje PV-3)
       description: |
         Zruší zpřístupnění kurzu i všechna z něj zděděná zpřístupnění kapitol (CRS-028). Přímá zpřístupnění kapitol
@@ -904,9 +898,11 @@ components:
         name:
           type: string
           minLength: 1
-          description: Název kurzu, např. „Mozek“.
+          maxLength: 200
+          description: Název kurzu, např. „Mozek“. Ořízne se a nesmí být prázdný (`422`).
         description:
           type: [string, 'null']
+          maxLength: 2000
         state:
           $ref: './common.yaml#/components/schemas/PublicationState'
         chapterIds:
@@ -927,8 +923,14 @@ components:
             ownerIds:
               type: array
               minItems: 1
+              maxItems: 50
+              description: |
+                Vlastníci kurzu (Q15, CRS-024): aspoň jeden (posledního nejde odebrat, jinak `400`), nejvýš 50; každý
+                musí být známý učitel (jinak `422` s `errors[].code: OWNER_NOT_TEACHER`).
               items:
                 type: string
+                minLength: 1
+                maxLength: 64
             version:
               $ref: './common.yaml#/components/schemas/ExpectedVersion'
 

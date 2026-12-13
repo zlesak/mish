@@ -1,0 +1,514 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { ObjectId, type ClientSession, type Collection, type Filter, type MongoClient, type Sort } from 'mongodb';
+import {
+  DomainEventPublisher,
+  err,
+  KIT_AUDIT,
+  KIT_MONGO,
+  ok,
+  type AppError,
+  type AuditLog,
+  type PendingFilter,
+  type Principal,
+  type Result,
+} from '@mish/service-kit';
+import { literalRegex } from '../../shared/query-text';
+import { UsersPublicApi } from '../users';
+import { courseReadFilter, filterUses, visibleTo } from './access';
+import {
+  COURSE_OWNERS_COLLECTION,
+  courseNameKey,
+  COURSES_COLLECTION,
+  MAX_COURSE_GRANTS,
+  MAX_COURSES_PER_OWNER,
+  toCourseView,
+  toGrantView,
+  type CourseChapterView,
+  type CourseDocument,
+  type CourseGrantDocument,
+  type CourseGrantInput,
+  type CourseGrantView,
+  type CourseInput,
+  type CourseListQuery,
+  type CourseTarget,
+  type CourseUpdate,
+  type CourseView,
+} from './course';
+import { GroupsService } from './groups.service';
+import { CourseChapterDirectory } from './ports';
+
+const EVENT_VERSION = 1;
+const COURSE_LIMIT_REACHED: AppError = { code: 'COURSE_LIMIT_REACHED', params: { maxCourses: MAX_COURSES_PER_OWNER } };
+
+/** A domain refusal inside a transaction: aborts it and becomes the operation's error. */
+class Abort extends Error {
+  constructor(readonly appError: AppError) {
+    super(appError.code);
+  }
+}
+
+/** What students a course is for (CRS-032): its grants' users and the current members of its grants' groups. */
+export interface CourseStudentScope {
+  /** A grant "to all signed-in users": the course does not narrow a result filter (CRS-032). */
+  readonly allAuthenticated: boolean;
+  /** Users of user grants and current members of group grants, each once, sorted. */
+  readonly userIds: readonly string[];
+}
+
+/**
+ * Courses (course.yaml `/courses/**`, ADR 0009 R85, R86). Authorization happened in the guard (matrix `course.*`, the
+ * loader feeds published, course-visible and course-owner); domain rules come here, after it (AUTH-021). Every write
+ * that changes what chapters inherit publishes its event in the same transaction (outbox), ordered by the course's
+ * `revision`; `chapters` writes the inherited grants out (course-grants.consumer.ts there).
+ */
+@Injectable()
+export class CoursesService {
+  constructor(
+    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
+    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    private readonly events: DomainEventPublisher,
+    private readonly users: UsersPublicApi,
+    private readonly chapters: CourseChapterDirectory,
+    private readonly groups: GroupsService,
+  ) {}
+
+  get collection(): Collection<CourseDocument> {
+    return this.mongo.db().collection<CourseDocument>(COURSES_COLLECTION);
+  }
+
+  get(id: string): Promise<CourseDocument | null> {
+    return this.collection.findOne({ _id: id });
+  }
+
+  /** The chapters among `ids` the caller may read now (CRS-006, CRS-016: the caller's groups on this request). */
+  readable(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) return Promise.resolve(new Set());
+    return this.chapters.readableChapterIds(principal, [...new Set(ids)], () => this.groups.groupIdsOf(principal.sub));
+  }
+
+  // ------------------------------------------------------------------------------------------------------- reading
+
+  /**
+   * listCourses (CRS-025, CRS-030): the matrix filter (a student: published courses with a readable chapter; a teacher
+   * and the admin: all, Q10 A) and the narrowing filters `mine`, `visible`, `chapterId`, `name` are one query, so
+   * `total` agrees. `course-visible` as a query: the readable chapters among those of the published candidates.
+   */
+  async list(
+    query: CourseListQuery,
+    filter: PendingFilter,
+    principal: Principal,
+  ): Promise<{ total: number; page: number; elements: CourseView[] }> {
+    const base: Filter<CourseDocument>[] = [];
+    const name = query.name?.trim();
+    if (name) base.push({ nameKey: { $regex: literalRegex(courseNameKey(name)) } });
+    if (query.mine) base.push({ ownerIds: principal.sub });
+    if (query.chapterId !== undefined) {
+      // Only a chapter the caller may read narrows the list: else a student would learn which visible course holds a
+      // chapter she cannot read (DEVCR-PV-3 MINOR-3). A teacher and the admin read every chapter (R35).
+      if (!(await this.readable(principal, [query.chapterId])).has(query.chapterId))
+        return { total: 0, page: query.page, elements: [] };
+      base.push({ chapterIds: query.chapterId });
+    }
+    let visible: Filter<CourseDocument> | undefined;
+    if (query.visible || filterUses(filter, 'course-visible')) {
+      const candidates = (await this.collection.distinct('chapterIds', {
+        $and: [...base, { state: 'published' }],
+      })) as string[];
+      visible = { chapterIds: { $in: [...(await this.readable(principal, candidates))] } };
+    }
+    const access = courseReadFilter(filter, principal, visible);
+    if (access === null) return { total: 0, page: query.page, elements: [] };
+    const and: Filter<CourseDocument>[] = [access, ...base];
+    if (query.visible) and.push({ state: 'published' }, visible!);
+    const where: Filter<CourseDocument> = { $and: and };
+    const field = query.sortBy === 'name' ? 'nameKey' : query.sortBy;
+    const dir = query.sortDir === 'asc' ? 1 : -1;
+    const sort: Sort = { [field]: dir, _id: dir };
+    const [docs, total] = await Promise.all([
+      this.collection
+        .find(where)
+        .sort(sort)
+        .skip(query.page * query.size)
+        .limit(query.size)
+        .toArray(),
+      this.collection.countDocuments(where),
+    ]);
+    const readable = await this.readable(
+      principal,
+      docs.flatMap((d) => d.chapterIds),
+    );
+    return { total, page: query.page, elements: docs.map((d) => toCourseView(d, readable)) };
+  }
+
+  /**
+   * getCourse and the answer of every write: the course with `chapters` in course order – only chapters the caller may
+   * read now (CRS-006; a teacher and the admin read every chapter, R35), each with its name, state and whether a course
+   * owner owns it (`ownedByCourseOwner`, Q13 no: false = "granted by the chapter's owner").
+   */
+  async detail(doc: CourseDocument, principal: Principal, known?: ReadonlySet<string>): Promise<CourseView> {
+    const [readable, facts] = await Promise.all([
+      known ?? this.readable(principal, doc.chapterIds),
+      this.chapters.chapterFacts(doc.chapterIds),
+    ]);
+    const chapters = doc.chapterIds.flatMap((id): CourseChapterView[] => {
+      const f = facts.get(id);
+      if (f === undefined || !readable.has(id)) return [];
+      return [
+        {
+          chapterId: id,
+          name: f.name,
+          state: f.state,
+          accessible: true,
+          ownedByCourseOwner: f.ownerId !== null && doc.ownerIds.includes(f.ownerId),
+        },
+      ];
+    });
+    const shown = new Set(chapters.map((c) => c.chapterId));
+    return toCourseView(doc, shown, chapters);
+  }
+
+  listGrants(doc: CourseDocument): CourseGrantView[] {
+    return doc.accessGrants.map((g) => toGrantView(doc._id, g));
+  }
+
+  // -------------------------------------------------------------------------------------------------------- writes
+
+  /**
+   * createCourse: a draft, the caller its first owner, version and revision 1, CourseChaptersChanged in the same
+   * transaction. CRS-031: at most MAX_COURSES_PER_OWNER courses per owner, counted in a transaction that first writes
+   * the owner's document, so concurrent creations of one owner never pass the bound together.
+   */
+  async create(input: CourseInput, principal: Principal): Promise<Result<CourseView, AppError>> {
+    const fields = cleanInput(input);
+    if (!fields.ok) return fields;
+    const chapterIds = await this.checkChapters(principal, input.chapterIds, []);
+    if (!chapterIds.ok) return chapterIds;
+    const now = new Date();
+    const doc: CourseDocument = {
+      _id: new ObjectId().toHexString(),
+      ...fields.value,
+      state: 'draft',
+      ownerIds: [principal.sub],
+      chapterIds: chapterIds.value,
+      accessGrants: [],
+      creatorId: principal.sub,
+      creatorName: await this.users.displayName(principal.sub),
+      created: now,
+      updated: now,
+      version: 1,
+      revision: 1,
+    };
+    try {
+      await this.transaction(async (session) => {
+        await this.reserveOwners(session, [principal.sub], undefined);
+        await this.collection.insertOne(doc, { session });
+        await this.publishChaptersChanged(session, doc);
+      });
+    } catch (e) {
+      if (e instanceof Abort) return err(e.appError);
+      throw e;
+    }
+    this.audited('course.create', doc);
+    return ok(await this.detail(doc, principal));
+  }
+
+  /**
+   * updateCourse over the expected version (409 VERSION_CONFLICT). `ownerIds` (absent = unchanged) changes only with
+   * `course.manage-owners` (the caller checked it, `mayManageOwners`); a new owner must be a known teacher (422
+   * OWNER_NOT_TEACHER) with room for one more course (CRS-031). A newly added chapter must exist and be readable by the
+   * caller (422 CHAPTER_NOT_FOUND); a chapter already in the course that was deleted since is dropped. A change of the
+   * chapters or the owners publishes CourseChaptersChanged (CRS-027).
+   */
+  async update(
+    current: CourseDocument,
+    input: CourseUpdate,
+    principal: Principal,
+    mayManageOwners: boolean,
+  ): Promise<Result<CourseView, AppError>> {
+    const fields = cleanInput(input);
+    if (!fields.ok) return fields;
+    const ownerIds = input.ownerIds === undefined ? current.ownerIds : [...new Set(input.ownerIds)];
+    const ownersChanged = !sameSet(ownerIds, current.ownerIds);
+    if (ownersChanged && !mayManageOwners) return err({ code: 'NOT_PERMITTED' });
+    const added = ownerIds.filter((o) => !current.ownerIds.includes(o));
+    const notTeachers: { pointer: string; code: string }[] = [];
+    for (const owner of added) {
+      if (!(await this.users.isTeacher(owner)))
+        notTeachers.push({ pointer: `/ownerIds/${ownerIds.indexOf(owner)}`, code: 'OWNER_NOT_TEACHER' });
+    }
+    if (notTeachers.length > 0) return err({ code: 'VALIDATION_FAILED', errors: notTeachers });
+    const chapterIds = await this.checkChapters(principal, input.chapterIds, current.chapterIds);
+    if (!chapterIds.ok) return chapterIds;
+    const layoutChanged = ownersChanged || !sameOrder(chapterIds.value, current.chapterIds);
+    let after: CourseDocument;
+    try {
+      after = await this.transaction(async (session) => {
+        await this.reserveOwners(session, added, current._id);
+        const written = await this.collection.findOneAndUpdate(
+          { _id: current._id, version: input.version },
+          {
+            $set: {
+              ...fields.value,
+              state: input.state ?? current.state,
+              ownerIds,
+              chapterIds: chapterIds.value,
+              updated: new Date(),
+            },
+            $inc: { version: 1, revision: layoutChanged ? 1 : 0 },
+          },
+          { returnDocument: 'after', session },
+        );
+        if (written === null) throw new Abort(await this.whyNot(current._id, session));
+        if (layoutChanged) await this.publishChaptersChanged(session, written);
+        return written;
+      });
+    } catch (e) {
+      if (e instanceof Abort) return err(e.appError);
+      throw e;
+    }
+    this.audited('course.update', after);
+    if (ownersChanged) this.audited('course.owners', after);
+    return ok(await this.detail(after, principal));
+  }
+
+  /**
+   * deleteCourse (CRS-028): the course goes; CourseDeleted (version = revision + 1, the tombstone) in the same
+   * transaction, so `chapters` removes every inherited grant of it and ignores its late events. Chapters stay.
+   */
+  async delete(current: CourseDocument): Promise<Result<void, AppError>> {
+    let deleted: CourseDocument | null = null;
+    await this.transaction(async (session) => {
+      deleted = await this.collection.findOneAndDelete({ _id: current._id }, { session });
+      if (deleted === null) return;
+      await this.events.publish(session, {
+        type: 'CourseDeleted',
+        version: EVENT_VERSION,
+        aggregate: { type: 'course', id: deleted._id },
+        data: { courseId: deleted._id, version: deleted.revision + 1 },
+      });
+    });
+    if (deleted === null) return err({ code: 'NOT_FOUND' });
+    this.audited('course.delete', deleted);
+    return ok(undefined);
+  }
+
+  /**
+   * createCourseAccessGrant (CRS-005, CRS-026): the target as for a chapter grant – a user needs `userId`, a group must
+   * be one the caller owns (an admin: any, CRS-019) else 422 GROUP_NOT_FOUND, `validTo` after `validFrom`. An admin's
+   * grant reaches every chapter of the course (`createdByAdmin`), a teacher's only the course owners' chapters (Q13
+   * no) – `chapters` applies that when it writes the grant out. CourseAccessGranted in the same transaction.
+   */
+  async createGrant(
+    doc: CourseDocument,
+    input: CourseGrantInput,
+    principal: Principal,
+  ): Promise<Result<CourseGrantView, AppError>> {
+    const { target } = input;
+    const errors: { pointer: string; code: string }[] = [];
+    if (target.type === 'user' && target.userId === undefined) {
+      errors.push({ pointer: '/target/userId', code: 'ACCESS_TARGET_USER_REQUIRED' });
+    }
+    let groupId: string | null = null;
+    if (target.type === 'group') {
+      const group = target.groupId === undefined ? null : await this.groups.get(target.groupId);
+      if (group === null || !visibleTo(group, principal)) {
+        errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
+      } else {
+        groupId = group._id;
+      }
+    }
+    const validFrom = input.validFrom ? new Date(input.validFrom) : null;
+    const validTo = input.validTo ? new Date(input.validTo) : null;
+    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+      errors.push({ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
+    }
+    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
+    const courseTarget: CourseTarget =
+      target.type === 'user'
+        ? { type: 'user', userId: target.userId! }
+        : groupId !== null
+          ? { type: 'group', groupId }
+          : { type: 'all-authenticated' };
+    const grant: CourseGrantDocument = {
+      id: new ObjectId().toHexString(),
+      target: courseTarget,
+      validFrom,
+      validTo,
+      creatorId: principal.sub,
+      createdByAdmin: principal.roles.has('admin'),
+      created: new Date(),
+    };
+    let after: CourseDocument;
+    try {
+      after = await this.transaction(async (session) => {
+        const written = await this.collection.findOneAndUpdate(
+          { _id: doc._id, [`accessGrants.${MAX_COURSE_GRANTS - 1}`]: { $exists: false } },
+          { $push: { accessGrants: grant }, $inc: { revision: 1 } },
+          { returnDocument: 'after', session },
+        );
+        if (written === null) {
+          const exists = (await this.collection.countDocuments({ _id: doc._id }, { session, limit: 1 })) > 0;
+          throw new Abort(
+            exists
+              ? {
+                  code: 'VALIDATION_FAILED',
+                  errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_COURSE_GRANTS } }],
+                }
+              : { code: 'NOT_FOUND' },
+          );
+        }
+        // docs/events.md: ids, the target, the interval and the course's chapters and owners; never names.
+        await this.events.publish(session, {
+          type: 'CourseAccessGranted',
+          version: EVENT_VERSION,
+          aggregate: { type: 'course', id: written._id },
+          data: {
+            courseId: written._id,
+            grantId: grant.id,
+            target: grant.target,
+            validFrom: grant.validFrom?.toISOString() ?? null,
+            validTo: grant.validTo?.toISOString() ?? null,
+            chapterIds: written.chapterIds,
+            ownerIds: written.ownerIds,
+            createdByAdmin: grant.createdByAdmin,
+            creatorId: grant.creatorId,
+            version: written.revision,
+          },
+        });
+        return written;
+      });
+    } catch (e) {
+      if (e instanceof Abort) return err(e.appError);
+      throw e;
+    }
+    this.audit.record({
+      action: 'course.grant',
+      outcome: 'success',
+      entity: { type: 'course', id: after._id, name: after.name },
+    });
+    return ok(toGrantView(after._id, grant));
+  }
+
+  /** deleteCourseAccessGrant (CRS-028): the grant and every grant inherited from it go (CourseAccessRevoked). */
+  async deleteGrant(doc: CourseDocument, grantId: string): Promise<Result<void, AppError>> {
+    let after: CourseDocument | null = null;
+    await this.transaction(async (session) => {
+      after = await this.collection.findOneAndUpdate(
+        { _id: doc._id, 'accessGrants.id': grantId },
+        { $pull: { accessGrants: { id: grantId } }, $inc: { revision: 1 } },
+        { returnDocument: 'after', session },
+      );
+      if (after === null) return;
+      await this.events.publish(session, {
+        type: 'CourseAccessRevoked',
+        version: EVENT_VERSION,
+        aggregate: { type: 'course', id: doc._id },
+        data: { courseId: doc._id, grantId, version: (after as CourseDocument).revision },
+      });
+    });
+    if (after === null) return err({ code: 'NOT_FOUND' });
+    this.audit.record({
+      action: 'course.revoke',
+      outcome: 'success',
+      entity: { type: 'course', id: doc._id, name: (after as CourseDocument).name },
+    });
+    return ok(undefined);
+  }
+
+  // ---------------------------------------------------------------------------------------------- for other modules
+
+  /**
+   * CoursesPublicApi.studentScopeOfCourse (CRS-032, for PV-5): the users of the course's user grants and the current
+   * members of its group grants (CRS-016), whatever the grants' interval; whether a grant "to all signed-in" exists.
+   * null = no such course. No authorization: the caller checked `result.filter-course` (course owner / admin).
+   */
+  async studentScope(courseId: string): Promise<CourseStudentScope | null> {
+    const doc = await this.collection.findOne({ _id: courseId }, { projection: { accessGrants: 1 } });
+    if (doc === null) return null;
+    const userIds = new Set<string>();
+    const groupIds: string[] = [];
+    let allAuthenticated = false;
+    for (const g of doc.accessGrants) {
+      if (g.target.type === 'all-authenticated') allAuthenticated = true;
+      else if (g.target.type === 'user' && g.target.userId !== undefined) userIds.add(g.target.userId);
+      else if (g.target.type === 'group' && g.target.groupId !== undefined) groupIds.push(g.target.groupId);
+    }
+    for (const id of await this.groups.memberIdsOfGroups(groupIds)) userIds.add(id);
+    return { allAuthenticated, userIds: [...userIds].sort() };
+  }
+
+  // -------------------------------------------------------------------------------------------------------- helpers
+
+  /**
+   * CRS-031: every new owner gets room for one more course. Writes each owner's document first (serializes concurrent
+   * writes of one owner), then counts that owner's other courses.
+   */
+  private async reserveOwners(session: ClientSession, owners: readonly string[], except: string | undefined) {
+    const docs = this.mongo.db().collection<{ _id: string; writes: number }>(COURSE_OWNERS_COLLECTION);
+    for (const owner of owners) {
+      await docs.updateOne({ _id: owner }, { $inc: { writes: 1 } }, { upsert: true, session });
+      const where: Filter<CourseDocument> =
+        except === undefined ? { ownerIds: owner } : { ownerIds: owner, _id: { $ne: except } };
+      if ((await this.collection.countDocuments(where, { session })) >= MAX_COURSES_PER_OWNER)
+        throw new Abort(COURSE_LIMIT_REACHED);
+    }
+  }
+
+  /**
+   * The chapters of a create or update (CRS-004): each must be readable by the caller now (422 CHAPTER_NOT_FOUND at its
+   * index, the same answer for a missing and a hidden one); a chapter that was in the course already and is gone
+   * now (deleted) is dropped instead.
+   */
+  private async checkChapters(
+    principal: Principal,
+    ids: readonly string[],
+    before: readonly string[],
+  ): Promise<Result<string[], AppError>> {
+    const readable = await this.readable(principal, ids);
+    const missing = ids.flatMap((id, i) =>
+      readable.has(id) || before.includes(id) ? [] : [{ pointer: `/chapterIds/${i}`, code: 'CHAPTER_NOT_FOUND' }],
+    );
+    if (missing.length > 0) return err({ code: 'VALIDATION_FAILED', errors: missing });
+    return ok(ids.filter((id) => readable.has(id)));
+  }
+
+  private publishChaptersChanged(session: ClientSession, doc: CourseDocument): Promise<unknown> {
+    return this.events.publish(session, {
+      type: 'CourseChaptersChanged',
+      version: EVENT_VERSION,
+      aggregate: { type: 'course', id: doc._id },
+      data: { courseId: doc._id, chapterIds: doc.chapterIds, ownerIds: doc.ownerIds, version: doc.revision },
+    });
+  }
+
+  private async whyNot(id: string, session: ClientSession): Promise<AppError> {
+    const now = await this.collection.findOne({ _id: id }, { session });
+    if (now === null) return { code: 'NOT_FOUND' };
+    return { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+  }
+
+  private async transaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
+    const session = this.mongo.startSession();
+    try {
+      return await session.withTransaction(() => work(session));
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private audited(action: string, doc: CourseDocument): void {
+    this.audit.record({ action, outcome: 'success', entity: { type: 'course', id: doc._id, name: doc.name } });
+  }
+}
+
+/** CourseInput after its shape: the trimmed name must not be empty (422 REQUIRED); a blank description = null. */
+function cleanInput(input: CourseInput): Result<Pick<CourseDocument, 'name' | 'nameKey' | 'description'>, AppError> {
+  const name = input.name.trim();
+  if (name === '') return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/name', code: 'REQUIRED' }] });
+  const description = input.description?.trim() ? input.description : null;
+  return ok({ name, nameKey: courseNameKey(name), description });
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+const sameOrder = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);

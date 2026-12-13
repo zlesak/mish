@@ -18,8 +18,8 @@
  *
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R85, R86):** štíhlý řez kurzů – kurzy, seřazené kapitoly, zpřístupnění
  * kurzu s rozpisem na zděděná zpřístupnění kapitol, Moje kurzy odvozené z přístupu. Operace kurzů a jejich
- * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) nesou `x-mish-status:
- * planned`, dokud je neimplementuje položka **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
+ * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) implementuje položka
+ * **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
  * `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
  * Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
  * Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
@@ -248,6 +248,10 @@ export const CreateCourseHeader = zod.object({
     ),
 });
 
+export const createCourseBodyNameMax = 200;
+
+export const createCourseBodyDescriptionMax = 2000;
+
 export const createCourseBodyChapterIdsItemMax = 64;
 
 export const createCourseBodyChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -255,8 +259,12 @@ export const createCourseBodyChapterIdsMax = 100;
 
 export const CreateCourseBody = zod
   .object({
-    name: zod.string().min(1).describe('Název kurzu, např. „Mozek“.'),
-    description: zod.string().nullish(),
+    name: zod
+      .string()
+      .min(1)
+      .max(createCourseBodyNameMax)
+      .describe('Název kurzu, např. „Mozek“. Ořízne se a nesmí být prázdný (`422`).'),
+    description: zod.string().max(createCourseBodyDescriptionMax).nullish(),
     state: zod
       .enum(['draft', 'published'])
       .optional()
@@ -551,15 +559,27 @@ export const UpdateCourseParams = zod.object({
     .describe('ID kurzu.'),
 });
 
+export const updateCourseBodyOneNameMax = 200;
+
+export const updateCourseBodyOneDescriptionMax = 2000;
+
 export const updateCourseBodyOneChapterIdsItemMax = 64;
 
 export const updateCourseBodyOneChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateCourseBodyOneChapterIdsMax = 100;
 
+export const updateCourseBodyTwoOwnerIdsItemMax = 64;
+
+export const updateCourseBodyTwoOwnerIdsMax = 50;
+
 export const UpdateCourseBody = zod
   .object({
-    name: zod.string().min(1).describe('Název kurzu, např. „Mozek“.'),
-    description: zod.string().nullish(),
+    name: zod
+      .string()
+      .min(1)
+      .max(updateCourseBodyOneNameMax)
+      .describe('Název kurzu, např. „Mozek“. Ořízne se a nesmí být prázdný (`422`).'),
+    description: zod.string().max(updateCourseBodyOneDescriptionMax).nullish(),
     state: zod
       .enum(['draft', 'published'])
       .optional()
@@ -585,7 +605,14 @@ export const UpdateCourseBody = zod
   .describe('Data kurzu zapisovaná klientem.')
   .and(
     zod.object({
-      ownerIds: zod.array(zod.string()).min(1).optional(),
+      ownerIds: zod
+        .array(zod.string().min(1).max(updateCourseBodyTwoOwnerIdsItemMax))
+        .min(1)
+        .max(updateCourseBodyTwoOwnerIdsMax)
+        .optional()
+        .describe(
+          'Vlastníci kurzu (Q15, CRS-024): aspoň jeden (posledního nejde odebrat, jinak `400`), nejvýš 50; každý\nmusí být známý učitel (jinak `422` s `errors[].code: OWNER_NOT_TEACHER`).\n',
+        ),
       version: zod
         .int()
         .min(1)
@@ -822,7 +849,9 @@ export const ListCourseAccessGrantsResponse = zod.array(ListCourseAccessGrantsRe
  * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
  * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
  * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
- * (`createdByAdmin`). **Implementuje PV-3.**
+ * (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
+ * ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
+ * GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
  * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const createCourseAccessGrantPathCourseIdMax = 64;

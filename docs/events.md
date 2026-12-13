@@ -162,7 +162,7 @@ nikdo nečetl (pro budoucí kurzy ji přidá jejich issue).
 
 | Událost | Kdy | `data` | Konzumenti |
 |---|---|---|---|
-| `CourseAccessGranted` | `createCourseAccessGrant` | `courseId`, `grantId`, `target` (`AccessTarget`), `validFrom`, `validTo`, `chapterIds` (úplný seznam kurzu), `ownerIds`, `createdByAdmin`, `version` | `chapters`: zapíše zpřístupnění do své projekce zpřístupnění kurzů (`courseId`, `grantId`, `target`, platnost, `createdByAdmin`) a založí zděděná zpřístupnění (`origin.type: course`, `courseId`, `courseGrantId`) jen na kapitoly, jejichž `ownerId` je mezi `ownerIds` (Q13 ne, CRS-026), při `createdByAdmin` na všechny |
+| `CourseAccessGranted` | `createCourseAccessGrant` | `courseId`, `grantId`, `target` (`AccessTarget`), `validFrom`, `validTo`, `chapterIds` (úplný seznam kurzu), `ownerIds`, `createdByAdmin`, `creatorId` (kdo zpřístupnil; zděděné zpřístupnění ho ukazuje jako `creatorId`), `version` | `chapters`: zapíše zpřístupnění do své projekce zpřístupnění kurzů (`courseId`, `grantId`, `target`, platnost, `createdByAdmin`) a založí zděděná zpřístupnění (`origin.type: course`, `courseId`, `courseGrantId`) jen na kapitoly, jejichž `ownerId` je mezi `ownerIds` (Q13 ne, CRS-026), při `createdByAdmin` na všechny |
 | `CourseAccessRevoked` | `deleteCourseAccessGrant` | `courseId`, `grantId`, `version` | `chapters`: odebere zpřístupnění z projekce a zděděná zpřístupnění s `courseGrantId` = `grantId` (CRS-028) |
 | `CourseChaptersChanged` | `createCourse`, `updateCourse` se změnou kapitol nebo vlastníků | `courseId`, `chapterIds` (úplný seznam v pořadí), `ownerIds`, `version` | `chapters`: srovná zděděná zpřístupnění všech zpřístupnění kurzu **ze své projekce** (plněné `CourseAccessGranted`/`CourseAccessRevoked`, bez synchronního volání `courses`) s novým seznamem kapitol a vlastníků (přidaná kapitola dostane, odebraná ztratí, CRS-027) |
 | `CourseDeleted` | `deleteCourse` | `courseId`, `version` (poslední + 1, náhrobek) | `chapters`: odebere všechna zděděná zpřístupnění kurzu i jeho zpřístupnění z projekce a zapíše náhrobek (`courseId`, `deletedAtVersion`, CRS-028) |
@@ -174,7 +174,9 @@ kurzu je konzistentní s nimi – synchronní čtení `CoursesPublicApi` uprost�
 kurzu než zpracovávaná událost. Konzument je idempotentní podle `eventId`, ignoruje starší
 `version` kurzu a drží náhrobek, takže `CourseAccessGranted` doručené po `CourseDeleted` nic nezaloží. Zděděné
 zpřístupnění se nesmaže u kapitoly (`409 GRANT_INHERITED`), jen v kurzu. Nese úplné seznamy (`chapterIds`,
-`ownerIds`), ne rozdíl, jako `ChapterModelsChanged`.
+`ownerIds`), ne rozdíl, jako `ChapterModelsChanged`. `version` událostí kurzu je pořadí změn kurzu (`revision`:
+založení 1, +1 při změně kapitol nebo vlastníků, zpřístupnění a jeho zrušení), ne `version` optimistického zámku
+`updateCourse` – zpřístupnění kurzu tak nekoliduje s otevřeným editorem kurzu (PV-3).
 
 ## Události fáze 3
 

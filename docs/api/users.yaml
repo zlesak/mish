@@ -91,7 +91,6 @@ paths:
     get:
       tags: [users]
       operationId: searchTeachers
-      x-mish-status: planned
       summary: Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
       description: |
         **Po v1, implementuje PV-3** ([ADR 0009](../adr/0009-po-v1.md) R86, CRS-024). Známí uživatelé, kteří měli

@@ -51,6 +51,7 @@ import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
 import { deleteReadingOfChapter } from './reading/reading';
+import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
@@ -281,7 +282,7 @@ export class ChaptersService {
       const after = await this.conditionalSet(session, before, stored({ ...prepared.value, content }));
       const unlinked = await this.images.link(this.mongo.db(), session, after._id, images.value.imageIds);
       if (unlinked !== null) throw new Abort(unlinked);
-      await this.emit(session, 'ChapterUpdated', after, changeData(after));
+      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
         await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
       }
@@ -352,7 +353,7 @@ export class ChaptersService {
       }
       if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new Abort(grantLimit());
       const after = await this.conditionalSet(session, before, { state: 'published' }, grants);
-      await this.emit(session, 'ChapterUpdated', after, changeData(after));
+      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       await this.emit(session, 'ChapterPublished', after, {
         chapterId: after._id,
         name: after.name,
@@ -449,7 +450,7 @@ export class ChaptersService {
       if (before.state === 'draft') return before;
       changed = true;
       const after = await this.conditionalSet(session, before, { state: 'draft' });
-      await this.emit(session, 'ChapterUpdated', after, changeData(after));
+      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
       return after;
     });
@@ -497,7 +498,9 @@ export class ChaptersService {
     }
     const result = await this.write(current._id, body.version, async (session, before) => {
       const after = await this.conditionalSet(session, before, { ownerId: body.ownerId });
-      await this.emit(session, 'ChapterUpdated', after, changeData(after));
+      // CRS-029, S1: the inherited grants from courses follow the new owner (Q13 no), in this transaction.
+      await reconcileChapter(this.mongo.db(), after, session);
+      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       return after;
     });
     if (!result.ok) return result;
@@ -634,6 +637,9 @@ export class ChaptersService {
       { $pull: { accessGrants: { 'target.type': 'group', 'target.groupId': groupId } as never } },
       { session },
     );
+    // PV-3: inherited grants to the group went with the pull above; the course projection forgets them too, so a later
+    // course event cannot write them out again.
+    await forgetGroupInCourses(this.mongo.db(), groupId, session);
   }
 
   /** deleteChapterAccessGrant: a grant inherited from a course is removed in the course (409 GRANT_INHERITED, CRS-005). */
@@ -821,6 +827,8 @@ const changeData = (doc: ChapterDocument) => ({
   state: doc.state,
   version: doc.version,
 });
+/** ChapterUpdated also names the owner (PV-3, docs/events.md: a new field, backward compatible). */
+const updatedData = (doc: ChapterDocument) => ({ ...changeData(doc), ownerId: doc.ownerId });
 const modelsData = (doc: ChapterDocument) => ({ ...changeData(doc), modelIds: doc.modelIds });
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);

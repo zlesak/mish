@@ -1125,7 +1125,7 @@ describe('groups: every matrix cell over HTTP (generated)', () => {
     }
   });
 
-  it('the generated cases cover every group operation of course.yaml that has a route (not planned)', () => {
+  it('the generated cases cover every group operation of course.yaml that has a route (courses: course-ops.test.ts)', () => {
     const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/course.yaml'), 'utf8')) as {
       paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
     };
@@ -1135,7 +1135,7 @@ describe('groups: every matrix cell over HTTP (generated)', () => {
         .map((o) => o.operationId)
         .filter((id): id is string => typeof id === 'string'),
     );
-    expect([...served].sort()).toEqual([...GROUP_OPS].sort());
+    expect(served.filter((id) => !id.includes('Course')).sort()).toEqual([...GROUP_OPS].sort());
   });
 
   it('covers every cell of group.* except group.sync (Moodle, after v1, no operation)', () => {

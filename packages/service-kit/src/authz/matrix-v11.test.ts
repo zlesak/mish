@@ -99,8 +99,9 @@ describe('v1.1 matrix (ADR 0007)', () => {
 
   it('every operation described ahead (x-mish-status: planned) names who implements it', () => {
     const planned = contractOps().filter(({ op }) => op['x-mish-status'] === 'planned');
-    // Floor = the courses and enrollments of course.yaml, planned after v1.1 (R60); v1.1 items drop their own markers.
-    expect(planned.length).toBeGreaterThanOrEqual(12);
+    // Floor = the enrollments of course.yaml, planned after Po v1 (R85); the courses themselves are served since PV-3,
+    // and every other item drops its own markers.
+    expect(planned.length).toBeGreaterThanOrEqual(4);
     for (const { file, op } of planned) {
       const text = `${op.summary ?? ''} ${op.description ?? ''}`;
       expect(/V11-\d+|AN-\d+|PV-\d+|po v1\.1|po Po v1/.test(text), `${file} ${op.operationId}`).toBe(true);

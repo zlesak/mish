@@ -16,6 +16,7 @@ import {
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { readFilter } from './access';
+import { COURSES_COLLECTION, type CourseDocument } from './course';
 import {
   codeActive,
   GROUP_OWNERS_COLLECTION,
@@ -115,6 +116,14 @@ export class GroupsService {
     return docs.map((d) => d._id);
   }
 
+  /** The current members of the groups among `ids` (CRS-016), each once; missing groups have none (CRS-032). */
+  async memberIdsOfGroups(ids: readonly string[]): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    const docs = await this.collection.find({ _id: { $in: unique } }, { projection: { memberIds: 1 } }).toArray();
+    return [...new Set(docs.flatMap((d) => d.memberIds))];
+  }
+
   /** id → name of existing groups among `ids`; with `ownerId` only that owner's groups (access.ts visibleTo). */
   async names(ids: readonly string[], ownerId?: string): Promise<ReadonlyMap<string, string>> {
     const unique = [...new Set(ids)];
@@ -197,6 +206,16 @@ export class GroupsService {
       await session.withTransaction(async () => {
         deleted = await this.collection.findOneAndDelete({ _id: current._id, source: 'manual' }, { session });
         if (deleted === null) return;
+        // Course grants to the group go with it (PV-3): access through them ended anyway (no members); `chapters`
+        // removes the grants inherited from them on GroupDeleted, which also drops them from its course projection.
+        await this.mongo
+          .db()
+          .collection<CourseDocument>(COURSES_COLLECTION)
+          .updateMany(
+            { 'accessGrants.target.groupId': deleted._id },
+            { $pull: { accessGrants: { 'target.type': 'group', 'target.groupId': deleted._id } as never } },
+            { session },
+          );
         await this.publishDeleted(session, deleted);
       });
     } finally {

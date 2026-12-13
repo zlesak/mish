@@ -44,17 +44,21 @@ function contractOps(): { file: string; op: ContractOp }[] {
 }
 const opById = (id: string) => contractOps().find(({ op }) => op.operationId === id)?.op;
 
+/** Operations of Po v1 that PV-3 implements: served (no `planned`), still naming the item. */
+const PV3_SERVED = [
+  'listCourses',
+  'createCourse',
+  'getCourse',
+  'updateCourse',
+  'deleteCourse',
+  'listCourseAccessGrants',
+  'createCourseAccessGrant',
+  'deleteCourseAccessGrant',
+  'searchTeachers',
+] as const;
+
 /** New operations of Po v1 and the item that implements each (planned until it lands). */
 const PV_OPERATIONS = {
-  listCourses: 'PV-3',
-  createCourse: 'PV-3',
-  getCourse: 'PV-3',
-  updateCourse: 'PV-3',
-  deleteCourse: 'PV-3',
-  listCourseAccessGrants: 'PV-3',
-  createCourseAccessGrant: 'PV-3',
-  deleteCourseAccessGrant: 'PV-3',
-  searchTeachers: 'PV-3',
   listChapterVersions: 'PV-13',
   getChapterVersion: 'PV-13',
   restoreChapterVersion: 'PV-13',
@@ -204,11 +208,18 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
     expect(requiredRoles(matrix, 'listChapters')).toEqual([]);
   });
 
-  it('every new operation is planned, names its PV item and maps to an action of its own', () => {
+  it('every new operation is planned until its PV item lands, names the item and maps to an action of its own', () => {
     for (const [id, item] of Object.entries(PV_OPERATIONS)) {
       const op = opById(id);
       expect(op?.['x-mish-status'], id).toBe('planned');
       expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain(`implementuje ${item}`);
+      expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
+    }
+    // PV-3 implemented the courses and searchTeachers: served, the summary still names the item.
+    for (const id of PV3_SERVED) {
+      const op = opById(id);
+      expect(op?.['x-mish-status'], id).toBeUndefined();
+      expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain('implementuje PV-3');
       expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
     }
     // Enrollments stay planned after Po v1 (R85).

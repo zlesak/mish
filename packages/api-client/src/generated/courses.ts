@@ -18,8 +18,8 @@
  *
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md) R85, R86):** štíhlý řez kurzů – kurzy, seřazené kapitoly, zpřístupnění
  * kurzu s rozpisem na zděděná zpřístupnění kapitol, Moje kurzy odvozené z přístupu. Operace kurzů a jejich
- * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) nesou `x-mish-status:
- * planned`, dokud je neimplementuje položka **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
+ * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) implementuje položka
+ * **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
  * `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
  * Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
  * Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
@@ -160,11 +160,15 @@ export type Course = EntityBase & {
  */
 export interface CourseInput {
   /**
-   * Název kurzu, např. „Mozek“.
+   * Název kurzu, např. „Mozek“. Ořízne se a nesmí být prázdný (`422`).
    * @minLength 1
+   * @maxLength 200
    */
   name: string;
-  /** @nullable */
+  /**
+   * @maxLength 2000
+   * @nullable
+   */
   description?: string | null;
   state?: PublicationState;
   /**
@@ -186,7 +190,14 @@ export type ExpectedVersion = number;
  * Úprava kurzu s očekávanou verzí. Změna `ownerIds` je akce `course.manage-owners`.
  */
 export type CourseUpdate = CourseInput & {
-  /** @minItems 1 */
+  /**
+   * Vlastníci kurzu (Q15, CRS-024): aspoň jeden (posledního nejde odebrat, jinak `400`), nejvýš 50; každý
+   * musí být známý učitel (jinak `422` s `errors[].code: OWNER_NOT_TEACHER`).
+   * @minItems 1
+   * @maxItems 50
+   * @items.minLength 1
+   * @items.maxLength 64
+   */
   ownerIds?: string[];
   version: ExpectedVersion;
 };
@@ -1719,7 +1730,9 @@ export const getCreateCourseAccessGrantUrl = (courseId: string) => {
  * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
  * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
  * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
- * (`createdByAdmin`). **Implementuje PV-3.**
+ * (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
+ * ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
+ * GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
  * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const createCourseAccessGrant = async (
@@ -1781,7 +1794,9 @@ export type CreateCourseAccessGrantMutationVariables = { courseId: string; data:
  * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
  * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
  * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
- * (`createdByAdmin`). **Implementuje PV-3.**
+ * (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
+ * ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
+ * GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
  * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const useCreateCourseAccessGrant = <TError = Problem, TContext = unknown>(

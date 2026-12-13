@@ -119,6 +119,23 @@ export class UsersService {
   }
 
   /**
+   * searchTeachers (Po v1, CRS-024, R86, S7): known users whose last token had `teacher` (an admin without it is not one,
+   * D2), `q` as in searchStudents, sorted by name, at most `size` (≤ 20) and no total. A course owner adds co-owners
+   * from this population; updateCourse checks the same (isTeacher).
+   */
+  async searchTeachers(query: StudentQuery): Promise<KnownUserDocument[]> {
+    const q = literalRegex(nameKey(query.q));
+    return this.collection
+      .find(
+        { $and: [{ roles: 'teacher' }, { $or: [{ nameKey: { $regex: q } }, { loginKey: { $regex: q } }] }] },
+        { projection: { name: 1, login: 1, nameKey: 1 } },
+      )
+      .sort({ nameKey: 1, _id: 1 })
+      .limit(query.size)
+      .toArray();
+  }
+
+  /**
    * id → name, login and whether the user is a student (the searchStudents population: `student` without `teacher` and
    * `admin`) of known users among `ids` (group members, CRS-015, R61); unknown ids are left out.
    */

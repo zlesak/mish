@@ -557,6 +557,92 @@ describe('users: searchStudents, every matrix cell over HTTP (generated)', () =>
   });
 });
 
+// ------------------------------------------------------------------------------- searchTeachers (Po v1, PV-3)
+
+describe('CRS-024: searchTeachers – teachers to add as course co-owners (Q15, R86, S7)', () => {
+  const teacher =
+    (sub: string, name: string, login: string, roles = ['teacher']) =>
+    () =>
+      bearer(sub, roles, { name, preferred_username: login });
+  const search = async (q: string, who = alice, extra = '') =>
+    http()
+      .get(`/api/users/teachers?q=${encodeURIComponent(q)}${extra}`)
+      .set(await who());
+
+  beforeEach(async () => {
+    await signIn(teacher('dana', 'Dana Barová', 'dana'));
+    await signIn(teacher('tom', 'Tomáš Šťastný', 'tom.s', ['student', 'teacher']));
+    await signIn(bart);
+    await signIn(carol);
+    await signIn(alice);
+  });
+
+  it('CRS-024: alice q=bar → [{id: dana, name, login}] only (id, name, login; no roles, lastSeen, email)', async () => {
+    const res = await search('bar');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([{ id: 'dana', name: 'Dana Barová', login: 'dana' }]);
+    expectShape('users.yaml#/paths/~1users~1teachers/get/responses/200/content/application~1json/schema', res.body);
+  });
+
+  it('CRS-024: only users whose last token had teacher – a student (bart) and an admin without teacher (carol) never', async () => {
+    expect((await search('bart')).body).toEqual([]);
+    expect((await search('carol')).body).toEqual([]);
+    expect((await search('STASTN')).body).toEqual([{ id: 'tom', name: 'Tomáš Šťastný', login: 'tom.s' }]);
+    expect((await search('m.s', carol)).body.map((u: { id: string }) => u.id)).toEqual(['tom']);
+    expect((await search('.*.')).body).toEqual([]);
+  });
+
+  it('CRS-024: q shorter than 3 characters after trimming → 400 naming q; at most 20, size ≤ 20', async () => {
+    for (const q of ['da', '  da ', '', '\u0301\u0301\u0301']) {
+      const res = await search(q);
+      expect([res.status, res.body.code, res.body.errors?.[0]?.parameter], JSON.stringify(q)).toEqual([
+        400,
+        'REQUEST_INVALID',
+        'q',
+      ]);
+    }
+    for (let i = 0; i < 22; i++) {
+      const n = String(i).padStart(2, '0');
+      await signIn(teacher(`t-${n}`, `Teacher ${n}`, `teach${n}`));
+    }
+    const res = await search('teacher');
+    expect(res.body).toHaveLength(20);
+    expect(res.body[0]).toEqual({ id: 't-00', name: 'Teacher 00', login: 'teach00' });
+    expect((await search('teacher', alice, '&size=3')).body).toHaveLength(3);
+    expect((await search('teacher', alice, '&size=21')).status).toBe(400);
+  });
+
+  it('CRS-024: a student may not search teachers (403 ROLE_REQUIRED)', async () => {
+    const res = await search('dana', bart);
+    expect([res.status, res.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+  });
+});
+
+describe('users: searchTeachers, every matrix cell over HTTP (generated)', () => {
+  const cases = cellCases(matrix, 'searchTeachers');
+
+  it('covers every role of user.search-teachers', () => {
+    expect(new Set(cases.map((c) => c.role))).toEqual(new Set(['student', 'teacher', 'admin']));
+  });
+
+  it.each(cases.map((c) => [c.name, c] as const))('%s', async (_, c) => {
+    const res = await http()
+      .get('/api/users/teachers?q=abc')
+      .set(await bearer(`${c.role}-sub`, [c.role]));
+    if (c.expected.allowed) {
+      expect(res.status).toBe(200);
+      return;
+    }
+    expect(res.status).toBe(c.expected.status);
+    const gate = requiredRoles(matrix, 'searchTeachers');
+    expect(res.body.code).toBe(gate.includes(c.role) ? 'NOT_PERMITTED' : 'ROLE_REQUIRED');
+  });
+
+  it('anonymous → 401', async () => {
+    expect((await http().get('/api/users/teachers?q=abc')).status).toBe(401);
+  });
+});
+
 // ------------------------------------------------------------------------------------- matrix cells (generated)
 
 describe('users: every matrix cell over HTTP (generated)', () => {

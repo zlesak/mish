@@ -1,5 +1,6 @@
 import type { Filter } from 'mongodb';
 import type { PendingFilter, Principal, ResourceFacts } from '@mish/service-kit';
+import type { CourseDocument } from './course';
 import type { GroupDocument } from './group';
 
 /**
@@ -43,6 +44,64 @@ export function readFilter(filter: PendingFilter, principal: Principal): Filter<
           return { source: 'manual' };
         default:
           throw new Error(`group lists cannot filter by condition ${condition}`);
+      }
+    });
+    return clauses.length === 1 ? clauses[0]! : { $and: clauses };
+  });
+  if (alternatives.length === 0) return null;
+  return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
+}
+
+// ------------------------------------------------------------------------------------------------- courses (Po v1)
+
+/**
+ * Access to courses (matrix `course.*`, ADR 0009 R86 Q10 A, CRS-006, CRS-025). One definition of the conditions
+ * `published`, `course-visible` and `course-owner` in two forms: `courseFacts` for one loaded course (guard) and
+ * `courseReadFilter` as a query for listCourses (hidden courses left out of the elements and of `total`, never 403).
+ *
+ * `course-visible` = the caller may read at least one chapter of the course now (CRS-006). It depends on chapter access
+ * (`chapters`, CourseChapterDirectory) and on the caller's groups, so both forms get it from the caller: the loader as
+ * the boolean, the list as a clause over `chapterIds` built from the readable chapters among the candidates.
+ */
+export function courseFacts(doc: CourseDocument, principal: Principal, visible: boolean): ResourceFacts {
+  return {
+    entity: doc,
+    conditions: {
+      published: doc.state === 'published',
+      'course-visible': visible,
+      'course-owner': doc.ownerIds.includes(principal.sub),
+    },
+    audit: { type: 'course', id: doc._id, name: doc.name },
+  };
+}
+
+/** Whether the pending filter of a list uses `condition` (so the module must compute it). */
+export function filterUses(filter: PendingFilter, condition: string): boolean {
+  return !filter.unrestricted && filter.anyOf.some(({ when }) => when.includes(condition));
+}
+
+/**
+ * The guard's pending conditions of listCourses as a query (fail closed on an unknown condition). `visible` is the
+ * `course-visible` clause, required when the filter uses it. null = nothing.
+ */
+export function courseReadFilter(
+  filter: PendingFilter,
+  principal: Principal,
+  visible: Filter<CourseDocument> | undefined,
+): Filter<CourseDocument> | null {
+  if (filter.unrestricted) return {};
+  const alternatives = filter.anyOf.map(({ when }) => {
+    const clauses: Filter<CourseDocument>[] = when.map((condition) => {
+      switch (condition) {
+        case 'published':
+          return { state: 'published' };
+        case 'course-owner':
+          return { ownerIds: principal.sub };
+        case 'course-visible':
+          if (visible === undefined) throw new Error('course-visible needs the readable chapters');
+          return visible;
+        default:
+          throw new Error(`course lists cannot filter by condition ${condition}`);
       }
     });
     return clauses.length === 1 ? clauses[0]! : { $and: clauses };
