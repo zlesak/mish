@@ -2,8 +2,8 @@
 # Analytika pro učitele (AN-5: #32, R75, R77; AN-020…AN-029): rozšířený přehled kvízu (kvalita otázek, studium a výsledek),
 # „Dosah kapitoly“ v detailu kapitoly a „Problémové oblasti“ v detailu modelu. Kapitolu, kvíz a odevzdaný pokus studenta
 # „bart“ vytvoří worker přes API (lib/quiz-results.ts, jako kvizy-vysledky.feature); sběr učebních událostí je v testovacím
-# stacku vypnutý (R74), takže agregace jsou prázdné a ověřuje se, že práh a oprávnění drží na serveru: málo dat se neukáže,
-# cizí učitel i student dostanou 403 a cizí obsah nemá v rozhraní ani panel. Výjimka je sdílený seedovaný model: kvízy jiných
+# stacku vypnutý (R74), takže agregace jsou prázdné a ověřuje se, že práh a oprávnění drží na serveru: málo dat se neukáže
+# (u dosahu ani počet, `learnerCount: null`, R91), cizí učitel i student dostanou 403 a cizí obsah nemá v rozhraní ani panel. Výjimka je sdílený seedovaný model: kvízy jiných
 # funkcí jeho oblasti už zodpověděly, takže panel se u něj neočekává prázdný, ale shodný s odpovědí API.
 @analytics @stack
 Požadavek: Analytika pro učitele

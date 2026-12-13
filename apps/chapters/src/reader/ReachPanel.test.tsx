@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// "Dosah kapitoly" (AN-5, AN-026/AN-027): the table the API's figures make, the "Zatím málo dat" state below 5 students,
-// a hidden figure (null) that says why instead of showing 0, and the table that carries every number the bars show.
+// "Dosah kapitoly" (AN-5, AN-026/AN-027): the table the API's figures make, the "Zatím málo dat" state below 5 students
+// (`learnerCount: null`, R91), a hidden figure (null) that says why instead of showing 0, and the table that carries
+// every number the bars show.
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
@@ -101,20 +102,15 @@ describe('ReachPanel', () => {
     expect(document.activeElement).toBe(region);
   });
 
-  it('below 5 students only the count and "Zatím málo dat", no table', async () => {
-    answer = () => json({ chapterId: 'c1', learnerCount: 4, sufficient: false, subchapters: [] });
-    panel();
+  it('below 5 students (R91: `learnerCount: null`, also for nobody) only "Zatím málo dat", no number and no table', async () => {
+    answer = () => json({ chapterId: 'c1', learnerCount: null, sufficient: false, subchapters: [] });
+    const { container } = panel();
     expect(await screen.findByText(t('reach.insufficient.title'))).toBeTruthy();
-    // an exact 1-4 would tell when an individual opened the chapter: only "fewer than 5" is shown (AN-026)
-    expect(screen.queryByText(t('reach.learners', { count: 4 }))).toBeNull();
-    expect(screen.queryByText(/\b4\b/)).toBeNull();
-    expect(screen.queryByRole('table')).toBeNull();
-  });
-
-  it('nobody has opened the chapter: says so, no table', async () => {
-    answer = () => json({ chapterId: 'c1', learnerCount: 0, sufficient: false, subchapters: [] });
-    panel();
-    expect(await screen.findByText(t('reach.learners', { count: 0 }))).toBeTruthy();
+    // the server sends no count below 5 (0 included); the page must not make one up, not even "nobody opened it"
+    for (const count of [0, 1, 4]) expect(screen.queryByText(t('reach.learners', { count }))).toBeNull();
+    expect(container.textContent).toBe(
+      [t('reach.title'), t('reach.intro'), t('reach.insufficient.title'), t('reach.insufficient.text')].join(''),
+    );
     expect(screen.queryByRole('table')).toBeNull();
   });
 

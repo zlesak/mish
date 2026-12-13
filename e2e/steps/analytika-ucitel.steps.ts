@@ -46,11 +46,12 @@ Then(
   async ({ results }, owner: TestUser, admin: TestUser, foreign: TestUser, student: TestUser) => {
     const path = `/api/analytics/chapters/${results.chapter.id}/reach`;
     expect(await statusesOf(path, [owner, admin, foreign, student])).toEqual([200, 200, 403, 403]);
-    // Nothing identifies a learner (R77): counts only.
+    // Nothing identifies a learner (R77): counts only, and below 5 students not even the count (R91).
     const api = await apiAs(owner);
     try {
-      const body = (await (await api.get(path)).json()) as { learnerCount: number; sufficient: boolean };
+      const body = (await (await api.get(path)).json()) as { learnerCount: number | null; sufficient: boolean };
       expect(body.sufficient).toBe(false);
+      expect(body.learnerCount).toBeNull();
       expect(Object.keys(body).sort()).toEqual(['chapterId', 'learnerCount', 'subchapters', 'sufficient']);
     } finally {
       await api.dispose();

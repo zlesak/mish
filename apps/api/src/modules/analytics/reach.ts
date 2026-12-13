@@ -1,7 +1,10 @@
 import type { Db, Document, Filter } from 'mongodb';
 import { STATEMENTS_COLLECTION } from './statements';
 
-/** R77/AN-026: a count is shown only when both sides of it (did / did not) hold at least this many learners. */
+/**
+ * R77/AN-026/R91: the chapter count needs this many learners, a subchapter count this many on both sides of it (did /
+ * did not).
+ */
 export const REACH_MIN_LEARNERS = 5;
 
 export interface SubchapterReach {
@@ -14,7 +17,8 @@ export interface SubchapterReach {
 
 export interface ChapterReach {
   chapterId: string;
-  learnerCount: number;
+  /** `null` below REACH_MIN_LEARNERS, 0 included (R91): never an exact 0-4. */
+  learnerCount: number | null;
   sufficient: boolean;
   subchapters: SubchapterReach[];
 }
@@ -48,9 +52,10 @@ export function median(values: readonly number[]): number {
 
 /**
  * Chapter reach (R75 point 3, AN-026): per subchapter of the chapter's current outline how many distinct learners opened
- * and finished it and the median reading time. The threshold is the server's (S3): below REACH_MIN_LEARNERS learners only
- * the count comes out; above it a figure is `null` when it or its complement is below the threshold, because "everybody"
- * or "nobody" of a small known group tells each member's answer. Never a pseudonym, a time or a single learner's value.
+ * and finished it and the median reading time. The threshold is the server's (S3): below REACH_MIN_LEARNERS learners
+ * nothing comes out, not even the count (`learnerCount: null`, R91); above it a figure is `null` when it or its
+ * complement is below the threshold, because "everybody" or "nobody" of a small known group tells each member's answer.
+ * Never a pseudonym, a time or a single learner's value.
  *
  * `learnerCount` = distinct learners with any record of the chapter (the opening, or a subchapter: reading a subchapter
  * implies having opened the chapter, and it keeps `opened <= learnerCount` even when the opening record is gone).
@@ -67,7 +72,9 @@ export async function chapterReach(
     .aggregate<{ n: number }>([{ $match: { $or: branches } }, { $group: { _id: '$k' } }, { $count: 'n' }])
     .toArray();
   const learnerCount = counted?.n ?? 0;
-  if (learnerCount < REACH_MIN_LEARNERS) return { chapterId, learnerCount, sufficient: false, subchapters: [] };
+  // R91: no exact count below the threshold, not even 0 - in a small chapter "nobody yet" against "1-4" would tell, with
+  // other channels, that someone has started reading.
+  if (learnerCount < REACH_MIN_LEARNERS) return { chapterId, learnerCount: null, sufficient: false, subchapters: [] };
 
   const rows = await statements
     .aggregate<SubRow>([

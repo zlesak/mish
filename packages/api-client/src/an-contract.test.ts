@@ -72,6 +72,8 @@ describe('R74/R76 the student about herself (AN-6, AN-8)', () => {
 describe('R75 teacher aggregates (AN-4, AN-5)', () => {
   it('reach says whether there are enough learners; study impact groups are null under 5', () => {
     expectTypeOf<ChapterReach>().toHaveProperty('sufficient');
+    // R91: below 5 learners not even the chapter count (0 included).
+    expectTypeOf<ChapterReach['learnerCount']>().toEqualTypeOf<number | null>();
     // Homogeneity (DEVCR-AN-1 M4): a count is withheld when either side has fewer than 5 students.
     expectTypeOf<ChapterReach['subchapters'][number]['completed']>().toEqualTypeOf<number | null>();
     expectTypeOf<ChapterReach['subchapters'][number]['opened']>().toEqualTypeOf<number | null>();

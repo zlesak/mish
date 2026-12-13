@@ -381,7 +381,7 @@ describe('AN-052: the objection raised over HTTP leaves the whole student out of
     for (const sub of ['bart-sub', 'p1', 'p2', 'p3', 'p4']) await record(sub, 'chapter-opened', at(-60_000));
     expect((await reach()).body).toMatchObject({ learnerCount: 5, sufficient: true });
     await put({ objection: true });
-    expect((await reach()).body).toEqual({ chapterId: CH, learnerCount: 4, sufficient: false, subchapters: [] });
+    expect((await reach()).body).toEqual({ chapterId: CH, learnerCount: null, sufficient: false, subchapters: [] });
     await put({ objection: false });
     expect((await reach()).body).toMatchObject({ learnerCount: 5, sufficient: true });
   });

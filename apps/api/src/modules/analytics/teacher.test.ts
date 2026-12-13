@@ -178,12 +178,22 @@ describe('getChapterReach (AN-026, AN-027)', () => {
       .get(`/api/analytics/chapters/${id}/reach`)
       .set(await who);
 
-  it('AN-026: 4 students are only a count ("Zatím málo dat"), the threshold is the server\'s', async () => {
-    const ks = learners(4);
-    await seed(ks.flatMap((k) => [opened(k), completedSub(k, 's1')]));
-    const res = await reach();
+  it('AN-026/R91: 0 and 4 readers are both `learnerCount: null` ("Zatím málo dat"), 5 readers are 5; the threshold is the server\'s', async () => {
+    const insufficient = { chapterId: CHAPTER, learnerCount: null, sufficient: false, subchapters: [] };
+    // 0 readers: null like 1-4, so that "nobody yet" cannot be told from "somebody" in a small chapter (R91)
+    let res = await reach();
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: 4, sufficient: false, subchapters: [] });
+    expect(res.body).toEqual(insufficient);
+    expectShape('ChapterReach', res.body);
+    const ks = learners(5);
+    await seed(ks.slice(0, 4).flatMap((k) => [opened(k), completedSub(k, 's1')]));
+    res = await reach();
+    expect(res.body).toEqual(insufficient);
+    expectShape('ChapterReach', res.body);
+    await seed([opened(ks[4]!), completedSub(ks[4]!, 's1')]);
+    res = await reach();
+    expect(res.body).toMatchObject({ chapterId: CHAPTER, learnerCount: 5, sufficient: true });
+    expectShape('ChapterReach', res.body);
   });
 
   it('AN-026: 5 students are enough; a subchapter count is shown only when both sides have at least 5', async () => {
@@ -234,7 +244,7 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     await seed(ks.map((k) => opened(k, 'ch-other')));
     await seed(ks.map((k) => completedSub(k, 's1', at(1000), 'ch-other')));
     const res = await reach();
-    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: 0, sufficient: false, subchapters: [] });
+    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: null, sufficient: false, subchapters: [] });
   });
 
   it('AN-052: a student with an objection is left out entirely (5 students, 1 objects -> not enough)', async () => {
@@ -242,7 +252,7 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     await seed(ks.flatMap((k) => [opened(k), completedSub(k, 's1')]));
     await objection(ks[2]!);
     const res = await reach();
-    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: 4, sufficient: false, subchapters: [] });
+    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: null, sufficient: false, subchapters: [] });
     await t.db.collection(PREFERENCES_COLLECTION).updateOne({ _id: ks[2] as never }, { $set: { objection: false } });
     expect((await reach()).body.learnerCount).toBe(5);
   });

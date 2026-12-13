@@ -1,7 +1,7 @@
 # 0008 – Analytika učení
 
 - **Stav:** přijato
-- **Datum:** 2026-12-02
+- **Datum:** 2026-12-02, dodatek 2026-12-13 (Po v1, R91)
 - **Issue:** milník „Analytika učení“ (fáze 3): #29 (epic), #4, #30, #31, #32, #33, #105; #16 jen spouštěče (R82).
   Rozhodnutí uživatele 2. 12. 2026 v plánu fáze 3 (R69–R84, „Schválit vše“, všude varianta a)
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, outbox, bod 4 výměna adaptéru za Kafku; řádek
@@ -386,6 +386,14 @@ nového ADR (R84 b) – dodatky by přepisovaly přijatý záznam a roztříšti
 - Přijaté riziko ADR 0001 „data z pilotu se nezachytí“ se ruší. Nové přijaté riziko: učební záznamy jsou
   pseudonymizované, ne anonymní – kdo má DB, re-identifikuje je spojením s pokusy a výsledky (i bez klíče); agregace
   mají zbytková rozdílová rizika (`docs/analytics.md`).
+
+## Dodatek Po v1
+
+Text výše se nemění; milník „Po v1“ (plán PLAN-PV1, rozhodnutí uživatele 13. 12. 2026) ho upřesňuje takto:
+
+- **R91 (dosah pod 5 čtenáři):** dosah kapitoly pod 5 různými studenty bez námitky nevrací ani přesný počet –
+  `learnerCount` je `null` i při nule, protože 0 proti 1–4 by v malé kapitole spolu s jinými kanály prozradilo, že už
+  někdo čte (AN-026, [kontrakt](../api/analytics.yaml) `ChapterReach`).
 
 ## Kdy rozhodnutí otevřít znovu
 

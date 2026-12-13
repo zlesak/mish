@@ -134,7 +134,7 @@ zčásti smazaného měsíce přepočet započítá jen záznamy, které zbyly. 
 |---|---|
 | Učitel čte agregace jako hodnocení studentů | žádná aktivita jednotlivce, texty v UI „trend skupiny, ne hodnocení studenta“ |
 | Odvození jednotlivce z malé skupiny | práh k ≥ 5 na serveru (ne v UI); „studium a výsledek“ jen když mají obě porovnávané skupiny ≥ 5 studentů – to brání malým skupinám, ale **samo nestačí**: učitel zná jednotlivé výsledky svého kvízu a z přesného průměru podskupiny by dopočítal, kdo do ní patří; proto se průměry podskupin (a průměr kvízu, který student vidí vedle svého výsledku) vracejí jen v pásmech po 5 bodech; dosah podkapitoly bez počtu, když je na kterékoli straně (dočetli/nedočetli, otevřeli/neotevřeli) méně než 5 studentů |
-| **Zbytkové:** rozdílové útoky | učitel vidí první pokusy svého kvízu jednotlivě (R49); kombinací agregací, dotazů v různém čase nebo znalosti malé skupiny může o jednotlivci něco odvodit (např. přesný počet `learnerCount` pod 5 u dosahu se vrací; u dosahu může být rozdíl `opened − completed` mezi 1 a 4 – „otevřeli a nedočetli“; opakovaný dotaz po čase ukáže, že přibyl jeden čtenář). Přijato jako zbytkové riziko; zpřísnění (pásma, šum) je otázka pro pověřence |
+| **Zbytkové:** rozdílové útoky | učitel vidí první pokusy svého kvízu jednotlivě (R49); kombinací agregací, dotazů v různém čase nebo znalosti malé skupiny může o jednotlivci něco odvodit (např. u dosahu může být rozdíl `opened − completed` mezi 1 a 4 – „otevřeli a nedočetli“; opakovaný dotaz po čase ukáže, že přibyl jeden čtenář; pod 5 čtenáři se počet nevrací vůbec, ani nula – R91). Přijato jako zbytkové riziko; zpřísnění (pásma, šum) je otázka pro pověřence |
 | Re-identifikace pseudonymu | pseudonymizace, ne anonymizace: s přístupem k DB jde spojit s osobou (viz Pseudonymizace); export překlíčovaný i s id statementů odvozenými z klíče exportu, čas jen na hodinu, doby na sekundy, bez pořadí pokusu a času odpovědí – **zbývá**: kdo čte výsledky kvízů (provozovatel, záloha), přiřadí podle hodiny, skóre a doby pokus téměř jednoznačně v jakkoli velké skupině a s ním všechny řádky studenta; exporty s překrytím jdou spárovat; export je pseudonymní osobní údaj; souhrny bez pseudonymu |
 | Doporučení nebo export prozradí klíč kvízu | název oblasti jen u kvízu se zobrazením správných odpovědí; export klíč (správné odpovědi) neobsahuje, jen zda byla odpověď správně |
 | Podvržené údaje z prohlížeče | identita jen z tokenu, server přijme jen tři druhy událostí, ořízne hodnoty, čte jen objekty, ke kterým má student přístup; T2 je orientační |
@@ -173,7 +173,7 @@ Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-
 6. Záznam o činnostech zpracování a případné DPIA (#110).
 7. Znění odstavce na stránce Informace (#136).
 8. Stačí zbytková ochrana agregací (k ≥ 5, potlačení u „studia a výsledku“ a dosahu), nebo chcete pásma či šum
-   (např. `learnerCount` pod 5 nevracet přesně)? Přijatelné je, že záznamy jsou s přístupem k DB re-identifikovatelné
+   (dosah kapitoly pod 5 studentů už přesný počet nevrací, R91)? Přijatelné je, že záznamy jsou s přístupem k DB re-identifikovatelné
    (pseudonymizace, ne anonymizace)?
 9. Námitka a export: export po námitce studenta vynechá, ale co bylo předáno dřív, zůstává u příjemce (export nese
    jen překlíčovaný pseudonym, příjemce studenta nenajde). Má dohoda o použití dat ukládat příjemci něco při námitce

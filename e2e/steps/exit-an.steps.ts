@@ -146,7 +146,7 @@ Then(
 Then('dosah kapitoly analytiky je nad prahem 5 studentů a nese jen počty', async ({ an }) => {
   const reach = await withApi('alice', async (api) =>
     ok<{
-      learnerCount: number;
+      learnerCount: number | null;
       sufficient: boolean;
       subchapters: {
         subchapterId: string;

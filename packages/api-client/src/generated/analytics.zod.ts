@@ -527,8 +527,8 @@ export const UpdateMyLearningPreferencesResponse = zod.object({
  * **Fáze 3, implementuje AN-5** ([ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 3, R77; AN-026,
  * AN-027). Jen vlastník kapitoly a správce (`chapter.read-reach`); jiný učitel `403`, student `403
  * ROLE_REQUIRED`, neexistující kapitola `404`. Počítá z T1 (otevření, dočtení) a T2 (medián doby čtení)
- * přes různé studenty bez studentů s námitkou. Při méně než 5 studentech (`sufficient: false`) vrátí jen
- * `learnerCount` a prázdné `subchapters` („Zatím málo dat“) – práh drží server, ne UI (S3). Počet u podkapitoly
+ * přes různé studenty bez studentů s námitkou. Při méně než 5 studentech (i nikom) vrátí `learnerCount: null`,
+ * `sufficient: false` a prázdné `subchapters` („Zatím málo dat“, R91) – práh drží server, ne UI (S3). Počet u podkapitoly
  * (`opened`, `completed`) je `null`, když je na kterékoli straně méně než 5 studentů (otevřeli/neotevřeli,
  * dočetli/nedočetli): jinak by „všichni“ nebo „nikdo“ ve známé malé skupině prozradil jednotlivce (AN-026,
  * homogenita). Nikdy aktivitu jednotlivce.
@@ -550,7 +550,7 @@ export const GetChapterReachParams = zod.object({
 export const getChapterReachResponseChapterIdMax = 64;
 
 export const getChapterReachResponseChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterReachResponseLearnerCountMin = 0;
+export const getChapterReachResponseLearnerCountMin = 5;
 
 export const getChapterReachResponseSubchaptersItemSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getChapterReachResponseSubchaptersItemOpenedMin = 5;
@@ -573,8 +573,11 @@ export const GetChapterReachResponse = zod.object({
   learnerCount: zod
     .int()
     .min(getChapterReachResponseLearnerCountMin)
-    .describe('Počet různých studentů (bez námitky), kteří kapitolu otevřeli.'),
-  sufficient: zod.boolean().describe('`learnerCount` ≥ 5 (AN-026); jinak je `subchapters` prázdné.'),
+    .nullable()
+    .describe(
+      'Počet různých studentů (bez námitky), kteří kapitolu otevřeli; `null`, když kapitolu otevřelo méně než 5\nrůzných studentů bez námitky (i nikdo, R91) – přesné 0–4 by v malé kapitole prozradilo, že už někdo čte.\n',
+    ),
+  sufficient: zod.boolean().describe('`learnerCount` není `null` (≥ 5, AN-026); jinak je `subchapters` prázdné.'),
   subchapters: zod
     .array(
       zod.object({

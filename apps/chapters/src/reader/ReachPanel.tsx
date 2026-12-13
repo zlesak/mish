@@ -10,8 +10,9 @@ import styles from './ReachPanel.module.css';
 /**
  * "Dosah kapitoly" under the text for whoever manages the chapter (AN-5, ADR 0008 R75 point 3): how many students opened
  * and finished each subchapter and the median reading time. The page holds no privacy logic: the API sends nothing below
- * 5 students and a `null` for any figure that would identify someone (AN-026), and this shows what it gets, as a table
- * first (the bars are only for the eye, `aria-hidden`). It is a group trend, not an assessment of a student.
+ * 5 students (not even the count, R91) and a `null` for any figure that would identify someone (AN-026), and this shows
+ * what it gets, as a table first (the bars are only for the eye, `aria-hidden`). It is a group trend, not an assessment
+ * of a student.
  */
 export default function ReachPanel({ chapterId }: { chapterId: string }) {
   const { t } = useTranslation('analytics');
@@ -19,6 +20,8 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
   const captionId = useId();
   const reach = useGetChapterReach(chapterId, { query: { enabled: chapterId !== '', retry: false } });
   const data = reach.data;
+  // Below 5 students the API sends no count at all, 0 included (R91): then there is nothing to show but "Zatím málo dat".
+  const learners = data?.sufficient ? data.learnerCount : null;
   return (
     <section aria-labelledby="reach-title" className={styles.panel}>
       <h2 id="reach-title" className={styles.title}>
@@ -27,11 +30,8 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
       <p className={styles.intro}>{t('reach.intro')}</p>
       {data ? (
         <>
-          {/* Below the threshold an exact 1-4 would show when an individual opened the chapter (AN-026); zero tells nothing. */}
-          {data.sufficient || data.learnerCount === 0 ? (
-            <p className={styles.count}>{t('reach.learners', { count: data.learnerCount })}</p>
-          ) : null}
-          {!data.sufficient || data.learnerCount === 0 ? (
+          {learners === null ? null : <p className={styles.count}>{t('reach.learners', { count: learners })}</p>}
+          {learners === null ? (
             <Notification tone="info" title={t('reach.insufficient.title')}>
               {t('reach.insufficient.text')}
             </Notification>
@@ -62,7 +62,7 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
                 </thead>
                 <tbody>
                   {data.subchapters.map((s) => (
-                    <SubchapterRow key={s.subchapterId} s={s} total={data.learnerCount} />
+                    <SubchapterRow key={s.subchapterId} s={s} total={learners} />
                   ))}
                 </tbody>
               </table>

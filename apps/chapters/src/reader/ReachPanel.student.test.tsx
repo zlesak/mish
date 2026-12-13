@@ -22,7 +22,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/chapters/c1') return json(chapter);
   if (url.pathname === '/api/analytics/chapters/c1/reach')
-    return json({ chapterId: 'c1', learnerCount: 0, sufficient: false, subchapters: [] });
+    return json({ chapterId: 'c1', learnerCount: null, sufficient: false, subchapters: [] });
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
 
