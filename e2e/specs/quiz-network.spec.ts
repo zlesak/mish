@@ -233,9 +233,15 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await openAttempt(page, quiz);
     await expect(page.getByRole('timer')).toHaveText(p.timer.underMinute); // 60 s and less
     await stepButton(page, 3).click();
-    const field = questionCard(page, 'Napište heslo kanárku.').getByRole('textbox');
+    const card = questionCard(page, 'Napište heslo kanárku.');
+    const field = card.getByRole('textbox');
     await field.click();
     await field.pressSequentially('rozepsáno');
+    // The typed answer is saved after the typing pause (800 ms) before the jump, as in the real minute (where it was
+    // saved ~55 s before the end). Jumping while that save is pending fires it together with the expiry: the
+    // submission closes the attempt, the save gets 409 and the page shows "Pokus už je uzavřený" instead of "Čas
+    // vypršel" (#336 CI run 49170764645; a race of the page, reported on its own, not what this test is about).
+    await expect(card.getByText(p.save.saved, { exact: true })).toBeVisible();
     // The cursor stays in the field; the warning came once and the dialog comes by itself when the time is up.
     await expect(page.getByText(p.timer.warningTitle, { exact: true })).toHaveCount(1);
     const dialog = page.getByRole('alertdialog', { name: p.expired.title });
