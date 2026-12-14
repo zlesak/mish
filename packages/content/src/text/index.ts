@@ -2,15 +2,16 @@
 // tags or attributes (the old system indexed the raw JSON, SRC-005), normalized to lower case without diacritics
 // (mishappfrontend#88), so the query "explorativni" finds "Explorativní".
 import { plainText } from '../sanitize/inline.js';
+import { normalizeWithMap } from './normalize.js';
 
-/** Lower case, without diacritics (NFD minus combining marks), whitespace collapsed to single spaces. */
+export { normalizeWithMap, originalRange, type NormalizedText, type OffsetMap } from './normalize.js';
+
+/**
+ * Lower case, without diacritics (NFD minus combining marks), whitespace collapsed to single spaces, trimmed. Folded
+ * per code point (PV-11, normalize.ts), so a Greek "Σ" is always "σ".
+ */
 export function normalizeSearchText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/\s+/gu, ' ')
-    .trim();
+  return normalizeWithMap(text).text;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -72,6 +73,42 @@ export function blockTexts(block: unknown): string[] {
 export function extractText(document: unknown): string {
   const blocks = isRecord(document) && Array.isArray(document['blocks']) ? document['blocks'] : [];
   return normalizeSearchText(blocks.flatMap(blockTexts).join(' '));
+}
+
+/** The id of a subchapter (CH-018, the id of its level-1 header block), as the search contract accepts it. */
+const SUBCHAPTER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The original text of one part of a chapter: before the first subchapter (`null`) or one subchapter. */
+export interface ChapterPart {
+  subchapterId: string | null;
+  /** The readable texts of the part's blocks (inline HTML reduced to text), joined by a space; with diacritics. */
+  original: string;
+}
+
+/**
+ * PV-11 (SRC-022): the text of a chapter split as the reader's outline splits it (`buildOutline`): a part per level-1
+ * header, from that header up to the next one, and the blocks before the first one as the part without a subchapter.
+ * Parts without text are left out. Lenient like `extractText`: a header whose id is not a subchapter id does not
+ * start a part (its text stays in the current one); malformed documents give no parts.
+ */
+export function chapterParts(document: unknown): ChapterPart[] {
+  const blocks = isRecord(document) && Array.isArray(document['blocks']) ? document['blocks'] : [];
+  const parts: { subchapterId: string | null; texts: string[] }[] = [{ subchapterId: null, texts: [] }];
+  for (const block of blocks) {
+    if (
+      isRecord(block) &&
+      block['type'] === 'header' &&
+      isRecord(block['data']) &&
+      block['data']['level'] === 1 &&
+      typeof block['id'] === 'string' &&
+      SUBCHAPTER_ID.test(block['id'])
+    )
+      parts.push({ subchapterId: block['id'], texts: [] });
+    parts[parts.length - 1]!.texts.push(...blockTexts(block));
+  }
+  return parts
+    .map(({ subchapterId, texts }) => ({ subchapterId, original: texts.join(' ').replace(/\s+/gu, ' ').trim() }))
+    .filter((part) => part.original !== '');
 }
 
 /** Words of a query, normalized; an empty or blank query has none (SRC-003). */

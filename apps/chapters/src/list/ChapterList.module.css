@@ -92,3 +92,102 @@
   gap: var(--mish-space-2);
   align-items: center;
 }
+
+/* PV-11 "Hledat v obsahu" (SearchResults.tsx, a lazy chunk): its rules live here so the chunk adds no CSS chunk of
+   its own (each chunk is an entry in the remote entry's chunk map, whose budget is tight). */
+.searchToggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--mish-space-2);
+  align-items: center;
+  margin-block: var(--mish-space-2);
+}
+
+/* As @mish/ui Checkbox: box of an icon's size, the label row a 44 px target. */
+.searchToggleInput {
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+  margin: 0;
+  accent-color: var(--mish-color-navy);
+  cursor: pointer;
+}
+
+.searchToggleLabel {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  cursor: pointer;
+}
+
+.searchToggleHint {
+  grid-column: 2;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.searchResults {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.searchTitle {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.searchCount,
+.searchHint {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.searchHits {
+  display: grid;
+  gap: var(--mish-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.searchHit {
+  display: grid;
+  gap: var(--mish-space-2);
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.searchName {
+  margin: 0;
+  font-size: var(--mish-text-body-size);
+  overflow-wrap: anywhere;
+}
+
+.searchName a {
+  color: var(--mish-color-navy);
+}
+
+.searchSnippets {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.searchSnippet {
+  color: var(--mish-color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* The same colours as the reader's in-chapter search (Reader.module.css ::highlight). */
+.searchSnippet mark {
+  background-color: var(--mish-color-warning-bg);
+  color: var(--mish-color-ink);
+}

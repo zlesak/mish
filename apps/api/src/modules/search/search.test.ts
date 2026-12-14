@@ -6,7 +6,7 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import type { MongoClient } from 'mongodb';
+import { BSON, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -36,8 +36,11 @@ import { ModelsPublicApi, type PublishedModelRef } from '../models';
 import { OperationsModule } from '../operations';
 import { UsersModule } from '../users';
 import { SearchModule } from './index';
+import { CONTENT_LIMITS, parseContent, storedDocumentBytes } from '@mish/content/schema';
 import {
   applyEntry,
+  ENTRY_BUDGET,
+  indexParts,
   indexText,
   liveEntry,
   SEARCH_CHAPTERS_COLLECTION,
@@ -46,6 +49,7 @@ import {
   type SearchEntryDocument,
 } from './search-entry';
 import { SearchConsumer } from './search.consumer';
+import { SnippetService } from './snippets.service';
 
 // The search module (M2-9, ADR 0005 R26, #24, #74) on a Testcontainers replica set, composed as in the app: the real
 // chapters module writes chapters and their events, the relay and the job worker are driven by the test (no timing),
@@ -169,7 +173,7 @@ const indexSnapshot = async () => (await index().find().sort({ _id: 1 }).toArray
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats.default(ajv);
 ajv.addFormat('int32', true).addFormat('int64', true);
-for (const file of ['common.yaml', 'chapter.yaml']) {
+for (const file of ['common.yaml', 'chapter.yaml', 'search.yaml']) {
   ajv.addSchema({
     $id: `https://mish.test/api/${file}`,
     ...parse(fs.readFileSync(path.join(repoRoot, 'docs/api', file), 'utf8')),
@@ -554,6 +558,378 @@ describe('reindexSearch: from primary data, one at a time, searching from the ol
   });
 });
 
+// -------------------------------------------------------------------------------------- PV-11 snippets (SRC-022…025)
+
+describe('PV-11 (#53): snippets per subchapter, after the access filter, at most `limit` hits', () => {
+  const erik = () => bearer('erik', ['student']);
+  const head = (id: string, text: string) => ({ id, type: 'header', data: { text, level: 1 } });
+  type Hit = {
+    id: string;
+    name: string;
+    snippets: { subchapterId: string | null; text: string; highlights: unknown[] }[];
+  };
+  const search = async (query: Record<string, unknown>, who = alice) =>
+    http()
+      .get('/api/search/chapters')
+      .query(query)
+      .set(await who());
+  const hits = async (q: string, who = alice, extra: Record<string, unknown> = {}): Promise<Hit[]> => {
+    const res = await search({ q, ...extra }, who);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as Hit[];
+  };
+  const grant = (over: Record<string, unknown> = {}) => ({
+    id: `g-${Math.random().toString(36).slice(2, 10)}`,
+    target: { type: 'all-authenticated' },
+    validFrom: null,
+    validTo: null,
+    origin: { type: 'direct' },
+    creatorId: 'alice',
+    created: new Date(),
+    ...over,
+  });
+  /** A chapter written straight into both collections (as the consumer would index it), with any grants and state. */
+  async function seed(id: string, name: string, text: string, extra: Record<string, unknown> = {}) {
+    const now = new Date();
+    const doc = {
+      _id: id as never,
+      name,
+      nameKey: name.toLowerCase(),
+      description: null,
+      content: { blocks: [head(`h-${id}`, 'Podkapitola'), para(text)] },
+      mainModelId: 'm-1',
+      subchapterModels: [],
+      modelIds: ['m-1'],
+      state: 'published',
+      ownerId: 'alice',
+      creatorId: 'alice',
+      creatorName: null,
+      created: now,
+      updated: now,
+      version: 1,
+      accessGrants: [],
+      ...extra,
+    };
+    await t.db.collection('chapters').insertOne(doc);
+    await index().insertOne(
+      liveEntry({ id, name, state: doc.state as 'published', version: 1, content: doc.content as never }, now),
+    );
+  }
+  const day = 24 * 3600_000;
+
+  it('SRC-022: a hit carries ≤ 3 snippets with their subchapter ids; a match only in the name has none (contract)', async () => {
+    const id = await createChapter('Mozek', 'x');
+    const put = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({
+        name: 'Mozek',
+        description: null,
+        content: {
+          blocks: [
+            para('Úvod o hlavě.', 'i0'),
+            head('h1', 'Kůra'),
+            para('Mozeček a kůra.', 'p1'),
+            head('h2', 'Kmen'),
+            para('Bez shody.', 'p2'),
+            head('h5', 'Shrnutí'),
+            para('Poškozený mozeček.', 'p5'),
+          ],
+        },
+        mainModelId: 'm-1',
+        subchapterModels: [],
+        version: 1,
+      });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const byName = await createChapter('Mozeček v názvu', 'nic dalšího');
+    await deliver();
+    const found = await hits('mozecek');
+    expect(found.map((h) => h.id)).toEqual([id, byName]);
+    expect(found[0]!.snippets.map((s) => [s.subchapterId, s.text])).toEqual([
+      ['h1', 'Kůra Mozeček a kůra.'],
+      ['h5', 'Shrnutí Poškozený mozeček.'],
+    ]);
+    expect(found[0]!.snippets[0]!.highlights).toEqual([{ start: 5, length: 7 }]);
+    expect(found[1]!.snippets).toEqual([]);
+    const validate = ajv.getSchema('https://mish.test/api/search.yaml#/components/schemas/ChapterSearchHit')!;
+    for (const item of found) expect(validate(item), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it('SRC-023: the highlight lands on the original letters behind decomposed diacritics', async () => {
+    await seed('c-d', 'Rozložené', 'Z\u030Clutoucky\u0301 ku\u030An\u030C a mozec\u030Cek r\u030Ci\u0301di\u0301.');
+    const [hit] = await hits('mozecek', carol);
+    const snippet = hit!.snippets[0]!;
+    const [h] = snippet.highlights as { start: number; length: number }[];
+    expect(snippet.text.slice(h!.start, h!.start + h!.length)).toBe('mozec\u030Cek');
+  });
+
+  it('SRC-024: erik gets neither a chapter nor any of its text when he may not read it (drafts, no grant, grant out of its dates, foreign grants)', async () => {
+    const now = Date.now();
+    await seed('c-ok', 'A dostupná', 'mozecek viditelne', { accessGrants: [grant()] });
+    await seed('c-course', 'B kurzem', 'mozecek kurzove', {
+      accessGrants: [grant({ origin: { type: 'course', courseId: 'k-1' }, validTo: new Date(now + day) })],
+    });
+    await seed('c-draft', 'C koncept', 'mozecek tajnekoncept', { state: 'draft', accessGrants: [grant()] });
+    await seed('c-none', 'D nesdílená', 'mozecek tajnenesdilene');
+    await seed('c-past', 'E prošlá', 'mozecek tajneprosle', {
+      accessGrants: [grant({ validFrom: new Date(now - 3 * day), validTo: new Date(now - day) })],
+    });
+    await seed('c-future', 'F budoucí', 'mozecek tajnebudouci', {
+      accessGrants: [grant({ validFrom: new Date(now + day) })],
+    });
+    await seed('c-course-old', 'G starý kurz', 'mozecek tajnekurz', {
+      accessGrants: [grant({ origin: { type: 'course', courseId: 'k-2' }, validTo: new Date(now - day) })],
+    });
+    await seed('c-user', 'H pro jiného', 'mozecek tajnejiny', {
+      accessGrants: [grant({ target: { type: 'user', userId: 'bart' } })],
+    });
+    await seed('c-group', 'I pro skupinu', 'mozecek tajneskupina', {
+      accessGrants: [grant({ target: { type: 'group', groupId: 'g-cizi' } })],
+    });
+    const res = await search({ q: 'mozecek' }, erik);
+    expect(res.status).toBe(200);
+    expect((res.body as Hit[]).map((h) => h.id)).toEqual(['c-ok', 'c-course']);
+    expect((res.body as Hit[]).map((h) => h.snippets.length)).toEqual([1, 1]);
+    expect(JSON.stringify(res.body)).not.toMatch(/tajne/u);
+    // the same chapters for their owner, so the seeds do match
+    expect((await hits('mozecek tajne', alice)).map((h) => h.id)).toHaveLength(7);
+    // a query that matches only unreadable chapters answers an empty list, nothing else
+    const none = await search({ q: 'tajne' }, erik);
+    expect(none.body).toEqual([]);
+  });
+
+  it('SRC-025: at most `limit` hits (default and max 50), counted after the access filter; 51, 0 or text → 400', async () => {
+    for (let i = 0; i < 55; i++)
+      await seed(`c-a${String(i).padStart(2, '0')}`, `A${String(i).padStart(2, '0')}`, 'kost', { state: 'draft' });
+    for (let i = 0; i < 3; i++) await seed(`c-z${i}`, `Z${i}`, 'kost', { accessGrants: [grant()] });
+    expect(await hits('kost', alice)).toHaveLength(50);
+    expect((await hits('kost', alice, { limit: 3 })).map((h) => h.name)).toEqual(['A00', 'A01', 'A02']);
+    // the drafts sort first, yet erik's limit counts only what he may read
+    expect((await hits('kost', erik)).map((h) => h.id)).toEqual(['c-z0', 'c-z1', 'c-z2']);
+    expect((await hits('kost', erik, { limit: 2 })).map((h) => h.id)).toEqual(['c-z0', 'c-z1']);
+    for (const limit of ['51', '0', 'abc', '1.5']) {
+      const res = await search({ q: 'kost', limit }, alice);
+      expect([limit, res.status, res.body.code, res.body.errors?.[0]?.parameter]).toEqual([
+        limit,
+        400,
+        'REQUEST_INVALID',
+        'limit',
+      ]);
+    }
+  });
+
+  it('the consumer and the reindex write the parts; an entry from before PV-11 gets them by reindex', async () => {
+    const id = await createChapter('Lebka', 'Mozeček');
+    await deliver();
+    expect((await index().findOne({ _id: id }))!.parts).toEqual(indexParts({ blocks: [para('Mozeček', 'p0')] }));
+    await index().updateOne({ _id: id }, { $unset: { parts: '' } });
+    expect((await hits('mozecek'))[0]!.snippets).toEqual([]);
+    const res = await http()
+      .post('/api/search/reindex')
+      .set(await carol())
+      .set('Idempotency-Key', 'reindex-parts-abcdef');
+    expect(res.status).toBe(202);
+    await app.get(QueueWorker).drain();
+    expect((await hits('mozecek'))[0]!.snippets).toEqual([
+      { subchapterId: null, text: 'Mozeček', highlights: [{ start: 0, length: 7 }] },
+    ]);
+  });
+});
+
+// ------------------------------------------------------------------- PV-11 round 2 (DEVCR MAJOR-1, MINOR-2, NIT-2)
+
+describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex goes on past a failure', () => {
+  const now = () => new Date();
+  const chapterDoc = (id: string, name: string, content: unknown, extra: Record<string, unknown> = {}) => ({
+    _id: id as never,
+    name,
+    nameKey: name.toLowerCase(),
+    description: null,
+    content,
+    mainModelId: 'm-1',
+    subchapterModels: [],
+    modelIds: ['m-1'],
+    state: 'draft',
+    ownerId: 'alice',
+    creatorId: 'alice',
+    creatorName: null,
+    created: now(),
+    updated: now(),
+    version: 1,
+    accessGrants: [],
+    ...extra,
+  });
+  /** Paragraphs of `unit` repeated, as large as a valid stored chapter may be (DEVCR probe-size.mjs). */
+  function bigContent(unit: string, marker: string) {
+    const para = unit.repeat(Math.ceil(1000 / unit.length));
+    const blocks: unknown[] = [{ id: 'h1', type: 'header', data: { text: 'Velká', level: 1 } }];
+    blocks.push({ id: 'm', type: 'paragraph', data: { text: `začátek ${marker} konec` } });
+    for (let i = 0; ; i++) {
+      const next = {
+        time: 1,
+        version: '2.31.0',
+        blocks: [...blocks, { id: `b${i}`, type: 'paragraph', data: { text: para } }],
+      };
+      if (storedDocumentBytes(next) > CONTENT_LIMITS.documentBytes - 4096) break;
+      blocks.push(next.blocks.at(-1));
+    }
+    const content = { time: 1, version: '2.31.0', blocks };
+    expect((parseContent(content) as { ok: boolean }).ok).toBe(true);
+    return content;
+  }
+  async function consume(chapterId: string, version = 1) {
+    const consumer = app.get(SearchConsumer);
+    const client = app.get<MongoClient>(KIT_MONGO);
+    const session = client.startSession();
+    try {
+      await session.withTransaction(() =>
+        consumer.handle({ type: 'ChapterCreated', data: { chapterId, version } } as EventEnvelope, session),
+      );
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  it.each([
+    ['q + combining acute (no precomposed form)', 'q́', true],
+    ['Czech NFD (pasted from macOS)', 'Příliš žluťoučký kůň úpěl ďábelské ódy. '.normalize('NFD'), true],
+    ['q + 3 combining marks', 'q́̂̃', true],
+    ['ligature ﬁ', 'ﬁ', true],
+    ['Hangul (NFD triples it): over budget, so no parts', '한글 ', false],
+  ] as const)('%s: written, under ENTRY_BUDGET, searchable', async (_label, unit, withParts) => {
+    const content = bigContent(unit, 'mozecekvelky');
+    await t.db.collection('chapters').insertOne(chapterDoc('c-big', 'Velká', content));
+    await consume('c-big');
+    const stored = await index().findOne({ _id: 'c-big' });
+    expect(stored).not.toBeNull();
+    expect(BSON.calculateObjectSize(stored!)).toBeLessThanOrEqual(ENTRY_BUDGET);
+    const [hit] = await (async () => {
+      const res = await http()
+        .get('/api/search/chapters')
+        .query({ q: 'mozecekvelky' })
+        .set(await alice());
+      expect(res.status).toBe(200);
+      return res.body as { id: string; snippets: { text: string }[] }[];
+    })();
+    expect(hit?.id).toBe('c-big');
+    if (withParts) {
+      expect(hit!.snippets).toHaveLength(1);
+      expect(hit!.snippets[0]!.text).toMatch(/^Velká začátek mozecekvelky konec/u);
+    } else expect(stored).toMatchObject({ parts: [], partsOmitted: true });
+  });
+
+  it('reindex: a chapter that fails is logged and counted, the others are indexed and the clean-up still runs', async () => {
+    await t.db
+      .collection('chapters')
+      .insertMany([
+        chapterDoc('c-1', 'Lebka', { blocks: [para('jedna')] }),
+        chapterDoc('c-2', 'Mozek', { blocks: [para('dva')] }),
+        chapterDoc('c-3', 'Pánev', { blocks: [para('tri')] }),
+      ]);
+    await index().insertMany([
+      { _id: 'c-2', text: 'mozek stary text', version: 1, deleted: false, indexedAt: new Date(0) },
+      { _id: 'ghost', text: 'duch', version: 1, deleted: false, indexedAt: new Date(0) },
+    ]);
+    const api = app.get(ChaptersPublicApi);
+    const original = api.iterateChaptersForIndex.bind(api);
+    vi.spyOn(api, 'iterateChaptersForIndex').mockImplementation(async function* () {
+      for await (const c of original()) {
+        if (c.id !== 'c-2') yield c;
+        else
+          yield {
+            ...c,
+            get content(): never {
+              throw new Error('unreadable content');
+            },
+          };
+      }
+    });
+    const res = await http()
+      .post('/api/search/reindex')
+      .set(await carol())
+      .set('Idempotency-Key', 'reindex-fail-abcdef');
+    expect(res.status).toBe(202);
+    await app.get(QueueWorker).drain();
+    expect((await t.db.collection('operations').findOne({ _id: res.body.id }))!['state']).toBe('succeeded');
+    expect(
+      (
+        await index()
+          .find({}, { projection: { _id: 1 } })
+          .toArray()
+      )
+        .map((d) => d._id)
+        .sort(),
+    ).toEqual(['c-1', 'c-3']);
+    // the failed chapter's old entry is gone with the clean-up: no stale text stays searchable
+    expect(await found('stary', carol)).toEqual([]);
+    const failures = log.lines().filter((l) => l['event.action'] === 'search-reindex-failed');
+    expect(failures.map((l) => [l['chapter.id'], l['search.failed']])).toEqual([['c-2', undefined]]);
+    expect(log.lines().findLast((l) => l['event.action'] === 'search-reindex-done')?.['search.failed']).toBe(1);
+  });
+
+  it('MINOR-2: an index entry older than the chapter gives no snippets (never stale text)', async () => {
+    const id = await createChapter('Lebka', 'Mozeček starý');
+    await deliver();
+    const put = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({
+        name: 'Lebka',
+        description: null,
+        content: { blocks: [para('Mozeček nový')] },
+        mainModelId: 'm-1',
+        subchapterModels: [],
+        version: 1,
+      });
+    expect(put.status).toBe(200);
+    // the consumer has not run: the entry still has version 1 and the old text
+    const [stale] = await (
+      await http()
+        .get('/api/search/chapters')
+        .query({ q: 'mozecek' })
+        .set(await alice())
+    ).body;
+    expect(stale).toMatchObject({ id, version: 2, snippets: [] });
+    await deliver();
+    const [fresh] = (
+      await http()
+        .get('/api/search/chapters')
+        .query({ q: 'mozecek' })
+        .set(await alice())
+    ).body;
+    expect(fresh.snippets.map((s: { text: string }) => s.text)).toEqual(['Mozeček nový']);
+  });
+
+  it('MINOR-3: the server sends one segment per subchapter, so a long subchapter does not crowd out the next ones', async () => {
+    const words = (n: number) => Array.from({ length: n }, (_, i) => `kost${i}`).join(' ');
+    const content = {
+      blocks: [
+        { id: 'h', type: 'header', data: { text: 'Dlouhá', level: 1 } },
+        para(words(3000), 'p1'),
+        { id: 'i', type: 'header', data: { text: 'Druhá', level: 1 } },
+        para('kost znovu', 'p2'),
+      ],
+    };
+    await index().insertOne(
+      liveEntry({ id: 'c-long', name: 'L', state: 'draft', version: 1, content } as never, now()),
+    );
+    expect((await index().findOne({ _id: 'c-long' }))!.parts!.length).toBeGreaterThan(5);
+    const snippets = await app.get(SnippetService).forReadable([{ id: 'c-long', version: 1 }], ['kost']);
+    expect(snippets.get('c-long')!.map((s) => s.subchapterId)).toEqual(['h', 'i']);
+  });
+
+  it('NIT-2: SnippetService reads only the chapters it is given, at their version', async () => {
+    await index().insertMany(
+      ['a', 'b'].map((id) =>
+        liveEntry({ id, name: id, state: 'draft', version: 1, content: { blocks: [para('kost')] } as never }, now()),
+      ),
+    );
+    const snippets = await app.get(SnippetService).forReadable([{ id: 'a', version: 1 }], ['kost']);
+    expect([...snippets.keys()]).toEqual(['a']);
+    expect((await app.get(SnippetService).forReadable([{ id: 'a', version: 2 }], ['kost'])).get('a')).toEqual([]);
+  });
+});
+
 // ------------------------------------------------------------------------------------- matrix cells (generated)
 
 const cases = [
@@ -597,7 +973,14 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
           ]
         : [],
   });
-  await index().insertOne({ _id: 'ch-1', text: 'lebka hledane slovo', version: 1, deleted: false, indexedAt: now });
+  await index().insertOne({
+    _id: 'ch-1',
+    text: 'lebka hledane slovo',
+    version: 1,
+    deleted: false,
+    indexedAt: now,
+    parts: indexParts({ blocks: [para('hledane slovo')] }),
+  });
 }
 
 let caseKey = 0;
@@ -617,6 +1000,10 @@ describe('search: every matrix cell over HTTP (generated)', () => {
       // Search never answers 403: an allowed cell finds ch-1, a denied one leaves it out.
       expect(res.status).toBe(200);
       expect((res.body as { id: string }[]).map((e) => e.id).includes('ch-1')).toBe(c.expected.allowed);
+      // SRC-024: the snippet comes with the chapter or not at all; a denied cell's body holds none of its text.
+      if (c.expected.allowed)
+        expect(res.body[0].snippets).toEqual([expect.objectContaining({ text: 'hledane slovo' })]);
+      else expect(JSON.stringify(res.body)).not.toContain('slovo');
       return;
     }
     if (c.expected.allowed) {

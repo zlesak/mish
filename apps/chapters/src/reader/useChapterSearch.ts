@@ -2,8 +2,11 @@
 // current one is shown) is searched with `findMatches`, each occurrence becomes a Range, and the occurrences are
 // painted with the CSS Custom Highlight API (no markup is inserted into the content; where the API is missing the
 // count, the jump and the announcement still work).
-import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
-import { findMatches, searchQuery } from './search';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useSearchParams } from 'react-router';
+import { SEARCH_PARAM } from '../routes';
+import { searchWords } from '@mish/content';
+import { findMatches, searchQuery, type TextMatch, type TextPosition } from './search';
 
 export interface Occurrence {
   /** Index of the reading step it is in. */
@@ -25,18 +28,44 @@ function textPieces(block: Element): Text[] {
   return nodes;
 }
 
-/** Every occurrence of `query` in the rendered steps under `root`, in reading order. */
-export function occurrencesIn(root: Element, query: string): Occurrence[] {
+const before = (a: TextPosition, b: TextPosition) => a.piece < b.piece || (a.piece === b.piece && a.offset < b.offset);
+
+/**
+ * Occurrences of each word of `words` in one block, in reading order; a word inside another one's occurrence is not
+ * an occurrence of its own (no overlaps).
+ */
+function wordMatches(pieces: readonly string[], words: readonly string[]): TextMatch[] {
+  const all = words.flatMap((word) => findMatches(pieces, word));
+  all.sort((a, b) => (before(a.start, b.start) ? -1 : before(b.start, a.start) ? 1 : before(b.end, a.end) ? -1 : 1));
+  const out: TextMatch[] = [];
+  for (const match of all) {
+    const last = out[out.length - 1];
+    if (last !== undefined && before(match.start, last.end)) continue;
+    out.push(match);
+  }
+  return out;
+}
+
+/**
+ * How a query is matched: `phrase` (the reader's own search box) as one piece; `words` (a search result opened with
+ * `?hledat=`) each word on its own (DEVCR-PV-11 MINOR-1), as the API's search and its snippets match them (SRC-001),
+ * so a snippet link with `?hledat=mozecek ridi` highlights both words wherever they are.
+ */
+export type SearchMode = 'phrase' | 'words';
+
+/** Every occurrence of `query` (by `mode`) in the rendered steps under `root`, in reading order. */
+export function occurrencesIn(root: Element, query: string, mode: SearchMode = 'phrase'): Occurrence[] {
   if (!searchQuery(query)) return [];
+  const words = mode === 'words' ? searchWords(query) : [query];
   const found: Occurrence[] = [];
   for (const holder of root.querySelectorAll(`[${STEP_CONTENT_ATTR}]`)) {
     const step = Number(holder.getAttribute(STEP_CONTENT_ATTR));
     // ContentView renders one wrapper with a child per block; a match never spans two blocks.
     for (const block of holder.firstElementChild?.children ?? []) {
       const nodes = textPieces(block);
-      for (const match of findMatches(
+      for (const match of wordMatches(
         nodes.map((n) => n.data),
-        query,
+        words,
       )) {
         const range = block.ownerDocument.createRange();
         range.setStart(nodes[match.start.piece]!, match.start.offset);
@@ -77,6 +106,10 @@ export interface ChapterSearch {
  * step on screen, the areas of its model): an area link turns from a button into plain text and back, which detaches
  * the text nodes a stored Range pointed at (DEVCR-M2-8 MINOR 1). The order of occurrences does not change with that,
  * because the text does not.
+ *
+ * PV-11 (#53): a search snippet of the chapters listing opens the reader with `?hledat=`; that query is searched once
+ * when the chapter is on screen, and its first occurrence in the current step (the snippet's subchapter) becomes the
+ * active one. What the reader types afterwards wins; the parameter stays in the URL (a reload searches it again).
  */
 export function useChapterSearch(
   root: RefObject<Element | null>,
@@ -87,15 +120,32 @@ export function useChapterSearch(
   const [query, setQuery] = useState('');
   const [occurrences, setOccurrences] = useState<readonly { step: number }[]>([]);
   const [active, setActive] = useState<number | null>(null);
+  // DEVCR-PV-11 NIT-B: word by word only for the query of `?hledat=`; what the reader types is one phrase.
+  const [mode, setMode] = useState<SearchMode>('phrase');
 
   const search = useCallback(
     (value: string) => {
       setQuery(value);
+      setMode('phrase');
       setOccurrences(root.current ? occurrencesIn(root.current, value).map(({ step }) => ({ step })) : []);
       setActive(null);
     },
     [root],
   );
+
+  const [params] = useSearchParams();
+  const fromUrl = params.get(SEARCH_PARAM) ?? '';
+  const appliedUrlRef = useRef(false);
+  useEffect(() => {
+    if (appliedUrlRef.current || !searchQuery(fromUrl) || !root.current) return;
+    appliedUrlRef.current = true;
+    const found = occurrencesIn(root.current, fromUrl, 'words').map(({ step }) => ({ step }));
+    const first = found.findIndex((o) => o.step === currentStep);
+    setQuery(fromUrl);
+    setMode('words');
+    setOccurrences(found);
+    setActive(first >= 0 ? first : null);
+  }, [root, fromUrl, currentStep]);
 
   const activeStep = active === null ? undefined : occurrences[active]?.step;
 
@@ -104,7 +154,7 @@ export function useChapterSearch(
     const highlights = registry();
     const Highlight = HighlightCtor();
     if (!highlights || !Highlight || !root.current || occurrences.length === 0) return;
-    const fresh = occurrencesIn(root.current, query);
+    const fresh = occurrencesIn(root.current, query, mode);
     highlights.set(ALL_HIGHLIGHT, new Highlight(...fresh.map((o) => o.range)));
     const current = active === null ? undefined : fresh[active];
     if (current) highlights.set(CURRENT_HIGHLIGHT, new Highlight(current.range));
@@ -113,7 +163,7 @@ export function useChapterSearch(
       highlights.delete(ALL_HIGHLIGHT);
       highlights.delete(CURRENT_HIGHLIGHT);
     };
-  }, [root, query, occurrences, active, currentStep, renderKey]);
+  }, [root, query, mode, occurrences, active, currentStep, renderKey]);
 
   // Show the step of the active occurrence, then bring the occurrence into view.
   useEffect(() => {
@@ -122,10 +172,10 @@ export function useChapterSearch(
       onReveal(activeStep);
       return;
     }
-    const element = occurrencesIn(root.current, query)[active]?.range.startContainer.parentElement;
+    const element = occurrencesIn(root.current, query, mode)[active]?.range.startContainer.parentElement;
     if (typeof element?.scrollIntoView === 'function') element.scrollIntoView({ block: 'center' });
     // renderKey is left out on purpose: a re-render of the same step must not scroll the reader back.
-  }, [root, query, active, activeStep, currentStep, onReveal]);
+  }, [root, query, mode, active, activeStep, currentStep, onReveal]);
 
   const perStep = useMemo(() => {
     const counts = new Map<number, number>();

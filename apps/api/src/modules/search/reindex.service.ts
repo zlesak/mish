@@ -1,6 +1,6 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
-import { KIT_MONGO, type Principal } from '@mish/service-kit';
+import { KIT_LOGGER, KIT_MONGO, type Logger, type Principal } from '@mish/service-kit';
 import { ChaptersPublicApi } from '../chapters';
 import { OperationsService, toView, type OperationContext, type OperationView } from '../operations';
 import { applyEntry, entries, liveEntry, SEARCH_STATE_COLLECTION } from './search-entry';
@@ -26,6 +26,7 @@ export class ReindexService implements OnModuleInit {
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     private readonly operations: OperationsService,
     private readonly chapters: ChaptersPublicApi,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
   ) {}
 
   onModuleInit(): void {
@@ -65,22 +66,48 @@ export class ReindexService implements OnModuleInit {
     const collection = entries(ctx.db);
     const startedAt = new Date();
     const seen: string[] = [];
+    let failed = 0;
+    let withoutParts = 0;
     await ctx.progress(null, 'INDEXING');
     for await (const chapter of this.chapters.iterateChaptersForIndex()) {
       ctx.signal.throwIfAborted();
-      seen.push(chapter.id);
+      // DEVCR-PV-11 MAJOR-1: one chapter that cannot be indexed is logged and counted, never the end of the run. It is
+      // left out of `seen`, so the clean-up below removes its old entry: no outdated text stays searchable.
       const session = ctx.client.startSession();
       try {
-        await session.withTransaction(() =>
-          applyEntry(collection, liveEntry(chapter, new Date()), session, { replaceSameVersion: true }),
+        const entry = liveEntry(chapter, new Date());
+        await session.withTransaction(() => applyEntry(collection, entry, session, { replaceSameVersion: true }));
+        seen.push(chapter.id);
+        if (entry.partsOmitted) withoutParts++;
+      } catch (error) {
+        ctx.signal.throwIfAborted();
+        failed++;
+        this.logger.warn(
+          {
+            'event.dataset': 'mish.search',
+            'event.action': 'search-reindex-failed',
+            'chapter.id': chapter.id,
+            'error.message': error instanceof Error ? error.message : String(error),
+          },
+          'search reindex: chapter not indexed',
         );
       } finally {
         await session.endSession();
       }
     }
-    // Entries of chapters that are not in the primary data (e.g. an index restored from an older backup). Entries
-    // written after the start (by the consumer) and tombstones stay.
+    // Entries of chapters that are not in the primary data (e.g. an index restored from an older backup), or that
+    // failed above. Entries written after the start (by the consumer) and tombstones stay.
     await collection.deleteMany({ _id: { $nin: seen }, deleted: false, indexedAt: { $lt: startedAt } });
+    this.logger.info(
+      {
+        'event.dataset': 'mish.search',
+        'event.action': 'search-reindex-done',
+        'search.indexed': seen.length,
+        'search.failed': failed,
+        'search.without_parts': withoutParts,
+      },
+      'search reindex finished',
+    );
     return RESOURCE;
   }
 }

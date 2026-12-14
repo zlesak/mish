@@ -5,6 +5,7 @@ import { ReindexService } from './reindex.service';
 import { SearchConsumer } from './search.consumer';
 import { SearchController } from './search.controller';
 import { SearchIndexModule } from './search-index.module';
+import { SnippetService } from './snippets.service';
 
 /**
  * The `search` module (#24, ADR 0005 R26): its own projection of chapter text from the outbox (SearchConsumer),
@@ -14,6 +15,6 @@ import { SearchIndexModule } from './search-index.module';
 @Module({
   imports: [ChaptersModule, OperationsModule, SearchIndexModule],
   controllers: [SearchController],
-  providers: [SearchConsumer, ReindexService],
+  providers: [SearchConsumer, ReindexService, SnippetService],
 })
 export class SearchModule {}

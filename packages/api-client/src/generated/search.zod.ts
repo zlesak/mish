@@ -372,11 +372,12 @@ export const ReindexSearchResponse = zod
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  *
- * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
- * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
- * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
- * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
- * implementace `snippets` chybí a `limit` se ignoruje.
+ * **Po v1, PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese `snippets` –
+ * nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do textu
+ * úryvku, nikdy HTML. Pořadí zpracování: id z indexu → filtr přístupu v `chapters` → prvních `limit` podle názvu
+ * (SRC-025) → úryvky jen pro tyto kapitoly (SRC-024). Nepřístupná kapitola tak neprozradí úryvek ani tím, že by
+ * zabrala místo v `limit`. Výsledků je nejvýš `limit` (výchozí a nejvýš 50). Položka indexu zapsaná před PV-11
+ * úryvky nemá, dokud ji nepřestaví konzument nebo `reindexSearch`.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export const searchChaptersQueryQMax = 500;
@@ -391,7 +392,7 @@ export const SearchChaptersQueryParams = zod.object({
     .min(1)
     .max(searchChaptersQueryLimitMax)
     .default(searchChaptersQueryLimitDefault)
-    .describe('**Po v1, implementuje PV-11** (SRC-025). Kolik kapitol nejvýš, 1–50, výchozí 50.'),
+    .describe('Po v1, PV-11 (SRC-025). Kolik kapitol nejvýš, 1–50, výchozí 50; jiná hodnota je `400`.'),
 });
 
 export const searchChaptersResponseOneOneIdMax = 64;
@@ -513,7 +514,7 @@ export const SearchChaptersResponseItem = zod
                 .string()
                 .max(searchChaptersResponseTwoSnippetsItemTextMax)
                 .describe(
-                  'Původní text úryvku (s diakritikou, bez značek), prostý text – klient ho nevkládá jako HTML.',
+                  'Původní text úryvku (s diakritikou, bez značek), prostý text – klient ho nevkládá jako HTML. Oříznutý konec\nnese „…“ (započtené do 160 znaků).\n',
                 ),
               highlights: zod
                 .array(
@@ -530,9 +531,8 @@ export const SearchChaptersResponseItem = zod
             .describe('Úryvek textu kapitoly se zvýrazněním (Po v1, SRC-022, SRC-023).'),
         )
         .max(searchChaptersResponseTwoSnippetsMax)
-        .optional()
         .describe(
-          '**Po v1, implementuje PV-11** (SRC-022). Úryvky s výskyty slov dotazu v pořadí dokumentu. Prázdné, když\ndotaz odpovídá jen názvu. Do implementace chybí.\n',
+          'Po v1, PV-11 (SRC-022). Úryvky s výskyty slov dotazu v pořadí dokumentu, nejvýš jeden na podkapitolu.\nPrázdné, když dotaz odpovídá jen názvu, když index ještě nezachytil poslední verzi kapitoly (úryvek by\nbyl ze starého textu) a u kapitoly, jejíž položka indexu by s úryvky přesáhla svůj rozpočet velikosti.\n',
         ),
     }),
   )

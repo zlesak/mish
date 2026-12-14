@@ -574,5 +574,21 @@
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
       "other": "Nepřevedená část"
     }
+  },
+  "contentSearch": {
+    "toggle": "Hledat v obsahu",
+    "toggleHint": "Najde i text uvnitř kapitol a ukáže úryvky. Ostatní filtry se při tom nepoužijí.",
+    "title": "Výsledky v obsahu kapitol",
+    "emptyQuery": "Zadejte do pole hledání, co se má v textu kapitol najít.",
+    "loading": "Hledám v obsahu kapitol…",
+    "error": "Hledání v obsahu se nepovedlo.",
+    "count": "{count, plural, one {# kapitola} few {# kapitoly} other {# kapitol}} pro „{query}“",
+    "limited": "Zobrazeno prvních {limit, number} kapitol. Pro další výsledky hledání upřesněte.",
+    "none": {
+      "title": "V obsahu kapitol nic",
+      "text": "Hledá se bez ohledu na velikost písmen a diakritiku; každé slovo musí v kapitole být."
+    },
+    "nameOnly": "Bez úryvku z textu: slova jsou jen v názvu, nebo se změna kapitoly ještě nezaindexovala.",
+    "snippets": "Úryvky z kapitoly {name}"
   }
 }

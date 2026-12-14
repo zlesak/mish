@@ -1,6 +1,13 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, MongoClient } from 'mongodb';
-import { KIT_MONGO, OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import {
+  KIT_LOGGER,
+  KIT_MONGO,
+  OutboxRelay,
+  type EventConsumer,
+  type EventEnvelope,
+  type Logger,
+} from '@mish/service-kit';
 import { ChaptersPublicApi } from '../chapters';
 import { applyEntry, entries, liveEntry, tombstone } from './search-entry';
 
@@ -28,6 +35,7 @@ export class SearchConsumer implements OnModuleInit, EventConsumer {
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     private readonly relay: OutboxRelay,
     private readonly chapters: ChaptersPublicApi,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
   ) {}
 
   onModuleInit(): void {
@@ -47,6 +55,13 @@ export class SearchConsumer implements OnModuleInit, EventConsumer {
     const chapter = await this.chapters.getChapterForIndex(data.chapterId);
     // Gone meanwhile: its ChapterDeleted leaves the tombstone; the index never decides access anyway.
     if (chapter === null) return;
-    await applyEntry(collection, liveEntry(chapter, now), session);
+    // liveEntry fits ENTRY_BUDGET (DEVCR-PV-11 MAJOR-1): the write cannot fail on size and leave the old text.
+    const entry = liveEntry(chapter, now);
+    if (entry.partsOmitted)
+      this.logger.warn(
+        { 'event.dataset': 'mish.search', 'event.action': 'search-parts-omitted', 'chapter.id': chapter.id },
+        'search entry over budget: indexed without snippets',
+      );
+    await applyEntry(collection, entry, session);
   }
 }

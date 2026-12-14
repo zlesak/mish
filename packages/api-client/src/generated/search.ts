@@ -143,7 +143,8 @@ export interface SearchSnippet {
    */
   subchapterId: string | null;
   /**
-   * Původní text úryvku (s diakritikou, bez značek), prostý text – klient ho nevkládá jako HTML.
+   * Původní text úryvku (s diakritikou, bez značek), prostý text – klient ho nevkládá jako HTML. Oříznutý konec
+   * nese „…“ (započtené do 160 znaků).
    * @maxLength 160
    */
   text: string;
@@ -159,11 +160,12 @@ export interface SearchSnippet {
  */
 export type ChapterSearchHit = QuickChapter & {
   /**
-   * **Po v1, implementuje PV-11** (SRC-022). Úryvky s výskyty slov dotazu v pořadí dokumentu. Prázdné, když
-   * dotaz odpovídá jen názvu. Do implementace chybí.
+   * Po v1, PV-11 (SRC-022). Úryvky s výskyty slov dotazu v pořadí dokumentu, nejvýš jeden na podkapitolu.
+   * Prázdné, když dotaz odpovídá jen názvu, když index ještě nezachytil poslední verzi kapitoly (úryvek by
+   * byl ze starého textu) a u kapitoly, jejíž položka indexu by s úryvky přesáhla svůj rozpočet velikosti.
    * @maxItems 3
    */
-  snippets?: SearchSnippet[];
+  snippets: SearchSnippet[];
 };
 
 /**
@@ -1069,7 +1071,7 @@ export type SearchChaptersParams = {
    */
   q: string;
   /**
-   * **Po v1, implementuje PV-11** (SRC-025). Kolik kapitol nejvýš, 1–50, výchozí 50.
+   * Po v1, PV-11 (SRC-025). Kolik kapitol nejvýš, 1–50, výchozí 50; jiná hodnota je `400`.
    * @minimum 1
    * @maximum 50
    */
@@ -1176,11 +1178,12 @@ export const getSearchChaptersUrl = (params: SearchChaptersParams) => {
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  *
- * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
- * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
- * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
- * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
- * implementace `snippets` chybí a `limit` se ignoruje.
+ * **Po v1, PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese `snippets` –
+ * nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do textu
+ * úryvku, nikdy HTML. Pořadí zpracování: id z indexu → filtr přístupu v `chapters` → prvních `limit` podle názvu
+ * (SRC-025) → úryvky jen pro tyto kapitoly (SRC-024). Nepřístupná kapitola tak neprozradí úryvek ani tím, že by
+ * zabrala místo v `limit`. Výsledků je nejvýš `limit` (výchozí a nejvýš 50). Položka indexu zapsaná před PV-11
+ * úryvky nemá, dokud ji nepřestaví konzument nebo `reindexSearch`.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export const searchChapters = async (
@@ -1229,11 +1232,12 @@ export type SearchChaptersQueryError = Problem;
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  *
- * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
- * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
- * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
- * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
- * implementace `snippets` chybí a `limit` se ignoruje.
+ * **Po v1, PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese `snippets` –
+ * nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do textu
+ * úryvku, nikdy HTML. Pořadí zpracování: id z indexu → filtr přístupu v `chapters` → prvních `limit` podle názvu
+ * (SRC-025) → úryvky jen pro tyto kapitoly (SRC-024). Nepřístupná kapitola tak neprozradí úryvek ani tím, že by
+ * zabrala místo v `limit`. Výsledků je nejvýš `limit` (výchozí a nejvýš 50). Položka indexu zapsaná před PV-11
+ * úryvky nemá, dokud ji nepřestaví konzument nebo `reindexSearch`.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1260,11 +1264,12 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  *
- * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
- * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
- * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
- * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
- * implementace `snippets` chybí a `limit` se ignoruje.
+ * **Po v1, PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese `snippets` –
+ * nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do textu
+ * úryvku, nikdy HTML. Pořadí zpracování: id z indexu → filtr přístupu v `chapters` → prvních `limit` podle názvu
+ * (SRC-025) → úryvky jen pro tyto kapitoly (SRC-024). Nepřístupná kapitola tak neprozradí úryvek ani tím, že by
+ * zabrala místo v `limit`. Výsledků je nejvýš `limit` (výchozí a nejvýš 50). Položka indexu zapsaná před PV-11
+ * úryvky nemá, dokud ji nepřestaví konzument nebo `reindexSearch`.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1291,11 +1296,12 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  *
- * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
- * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
- * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
- * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
- * implementace `snippets` chybí a `limit` se ignoruje.
+ * **Po v1, PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese `snippets` –
+ * nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do textu
+ * úryvku, nikdy HTML. Pořadí zpracování: id z indexu → filtr přístupu v `chapters` → prvních `limit` podle názvu
+ * (SRC-025) → úryvky jen pro tyto kapitoly (SRC-024). Nepřístupná kapitola tak neprozradí úryvek ani tím, že by
+ * zabrala místo v `limit`. Výsledků je nejvýš `limit` (výchozí a nejvýš 50). Položka indexu zapsaná před PV-11
+ * úryvky nemá, dokud ji nepřestaví konzument nebo `reindexSearch`.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(
@@ -1314,11 +1320,12 @@ export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapte
  * kapitoly, které čtenář smí číst (filtr dělá `chapters`, zlesak/mish#119), stejně jako
  * `listChapters`. Kapitola uložená před chvílí se najde až po doběhnutí konzumenta (AS-05).
  *
- * **Po v1, implementuje PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese
- * `snippets` – nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do
- * textu úryvku, nikdy HTML. Úryvky vznikají až pro kapitoly, které prošly filtrem přístupu (SRC-024), takže
- * nepřístupná kapitola neprozradí ani úryvek. Výsledků je nejvýš `limit` (výchozí a nejvýš 50, SRC-025). Do
- * implementace `snippets` chybí a `limit` se ignoruje.
+ * **Po v1, PV-11** ([ADR 0009](../adr/0009-po-v1.md), #53; SRC-022…SRC-025): každý výsledek nese `snippets` –
+ * nejvýš 3 úryvky po podkapitolách (≤ 160 znaků, zarovnané na slova) se zvýrazněním jako offsety do textu
+ * úryvku, nikdy HTML. Pořadí zpracování: id z indexu → filtr přístupu v `chapters` → prvních `limit` podle názvu
+ * (SRC-025) → úryvky jen pro tyto kapitoly (SRC-024). Nepřístupná kapitola tak neprozradí úryvek ani tím, že by
+ * zabrala místo v `limit`. Výsledků je nejvýš `limit` (výchozí a nejvýš 50). Položka indexu zapsaná před PV-11
+ * úryvky nemá, dokud ji nepřestaví konzument nebo `reindexSearch`.
  * @summary Vyhledání kapitol podle názvu a obsahu
  */
 export function useSearchChapters<TData = Awaited<ReturnType<typeof searchChapters>>, TError = Problem>(

@@ -574,5 +574,21 @@
       "MORE_SKIPPED": "{count, plural, one {and # more} other {and # more}}",
       "other": "A part not converted"
     }
+  },
+  "contentSearch": {
+    "toggle": "Search in content",
+    "toggleHint": "Also finds text inside chapters and shows snippets. Other filters do not apply to it.",
+    "title": "Results in chapter content",
+    "emptyQuery": "Type what to find in the text of the chapters into the search field.",
+    "loading": "Searching chapter content…",
+    "error": "Searching the content failed.",
+    "count": "{count, plural, one {# chapter} other {# chapters}} for “{query}”",
+    "limited": "Showing the first {limit, number} chapters. Refine the search for more results.",
+    "none": {
+      "title": "Nothing in chapter content",
+      "text": "Case and diacritics are ignored; every word must be in the chapter."
+    },
+    "nameOnly": "No text snippet: the words are only in the name, or the latest change is not indexed yet.",
+    "snippets": "Snippets from chapter {name}"
   }
 }

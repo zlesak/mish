@@ -31,6 +31,12 @@ export const SUBCHAPTER_PARAM = 'podkapitola';
 /** Query parameter of the reader that names the course the chapter is read in ("Další kapitola", NAV-009). */
 export const COURSE_PARAM = 'kurz';
 
+/** Query parameter of the reader with a text to search for in the chapter (PV-11: a link from a search snippet). */
+export const SEARCH_PARAM = 'hledat';
+
+/** Query parameter of the chapters listing: `1` = "Hledat v obsahu" is on (PV-11, results with snippets). */
+export const CONTENT_SEARCH_PARAM = 'obsah';
+
 /** Links inside the remote, relative to the base path the shell mounted it under. */
 export const hrefs = {
   list: (basePath: string) => basePath,

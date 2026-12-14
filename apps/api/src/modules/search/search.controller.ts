@@ -13,12 +13,24 @@ import {
   type PendingFilter,
   type Principal,
 } from '@mish/service-kit';
+import { searchWords } from '@mish/content';
 import { ChaptersPublicApi, ChapterTextSearch, type QuickChapterView } from '../chapters';
 import { operationLocation, type OperationView } from '../operations';
 import { queryText } from '../../shared/query-text';
 import { ReindexService } from './reindex.service';
+import { SnippetService } from './snippets.service';
+import type { SearchSnippet } from './snippets';
 
-const searchQuerySchema = z.object({ q: queryText(500) });
+/** SRC-025: hits per search, the default and the most `limit` allows. */
+export const SEARCH_LIMIT = 50;
+
+const searchQuerySchema = z.object({
+  q: queryText(500),
+  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).default(SEARCH_LIMIT),
+});
+
+/** search.yaml `ChapterSearchHit`. */
+export type ChapterSearchHit = QuickChapterView & { readonly snippets: SearchSnippet[] };
 
 /**
  * docs/api/search.yaml. The index only proposes ids; what a caller sees is decided by `chapters`
@@ -30,11 +42,16 @@ export class SearchController {
     private readonly index: ChapterTextSearch,
     private readonly chapters: ChaptersPublicApi,
     private readonly reindex: ReindexService,
+    private readonly snippets: SnippetService,
     @Inject(KIT_CONFIG) private readonly config: AppConfig,
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
   ) {}
 
-  /** searchChapters: every word of `q` in the name or text (SRC-001..008), readable chapters only, sorted by name. */
+  /**
+   * searchChapters: every word of `q` in the name or text (SRC-001..008), readable chapters only, sorted by name. In
+   * this order (PV-11): the index's ids → the access filter of `chapters` → the first `limit` (SRC-025) → snippets of
+   * those only (SRC-024). Neither the limit nor the snippets ever see a chapter the caller may not read.
+   */
   @Get('chapters')
   // The guard's access conditions (published, grant, owner) are applied by ChaptersPublicApi.readableQuickChapters.
   @Operation('searchChapters', { filter: true })
@@ -42,7 +59,7 @@ export class SearchController {
     @Query() raw: Record<string, unknown>,
     @ListFilter() filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
-  ): Promise<QuickChapterView[]> {
+  ): Promise<ChapterSearchHit[]> {
     const parsed = searchQuerySchema.safeParse(raw);
     if (!parsed.success) {
       throw new ProblemException({
@@ -50,8 +67,14 @@ export class SearchController {
         errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? 'q'), code: i.code.toUpperCase() })),
       });
     }
-    const ids = await this.index.matchChapterIds(parsed.data.q);
-    return this.chapters.readableQuickChapters(filter, principal, ids);
+    const { q, limit } = parsed.data;
+    const ids = await this.index.matchChapterIds(q);
+    const readable = (await this.chapters.readableQuickChapters(filter, principal, ids)).slice(0, limit);
+    const snippets = await this.snippets.forReadable(
+      readable.map((chapter) => ({ id: chapter.id, version: chapter.version })),
+      searchWords(q),
+    );
+    return readable.map((chapter) => ({ ...chapter, snippets: snippets.get(chapter.id) ?? [] }));
   }
 
   /** reindexSearch (admin): 202 with the `search-reindex` operation, a running one if there is one. */

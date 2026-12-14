@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { useListChapters, type QuickChapter } from '@mish/api-client/chapters';
@@ -16,7 +16,7 @@ import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { ImportAction, useMoodleImport } from '../import/ImportAction';
-import { hrefs } from '../routes';
+import { CONTENT_SEARCH_PARAM, hrefs } from '../routes';
 import {
   filterSchema,
   listParams,
@@ -36,6 +36,8 @@ import styles from './ChapterList.module.css';
 // The panel's fields (date fields, the model query) load on the first open of "Filtry", never with the listing: the
 // listing budget (nfr.md, M2-3) holds only without them.
 const FilterFields = lazy(() => import('./FilterFields'));
+// PV-11: "Hledat v obsahu" and its results with snippets, a chunk of its own.
+const SearchResults = lazy(() => import('./SearchResults'));
 
 const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
@@ -328,7 +330,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />
-      {body}
+      <Suspense fallback={null}>
+        <SearchResults basePath={basePath} query={values.hledat} />
+      </Suspense>
+      {params.get(CONTENT_SEARCH_PARAM) === '1' ? null : body}
     </Page>
   );
 }
