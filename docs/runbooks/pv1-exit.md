@@ -92,8 +92,9 @@ pnpm exec playwright test --project=exit --grep "@exit-an|@exit-v11"
 ```
 
 **Jeden worker** vynucuje konfigurace (`workers: 1` u projektů `exit`, `exit-firefox`, `exit-webkit`): import
-z Moodlu sdílí na bráně zónu `upload` (burst 5) s nahráváním souborů modelů ze souběžných scénářů a souběh dá importu
-`429` („Server je teď vytížený“). Import je proto ve feature první. Projekty `exit-firefox` a `exit-webkit` existují
+z Moodlu sdílel na bráně zónu `upload` s nahráváním souborů modelů ze souběžných scénářů a souběh dal importu `429`
+(„Server je teď vytížený“). Import je proto ve feature první. Od #356 má import vlastní zónu `import` (burst 5) a
+nahrávání ji nevyčerpá; jeden worker zůstává, dokud se neuvolní samostatným krokem. Projekty `exit-firefox` a `exit-webkit` existují
 jen s `E2E_EXIT_ENGINES=1`, aby nefiltrovaný běh nepustil exit-pv1 ve třech projektech naráz proti téže zóně.
 
 Očekávané: exit-pv1 **dvakrát po sobě** 0 selhání, 0 flaky v Chromiu, aspoň jednou ve WebKitu a ve Firefoxu (axe

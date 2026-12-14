@@ -13,9 +13,8 @@
 # `exit-webkit` (`--grep @exit-pv1`), ne v běžné sadě. Úklid neodkazovaného stromu modelu (MOD-027, krok 4 „po smazání
 # výsledku“) nemá routu (výmaz výsledků je #110), ověřuje ho integrační test (acceptance-pv1.md).
 #
-# Jeden worker (`workers: 1` u projektů exit v playwright.config.ts): import z Moodle sdílí na bráně zónu `upload` (burst 5) s nahráváním souborů modelů, které
-# souběžný scénář s náhradou textury pošle (#356). Proto je import první: warm-up po svém seedu na vyprázdnění zóny
-# počká (lib/upload-zone.ts) a jeden worker pak scénáře pouští v tomto pořadí.
+# Jeden worker (`workers: 1` u projektů exit v playwright.config.ts) a import jako první scénář pocházejí z doby, kdy
+# import z Moodle sdílel na bráně zónu `upload` s nahráváním souborů modelů; od #356 má vlastní zónu `import`.
 @exit @exit-pv1 @stack
 Požadavek: Exit Po v1
 

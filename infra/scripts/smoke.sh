@@ -19,7 +19,8 @@
 #      location is unbuffered and outlives the 15 s heartbeat (real template in front of infra/scripts/sse-probe.mjs);
 #      .glb served as model/gltf-binary; only /api/health is public, /api/health/* answers 404.
 #   6. Rate limits answer 429 for login (exactly at the limit read from the running config, per peer address even
-#      with a different X-Forwarded-For per request, for every spelling of the login endpoints), upload, quiz start
+#      with a different X-Forwarded-For per request, for every spelling of the login endpoints), upload, the Moodle
+#      import (its own zone: not refused right after the upload flood, #356), quiz start
 #      and quiz submission floods (run last: they exhaust the zones for a few seconds).
 #
 # Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
@@ -381,6 +382,14 @@ check "login: 5 other spellings of the login endpoints were probed" \
 R="$(flood 60 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/models")"
 echo "  upload: 60 POST /api/models -> $R answered 429"
 check "model upload is rate-limited (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
+# Zone import (#356): the Moodle import has its own bucket (30 r/m, burst 5 per address), so the drained upload zone
+# above does not refuse it. A fake token passes nginx's "no Authorization" 401 and is counted; the app answers 401.
+R="$(flood 1 -X POST -H 'Authorization: Bearer eyJ0.eyJ1.smokeimport' "$BASE/api/chapters/imports/moodle")"
+echo "  import: 1 POST /api/chapters/imports/moodle right after the upload flood -> $R answered 429"
+check "Moodle import is not refused by the drained upload zone (#356)" test "$R" = "0/1"
+R="$(flood 20 -X POST -H 'Authorization: Bearer eyJ0.eyJ1.smokeimport' "$BASE/api/chapters/imports/moodle")"
+echo "  import: 20 POST /api/chapters/imports/moodle -> $R answered 429"
+check "Moodle import is rate-limited in its own zone (429)" bash -c '[ "${1%%/*}" -gt 0 ]' _ "$R"
 # Submission first, on a fresh submit zone; then wait until the general api zone (100 r/s, burst
 # 500) has refilled, so a 429 for /api/attempts can only come from the submit zone.
 R="$(flood 400 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/attempts/smoke-attempt/submit")"

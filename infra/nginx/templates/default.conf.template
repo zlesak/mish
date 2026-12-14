@@ -62,7 +62,7 @@ limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 # limits per user (120 events a minute) and per process (6 000) behind it (AN-043); k6 learning.js checks it (AN-10).
 limit_req_zone $binary_remote_addr zone=learning:10m rate=20r/s;
 
-# Model uploads and the Moodle import: teacher-only writes that start work (antivirus, processing, import).
+# Model uploads and chapter images: teacher-only writes that start work (antivirus, processing).
 # Since ADR 0005 R30 a model is uploaded file by file: a model with 10 textures and their CSVs is ~22 uploads plus
 # one createModel, sent in a few seconds, and several teachers may share one university NAT address (nfr.md: 2
 # concurrent uploads). 30 r/m with a burst of 40 lets two such models through at once and still caps one address at
@@ -71,11 +71,19 @@ map "$request_method $uri" $upload_limit_key {
     "~^POST /api/models/?$"                    $binary_remote_addr;
     "~^POST /api/models/uploads/?$"            $binary_remote_addr;
     "~^PUT /api/models/[^/]+/?$"               $binary_remote_addr;
-    "~^POST /api/chapters/imports/moodle/?$"   $binary_remote_addr;
     "~^POST /api/chapters/images/?$"           $binary_remote_addr;
     default                                    "";
 }
 limit_req_zone $upload_limit_key zone=upload:10m rate=30r/m;
+
+# The Moodle import (M2-11): one ZIP per request, a teacher-only write that starts an import. Same key (POST only, per
+# address) and rate as `upload`, burst 5, but its own bucket: in one shared bucket a teacher who had just uploaded a
+# model (~22 files) got 429 on an import for up to a minute (#356, PV-12). Uploads do not drain it, nor it them.
+map "$request_method $uri" $import_limit_key {
+    "~^POST /api/chapters/imports/moodle/?$"   $binary_remote_addr;
+    default                                    "";
+}
+limit_req_zone $import_limit_key zone=import:10m rate=30r/m;
 
 # Starting a quiz attempt (startQuizAttempt) and submitting it (submitQuizAttempt): a whole class
 # at once is legitimate, a loop is not. (POST /api/results no longer exists: a submission goes to the attempt, R44.)
@@ -378,10 +386,10 @@ server {
     # app like a model upload (no request buffering, upload-sized timeouts, 413 as problem+json). Its own location, so
     # neither the 2m chapter location below nor the 1m default applies; a request without Authorization is refused
     # before nginx reads a body (the app reads the archive only after verifying a teacher token).
-    # tools/ci/src/moodle-import-config.test.ts pins it.
+    # Its own rate zone `import` (#356), not the uploads' `upload`. tools/ci/src/moodle-import-config.test.ts pins it.
     location ~ ^/api/chapters/imports/moodle/?$ {
         limit_req zone=api burst=500 nodelay;
-        limit_req zone=upload burst=5 nodelay;
+        limit_req zone=import burst=5 nodelay;
         default_type application/problem+json;
         if ($http_authorization = "") {
             return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';

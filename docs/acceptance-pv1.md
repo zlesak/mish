@@ -168,7 +168,9 @@ Colima 16 GiB / 10 CPU, jediný stack. Logy v `wt/runs-pv1/PV-15-logs`.
   Linuxu stejně jako tento běh.
 - **Celá sada ve třech prohlížečích** (PLAN PV-15 „celá sada chromium, firefox, webkit“) lokálně neběžela, jen exit
   feature; celou sadu ve všech enginech pouští Full CI.
-- **exit-pv1 jen po jednom workeru:** import z Moodlu a nahrání souborů modelu sdílejí zónu `upload` (burst 5);
-  souběžné scénáře dají importu `429`. Zóna je záměrně přísná (R52), exit proto běží sériově: `workers: 1` u projektů
-  `exit`, `exit-firefox`, `exit-webkit` v konfiguraci a projekty jiných enginů jen s `E2E_EXIT_ENGINES=1`.
+- **exit-pv1 jen po jednom workeru:** import z Moodlu a nahrání souborů modelu sdílely na bráně zónu `upload` a
+  souběžné scénáře daly importu `429`; exit proto běží sériově: `workers: 1` u projektů `exit`, `exit-firefox`,
+  `exit-webkit` v konfiguraci a projekty jiných enginů jen s `E2E_EXIT_ENGINES=1`. Od #356 má import vlastní zónu
+  `import` (30 r/m, burst 5 na adresu) a nahrávání ji nevyčerpá; čekání seedu na vyprázdnění zóny
+  (`e2e/lib/upload-zone.ts`) #356 odstranil, uvolnění `workers: 1` je samostatný krok.
 - AN-064 (prahy analýzy nad filtrovanou množinou) jen integračně: realm má 2 studenty, prahy 5 a 10 e2e nedosáhne.

@@ -122,7 +122,7 @@ describe('chapter body limit at the gateway (T-B7-04)', () => {
     expect(bodyLimitFor(template, '/api/rum')).toBe(1 * MiB);
     // The Moodle import is a ZIP (upload location), never cut down to the chapter limit.
     expect(bodyLimitFor(template, '/api/chapters/imports/moodle')).toBeGreaterThan(16 * MiB);
-    expect(locationFor(template, '/api/chapters/imports/moodle')?.body).toMatch(/limit_req zone=upload\b/);
+    expect(locationFor(template, '/api/chapters/imports/moodle')?.body).toMatch(/limit_req zone=import\b/);
     // M2-4: the model upload keeps its own large limit; createModel/updateModel JSON stays at the default.
     expect(bodyLimitFor(template, '/api/models/uploads')).toBeGreaterThan(16 * MiB);
     expect(bodyLimitFor(template, '/api/models')).toBe(1 * MiB);

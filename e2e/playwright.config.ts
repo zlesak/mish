@@ -104,8 +104,8 @@ export default defineConfig({
       // pv1-exit.md): features/exit-m2.feature, exit-m3.feature, exit-v11.feature, exit-an.feature and exit-pv1.feature
       // on the staging-like stack with the seed of scripts/seed (exit-an and exit-pv1 also need the k6 students and read
       // the stack's Mongo), selected explicitly (`--project=exit`, add `--grep @exit-v11` for one of them), never part
-      // of the usual run. One worker (PV-15): exit-pv1's Moodle import shares the gateway's `upload` zone (burst 5)
-      // with the model uploads of its other scenarios, and in parallel it gets 429 (#356).
+      // of the usual run. One worker (PV-15): exit-pv1's Moodle import shared the gateway's `upload` zone with the model
+      // uploads of its other scenarios and got 429 in parallel; since #356 it has its own zone `import`.
       name: 'exit',
       testDir: bddDir,
       testMatch: /\.spec\.js$/,

@@ -9,7 +9,6 @@ import { request as playwrightRequest, type APIRequestContext } from '@playwrigh
 import { passwordOf, type TestUser } from './keycloak';
 import { allModelFiles, type UploadFile } from './models';
 import { grantWithRetry } from './token-retry';
-import { noteUploadZoneRequest } from './upload-zone';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
@@ -154,7 +153,6 @@ export async function settle(api: APIRequestContext, operation: Operation, timeo
 
 /** Uploads one file to the staging area and waits for its file-check; returns the upload id. */
 export async function uploadFileViaApi(api: APIRequestContext, file: UploadFile): Promise<string> {
-  noteUploadZoneRequest();
   const response = await api.post('/api/models/uploads', {
     headers: { 'Idempotency-Key': randomUUID() },
     multipart: { file },
@@ -188,7 +186,6 @@ export async function createModelViaApi(
       },
     ],
   };
-  noteUploadZoneRequest();
   const created = await api.post('/api/models', {
     headers: { 'Idempotency-Key': randomUUID() },
     data: { name, files },
