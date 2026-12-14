@@ -462,6 +462,94 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('#338: a save refused as closed while the automatic submission is on its way leaves the end to the submission', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    let refuseSave: (r: Response) => void = () => undefined;
+    let releaseSubmit: (r: Response) => void = () => undefined;
+    let releaseRead: (r: Response) => void = () => undefined;
+    const fake = api({
+      // The save after the pause in typing reaches the server only after the submission closed the attempt.
+      'PUT /api/attempts/a1/answers/q3': () => new Promise<Response>((resolve) => (refuseSave = resolve)),
+      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (releaseSubmit = resolve)),
+      // What a read finds then: closed by the submission, the typed answer not among the saved ones.
+      'GET /api/attempts/a1': () => new Promise<Response>((resolve) => (releaseRead = resolve)),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
+    const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
+    await user.type(field, 'mozek');
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q3')).toHaveLength(1));
+    now += 900_000;
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
+    // The order of CI trace 49170764645: PUT 409 → submit 201 → GET attempt. The saver stops on the 409: handled.
+    const stop = vi.spyOn(AnswerSaver.prototype, 'stop');
+    await act(async () => refuseSave(problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r1' } })));
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+    await act(async () => releaseSubmit(json(result({ completion: 'submitted' }), 201)));
+    expect(await screen.findByRole('heading', { name: t('player.expired.title') })).toBeTruthy();
+    await act(async () =>
+      releaseRead(json(attempt({ ...timing(0), state: 'submitted', resultId: 'r1', savedAnswers: [] }))),
+    );
+    await act(async () => undefined);
+    expect(screen.getByRole('heading', { name: t('player.expired.title') })).toBeTruthy();
+    expect(screen.queryByText(t('player.closed.title'))).toBeNull();
+    expect(screen.queryByTestId('uncounted')).toBeNull();
+  }, 20_000);
+
+  it('#338: a save refused as closed with no submission of the page on its way still shows the closing', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q3': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } }),
+      'GET /api/attempts/a1': () => json(attempt({ ...timing(0), state: 'closed', resultId: 'r7', savedAnswers: [] })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
+    const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
+    await user.type(field, 'mozek');
+    // Closed by the server (or another tab) before this page's time ran out: no submission of its own.
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    expect(await within(dialog).findByText(t('player.lost.list', { count: 1, numbers: '3' }))).toBeTruthy();
+    expect(submitCalls(fake)).toHaveLength(0);
+    expect(screen.queryByRole('heading', { name: t('player.expired.title') })).toBeNull();
+    now += 900_000; // the time running out later submits nothing
+    await act(async () => undefined);
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it('#338: a save refused as closed during a submission that then fails for good shows the closing', async () => {
+    let refuseSave: (r: Response) => void = () => undefined;
+    let releaseSubmit: (r: Response) => void = () => undefined;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => new Promise<Response>((resolve) => (refuseSave = resolve)),
+      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (releaseSubmit = resolve)),
+      'GET /api/attempts/a1': () => json(attempt({ ...timing(0), state: 'closed', resultId: 'r7', savedAnswers: [] })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    const stop = vi.spyOn(AnswerSaver.prototype, 'stop');
+    await act(async () => refuseSave(problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } })));
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // The submission brings no end of its own: the closing the save found is shown then, not lost.
+    await act(async () => releaseSubmit(problem(422, 'ANSWER_INVALID')));
+    expect(await screen.findByRole('alertdialog', { name: t('player.closed.title') })).toBeTruthy();
+  });
+
   it('NIT-1: back in the tab the page asks the server how much is left and counts from the smaller value', async () => {
     // The page clock (performance.now) 1 s after the page loaded: the first check is never held back by the 5 s
     // spacing of checks, however young the page is. Set by the test, so it does not depend on when the file started;

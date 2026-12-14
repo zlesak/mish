@@ -98,6 +98,13 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
   const finishedRef = useRef(false);
   /** The attempt is over (result received, or closed): no more ticks, no more resyncs. */
   const doneRef = useRef(false);
+  /**
+   * A save refused as closed (409) while this page's submission was on its way (#338): the submission decides the end
+   * (its result, or its own 409). Kept only for a submission that ends with neither – then the closing is shown.
+   * Never cleared: once set, every way that submission ends (result, 409, or a failure read here) ends the attempt
+   * (doneRef), so no later submission can find it; the saver stopped on the 409.
+   */
+  const closedDuringSubmitRef = useRef<{ resultId: string | undefined } | null>(null);
   /** Cancels a scheduled retry of the automatic submission (unmount). */
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Sends the waiting automatic submission now (back online). */
@@ -163,6 +170,12 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
         queue?.setTiming(timing.deadline, timing.serverNow);
       },
       onClosed: (resultId) => {
+        // The page's own submission may have closed the attempt itself; a read for the dialog now could land after its
+        // result and replace "Čas vypršel" with "closed" (#338, like the resync in DEVCR-M3-9 R2-3).
+        if (finishedRef.current && !doneRef.current) {
+          closedDuringSubmitRef.current = { resultId };
+          return;
+        }
         finishedRef.current = true;
         doneRef.current = true;
         closeWith(resultId);
@@ -286,6 +299,15 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
             };
             retryTimerRef.current = setTimeout(again, retryDelay(tries));
             retryNowRef.current = again;
+            return;
+          }
+          const closed = closedDuringSubmitRef.current;
+          if (closed) {
+            // A save found the attempt closed meanwhile (#338): that is the end, not a new try.
+            doneRef.current = true;
+            setSending(false);
+            setSubmitError(null);
+            closeWith(closed.resultId);
             return;
           }
           // ASM-022: nothing is lost, the player is enabled again and the student sends again; a draft kept for the

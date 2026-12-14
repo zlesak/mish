@@ -240,7 +240,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     // The typed answer is saved after the typing pause (800 ms) before the jump, as in the real minute (where it was
     // saved ~55 s before the end). Jumping while that save is pending fires it together with the expiry: the
     // submission closes the attempt, the save gets 409 and the page shows "Pokus už je uzavřený" instead of "Čas
-    // vypršel" (#336 CI run 49170764645; a race of the page, reported on its own, not what this test is about).
+    // vypršel" (#336 CI run 49170764645; fixed in #338, whose variant below jumps without waiting).
     await expect(card.getByText(p.save.saved, { exact: true })).toBeVisible();
     // The cursor stays in the field; the warning came once and the dialog comes by itself when the time is up.
     await expect(page.getByText(p.timer.warningTitle, { exact: true })).toHaveCount(1);
@@ -256,6 +256,104 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await page.getByRole('button', { name: new RegExp(`^Otázka 3, `) }).click();
     await expect(page.getByRole('article')).toContainText('rozepsáno');
     await expect(page.getByRole('article')).not.toContainText(r.noAnswer);
+  });
+
+  // #338: the order of CI run 49170764645, forced at the client: the automatic submission commits on the server, the
+  // save of the typed answer then reaches the closed attempt and its 409 is handled by the page first, then the
+  // submission's 201 arrives, and only after it the answer of any attempt read. Before the fix the 409 read the attempt
+  // for the "closed" dialog and that late read replaced "Čas vypršel" with "Pokus už je uzavřený"; with it the page's own
+  // submission decides the end. The typed answer went with the submission.
+  test('ASM-013, ASM-014, #338: a save refused as closed during the automatic submission leaves the end to it', async ({
+    page,
+    context,
+  }) => {
+    const quiz = await quizOfAlice({ texture: false, timeLimit: 1 });
+    await useSession(context, 'bart');
+    const isSubmit = (url: string) => /^\/api\/attempts\/[^/]+\/submit$/.test(new URL(url).pathname);
+    const isSave = (url: string) => /^\/api\/attempts\/[^/]+\/answers\/[^/]+$/.test(new URL(url).pathname);
+    const isAttemptRead = (url: string) => /^\/api\/attempts\/[^/]+$/.test(new URL(url).pathname);
+    const signal = () => {
+      let resolve: () => void = () => undefined;
+      const promise = new Promise<void>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+    const submitCommitted = signal();
+    const saveRefused = signal();
+    const submitDelivered = signal();
+    const attemptRead = signal(); // the page asked for the attempt after the 409 (only without the fix)
+    let readAsked = false;
+    const readDelivered = signal();
+    const submits: string[] = [];
+    let opened = false; // reads of the page's start are not held
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && isSubmit(request.url()))
+        submits.push(request.headers()['idempotency-key'] ?? '');
+      if (opened && request.method() === 'GET' && isAttemptRead(request.url())) {
+        readAsked = true;
+        attemptRead.resolve();
+      }
+    });
+    page.on('response', (response) => {
+      const method = response.request().method();
+      if (method === 'PUT' && isSave(response.url()) && response.status() === 409) saveRefused.resolve();
+      if (opened && method === 'GET' && isAttemptRead(response.url())) readDelivered.resolve();
+    });
+    // The submission commits on the server at once; its response waits until the page has handled the save's 409.
+    await page.route(
+      (url) => isSubmit(url.href),
+      async (route) => {
+        const response = await route.fetch();
+        submitCommitted.resolve();
+        await saveRefused.promise;
+        // Handled: without the fix it asks for the attempt right away; with it nothing follows (bounded pause).
+        await Promise.race([attemptRead.promise, page.waitForTimeout(1_000)]);
+        await route.fulfill({ response });
+        submitDelivered.resolve();
+      },
+    );
+    // The save reaches the server only after the submission closed the attempt: 409.
+    await page.route(
+      (url) => isSave(url.href),
+      async (route) => {
+        if (route.request().method() === 'PUT') await submitCommitted.promise;
+        await route.continue();
+      },
+    );
+    // An attempt read during the end is answered only after the submission's 201.
+    await page.route(
+      (url) => isAttemptRead(url.href),
+      async (route) => {
+        if (!opened || route.request().method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        await submitDelivered.promise;
+        await route.fulfill({ response });
+      },
+    );
+    await page.clock.install();
+    await openAttempt(page, quiz);
+    opened = true;
+    await expect(page.getByRole('timer')).toHaveText(p.timer.underMinute);
+    await stepButton(page, 3).click();
+    const field = questionCard(page, 'Napište heslo kanárku.').getByRole('textbox');
+    await field.click();
+    await field.pressSequentially('rozepsáno');
+    const expired = page.getByRole('alertdialog', { name: p.expired.title });
+    const closed = page.getByRole('alertdialog', { name: p.closed.title });
+    await expect(expired).toHaveCount(0);
+    expect(submits).toEqual([]);
+    await page.clock.fastForward('01:00'); // the save's 800 ms pause and the minute run out
+    await submitDelivered.promise;
+    // A read the page made is delivered after the 201; give its answer time to render (it replaced the dialog). The
+    // end is checked only then: "Čas vypršel" shows briefly without the fix too.
+    if (readAsked) await readDelivered.promise;
+    await page.waitForTimeout(500);
+    await expect(expired).toBeVisible();
+    await expect(closed).toHaveCount(0);
+    expect(submits).toHaveLength(1);
+    await expired.getByRole('button', { name: p.expired.show }).click();
+    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await page.getByRole('button', { name: new RegExp(`^Otázka 3, `) }).click();
+    await expect(page.getByRole('article')).toContainText('rozepsáno');
   });
 
   test('ASM-048: an attempt left alone is closed by the server after the limit; its result says "po vypršení času"', async ({
