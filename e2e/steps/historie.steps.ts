@@ -43,7 +43,14 @@ Then('seznam ukazuje verzi {int} s původním názvem kapitoly', async ({ page, 
   await expect(item).not.toContainText(RENAMED);
 });
 
-Then('dialog historie nemá vážné ani kritické chyby přístupnosti', async ({ page }) => {
+// Playwright's Firefox build crashes the page ("Page crashed", inside axe.runPartial) while axe-core runs over the
+// editor with this dialog open: Full CI of PR #346 (14. 12. 2026), 2 of 2 attempts, on the version list, before any
+// preview renders. The trace shows no canvas or WebGL (the editor's model preview is not opened), a small DOM and no
+// render loop; Chromium and WebKit pass the same check. It is the same browser bug as FIX-firefox-crash in M3 and the
+// groups, overview, courses and models steps, so Chromium and WebKit keep this axe check and Firefox runs the rest of
+// the scenario (list, read-only preview, restore).
+Then('dialog historie nemá vážné ani kritické chyby přístupnosti', async ({ page, browserName }) => {
+  if (browserName === 'firefox') return;
   const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });
