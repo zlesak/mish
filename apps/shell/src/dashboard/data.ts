@@ -6,8 +6,9 @@ import { useListCourses } from '@mish/api-client/courses';
 
 /**
  * What the overview asks the API (R55): existing listings only, each block its own query, a fixed number of calls –
- * student 5 + "Moje studium" + "Moje kurzy" = 7 (an admin 5), teacher 2 + 1 + at most 3 + 1 + "Moje kurzy" = 8, never
- * above 8 (the limit that keeps LCP < 2.5 s). The access rules are the listings' own (NAV-005): a student gets
+ * student 5 + "Moje studium" + "Moje kurzy" = 7 (an admin 5), teacher 2 drafts + 1 results + at most 2 overviews + 2
+ * "Vyžaduje pozornost" (quizzes and chapters, PV-8) + "Moje kurzy" = 8, never above 8 (the limit that keeps
+ * LCP < 2.5 s). The access rules are the listings' own (NAV-005): a student gets
  * published content of chapters they may read, the teacher's drafts are asked with an explicit `ownerId` because a
  * teacher sees every quiz (Q10 A).
  *
@@ -27,8 +28,11 @@ export const limits = {
   /** `latestPerQuiz` results: the newest five are shown, all of them tell which quizzes are done. */
   resultsScan: 100,
   shown: 5,
-  /** Quizzes of the teacher that get an overview (average, worst question) – one request each. */
-  overviews: 3,
+  /**
+   * Quizzes of the teacher that get an overview (average, worst question) – one request each. 3 → 2 in PV-8: the
+   * chapters of "Vyžaduje pozornost" took the eighth call (R55).
+   */
+  overviews: 2,
   /** Results read to find five distinct quizzes of other users. */
   submittedScan: 30,
 } as const;
@@ -69,7 +73,9 @@ export function useTeacherData() {
       { query: { ...query, enabled: ownerId !== '' } },
     ),
     results: useListQuizResults({ sortBy: 'created', sortDir: 'desc', size: limits.submittedScan }, { query }),
+    // "Vyžaduje pozornost" (QZ-047, CH-039, NAV-010): the server's own filter (owner, *.list-issues), with a real total.
     issues: useListQuizzes({ hasIssues: true, ...newest, size: limits.shown }, { query }),
+    chapterIssues: useListChapters({ hasIssues: true, ...newest, size: limits.shown }, { query }),
     courses: useListCourses({ mine: true, ...courseList }, { query: { ...query, enabled: ownerId !== '' } }),
   };
 }

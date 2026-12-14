@@ -28,6 +28,7 @@ import {
 import { ChaptersPublicApi } from '../chapters';
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
+import { touchIssueGuards } from '../../shared/issue-guard';
 import { readFilter } from './access';
 import { listConditions, listSort } from './list-query';
 import { QuizOwnerDirectory } from './ports';
@@ -35,6 +36,7 @@ import {
   CHAPTER_GUARDS_COLLECTION,
   foldKey,
   LIST_PROJECTION,
+  QUIZ_ISSUE_MODELS_COLLECTION,
   QUIZZES_COLLECTION,
   toCoreQuiz,
   toQuickView,
@@ -174,11 +176,25 @@ export class QuizzesService {
 
   /** `issues` of the detail (R43, QZ-043): the quiz checked against the current models, as if it were published. */
   async issues(doc: QuizDocument): Promise<Finding[]> {
-    if (doc.modelIds.length === 0) return [];
-    return checkQuizRefs(toCoreQuiz(doc), { models: await this.modelRefs(doc.modelIds) }, 'publish').slice(
-      0,
-      MAX_FINDINGS,
-    );
+    return this.findings(toCoreQuiz(doc), doc.modelIds);
+  }
+
+  /** The findings of `quiz` against the current models (QZ-043): the detail's `issues` and the stored count. */
+  private async findings(quiz: Quiz, modelIds: readonly string[]): Promise<Finding[]> {
+    if (modelIds.length === 0) return [];
+    return checkQuizRefs(quiz, { models: await this.modelRefs(modelIds) }, 'publish').slice(0, MAX_FINDINGS);
+  }
+
+  /**
+   * QZ-049: the stored `issueCount` – the number of findings of `issues` (QZ-043) against the models as they are now.
+   * Every write that changes the questions stores it in its transaction; the model events recompute it
+   * (issue-projection.ts). Called inside the transaction's callback: it first touches the guard of every model
+   * (shared/issue-guard.ts), so it conflicts with a concurrent consumer of those models, then reads the areas; a
+   * retried write counts against fresh areas.
+   */
+  async issueCount(session: ClientSession, quiz: Quiz, modelIds: readonly string[]): Promise<number> {
+    await touchIssueGuards(this.mongo.db(), QUIZ_ISSUE_MODELS_COLLECTION, modelIds, session);
+    return (await this.findings(quiz, modelIds)).length;
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -209,6 +225,7 @@ export class QuizzesService {
     try {
       await this.transaction(async (session) => {
         if (doc.chapterId !== null) await this.touchChapter(session, doc.chapterId);
+        doc.issueCount = await this.issueCount(session, prepared.value.quiz, doc.modelIds);
         await this.collection.insertOne(doc, { session });
         await this.emit(session, 'QuizChanged', doc, changeData(doc));
         await this.emit(session, 'QuizModelsChanged', doc, modelsData(doc));
@@ -244,7 +261,7 @@ export class QuizzesService {
       if (before.version !== current.version) {
         throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
       }
-      const set = stored(p);
+      const set = { ...stored(p), issueCount: await this.issueCount(session, p.quiz, p.modelIds) };
       if (set.chapterId !== null) await this.touchChapter(session, set.chapterId);
       const after = await this.conditionalSet(session, before, set);
       await this.emit(session, 'QuizChanged', after, changeData(after));

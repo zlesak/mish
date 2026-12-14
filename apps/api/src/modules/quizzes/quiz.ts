@@ -54,7 +54,27 @@ export interface QuizDocument {
   updated: Date;
   /** QZ-033: optimistic locking, 1 for a new quiz, +1 on every write. */
   version: number;
+  /**
+   * QZ-049 (PV-8): the number of findings of `issues` (the detail's check, QZ-043), stored. Written by the quiz's own
+   * writes and by the model-event consumer (issue-projection.ts); `hasIssues=true` lists `issueCount > 0`. Missing on a
+   * document written before PV-8 = 0 (D8: no data to backfill).
+   */
+  issueCount?: number;
+  /**
+   * A counter the model-event consumer bumps on every quiz it recomputes, so that recomputation and a concurrent write
+   * of a quiz it sees conflict on the document. A write that newly adds the quiz to a model is not seen by the
+   * consumer; that race is closed by the guard of the model (`QUIZ_ISSUE_MODELS_COLLECTION`, shared/issue-guard.ts).
+   * Not part of any view.
+   */
+  issueSync?: number;
 }
+
+/**
+ * One document per model for the quizzes' projection of problems (QZ-049): the newest model `version` the consumer
+ * applied (issue-projection.ts), and the document every quiz write touches first (shared/issue-guard.ts), so that a
+ * write and a consumer of the same model always conflict.
+ */
+export const QUIZ_ISSUE_MODELS_COLLECTION = 'quizzes_issue_models';
 
 export interface ChapterGuardDocument {
   _id: string;
@@ -107,7 +127,7 @@ export interface QuickQuizView {
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
-  /** Only in the `hasIssues=true` list (QZ-047): the number of findings of the quiz. */
+  /** Only in the `hasIssues=true` list (QZ-047, QZ-049): the stored number of findings of the quiz. */
   readonly issueCount?: number;
 }
 
@@ -207,7 +227,7 @@ export function toWithAnswersView(doc: QuizDocument, issues: readonly Finding[])
 }
 
 /** Fields a list reads: never the questions (and so never the key). */
-export const LIST_PROJECTION = { questions: 0, nameKey: 0, creatorNameKey: 0 } as const;
+export const LIST_PROJECTION = { questions: 0, nameKey: 0, creatorNameKey: 0, issueSync: 0 } as const;
 
 export const quizLocation = (id: string): string => `/api/quizzes/${id}`;
 

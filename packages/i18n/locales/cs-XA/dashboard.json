@@ -30,7 +30,8 @@
     "chapter": "⟦Kěě kápííťólěě {name}⟧",
     "finish": "⟦Ďóókóňčííť⟧",
     "open": "⟦ÓÓťěvřííť⟧",
-    "all": "⟦Všěěčhňý kvíížý⟧"
+    "all": "⟦Žóóbřážííť všěčhňýý kvížýý ({count})⟧",
+    "more": "⟦Měěží {count,plural,one{# ňěějňóvěějším kvíížěm} few{# ňěějňóvěějšímíí kvížýý} other{# ňěějňóvěějšímíí kvížýý}} ňěěmáťěě ňíč k výýplňěňíí. Ďálšíí kvížýý ňájďěěťě věě výpííšů.⟧"
   },
   "results": {
     "title": "⟦Póóšlěďňíí výšlěěďký⟧",
@@ -76,10 +77,15 @@
   },
   "attention": {
     "title": "⟦Výýžáďůůjě póóžóřňóóšť⟧",
-    "empty": "⟦Všěěčhňý váášě kvíížý jšóóů v póóřáďkůů.⟧",
+    "empty": "⟦Všěěčhňý váášě kvíížý íí kápííťólýý jšóůů v póřááďků.⟧",
     "item": "⟦Kvííž „{name}“ máá {count,plural,one{# ňáálěž} few{# ňáálěžýý} other{# ňáálěžůů}} kěě kóňťřóólě⟧",
     "hint": "⟦ÓÓťážkáá óďkáážůjěě ňá móóďěl ňěěbó óóblášť, kťěěřá šěě žměňíílá ňěěbó ůůž ňěěěxíšťůůjě.⟧",
-    "fix": "⟦ÓÓpřávííť⟧"
+    "fix": "⟦ÓÓpřávííť⟧",
+    "chapterItem": "⟦Káápíťóólá „{name}“ máá {count,plural,one{# řóóžbíťýý óďkááž} few{# řóóžbíťéé óďkáážý} other{# řóóžbíťýýčh óďkáážů}} ňáá óbláášť móďěělů⟧",
+    "chapterHint": "⟦ÓÓďkáž v ťěěxťů věěďě ňáá óbláášť móďěělů, kťěěřá ůůž ňěěěxíšťůůjě.⟧",
+    "total": "⟦Čěělkěm k óópřávěě: {count}⟧",
+    "allQuizzes": "⟦Žóóbřážííť všěčhňýý kvížýý ({count})⟧",
+    "allChapters": "⟦Žóóbřážííť všěčhňýý kápííťólýý ({count})⟧"
   },
   "linkLabel": "⟦{action}: {name}⟧",
   "courses": {

@@ -148,13 +148,19 @@ function Listing({ Page, basePath }: PageProps) {
   valueChips('kapitola', (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }));
   if (staff && values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
   if (staff && values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?problemy=1.
+  if (staff && values.problemy === '1') chip('problemy', t('list.filters.chip.issues'));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
   // A student's hidden teacher filters (?stav, ?rozsah from a shared link) do not count: they are never applied.
   const filtered =
     filters.activeCount(
-      teacher ? ['hledat', ...panelKeys, 'rozsah'] : staff ? ['hledat', ...panelKeys] : ['hledat', ...studentPanelKeys],
+      teacher
+        ? ['hledat', ...panelKeys, 'rozsah', 'problemy']
+        : staff
+          ? ['hledat', ...panelKeys, 'problemy']
+          : ['hledat', ...studentPanelKeys],
     ) > 0;
   const pageHref = (n: number) => {
     const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();

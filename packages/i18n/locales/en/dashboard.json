@@ -30,7 +30,8 @@
     "chapter": "For chapter {name}",
     "finish": "Finish",
     "open": "Open",
-    "all": "All quizzes"
+    "all": "Show all quizzes ({count})",
+    "more": "Nothing to complete among the {count, plural, one {# newest quiz} other {# newest quizzes}}. More quizzes are in the list."
   },
   "results": {
     "title": "Latest results",
@@ -76,10 +77,15 @@
   },
   "attention": {
     "title": "Needs attention",
-    "empty": "All your quizzes are fine.",
+    "empty": "All your quizzes and chapters are fine.",
     "item": "Quiz “{name}” has {count, plural, one {# finding} other {# findings}} to check",
     "hint": "A question refers to a model or an area that changed or no longer exists.",
-    "fix": "Fix"
+    "fix": "Fix",
+    "chapterItem": "Chapter “{name}” has {count, plural, one {# broken link} other {# broken links}} to a model area",
+    "chapterHint": "A link in the text points to a model area that no longer exists.",
+    "total": "To fix in all: {count}",
+    "allQuizzes": "Show all quizzes ({count})",
+    "allChapters": "Show all chapters ({count})"
   },
   "linkLabel": "{action}: {name}",
   "courses": {

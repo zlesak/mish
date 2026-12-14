@@ -87,7 +87,8 @@
         "author": "Author: {name}",
         "chapter": "Chapter: {name}",
         "from": "Updated from {date}",
-        "to": "Updated to {date}"
+        "to": "Updated to {date}",
+        "issues": "With findings to check"
       }
     }
   },

@@ -118,11 +118,21 @@ export function StudentDashboard() {
     (q.reading.data?.elements ?? []).filter(inProgress).slice(0, limits.reading),
   );
 
+  // NAV-010: the page holds the newest `quizzesScan` published quizzes; when the listing has more (`total`), the ones
+  // past it are unknown here, so the block never says "nothing left" then – it sends the student to the list.
   const todo = blockState([q.attempts, q.quizzes, q.results], () => {
     const running = q.attempts.data ?? [];
     const taken = new Set([...(q.results.data?.elements ?? []).map((r) => r.quizId), ...running.map((a) => a.quizId)]);
-    const open = (q.quizzes.data?.elements ?? []).filter((quiz) => quiz.id !== undefined && !taken.has(quiz.id));
-    return { running, open: open.slice(0, Math.max(0, limits.shown - running.length)) };
+    const loaded = q.quizzes.data?.elements ?? [];
+    const open = loaded.filter((quiz) => quiz.id !== undefined && !taken.has(quiz.id));
+    const total = q.quizzes.data?.total ?? loaded.length;
+    return {
+      running,
+      open: open.slice(0, Math.max(0, limits.shown - running.length)),
+      loaded: loaded.length,
+      total,
+      complete: total <= loaded.length,
+    };
   });
 
   const latest = blockState([q.results], () => (q.results.data?.elements ?? []).slice(0, limits.shown));
@@ -174,21 +184,26 @@ export function StudentDashboard() {
       <Block
         title={t('todo.title')}
         state={todo}
-        isEmpty={(d) => d.running.length + d.open.length === 0}
+        // "Hotovo" only for a complete listing (NAV-010); otherwise the rest is in the list.
+        isEmpty={(d) => d.running.length + d.open.length === 0 && d.complete}
         empty={<p>{t('todo.empty')}</p>}
       >
         {(d) => (
           <>
-            <ul className={styles.list}>
-              {d.running.map((a) => (
-                <AttemptItem key={a.attemptId} attempt={a} />
-              ))}
-              {d.open.map((quiz) => (
-                <QuizItem key={quiz.id} quiz={quiz} />
-              ))}
-            </ul>
+            {d.running.length + d.open.length === 0 ? (
+              <p>{t('todo.more', { count: d.loaded })}</p>
+            ) : (
+              <ul className={styles.list}>
+                {d.running.map((a) => (
+                  <AttemptItem key={a.attemptId} attempt={a} />
+                ))}
+                {d.open.map((quiz) => (
+                  <QuizItem key={quiz.id} quiz={quiz} />
+                ))}
+              </ul>
+            )}
             <a className={styles.more} href={links.quizzes}>
-              {t('todo.all')}
+              {t('todo.all', { count: d.total })}
             </a>
           </>
         )}

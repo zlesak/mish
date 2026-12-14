@@ -29,6 +29,11 @@ export const filterSchema = {
   razeni: { kind: 'enum', values: sorts, defaultValue: 'name' },
   /** 1-based page; the API counts from 0. */
   strana: { kind: 'value' },
+  /**
+   * "S problémy" (NAV-010, PV-8): `1` = only the caller's chapters with a problem (`hasIssues=true`, CH-039); the overview's
+   * "Zobrazit všechny (N)" links here. Staff only: a student's request never carries it.
+   */
+  problemy: { kind: 'value' },
 } as const satisfies FilterSchema;
 
 export type ChapterFilters = FilterValues<typeof filterSchema>;
@@ -62,7 +67,7 @@ export function pageOf(values: Pick<ChapterFilters, 'strana'>): number {
  */
 export function listParams(
   values: ChapterFilters,
-  viewer: { userId: string | undefined; isTeacher: boolean },
+  viewer: { userId: string | undefined; isTeacher: boolean; isAdmin?: boolean },
   timeZone?: string,
 ): ListChaptersParams {
   const params: ListChaptersParams = { page: pageOf(values) - 1, size: PAGE_SIZE };
@@ -80,6 +85,7 @@ export function listParams(
     const state = values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
     if (state) params.state = state;
   }
+  if ((viewer.isTeacher || viewer.isAdmin) && values.problemy === '1') params.hasIssues = true;
   return params;
 }
 

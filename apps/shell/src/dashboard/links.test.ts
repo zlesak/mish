@@ -27,6 +27,10 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(quizzes).toContain("create: { path: 'novy'");
     expect(quizzes).toContain("results: { path: 'vysledky' }");
     expect(quizzes).toContain("result: { path: 'vysledky/:resultId'");
+    // NAV-010 (PV-8): the filter "S problémy" of both listings (`?problemy=1`, their filters.ts).
+    const filters = (remote: string) => readFileSync(path.join(apps, remote, 'src/list/filters.ts'), 'utf8');
+    for (const remote of ['chapters', 'quizzes'])
+      expect(filters(remote), remote).toContain("problemy: { kind: 'value' }");
     expect(routes('models')).toContain("create: { path: 'novy'");
     expect(routes('models')).toContain("detail: { path: ':modelId'");
   });
@@ -44,6 +48,7 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(links.course('k1')).toBe('/chapters/kurzy/k1');
     expect(links.course('a/b')).toBe('/chapters/kurzy/a%2Fb');
     expect([links.courses, links.newCourse]).toEqual(['/chapters/kurzy', '/chapters/kurzy/novy']);
+    expect([links.quizIssues, links.chapterIssues]).toEqual(['/quizzes?problemy=1', '/chapters?problemy=1']);
     expect(links.model('m1')).toBe('/models/m1');
     expect(links.model('a/b')).toBe('/models/a%2Fb');
     expect([links.newChapter, links.newModel, links.newQuiz]).toEqual([

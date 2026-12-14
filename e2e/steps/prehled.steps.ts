@@ -239,6 +239,41 @@ Then('„Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho o
   );
 });
 
+// NAV-010 (PV-8, #233): the totals come from the listings (hasIssues=true), the link opens the filtered quiz list.
+// Other specs may leave quizzes of alice's with findings on the stack, so the count is only checked to be ≥ 1.
+const allQuizzesLink = (page: Page) =>
+  block(page, 'attention').getByRole('link', {
+    name: new RegExp(`^${t('attention.allQuizzes').split('(')[0]!}\\(\\d+\\)$`),
+  });
+
+Then('„Vyžaduje pozornost“ ukazuje celkový počet a odkaz na všechny kvízy s problémy', async ({ page }) => {
+  const attention = block(page, 'attention');
+  await expect(attention).toContainText(new RegExp(`${t('attention.total').split('{')[0]!}[1-9]\\d*`));
+  await expect(allQuizzesLink(page)).toHaveAttribute('href', '/quizzes?problemy=1');
+});
+
+When('klikne v bloku „Vyžaduje pozornost“ na odkaz na všechny kvízy s problémy', async ({ page }) => {
+  await allQuizzesLink(page).click();
+  await settle(page);
+});
+
+Then('výpis kvízů je filtrovaný na kvízy s problémy a obsahuje její kvíz s nálezem', async ({ page, teacher }) => {
+  await expect(page).toHaveURL(/\/quizzes\?problemy=1$/);
+  await expect(
+    page.getByRole('button', {
+      name: fill(catalogText('quizzes:list.filters.remove'), {
+        label: catalogText('quizzes:list.filters.chip.issues'),
+      }),
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: teacher.broken.name })).toHaveAttribute(
+    'href',
+    `/quizzes/${teacher.broken.id}`,
+  );
+  // The own draft without a finding is not in the filtered list.
+  await expect(page.getByRole('link', { name: teacher.ownDraft.name })).toHaveCount(0);
+});
+
 Then(
   '„Nově odevzdané kvízy“ ukazují kvíz, který odevzdal student, s průměrem a nejhorší otázkou',
   async ({ page, teacher }) => {

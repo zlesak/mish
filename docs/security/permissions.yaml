@@ -437,8 +437,7 @@ objects:
           (ROLE_REQUIRED). Implementuje AN-5.
         change: Nové ve fázi 3 (ADR 0008).
       list-issues:
-        operations: []
-        contractGap: PV-8 připojí listChapters?hasIssues=true (dnes obsluhovaná operace, fail closed, ADR 0007).
+        operations: [listChapters]
         basis: ['#233', CH-039, 'ADR 0009 R88']
         cells:
           teacher: { effect: allow, when: [owner] }
@@ -446,7 +445,7 @@ objects:
         note: >-
           „Vyžaduje pozornost“ v přehledu učitele: jen vlastní kapitoly s rozbitým odkazem na oblast (issueCount > 0),
           správce všechny; vzor quiz.list-issues. Student filtr nedostane (prázdná stránka, ne 403). Cizí kapitoly
-          učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru.
+          učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru. Připojeno v PV-8 (listChapters?hasIssues=true).
         change: Nové po v1.
       read-history:
         operations: [listChapterVersions, getChapterVersion]

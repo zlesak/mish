@@ -32,6 +32,11 @@ export const filterSchema = {
   razeni: { kind: 'enum', values: sorts, defaultValue: 'name' },
   /** 1-based page; the API counts from 0. */
   strana: { kind: 'value' },
+  /**
+   * "S problémy" (NAV-010, PV-8): `1` = only the caller's quizzes with a problem (`hasIssues=true`, QZ-049); the overview's
+   * "Zobrazit všechny (N)" links here. Staff only: a student's request never carries it.
+   */
+  problemy: { kind: 'value' },
 } as const satisfies FilterSchema;
 
 export type QuizFilters = FilterValues<typeof filterSchema>;
@@ -84,6 +89,7 @@ export function listParams(
     if (range.to) params.updatedTo = range.to;
     const state = viewer.isTeacher && values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
     if (state) params.state = state;
+    if (values.problemy === '1') params.hasIssues = true;
   }
   return params;
 }

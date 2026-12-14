@@ -76,6 +76,17 @@ export interface ChapterDocument {
    * Not part of any view.
    */
   courseSync?: number;
+  /**
+   * CH-039 (PV-8, chapter-issues.ts): the number of broken links to a model area in the content, stored. Written by the
+   * chapter's content writes and by the model-event consumer; `hasIssues=true` lists `issueCount > 0`. Missing = 0 (D8).
+   */
+  issueCount?: number;
+  /**
+   * PV-8: bumped by the model-event consumer on every chapter it recomputes (a concurrent write of a chapter it sees
+   * conflicts). A write that newly adds the chapter to a model is caught by the guard per model (chapter-issues.ts). No
+   * view.
+   */
+  issueSync?: number;
 }
 
 /** At most this many direct grants per chapter: the grants live in the chapter document. */
@@ -108,6 +119,8 @@ export interface QuickChapterView {
   readonly state: PublicationState;
   readonly mainModelId: string;
   readonly modelIds: readonly string[];
+  /** Only in the `hasIssues=true` list (CH-039): the stored number of broken area links. */
+  readonly issueCount?: number;
 }
 
 export interface ChapterView extends QuickChapterView {
@@ -156,7 +169,13 @@ export function toView(doc: ChapterDocument): ChapterView {
 }
 
 /** Fields a list reads: never the content or the grants (CH-014). */
-export const LIST_PROJECTION = { content: 0, accessGrants: 0, subchapterModels: 0, nameKey: 0 } as const;
+export const LIST_PROJECTION = {
+  content: 0,
+  accessGrants: 0,
+  subchapterModels: 0,
+  nameKey: 0,
+  issueSync: 0,
+} as const;
 
 /** API paths are served under /api. */
 export const chapterLocation = (id: string): string => `/api/chapters/${id}`;
@@ -264,5 +283,10 @@ export const listQuerySchema = z.object({
   /** SRC-021: chapters containing any of the models. */
   modelId: queryValues(idSchema),
   modelName: queryText(200).optional(),
+  /** CH-039: only `true` filters (`chapter.list-issues`); `false` is the plain list. Anything else is a 400. */
+  hasIssues: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;

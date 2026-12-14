@@ -9,6 +9,7 @@ import { expect, type APIRequestContext, type Browser, type BrowserContext, type
 import { createBdd, test as base } from 'playwright-bdd';
 import { apiAs, createChapterViaApi, createModelViaApi, deleteChapterViaApi, deleteQuizViaApi } from '../lib/api';
 import { disposeOwnChapter, ownChapterFixture, type OwnChapter } from '../lib/chapters';
+import { waitForQuizIssue } from '../lib/dashboard';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter as Draft } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
@@ -460,6 +461,8 @@ Given(
     exit.cleanups.push(() => deleteQuizzes([broken.id]));
     // The finding: the model is unpublished after the quiz was saved (QZ-043 MODEL_NOT_PUBLISHED, QZ-047).
     await unpublishModel(model.modelId);
+    // PV-8: the finding is a stored projection; the overview is opened only once the consumer has recorded it.
+    await waitForQuizIssue(broken);
     exit.broken = { id: broken.id, name: broken.name };
     const draft = await createOwnQuiz(quizName('Exit koncept'));
     exit.cleanups.push(() => deleteQuizzes([draft.id]));

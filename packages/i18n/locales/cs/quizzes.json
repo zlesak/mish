@@ -87,7 +87,8 @@
         "author": "Autor: {name}",
         "chapter": "Kapitola: {name}",
         "from": "Upraveno od {date}",
-        "to": "Upraveno do {date}"
+        "to": "Upraveno do {date}",
+        "issues": "S nálezy ke kontrole"
       }
     }
   },

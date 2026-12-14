@@ -404,7 +404,6 @@ export const searchChaptersResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-
 export const searchChaptersResponseOneTwoModelIdsItemMax = 64;
 
 export const searchChaptersResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const searchChaptersResponseOneTwoIssueCountMin = 0;
 
 export const searchChaptersResponseTwoSnippetsItemSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const searchChaptersResponseTwoSnippetsItemTextMax = 160;
@@ -489,10 +488,10 @@ export const SearchChaptersResponseItem = zod
         ),
       issueCount: zod
         .int()
-        .min(searchChaptersResponseOneTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )

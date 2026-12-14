@@ -48,8 +48,6 @@ export const listChaptersQueryModelIdTwoItemMax = 64;
 export const listChaptersQueryModelIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listChaptersQueryModelIdTwoMax = 20;
 
-export const listChaptersQueryHasIssuesDefault = false;
-
 export const ListChaptersQueryParams = zod.object({
   page: zod
     .int()
@@ -141,9 +139,9 @@ export const ListChaptersQueryParams = zod.object({
   modelName: zod.string().optional().describe('Část názvu modelu, který kapitola musí obsahovat.'),
   hasIssues: zod
     .boolean()
-    .default(listChaptersQueryHasIssuesDefault)
+    .optional()
     .describe(
-      '**Po v1, implementuje PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`).\n`true` = jen kapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen\nvlastní, správce všechny; student dostane prázdnou stránku. `total` je skutečný počet (blok „Vyžaduje\npozornost“, NAV-010). Do implementace aplikace parametr ignoruje.\n',
+      '**Po v1, PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`). `true` = jen\nkapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen vlastní,\nsprávce všechny; student dostane prázdnou stránku (200, ne 403). Rozbitý = oblast s tím `areaId` v textuře\nmodelu už není, nebo model neexistuje (CH-037). Projekce se přepočítá při uložení kapitoly a po\n`ModelChanged`/`ModelDeleted` (obvykle do sekundy, AS-05). Řádky pak nesou `issueCount`. Stránkování a\n`total` jsou skutečné (blok „Vyžaduje pozornost“, NAV-010); ostatní filtry platí dál. `false` je běžný\nvýpis; jiná hodnota je `400`.\n',
     ),
 });
 
@@ -161,7 +159,6 @@ export const listChaptersResponseTwoElementsItemTwoMainModelIdRegExp = new RegEx
 export const listChaptersResponseTwoElementsItemTwoModelIdsItemMax = 64;
 
 export const listChaptersResponseTwoElementsItemTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listChaptersResponseTwoElementsItemTwoIssueCountMin = 0;
 
 export const ListChaptersResponse = zod
   .object({
@@ -251,10 +248,10 @@ export const ListChaptersResponse = zod
                 ),
               issueCount: zod
                 .int()
-                .min(listChaptersResponseTwoElementsItemTwoIssueCountMin)
+                .min(1)
                 .optional()
                 .describe(
-                  '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+                  '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
                 ),
             }),
           )
@@ -394,7 +391,6 @@ export const createChapterResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9
 export const createChapterResponseTwoModelIdsItemMax = 64;
 
 export const createChapterResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createChapterResponseTwoIssueCountMin = 0;
 
 export const CreateChapterResponse = zod
   .object({
@@ -470,10 +466,10 @@ export const CreateChapterResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(createChapterResponseTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -928,7 +924,6 @@ export const listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIds
 export const listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]+$',
 );
-export const listChapterReadingProgressResponseTwoElementsItemChapterTwoIssueCountMin = 0;
 
 export const listChapterReadingProgressResponseTwoElementsItemProgressChapterIdMax = 64;
 
@@ -1036,10 +1031,10 @@ export const ListChapterReadingProgressResponse = zod
                     ),
                   issueCount: zod
                     .int()
-                    .min(listChapterReadingProgressResponseTwoElementsItemChapterTwoIssueCountMin)
+                    .min(1)
                     .optional()
                     .describe(
-                      '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+                      '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
                     ),
                 }),
               )
@@ -1209,7 +1204,6 @@ export const getChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9
 export const getChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const getChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterResponseOneTwoIssueCountMin = 0;
 
 export const getChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getChapterResponseTwoContentBlocksMax = 2000;
@@ -1293,10 +1287,10 @@ export const GetChapterResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(getChapterResponseOneTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -1498,7 +1492,6 @@ export const updateChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Za-z
 export const updateChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const updateChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateChapterResponseOneTwoIssueCountMin = 0;
 
 export const updateChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateChapterResponseTwoContentBlocksMax = 2000;
@@ -1582,10 +1575,10 @@ export const UpdateChapterResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(updateChapterResponseOneTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -1707,7 +1700,6 @@ export const getChapterSummaryResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-
 export const getChapterSummaryResponseTwoModelIdsItemMax = 64;
 
 export const getChapterSummaryResponseTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getChapterSummaryResponseTwoIssueCountMin = 0;
 
 export const GetChapterSummaryResponse = zod
   .object({
@@ -1783,10 +1775,10 @@ export const GetChapterSummaryResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(getChapterSummaryResponseTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -1901,7 +1893,6 @@ export const publishChapterResponseChapterOneTwoMainModelIdRegExp = new RegExp('
 export const publishChapterResponseChapterOneTwoModelIdsItemMax = 64;
 
 export const publishChapterResponseChapterOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const publishChapterResponseChapterOneTwoIssueCountMin = 0;
 
 export const publishChapterResponseChapterTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const publishChapterResponseChapterTwoContentBlocksMax = 2000;
@@ -1990,10 +1981,10 @@ export const PublishChapterResponse = zod
             ),
           issueCount: zod
             .int()
-            .min(publishChapterResponseChapterOneTwoIssueCountMin)
+            .min(1)
             .optional()
             .describe(
-              '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+              '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
             ),
         }),
       )
@@ -2114,7 +2105,6 @@ export const unpublishChapterResponseOneTwoMainModelIdRegExp = new RegExp('^[A-Z
 export const unpublishChapterResponseOneTwoModelIdsItemMax = 64;
 
 export const unpublishChapterResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const unpublishChapterResponseOneTwoIssueCountMin = 0;
 
 export const unpublishChapterResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const unpublishChapterResponseTwoContentBlocksMax = 2000;
@@ -2198,10 +2188,10 @@ export const UnpublishChapterResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(unpublishChapterResponseOneTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -2313,7 +2303,6 @@ export const changeChapterOwnerResponseOneTwoMainModelIdRegExp = new RegExp('^[A
 export const changeChapterOwnerResponseOneTwoModelIdsItemMax = 64;
 
 export const changeChapterOwnerResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const changeChapterOwnerResponseOneTwoIssueCountMin = 0;
 
 export const changeChapterOwnerResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const changeChapterOwnerResponseTwoContentBlocksMax = 2000;
@@ -2399,10 +2388,10 @@ export const ChangeChapterOwnerResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(changeChapterOwnerResponseOneTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )
@@ -2681,7 +2670,6 @@ export const restoreChapterVersionResponseOneTwoMainModelIdRegExp = new RegExp('
 export const restoreChapterVersionResponseOneTwoModelIdsItemMax = 64;
 
 export const restoreChapterVersionResponseOneTwoModelIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const restoreChapterVersionResponseOneTwoIssueCountMin = 0;
 
 export const restoreChapterVersionResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const restoreChapterVersionResponseTwoContentBlocksMax = 2000;
@@ -2767,10 +2755,10 @@ export const RestoreChapterVersionResponse = zod
         ),
       issueCount: zod
         .int()
-        .min(restoreChapterVersionResponseOneTwoIssueCountMin)
+        .min(1)
         .optional()
         .describe(
-          '**Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená\nprojekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
+          '**Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce\npřepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s\n`hasIssues=true`; jinak chybí.\n',
         ),
     }),
   )

@@ -117,10 +117,10 @@ export type QuickChapter = EntityBase & {
    */
   readonly modelIds?: readonly Id[];
   /**
-   * **Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená
-   * projekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
+   * **Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce
+   * přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
    * `hasIssues=true`; jinak chybí.
-   * @minimum 0
+   * @minimum 1
    */
   readonly issueCount?: number;
 };

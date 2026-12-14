@@ -82,7 +82,8 @@
         "author": "Autor: {name}",
         "model": "Obsahuje model: {name}",
         "from": "Upraveno od {date}",
-        "to": "Upraveno do {date}"
+        "to": "Upraveno do {date}",
+        "issues": "S rozbitými odkazy"
       }
     },
     "create": "Vytvořit kapitolu",

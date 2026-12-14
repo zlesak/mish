@@ -113,10 +113,10 @@ export type QuickChapter = EntityBase & {
    */
   readonly modelIds?: readonly Id[];
   /**
-   * **Po v1, implementuje PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená
-   * projekce přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
+   * **Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce
+   * přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
    * `hasIssues=true`; jinak chybí.
-   * @minimum 0
+   * @minimum 1
    */
   readonly issueCount?: number;
 };
@@ -1074,10 +1074,13 @@ export type ListChaptersParams = {
   /** Část názvu modelu, který kapitola musí obsahovat. */
   modelName?: string;
   /**
-   * **Po v1, implementuje PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`).
-   * `true` = jen kapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen
-   * vlastní, správce všechny; student dostane prázdnou stránku. `total` je skutečný počet (blok „Vyžaduje
-   * pozornost“, NAV-010). Do implementace aplikace parametr ignoruje.
+   * **Po v1, PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`). `true` = jen
+   * kapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen vlastní,
+   * správce všechny; student dostane prázdnou stránku (200, ne 403). Rozbitý = oblast s tím `areaId` v textuře
+   * modelu už není, nebo model neexistuje (CH-037). Projekce se přepočítá při uložení kapitoly a po
+   * `ModelChanged`/`ModelDeleted` (obvykle do sekundy, AS-05). Řádky pak nesou `issueCount`. Stránkování a
+   * `total` jsou skutečné (blok „Vyžaduje pozornost“, NAV-010); ostatní filtry platí dál. `false` je běžný
+   * výpis; jiná hodnota je `400`.
    */
   hasIssues?: boolean;
 };

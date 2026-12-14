@@ -1,5 +1,5 @@
 # language: cs
-# Přehled po přihlášení (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065). Stránka /prehled je líná stránka shellu, úvodní
+# Přehled po přihlášení (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065; PV-8: #233, NAV-010, CH-039). Stránka /prehled je líná stránka shellu, úvodní
 # stránka / zůstává veřejná. Každý blok má vlastní dotaz, skeleton, prázdný stav a chybu (chyby bloků pokrývají testy
 # komponent s falešným API). Data obou rolí vytvoří worker přes API (lib/dashboard.ts) a po testu je smaže; učitelka alice
 # student s daty je carol (správkyně bez role učitele vidí přehled studenta; bart má od ostatních specifikací příliš mnoho běžících pokusů), erik je student, který ještě nic nečetl ani nevyplnil. Běží proti compose
@@ -43,6 +43,10 @@ Požadavek: Přehled po přihlášení
     A rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu
     A „Moje koncepty“ ukazují její koncept kvízu a ne koncept "dana"
     A „Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho opravu
+    A „Vyžaduje pozornost“ ukazuje celkový počet a odkaz na všechny kvízy s problémy
+    Když klikne v bloku „Vyžaduje pozornost“ na odkaz na všechny kvízy s problémy
+    Pak výpis kvízů je filtrovaný na kvízy s problémy a obsahuje její kvíz s nálezem
+    Když uživatel "alice" otevře přehled
     A „Nově odevzdané kvízy“ ukazují kvíz, který odevzdal student, s průměrem a nejhorší otázkou
     A přehled nehlásí žádnou chybu bloku
     A stránka přehledu nemá závažné porušení přístupnosti

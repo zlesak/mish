@@ -167,16 +167,64 @@ describe('teacher overview: blocks (NAV-005)', () => {
     expect(within(submitted).queryByText(/Můj vlastní pokus/)).toBeNull();
   });
 
-  it('"Vyžaduje pozornost": quizzes with findings (hasIssues=true), with their count and a link to fix them', async () => {
-    quizzes = (u) => (isIssues(u) ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 2 })])) : json(page([])));
+  it('"Vyžaduje pozornost": quizzes with findings and chapters with broken links (hasIssues=true, 2 calls), newest first, each with its count and a link to fix it', async () => {
+    quizzes = (u) =>
+      isIssues(u)
+        ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 2, updated: '2026-11-20T10:00:00Z' })]))
+        : json(page([]));
+    chapters = (u) =>
+      isIssues(u)
+        ? json(page([chapter('c7', 'Svaly zad', { issueCount: 3, updated: '2026-11-25T10:00:00Z' })]))
+        : json(page([]));
     renderDashboard();
     const attention = block('attention.title');
-    const link = await within(attention).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
-    expect(link.getAttribute('href')).toBe('/quizzes/q7/upravit');
+    const links = await within(attention).findAllByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chapters/c7/upravit', '/quizzes/q7/upravit']);
     expect(within(attention).getByText(t('attention.item', { name: 'Kosti pánve', count: 2 }))).toBeTruthy();
-    const issues = api.requests('/api/quizzes').filter(isIssues);
-    expect(issues).toHaveLength(1);
-    expect(issues[0]!.searchParams.get('size')).toBe('5');
+    expect(within(attention).getByText(t('attention.chapterItem', { name: 'Svaly zad', count: 3 }))).toBeTruthy();
+    expect(within(attention).getByText(t('attention.chapterHint'))).toBeTruthy();
+    for (const path of ['/api/quizzes', '/api/chapters']) {
+      const issues = api.requests(path).filter(isIssues);
+      expect(issues, path).toHaveLength(1);
+      expect(issues[0]!.searchParams.get('size')).toBe('5');
+      expect(issues[0]!.searchParams.get('sortBy')).toBe('updated');
+      // The filter is the server's (owner, quiz.list-issues / chapter.list-issues): no ownerId is sent.
+      expect(issues[0]!.searchParams.get('ownerId')).toBeNull();
+    }
+  });
+
+  it('NAV-010: the totals come from the listings, not from the rows on the page; "Zobrazit všechny (N)" opens the filtered lists', async () => {
+    quizzes = (u) =>
+      isIssues(u)
+        ? json(
+            page(
+              [1, 2, 3, 4, 5].map((i) => quiz(`q${i}`, `Kvíz ${i}`, { issueCount: 1 })),
+              12,
+            ),
+          )
+        : json(page([]));
+    chapters = (u) => (isIssues(u) ? json(page([chapter('c1', 'Kapitola', { issueCount: 1 })], 1)) : json(page([])));
+    renderDashboard();
+    const attention = block('attention.title');
+    const all = await within(attention).findByRole('link', { name: t('attention.allQuizzes', { count: 12 }) });
+    expect(all.getAttribute('href')).toBe('/quizzes?problemy=1');
+    expect(
+      within(attention)
+        .getByRole('link', { name: t('attention.allChapters', { count: 1 }) })
+        .getAttribute('href'),
+    ).toBe('/chapters?problemy=1');
+    expect(within(attention).getByText(t('attention.total', { count: 13 }))).toBeTruthy();
+    // Five rows in all (the newest of both lists), not 6.
+    expect(within(attention).getAllByRole('listitem')).toHaveLength(5);
+  });
+
+  it('NAV-010: a list without problems gets no link; the empty state only when both are empty', async () => {
+    chapters = (u) => (isIssues(u) ? json(page([chapter('c1', 'Kapitola', { issueCount: 1 })])) : json(page([])));
+    renderDashboard();
+    const attention = block('attention.title');
+    expect(await within(attention).findByRole('link', { name: t('attention.allChapters', { count: 1 }) })).toBeTruthy();
+    expect(within(attention).queryByRole('link', { name: /kvízy/i })).toBeNull();
+    expect(within(attention).queryByText(t('attention.empty'))).toBeNull();
   });
 });
 
@@ -244,7 +292,7 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     expect(await within(attention).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) })).toBeTruthy();
   });
 
-  it('R55: at most 3 overviews and 8 calls in all, whatever the results contain; no student-only calls', async () => {
+  it('R55: at most 2 overviews and 8 calls in all (two for "Vyžaduje pozornost"), whatever the results contain; no student-only calls', async () => {
     results = () =>
       json(
         page(
@@ -261,7 +309,9 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     renderDashboard();
     await within(block('submitted.title')).findAllByText(/Průměr/);
     await settled();
-    expect(api.requests('/api/results/overview')).toHaveLength(3);
+    expect(api.requests('/api/results/overview')).toHaveLength(2);
+    expect(api.requests('/api/chapters').filter(isIssues)).toHaveLength(1);
+    expect(api.requests('/api/quizzes').filter(isIssues)).toHaveLength(1);
     expect(api.all().length).toBe(8);
     expect(api.all().length).toBeLessThanOrEqual(8);
     expect(api.requests('/api/courses')).toHaveLength(1);

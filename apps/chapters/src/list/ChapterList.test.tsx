@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { currentLocation, loadI18n, remote } from '../test/render';
 
 let i18n: I18n;
 const page = {
@@ -139,6 +139,17 @@ describe('chapters listing for a teacher (#91)', () => {
     );
     expect(localStorage.getItem('mish.chapters.scope')).toBe('mine');
     await vi.waitFor(() => expect(requested().searchParams.get('ownerId')).toBe('alice-sub'));
+  });
+
+  it('NAV-010 (PV-8): ?problemy=1 from the overview asks hasIssues=true, shows a chip "S problémy", the chip clears it', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters?problemy=1'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    expect(requested().searchParams.get('hasIssues')).toBe('true');
+    const label = i18n.t('chapters:list.filters.chip.issues');
+    await user.click(screen.getByRole('button', { name: i18n.t('chapters:list.filters.remove', { label }) }));
+    expect(currentLocation()).not.toContain('problemy');
+    await vi.waitFor(() => expect(requested().searchParams.get('hasIssues')).toBeNull());
   });
 
   it('a remembered Moje applies to a listing opened without a scope in its URL', async () => {

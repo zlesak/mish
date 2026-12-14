@@ -58,6 +58,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
+  const staff = teacher || viewer.isAdmin;
   // Teachers create chapters in the editor (M2-10); the button exists only for them, the API checks the role anyway.
   // M2-11: "Importovat z Moodle" next to it while the flag `chapters.moodle-import` is on.
   const moodleImport = useMoodleImport();
@@ -115,9 +116,12 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       setParams(writeFilters(filterSchema, { rozsah: scope }, params), { replace: true });
   }, [teacher, params, setParams]);
 
-  const query = useListChapters(listParams(values, { userId: viewer.user?.id, isTeacher: teacher }), {
-    query: { placeholderData: keepPreviousData },
-  });
+  const query = useListChapters(
+    listParams(values, { userId: viewer.user?.id, isTeacher: teacher, isAdmin: viewer.isAdmin }),
+    {
+      query: { placeholderData: keepPreviousData },
+    },
+  );
   // The names of the models in the "Obsahuje model" chips (a shared link carries only their ids; at most 20 = one batch).
   const chosenModels = useListModelsByIds(
     { ids: [...values.model] },
@@ -177,12 +181,20 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }), () => update({ od: '' }));
   if (teacher && values.do)
     chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }), () => update({ do: '' }));
+  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?problemy=1.
+  if (staff && values.problemy === '1') chip('problemy', t('list.filters.chip.issues'), () => update({ problemy: '' }));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
   // A student's hidden teacher filters (?stav, ?rozsah, ?od from a shared link) do not count: they are never applied.
   const filtered =
-    filters.activeCount(teacher ? ['hledat', ...panelKeys, 'rozsah'] : ['hledat', ...studentPanelKeys]) > 0;
+    filters.activeCount(
+      teacher
+        ? ['hledat', ...panelKeys, 'rozsah', 'problemy']
+        : staff
+          ? ['hledat', ...studentPanelKeys, 'problemy']
+          : ['hledat', ...studentPanelKeys],
+    ) > 0;
   const pageHref = (n: number) => {
     const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
     return next ? `?${next}` : basePath;

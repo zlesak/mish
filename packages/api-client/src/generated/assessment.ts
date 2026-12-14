@@ -1331,7 +1331,8 @@ export interface Operation {
  */
 export type QuickQuiz = EntityBase & {
   /**
-   * Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`). Jinde chybí.
+   * Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená
+   * projekce (QZ-049). Jinde chybí.
    * @minimum 1
    */
   readonly issueCount?: number;

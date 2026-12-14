@@ -10,7 +10,7 @@ import { links } from './links';
 
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
-/** One quiz that students submitted: how many, the average and the worst question (its own request, ≤ 3 rows). */
+/** One quiz that students submitted: how many, the average and the worst question (its own request, ≤ 2 rows). */
 function SubmittedRow({
   quizId,
   name,
@@ -70,9 +70,17 @@ const draftOf = (kind: Draft['kind'], e: QuickChapter | QuickQuiz): Draft => ({
   updated: e.updated,
 });
 
+/** A row of "Vyžaduje pozornost": a quiz with findings or a chapter with broken area links (the stored count). */
+type Problem = Draft & { count: number };
+const problemOf = (kind: Problem['kind'], e: (QuickChapter | QuickQuiz) & { issueCount?: number }): Problem => ({
+  ...draftOf(kind, e),
+  count: e.issueCount ?? 0,
+});
+
 /**
- * The teacher's overview (NAV-005, QZ-047, R55): at most 8 calls, four blocks ("Moje kurzy", PV-4, the last), each
- * with its own state. The quick actions (`TeacherActions`) sit in the page header, to the right of the greeting.
+ * The teacher's overview (NAV-005, QZ-047, CH-039, NAV-010, R55): at most 8 calls, four blocks ("Moje kurzy", PV-4, the
+ * last), each with its own state. The quick actions (`TeacherActions`) sit in the page header, to the right of the
+ * greeting.
  */
 export function TeacherDashboard() {
   const { t } = useTranslation('dashboard');
@@ -100,7 +108,18 @@ export function TeacherDashboard() {
     return rows;
   });
 
-  const attention = blockState([q.issues], () => q.issues.data?.elements ?? []);
+  // "Vyžaduje pozornost" (NAV-010): the newest problems of both listings, and their totals from the listings themselves
+  // (a page holds five rows; the rest is behind "Zobrazit všechny (N)").
+  const attention = blockState([q.issues, q.chapterIssues], () => ({
+    rows: [
+      ...(q.chapterIssues.data?.elements ?? []).map((c) => problemOf('chapter', c)),
+      ...(q.issues.data?.elements ?? []).map((z) => problemOf('quiz', z)),
+    ]
+      .sort((a, b) => time(b.updated) - time(a.updated))
+      .slice(0, limits.shown),
+    quizzes: q.issues.data?.total ?? 0,
+    chapters: q.chapterIssues.data?.total ?? 0,
+  }));
 
   return (
     <div className={styles.grid}>
@@ -165,30 +184,42 @@ export function TeacherDashboard() {
         title={t('attention.title')}
         className={styles.wide}
         state={attention}
-        isEmpty={(items) => items.length === 0}
+        isEmpty={(d) => d.rows.length === 0}
         empty={<p>{t('attention.empty')}</p>}
       >
-        {(items) => (
-          <ul className={styles.list}>
-            {items.map((quiz) => {
-              const name = t('attention.item', { name: quiz.name ?? '', count: quiz.issueCount ?? 0 });
-              return (
-                <Item
-                  key={quiz.id}
-                  name={name}
-                  meta={t('attention.hint')}
-                  action={
-                    <ButtonLink
-                      href={links.editQuiz(quiz.id ?? '')}
-                      label={t('linkLabel', { action: t('attention.fix'), name: quiz.name ?? '' })}
-                    >
-                      {t('attention.fix')}
-                    </ButtonLink>
-                  }
-                />
-              );
-            })}
-          </ul>
+        {(d) => (
+          <>
+            <ul className={styles.list}>
+              {d.rows.map((row) => {
+                const chapter = row.kind === 'chapter';
+                const name = chapter
+                  ? t('attention.chapterItem', { name: row.name, count: row.count })
+                  : t('attention.item', { name: row.name, count: row.count });
+                return (
+                  <Item
+                    key={`${row.kind}-${row.id}`}
+                    name={name}
+                    meta={chapter ? t('attention.chapterHint') : t('attention.hint')}
+                    action={
+                      <ButtonLink
+                        href={chapter ? links.editChapter(row.id) : links.editQuiz(row.id)}
+                        label={t('linkLabel', { action: t('attention.fix'), name: row.name })}
+                      >
+                        {t('attention.fix')}
+                      </ButtonLink>
+                    }
+                  />
+                );
+              })}
+            </ul>
+            <div className={styles.row}>
+              <span>{t('attention.total', { count: d.quizzes + d.chapters })}</span>
+              {d.quizzes > 0 ? <a href={links.quizIssues}>{t('attention.allQuizzes', { count: d.quizzes })}</a> : null}
+              {d.chapters > 0 ? (
+                <a href={links.chapterIssues}>{t('attention.allChapters', { count: d.chapters })}</a>
+              ) : null}
+            </div>
+          </>
         )}
       </Block>
 

@@ -124,6 +124,17 @@ describe('quizzes listing for a teacher (#91)', () => {
     expect(currentLocation()).toContain('kapitola=c1');
   });
 
+  it('NAV-010 (PV-8): ?problemy=1 from the overview asks hasIssues=true, shows a chip "S problémy", the chip clears it', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes?problemy=1'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(listCalls().at(-1)!.searchParams.get('hasIssues')).toBe('true');
+    const label = t('list.filters.chip.issues');
+    await user.click(screen.getByRole('button', { name: i18n.t('quizzes:list.filters.remove', { label }) }));
+    expect(currentLocation()).not.toContain('problemy');
+    await vi.waitFor(() => expect(listCalls().at(-1)!.searchParams.get('hasIssues')).toBeNull());
+  });
+
   it('the teacher has Vytvořit kvíz', async () => {
     render(remote(i18n, '/quizzes'));
     const create = await screen.findByRole('link', { name: i18n.t('quizzes:list.create') });

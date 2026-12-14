@@ -3,7 +3,7 @@
 // the drafts of alice and of dana, a quiz with a finding (its model unpublished afterwards, QZ-047) and a quiz that
 // a student submitted. Own names per run, everything deleted afterwards.
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext } from '@playwright/test';
 import { apiAs } from './api';
 import { disposeOwnChapter, ownChapterFixture, type OwnChapter } from './chapters';
 import {
@@ -101,6 +101,32 @@ export interface TeacherOverview {
   cleanup: () => Promise<void>;
 }
 
+/**
+ * Waits until alice's quiz is in `listQuizzes?hasIssues=true` (PV-8, #233): the count is a stored projection, updated by
+ * the quizzes' consumer of ModelUnpublished after the relay delivered it (AS-05), not computed when the overview asks.
+ * The scenario opens the overview only after that, so the block does not race the consumer.
+ */
+export async function waitForQuizIssue(quiz: { id: string; name: string }): Promise<void> {
+  const alice = await apiAs('alice');
+  try {
+    await expect
+      .poll(
+        async () => {
+          const res = await alice.get('/api/quizzes', {
+            params: { hasIssues: 'true', name: quiz.name, size: '100' },
+          });
+          if (!res.ok()) return false;
+          const body = (await res.json()) as { elements: { id: string }[] };
+          return body.elements.some((e) => e.id === quiz.id);
+        },
+        { message: `quiz ${quiz.name} in hasIssues=true`, timeout: 30_000, intervals: [250, 500, 1_000] },
+      )
+      .toBe(true);
+  } finally {
+    await alice.dispose();
+  }
+}
+
 /** A draft quiz of dana's (lib/quiz-editor-fixture.ts only knows alice). */
 async function danaDraft(name: string): Promise<{ id: string; name: string }> {
   const dana = await apiAs('dana');
@@ -163,6 +189,7 @@ export async function teacherOverviewFixture(): Promise<TeacherOverview> {
     made.quizzes.push(broken.id);
     // The finding: the quiz was saved with a published model, which is then taken back (QZ-043, MODEL_NOT_PUBLISHED).
     await unpublishModel(model.modelId);
+    await waitForQuizIssue(broken);
     const foreignDraft = await danaDraft(quizName('Koncept dany'));
     made.dana.push(foreignDraft.id);
     const ownDraft = await createOwnQuiz(quizName('Koncept alice'));

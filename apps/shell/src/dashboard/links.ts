@@ -21,6 +21,9 @@ export const links = {
   newChapter: `${chapters}/novy`,
   newModel: `${models}/novy`,
   quizzes,
+  /** The filtered lists of "Vyžaduje pozornost" (NAV-010): the remotes' filter `?problemy=1` (hasIssues=true). */
+  quizIssues: `${quizzes}?problemy=1`,
+  chapterIssues: `${chapters}?problemy=1`,
   quiz: (quizId: string) => `${quizzes}/${id(quizId)}`,
   attempt: (quizId: string) => `${quizzes}/${id(quizId)}/pokus`,
   editQuiz: (quizId: string) => `${quizzes}/${id(quizId)}/upravit`,

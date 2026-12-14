@@ -14,6 +14,7 @@ import { UsersModule, UsersPublicApi } from '../users';
 import { CoursesModule, CoursesPublicApi } from '../courses';
 import { CourseChaptersModule } from './course-chapters';
 import { CourseGrantsConsumer } from './course-grants.consumer';
+import { ChapterIssuesConsumer } from './chapter-issues.consumer';
 import { GroupDeletedConsumer } from './group-deleted.consumer';
 import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
@@ -79,6 +80,8 @@ import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summar
     GroupDeletedConsumer,
     // PV-3: course events → the course projection and the inherited grants of the course's chapters (CRS-005).
     CourseGrantsConsumer,
+    // PV-8: model events → the stored issueCount of the chapters over the model (CH-039).
+    ChapterIssuesConsumer,
   ],
   exports: [ChaptersPublicApi, ChaptersPublishedCount, ChapterOutlineSource, ReadingSummarySource],
 })

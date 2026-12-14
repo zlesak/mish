@@ -219,14 +219,17 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
     expect(requiredRoles(matrix, 'importChapterFromMoodle')).toEqual(['teacher']);
   });
 
-  it('#233: chapters with broken links attach to listChapters only with PV-8 (fail closed), own chapters for a teacher', () => {
+  it('#233 (PV-8): chapters with broken links are linked to listChapters, own chapters for a teacher, no student cell', () => {
     const def = raw.objects['chapter']?.actions['list-issues'];
-    expect(def?.operations).toEqual([]);
-    expect(def?.contractGap).toMatch(/PV-8/);
+    expect(def?.operations).toEqual(['listChapters']);
+    expect(def?.contractGap).toBeUndefined();
+    expect(matrix.operations.get('listChapters')).toContain('chapter.list-issues');
     expect(matrix.actions.get('chapter.list-issues')?.cells.teacher).toMatchObject({
       effect: 'allow',
       when: ['owner'],
     });
+    expect(matrix.actions.get('chapter.list-issues')?.cells.student).toBeUndefined();
+    // The list stays open to every signed-in role (no 403): the new action adds no role gate.
     expect(requiredRoles(matrix, 'listChapters')).toEqual([]);
   });
 

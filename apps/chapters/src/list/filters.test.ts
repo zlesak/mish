@@ -34,6 +34,16 @@ describe('listChapters query from the URL (#91)', () => {
     expect(params).toMatchObject({ creatorId: ['alice-sub'], modelId: ['m1'] });
   });
 
+  it('NAV-010 (PV-8): ?problemy=1 is hasIssues=true for a teacher or an admin; a student never sends it', () => {
+    expect(listParams(values('problemy=1'), teacher).hasIssues).toBe(true);
+    expect(listParams(values('problemy=1'), { userId: 'carol-sub', isTeacher: false, isAdmin: true }).hasIssues).toBe(
+      true,
+    );
+    expect(listParams(values('problemy=1'), student)).not.toHaveProperty('hasIssues');
+    expect(listParams(values('problemy=yes'), teacher)).not.toHaveProperty('hasIssues');
+    expect(listParams(values(''), teacher)).not.toHaveProperty('hasIssues');
+  });
+
   it('SRC-021 (#253): several authors and models are repeated parameters; Stav with both ticks is no filter', () => {
     const params = listParams(values('autor=a&autor=d&model=m1&model=m2&stav=draft'), teacher);
     expect(params).toMatchObject({ creatorId: ['a', 'd'], modelId: ['m1', 'm2'], state: 'draft' });

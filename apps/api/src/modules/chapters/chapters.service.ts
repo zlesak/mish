@@ -52,6 +52,7 @@ import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
+import { storeChapterIssues } from './chapter-issues';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
@@ -147,6 +148,8 @@ export class ChaptersService {
     if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
     if (query.state !== undefined) and.push({ state: query.state });
     if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
+    // CH-039 (PV-8): the stored projection; the caller's filter is then chapter.list-issues' alone (the controller).
+    if (query.hasIssues === true) and.push({ issueCount: { $gt: 0 } });
     if (query.modelName?.trim()) {
       const ids = await this.models.findModelIdsByName(query.modelName.trim());
       if (ids.length === 0) return empty;
@@ -175,7 +178,9 @@ export class ChaptersService {
         .toArray(),
       this.collection.countDocuments(where),
     ]);
-    return { total, page: query.page, elements: docs.map(toQuickView) };
+    const view = (d: ChapterDocument) =>
+      query.hasIssues === true ? { ...toQuickView(d), issueCount: d.issueCount ?? 0 } : toQuickView(d);
+    return { total, page: query.page, elements: docs.map(view) };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -237,6 +242,7 @@ export class ChaptersService {
       await this.transaction(async (session) => {
         if (worker) await worker.fence(session);
         await collection.insertOne(doc, { session });
+        await storeChapterIssues(worker?.db ?? this.mongo.db(), this.models, session, doc); // CH-039 (PV-8)
         // FILE-027: the images this chapter uses, in the same transaction.
         const unlinked = await this.images.link(worker?.db ?? this.mongo.db(), session, id, images.value.imageIds);
         if (unlinked !== null) throw new Abort(unlinked);
@@ -280,6 +286,7 @@ export class ChaptersService {
         if (!published.ok) throw new Abort(published.error);
       }
       const after = await this.conditionalSet(session, before, stored({ ...prepared.value, content }));
+      await storeChapterIssues(this.mongo.db(), this.models, session, after); // CH-039 (PV-8)
       const unlinked = await this.images.link(this.mongo.db(), session, after._id, images.value.imageIds);
       if (unlinked !== null) throw new Abort(unlinked);
       await this.emit(session, 'ChapterUpdated', after, updatedData(after));

@@ -82,7 +82,8 @@
         "author": "Author: {name}",
         "model": "Contains model: {name}",
         "from": "Updated from {date}",
-        "to": "Updated to {date}"
+        "to": "Updated to {date}",
+        "issues": "With broken links"
       }
     },
     "create": "Create a chapter",

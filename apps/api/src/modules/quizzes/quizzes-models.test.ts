@@ -380,3 +380,119 @@ describe('quizzes in the models usage projection (MOD-010, ADR 0006 extension of
     expect(((await usageOf(a)).quizzes ?? []).length).toBe(0);
   });
 });
+
+describe('stored problems of quizzes and chapters after a model change (QZ-049, CH-039, AS-05, PV-8)', () => {
+  it('a removed area → the quiz and the chapter over it both have issueCount 1 once the consumers ran (real relay)', async () => {
+    const model = await seedModel('Lebka', 'published');
+    const quizId = await createQuiz(model);
+    const link = `<mark class="texture-link" data-model-id="${model}" data-texture-id="tex-1" data-area-id="area-celni">čelní kost</mark>`;
+    const chapter = await http()
+      .post('/api/chapters')
+      .set(await alice())
+      .send({
+        name: 'Mozek',
+        content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: `Viz ${link}.` } }] },
+        mainModelId: model,
+        subchapterModels: [],
+      });
+    expect(chapter.status, JSON.stringify(chapter.body)).toBe(201);
+    await drained();
+    const issueCount = async (collection: string, id: string) =>
+      (await t.db.collection(collection).findOne({ _id: id as never }))?.['issueCount'];
+    expect([await issueCount(QUIZZES_COLLECTION, quizId), await issueCount('chapters', chapter.body.id)]).toEqual([
+      0, 0,
+    ]);
+
+    // The replacement switched to files without "Čelní kost" (as model-processing stores it, R88), then the owner edits
+    // the metadata: a real ModelChanged from `models` through the outbox to both consumers.
+    await t.db
+      .collection(MODELS)
+      .updateOne(
+        { _id: new ObjectId(model) },
+        { $set: { 'otherTextures.0.areas': [{ areaId: 'area-temenni', color: '#00ff00', name: 'Temenní kost' }] } },
+      );
+    const renamed = await http()
+      .put(`/api/models/${model}`)
+      .set({ ...(await alice()), 'Idempotency-Key': new ObjectId().toHexString() })
+      .send({ name: 'Lebka 2', description: null, studentDescription: null, version: 1 });
+    expect(renamed.status, JSON.stringify(renamed.body)).toBeLessThan(300);
+    await settled(async () => {
+      expect(await issueCount(QUIZZES_COLLECTION, quizId)).toBe(1);
+      expect(await issueCount('chapters', chapter.body.id)).toBe(1);
+    });
+    const quizzes = await http()
+      .get('/api/quizzes?hasIssues=true')
+      .set(await alice());
+    expect(quizzes.body).toMatchObject({ total: 1, elements: [{ id: quizId, issueCount: 1 }] });
+    const chapters = await http()
+      .get('/api/chapters?hasIssues=true')
+      .set(await alice());
+    expect(chapters.body).toMatchObject({ total: 1, elements: [{ id: chapter.body.id, issueCount: 1 }] });
+    // Both consumers ran exactly once for that event (dedup by eventId is the relay's, AS-04).
+    expect(await t.db.collection('quizzes_issue_models').findOne({ _id: model as never })).toMatchObject({
+      version: 2,
+    });
+    expect(await t.db.collection('chapters_issue_models').findOne({ _id: model as never })).toMatchObject({
+      version: 2,
+    });
+  });
+
+  // DEVCR-PV-8 MINOR-1: the events each consumer subscribes to, delivered by the relay (not `handle()` called directly).
+  it('ModelUnpublished and ModelPublished reach the quizzes (MODEL_NOT_PUBLISHED is a finding of the detail)', async () => {
+    const model = await seedModel('Lebka', 'published');
+    const quizId = await createQuiz(model);
+    await drained();
+    const stored = async () =>
+      (await t.db.collection(QUIZZES_COLLECTION).findOne({ _id: quizId as never }))?.['issueCount'];
+    expect(await stored()).toBe(0);
+    const unpublished = await http()
+      .post(`/api/models/${model}/unpublish`)
+      .set({ ...(await alice()), 'Idempotency-Key': new ObjectId().toHexString() })
+      .send({ version: 1 });
+    expect(unpublished.status, JSON.stringify(unpublished.body)).toBe(200);
+    await settled(async () => expect(await stored()).toBe(1));
+    const published = await http()
+      .post(`/api/models/${model}/publish`)
+      .set({ ...(await alice()), 'Idempotency-Key': new ObjectId().toHexString() })
+      .send({ version: unpublished.body.version });
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    await settled(async () => expect(await stored()).toBe(0));
+  });
+
+  it('ModelDeleted reaches the chapters and the quizzes: links and questions to a gone model are problems', async () => {
+    const model = await seedModel('Lebka', 'published');
+    const quizId = await createQuiz(model);
+    const link = `<mark class="texture-link" data-model-id="${model}" data-texture-id="tex-1" data-area-id="area-celni">čelní kost</mark>`;
+    const chapter = await http()
+      .post('/api/chapters')
+      .set(await alice())
+      .send({
+        name: 'Mozek',
+        content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: `Viz ${link}.` } }] },
+        mainModelId: model,
+        subchapterModels: [],
+      });
+    expect(chapter.status, JSON.stringify(chapter.body)).toBe(201);
+    await drained();
+    // The model is gone (deleteModel refuses a used model, #82, so the document goes directly) and its ModelDeleted
+    // goes through the real outbox and relay, as `models` publishes it.
+    await t.db.collection(MODELS).deleteOne({ _id: new ObjectId(model) });
+    const session = app.get<MongoClient>(KIT_MONGO).startSession();
+    try {
+      await session.withTransaction(() =>
+        app.get(DomainEventPublisher).publish(session, {
+          type: 'ModelDeleted',
+          version: 1,
+          aggregate: { type: 'model', id: model },
+          data: { modelId: model, name: 'Lebka', version: 9 },
+        }),
+      );
+    } finally {
+      await session.endSession();
+    }
+    await settled(async () => {
+      expect((await t.db.collection('chapters').findOne({ _id: chapter.body.id }))?.['issueCount']).toBe(1);
+      expect((await t.db.collection(QUIZZES_COLLECTION).findOne({ _id: quizId as never }))?.['issueCount']).toBe(1);
+    });
+  });
+});

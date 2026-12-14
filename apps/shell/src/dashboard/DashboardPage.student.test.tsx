@@ -190,7 +190,7 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(within(todo).getAllByText(/Svaly kyčle/)).toHaveLength(1);
     expect(
       within(todo)
-        .getByRole('link', { name: t('todo.all') })
+        .getByRole('link', { name: t('todo.all', { count: 8 }) })
         .getAttribute('href'),
     ).toBe('/quizzes');
     // The listing is the newest published quizzes (the page needs 20 to subtract the done ones).
@@ -201,6 +201,29 @@ describe('student overview: blocks (NAV-005)', () => {
       'desc',
       '20',
     ]);
+  });
+
+  it('NAV-010: every quiz of the loaded page done but the listing has more → no "hotovo", a link "Zobrazit všechny (N)" instead', async () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => quiz(`q${i}`, `Kvíz ${i}`));
+    answers.quizzes = () => json(page(twenty, 25));
+    answers.results = () => json(page(twenty.map((q, i) => result(`r${i}`, q.id, q.name))));
+    renderDashboard();
+    const todo = block('todo.title');
+    const all = await within(todo).findByRole('link', { name: t('todo.all', { count: 25 }) });
+    expect(all.getAttribute('href')).toBe('/quizzes');
+    expect(within(todo).getByText(t('todo.more', { count: 20 }))).toBeTruthy();
+    expect(within(todo).queryByText(t('todo.empty'))).toBeNull();
+    expect(within(todo).queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('NAV-010: "hotovo" only when the listing is complete (total = the loaded page) and everything in it is done', async () => {
+    const two = [quiz('q1', 'Kvíz 1'), quiz('q2', 'Kvíz 2')];
+    answers.quizzes = () => json(page(two, 2));
+    answers.results = () => json(page(two.map((q, i) => result(`r${i}`, q.id, q.name))));
+    renderDashboard();
+    const todo = block('todo.title');
+    expect(await within(todo).findByText(t('todo.empty'))).toBeTruthy();
+    expect(within(todo).queryByText(t('todo.more', { count: 2 }))).toBeNull();
   });
 
   it('"Poslední výsledky": the latest result of each quiz, 5 newest, with the percentage and a link to the result', async () => {

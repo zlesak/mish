@@ -1208,6 +1208,8 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     created: now,
     updated: now,
     version: 1,
+    // CH-039 (PV-8): ch-1 has one broken area link in the stored projection the hasIssues list reads.
+    issueCount: c.action === 'chapter.list-issues' ? 1 : 0,
     accessGrants: [
       ...(conditions['access-grant'] === true
         ? [
@@ -1293,7 +1295,10 @@ async function callCase(c: CellCase) {
   const res = await (() => {
     switch (c.operationId) {
       case 'listChapters':
-        return http().get('/api/chapters').set(headers);
+        // The cells of chapter.list-issues are the cells of the hasIssues=true filter (CH-039); the others of the plain list.
+        return http()
+          .get(c.action === 'chapter.list-issues' ? '/api/chapters?hasIssues=true' : '/api/chapters')
+          .set(headers);
       case 'getChapter':
         return http().get(base).set(headers);
       case 'getChapterSummary':
@@ -1336,7 +1341,26 @@ async function callCase(c: CellCase) {
 }
 
 describe('chapters: every matrix cell over HTTP (generated)', () => {
-  it.each(cases.filter((c) => c.shadowedBy === undefined).map((c) => [c.name, c] as const))('%s', async (_, c) => {
+  // chapter.list-issues (CH-039, PV-8): the filter lists a broken chapter only where the cell of THIS action allows it;
+  // another action of the operation (a teacher reads every chapter, Q10 A) does not widen it, so shadowed cases are
+  // checked too.
+  it.each(cases.filter((c) => c.action === 'chapter.list-issues').map((c) => [c.name, c] as const))(
+    '%s',
+    async (_, c) => {
+      const { res } = await callCase(c);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const rows = res.body.elements as { id: string; issueCount?: number }[];
+      expect(rows.some((e) => e.id === 'ch-1')).toBe(c.expected.allowed);
+      expect(res.body.total).toBe(c.expected.allowed ? 1 : 0);
+      if (c.expected.allowed) expect(rows[0]!.issueCount).toBe(1);
+    },
+  );
+
+  it.each(
+    cases
+      .filter((c) => c.shadowedBy === undefined && c.action !== 'chapter.list-issues')
+      .map((c) => [c.name, c] as const),
+  )('%s', async (_, c) => {
     const { before, res } = await callCase(c);
     if (c.operationId === 'listChapterReadingProgress') {
       // Same for the list of chapters in progress: the chapter the caller may not read is left out, with its total.
@@ -1372,7 +1396,9 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
   });
 
   it.each(
-    cases.filter((c) => c.shadowedBy !== undefined).map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
+    cases
+      .filter((c) => c.shadowedBy !== undefined && c.action !== 'chapter.list-issues')
+      .map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
   )('%s', async (_, c) => {
     const { res } = await callCase(c);
     if (c.operationId === 'listChapters') {

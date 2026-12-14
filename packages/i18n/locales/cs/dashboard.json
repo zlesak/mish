@@ -30,7 +30,8 @@
     "chapter": "Ke kapitole {name}",
     "finish": "Dokončit",
     "open": "Otevřít",
-    "all": "Všechny kvízy"
+    "all": "Zobrazit všechny kvízy ({count})",
+    "more": "Mezi {count, plural, one {# nejnovějším kvízem} few {# nejnovějšími kvízy} other {# nejnovějšími kvízy}} nemáte nic k vyplnění. Další kvízy najdete ve výpisu."
   },
   "results": {
     "title": "Poslední výsledky",
@@ -76,10 +77,15 @@
   },
   "attention": {
     "title": "Vyžaduje pozornost",
-    "empty": "Všechny vaše kvízy jsou v pořádku.",
+    "empty": "Všechny vaše kvízy i kapitoly jsou v pořádku.",
     "item": "Kvíz „{name}“ má {count, plural, one {# nález} few {# nálezy} other {# nálezů}} ke kontrole",
     "hint": "Otázka odkazuje na model nebo oblast, která se změnila nebo už neexistuje.",
-    "fix": "Opravit"
+    "fix": "Opravit",
+    "chapterItem": "Kapitola „{name}“ má {count, plural, one {# rozbitý odkaz} few {# rozbité odkazy} other {# rozbitých odkazů}} na oblast modelu",
+    "chapterHint": "Odkaz v textu vede na oblast modelu, která už neexistuje.",
+    "total": "Celkem k opravě: {count}",
+    "allQuizzes": "Zobrazit všechny kvízy ({count})",
+    "allChapters": "Zobrazit všechny kapitoly ({count})"
   },
   "linkLabel": "{action}: {name}",
   "courses": {

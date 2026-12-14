@@ -4,6 +4,8 @@ import { ModelsModule } from '../models';
 import { UsersModule, UsersPublicApi } from '../users';
 import { ChapterDeletedConsumer } from './chapter-deleted.consumer';
 import { IssuesListing } from './issues-listing';
+import { QuizIssueProjection } from './issue-projection';
+import { QuizModelChangedConsumer } from './model-changed.consumer';
 import { ModelQuizQuestionsModule } from './model-questions';
 import { QuizOwnerDirectory } from './ports';
 import { QuizzesPublicApi, QuizzesPublicApiImpl } from './public-api';
@@ -26,6 +28,9 @@ import { QuizzesService } from './quizzes.service';
     IssuesListing,
     QuizLoader,
     ChapterDeletedConsumer,
+    // QZ-049 (PV-8): model events → the stored issueCount of the quizzes over the model.
+    QuizIssueProjection,
+    QuizModelChangedConsumer,
     { provide: QuizzesPublicApi, useClass: QuizzesPublicApiImpl },
     { provide: QuizzesPublishedCount, useExisting: QuizzesService },
     {

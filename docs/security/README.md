@@ -185,7 +185,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.read-image` | `getChapterImage` | **ano** – čte kapitolu s obrázkem | **ano** – čte kapitolu s obrázkem | **ano** – čte kapitolu s obrázkem | Nové ve v1.1. |
 | `chapter.read-image-hidden` | `getChapterImage` | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem |  |
 | `chapter.read-reach` | `getChapterReach` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
-| `chapter.list-issues` | – (PV-8 připojí `listChapters`) | ne | **ano** – vlastník | **ano** | Nové po v1. |
+| `chapter.list-issues` | `listChapters` (`hasIssues=true`, PV-8) | ne (prázdná stránka) | **ano** – vlastník | **ano** | Nové po v1. |
 | `chapter.read-history` | `listChapterVersions`, `getChapterVersion` (planned, PV-13) | ne | **ano** – vlastník | **ano** | Nové po v1 (#54). |
 | `chapter.restore-version` | `restoreChapterVersion` (planned, PV-13) | ne | **ano** – vlastník | **ano** | Nové po v1 (#54). |
 | `model.read-published` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | **ano** – publikované | **ano** | **ano** |  |

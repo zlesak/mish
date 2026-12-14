@@ -32,10 +32,13 @@ import { ChaptersPublicApi, ChapterTextSearch } from '../chapters';
 import { FlagsModule } from '../flags';
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { ChapterDeletedConsumer } from './chapter-deleted.consumer';
+import { QUIZ_ISSUE_MODELS_COLLECTION } from './issue-projection';
+import { QuizModelChangedConsumer } from './model-changed.consumer';
 import { QuizzesModule, QuizzesPublicApi } from './index';
 import { QuizOwnerDirectory } from './ports';
 import { CHAPTER_GUARDS_COLLECTION, QUIZZES_COLLECTION, type QuizDocument } from './quiz';
 import { makeItemId } from './quizzes.service';
+import { gateAreas, settledWithin } from '../../shared/areas-gate.fixture';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 
 // The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
@@ -144,7 +147,13 @@ beforeEach(async () => {
   chapterNames.set('ch-hidden', 'Skrytá');
   owners.allow = true;
   modelCalls.getModelForQuiz = 0;
-  for (const c of [QUIZZES_COLLECTION, CHAPTER_GUARDS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency'])
+  for (const c of [
+    QUIZZES_COLLECTION,
+    CHAPTER_GUARDS_COLLECTION,
+    QUIZ_ISSUE_MODELS_COLLECTION,
+    OUTBOX_COLLECTION,
+    'kit_idempotency',
+  ])
     await t.db.collection(c).deleteMany({});
 });
 
@@ -1087,20 +1096,44 @@ describe('1 MiB body of quiz writes (R42, QZ-035, gated bodyLimits)', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------- hasIssues filter (QZ-047)
+// ------------------------------------------------------------------------------- hasIssues filter (QZ-047, QZ-049)
 
-describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
+/** A model event as the relay hands it to the quizzes' consumer (in its own transaction; dedup by eventId is the relay's). */
+async function modelEvent(type: string, modelId: string, version: number, data: Record<string, unknown> = {}) {
+  const consumer = app.get(QuizModelChangedConsumer);
+  const session = app.get<MongoClient>(KIT_MONGO).startSession();
+  try {
+    await session.withTransaction(() =>
+      consumer.handle(
+        {
+          id: new ObjectId().toHexString(),
+          type,
+          version: 1,
+          aggregate: { type: 'model', id: modelId },
+          data: { modelId, name: 'Lebka', version, ...data },
+        } as never,
+        session,
+      ),
+    );
+  } finally {
+    await session.endSession();
+  }
+}
+const stored = async (id: string) => (await quizzes().findOne({ _id: id }))?.issueCount;
+
+describe('listQuizzes?hasIssues=true (QZ-047, QZ-049, R55, #63, #233)', () => {
   const issues = async (who: Who, query = '') => {
     const res = await get(`/api/quizzes?hasIssues=true${query}`, who);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return res.body as { total: number; page: number; elements: { id: string; issueCount?: number }[] };
   };
-  /** alice: A (broken: texture area gone) and B (healthy, no models); dana: C (broken). */
+  /** alice: A (broken: texture area gone) and B (healthy, no models); dana: C (broken). The model event recomputes. */
   async function seed() {
     const a = await createQuiz({ name: 'Rozbitý A', questions: [single(), texture()] });
     const b = await createQuiz({ name: 'Zdravý B', questions: [single()] });
     const c = await createQuiz({ name: 'Rozbitý C', questions: [texture()] }, dana);
     models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
+    await modelEvent('ModelChanged', 'm-pub', 2);
     return { a: a.id, b: b.id, c: c.id };
   }
 
@@ -1123,30 +1156,144 @@ describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
     expect(await issues(bart)).toEqual({ total: 0, page: 0, elements: [] });
   });
 
-  it('QZ-047: it is the same computation as the detail (QZ-043): a quiz whose finding is gone drops out', async () => {
-    const { a } = await seed();
+  it('QZ-049: the count is stored – a model change shows only after its event; it equals the detail (QZ-043)', async () => {
+    const a = (await createQuiz({ name: 'Rozbitý A', questions: [single(), texture()] })).id;
+    expect(await stored(a)).toBe(0);
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
+    // The detail reads the models synchronously; the list reads the projection, which the consumer has not updated yet.
     expect((await get(`/api/quizzes/${a}`, alice)).body.issues).toHaveLength(1);
+    expect((await issues(alice)).total).toBe(0);
+    await modelEvent('ModelChanged', 'm-pub', 2);
+    expect(await stored(a)).toBe(1);
+    expect((await issues(alice)).elements.map((e) => e.id)).toEqual([a]);
+    // Fixed in the model → the next event clears it.
     models.get('m-pub')!.areas = modelAreas({ t1: [AREA] });
+    await modelEvent('ModelChanged', 'm-pub', 3);
+    expect(await stored(a)).toBe(0);
     expect((await issues(alice)).elements).toEqual([]);
+    // Unpublishing the model is a finding of the detail too (MODEL_NOT_PUBLISHED, R43): the consumer hears it.
     models.get('m-pub')!.published = false;
+    await modelEvent('ModelUnpublished', 'm-pub', 4);
     const res = await issues(alice);
     expect(res.elements.map((e) => e.id)).toEqual([a]);
     expect(res.elements[0]!.issueCount).toBe((await get(`/api/quizzes/${a}`, alice)).body.issues.length);
+    models.get('m-pub')!.published = true;
+    await modelEvent('ModelPublished', 'm-pub', 5);
+    expect(await stored(a)).toBe(0);
   });
 
-  it('QZ-047: other filters still apply (state, name), paging cuts the filtered rows, size is at most 20, total counts matches', async () => {
-    for (let i = 1; i <= 25; i++)
-      await createQuiz({ name: `Rozbitý ${String(i).padStart(2, '0')}`, questions: [texture()] });
+  it('QZ-049: a deleted model (ModelDeleted) leaves its quizzes with MODEL_NOT_FOUND counted', async () => {
+    const a = (await createQuiz({ questions: [texture(), texture()] })).id;
+    models.delete('m-pub');
+    await modelEvent('ModelDeleted', 'm-pub', 7);
+    expect(await stored(a)).toBe(2);
+  });
+
+  it('QZ-049: ordered by the model version – an older or repeated event changes nothing, other models are not touched', async () => {
+    const a = (await createQuiz({ questions: [texture()] })).id;
+    const other = (await createQuiz({ questions: [texture('m-draft')] })).id;
     models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
-    const all = await issues(alice, '&size=100');
-    expect(all.elements).toHaveLength(20);
-    expect(all.total).toBe(25);
-    const next = await issues(alice, '&size=20&page=1');
-    expect(next.elements).toHaveLength(5);
-    expect(next.page).toBe(1);
-    expect(new Set([...all.elements, ...next.elements].map((e) => e.id)).size).toBe(25);
-    expect((await issues(alice, '&state=published')).total).toBe(0);
-    expect((await issues(alice, '&state=draft&name=rozbity 07')).elements).toHaveLength(1);
+    await modelEvent('ModelChanged', 'm-pub', 5);
+    expect(await stored(a)).toBe(1);
+    const sync = (await quizzes().findOne({ _id: a }))?.issueSync;
+    // The model is fixed meanwhile, but an older (4) or the same (5) version arrives late: no recomputation.
+    models.get('m-pub')!.areas = modelAreas({ t1: [AREA] });
+    await modelEvent('ModelChanged', 'm-pub', 4);
+    await modelEvent('ModelChanged', 'm-pub', 5);
+    expect(await stored(a)).toBe(1);
+    expect((await quizzes().findOne({ _id: a }))?.issueSync).toBe(sync);
+    await modelEvent('ModelChanged', 'm-pub', 6);
+    expect(await stored(a)).toBe(0);
+    // A quiz over another model is not read nor written by m-pub's events; its own version never changes either.
+    // (m-draft is not published: its quiz has one finding from its own write, MODEL_NOT_PUBLISHED.)
+    expect(await quizzes().findOne({ _id: other })).toMatchObject({ issueCount: 1, version: 1 });
+    expect((await quizzes().findOne({ _id: other }))?.issueSync).toBeUndefined();
+    expect((await quizzes().findOne({ _id: a }))?.version).toBe(1);
+  });
+
+  it('QZ-049: a malformed event is dropped (never retried forever), nothing is written', async () => {
+    const a = (await createQuiz({ questions: [texture()] })).id;
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
+    const consumer = app.get(QuizModelChangedConsumer);
+    for (const data of [{ modelId: 'm-pub' }, { modelId: '', version: 2 }, { modelId: 'm-pub', version: 0 }, null]) {
+      const session = app.get<MongoClient>(KIT_MONGO).startSession();
+      try {
+        await session.withTransaction(() =>
+          consumer.handle({ id: 'e', type: 'ModelChanged', version: 1, data } as never, session),
+        );
+      } finally {
+        await session.endSession();
+      }
+    }
+    expect(await stored(a)).toBe(0);
+  });
+
+  it('QZ-049: the quiz’s own write recomputes – fixing the question clears the count without any model event', async () => {
+    const a = await createQuiz({ name: 'Rozbitý A', questions: [texture()] });
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
+    await modelEvent('ModelChanged', 'm-pub', 2);
+    expect(await stored(a.id)).toBe(1);
+    const fixed = await http()
+      .put(`/api/quizzes/${a.id}`)
+      .set(await alice())
+      .send({ ...input({ name: 'Rozbitý A', questions: [single()] }), version: 1 });
+    expect(fixed.status, JSON.stringify(fixed.body)).toBe(200);
+    expect(await stored(a.id)).toBe(0);
+    // A draft over a draft model saves (R43) and is counted at once by its own write (MODEL_NOT_PUBLISHED, as the detail).
+    const d = await createQuiz({ name: 'Nad konceptem', questions: [texture('m-draft')] });
+    expect(await stored(d.id)).toBe(1);
+    expect((await get(`/api/quizzes/${d.id}`, alice)).body.issues).toHaveLength(1);
+    const c = await createQuiz({ name: 'Nemodelový', questions: [single()] });
+    expect(await stored(c.id)).toBe(0);
+  });
+
+  it('QZ-049: 250 broken quizzes → total 250, real paging over them (no scan limit), other filters still apply', async () => {
+    const parsed = parseQuiz(input({ questions: [texture()] }) as never, { makeId: makeItemId });
+    if (!parsed.ok) throw new Error('fixture invalid');
+    const now = Date.now();
+    const docs: QuizDocument[] = Array.from({ length: 260 }, (_, i) => ({
+      _id: `bulk-${String(i).padStart(3, '0')}`,
+      name: `Rozbitý ${String(i).padStart(3, '0')}`,
+      nameKey: `rozbity ${String(i).padStart(3, '0')}`,
+      description: '',
+      chapterId: null,
+      chapterName: null,
+      timeLimit: 10,
+      maxAttempts: null,
+      showCorrectAnswers: false,
+      questions: [...parsed.quiz.questions],
+      modelIds: ['m-pub'],
+      questionCount: 1,
+      maxScore: 1,
+      hasTextureQuestion: true,
+      state: i < 250 ? 'draft' : 'published',
+      // 250 of alice's, 10 of dana's
+      ownerId: i < 250 ? 'alice' : 'dana',
+      creatorId: 'alice',
+      creatorName: null,
+      creatorNameKey: '',
+      created: new Date(now - i * 1000),
+      updated: new Date(now - i * 1000),
+      version: 1,
+      issueCount: 0,
+    }));
+    await quizzes().insertMany(docs);
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
+    await modelEvent('ModelChanged', 'm-pub', 2);
+    const first = await issues(alice, '&size=100&sortBy=name&sortDir=asc');
+    expect(first.total).toBe(250);
+    expect(first.elements).toHaveLength(100);
+    const last = await issues(alice, '&size=100&page=2&sortBy=name&sortDir=asc');
+    expect(last.total).toBe(250);
+    expect(last.elements).toHaveLength(50);
+    expect(last.elements.at(-1)!.id).toBe('bulk-249');
+    const all = new Set<string>();
+    for (let page = 0; page < 3; page++)
+      for (const e of (await issues(alice, `&size=100&page=${page}&sortBy=name&sortDir=asc`)).elements) all.add(e.id);
+    expect(all.size).toBe(250);
+    expect((await issues(carol, '&size=5')).total).toBe(260);
+    expect((await issues(carol, '&state=published')).total).toBe(10);
+    expect((await issues(alice, '&name=rozbity 007')).elements.map((e) => e.id)).toEqual(['bulk-007']);
   });
 
   it('QZ-047: hasIssues=false is the plain list; any other value is 400 REQUEST_INVALID', async () => {
@@ -1160,19 +1307,16 @@ describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
     expect(bad.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ parameter: 'hasIssues' }] });
   });
 
-  it('QZ-047: a quiz without models is never checked (no call to models), and the answer key is not in the rows', async () => {
-    await createQuiz({ name: 'Bez modelu', questions: [single()] });
-    const before = (await quizzes().find().toArray()).length;
+  it('QZ-049: listing reads only the projection (no call to models), and the answer key is not in the rows', async () => {
+    await seed();
     const spy = vi.spyOn(fakeModels, 'getAreas');
     const res = await issues(alice);
-    expect(res.elements).toEqual([]);
+    expect(res.elements).toHaveLength(1);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
-    expect(before).toBe(1);
-    expect(JSON.stringify(await issues(carol))).not.toContain('correctItemId');
+    expect(JSON.stringify(await issues(carol))).not.toMatch(/correctItemId|areaId|issueSync/);
   });
 });
-
 // --------------------------------------------------------------------------------------------- generated matrix cells
 
 const QUIZ_OPS = [
@@ -1224,6 +1368,8 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     created: now,
     updated: now,
     version: 1,
+    // QZ-049: the stored projection the hasIssues list reads (what the model event would have written).
+    issueCount: broken ? 1 : 0,
   });
 }
 
@@ -1270,6 +1416,56 @@ async function callCase(c: CellCase) {
   })();
   return { before, res };
 }
+
+describe('own write vs model event, concurrently (QZ-049, DEVCR-PV-8 MAJOR-1)', () => {
+  // The write read the areas before the model changed, and the consumer of that change runs while the write's
+  // transaction is still open. Without a common document they both commit and the stored count stays wrong for good;
+  // the write touches the per-model guard first, so one of them conflicts and retries.
+  async function race(write: () => Promise<{ id: string }>) {
+    const gate = gateAreas(fakeModels, 'issueCount');
+    try {
+      const pending = write();
+      await gate.reached;
+      // The area of the question (AREA) is gone.
+      models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
+      const event = modelEvent('ModelChanged', 'm-pub', 2);
+      await settledWithin(event, 1500);
+      gate.release();
+      const quiz = await pending;
+      await event;
+      const detail = (await get(`/api/quizzes/${quiz.id}`, alice)).body.issues.length;
+      expect(detail).toBe(1);
+      expect(await stored(quiz.id)).toBe(detail);
+      expect((await get('/api/quizzes?hasIssues=true', alice)).body.total).toBe(1);
+    } finally {
+      gate.restore();
+    }
+  }
+
+  it('a quiz created over the model while its ModelChanged is consumed ends with the count of the detail', async () => {
+    await race(() => createQuiz({ questions: [texture()] }));
+  });
+
+  it('a quiz updated to use the model while its ModelChanged is consumed ends with the count of the detail', async () => {
+    const q = await createQuiz({ questions: [single()] });
+    expect(await stored(q.id)).toBe(0);
+    await race(async () => {
+      const res = await http()
+        .put(`/api/quizzes/${q.id}`)
+        .set(await alice())
+        .send(input({ version: 1, questions: [texture()] }));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body as { id: string };
+    });
+  });
+
+  it('the write leaves the guard of every model it uses touched, without a version (the consumer still applies)', async () => {
+    await createQuiz({ questions: [texture('m-pub'), texture('m-draft')] });
+    const guards = await t.db.collection(QUIZ_ISSUE_MODELS_COLLECTION).find().sort({ _id: 1 }).toArray();
+    expect(guards.map((g) => g._id)).toEqual(['m-draft', 'm-pub']);
+    expect(guards.every((g) => g['version'] === undefined)).toBe(true);
+  });
+});
 
 describe('quizzes: every matrix cell over HTTP (generated)', () => {
   it.each(

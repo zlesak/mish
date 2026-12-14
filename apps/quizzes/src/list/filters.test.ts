@@ -48,6 +48,14 @@ describe('listQuizzes query from the URL (#91)', () => {
     expect(listParams(values('stav=draft&stav=published'), teacher)).not.toHaveProperty('state');
   });
 
+  it('NAV-010 (PV-8): ?problemy=1 is hasIssues=true for a teacher or an admin; a student never sends it', () => {
+    expect(listParams(values('problemy=1'), teacher).hasIssues).toBe(true);
+    expect(listParams(values('problemy=1&stav=draft'), admin)).toMatchObject({ hasIssues: true, state: 'draft' });
+    expect(listParams(values('problemy=1'), student)).not.toHaveProperty('hasIssues');
+    expect(listParams(values('problemy=0'), teacher)).not.toHaveProperty('hasIssues');
+    expect(listParams(values(''), teacher)).not.toHaveProperty('hasIssues');
+  });
+
   it('an admin may filter by state but has no Moje', () => {
     const params = listParams(values('rozsah=mine&stav=draft'), admin);
     expect(params.state).toBe('draft');

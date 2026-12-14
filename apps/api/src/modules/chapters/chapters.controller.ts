@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
   CurrentPrincipal,
+  KIT_MATRIX,
   ListFilter,
   LoadedResource,
   Operation,
@@ -10,9 +11,11 @@ import {
   unwrap,
   ZodBody,
   type PendingFilter,
+  type PermissionMatrix,
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { actionFilter } from '../../shared/action-filter';
 import {
   accessGrantInputSchema,
   chapterInputSchema,
@@ -54,7 +57,10 @@ const chapterOf = (resource: ResourceFacts) => resource.entity as ChapterDocumen
 /** docs/api/chapter.yaml. Every route is a matrix operation; the loader feeds the conditions (owner, published, …). */
 @Controller('chapters')
 export class ChaptersController {
-  constructor(private readonly chapters: ChaptersService) {}
+  constructor(
+    private readonly chapters: ChaptersService,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+  ) {}
 
   @Get()
   @Operation('listChapters', { filter: true })
@@ -63,7 +69,11 @@ export class ChaptersController {
     @ListFilter() filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
   ): Promise<{ total: number; page: number; elements: QuickChapterView[] }> {
-    return this.chapters.list(parseQuery(listQuerySchema, raw), filter, principal);
+    const query = parseQuery(listQuerySchema, raw);
+    // CH-039 (PV-8): `hasIssues=true` is the list of chapters to repair, decided by chapter.list-issues alone – what a
+    // teacher may read through chapter.read-others (Q10 A) never widens it; a student has no cell (an empty page).
+    const access = query.hasIssues === true ? actionFilter(this.matrix, 'chapter.list-issues', principal) : filter;
+    return this.chapters.list(query, access, principal);
   }
 
   @Post()
