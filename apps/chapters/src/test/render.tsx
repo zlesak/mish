@@ -23,6 +23,7 @@ await Promise.all([
   import('../groups/GroupList'),
   import('../groups/GroupDetail'),
   import('../groups/JoinByCode'),
+  import('../courses'),
   import('../editor/ChapterEditorPage'),
   import('../editor/content/TiptapEditor'),
   import('../editor/content/Dialogs'),
@@ -48,7 +49,7 @@ export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-r
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
 export const loadI18n = (): Promise<I18n> =>
-  createI18n({ namespaces: ['chapters', 'viewer', 'access', 'groups', 'analytics'] });
+  createI18n({ namespaces: ['chapters', 'viewer', 'access', 'groups', 'analytics', 'courses'] });
 
 function Location() {
   const location = useLocation();

@@ -2,12 +2,14 @@ import { useAuth } from '@mish/auth';
 import { useListChapterReadingProgress, useListChapters } from '@mish/api-client/chapters';
 import { useGetQuizResultsOverview, useListMyAttempts, useListQuizResults } from '@mish/api-client/assessment';
 import { useListQuizzes } from '@mish/api-client/quizzes';
+import { useListCourses } from '@mish/api-client/courses';
 
 /**
  * What the overview asks the API (R55): existing listings only, each block its own query, a fixed number of calls –
- * student 5, teacher 2 + 1 + at most 3 + 1 = 7, never above 8 (the limit that keeps LCP < 2.5 s). The access rules are
- * the listings' own (NAV-005): a student gets published content of chapters they may read, the teacher's drafts are
- * asked with an explicit `ownerId` because a teacher sees every quiz (Q10 A).
+ * student 5 + "Moje studium" + "Moje kurzy" = 7 (an admin 5), teacher 2 + 1 + at most 3 + 1 + "Moje kurzy" = 8, never
+ * above 8 (the limit that keeps LCP < 2.5 s). The access rules are the listings' own (NAV-005): a student gets
+ * published content of chapters they may read, the teacher's drafts are asked with an explicit `ownerId` because a
+ * teacher sees every quiz (Q10 A).
  *
  * A failed request is shown as that block's error with a retry, so a query does not retry on its own (`retry: false`).
  */
@@ -31,8 +33,17 @@ export const limits = {
   submittedScan: 30,
 } as const;
 
-export function useStudentData() {
+/**
+ * "Moje kurzy" (PV-4, CRS-030): a student's are the published courses with a chapter they may read (`visible`), a
+ * teacher's the courses they own (`mine` – never someone else's, Q10 A lets a teacher see every course). The first
+ * five by name; `total` says how many there are.
+ */
+const courseList = { sortBy: 'name', sortDir: 'asc', size: limits.shown } as const;
+
+/** `learner`: a student (an admin reads everything and has no "Moje kurzy" or learning records, AN-012). */
+export function useStudentData(learner = true) {
   return {
+    courses: useListCourses({ visible: true, ...courseList }, { query: { ...query, enabled: learner } }),
     reading: useListChapterReadingProgress({ size: limits.readingScan }, { query }),
     attempts: useListMyAttempts({ state: 'in-progress', size: limits.attempts }, { query }),
     quizzes: useListQuizzes({ state: 'published', ...newest, size: limits.quizzesScan }, { query }),
@@ -59,6 +70,7 @@ export function useTeacherData() {
     ),
     results: useListQuizResults({ sortBy: 'created', sortDir: 'desc', size: limits.submittedScan }, { query }),
     issues: useListQuizzes({ hasIssues: true, ...newest, size: limits.shown }, { query }),
+    courses: useListCourses({ mine: true, ...courseList }, { query: { ...query, enabled: ownerId !== '' } }),
   };
 }
 

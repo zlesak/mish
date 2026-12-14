@@ -13,7 +13,7 @@ const PREFIX = 'seed:';
 
 /** Kinds the warm-up knows how to seed; a route example `seed:<kind>` must name one of them. */
 /** Order matters: a kind may use the ones before it (the chapter uses the seeded model, the quiz the chapter). */
-export const seedKinds = ['model', 'chapter', 'quiz', 'group'] as const;
+export const seedKinds = ['model', 'chapter', 'quiz', 'group', 'course'] as const;
 /**
  * Kinds seeded on demand, never by the warm-up: `analytics` (AN-10, lib/seed-analytics.ts) needs the synthetic students
  * of the test realm (perf/k6/create-users.sh), which only the exit and load-test stacks have.

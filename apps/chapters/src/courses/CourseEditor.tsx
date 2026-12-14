@@ -1,0 +1,475 @@
+import { lazy, Suspense, useState } from 'react';
+import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router';
+import { isApiError } from '@mish/api-client';
+import { useListChapters } from '@mish/api-client/chapters';
+import {
+  createCourse,
+  deleteCourse,
+  getCourse,
+  getGetCourseQueryKey,
+  updateCourse,
+  useGetCourse,
+  type Course,
+} from '@mish/api-client/courses';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { Select } from '@mish/ui/select';
+import { Skeleton } from '@mish/ui/skeleton';
+import { TextField } from '@mish/ui/text-field';
+import { showToast } from '@mish/ui/toast';
+import { LazyDialog } from '../common/LazyDialog';
+import { useProblemText } from '../common/problem';
+import { SignedIn } from '../common/SignedIn';
+import { useViewer } from '../common/viewer';
+import { hrefs } from '../routes';
+import links from '../common/links.module.css';
+import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
+import { CourseAccess } from './CourseAccess';
+import { isCourseMissing, useCourseManager, useDebounced } from './manage';
+import { MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
+import { OwnersSection } from './OwnersSection';
+import styles from './courses.module.css';
+
+// The search dialog (React Aria overlay) loads when the teacher first opens it, never with the page.
+const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+
+/** `/chapters/kurzy/novy`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
+export function CourseCreatePage(props: RemoteAppProps) {
+  const { t } = useTranslation('courses');
+  return (
+    <SignedIn Page={props.Page} title={t('editor.createTitle')}>
+      <EditorForm {...props} course={null} />
+    </SignedIn>
+  );
+}
+
+/** `/chapters/kurzy/:courseId/upravit`: name, description, state, ordered chapters, co-owners, access, deleting. */
+export function CourseEditPage(props: RemoteAppProps) {
+  const { t } = useTranslation('courses');
+  return (
+    <SignedIn Page={props.Page} title={t('editor.editTitle')}>
+      <EditLoader {...props} />
+    </SignedIn>
+  );
+}
+
+function EditLoader(props: RemoteAppProps) {
+  const { Page, basePath } = props;
+  const { t } = useTranslation('courses');
+  const problemText = useProblemText();
+  const { courseId = '' } = useParams();
+  const query = useGetCourse(courseId, {
+    query: {
+      retry: (count, error) => !isCourseMissing(error) && count < 2,
+      // The form is the editor's (as QuizEditPage): the course is read once and changes only by a save, a grant or the
+      // conflict's reload, never by a background refetch – a focus or reconnect refetch bringing a co-owner's version
+      // would remount the form (keyed by version) and drop unsaved edits; their change surfaces as the 409 on save.
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      staleTime: Infinity,
+      gcTime: 0,
+    },
+  });
+  const canManage = useCourseManager();
+  if (query.isPending)
+    return (
+      <Page title={t('editor.editTitle')}>
+        <Skeleton label={t('page.loading')} rows={6} />
+      </Page>
+    );
+  if (query.isError || !canManage(query.data)) {
+    const missing = query.isError ? isCourseMissing(query.error) : false;
+    return (
+      <Page title={t('page.errorTitle')}>
+        <div className={styles.page}>
+          <p>{query.isError ? (missing ? t('page.missing') : problemText(query.error)) : t('editor.notAllowed')}</p>
+          <div className={styles.actions}>
+            <Link className={links.primaryLink} to={hrefs.courses(basePath)}>
+              {t('page.backToList')}
+            </Link>
+            {query.isError && !missing ? (
+              <Button variant="secondary" onPress={() => void query.refetch()}>
+                {t('retry')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </Page>
+    );
+  }
+  // A new version (another editor's save, or our own) starts the form from the server's state.
+  return <EditorForm key={`${query.data.id}:${query.data.version}`} {...props} course={query.data} />;
+}
+
+const toItems = (course: Course | null): EditorChapter[] =>
+  (course?.chapters ?? []).map((c) => ({
+    chapterId: c.chapterId,
+    name: c.name,
+    state: c.state,
+    foreign: !c.ownedByCourseOwner,
+  }));
+
+/** Field errors of a refused save (422 `errors[]`, 400 on `/ownerIds`) as the user's sentences. */
+function useSaveErrors() {
+  const { t } = useTranslation('courses');
+  const problemText = useProblemText();
+  return (
+    error: unknown,
+    chapters: readonly EditorChapter[],
+    ownerIds: readonly string[],
+    ownerName: (id: string) => string,
+  ): string[] => {
+    if (!isApiError(error)) return [problemText(error)];
+    const indexAt = (pointer: string | undefined, prefix: string) => {
+      const match = pointer?.match(new RegExp(`^/${prefix}/(\\d+)$`));
+      return match ? Number(match[1]) : -1;
+    };
+    if (error.status === 400 && error.errors?.some((e) => e.pointer?.startsWith('/ownerIds')))
+      return [t('errors.LAST_OWNER')];
+    if (error.status !== 422 || !error.errors?.length) return [problemText(error)];
+    return error.errors.map((e) => {
+      switch (e.code) {
+        case 'CHAPTER_NOT_FOUND':
+          return t('errors.CHAPTER_NOT_FOUND', {
+            name: chapters[indexAt(e.pointer, 'chapterIds')]?.name ?? t('common.unnamed'),
+          });
+        case 'OWNER_NOT_TEACHER':
+          return t('errors.OWNER_NOT_TEACHER', { name: ownerName(ownerIds[indexAt(e.pointer, 'ownerIds')] ?? '') });
+        default:
+          return problemText(error);
+      }
+    });
+  };
+}
+
+function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Course | null }) {
+  const { t } = useTranslation('courses');
+  const problemText = useProblemText();
+  const saveErrors = useSaveErrors();
+  const viewer = useViewer();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const editing = course !== null;
+  const [name, setName] = useState(course?.name ?? '');
+  const [description, setDescription] = useState(course?.description ?? '');
+  const [state, setState] = useState<'draft' | 'published'>(course?.state ?? 'draft');
+  const [chapters, setChapters] = useState<readonly EditorChapter[]>(() => toItems(course));
+  const [ownerIds, setOwnerIds] = useState<readonly string[]>(course?.ownerIds ?? []);
+  // The version the next save expects: the loaded one, or the other editor's after a conflict (never a silent overwrite).
+  const [version, setVersion] = useState(course?.version ?? 1);
+  // Names of teachers this page knows (the course carries only ids): the viewer, the creator, the ones picked here.
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => {
+    const known = new Map<string, string>();
+    if (course?.creatorId && course.creatorName) known.set(course.creatorId, course.creatorName);
+    if (viewer.user) known.set(viewer.user.id, viewer.user.name ?? viewer.user.id);
+    return known;
+  });
+  const [nameError, setNameError] = useState('');
+  const [failures, setFailures] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const ownerName = (id: string) => names.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
+
+  const reload = async () => {
+    if (!course?.id) return;
+    await queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(course.id) });
+  };
+
+  const save = async () => {
+    const trimmed = name.trim();
+    setNameError('');
+    setFailures([]);
+    if (!trimmed) return setNameError(t('editor.nameRequired'));
+    const input = {
+      name: trimmed,
+      description: description.trim() || null,
+      chapterIds: chapters.map((c) => c.chapterId),
+    };
+    setBusy(true);
+    try {
+      if (!course?.id) {
+        const created = await createCourse(input);
+        showToast({ tone: 'success', title: t('editor.created') });
+        await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
+        void navigate(hrefs.courseEdit(basePath, created.id ?? ''));
+        return;
+      }
+      const ownersChanged =
+        ownerIds.length !== course.ownerIds.length || ownerIds.some((id, i) => id !== course.ownerIds[i]);
+      const saved = await updateCourse(course.id, {
+        ...input,
+        state,
+        ...(ownersChanged ? { ownerIds: [...ownerIds] } : {}),
+        version,
+      });
+      setVersion(saved.version ?? version + 1);
+      showToast({ tone: 'success', title: t('editor.saved') });
+      // The listings and this course (a new version starts the form from the server's state).
+      await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
+      await reload();
+    } catch (error) {
+      if (isApiError(error) && error.code === 'VERSION_CONFLICT' && course?.id) {
+        setFailures([t('editor.conflict')]);
+        // The fields show what the other editor saved; the next save sends their version, never a silent overwrite.
+        try {
+          const fresh = await getCourse(course.id);
+          setName(fresh.name ?? '');
+          setDescription(fresh.description ?? '');
+          setState(fresh.state);
+          setChapters(toItems(fresh));
+          setOwnerIds(fresh.ownerIds);
+          setVersion(fresh.version ?? version);
+        } catch (reloadFailure) {
+          console.warn('[courses] the course could not be read again after a version conflict', reloadFailure);
+        }
+      } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!course?.id) return;
+    setBusy(true);
+    setDeleteError('');
+    try {
+      await deleteCourse(course.id);
+      showToast({ tone: 'success', title: t('editor.delete.done') });
+      await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
+      void navigate(hrefs.courses(basePath));
+    } catch (error) {
+      setDeleteError(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const full = chapters.length >= MAX_COURSE_CHAPTERS;
+  const title = editing ? course.name || t('editor.editTitle') : t('editor.createTitle');
+  return (
+    <Page title={title}>
+      <div className={styles.page}>
+        <form
+          className={styles.card}
+          noValidate
+          aria-labelledby="course-form-title"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <h2 id="course-form-title" className={styles.cardTitle}>
+            {t('editor.basics')}
+          </h2>
+          <div className={styles.form}>
+            <TextField
+              label={t('editor.name')}
+              value={name}
+              onChange={setName}
+              isRequired
+              maxLength={200}
+              {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+            />
+            <TextField label={t('editor.description')} value={description} onChange={setDescription} maxLength={2000} />
+            {editing ? (
+              <Select
+                label={t('editor.state')}
+                placeholder={t('editor.state')}
+                description={t('editor.stateHelp')}
+                options={[
+                  { id: 'draft', label: t('state.draft') },
+                  { id: 'published', label: t('state.published') },
+                ]}
+                selectedKey={state}
+                onSelectionChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
+              />
+            ) : (
+              <p className={styles.muted}>{t('editor.draftNote')}</p>
+            )}
+          </div>
+
+          <section className={styles.section} aria-labelledby="course-chapters-title">
+            <h3 id="course-chapters-title" className={styles.sectionTitle}>
+              {t('editor.chapters.title', { count: chapters.length })}
+            </h3>
+            <p className={styles.muted}>{t('foreign.help')}</p>
+            <ChapterOrder items={chapters} onChange={setChapters} />
+            <div className={styles.actions}>
+              <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
+                {t('editor.chapters.add')}
+              </Button>
+              {full ? <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p> : null}
+            </div>
+          </section>
+
+          {editing ? (
+            <OwnersSection
+              ownerIds={ownerIds}
+              ownerName={ownerName}
+              viewerId={viewer.user?.id ?? ''}
+              onChange={setOwnerIds}
+              onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
+            />
+          ) : null}
+
+          {failures.length > 0 ? (
+            <div role="alert" className={styles.error}>
+              {failures.map((failure) => (
+                <p key={failure}>{failure}</p>
+              ))}
+            </div>
+          ) : null}
+          <div className={styles.actions}>
+            <Button type="submit" isPending={busy && !deleting} pendingLabel={t('editor.pending')}>
+              {editing ? t('editor.save') : t('editor.create')}
+            </Button>
+            {editing && course.id ? (
+              <>
+                <Link className={links.quietLink} to={hrefs.course(basePath, course.id)}>
+                  {t('editor.open')}
+                </Link>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setDeleteError('');
+                    setDeleting(true);
+                  }}
+                >
+                  {t('editor.delete.button')}
+                </Button>
+              </>
+            ) : (
+              <Link className={links.quietLink} to={hrefs.courses(basePath)}>
+                {t('editor.cancel')}
+              </Link>
+            )}
+          </div>
+        </form>
+
+        {editing && course.id ? <CourseAccess courseId={course.id} basePath={basePath} onChanged={reload} /> : null}
+
+        <p className={styles.back}>
+          <Link className={links.quietLink} to={hrefs.courses(basePath)}>
+            {t('page.backToList')}
+          </Link>
+        </p>
+      </div>
+
+      {picking ? (
+        <ChapterPicker
+          ownerIds={editing ? ownerIds : [viewer.user?.id ?? '']}
+          taken={chapters}
+          onClose={() => setPicking(false)}
+          onPick={(chapter) => {
+            setChapters((current) =>
+              current.some((c) => c.chapterId === chapter.chapterId) ? current : [...current, chapter],
+            );
+            setPicking(false);
+          }}
+        />
+      ) : null}
+
+      <LazyDialog
+        isOpen={deleting}
+        onOpenChange={(open) => !open && setDeleting(false)}
+        role="alertdialog"
+        title={t('editor.delete.title')}
+        closeLabel={t('editor.delete.close')}
+        actions={() => (
+          <>
+            <Button variant="secondary" onPress={() => setDeleting(false)}>
+              {t('editor.delete.cancel')}
+            </Button>
+            <Button
+              isPending={busy && deleting}
+              pendingLabel={t('editor.delete.pending')}
+              onPress={() => void remove()}
+            >
+              {t('editor.delete.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        <p>{t('editor.delete.text', { name: course?.name ?? '' })}</p>
+        {deleteError ? <p role="alert">{deleteError}</p> : null}
+      </LazyDialog>
+    </Page>
+  );
+}
+
+/**
+ * Picking a chapter for the course: every chapter the teacher may read (R35: all, drafts and other teachers' ones
+ * too), searched by name on the server; the ones already in the course are left out. A chapter none of the course's
+ * owners owns is marked: the course's grants will not reach it (Q13 no).
+ */
+function ChapterPicker({
+  ownerIds,
+  taken,
+  onPick,
+  onClose,
+}: {
+  ownerIds: readonly string[];
+  taken: readonly EditorChapter[];
+  onPick: (chapter: EditorChapter) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('courses');
+  const problemText = useProblemText();
+  const [query, setQuery] = useState('');
+  const search = useDebounced(query);
+  const found = useListChapters(
+    { size: 50, sortBy: 'name', sortDir: 'asc', ...(search ? { name: search } : {}) },
+    { query: { placeholderData: keepPreviousData } },
+  );
+  const chosen = new Set(taken.map((c) => c.chapterId));
+  const candidates = (found.data?.elements ?? []).filter((c) => c.id && !chosen.has(c.id));
+  const describe = (c: (typeof candidates)[number]) =>
+    [
+      c.state === 'draft' ? t('state.draft') : null,
+      c.ownerId && ownerIds.includes(c.ownerId) ? null : t('foreign.badge'),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const items = candidates.map((c) => ({
+    id: c.id ?? '',
+    label: c.name?.trim() || t('common.unnamed'),
+    ...(describe(c) ? { secondary: describe(c) } : {}),
+  }));
+  return (
+    <Suspense fallback={null}>
+      <SelectDialog
+        isOpen
+        onOpenChange={(open) => (open ? undefined : onClose())}
+        title={t('picker.title')}
+        closeLabel={t('picker.close')}
+        searchLabel={t('picker.search')}
+        items={items}
+        onSelect={(id) => {
+          const chapter = candidates.find((c) => c.id === id);
+          if (!chapter?.id) return;
+          onPick({
+            chapterId: chapter.id,
+            name: chapter.name?.trim() || t('common.unnamed'),
+            state: chapter.state ?? 'draft',
+            foreign: !(chapter.ownerId && ownerIds.includes(chapter.ownerId)),
+          });
+        }}
+        onSearchChange={setQuery}
+        cancelLabel={t('picker.cancel')}
+        confirmLabel={t('picker.pick')}
+        listLabel={t('picker.list')}
+        resultCount={(count) => t('picker.count', { count })}
+        empty={
+          found.isError
+            ? { title: t('picker.error'), description: problemText(found.error) }
+            : { title: t('picker.empty.title'), description: t('picker.empty.text') }
+        }
+        hint={t('picker.hint')}
+      />
+    </Suspense>
+  );
+}

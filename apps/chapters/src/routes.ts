@@ -16,10 +16,20 @@ export const routes = {
   groups: { path: 'skupiny', role: 'teacher' },
   group: { path: 'skupiny/:groupId', example: 'seed:group', role: 'teacher' },
   join: { path: 'zapis' },
+  // Courses (PV-4, #228): the listing for everyone signed in (a teacher manages, a student sees "Moje kurzy"), the
+  // course page for whoever may see the course (CRS-025, a 404 otherwise), creating and editing for teachers (the admin
+  // edits too, App.tsx ManageGuard; owner or admin the API decides, D1).
+  courses: { path: 'kurzy' },
+  courseCreate: { path: 'kurzy/novy', role: 'teacher' },
+  course: { path: 'kurzy/:courseId', example: 'seed:course' },
+  courseEdit: { path: 'kurzy/:courseId/upravit', example: 'seed:course', role: 'teacher' },
 } as const satisfies Record<string, RemoteRoute>;
 
 /** Query parameter of the reader that names the subchapter on screen (the id of its level-1 heading block, #50). */
 export const SUBCHAPTER_PARAM = 'podkapitola';
+
+/** Query parameter of the reader that names the course the chapter is read in ("Další kapitola", NAV-009). */
+export const COURSE_PARAM = 'kurz';
 
 /** Links inside the remote, relative to the base path the shell mounted it under. */
 export const hrefs = {
@@ -34,4 +44,13 @@ export const hrefs = {
   group: (basePath: string, groupId: string) =>
     `${basePath}/${routes.group.path.replace(':groupId', encodeURIComponent(groupId))}`,
   join: (basePath: string) => `${basePath}/${routes.join.path}`,
+  courses: (basePath: string) => `${basePath}/${routes.courses.path}`,
+  courseCreate: (basePath: string) => `${basePath}/${routes.courseCreate.path}`,
+  course: (basePath: string, courseId: string) =>
+    `${basePath}/${routes.course.path.replace(':courseId', encodeURIComponent(courseId))}`,
+  courseEdit: (basePath: string, courseId: string) =>
+    `${basePath}/${routes.courseEdit.path.replace(':courseId', encodeURIComponent(courseId))}`,
+  /** A chapter read in a course: the reader offers "Další kapitola" in that course's order (NAV-009). */
+  chapterInCourse: (basePath: string, chapterId: string, courseId: string) =>
+    `${basePath}/${routes.detail.path.replace(':chapterId', encodeURIComponent(chapterId))}?${COURSE_PARAM}=${encodeURIComponent(courseId)}`,
 };

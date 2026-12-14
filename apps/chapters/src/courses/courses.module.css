@@ -1,0 +1,262 @@
+/* Course pages (PV-4, #228): the listing, the course page and the editor. Cards and rows as the group pages. */
+.page {
+  display: grid;
+  gap: var(--mish-space-6);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.intro,
+.description {
+  margin: 0;
+  max-inline-size: var(--mish-size-measure);
+  color: var(--mish-color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+}
+
+.scope a[aria-current='page'] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-surface-tint);
+}
+
+.rows,
+.chapterList {
+  display: grid;
+  gap: var(--mish-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.chapterList .row {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+
+.main {
+  display: grid;
+  flex: 1;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.title,
+.rowTitle {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.title a,
+.rowTitle a {
+  color: var(--mish-color-navy);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  align-items: center;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card {
+  display: grid;
+  gap: var(--mish-space-4);
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  min-inline-size: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: var(--mish-text-h2-weight);
+  line-height: var(--mish-text-h2-line-height);
+}
+
+.form {
+  display: grid;
+  gap: var(--mish-space-4);
+  max-inline-size: 36rem;
+}
+
+.section {
+  display: grid;
+  gap: var(--mish-space-3);
+  min-inline-size: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+}
+
+.error {
+  display: grid;
+  gap: var(--mish-space-1);
+  color: var(--mish-color-danger);
+  font-weight: 600;
+}
+
+.error p {
+  margin: 0;
+}
+
+.muted {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.back {
+  margin: 0;
+}
+
+.position {
+  color: var(--mish-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The ordered chapters of the editor: drag a row, or use its buttons (Alt+↑/↓ on a focused row). */
+.order {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+.orderList {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orderRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: center;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.orderRow[data-dragging] {
+  opacity: 0.6;
+}
+
+.orderRow[data-over] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-surface-tint);
+}
+
+.orderRow:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.handle {
+  color: var(--mish-color-ink-muted);
+  cursor: grab;
+}
+
+/* The drag handle's dots (decorative; the row is the drag source, the buttons the keyboard way). */
+.handle::before {
+  content: '⠿';
+}
+
+.orderMain {
+  display: grid;
+  flex: 1;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.orderName {
+  overflow-wrap: anywhere;
+}
+
+.orderActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+}
+
+.ownerList {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ownerRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  justify-content: space-between;
+  max-inline-size: 36rem;
+}
+
+/* The live region of the reordering: read by screen readers, not shown (the list itself shows the new order). */
+.live {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  margin: calc(-1 * var(--mish-border-width));
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

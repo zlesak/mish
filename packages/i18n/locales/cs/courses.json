@@ -1,0 +1,200 @@
+{
+  "common": {
+    "unnamed": "Bez názvu"
+  },
+  "retry": "Zkusit znovu",
+  "state": {
+    "draft": "Koncept",
+    "published": "Publikováno"
+  },
+  "foreign": {
+    "badge": "Zpřístupňuje vlastník kapitoly",
+    "help": "Zpřístupnění kurzu platí jen pro kapitoly vlastníků kurzu. Kapitolu jiného učitele studentům zpřístupňuje její vlastník; kdo k ní přístup nemá, v kurzu ji neuvidí."
+  },
+  "list": {
+    "title": "Kurzy",
+    "mine": "Moje kurzy",
+    "create": "Nový kurz",
+    "introTeacher": "Kurz řadí kapitoly za sebou a čtenáři v nich nabídne „Další kapitolu“. Kurz zpřístupníte najednou, kapitoly nekopíruje.",
+    "introStudent": "Kurzy s kapitolami, které můžete číst. Kapitoly čtete v pořadí kurzu.",
+    "scope": {
+      "label": "Které kurzy",
+      "mine": "Moje kurzy",
+      "all": "Všechny kurzy"
+    },
+    "loading": "Načítám kurzy",
+    "error": "Kurzy se nepodařilo načíst",
+    "empty": {
+      "teacherTitle": "Zatím tu není žádný kurz",
+      "teacherText": "Založte kurz, přidejte do něj kapitoly a seřaďte je.",
+      "studentTitle": "Zatím nemáte žádný kurz",
+      "studentText": "Kurz se tu objeví, jakmile vám učitel zpřístupní některou jeho kapitolu."
+    },
+    "chapters": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "own": "Vlastníte",
+    "edit": "Upravit",
+    "editLabel": "Upravit kurz {name}",
+    "range": "{from}–{to} z {total}",
+    "pagination": {
+      "label": "Stránky kurzů",
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "page": "Stránka {page}"
+    },
+    "back": "Zpět na kapitoly"
+  },
+  "page": {
+    "title": "Kurz",
+    "loading": "Načítám kurz",
+    "errorTitle": "Kurz není k dispozici",
+    "missing": "Tento kurz neexistuje, nebo k němu nemáte přístup.",
+    "backToList": "Zpět na kurzy",
+    "edit": "Upravit kurz",
+    "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "progress": "Přečteno {read} z {total}",
+    "empty": {
+      "title": "Kurz zatím nemá kapitoly",
+      "teacher": "Přidejte do kurzu kapitoly a seřaďte je.",
+      "text": "Učitel do kurzu zatím žádnou kapitolu nepřidal."
+    },
+    "continue": "Pokračovat: {name}",
+    "start": "Začít: {name}",
+    "chapters": "Kapitoly kurzu",
+    "notStarted": "Nezačato",
+    "read": "Přečteno",
+    "reading": "Rozečteno {read} z {total}"
+  },
+  "editor": {
+    "createTitle": "Nový kurz",
+    "editTitle": "Úprava kurzu",
+    "notAllowed": "Tento kurz upravuje jeho vlastník nebo správce.",
+    "nameRequired": "Vyplňte název kurzu.",
+    "created": "Kurz je založený jako koncept",
+    "saved": "Kurz je uložený",
+    "conflict": "Kurz mezitím upravil někdo jiný. Pole teď ukazují jeho verzi; zkontrolujte je a uložte znovu.",
+    "basics": "Kurz",
+    "name": "Název",
+    "description": "Popis",
+    "state": "Stav",
+    "stateHelp": "Publikovaný kurz uvidí studenti, kteří smějí číst aspoň jednu jeho kapitolu.",
+    "draftNote": "Nový kurz je koncept; publikovat ho můžete po uložení.",
+    "chapters": {
+      "title": "Kapitoly kurzu ({count})",
+      "add": "Přidat kapitolu",
+      "full": "Kurz má nejvýš {max} kapitol.",
+      "empty": "Kurz zatím nemá žádnou kapitolu.",
+      "help": "Pořadí změníte přetažením, tlačítky Nahoru a Dolů, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. Pořadí se uloží s kurzem.",
+      "list": "Kapitoly kurzu v pořadí",
+      "moved": "Kapitola {name} je teď na pozici {position} z {total}.",
+      "removed": "Kapitola {name} je odebraná z kurzu.",
+      "up": "Posunout {name} nahoru",
+      "upShort": "Nahoru",
+      "down": "Posunout {name} dolů",
+      "downShort": "Dolů",
+      "remove": "Odebrat {name} z kurzu",
+      "removeShort": "Odebrat"
+    },
+    "pending": "Ukládám",
+    "save": "Uložit kurz",
+    "create": "Založit kurz",
+    "open": "Zobrazit kurz",
+    "cancel": "Zrušit",
+    "delete": {
+      "button": "Smazat kurz",
+      "title": "Smazat kurz?",
+      "text": "Kurz {name} se smaže i se svými zpřístupněními. Kapitoly zůstanou a jejich vlastní zpřístupnění také.",
+      "close": "Zavřít",
+      "cancel": "Ponechat",
+      "confirm": "Smazat",
+      "pending": "Mažu",
+      "done": "Kurz je smazaný"
+    }
+  },
+  "errors": {
+    "LAST_OWNER": "Kurz musí mít aspoň jednoho vlastníka.",
+    "CHAPTER_NOT_FOUND": "Kapitola {name} už neexistuje, nebo ji nesmíte číst. Odeberte ji z kurzu.",
+    "OWNER_NOT_TEACHER": "{name} není učitel, proto nemůže kurz vlastnit.",
+    "ACCESS_GRANT_LIMIT": "Kurz má nejvýš {max} zpřístupnění. Odeberte nepotřebné."
+  },
+  "owners": {
+    "title": "Vlastníci",
+    "help": "Vlastníci kurz upravují a zpřístupňují. Kurz musí mít aspoň jednoho vlastníka.",
+    "list": "Vlastníci kurzu",
+    "you": "{name} (vy)",
+    "unknown": "Učitel …{tail}",
+    "remove": "Odebrat vlastníka {name}",
+    "removeShort": "Odebrat",
+    "lastNote": "Posledního vlastníka odebrat nejde.",
+    "add": "Přidat spoluvlastníka",
+    "picker": {
+      "title": "Přidat spoluvlastníka",
+      "search": "Jméno nebo login učitele",
+      "pick": "Přidat",
+      "list": "Nalezení učitelé",
+      "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+      "short": {
+        "title": "Napište aspoň 3 znaky",
+        "text": "Hledá se podle jména a loginu."
+      },
+      "empty": {
+        "title": "Žádný učitel neodpovídá",
+        "text": "Zkuste jiné jméno nebo login."
+      },
+      "hint": "Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
+    }
+  },
+  "picker": {
+    "title": "Přidat kapitolu do kurzu",
+    "close": "Zavřít",
+    "search": "Název kapitoly",
+    "cancel": "Zrušit",
+    "pick": "Přidat",
+    "list": "Kapitoly",
+    "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "error": "Kapitoly se nepodařilo načíst",
+    "empty": {
+      "title": "Žádná kapitola neodpovídá",
+      "text": "Zkuste jiný název. Kapitoly, které už v kurzu jsou, se nenabízejí."
+    },
+    "hint": "Kapitola se do kurzu nekopíruje; její úpravy se projeví ve všech kurzech."
+  },
+  "access": {
+    "title": "Zpřístupnění kurzu",
+    "intro": "Zpřístupnění kurzu se propíše do kapitol vlastníků kurzu, i těch přidaných později. Kapitolu jiného učitele zpřístupňuje její vlastník.",
+    "loading": "Načítám zpřístupnění",
+    "error": "Zpřístupnění se nepodařilo načíst",
+    "list": "Zpřístupnění kurzu",
+    "empty": {
+      "title": "Kurz zatím nikomu nezpřístupňujete",
+      "text": "Kapitoly čtou ti, komu je zpřístupnily samy kapitoly."
+    },
+    "byAdmin": "Založil správce: platí pro všechny kapitoly kurzu",
+    "add": "Přidat zpřístupnění",
+    "delay": "Změna se v kapitolách projeví do několika sekund.",
+    "target": {
+      "all": "Všichni přihlášení",
+      "group": "Skupina {name}",
+      "groupHidden": "Skupina (není mezi vašimi)",
+      "user": "Student {name}",
+      "userUnknown": "Student …{tail}"
+    },
+    "interval": {
+      "always": "Bez omezení",
+      "range": "Od {from} do {to}",
+      "from": "Od {from}",
+      "to": "Do {to}"
+    },
+    "remove": {
+      "button": "Odebrat",
+      "label": "Odebrat zpřístupnění: {target}",
+      "title": "Odebrat zpřístupnění kurzu?",
+      "target": "Zpřístupnění: {target}",
+      "text": "Kapitoly kurzu přijdou o zpřístupnění, které z něj zdědily. Jejich vlastní zpřístupnění zůstanou.",
+      "close": "Zavřít",
+      "cancel": "Ponechat",
+      "confirm": "Odebrat",
+      "pending": "Odebírám",
+      "done": "Zpřístupnění je odebrané"
+    }
+  }
+}

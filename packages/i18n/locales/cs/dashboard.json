@@ -81,5 +81,16 @@
     "hint": "Otázka odkazuje na model nebo oblast, která se změnila nebo už neexistuje.",
     "fix": "Opravit"
   },
-  "linkLabel": "{action}: {name}"
+  "linkLabel": "{action}: {name}",
+  "courses": {
+    "title": "Moje kurzy",
+    "empty": "Zatím nemáte žádný kurz. Objeví se tu, jakmile vám učitel zpřístupní některou jeho kapitolu.",
+    "emptyTeacher": "Zatím nevlastníte žádný kurz.",
+    "create": "Založit kurz",
+    "chapters": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "published": "Publikováno",
+    "draft": "Koncept",
+    "open": "Otevřít",
+    "all": "Všechny kurzy ({count})"
+  }
 }

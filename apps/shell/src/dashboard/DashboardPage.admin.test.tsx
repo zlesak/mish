@@ -20,6 +20,7 @@ const api = fakeApi({
   '/api/results': empty,
   '/api/chapters': empty,
   '/api/analytics/me/summary': () => json(studySummary()),
+  '/api/courses': empty,
 });
 
 beforeAll(async () => {
@@ -48,6 +49,9 @@ describe('admin overview: no Moje studium (AN-6)', () => {
     await screen.findByRole('heading', { level: 1 });
     await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
     expect(api.requests('/api/analytics/me/summary')).toHaveLength(0);
+    // An admin reads every course (no "Moje kurzy", PV-4): not asked, not shown.
+    expect(api.requests('/api/courses')).toHaveLength(0);
+    expect(screen.queryByRole('region', { name: i18n.t('dashboard:courses.title') })).toBeNull();
     expect(api.all().length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: i18n.t('shell:profile.study.compact.title') })).toBeNull();
   });

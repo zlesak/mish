@@ -1,0 +1,200 @@
+// Steps of features/kurzy.feature (PV-4, #228; NAV-009, CRS-004, CRS-006, CRS-030): each scenario makes its course,
+// chapters and group through the API as alice (lib/courses.ts) and deletes them afterwards; the personas then use the
+// real UI in one page, one after another. Texts by "<namespace>:<key>" of the cs catalogs (lib/texts.ts).
+import { randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { createBdd, test as base } from 'playwright-bdd';
+import { apiAs } from '../lib/api';
+import {
+  cleanUpCourseScenario,
+  courseForSeededGroup,
+  courseWithHiddenMiddle,
+  type CourseScenario,
+} from '../lib/courses';
+import { signInViaApi } from '../lib/groups';
+import type { TestUser } from '../lib/keycloak';
+import { settle } from '../lib/routes';
+import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+
+/** The scenario's data; `make` is called by its Given step (which course the scenario needs). */
+interface Fixture {
+  data?: CourseScenario;
+  make: (kind: 'hidden-middle' | 'group-only') => Promise<CourseScenario>;
+}
+
+const test = base.extend<{ courses: Fixture }>({
+  courses: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
+    async ({}, use) => {
+      const run = randomUUID().slice(0, 8);
+      const alice = await apiAs('alice');
+      // The students are known to the API once they have made a request (a group grant names known users, R61).
+      for (const student of ['bart', 'erik'] as const) {
+        const api = await apiAs(student);
+        await signInViaApi(api);
+        await api.dispose();
+      }
+      const fixture: Fixture = {
+        make: async (kind) => {
+          fixture.data =
+            kind === 'hidden-middle'
+              ? await courseWithHiddenMiddle(alice, run)
+              : await courseForSeededGroup(alice, run);
+          return fixture.data;
+        },
+      };
+      try {
+        await use(fixture);
+      } finally {
+        if (fixture.data) await cleanUpCourseScenario(alice, fixture.data);
+        await alice.dispose();
+      }
+    },
+    { timeout: 120_000 },
+  ],
+});
+export { test };
+
+const { Given, When, Then } = createBdd(test);
+const t = (ref: string) => catalogText(ref);
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), template);
+const data = (fixture: Fixture): CourseScenario => {
+  if (!fixture.data) throw new Error('the scenario has no course: its Given step makes one');
+  return fixture.data;
+};
+
+/** Signs `user` in on this page: their warm-up session replaces the previous persona's cookies. */
+async function switchTo(context: BrowserContext, user: TestUser) {
+  await context.clearCookies();
+  await useSession(context, user);
+}
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await settle(page);
+}
+async function axeClean(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+}
+const myCourses = (page: Page) => page.getByRole('region', { name: t('dashboard:courses.title') });
+async function openOverview(page: Page) {
+  await open(page, '/prehled');
+  await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
+}
+
+Given(
+  'učitelka {string} má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí',
+  async ({ courses }, _teacher: string) => {
+    await courses.make('hidden-middle');
+  },
+);
+
+Given(
+  'učitelka {string} má publikovaný kurz s jedinou kapitolou zpřístupněnou jen skupině studenta {string}',
+  async ({ courses }, _teacher: string, _student: string) => {
+    await courses.make('group-only');
+  },
+);
+
+When(
+  'student {string} otevře ten kurz z bloku Moje kurzy na přehledu',
+  async ({ page, context, courses }, user: TestUser) => {
+    const { course } = data(courses);
+    await switchTo(context, user);
+    await openOverview(page);
+    const action = fill(t('dashboard:linkLabel'), { action: t('dashboard:courses.open'), name: course.name });
+    await myCourses(page).getByRole('link', { name: action }).click();
+    await expect(page).toHaveURL(new RegExp(`/chapters/kurzy/${course.id}$`));
+    await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
+  },
+);
+
+When('otevře z kurzu jeho první kapitolu', async ({ page, courses }) => {
+  const { chapters, course } = data(courses);
+  const list = page.getByRole('list', { name: t('courses:page.chapters') });
+  // CRS-006: the middle chapter is not readable for the student, so the course page does not list it.
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByRole('link', { name: chapters[1]!.name })).toHaveCount(0);
+  await list.getByRole('link', { name: chapters[0]!.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[0]!.id}\\?.*kurz=${course.id}`));
+  await expect(page.getByRole('heading', { level: 1, name: chapters[0]!.name })).toBeVisible();
+});
+
+When('na konci kapitoly zvolí Další kapitola', async ({ page, courses }) => {
+  const { chapters } = data(courses);
+  const next = page.getByRole('link', { name: fill(t('chapters:reader.course.next'), { name: chapters[2]!.name }) });
+  await expect(next).toBeVisible();
+  await next.click();
+});
+
+Then('je na třetí kapitole kurzu a nabízí se mu Zpět na kurz', async ({ page, courses }) => {
+  const { chapters, course } = data(courses);
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[2]!.id}\\?.*kurz=${course.id}`));
+  await expect(page.getByRole('heading', { level: 1, name: chapters[2]!.name })).toBeVisible();
+  const back = page.getByRole('link', { name: t('chapters:reader.course.back') });
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAttribute('href', `/chapters/kurzy/${course.id}`);
+});
+
+Then('student {string} ten kurz v Moje kurzy má', async ({ page, context, courses }, user: TestUser) => {
+  const { course } = data(courses);
+  await switchTo(context, user);
+  await openOverview(page);
+  await expect(myCourses(page).getByText(course.name, { exact: true })).toBeVisible();
+});
+
+Then(
+  'student {string} ten kurz v Moje kurzy nemá a jeho stránka je pro něj 404',
+  async ({ page, context, courses }, user: TestUser) => {
+    const { course } = data(courses);
+    await switchTo(context, user);
+    await openOverview(page);
+    await expect(myCourses(page)).toBeVisible();
+    await expect(myCourses(page).getByText(course.name, { exact: true })).toHaveCount(0);
+    // The API: not in his visible courses, and the course itself is a 404 (D7, CRS-025).
+    const api = await apiAs(user);
+    try {
+      const listed = (await (await api.get('/api/courses?visible=true&size=100')).json()) as {
+        elements: { id: string }[];
+      };
+      expect(listed.elements.map((c) => c.id)).not.toContain(course.id);
+      expect((await api.get(`/api/courses/${course.id}`)).status()).toBe(404);
+    } finally {
+      await api.dispose();
+    }
+    await open(page, `/chapters/kurzy/${course.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: t('courses:page.errorTitle') })).toBeVisible();
+    await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
+  },
+);
+
+// Playwright's Firefox build crashes the page while axe-core runs (skupiny.steps.ts, prehled.steps.ts); this suite runs
+// on chromium, and Firefox would still run the rest.
+Then(
+  'na výpisu kurzů, stránce kurzu a v editoru kurzu není vážný problém přístupnosti',
+  async ({ page, context, courses, browserName }) => {
+    if (browserName === 'firefox') return;
+    const { course } = data(courses);
+    await switchTo(context, 'alice');
+    await open(page, '/chapters/kurzy?rozsah=vse');
+    await expect(page.getByRole('list', { name: t('courses:list.title') })).toBeVisible();
+    await axeClean(page);
+    await open(page, `/chapters/kurzy/${course.id}`);
+    await expect(page.getByRole('list', { name: t('courses:page.chapters') })).toBeVisible();
+    await axeClean(page);
+    await open(page, `/chapters/kurzy/${course.id}/upravit`);
+    await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
+    await page.getByRole('button', { name: t('courses:access.add') }).click();
+    await expect(page.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
+    await axeClean(page);
+    await switchTo(context, 'bart');
+    await open(page, `/chapters/kurzy/${course.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
+    await axeClean(page);
+  },
+);

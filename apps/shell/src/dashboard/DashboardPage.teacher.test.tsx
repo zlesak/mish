@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../test/auth';
-import { chapter, fakeApi, json, overview, page, problem, quiz, result, type Handler } from './fake-api';
+import { chapter, course, fakeApi, json, overview, page, problem, quiz, result, type Handler } from './fake-api';
 
 // NAV-005, QZ-047, R55: the teacher's overview (#63). Persona alice (teacher), `sub` alice-sub.
 let i18n: I18n;
@@ -17,6 +17,7 @@ let chapters: Handler;
 let quizzes: Handler;
 let results: Handler;
 let overviews: Handler;
+let courses: Handler;
 const empty = () => json(page([]));
 const isDraft = (u: URL) => u.searchParams.get('state') === 'draft';
 const isIssues = (u: URL) => u.searchParams.get('hasIssues') === 'true';
@@ -25,7 +26,20 @@ const api = fakeApi({
   '/api/quizzes': (u) => quizzes(u),
   '/api/results': (u) => results(u),
   '/api/results/overview': (u) => overviews(u),
+  '/api/courses': (u) => courses(u),
 });
+// The stack's courses: alice's own and dana's (a teacher sees every course, Q10 A); `mine=true` narrows to alice's.
+const allCourses = [
+  course('k1', 'Mozek', { ownerIds: ['alice-sub', 'dana-sub'], state: 'draft' }),
+  course('k2', 'Srdce (Dana)', { ownerIds: ['dana-sub'] }),
+  course('k3', 'Kosti', { chapterIds: ['c1'] }),
+];
+const coursesOf = (u: URL) =>
+  json(
+    page(
+      u.searchParams.get('mine') === 'true' ? allCourses.filter((c) => c.ownerIds.includes('alice-sub')) : allCourses,
+    ),
+  );
 
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell', 'dashboard'] });
@@ -39,6 +53,7 @@ beforeEach(() => {
   quizzes = empty;
   results = empty;
   overviews = (u) => json(overview(u.searchParams.get('quizId')!));
+  courses = empty;
 });
 afterEach(() => {
   cleanup();
@@ -69,7 +84,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Alice' }) })).toBeTruthy();
     expect(screen.getByText(t('lead.teacher'))).toBeTruthy();
     expect(actionsGroup()).toBeTruthy();
-    for (const key of ['drafts', 'submitted', 'attention']) expect(block(`${key}.title`)).toBeTruthy();
+    for (const key of ['drafts', 'submitted', 'attention', 'courses']) expect(block(`${key}.title`)).toBeTruthy();
     for (const key of ['reading', 'todo', 'results', 'news'])
       expect(screen.queryByRole('region', { name: t(`${key}.title`) })).toBeNull();
   });
@@ -165,12 +180,45 @@ describe('teacher overview: blocks (NAV-005)', () => {
   });
 });
 
+describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
+  it('only the courses alice owns (mine=true), never one of another teacher, with state, chapters and a link', async () => {
+    courses = coursesOf;
+    renderDashboard();
+    const courses1 = block('courses.title');
+    const link = await within(courses1).findByRole('link', {
+      name: t('linkLabel', { action: t('courses.open'), name: 'Mozek' }),
+    });
+    expect(link.getAttribute('href')).toBe('/chapters/kurzy/k1');
+    expect(within(courses1).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(courses1).queryByText(/Srdce \(Dana\)/)).toBeNull();
+    expect(within(courses1).getByText(`${t('courses.chapters', { count: 2 })} · ${t('courses.draft')}`)).toBeTruthy();
+    expect(
+      within(courses1).getByText(`${t('courses.chapters', { count: 1 })} · ${t('courses.published')}`),
+    ).toBeTruthy();
+    expect(
+      within(courses1)
+        .getByRole('link', { name: t('courses.all', { count: 2 }) })
+        .getAttribute('href'),
+    ).toBe('/chapters/kurzy');
+    const asked = api.requests('/api/courses');
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.searchParams.get('mine')).toBe('true');
+    expect(asked[0]!.searchParams.get('size')).toBe('5');
+  });
+});
+
 describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
   it('every block has its own empty state; the quick actions are always there', async () => {
     renderDashboard();
     await settled();
     for (const key of ['drafts', 'submitted', 'attention'])
       expect(within(block(`${key}.title`)).getByText(t(`${key}.empty`))).toBeTruthy();
+    expect(within(block('courses.title')).getByText(t('courses.emptyTeacher'))).toBeTruthy();
+    expect(
+      within(block('courses.title'))
+        .getByRole('link', { name: t('courses.create') })
+        .getAttribute('href'),
+    ).toBe('/chapters/kurzy/novy');
     expect(within(actionsGroup()).getAllByRole('link')).toHaveLength(3);
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });
@@ -214,8 +262,9 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     await within(block('submitted.title')).findAllByText(/Průměr/);
     await settled();
     expect(api.requests('/api/results/overview')).toHaveLength(3);
-    expect(api.all().length).toBe(7);
+    expect(api.all().length).toBe(8);
     expect(api.all().length).toBeLessThanOrEqual(8);
+    expect(api.requests('/api/courses')).toHaveLength(1);
     const rows = within(block('submitted.title')).getAllByRole('listitem');
     expect(rows).toHaveLength(5);
     for (const p of ['/api/chapters/reading-progress', '/api/attempts/mine']) expect(api.requests(p)).toHaveLength(0);

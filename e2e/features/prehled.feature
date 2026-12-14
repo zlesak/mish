@@ -16,7 +16,7 @@ Požadavek: Přehled po přihlášení
   Scénář: Student s rozečtenou kapitolou a rozepsaným kvízem má obojí na přehledu a naváže tam, kde skončil
     Pokud student "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
     Když uživatel "carol" otevře přehled
-    Pak vidí čtyři bloky přehledu studenta a žádný blok učitele
+    Pak vidí bloky přehledu studenta včetně Moje kurzy a žádný blok učitele
     A v bloku „Pokračovat ve čtení“ je jeho kapitola s postupem 2 z 3
     A v bloku „Pokračovat ve čtení“ není jeho dočtená kapitola
     A v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz
@@ -38,7 +38,7 @@ Požadavek: Přehled po přihlášení
   Scénář: Učitelka vidí rychlé akce, jen své koncepty, kvíz k opravě a kvíz, který odevzdal student
     Pokud učitelka "alice" má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka "dana" má vlastní koncept
     Když uživatel "alice" otevře přehled
-    Pak vidí rychlé akce a tři bloky přehledu učitele a žádný blok studenta
+    Pak vidí rychlé akce a čtyři bloky přehledu učitele včetně Moje kurzy a žádný blok studenta
     A rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu
     A „Moje koncepty“ ukazují její koncept kvízu a ne koncept "dana"
     A „Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho opravu

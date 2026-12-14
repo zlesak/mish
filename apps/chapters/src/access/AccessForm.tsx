@@ -31,15 +31,22 @@ const isGroupNotFound = (error: unknown) =>
  * The form of "Přidat zpřístupnění": all signed-in users, a group of the teacher (the groups the API lists for them)
  * or one student found by name or login, with optional days from and until. The server validates everything again.
  * Loaded when the form is first opened (selects, picker and date fields stay out of the reader's first load).
+ * A chapter's grant by default; a course passes its own `create` (createCourseAccessGrant, PV-4).
  */
 export default function AccessForm({
   id,
   chapterId,
+  create,
+  describeError,
   basePath,
   onAdded,
 }: {
   id: string;
-  chapterId: string;
+  chapterId?: string;
+  /** Makes the grant; default: a grant of `chapterId`. */
+  create?: (input: AccessGrantInput) => Promise<unknown>;
+  /** The user's text of a refusal this form does not know (e.g. a course's grant limit); null = the generic text. */
+  describeError?: (error: unknown) => string | null;
   basePath: string;
   /** The grant is made; for a student the chosen id and name, so the list can name them. */
   onAdded: (userId?: string, name?: string) => void;
@@ -93,7 +100,7 @@ export default function AccessForm({
           : { type: 'user', userId: student?.id ?? '' };
     setBusy(true);
     try {
-      await createChapterAccessGrant(chapterId, {
+      await (create ?? ((input: AccessGrantInput) => createChapterAccessGrant(chapterId ?? '', input)))({
         target,
         ...(interval.validFrom ? { validFrom: interval.validFrom } : {}),
         ...(interval.validTo ? { validTo: interval.validTo } : {}),
@@ -107,7 +114,7 @@ export default function AccessForm({
         setGroupId(null);
         setChosenGroup(null);
         void groups.refetch();
-      } else setFailure(problemText(error));
+      } else setFailure(describeError?.(error) ?? problemText(error));
     } finally {
       setBusy(false);
     }

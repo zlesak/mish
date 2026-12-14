@@ -87,6 +87,7 @@
     },
     "create": "Create a chapter",
     "groups": "Groups",
+    "courses": "Courses",
     "joinByCode": "Join with a code"
   },
   "reader": {
@@ -135,6 +136,13 @@
       "label": "Subchapters of the chapter",
       "previous": "← Previous subchapter",
       "next": "Next subchapter →"
+    },
+    "course": {
+      "label": "Course {name}",
+      "position": "Chapter {position} of {total} in the course",
+      "next": "Next chapter: {name}",
+      "end": "This is the last chapter of the course.",
+      "back": "Back to the course"
     },
     "edit": "Edit chapter",
     "quizzes": {

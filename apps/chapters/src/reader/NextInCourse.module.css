@@ -1,0 +1,21 @@
+/* "Další kapitola" at the end of a chapter read in a course (NAV-009, PV-4). */
+.course {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3) var(--mish-space-4);
+  align-items: center;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.where {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.where a {
+  color: var(--mish-color-navy);
+}

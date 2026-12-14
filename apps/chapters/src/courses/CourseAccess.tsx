@@ -1,0 +1,205 @@
+import { lazy, Suspense, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { isApiError } from '@mish/api-client';
+import {
+  createCourseAccessGrant,
+  deleteCourseAccessGrant,
+  getListCourseAccessGrantsQueryKey,
+  useListCourseAccessGrants,
+  useListGroups,
+  type CourseAccessGrant,
+} from '@mish/api-client/courses';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import { showToast } from '@mish/ui/toast';
+import { LazyDialog } from '../common/LazyDialog';
+import { useProblemText } from '../common/problem';
+import styles from './courses.module.css';
+
+// The same form as a chapter's "Přidat zpřístupnění" (its own chunk, loaded when first opened).
+const AccessForm = lazy(() => import('../access/AccessForm'));
+
+const grantLimit = (error: unknown) =>
+  isApiError(error) && error.status === 422 && error.errors?.find((e) => e.code === 'ACCESS_GRANT_LIMIT');
+
+/**
+ * "Zpřístupnění kurzu" (CRS-005, CRS-026): a course grant becomes an inherited grant of every chapter that one of the
+ * course's owners owns (an admin's grant: every chapter); a chapter of someone else keeps its owner's grants (Q13 no).
+ * The chapters' grants are written by a consumer after the save, so a change shows in the chapters within moments.
+ */
+export function CourseAccess({
+  courseId,
+  basePath,
+  onChanged,
+}: {
+  courseId: string;
+  basePath: string;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation('courses');
+  const format = useFormat();
+  const problemText = useProblemText();
+  const queryClient = useQueryClient();
+  const grants = useListCourseAccessGrants(courseId);
+  // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
+  const groups = useListGroups(
+    { size: 100 },
+    { query: { enabled: grants.data?.some((g) => g.target.type === 'group') } },
+  );
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
+  const [removeError, setRemoveError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+
+  const reload = async () => {
+    await queryClient.invalidateQueries({ queryKey: getListCourseAccessGrantsQueryKey(courseId) });
+    onChanged();
+  };
+
+  const targetLabel = (grant: CourseAccessGrant) => {
+    const { target } = grant;
+    if (target.type === 'all-authenticated') return t('access.target.all');
+    if (target.type === 'group') {
+      const name = groups.data?.elements.find((g) => g.id === target.groupId)?.name;
+      return name ? t('access.target.group', { name }) : t('access.target.groupHidden');
+    }
+    const name = names.get(target.userId ?? '');
+    return name
+      ? t('access.target.user', { name })
+      : t('access.target.userUnknown', { tail: (target.userId ?? '').slice(-6) });
+  };
+
+  const intervalLabel = (grant: CourseAccessGrant) => {
+    const from = grant.validFrom ? format.date(grant.validFrom) : null;
+    const to = grant.validTo ? format.date(grant.validTo) : null;
+    if (from && to) return t('access.interval.range', { from, to });
+    if (from) return t('access.interval.from', { from });
+    if (to) return t('access.interval.to', { to });
+    return t('access.interval.always');
+  };
+
+  const confirmRemove = async () => {
+    if (!removing) return;
+    setBusy(true);
+    setRemoveError('');
+    try {
+      await deleteCourseAccessGrant(courseId, removing.id);
+      showToast({ tone: 'success', title: t('access.remove.done') });
+      setRemoving(null);
+      await reload();
+    } catch (error) {
+      setRemoveError(problemText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const list = grants.data ?? [];
+  return (
+    <section className={styles.card} aria-labelledby="course-access-title">
+      <h2 id="course-access-title" className={styles.cardTitle}>
+        {t('access.title')}
+      </h2>
+      <p className={styles.muted}>{t('access.intro')}</p>
+      {grants.isPending ? (
+        <Skeleton label={t('access.loading')} rows={2} />
+      ) : grants.isError ? (
+        <Notification
+          tone="danger"
+          title={t('access.error')}
+          action={
+            <Button variant="secondary" onPress={() => void grants.refetch()}>
+              {t('retry')}
+            </Button>
+          }
+        >
+          {problemText(grants.error)}
+        </Notification>
+      ) : list.length === 0 ? (
+        <p>
+          <strong>{t('access.empty.title')}.</strong> {t('access.empty.text')}
+        </p>
+      ) : (
+        <ul className={styles.rows} aria-label={t('access.list')}>
+          {list.map((grant) => (
+            <li key={grant.id} className={styles.row}>
+              <div className={styles.main}>
+                <p className={styles.rowTitle}>{targetLabel(grant)}</p>
+                <p className={styles.meta}>
+                  <span>{intervalLabel(grant)}</span>
+                  {grant.createdByAdmin ? <span>{t('access.byAdmin')}</span> : null}
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                aria-label={t('access.remove.label', { target: targetLabel(grant) })}
+                onPress={() => {
+                  setRemoveError('');
+                  setRemoving(grant);
+                }}
+              >
+                {t('access.remove.button')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={styles.actions}>
+        <Button
+          id="course-access-add"
+          variant="secondary"
+          aria-expanded={adding}
+          aria-controls="course-access-form"
+          onPress={() => setAdding(!adding)}
+        >
+          {t('access.add')}
+        </Button>
+      </div>
+      {adding ? (
+        <Suspense fallback={<Skeleton label={t('access.loading')} rows={2} />}>
+          <AccessForm
+            id="course-access-form"
+            basePath={basePath}
+            create={(input) => createCourseAccessGrant(courseId, input)}
+            describeError={(error) => {
+              const limit = grantLimit(error);
+              return limit ? t('errors.ACCESS_GRANT_LIMIT', { max: Number(limit.params?.['max'] ?? 500) }) : null;
+            }}
+            onAdded={(userId, name) => {
+              if (userId && name) setNames((current) => new Map(current).set(userId, name));
+              setAdding(false);
+              document.getElementById('course-access-add')?.focus();
+              void reload();
+            }}
+          />
+        </Suspense>
+      ) : null}
+      <p className={styles.muted}>{t('access.delay')}</p>
+
+      <LazyDialog
+        isOpen={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        role="alertdialog"
+        title={t('access.remove.title')}
+        closeLabel={t('access.remove.close')}
+        actions={() => (
+          <>
+            <Button variant="secondary" onPress={() => setRemoving(null)}>
+              {t('access.remove.cancel')}
+            </Button>
+            <Button isPending={busy} pendingLabel={t('access.remove.pending')} onPress={() => void confirmRemove()}>
+              {t('access.remove.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        {removing ? <p>{t('access.remove.target', { target: targetLabel(removing) })}</p> : null}
+        <p>{t('access.remove.text')}</p>
+        {removeError ? <p role="alert">{removeError}</p> : null}
+      </LazyDialog>
+    </section>
+  );
+}

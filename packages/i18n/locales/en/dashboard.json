@@ -81,5 +81,16 @@
     "hint": "A question refers to a model or an area that changed or no longer exists.",
     "fix": "Fix"
   },
-  "linkLabel": "{action}: {name}"
+  "linkLabel": "{action}: {name}",
+  "courses": {
+    "title": "My courses",
+    "empty": "You have no course yet. One shows up here once a teacher grants you one of its chapters.",
+    "emptyTeacher": "You own no course yet.",
+    "create": "Create a course",
+    "chapters": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "published": "Published",
+    "draft": "Draft",
+    "open": "Open",
+    "all": "All courses ({count})"
+  }
 }

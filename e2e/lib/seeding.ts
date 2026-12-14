@@ -1,10 +1,12 @@
 // Seeding the stack (lib/seed.ts): one item per kind through the API, in one serial step of the warm-up, reused
 // within a run when its recorded id still answers (idempotent). A failure throws: on a stack the suite never falls
-// back to a stand-in id. `chapter` (M2-8) comes after `model`, which it uses; `quiz` (M3-7) after `chapter`.
+// back to a stand-in id. `chapter` (M2-8) comes after `model`, which it uses; `quiz` (M3-7) after `chapter`; `course`
+// (PV-4) after `chapter`.
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { SEED_IMAGE } from '../../scripts/seed/data.ts';
 import { apiAs, createModelViaApi } from './api';
+import { courseSeeder } from './courses';
 import { groupSeeder, seedGroup, signInViaApi, studentId } from './groups';
 import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
 import { quizInput, SEED_QUIZ_NAME } from './seed-quiz';
@@ -18,7 +20,7 @@ export { ensureAnalyticsSeed } from './seed-analytics';
 export interface Seeder {
   user: TestUser;
   /** Listing the seed is found in by its exact name (when the recorded id is lost the stack still has it). */
-  listing: '/api/models' | '/api/chapters' | '/api/quizzes' | '/api/groups';
+  listing: '/api/models' | '/api/chapters' | '/api/quizzes' | '/api/groups' | '/api/courses';
   /** Name of the seed in that listing. */
   name: string;
   /** The recorded item still exists as the seed (right name and state, readable by its user). */
@@ -80,6 +82,8 @@ export const seeders: Record<WarmUpSeedKind, Seeder> = {
     exists: groupSeeder.exists,
     create: createSeedGroup,
   },
+  // PV-4 (#228): alice's published course with the seeded chapter, the page and editor the route sweep opens.
+  course: courseSeeder,
 };
 
 async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {

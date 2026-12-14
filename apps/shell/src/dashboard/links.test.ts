@@ -16,6 +16,9 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(chapters).toContain("edit: { path: ':chapterId/upravit'");
     expect(chapters).toContain("create: { path: 'novy'");
     expect(chapters).toContain("SUBCHAPTER_PARAM = 'podkapitola'");
+    expect(chapters).toContain("courses: { path: 'kurzy' }");
+    expect(chapters).toContain("course: { path: 'kurzy/:courseId'");
+    expect(chapters).toContain("courseCreate: { path: 'kurzy/novy'");
     const quizzes = routes('quizzes');
     expect(quizzes).toContain("detail: { path: ':quizId'");
     expect(quizzes).toContain("attempt: { path: ':quizId/pokus'");
@@ -38,6 +41,9 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(links.editQuiz('q1')).toBe('/quizzes/q1/upravit');
     expect(links.quizResults('q1')).toBe('/quizzes/q1/vysledky');
     expect(links.result('r1')).toBe('/quizzes/vysledky/r1');
+    expect(links.course('k1')).toBe('/chapters/kurzy/k1');
+    expect(links.course('a/b')).toBe('/chapters/kurzy/a%2Fb');
+    expect([links.courses, links.newCourse]).toEqual(['/chapters/kurzy', '/chapters/kurzy/novy']);
     expect(links.model('m1')).toBe('/models/m1');
     expect(links.model('a/b')).toBe('/models/a%2Fb');
     expect([links.newChapter, links.newModel, links.newQuiz]).toEqual([

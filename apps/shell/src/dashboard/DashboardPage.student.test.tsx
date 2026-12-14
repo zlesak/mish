@@ -9,6 +9,7 @@ import { freshAuth, tokensFor } from '../test/auth';
 import {
   attempt,
   chapter,
+  course,
   fakeApi,
   json,
   page,
@@ -26,7 +27,7 @@ let Dashboard: ComponentType;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`dashboard:${key}`, values);
 
 type Answers = Partial<
-  Record<'progress' | 'attempts' | 'quizzes' | 'results' | 'chapters' | 'study' | 'other', Handler>
+  Record<'progress' | 'attempts' | 'quizzes' | 'results' | 'chapters' | 'study' | 'courses' | 'other', Handler>
 >;
 let answers: Answers;
 const empty = () => json(page([]));
@@ -37,6 +38,7 @@ const defaults = (): Answers => ({
   results: empty,
   chapters: empty,
   study: () => json(studySummary()),
+  courses: empty,
 });
 const api = fakeApi({
   '/api/chapters/reading-progress': (u) => (answers.progress ?? empty)(u),
@@ -46,6 +48,7 @@ const api = fakeApi({
   '/api/chapters': (u) => (answers.chapters ?? empty)(u),
   '/api/analytics/me/summary': (u) => (answers.study ?? (() => json(studySummary())))(u),
   '/api/results/overview': (u) => (answers.other ?? empty)(u),
+  '/api/courses': (u) => (answers.courses ?? empty)(u),
 });
 
 beforeAll(async () => {
@@ -321,7 +324,7 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
     expect(within(todo).queryByText(/Kosti stehna/)).toBeNull();
   });
 
-  it('R55: six calls (five listings and "Moje studium"), all reads of what a student may read; none of the teacher’s', async () => {
+  it('R55: seven calls (five listings, "Moje studium", "Moje kurzy"), all reads of what a student may read; none of the teacher’s', async () => {
     renderDashboard();
     await settled();
     const paths = api
@@ -334,6 +337,7 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
         '/api/attempts/mine',
         '/api/chapters',
         '/api/chapters/reading-progress',
+        '/api/courses',
         '/api/quizzes',
         '/api/results',
       ].sort(),
@@ -343,10 +347,54 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
       expect(u.searchParams.has('ownerId')).toBe(false);
       expect(u.searchParams.has('hasIssues')).toBe(false);
       expect(u.searchParams.get('state')).not.toBe('draft');
+      expect(u.searchParams.has('mine')).toBe(false);
     }
     expect(api.requests('/api/attempts/mine')[0]!.searchParams.get('state')).toBe('in-progress');
     // AN-030: no operation takes a user id: the summary is asked without any parameter
     expect([...api.requests('/api/analytics/me/summary')[0]!.searchParams.keys()]).toEqual([]);
+  });
+});
+
+// PV-4, CRS-030: "Moje kurzy" – published courses with a chapter the student may read, asked as `visible=true`.
+describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
+  it('the first five visible courses with their chapters and a link, and all of them counted', async () => {
+    answers.courses = () =>
+      json(
+        page(
+          [1, 2, 3, 4, 5].map((i) => course(`k${i}`, `Kurz ${i}`)),
+          7,
+        ),
+      );
+    renderDashboard();
+    const courses = block('courses.title');
+    const link = await within(courses).findByRole('link', {
+      name: t('linkLabel', { action: t('courses.open'), name: 'Kurz 1' }),
+    });
+    expect(link.getAttribute('href')).toBe('/chapters/kurzy/k1');
+    expect(within(courses).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(courses).getAllByText(t('courses.chapters', { count: 2 }))).toHaveLength(5);
+    expect(within(courses).queryByText(t('courses.published'))).toBeNull();
+    expect(
+      within(courses)
+        .getByRole('link', { name: t('courses.all', { count: 7 }) })
+        .getAttribute('href'),
+    ).toBe('/chapters/kurzy');
+    const asked = api.requests('/api/courses')[0]!;
+    expect(asked.searchParams.get('visible')).toBe('true');
+    expect(asked.searchParams.get('size')).toBe('5');
+  });
+
+  it('no course yet: an empty state; a failure is its own error with a retry', async () => {
+    renderDashboard();
+    expect(await within(block('courses.title')).findByText(t('courses.empty'))).toBeTruthy();
+    cleanup();
+    answers.courses = () => problem(500);
+    renderDashboard();
+    const failed = await within(block('courses.title')).findByRole('alert');
+    expect(failed.textContent).toContain(t('error.title', { title: t('courses.title') }));
+    answers.courses = () => json(page([course('k1', 'Mozek')]));
+    fireEvent.click(within(block('courses.title')).getByRole('button', { name: t('error.retry') }));
+    expect(await within(block('courses.title')).findByText('Mozek')).toBeTruthy();
   });
 });
 

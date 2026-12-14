@@ -18,6 +18,7 @@ import { useViewer } from '../common/viewer';
 import links from '../common/links.module.css';
 import { hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { ChangeOwner } from './ChangeOwner';
+import NextInCourse from './NextInCourse';
 import { Scene } from './Scene';
 import { searchQuery } from './search';
 import { readingSteps, resumeStepId, stepIndexOf, type ReadingStep } from './steps';
@@ -48,6 +49,12 @@ const ReachPanel = lazy(() => import('./ReachPanel')); // AN-5, same audience
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
 /** A chapter that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
+/** The query with `?podkapitola=` set to `stepId`; the other params (`?kurz=` of a course, PV-4) stay. */
+const withStep = (params: URLSearchParams, stepId: string) => {
+  const next = new URLSearchParams(params);
+  next.set(SUBCHAPTER_PARAM, stepId);
+  return next.toString();
+};
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** `/chapters/:chapterId`: reading a chapter (#25, #48, #50, boards KDetail, KStavy, KDetailMobil). */
@@ -176,7 +183,7 @@ function Resume({
     return (
       <Page title={t('reader.title')}>
         <Skeleton label={t('reader.loading')} rows={6} variant="text" />
-        <Navigate replace to={{ search: `?${SUBCHAPTER_PARAM}=${encodeURIComponent(target)}` }} />
+        <Navigate replace to={{ search: `?${withStep(params, target)}` }} />
       </Page>
     );
   return <Reading {...props} />;
@@ -534,6 +541,9 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
             </section>
           ) : null}
         </div>
+        {chapter.id && current === steps.length - 1 ? (
+          <NextInCourse chapterId={chapter.id} basePath={basePath} />
+        ) : null}
         {chapter.id && chapter.state === 'published' ? (
           <Suspense fallback={null}>
             <QuizSection chapterId={chapter.id} />

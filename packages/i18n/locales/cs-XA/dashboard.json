@@ -81,5 +81,16 @@
     "hint": "⟦ÓÓťážkáá óďkáážůjěě ňá móóďěl ňěěbó óóblášť, kťěěřá šěě žměňíílá ňěěbó ůůž ňěěěxíšťůůjě.⟧",
     "fix": "⟦ÓÓpřávííť⟧"
   },
-  "linkLabel": "⟦{action}: {name}⟧"
+  "linkLabel": "⟦{action}: {name}⟧",
+  "courses": {
+    "title": "⟦Móójě kůůřžý⟧",
+    "empty": "⟦Žááťím ňěěmáťěě žáďňýý kůřž. ÓÓbjěvíí šě ťůů, jákmíílě váám ůčííťěl žpřííšťůpňíí ňěkťěěřóůů jěhóó kápííťólůů.⟧",
+    "emptyTeacher": "⟦Žááťím ňěěvlášťňííťě žááďňý kůůřž.⟧",
+    "create": "⟦Žáálóžííť kůřž⟧",
+    "chapters": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
+    "published": "⟦Půůblíkóóváňóó⟧",
+    "draft": "⟦Kóóňčěpť⟧",
+    "open": "⟦ÓÓťěvřííť⟧",
+    "all": "⟦Všěěčhňý kůůřžý ({count})⟧"
+  }
 }

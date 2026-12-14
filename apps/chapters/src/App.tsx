@@ -23,6 +23,11 @@ const ChapterEditPage = lazy(() => import('./editor/ChapterEditorPage').then((m)
 const GroupListPage = lazy(() => import('./groups/GroupList').then((m) => ({ default: m.GroupListPage })));
 const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({ default: m.GroupDetailPage })));
 const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
+// Courses (PV-4): one chunk for the four pages (courses/index.ts).
+const CourseListPage = lazy(() => import('./courses').then((m) => ({ default: m.CourseListPage })));
+const CoursePage = lazy(() => import('./courses').then((m) => ({ default: m.CoursePage })));
+const CourseCreatePage = lazy(() => import('./courses').then((m) => ({ default: m.CourseCreatePage })));
+const CourseEditPage = lazy(() => import('./courses').then((m) => ({ default: m.CourseEditPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
 function Loading({ Page }: RemoteAppProps) {
@@ -85,6 +90,18 @@ export default function ChaptersApp(props: RemoteAppProps) {
           element={<ManageGuard {...props}>{lazyPage(<GroupDetailPage {...props} />)}</ManageGuard>}
         />
         <Route path={routes.join.path} element={lazyPage(<JoinPage {...props} />)} />
+        <Route path={routes.courses.path} element={lazyPage(<CourseListPage {...props} />)} />
+        <Route
+          path={routes.courseCreate.path}
+          element={
+            <RequireRole role={routes.courseCreate.role}>{lazyPage(<CourseCreatePage {...props} />)}</RequireRole>
+          }
+        />
+        <Route path={routes.course.path} element={lazyPage(<CoursePage {...props} />)} />
+        <Route
+          path={routes.courseEdit.path}
+          element={<ManageGuard {...props}>{lazyPage(<CourseEditPage {...props} />)}</ManageGuard>}
+        />
         <Route path={routes.detail.path} element={lazyPage(<ChapterReaderPage {...props} />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>

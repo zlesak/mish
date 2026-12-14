@@ -87,6 +87,7 @@
     },
     "create": "Vytvořit kapitolu",
     "groups": "Skupiny",
+    "courses": "Kurzy",
     "joinByCode": "Zapsat se kódem"
   },
   "reader": {
@@ -135,6 +136,13 @@
       "label": "Podkapitoly kapitoly",
       "previous": "← Předchozí podkapitola",
       "next": "Další podkapitola →"
+    },
+    "course": {
+      "label": "Kurz {name}",
+      "position": "Kapitola {position} z {total} v kurzu",
+      "next": "Další kapitola: {name}",
+      "end": "Toto je poslední kapitola kurzu.",
+      "back": "Zpět na kurz"
     },
     "edit": "Upravit kapitolu",
     "quizzes": {

@@ -3,6 +3,7 @@ import type { QuickChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
 import actions from '../layout/actions.module.css';
 import { Block, blockState, ButtonLink, Item } from './Block';
+import { CoursesBlock } from './CoursesBlock';
 import { limits, useQuizOverview, useTeacherData } from './data';
 import styles from './Dashboard.module.css';
 import { links } from './links';
@@ -70,8 +71,8 @@ const draftOf = (kind: Draft['kind'], e: QuickChapter | QuickQuiz): Draft => ({
 });
 
 /**
- * The teacher's overview (NAV-005, QZ-047, R55): at most 7 calls, three blocks, each with its own state. The quick
- * actions (`TeacherActions`) sit in the page header, to the right of the greeting.
+ * The teacher's overview (NAV-005, QZ-047, R55): at most 8 calls, four blocks ("Moje kurzy", PV-4, the last), each
+ * with its own state. The quick actions (`TeacherActions`) sit in the page header, to the right of the greeting.
  */
 export function TeacherDashboard() {
   const { t } = useTranslation('dashboard');
@@ -190,6 +191,8 @@ export function TeacherDashboard() {
           </ul>
         )}
       </Block>
+
+      <CoursesBlock query={q.courses} teacher />
     </div>
   );
 }

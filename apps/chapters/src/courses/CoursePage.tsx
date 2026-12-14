@@ -1,0 +1,213 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
+import { listChapterReadingProgress, type ReadingChapter } from '@mish/api-client/chapters';
+import { useGetCourse, type Course, type CourseChapter } from '@mish/api-client/courses';
+import { useTranslation } from '@mish/i18n';
+import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { Button } from '@mish/ui/button';
+import { EmptyState } from '@mish/ui/empty-state';
+import { Skeleton } from '@mish/ui/skeleton';
+import { StatusBadge } from '@mish/ui/status-badge';
+import { rememberCourse } from '../common/course-context';
+import { useProblemText } from '../common/problem';
+import { SignedIn } from '../common/SignedIn';
+import { hrefs } from '../routes';
+import links from '../common/links.module.css';
+import { isCourseMissing, useCourseManager } from './manage';
+import styles from './courses.module.css';
+
+/** Reading-progress pages read to find the course's chapters (20 rows each, newest visit first; R55-like cap). */
+const PROGRESS_PAGES = 5;
+const PROGRESS_SIZE = 20;
+
+type Progress = ReadonlyMap<string, { read: number; total: number }>;
+
+/**
+ * The reader's progress in the course's chapters, from the listing of chapters they have started (newest first): read
+ * page by page until every chapter of the course is found or {@link PROGRESS_PAGES} pages are read. A chapter not
+ * found is "not started". A failure just leaves the progress out.
+ */
+function useCourseProgress(course: Course | undefined) {
+  const ids = (course?.chapters ?? []).map((c) => c.chapterId);
+  return useQuery({
+    queryKey: ['course-progress', course?.id, ids],
+    enabled: ids.length > 0,
+    retry: false,
+    queryFn: async ({ signal }): Promise<Progress> => {
+      const wanted = new Set(ids);
+      const found = new Map<string, { read: number; total: number }>();
+      for (let page = 0; page < PROGRESS_PAGES; page += 1) {
+        const result = await listChapterReadingProgress({ page, size: PROGRESS_SIZE }, { signal });
+        result.elements.forEach((entry: ReadingChapter) => {
+          const id = entry.chapter.id;
+          if (id && wanted.has(id))
+            found.set(id, { read: entry.progress.readSubchapterIds.length, total: entry.subchapterCount });
+        });
+        if (found.size === wanted.size || (page + 1) * PROGRESS_SIZE >= result.total) break;
+      }
+      return found;
+    },
+  });
+}
+
+/** `/chapters/kurzy/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
+export function CoursePage(props: RemoteAppProps) {
+  const { t } = useTranslation('courses');
+  return (
+    <SignedIn Page={props.Page} title={t('page.title')}>
+      <Loader {...props} />
+    </SignedIn>
+  );
+}
+
+function Loader(props: RemoteAppProps) {
+  const { Page, basePath } = props;
+  const { t } = useTranslation('courses');
+  const problemText = useProblemText();
+  const { courseId = '' } = useParams();
+  const query = useGetCourse(courseId, {
+    query: { retry: (count, error) => !isCourseMissing(error) && count < 2 },
+  });
+  if (query.isPending)
+    return (
+      <Page title={t('page.title')}>
+        <Skeleton label={t('page.loading')} rows={5} />
+      </Page>
+    );
+  if (query.isError) {
+    // A draft, a course without a chapter the student may read, or no course at all: one page (D7, CRS-006).
+    const missing = isCourseMissing(query.error);
+    return (
+      <Page title={t('page.errorTitle')}>
+        <div className={styles.page}>
+          <p>{missing ? t('page.missing') : problemText(query.error)}</p>
+          <div className={styles.actions}>
+            <Link className={links.primaryLink} to={hrefs.courses(basePath)}>
+              {t('page.backToList')}
+            </Link>
+            {missing ? null : (
+              <Button variant="secondary" onPress={() => void query.refetch()}>
+                {t('retry')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </Page>
+    );
+  }
+  return <Overview {...props} course={query.data} />;
+}
+
+function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course }) {
+  const { t } = useTranslation('courses');
+  const canManage = useCourseManager()(course);
+  const progress = useCourseProgress(course);
+  const courseId = course.id ?? '';
+  const chapters = (course.chapters ?? []).filter((c) => c.accessible);
+  const done = (c: CourseChapter) => {
+    const p = progress.data?.get(c.chapterId);
+    return p !== undefined && p.total > 0 && p.read >= p.total;
+  };
+  const readCount = chapters.filter(done).length;
+  // "Začít" / "Pokračovat": the first chapter not read through yet (all read: the first one again).
+  const resume = chapters.find((c) => !done(c)) ?? chapters[0];
+  const started = progress.data !== undefined && progress.data.size > 0;
+  const status = (c: CourseChapter) => {
+    const p = progress.data?.get(c.chapterId);
+    if (!p) return t('page.notStarted');
+    if (done(c)) return t('page.read');
+    return t('page.reading', { read: p.read, total: p.total });
+  };
+  const open = (chapterId: string) => rememberCourse(chapterId, courseId);
+
+  return (
+    <Page
+      title={course.name || t('common.unnamed')}
+      {...(canManage && courseId
+        ? {
+            actions: (
+              <Link className={links.quietLink} to={hrefs.courseEdit(basePath, courseId)}>
+                {t('page.edit')}
+              </Link>
+            ),
+          }
+        : {})}
+    >
+      <div className={styles.page}>
+        {course.description ? <p className={styles.intro}>{course.description}</p> : null}
+        <p className={styles.meta}>
+          {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+          <span>{t('page.count', { count: chapters.length })}</span>
+          {progress.data && chapters.length > 0 ? (
+            <span>{t('page.progress', { read: readCount, total: chapters.length })}</span>
+          ) : null}
+        </p>
+        {chapters.length === 0 ? (
+          <EmptyState
+            title={t('page.empty.title')}
+            description={canManage ? t('page.empty.teacher') : t('page.empty.text')}
+            {...(canManage && courseId
+              ? {
+                  action: (
+                    <Link className={links.primaryLink} to={hrefs.courseEdit(basePath, courseId)}>
+                      {t('page.edit')}
+                    </Link>
+                  ),
+                }
+              : {})}
+          />
+        ) : (
+          <>
+            {resume ? (
+              <p>
+                <Link
+                  className={links.primaryLink}
+                  to={hrefs.chapterInCourse(basePath, resume.chapterId, courseId)}
+                  onClick={() => open(resume.chapterId)}
+                >
+                  {started
+                    ? t('page.continue', { name: resume.name.trim() || t('common.unnamed') })
+                    : t('page.start', { name: resume.name.trim() || t('common.unnamed') })}
+                </Link>
+              </p>
+            ) : null}
+            <ol className={styles.chapterList} aria-label={t('page.chapters')}>
+              {chapters.map((c, index) => (
+                <li key={c.chapterId} className={styles.row}>
+                  <span className={styles.position}>{index + 1}.</span>
+                  <div className={styles.main}>
+                    <p className={styles.rowTitle}>
+                      <Link
+                        to={hrefs.chapterInCourse(basePath, c.chapterId, courseId)}
+                        onClick={() => open(c.chapterId)}
+                      >
+                        {c.name.trim() || t('common.unnamed')}
+                      </Link>
+                    </p>
+                    <p className={styles.meta}>
+                      {progress.data ? <span>{status(c)}</span> : null}
+                      {canManage && c.state === 'draft' ? (
+                        <StatusBadge tone="neutral" label={t('state.draft')} />
+                      ) : null}
+                      {canManage && !c.ownedByCourseOwner ? (
+                        <StatusBadge tone="info" label={t('foreign.badge')} />
+                      ) : null}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {canManage && chapters.some((c) => !c.ownedByCourseOwner) ? (
+              <p className={styles.muted}>{t('foreign.help')}</p>
+            ) : null}
+          </>
+        )}
+        <p className={styles.back}>
+          <Link className={links.quietLink} to={hrefs.courses(basePath)}>
+            {t('page.backToList')}
+          </Link>
+        </p>
+      </div>
+    </Page>
+  );
+}

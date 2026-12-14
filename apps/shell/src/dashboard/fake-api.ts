@@ -147,3 +147,14 @@ export const studySummary = (over: Record<string, unknown> = {}) => ({
   quizAverages: [],
   ...over,
 });
+
+/** A course of `listCourses` (docs/api/course.yaml; the listing may leave `chapters` out). */
+export const course = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  state: 'published',
+  ownerIds: ['alice-sub'],
+  chapterIds: ['c1', 'c2'],
+  version: 1,
+  ...over,
+});

@@ -143,8 +143,8 @@ test(
   },
 );
 
-// V11-10 (R54, R55): the overview after sign-in is a role route, so the visitor test above skips it. Student (five calls)
-// and teacher (seven) on the seeded stack; the blocks keep their height while they load, so CLS stays under 0.1.
+// V11-10 (R54, R55): the overview after sign-in is a role route, so the visitor test above skips it. Student (seven calls
+// with "Moje studium" and "Moje kurzy") and teacher (eight) on the seeded stack; the blocks keep their height while they load, so CLS stays under 0.1.
 test(
   'the overview /prehled signed in: LCP < 2.5 s and CLS <= 0.1 at p75 (student and teacher)',
   { tag: ['@perf', '@stack'] },

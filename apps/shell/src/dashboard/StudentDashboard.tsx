@@ -5,6 +5,7 @@ import type { ReadingChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
 import { StudyBlock, useMyStudy } from '../profile/MyStudy';
 import { Block, blockState, ButtonLink, Item } from './Block';
+import { CoursesBlock } from './CoursesBlock';
 import { limits, useStudentData } from './data';
 import styles from './Dashboard.module.css';
 import { links } from './links';
@@ -102,14 +103,15 @@ function QuizItem({ quiz }: { quiz: QuickQuiz }) {
 
 /**
  * The student's overview (NAV-005, R55): five calls, four blocks, each with its own state – and a sixth call for "Moje
- * studium" (AN-6), for a student only (an admin has no learning records, AN-012, and keeps five calls).
+ * studium" (AN-6) and a seventh for "Moje kurzy" (PV-4), for a student only (an admin has no learning records, AN-012,
+ * reads every course, and keeps five calls).
  */
 export function StudentDashboard() {
   const { t } = useTranslation('dashboard');
   const format = useFormat();
   const { hasRole } = useAuth();
   const learner = !hasRole('admin');
-  const q = useStudentData();
+  const q = useStudentData(learner);
   const myStudy = useMyStudy(learner);
 
   const reading = blockState([q.reading], () =>
@@ -166,6 +168,8 @@ export function StudentDashboard() {
           </ul>
         )}
       </Block>
+
+      {learner ? <CoursesBlock query={q.courses} teacher={false} /> : null}
 
       <Block
         title={t('todo.title')}

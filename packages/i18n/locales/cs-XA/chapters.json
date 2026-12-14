@@ -87,6 +87,7 @@
     },
     "create": "⟦Výýťvóřííť kápííťólůů⟧",
     "groups": "⟦Škůůpíňýý⟧",
+    "courses": "⟦Kůůřžý⟧",
     "joinByCode": "⟦Žáápšáť šěě kóďěěm⟧"
   },
   "reader": {
@@ -135,6 +136,13 @@
       "label": "⟦Póóďkápííťólýý kápííťólýý⟧",
       "previous": "⟦← Přěěďčhóžíí póďkáápíťóólá⟧",
       "next": "⟦Ďáálší póóďkápííťóláá →⟧"
+    },
+    "course": {
+      "label": "⟦Kůůřž {name}⟧",
+      "position": "⟦Káápíťóólá {position} ž {total} v kůůřžů⟧",
+      "next": "⟦Ďáálší káápíťóólá: {name}⟧",
+      "end": "⟦Ťóóťó jěě póšlěěďňí káápíťóólá kůůřžů.⟧",
+      "back": "⟦Žpěěť ňá kůůřž⟧"
     },
     "edit": "⟦ŮŮpřávííť kápííťólůů⟧",
     "quizzes": {

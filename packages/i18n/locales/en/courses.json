@@ -1,0 +1,200 @@
+{
+  "common": {
+    "unnamed": "Untitled"
+  },
+  "retry": "Try again",
+  "state": {
+    "draft": "Draft",
+    "published": "Published"
+  },
+  "foreign": {
+    "badge": "Granted by the chapter's owner",
+    "help": "A course grant applies only to chapters of the course's owners. Another teacher's chapter is granted to students by its owner; whoever has no access to it does not see it in the course."
+  },
+  "list": {
+    "title": "Courses",
+    "mine": "My courses",
+    "create": "New course",
+    "introTeacher": "A course puts chapters in order and offers readers the \"Next chapter\". You grant a course at once; it does not copy chapters.",
+    "introStudent": "Courses with chapters you can read. You read the chapters in the course's order.",
+    "scope": {
+      "label": "Which courses",
+      "mine": "My courses",
+      "all": "All courses"
+    },
+    "loading": "Loading courses",
+    "error": "The courses could not be loaded",
+    "empty": {
+      "teacherTitle": "There is no course yet",
+      "teacherText": "Create a course, add chapters to it and put them in order.",
+      "studentTitle": "You have no course yet",
+      "studentText": "A course shows up here once a teacher grants you one of its chapters."
+    },
+    "chapters": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "own": "You own it",
+    "edit": "Edit",
+    "editLabel": "Edit course {name}",
+    "range": "{from}–{to} of {total}",
+    "pagination": {
+      "label": "Pages of courses",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {page}"
+    },
+    "back": "Back to chapters"
+  },
+  "page": {
+    "title": "Course",
+    "loading": "Loading the course",
+    "errorTitle": "The course is not available",
+    "missing": "This course does not exist, or you have no access to it.",
+    "backToList": "Back to courses",
+    "edit": "Edit course",
+    "count": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "progress": "Read {read} of {total}",
+    "empty": {
+      "title": "The course has no chapters yet",
+      "teacher": "Add chapters to the course and put them in order.",
+      "text": "The teacher has not added any chapter to the course yet."
+    },
+    "continue": "Continue: {name}",
+    "start": "Start: {name}",
+    "chapters": "Chapters of the course",
+    "notStarted": "Not started",
+    "read": "Read",
+    "reading": "Read {read} of {total}"
+  },
+  "editor": {
+    "createTitle": "New course",
+    "editTitle": "Edit course",
+    "notAllowed": "This course is edited by its owner or an administrator.",
+    "nameRequired": "Fill in the course's name.",
+    "created": "The course is created as a draft",
+    "saved": "The course is saved",
+    "conflict": "Someone else changed the course meanwhile. The fields now show their version; check them and save again.",
+    "basics": "Course",
+    "name": "Name",
+    "description": "Description",
+    "state": "State",
+    "stateHelp": "A published course is seen by students who may read at least one of its chapters.",
+    "draftNote": "A new course is a draft; you can publish it after saving.",
+    "chapters": {
+      "title": "Chapters of the course ({count})",
+      "add": "Add a chapter",
+      "full": "A course has at most {max} chapters.",
+      "empty": "The course has no chapter yet.",
+      "help": "Change the order by dragging, with the Up and Down buttons, or with Alt+Up arrow and Alt+Down arrow. The order is saved with the course.",
+      "list": "Chapters of the course in order",
+      "moved": "Chapter {name} is now at position {position} of {total}.",
+      "removed": "Chapter {name} is removed from the course.",
+      "up": "Move {name} up",
+      "upShort": "Up",
+      "down": "Move {name} down",
+      "downShort": "Down",
+      "remove": "Remove {name} from the course",
+      "removeShort": "Remove"
+    },
+    "pending": "Saving",
+    "save": "Save course",
+    "create": "Create course",
+    "open": "View course",
+    "cancel": "Cancel",
+    "delete": {
+      "button": "Delete course",
+      "title": "Delete the course?",
+      "text": "Course {name} is deleted with its grants. The chapters stay, and so do their own grants.",
+      "close": "Close",
+      "cancel": "Keep",
+      "confirm": "Delete",
+      "pending": "Deleting",
+      "done": "The course is deleted"
+    }
+  },
+  "errors": {
+    "LAST_OWNER": "A course needs at least one owner.",
+    "CHAPTER_NOT_FOUND": "Chapter {name} no longer exists, or you may not read it. Remove it from the course.",
+    "OWNER_NOT_TEACHER": "{name} is not a teacher, so they cannot own the course.",
+    "ACCESS_GRANT_LIMIT": "A course has at most {max} grants. Remove the ones you do not need."
+  },
+  "owners": {
+    "title": "Owners",
+    "help": "Owners edit and grant the course. A course needs at least one owner.",
+    "list": "Owners of the course",
+    "you": "{name} (you)",
+    "unknown": "Teacher …{tail}",
+    "remove": "Remove owner {name}",
+    "removeShort": "Remove",
+    "lastNote": "The last owner cannot be removed.",
+    "add": "Add a co-owner",
+    "picker": {
+      "title": "Add a co-owner",
+      "search": "Teacher's name or login",
+      "pick": "Add",
+      "list": "Teachers found",
+      "count": "{count, plural, =0 {No teacher} one {# teacher} other {# teachers}}",
+      "short": {
+        "title": "Type at least 3 characters",
+        "text": "The search looks at names and logins."
+      },
+      "empty": {
+        "title": "No teacher matches",
+        "text": "Try another name or login."
+      },
+      "hint": "Only teachers who have signed in to the application are offered."
+    }
+  },
+  "picker": {
+    "title": "Add a chapter to the course",
+    "close": "Close",
+    "search": "Chapter name",
+    "cancel": "Cancel",
+    "pick": "Add",
+    "list": "Chapters",
+    "count": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "error": "The chapters could not be loaded",
+    "empty": {
+      "title": "No chapter matches",
+      "text": "Try another name. Chapters already in the course are not offered."
+    },
+    "hint": "A chapter is not copied into the course; its changes show in every course."
+  },
+  "access": {
+    "title": "Course access",
+    "intro": "A course grant is written into the chapters of the course's owners, also the ones added later. Another teacher's chapter is granted by its owner.",
+    "loading": "Loading grants",
+    "error": "The grants could not be loaded",
+    "list": "Grants of the course",
+    "empty": {
+      "title": "You do not grant the course to anyone yet",
+      "text": "The chapters are read by those the chapters themselves are granted to."
+    },
+    "byAdmin": "Made by an administrator: applies to every chapter of the course",
+    "add": "Add a grant",
+    "delay": "A change reaches the chapters within a few seconds.",
+    "target": {
+      "all": "All signed-in users",
+      "group": "Group {name}",
+      "groupHidden": "Group (not one of yours)",
+      "user": "Student {name}",
+      "userUnknown": "Student …{tail}"
+    },
+    "interval": {
+      "always": "No limit",
+      "range": "From {from} to {to}",
+      "from": "From {from}",
+      "to": "Until {to}"
+    },
+    "remove": {
+      "button": "Remove",
+      "label": "Remove grant: {target}",
+      "title": "Remove the course grant?",
+      "target": "Grant: {target}",
+      "text": "The course's chapters lose the grant they inherited from it. Their own grants stay.",
+      "close": "Close",
+      "cancel": "Keep",
+      "confirm": "Remove",
+      "pending": "Removing",
+      "done": "The grant is removed"
+    }
+  }
+}

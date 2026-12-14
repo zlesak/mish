@@ -102,8 +102,9 @@ Given(
   },
 );
 
-Then('vidí čtyři bloky přehledu studenta a žádný blok učitele', async ({ page }) => {
-  for (const key of ['reading', 'todo', 'results', 'news']) await expect(block(page, key)).toBeVisible();
+Then('vidí bloky přehledu studenta včetně Moje kurzy a žádný blok učitele', async ({ page }) => {
+  // PV-4: "Moje kurzy" (a block of its own, empty state when no course).
+  for (const key of ['reading', 'todo', 'results', 'news', 'courses']) await expect(block(page, key)).toBeVisible();
   await expect(actionsGroup(page)).toHaveCount(0);
   for (const key of ['drafts', 'submitted', 'attention'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
@@ -190,10 +191,10 @@ Given(
   },
 );
 
-Then('vidí rychlé akce a tři bloky přehledu učitele a žádný blok studenta', async ({ page }) => {
-  // "Rychlé akce" are a group of links in the page header (not a block); the three blocks are regions.
+Then('vidí rychlé akce a čtyři bloky přehledu učitele včetně Moje kurzy a žádný blok studenta', async ({ page }) => {
+  // "Rychlé akce" are a group of links in the page header (not a block); the four blocks are regions ("Moje kurzy", PV-4).
   await expect(actionsGroup(page)).toBeVisible();
-  for (const key of ['drafts', 'submitted', 'attention']) await expect(block(page, key)).toBeVisible();
+  for (const key of ['drafts', 'submitted', 'attention', 'courses']) await expect(block(page, key)).toBeVisible();
   for (const key of ['reading', 'todo', 'results', 'news'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
 });
