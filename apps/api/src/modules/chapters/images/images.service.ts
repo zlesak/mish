@@ -28,6 +28,7 @@ import {
 import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
+import { chaptersHoldingInHistory, HISTORY_HOLDERS_BATCH } from '../versions/versions';
 import {
   MAX_UNUSED_IMAGES_PER_UPLOADER,
   MAX_UPLOAD_BYTES,
@@ -150,6 +151,34 @@ export class ImagesService {
       .collection<ChapterDocument>(CHAPTERS_COLLECTION)
       .countDocuments({ $and: [access, { _id: { $in: image.chapterIds } }] }, { limit: 1 });
     return found > 0;
+  }
+
+  /**
+   * getChapterImage (matrix condition `image-chapter-access`): `canRead`, or (#347, CH-044) a live version of
+   * a chapter whose history the caller may read (`chapter.read-history`: the owner, the admin) holds the image, so the
+   * history preview shows it. Nobody gains content: that caller can read the version itself. The chapter save keeps
+   * `canRead` (CH-033); a restore has its own bypass for its version's images.
+   */
+  async canDownload(image: ChapterImageDocument, principal: Principal): Promise<boolean> {
+    if (await this.canRead(image, { sub: principal.sub, principal })) return true;
+    // Who may read any history at all first: a student (no cell) costs no versions query.
+    const pending = pendingFilterFor(this.matrix, 'getChapterVersion', principal);
+    const groupIds = filterNeedsGroups(pending) ? await this.groups.groupIdsOf(principal.sub) : [];
+    const history = readFilter(pending, principal, groupIds, new Date());
+    if (history === null) return false;
+    const chapters = this.db.collection<ChapterDocument>(CHAPTERS_COLLECTION);
+    const batch = new Set<string>();
+    const permitted = async (): Promise<boolean> => {
+      const ids = [...batch];
+      batch.clear();
+      return (await chapters.findOne({ $and: [history, { _id: { $in: ids } }] }, { projection: { _id: 1 } })) !== null;
+    };
+    // Stops at the first batch with a chapter whose history the caller may read (the cursor is closed on return).
+    for await (const { chapterId } of chaptersHoldingInHistory(this.db, image._id)) {
+      batch.add(chapterId);
+      if (batch.size >= HISTORY_HOLDERS_BATCH && (await permitted())) return true;
+    }
+    return batch.size > 0 && (await permitted());
   }
 
   // ------------------------------------------------------------------------------------------------------- upload

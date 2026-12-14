@@ -12,6 +12,7 @@ import { loadMatrix } from './matrix';
 const matrix = loadMatrix(path.join(REPO_ROOT, 'docs/security/permissions.yaml'));
 const raw = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/security/permissions.yaml'), 'utf8')) as {
   questions: Record<string, unknown>;
+  conditions: Record<string, { description: string }>;
   objects: Record<string, { actions: Record<string, { operations: string[]; contractGap?: string }> }>;
 };
 
@@ -200,6 +201,34 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
       if (!foreign.ok) expect(foreign.error.code).toBe('NOT_PERMITTED');
       expect(decide(matrix, [action], carol, { ownerId: 'dana' }).ok, action).toBe(true);
     }
+  });
+
+  it('#347 (CH-044): an image a readable history holds is readable through image-chapter-access, nothing wider', () => {
+    // The module evaluates the extension with the pending filter of getChapterVersion (chapter.read-history), so the
+    // image follows exactly who may read the history: the owner and the admin, never another teacher or a student.
+    expect(matrix.operations.get('getChapterVersion')).toEqual(['chapter.read-history']);
+    expect(raw.conditions['image-chapter-access']?.description).toContain('chapter.read-history');
+    expect(raw.objects['chapter']?.actions['read-image']?.operations).toEqual(['getChapterImage']);
+    for (const role of ['student', 'teacher', 'admin'] as const) {
+      expect(matrix.actions.get('chapter.read-image')?.cells[role], role).toMatchObject({
+        effect: 'allow',
+        when: ['image-chapter-access'],
+      });
+      expect(matrix.actions.get('chapter.read-image-hidden')?.cells[role], role).toMatchObject({
+        effect: 'deny',
+        when: ['not-image-chapter-access'],
+        denyAs: 404,
+      });
+    }
+    const actions = matrix.operations.get('getChapterImage') ?? [];
+    const without = { conditions: { 'image-chapter-access': false, 'not-image-chapter-access': true } };
+    for (const who of [alice, bart, admin]) {
+      const denied = decide(matrix, actions, who, without);
+      expect(denied.ok).toBe(false);
+      if (!denied.ok) expect(denied.error.code).toBe('NOT_FOUND');
+    }
+    const withAccess = { conditions: { 'image-chapter-access': true, 'not-image-chapter-access': false } };
+    expect(decide(matrix, actions, admin, withAccess).ok).toBe(true);
   });
 
   it('R90: the selection heatmap only for the model owner and the admin; no student cell, another teacher 403', () => {

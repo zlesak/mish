@@ -168,7 +168,10 @@ conditions:
   image-chapter-access:
     description: >-
       Obrázek kapitoly používá aspoň jedna kapitola, kterou přihlášený smí číst (chapter-readable), nebo ho
-      přihlášený nahrál a žádná kapitola ho zatím nepoužívá (editor před uložením kapitoly; ADR 0007 R58, FILE-026).
+      přihlášený nahrál a žádná kapitola ho zatím nepoužívá (editor před uložením kapitoly; ADR 0007 R58, FILE-026),
+      nebo (#347, CH-044) ho drží živá verze historie kapitoly, jejíž historii přihlášený smí číst
+      (chapter.read-history: vlastník a správce), aby náhled staré verze obrázek ukázal. Uložení kapitoly (CH-033)
+      tuto třetí možnost nepoužívá.
   not-image-chapter-access:
     description: Opak image-chapter-access (obrázek je pro přihlášeného jako neexistující, D7, S1).
   attempt-snapshot:
@@ -414,8 +417,10 @@ objects:
           admin:   { effect: allow, when: [image-chapter-access] }
         note: >-
           Přístup k obrázku = přístup ke kapitole, která ho používá (stejný accessGrantFilter, po V11-7 se skupinami);
-          učitel tak vidí obrázky všech kapitol (ADR 0005 R35). Implementuje V11-5.
-        change: Nové ve v1.1.
+          učitel tak vidí obrázky všech kapitol (ADR 0005 R35). Implementuje V11-5. Od #347 i obrázek, který drží jen
+          historie kapitoly, kterou smí číst podle chapter.read-history (vlastník, správce; CH-044): nikdo tím nezíská
+          nový obsah, verzi samotnou už číst smí.
+        change: Nové ve v1.1; po v1 (#347) rozšířeno o obrázky z čitelné historie.
       read-image-hidden:
         operations: [getChapterImage]
         basis: [D7, FILE-026, S1]

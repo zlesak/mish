@@ -6,7 +6,7 @@ import { ImagesService } from './images.service';
 
 /**
  * checkOrder step "load" for getChapterImage: the image record and the matrix condition `image-chapter-access`
- * (FILE-026) with its opposite. Without access the matrix denies as 404 (`chapter.read-image-hidden`), the same answer
+ * (FILE-026, and since #347 an image a readable chapter history holds) with its opposite. Without access the matrix denies as 404 (`chapter.read-image-hidden`), the same answer
  * as for an id that does not exist (D7, S1): the id in the URL tells a caller nothing.
  */
 @Injectable()
@@ -22,7 +22,7 @@ export class ImageLoader implements ResourceLoader {
     if (!isImageId(id)) return undefined;
     const image = await this.images.get(id);
     if (image === null) return undefined;
-    const access = await this.images.canRead(image, { sub: principal.sub, principal });
+    const access = await this.images.canDownload(image, principal);
     return {
       entity: image,
       ownerId: image.uploaderId,

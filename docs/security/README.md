@@ -158,7 +158,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 - *vlastní zápis* (`enrolled-self`) – zápis se týká uživatele nebo jeho skupiny
 - *čte kapitolu* (`chapter-readable`) – uživatel smí kapitolu číst (jako `getChapter`)
 - *nečte kapitolu* (`not-chapter-readable`) – opak `chapter-readable`
-- *čte kapitolu s obrázkem* (`image-chapter-access`) – obrázek je v kapitole, kterou uživatel smí číst, nebo ho nahrál a zatím není v žádné
+- *čte kapitolu s obrázkem* (`image-chapter-access`) – obrázek je v kapitole, kterou uživatel smí číst, nebo ho drží živá verze kapitoly,
+  jejíž historii smí číst (`chapter.read-history`, #347, CH-044), nebo ho nahrál a zatím není v žádné
 - *nečte kapitolu s obrázkem* (`not-image-chapter-access`) – opak `image-chapter-access`
 - *snímek pokusu* (`attempt-snapshot`) – soubor staršího stromu modelu je ve snímku pokusu nebo výsledku uživatele
 - *spustil ji* (`initiator`) – uživatel operaci spustil

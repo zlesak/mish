@@ -1,4 +1,4 @@
-import type { ClientSession, Collection, Db } from 'mongodb';
+import type { ClientSession, Collection, Db, FindCursor } from 'mongodb';
 import type { ChapterDocument } from '../chapter';
 import {
   CHAPTER_VERSIONS_COLLECTION,
@@ -93,3 +93,16 @@ export async function imagesHeldByHistory(db: Db, imageIds: readonly string[], n
   const held = await versionsCollection(db).distinct('imageIds', { imageIds: { $in: [...imageIds] }, ...live(now) });
   return new Set(held as string[]);
 }
+
+/**
+ * #347 (CH-044): the chapter of each live version holding the image, on the `imageIds` index (hinted), with only
+ * `chapterId` sent back. A cursor, so the caller stops at the first chapter it may read the history of.
+ */
+export function chaptersHoldingInHistory(db: Db, imageId: string, now = new Date()): FindCursor<{ chapterId: string }> {
+  return versionsCollection(db)
+    .find({ imageIds: imageId, ...live(now) }, { hint: 'imageIds', batchSize: HISTORY_HOLDERS_BATCH })
+    .project<{ chapterId: string }>({ _id: 0, chapterId: 1 });
+}
+
+/** How many holders' chapters `canDownload` checks per chapters query (the cursor's batch). */
+export const HISTORY_HOLDERS_BATCH = 100;

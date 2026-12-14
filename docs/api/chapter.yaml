@@ -348,7 +348,9 @@ paths:
       description: |
         **v1.1, implementuje V11-5** ([ADR 0007](../adr/0007-rozsireni-v11.md) R58). Obrázek stáhne ten, kdo smí
         číst aspoň jednu kapitolu, která ho používá (stejná definice přístupu jako `getChapter`, včetně skupin), nebo
-        kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026). Komukoli jinému je obrázek jako neexistující
+        kdo ho nahrál, dokud ho žádná kapitola nepoužívá (FILE-026), nebo (po v1, #347) kdo smí číst historii kapitoly,
+        jejíž živá verze obrázek drží (`chapter.read-history`: vlastník a správce, CH-044), aby ho náhled verze
+        ukázal. Komukoli jinému je obrázek jako neexistující
         (`404`, D7, S1). Jako `downloadModelFile` vyžaduje hlavičku `Authorization`; čtečka ho proto stahuje přes
         `fetch` a ukazuje jako `blob:` URL. Typ odpovědi je uložený typ (`image/png`, `image/jpeg`, `image/webp`),
         nikdy odvozený z požadavku. Obrázky z importu z Moodlu mohou být i `image/gif` a

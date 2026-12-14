@@ -3,7 +3,8 @@ import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { Collection } from 'mongodb';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { defaultFlagValues } from '@mish/flags';
 import {
   loadMatrix,
@@ -37,6 +38,7 @@ import {
   VERSION_TTL_MS,
   type ChapterVersionDocument,
 } from './version';
+import { chaptersHoldingInHistory, HISTORY_HOLDERS_BATCH } from './versions';
 
 // PV-13 (#54, ADR 0009 R92): the version history of a chapter end to end on a Testcontainers Mongo replica set, with
 // the real migrations and the real image store. CH-042 (every save writes the previous state in its transaction, 20
@@ -542,5 +544,157 @@ describe('CH-045: an image used only by the history is not cleaned up; restoring
     expect(await run(25)).toBe(1);
     expect(await images().findOne({ _id: loose })).toBeNull();
     expect(await images().findOne({ _id: held })).not.toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------------- #347 history preview of history-only images
+
+describe('#347 (CH-044): an image only the history holds can be read by whoever may read that history', () => {
+  const image = async (imageId: string, who: () => Promise<Record<string, string>>) =>
+    http()
+      .get(`/api/chapters/images/${imageId}`)
+      .set(await who());
+  const erin = () => auth('erin', ['teacher']);
+  /** alice uploads the image, it is in v1 only; then erin becomes the owner (she never uploaded it). */
+  async function historyOnly(): Promise<{ id: string; kept: string }> {
+    const kept = await uploaded();
+    const id = await create({ content: { blocks: [para('p1', 'Lebka.'), imageBlock('i1', kept)] } });
+    await saved(id, 1, 'Bez obrázku');
+    expect((await images().findOne({ _id: kept }))!.chapterIds).toEqual([]);
+    await chapters().updateOne({ _id: id }, { $set: { ownerId: 'erin' } });
+    return { id, kept };
+  }
+
+  it('the admin and the current owner who did not upload it → 200 with the image', async () => {
+    const { id, kept } = await historyOnly();
+    expect((await getVersion(id, 1, erin)).status).toBe(200);
+    for (const who of [carol, erin]) {
+      const res = await image(kept, who);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.headers['content-type']).toBe('image/png');
+    }
+  });
+
+  it('another teacher who is not the owner → 404 as today (D7), even when the chapter is readable for her (Q10 A)', async () => {
+    const { id, kept } = await historyOnly();
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await dana())
+      ).status,
+    ).toBe(200);
+    const res = await image(kept, dana);
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+  });
+
+  it('a student → 404, even for a published chapter granted to every signed-in user', async () => {
+    const { id, kept } = await historyOnly();
+    await chapters().updateOne(
+      { _id: id },
+      {
+        $set: {
+          state: 'published',
+          accessGrants: [
+            {
+              id: 'g1',
+              target: { type: 'all-authenticated' },
+              validFrom: null,
+              validTo: null,
+              origin: { type: 'direct' },
+              creatorId: 'erin',
+              created: new Date(),
+            },
+          ],
+        },
+      },
+    );
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await bart())
+      ).status,
+    ).toBe(200);
+    // round 2 (DEVCR MINOR-1): no history right at all → no versions query
+    const queried: string[] = [];
+    const spies = (['find', 'findOne', 'distinct', 'countDocuments', 'aggregate'] as const).map((m) => {
+      const original = Collection.prototype[m] as (...args: unknown[]) => unknown;
+      return vi.spyOn(Collection.prototype, m).mockImplementation(function (this: Collection, ...args: unknown[]) {
+        queried.push(`${this.collectionName}.${m}`);
+        return original.apply(this, args);
+      } as never);
+    });
+    let res: request.Response;
+    try {
+      res = await image(kept, bart);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+    expect(queried).toContain(`${CHAPTER_IMAGES_COLLECTION}.findOne`);
+    expect(queried.filter((q) => q.startsWith(`${CHAPTER_VERSIONS_COLLECTION}.`))).toEqual([]);
+  });
+
+  it('an image in no live version → 404 for the admin (unused, and held only by an expired version)', async () => {
+    const loose = await uploaded();
+    expect((await image(loose, carol)).status).toBe(404);
+    const { id, kept } = await historyOnly();
+    await versions().updateMany({ chapterId: id }, { $set: { expireAt: new Date(Date.now() - 1000) } });
+    expect((await image(kept, carol)).status).toBe(404);
+    expect((await image(kept, erin)).status).toBe(404);
+  });
+
+  it('an image in the history of chapter A, asked for by the owner of chapter B (with its own history) → 404', async () => {
+    const { kept } = await historyOnly();
+    const danas = await create({ name: 'Danina kapitola' }, dana);
+    await saved(danas, 1, 'Text 2', {}, dana);
+    expect(await versions().countDocuments({ chapterId: danas })).toBe(1);
+    expect((await image(kept, dana)).status).toBe(404);
+  });
+
+  it('round 2 (DEVCR MINOR-2): the holders are read on the imageIds index with only chapterId returned', async () => {
+    const { kept } = await historyOnly();
+    const cursor = chaptersHoldingInHistory(t.db, kept);
+    expect(await cursor.toArray()).toEqual([{ chapterId: expect.any(String) }]);
+    const plan = JSON.stringify(await chaptersHoldingInHistory(t.db, kept).explain('queryPlanner'));
+    expect(plan).toContain('IXSCAN');
+    expect(plan).toContain('"indexName":"imageIds"');
+    expect(plan).not.toContain('COLLSCAN');
+  });
+
+  it('round 2 (DEVCR MINOR-2): the permitted chapter is found behind a full batch of other holders', async () => {
+    const { id, kept } = await historyOnly();
+    // the real version goes behind more than one batch of versions of other (missing / foreign) chapters
+    const real = (await versions().findOne({ chapterId: id }))!;
+    await versions().deleteOne({ _id: real._id });
+    const expireAt = new Date(Date.now() + 3600_000);
+    await versions().insertMany(
+      Array.from({ length: HISTORY_HOLDERS_BATCH + 20 }, (_, i) => ({
+        _id: `other${i}:1`,
+        chapterId: `other${i}`,
+        version: 1,
+        name: 'x',
+        content: { blocks: [] },
+        imageIds: [kept],
+        savedBy: 'alice',
+        savedAt: new Date(),
+        expireAt,
+      })) as never,
+    );
+    await versions().insertOne(real);
+    expect((await image(kept, erin)).status).toBe(200);
+    expect((await image(kept, carol)).status).toBe(200);
+    expect((await image(kept, dana)).status).toBe(404);
+  });
+
+  it('a chapter save still cannot use a history-only image it does not own (CH-033 unchanged; restore has its own bypass)', async () => {
+    const { kept } = await historyOnly();
+    const danas = await create({ name: 'Danina kapitola' }, dana);
+    const res = await save(danas, 1, 'Text', { content: { blocks: [para('p1', 'x'), imageBlock('i1', kept)] } }, carol);
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(res.body.errors[0].code).toBe('IMAGE_NOT_FOUND');
   });
 });
