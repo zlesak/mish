@@ -522,6 +522,12 @@ describe('models and publishing (R43, #46)', () => {
         (screen.getByRole('combobox', { name: new RegExp(t('texture.area')) }) as HTMLSelectElement).selectedOptions[0]!
           .textContent,
       ).toBe('Rovník');
+      // PV-7 (QZ-048): the scene picks by colour, but the saved key names the area by its stable id, never the colour.
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+      const { questions } = sent('POST', '/api/quizzes')[0]!.body as { questions: Record<string, unknown>[] };
+      expect(questions[0]).toMatchObject({ textureId: 't1', key: { type: 'TEXTURE_CLICK', areaId: 'a-rovnik' } });
+      expect(JSON.stringify(questions[0])).not.toMatch(/#00ff00/i);
     },
     LONG,
   );

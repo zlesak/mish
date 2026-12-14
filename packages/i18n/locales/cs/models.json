@@ -235,8 +235,30 @@
       "questionNumbers": "{count, plural, one {otázka} few {otázky} other {otázky}} {numbers}",
       "linkCount": "{count, plural, one {# odkaz} few {# odkazy} other {# odkazů}}",
       "newWindow": "(otevře se v novém okně)",
-      "textureIds": "Náhrada souborů dá texturám nová označení, proto se otázky na texturu po uložení musí v editoru kvízu znovu propojit s texturou a oblastí, i když se textura ani oblasti nezměnily.",
+      "textureIds": "Textura těchto otázek nemá v nových souborech pár, proto se otázky po uložení musí v editoru kvízu znovu propojit s texturou a oblastí. Jde-li o tutéž texturu, nahrajte ji pod stejným názvem souboru.",
       "after": "Otázky po uložení nepůjde zodpovědět, dokud je neopravíte; ukáže je Kontrola kvízu. Probíhající pokusy doběhnou se starou verzí, staré výsledky se nezmění.",
+      "mainTexture": "Měníte hlavní texturu. Hlavní textura převezme označení dosavadní hlavní textury, takže textura, kterou jste nastavili jako hlavní, dostane nové označení a otázky i odkazy na její oblasti přestanou platit.",
+      "relinked": {
+        "title": "Přepojeno automaticky",
+        "text": "Otázky a odkazy na tyto oblasti zůstanou platné.",
+        "item": "{name} ({texture}): {changes}",
+        "color": "nová barva",
+        "name": "nový název",
+        "texture": "nový soubor textury",
+        "textureOnly": "{count, plural, one {# oblast má} few {# oblasti mají} other {# oblastí má}} jen nový soubor textury; otázky a odkazy na ně zůstanou platné."
+      },
+      "removed": {
+        "title": "Odebrané oblasti",
+        "text": "Tyto oblasti v nových souborech nemají pár. Oblast můžete přiřadit k nové oblasti téže textury; otázky a odkazy na ni pak zůstanou platné.",
+        "area": "{name} ({texture})",
+        "assign": "přiřadit k",
+        "keep": "Nepřiřazovat (oblast se odebere)",
+        "noTarget": "nejde přiřadit: v nových souborech není žádná nová oblast téže textury"
+      },
+      "rechecking": "Přepočítávám dopady s přiřazením…",
+      "recheckFailed": "Dopady s přiřazením se nepodařilo přepočítat. Přiřazení se ověří při uložení.",
+      "unnamedArea": "Oblast bez názvu",
+      "unnamedTexture": "textura bez názvu",
       "back": "Zpět k úpravám",
       "save": "Uložit i tak"
     },

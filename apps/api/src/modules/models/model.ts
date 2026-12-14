@@ -229,8 +229,11 @@ export const modelUpdateSchema = z.strictObject({
 });
 export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
 
-/** model.yaml `ModelImpactInput` (MOD-019): the proposed tree, the same shape as `ModelUpdate.files`. */
-export const impactInputSchema = z.strictObject({ files: inputFileDesc(0) });
+/**
+ * model.yaml `ModelImpactInput` (MOD-019): the proposed tree, the same shape as `ModelUpdate.files`, and (PV-7) the
+ * manual area mapping the form will send with it, so the preview counts a mapped area as kept.
+ */
+export const impactInputSchema = z.strictObject({ files: inputFileDesc(0), areaMapping: areaMapping.optional() });
 export type ImpactInput = z.infer<typeof impactInputSchema>;
 
 export const versionInputSchema = z.strictObject({ version });

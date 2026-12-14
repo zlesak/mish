@@ -71,6 +71,13 @@ type ModelEventType = 'ModelChanged' | 'ModelPublished' | 'ModelUnpublished' | '
 const MAX_BATCH = 20;
 /** model.yaml `maxItems` of `relinked`, `removed` and `added`. */
 const MAX_RELINK_ITEMS = 1000;
+
+/** MOD-031: the 422 for `areaMapping` entries that are not "a removed area → a new area of the same texture". */
+const mappingInvalid = (errors: readonly { readonly index: number }[]): AppError => ({
+  code: 'VALIDATION_FAILED',
+  errors: errors.map((e) => ({ pointer: `/areaMapping/${e.index}`, code: 'AREA_MAPPING_INVALID' })),
+});
+
 const PROCESSING_ATTEMPTS = 3;
 
 /**
@@ -455,9 +462,12 @@ export class ModelsService implements OnModuleInit {
     const drafts = await this.proposedTextures(doc, input.files, principal);
     if (!drafts.ok) return drafts;
     // MOD-030 / MOD-032: the same pairing model-processing will apply; a new area gets a placeholder id that no
-    // question or link can name, so only what has no pair is reported as lost.
+    // question or link can name, so only what has no pair is reported as lost. PV-7 (MOD-031): with the manual mapping
+    // the form will send, a mapped area keeps its id here too; an invalid entry is refused as updateModel refuses it.
     let n = 0;
-    const relink = relinkTextures(doc, drafts.value, { newId: () => `preview-${++n}` });
+    const areaMapping = input.areaMapping ?? [];
+    const relink = relinkTextures(doc, drafts.value, { newId: () => `preview-${++n}`, areaMapping });
+    if (relink.mappingErrors.length > 0) return err(mappingInvalid(relink.mappingErrors));
     const after = areasOf(relink);
     const before = areasOf(doc);
     const modelId = doc._id.toHexString();
@@ -519,11 +529,7 @@ export class ModelsService implements OnModuleInit {
     const drafts = await this.proposedTextures(doc, files, principal);
     if (!drafts.ok) return drafts.error;
     const { mappingErrors } = relinkTextures(doc, drafts.value, { newId: randomUUID, areaMapping });
-    if (mappingErrors.length === 0) return null;
-    return {
-      code: 'VALIDATION_FAILED',
-      errors: mappingErrors.map((e) => ({ pointer: `/areaMapping/${e.index}`, code: 'AREA_MAPPING_INVALID' })),
-    };
+    return mappingErrors.length === 0 ? null : mappingInvalid(mappingErrors);
   }
 
   // ------------------------------------------------------------------------------------------------- processing

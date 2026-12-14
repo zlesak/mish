@@ -2656,6 +2656,58 @@ describe('PV-6: stable texture and area ids across a replacement (MOD-029…MOD-
     expect(audit).toMatchObject({ 'event.dataset': 'mish.audit', 'event.outcome': 'success', 'user.id': 'alice-sub' });
   });
 
+  it('PV-7 (MINOR-4): the preview with areaMapping counts the mapped area as kept; an invalid one is 422', async () => {
+    const { id, doc } = await createModel();
+    const detail = doc.otherTextures[0]!;
+    const [lalok, krk] = detail.areas;
+    quizQuestions.uses.set(id, [
+      {
+        quizId: 'qz-1',
+        name: 'Lebka',
+        questions: [{ questionId: 'q-1', number: 1, textureId: detail.id, areaId: lalok!.areaId }],
+      },
+    ]);
+    // Lalok: another colour AND another name → removed unless mapped.
+    const files = await replacementTree('alice-sub', Buffer.from('#00ff00;Krk\n#ffffff;Přední lalok\n'), 'detail.jpg');
+    const preview = async (body: Record<string, unknown>) =>
+      http()
+        .post(`/api/models/${id}/impact`)
+        .set(await auth('alice-sub'))
+        .send({ files, ...body });
+    const without = await preview({});
+    expect(without.body.quizzes).toEqual([
+      { quizId: 'qz-1', name: 'Lebka', questions: [{ questionId: 'q-1', number: 1, reason: 'AREA_REMOVED' }] },
+    ]);
+    expect(without.body.removed).toEqual([{ textureId: detail.id, areaId: lalok!.areaId, name: 'Lalok' }]);
+    const mapped = await preview({ areaMapping: [{ fromAreaId: lalok!.areaId, toColor: '#FFFFFF' }] });
+    expect(mapped.status, JSON.stringify(mapped.body)).toBe(200);
+    expectShape(IMPACT, mapped.body);
+    expect(mapped.body).toMatchObject({ quizzes: [], removed: [], added: [] });
+    // the mapped area is relinked (new colour and name), like the processing will store it
+    expect(mapped.body.relinked).toContainEqual({
+      textureId: detail.id,
+      areaId: lalok!.areaId,
+      changes: ['color', 'name', 'texture'],
+    });
+    // the chapters port sees the mapped area under its old id
+    expect(chapterLinks.seen.at(-1)!.after[detail.id]).toContainEqual({
+      areaId: lalok!.areaId,
+      color: '#ffffff',
+      name: 'Přední lalok',
+    });
+    const bad = await preview({
+      areaMapping: [
+        { fromAreaId: krk!.areaId, toColor: '#ffffff' }, // Krk is kept, not removed
+        { fromAreaId: lalok!.areaId, toColor: '#abcdef' }, // no such new area
+      ],
+    });
+    expect(bad.status, JSON.stringify(bad.body)).toBe(422);
+    expect(bad.body.errors).toEqual(
+      [0, 1].map((i) => ({ pointer: `/areaMapping/${i}`, code: 'AREA_MAPPING_INVALID' })),
+    );
+    expect((await models().findOne({ _id: doc._id }))!.version).toBe(1);
+  });
+
   it('MOD-031: an areaMapping that cannot apply is 422 AREA_MAPPING_INVALID per entry; nothing changes', async () => {
     const { id, doc } = await createModel();
     const other = await createModel('alice-sub', 'Jiný model');

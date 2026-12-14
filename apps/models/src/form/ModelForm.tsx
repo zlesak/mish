@@ -8,8 +8,8 @@ import {
   publishModel,
   updateModel,
   useGetModel,
+  type AreaMapping,
   type Model,
-  type ModelImpact,
 } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -46,6 +46,8 @@ import {
   type GlbTextureMode,
 } from './files';
 import { findingText } from './findingText';
+import { needsDialog, promotesOtherTexture } from './impact';
+import { ImpactDialog, type PendingImpact } from './ImpactDialog';
 import { useUploads, type PendingConflict } from './useUploads';
 import styles from './ModelForm.module.css';
 
@@ -53,11 +55,6 @@ const MB = 1024 * 1024;
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
 type Saving = null | { publish: boolean; operation?: Operation };
-
-/** What a file replacement would break (MOD-019), waiting for "Zpět k úpravám" / "Uložit i tak". */
-type PendingImpact = null | { publish: boolean; impact: ModelImpact };
-
-const hasImpact = (impact: ModelImpact) => impact.quizzes.length > 0 || impact.chapters.length > 0;
 
 /** `/models/novy` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2). */
 export function ModelCreatePage(props: RemoteAppProps) {
@@ -162,7 +159,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const [saveError, setSaveError] = useState<unknown>(null);
   const [askPublish, setAskPublish] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
-  const [impact, setImpact] = useState<PendingImpact>(null);
+  const [impact, setImpact] = useState<PendingImpact | null>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
   const built = buildTree(entries, mode, mainKey).tree;
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
@@ -232,7 +229,8 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
 
   /**
    * MOD-019 (R63): before a file replacement of an existing model is saved, ask the server what it would break. The
-   * preview reads the checked uploads directly, so it answers before anything is processed. An impact opens the
+   * preview reads the checked uploads directly, so it answers before anything is processed. An impact (broken
+   * questions or links, removed areas, or areas relinked by more than a new texture file – MOD-032, S5) opens the
    * dialog; none saves straight away. A failed preview saves nothing (the teacher retries).
    */
   async function requestSave(publish: boolean) {
@@ -242,7 +240,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     setCheckingImpact(true);
     try {
       const found = await previewModelImpact(model.id!, { files: toApiTree(built) });
-      if (hasImpact(found)) setImpact({ publish, impact: found });
+      if (needsDialog(found)) setImpact({ publish, impact: found, promotes: promotesOtherTexture(built, model.model) });
       else await save(publish);
     } catch (error) {
       setSaveError(error);
@@ -251,7 +249,11 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     }
   }
 
-  async function save(publish: boolean) {
+  /** MOD-031 (PV-7): the dialog's preview again with the teacher's manual assignment of removed areas. */
+  const recheckImpact = (areaMapping: AreaMapping[]) =>
+    previewModelImpact(model!.id!, { files: toApiTree(built!), ...(areaMapping.length > 0 ? { areaMapping } : {}) });
+
+  async function save(publish: boolean, areaMapping: AreaMapping[] = []) {
     setAskPublish(false);
     setImpact(null);
     setSaveError(null);
@@ -271,7 +273,14 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
       let operation = editing
         ? await updateModel(
             model.id!,
-            { name: name.trim(), studentDescription, version: model.version ?? 1, ...(tree ? { files: tree } : {}) },
+            {
+              name: name.trim(),
+              studentDescription,
+              version: model.version ?? 1,
+              ...(tree ? { files: tree } : {}),
+              // MOD-031: the dialog's assignment of removed areas, only with the files it was made for.
+              ...(tree && areaMapping.length > 0 ? { areaMapping } : {}),
+            },
             { headers },
           )
         : await createModel({ name: name.trim(), studentDescription, files: tree! }, { headers });
@@ -650,7 +659,13 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         <p>{t('form.warningsDialog.later')}</p>
       </LazyDialog>
 
-      <ImpactDialog pending={impact} onBack={() => setImpact(null)} onSave={(publish) => void save(publish)} />
+      <ImpactDialog
+        pending={impact}
+        model={model}
+        recheck={recheckImpact}
+        onBack={() => setImpact(null)}
+        onSave={(publish, areaMapping) => void save(publish, areaMapping)}
+      />
 
       <LazyDialog
         isOpen={guard.pending !== null}
@@ -696,87 +711,6 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         <p>{t('conflict.text', { name: model?.name ?? '' })}</p>
       </LazyDialog>
     </Page>
-  );
-}
-
-/**
- * MOD-019 dialog (board MStavy2 "Odebraná oblast je odpovědí v kvízu"): the quiz questions and chapter links a file
- * replacement would break, each with a link to its editor in a new tab (the form keeps its uploads), then
- * "Zpět k úpravám" or "Uložit i tak". The API gives numbers and reasons only, never the area (the quiz's key).
- */
-function ImpactDialog({
-  pending,
-  onBack,
-  onSave,
-}: {
-  pending: PendingImpact;
-  onBack: () => void;
-  onSave: (publish: boolean) => void;
-}) {
-  const { t } = useTranslation('models');
-  if (!pending) return null;
-  const { quizzes, chapters } = pending.impact;
-  const questions = quizzes.reduce((sum, q) => sum + q.questions.length, 0);
-  const links = chapters.reduce((sum, c) => sum + c.links, 0);
-  const textureRemoved = quizzes.some((q) => q.questions.some((x) => x.reason === 'TEXTURE_REMOVED'));
-  return (
-    <LazyDialog
-      isOpen
-      onOpenChange={(open) => !open && onBack()}
-      role="alertdialog"
-      title={t('form.impact.title')}
-      closeLabel={t('common.close')}
-      actions={() => (
-        <>
-          <Button variant="secondary" onPress={onBack}>
-            {t('form.impact.back')}
-          </Button>
-          <Button onPress={() => onSave(pending.publish)}>{t('form.impact.save')}</Button>
-        </>
-      )}
-    >
-      <p>
-        {[
-          questions > 0 ? t('form.impact.questions', { count: questions, quizzes: quizzes.length }) : null,
-          links > 0 ? t('form.impact.links', { count: links, chapters: chapters.length }) : null,
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      </p>
-      <ul className={styles.impact}>
-        {quizzes.map((quiz) => (
-          <li key={`q-${quiz.quizId}`}>
-            <span className={styles.kind}>{t('form.impact.quiz')}</span>{' '}
-            <a href={`/quizzes/${encodeURIComponent(quiz.quizId)}/upravit`} target="_blank" rel="noopener noreferrer">
-              {quiz.name}
-              <span className={styles.visuallyHidden}> {t('form.impact.newWindow')}</span>
-            </a>
-            {', '}
-            {t('form.impact.questionNumbers', {
-              count: quiz.questions.length,
-              numbers: quiz.questions.map((q) => q.number).join(', '),
-            })}
-          </li>
-        ))}
-        {chapters.map((chapter) => (
-          <li key={`c-${chapter.chapterId}`}>
-            <span className={styles.kind}>{t('form.impact.chapter')}</span>{' '}
-            <a
-              href={`/chapters/${encodeURIComponent(chapter.chapterId)}/upravit`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.chapterId })}
-              <span className={styles.visuallyHidden}> {t('form.impact.newWindow')}</span>
-            </a>
-            {', '}
-            {t('form.impact.linkCount', { count: chapter.links })}
-          </li>
-        ))}
-      </ul>
-      {textureRemoved ? <p>{t('form.impact.textureIds')}</p> : null}
-      {quizzes.length > 0 ? <p>{t('form.impact.after')}</p> : null}
-    </LazyDialog>
   );
 }
 

@@ -4006,7 +4006,8 @@ export const GetModelUsageResponse = zod
  * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
  * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
  * spárovaných textur, ke kterým jde odebranou oblast ručně přiřadit (`areaMapping` v `updateModel`). Otázky a
- * odkazy hlásí jen odebrané oblasti.
+ * odkazy hlásí jen odebrané oblasti. S `areaMapping` (PV-7) náhled započte ruční přiřazení: přiřazená oblast
+ * není odebraná a otázky ani odkazy na ni nejsou dotčené.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const previewModelImpactPathModelIdMax = 64;
@@ -4025,6 +4026,11 @@ export const PreviewModelImpactParams = zod.object({
 export const previewModelImpactBodyFilesUploadIdMax = 64;
 
 export const previewModelImpactBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const previewModelImpactBodyAreaMappingItemFromAreaIdMax = 64;
+
+export const previewModelImpactBodyAreaMappingItemFromAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const previewModelImpactBodyAreaMappingItemToColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const previewModelImpactBodyAreaMappingMax = 1000;
 
 export const PreviewModelImpactBody = zod
   .object({
@@ -4046,6 +4052,34 @@ export const PreviewModelImpactBody = zod
       })
       .describe(
         'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
+      ),
+    areaMapping: zod
+      .array(
+        zod
+          .object({
+            fromAreaId: zod
+              .string()
+              .min(1)
+              .max(previewModelImpactBodyAreaMappingItemFromAreaIdMax)
+              .regex(previewModelImpactBodyAreaMappingItemFromAreaIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            toColor: zod
+              .string()
+              .regex(previewModelImpactBodyAreaMappingItemToColorRegExp)
+              .describe(
+                'Barva oblasti v CSV nové verze téže textury (`ModelImpact.added[].color`), která převezme `fromAreaId`.',
+              ),
+          })
+          .describe(
+            'Ruční přiřazení odebrané oblasti (Po v1, R88, MOD-031). Nová oblast ještě nemá id (vznikne až zpracováním),\nproto ji určuje barva v CSV nové verze téže textury.\n',
+          ),
+      )
+      .max(previewModelImpactBodyAreaMappingMax)
+      .optional()
+      .describe(
+        'Po v1 (R88, MOD-031, PV-7). Ruční přiřazení, které formulář pošle s `updateModel`: náhled ho použije\nstejně jako zpracování, takže přiřazená oblast není v `removed` a otázky ani odkazy na ni se nehlásí.\nNeplatné přiřazení → `422 VALIDATION_FAILED` (`AREA_MAPPING_INVALID` na `/areaMapping/{i}`), jako\nu `updateModel`.\n',
       ),
   })
   .describe(

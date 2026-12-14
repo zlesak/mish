@@ -235,8 +235,30 @@
       "questionNumbers": "{count, plural, one {question} other {questions}} {numbers}",
       "linkCount": "{count, plural, one {# link} other {# links}}",
       "newWindow": "(opens in a new window)",
-      "textureIds": "Replacing the files gives the textures new identifiers, so texture questions must be linked to the texture and area again in the quiz editor after saving, even if the texture and areas did not change.",
+      "textureIds": "The texture of these questions has no pair in the new files, so the questions must be linked to a texture and area again in the quiz editor after saving. If it is the same texture, upload it under the same file name.",
       "after": "The questions cannot be answered until you fix them; the quiz check lists them. Running attempts finish with the old version, existing results do not change.",
+      "mainTexture": "You are changing the main texture. The main texture takes over the identifier of the current main texture, so the texture you set as the main one gets a new identifier and questions and links to its areas stop working.",
+      "relinked": {
+        "title": "Relinked automatically",
+        "text": "Questions and links to these areas stay valid.",
+        "item": "{name} ({texture}): {changes}",
+        "color": "new colour",
+        "name": "new name",
+        "texture": "new texture file",
+        "textureOnly": "{count, plural, one {# area only has} other {# areas only have}} a new texture file; questions and links to them stay valid."
+      },
+      "removed": {
+        "title": "Removed areas",
+        "text": "These areas have no pair in the new files. You can assign an area to a new area of the same texture; questions and links to it then stay valid.",
+        "area": "{name} ({texture})",
+        "assign": "assign to",
+        "keep": "Do not assign (the area is removed)",
+        "noTarget": "cannot be assigned: the new files have no new area of the same texture"
+      },
+      "rechecking": "Recalculating the impact with the assignments…",
+      "recheckFailed": "The impact with the assignments could not be recalculated. The assignments are checked on saving.",
+      "unnamedArea": "Unnamed area",
+      "unnamedTexture": "unnamed texture",
       "back": "Back to editing",
       "save": "Save anyway"
     },

@@ -477,6 +477,14 @@ export interface ModelUpdate {
  */
 export interface ModelImpactInput {
   files: InputFileDesc;
+  /**
+   * Po v1 (R88, MOD-031, PV-7). Ruční přiřazení, které formulář pošle s `updateModel`: náhled ho použije
+   * stejně jako zpracování, takže přiřazená oblast není v `removed` a otázky ani odkazy na ni se nehlásí.
+   * Neplatné přiřazení → `422 VALIDATION_FAILED` (`AREA_MAPPING_INVALID` na `/areaMapping/{i}`), jako
+   * u `updateModel`.
+   * @maxItems 1000
+   */
+  areaMapping?: AreaMapping[];
 }
 
 /**
@@ -2608,7 +2616,8 @@ export const getPreviewModelImpactUrl = (modelId: string) => {
  * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
  * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
  * spárovaných textur, ke kterým jde odebranou oblast ručně přiřadit (`areaMapping` v `updateModel`). Otázky a
- * odkazy hlásí jen odebrané oblasti.
+ * odkazy hlásí jen odebrané oblasti. S `areaMapping` (PV-7) náhled započte ruční přiřazení: přiřazená oblast
+ * není odebraná a otázky ani odkazy na ni nejsou dotčené.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const previewModelImpact = async (
@@ -2689,7 +2698,8 @@ export type PreviewModelImpactMutationVariables = { modelId: string; data: Model
  * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
  * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
  * spárovaných textur, ke kterým jde odebranou oblast ručně přiřadit (`areaMapping` v `updateModel`). Otázky a
- * odkazy hlásí jen odebrané oblasti.
+ * odkazy hlásí jen odebrané oblasti. S `areaMapping` (PV-7) náhled započte ruční přiřazení: přiřazená oblast
+ * není odebraná a otázky ani odkazy na ni nejsou dotčené.
  * @summary Náhled dopadů náhrady souborů modelu
  */
 export const usePreviewModelImpact = <TError = Problem | ScanPendingResponse, TContext = unknown>(

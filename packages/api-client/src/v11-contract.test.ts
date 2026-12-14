@@ -84,7 +84,8 @@ describe('R55 dashboard data (V11-10)', () => {
 
 describe('R63 impact preview (V11-9)', () => {
   it('takes the proposed files tree and lists questions by number and reason, never the area colour', () => {
-    expect(Object.keys(PreviewModelImpactBody.shape)).toEqual(['files']);
+    // PV-7 (MOD-031, MINOR-4 of PV-6): the preview also takes the manual area mapping the save will send.
+    expect(Object.keys(PreviewModelImpactBody.shape)).toEqual(['files', 'areaMapping']);
     type Question = ModelImpact['quizzes'][number]['questions'][number];
     expectTypeOf<Question>().toHaveProperty('reason');
     expectTypeOf<Question>().not.toHaveProperty('areaColor');

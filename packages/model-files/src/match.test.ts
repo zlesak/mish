@@ -139,6 +139,31 @@ describe('matchTextures (MOD-029)', () => {
       ),
     ).toEqual([null, null]);
   });
+  it('DEVCR NIT-R2-1 (PV-7): a kept lebka.jpg plus a new upload also named lebka.jpg never share one texture id', () => {
+    // Step 1 pairs the kept file; the new lebka.jpg must not pair with the same (already taken) texture in step 2.
+    const current = [{ id: 't-a', name: 'Lebka', textureFileId: 'f-a', fileName: 'lebka.jpg', isPrimary: false }];
+    expect(
+      matchTextures(current, [
+        { name: 'Lebka', textureFileId: 'f-a', fileName: 'lebka.jpg', isPrimary: false },
+        { name: 'lebka', textureFileId: 'g-1', fileName: 'lebka.jpg', isPrimary: false },
+      ]),
+    ).toEqual(['t-a', null]);
+    // The same through relinkTextures: two textures, two different ids.
+    const r = relinkTextures(
+      { mainTexture: null, otherTextures: [texture('t-a', 'f-a', 'Lebka', false)] },
+      drafts(
+        null,
+        { ...draft('f-a', 'Lebka', false), fileName: 'lebka.jpg' },
+        {
+          ...draft('g-1', 'lebka', false),
+          fileName: 'lebka.jpg',
+        },
+      ),
+      { newId: counter() },
+    );
+    const ids = r.otherTextures.map((t) => t.id);
+    expect(ids).toEqual(['t-a', 'new-1']);
+  });
   it('a texture without a name pairs only as the main one', () => {
     expect(matchTextures([{ id: 't-a', name: null, isPrimary: false }], [{ name: null, isPrimary: false }])).toEqual([
       null,

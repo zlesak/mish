@@ -123,10 +123,12 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   };
   if (method === 'POST' && url.pathname === '/api/models') return json(processing, 202);
   if (method === 'PUT' && url.pathname === '/api/models/m9') return json(processing, 202);
-  if (method === 'POST' && url.pathname === '/api/models/m9/impact') return json({ quizzes: [], chapters: [] });
+  if (method === 'POST' && url.pathname === '/api/models/m9/impact')
+    return json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
   if (method === 'GET' && url.pathname === '/api/models/m9') return json(stored);
   if (method === 'GET' && url.pathname === '/api/models/m8') return json(glbOwn);
-  if (method === 'POST' && url.pathname === '/api/models/m8/impact') return json({ quizzes: [], chapters: [] });
+  if (method === 'POST' && url.pathname === '/api/models/m8/impact')
+    return json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
   if (method === 'PUT' && url.pathname === '/api/models/m8') return json(processing, 202);
   return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
 });
