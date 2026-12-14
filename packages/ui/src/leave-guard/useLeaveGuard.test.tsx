@@ -16,6 +16,9 @@ function Page({ dirty }: { dirty: boolean }) {
     <>
       <a href="/chapters">Kapitoly</a>
       <a href="https://example.org/x">Ven</a>
+      <div contentEditable suppressContentEditableWarning>
+        Text s <a href="/chapters/c9">odkazem v editoru</a>.
+      </div>
       <LeaveGuardDialog
         isOpen={guardNow.pending !== null}
         title="Odejít bez uložení?"
@@ -83,6 +86,15 @@ describe('useLeaveGuard', () => {
     rerender(<Page dirty />);
     act(() => guard.go('/y'));
     expect(guard.pending).toBe('/y');
+  });
+
+  it('a click on a link inside an editable area (the chapter editor) only places the caret: no dialog (CH-035 e2e)', () => {
+    navigate.mockReset();
+    render(<Page dirty />);
+    fireEvent.click(screen.getByText('odkazem v editoru'));
+    expect(guard.pending).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('a link to another origin is left alone', () => {

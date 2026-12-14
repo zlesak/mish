@@ -27,6 +27,22 @@ describe('client-side link navigation', () => {
     expect(isClientNavigation(click({ button: 1 }), anchor('/x'), origin)).toBe(false);
     expect(isClientNavigation(click(), anchor(`${window.location.pathname}#main-content`), origin)).toBe(false);
   });
+
+  it('leaves a link inside an editable area alone: in the chapter editor a click places the caret, it is no navigation', () => {
+    const editor = document.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    const link = anchor('/chapters/c9');
+    editor.append(link);
+    document.body.append(editor);
+    try {
+      expect(isClientNavigation(click(), link, origin)).toBe(false);
+      // A read-only rendering of the same content (the reader) still navigates.
+      editor.setAttribute('contenteditable', 'false');
+      expect(isClientNavigation(click(), link, origin)).toBe(true);
+    } finally {
+      editor.remove();
+    }
+  });
 });
 
 // DEVCR-V5 MAJOR 2: "Spravovat účet" (/auth/realms/mish/account) became a router navigation and showed the shell's

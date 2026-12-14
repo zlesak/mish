@@ -22,6 +22,10 @@ export function isClientNavigation(event: MouseEvent, anchor: HTMLAnchorElement,
   if (event.defaultPrevented || event.button !== 0) return false;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
   if (anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return false;
+  // A link in an editable area (the chapter editor's text) is content being edited: the browser does not follow it
+  // and neither does the router (the click places the caret).
+  const editable = anchor.closest('[contenteditable]');
+  if (editable !== null && editable.getAttribute('contenteditable') !== 'false') return false;
   const url = new URL(anchor.href, origin);
   if (url.origin !== origin) return false;
   // DEVCR-V5 MAJOR 2: Keycloak's account console, the API, release files: the server answers, not the router.

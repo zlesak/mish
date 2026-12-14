@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 
 export type LeaveNavigate = (to: string, options?: { state?: unknown; replace?: boolean }) => void | Promise<void>;
 
+/** Whether `element` is inside an editable area: the nearest `contenteditable` ancestor is not `false`. */
+function inEditableArea(element: Element): boolean {
+  const host = element.closest('[contenteditable]');
+  return host !== null && host.getAttribute('contenteditable') !== 'false';
+}
+
 /**
  * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
  * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
@@ -35,6 +41,9 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // a new tab or window
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
       if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download')) return;
+      // A link inside an editable area (the chapter editor's text) is content being edited: a click places the caret,
+      // the browser does not follow it, so it is no leaving.
+      if (inEditableArea(link)) return;
       const url = new URL(link.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
