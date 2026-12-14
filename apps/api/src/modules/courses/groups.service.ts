@@ -74,7 +74,7 @@ export class GroupsService {
   }
 
   get(id: string): Promise<GroupDocument | null> {
-    return this.collection.findOne({ _id: id });
+    return this.collection.findOne({ _id: { $eq: id } });
   }
 
   // ------------------------------------------------------------------------------------------------------- reading

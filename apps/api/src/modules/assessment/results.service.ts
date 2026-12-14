@@ -255,7 +255,9 @@ export class ResultsService {
   async overview(quizId: string, students: readonly string[] | undefined = undefined) {
     const acc = new OverviewAccumulator(quizId);
     const first = new FirstAttemptCollector();
-    const cursor = this.results.find(students === undefined ? { quizId } : { quizId, userId: { $in: [...students] } }, {
+    // $eq pins the client-supplied id to a plain value match (CodeQL js/sql-injection).
+    const filter = { quizId: { $eq: quizId }, ...(students === undefined ? {} : { userId: { $in: [...students] } }) };
+    const cursor = this.results.find(filter, {
       projection: {
         userId: 1,
         name: 1,

@@ -71,7 +71,7 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
   }
 
   async courseOwnersOf(courseId: string): Promise<readonly string[] | null> {
-    const doc = await this.courses.collection.findOne({ _id: courseId }, { projection: { ownerIds: 1 } });
+    const doc = await this.courses.collection.findOne({ _id: { $eq: courseId } }, { projection: { ownerIds: 1 } });
     return doc === null ? null : [...doc.ownerIds];
   }
 

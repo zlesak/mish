@@ -423,7 +423,7 @@ export class CoursesService {
    * null = no such course. No authorization: the caller checked `result.filter-course` (course owner / admin).
    */
   async studentScope(courseId: string): Promise<CourseStudentScope | null> {
-    const doc = await this.collection.findOne({ _id: courseId }, { projection: { accessGrants: 1 } });
+    const doc = await this.collection.findOne({ _id: { $eq: courseId } }, { projection: { accessGrants: 1 } });
     if (doc === null) return null;
     const userIds = new Set<string>();
     const groupIds: string[] = [];
