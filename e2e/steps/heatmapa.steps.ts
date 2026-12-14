@@ -10,6 +10,7 @@ import type { TestUser } from '../lib/keycloak';
 import { deleteModels } from '../lib/quiz-editor-fixture';
 import { settle } from '../lib/routes';
 import { seedAreaSelections } from '../lib/seed-analytics';
+import { switchColorScheme } from '../lib/color-scheme';
 import { backdateAreaPicks } from '../lib/stack-db';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
@@ -151,7 +152,7 @@ Then('mapa má nad obrázkem textury stejnou buňku jako tabulka', async ({ page
 Then('sekce heatmapy nemá vážné nálezy axe ve světlém ani tmavém režimu', async ({ page }) => {
   // Reduced motion makes the theme's colour transitions instant, so axe never reads the section mid-transition (V11-11).
   for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await switchColorScheme(page, scheme, { reducedMotion: 'reduce' });
     const axe = await new AxeBuilder({ page })
       .include('section[aria-labelledby="selection-heatmap-title"]')
       .withTags(AXE_TAGS)
@@ -162,7 +163,7 @@ Then('sekce heatmapy nemá vážné nálezy axe ve světlém ani tmavém režimu
         .map((v) => `${scheme} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
     ).toEqual([]);
   }
-  await page.emulateMedia({ colorScheme: 'light' });
+  await switchColorScheme(page, 'light');
 });
 
 Then(
