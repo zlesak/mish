@@ -28,7 +28,7 @@
  * `updateMyLearningPreferences` (AN-8) a export (AN-9).
  *
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
- * implementuje PV-9, `x-mish-status: planned`); `getQuizStudyImpact` filtr skupiny ani kurzu nemá (R87
+ * implementuje PV-9, obsluhovaná); `getQuizStudyImpact` filtr skupiny ani kurzu nemá (R87
  * dodatek PV-5: diferencování čtení jednoho studenta, ADR 0008 R77); oblasti jsou klíčované trvalým `areaId`
  * (R88, PV-6, AN-065).
  *
@@ -807,11 +807,25 @@ export const GetQuizStudyImpactResponse = zod.object({
  * **Po v1, implementuje PV-9** ([ADR 0009](../adr/0009-po-v1.md) R90; AN-066…AN-069). Kam studenti na textuře
  * klikali (T2 `area-select`, `interacted` `model-area`) po buňkách mřížky **32 × 32** nad souřadnicemi `uv`
  * textury. Jen vlastník modelu a správce (`model.read-selection-heatmap`); jiný učitel `403`, student `403
- * ROLE_REQUIRED`, neexistující model nebo textura `404`. Kontext `model` = výběry v detailu modelu, `quiz` =
- * výběry v přehrávači kvízu `quizId` (povinný; navíc jen vlastník kvízu, jako `getQuizStudyImpact`, jinak `403`).
- * Počítá se jen aktuální verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5
- * různých studentech bez námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo,
- * jako `ChapterReach`, R91). Nikdy výběr jednotlivce.
+ * ROLE_REQUIRED`, neexistující model nebo textura `404`. Jen výběry v detailu modelu (kontext `model`); výběry
+ * v přehrávači kvízu se nezapočtou nikdy a kontext `quiz` je plánovaný (viz parametry). Počítá se jen aktuální
+ * verze textury (`textureId` + `modelVersion`, AN-069). **Buňka se vrátí jen při ≥ 5 různých studentech bez
+ * námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo, jako `ChapterReach`, R91).
+ * Nikdy výběr jednotlivce.
+ *
+ * **Denní uzávěrka a pásma** (DEVCR-PV-9 MAJOR-1: přesné počty zjištěné před a po sezení jednoho studenta
+ * prozradily jeho buňky): počítají se jen výběry uložené serverem (`stored`) **před půlnocí dnešního dne
+ * (Europe/Prague)**, takže dnešní výběry se ukážou nejdřív zítra, smíchané s výběry všech ostatních toho dne,
+ * a odpověď se během dne nemění (ani její `ETag`; `Cache-Control: private, no-store`). Počty jsou jen
+ * **v pásmech** `5-9`, `10-19`, `20-49`, `50+`, takže student navíc se projeví jen překročením hranice pásma.
+ * Z času odpověď nese jen `lastDay` (poslední započtený den, datum). Pořadí buněk: vyšší pásmo dřív, pak řádek
+ * a sloupec, nic jemnějšího.
+ *
+ * Záměrně bez dalších filtrů (čas, skupina, kurz, pokus): dvě odpovědi lišící se jedním studentem by prozradily
+ * jeho výběry (rozdílový útok, DEVCR-PV-5 MAJOR-1). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
+ * mapu vynuluje a druhý den vidí, které buňky dosáhly pásma; jednoho studenta samotného nikdy (k ≥ 5 v buňce
+ * i celkem), ale překročení hranice pásma v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí
+ * (`docs/analytics.md`, „Heatmapa výběrů“).
  * @summary Heatmapa výběrů oblastí nad texturou modelu (Po v1, implementuje PV-9)
  */
 export const getModelSelectionHeatmapPathModelIdMax = 64;
@@ -845,14 +859,18 @@ export const GetModelSelectionHeatmapQueryParams = zod.object({
   context: zod
     .enum(['model', 'quiz'])
     .default(getModelSelectionHeatmapQueryContextDefault)
-    .describe('Kde výběry vznikly; výchozí `model`.'),
+    .describe(
+      'Kde výběry vznikly; výchozí `model`. **`quiz` je plánovaný** (výběry v přehrávači kvízu `quizId`, jen\nvlastník kvízu): odložen, protože vlastník kvízu vidí každý pokus s časem (R49) a heatmapa po pokusu by\nukázala průzkumná kliknutí toho studenta (DEVCR-PV-9 MAJOR-1). Do té doby `context=quiz` odpoví\n`400 REQUEST_INVALID` s chybou `PLANNED` u parametru (ne ignoruje: odpověď kontextem `model` by mátla).\n',
+    ),
   quizId: zod
     .string()
     .min(1)
     .max(getModelSelectionHeatmapQueryQuizIdMax)
     .regex(getModelSelectionHeatmapQueryQuizIdRegExp)
     .optional()
-    .describe('Povinný s `context=quiz` (jinak `400 REQUEST_INVALID`); kvíz, jehož výběry se počítají.'),
+    .describe(
+      '**Plánovaný** s kontextem `quiz` (kvíz, jehož výběry se počítají). Do té doby `400 REQUEST_INVALID`\ns chybou `PLANNED`.\n',
+    ),
 });
 
 export const getModelSelectionHeatmapResponseModelIdMax = 64;
@@ -862,15 +880,11 @@ export const getModelSelectionHeatmapResponseTextureIdMax = 64;
 
 export const getModelSelectionHeatmapResponseTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const getModelSelectionHeatmapResponseLearnerCountMin = 5;
-
 export const getModelSelectionHeatmapResponseCellsItemXMin = 0;
 export const getModelSelectionHeatmapResponseCellsItemXMax = 31;
 
 export const getModelSelectionHeatmapResponseCellsItemYMin = 0;
 export const getModelSelectionHeatmapResponseCellsItemYMax = 31;
-
-export const getModelSelectionHeatmapResponseCellsItemLearnersMin = 5;
 
 export const getModelSelectionHeatmapResponseCellsItemAreaIdOneMax = 64;
 
@@ -900,12 +914,22 @@ export const GetModelSelectionHeatmapResponse = zod
       .min(1)
       .describe('Verze modelu, ke které se výběry počítají (aktuální; starší verze textury se nezapočtou, AN-069).'),
     grid: zod.literal(32).describe('Počet buněk na stranu mřížky (buňka = `floor(u·32)`, `floor(v·32)`).'),
-    learnerCount: zod
-      .int()
-      .min(getModelSelectionHeatmapResponseLearnerCountMin)
-      .nullable()
+    lastDay: zod.iso
+      .date()
       .describe(
-        'Počet různých studentů bez námitky s aspoň jedním výběrem na této verzi textury; `null` pod 5 (i nikdo,\nR91), pak je `cells` prázdné.\n',
+        'Poslední započtený den (Europe/Prague): počítají se výběry uložené před půlnocí dnešního dne, dnešní až\nzítra. Jediný údaj o čase v odpovědi.\n',
+      ),
+    learnerCount: zod
+      .union([
+        zod
+          .enum(['5-9', '10-19', '20-49', '50+'])
+          .describe(
+            'Pásmo počtu různých studentů (PV-9, DEVCR-PV-9 MAJOR-1): přesný počet nikdy neodejde, student navíc se projeví\njen překročením hranice pásma.\n',
+          ),
+        zod.null(),
+      ])
+      .describe(
+        'Pásmo počtu různých studentů bez námitky s aspoň jedním výběrem na této verzi textury (do `lastDay`);\n`null` pod 5 (i nikdo, R91), pak je `cells` prázdné.\n',
       ),
     cells: zod
       .array(
@@ -921,9 +945,10 @@ export const GetModelSelectionHeatmapResponse = zod
             .max(getModelSelectionHeatmapResponseCellsItemYMax)
             .describe('Řádek mřížky (`floor(v·32)`, `v` = 1 patří do řádku 31).'),
           learners: zod
-            .int()
-            .min(getModelSelectionHeatmapResponseCellsItemLearnersMin)
-            .describe('Počet různých studentů bez námitky s výběrem v buňce.'),
+            .enum(['5-9', '10-19', '20-49', '50+'])
+            .describe(
+              'Pásmo počtu různých studentů (PV-9, DEVCR-PV-9 MAJOR-1): přesný počet nikdy neodejde, student navíc se projeví\njen překročením hranice pásma.\n',
+            ),
           areaId: zod
             .union([
               zod
@@ -937,12 +962,12 @@ export const GetModelSelectionHeatmapResponse = zod
               zod.null(),
             ])
             .describe(
-              'Nejčastější oblast masky textury v buňce (trvalé id, PV-6); `null`, když buňka leží mimo oblasti nebo\nserver masku nerozkóduje (rozhodne PV-9).\n',
+              'Nejčastější oblast masky textury v buňce (trvalé id, PV-6); `null`, když buňka leží mimo oblasti nebo\nserver masku nerozkóduje. Od PV-9 server masku nerozkódovává a vrací vždy `null` (dekodér obrázků\nv produkci a ~64 MB pixelů na dotaz); oblast buňky určí prohlížeč vlastníka z obrázku masky a oblastí\ntextury, které už má (`getModel`).\n',
             ),
         }),
       )
       .max(getModelSelectionHeatmapResponseCellsMax)
-      .describe('Jen buňky s ≥ 5 různými studenty (AN-067); ostatní chybí.'),
+      .describe('Jen buňky s ≥ 5 různými studenty (AN-067); ostatní chybí. Vyšší pásmo dřív, pak řádek a sloupec.\n'),
   })
   .describe('Heatmapa výběrů oblastí jedné verze textury (Po v1, R90, PV-9).');
 

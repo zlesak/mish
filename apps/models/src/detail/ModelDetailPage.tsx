@@ -20,6 +20,7 @@ import styles from './ModelDetail.module.css';
 // The viewer and three load only here (nfr.md: 250 kB scene row, 600 kB route), never with the listing.
 const Scene = lazy(() => import('./Scene'));
 const ProblemAreas = lazy(() => import('./ProblemAreas')); // AN-5, for whoever manages the model
+const SelectionHeatmap = lazy(() => import('./SelectionHeatmap')); // PV-9 (#326), likewise
 
 /** 404 and a malformed id are the same to the user: the shell's 404 page (a student's draft too, D7). */
 const isNotFound = (error: unknown) => isApiError(error) && (error.status === 404 || error.status === 400);
@@ -194,6 +195,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
       {manage ? (
         <Suspense fallback={null}>
           <ProblemAreas modelId={modelId} />
+          <SelectionHeatmap model={model} />
         </Suspense>
       ) : null}
     </Page>

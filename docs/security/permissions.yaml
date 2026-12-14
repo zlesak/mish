@@ -597,8 +597,10 @@ objects:
           admin:   { effect: allow }
         note: >-
           Heatmapa výběrů oblastí nad texturou (mřížka 32 × 32), buňka jen při ≥ 5 různých studentech bez námitky
-          (AN-067), nikdy výběr jednotlivce. Kontext kvízu (quizId) navíc vyžaduje quiz-owner kvízu – kontroluje modul
-          jako u quiz.read-study-impact, jinak 403. Student nedostane nic (ROLE_REQUIRED). Implementuje PV-9.
+          (AN-067), nikdy výběr jednotlivce; jen výběry před denní uzávěrkou a počty v pásmech (DEVCR-PV-9 MAJOR-1).
+          Kontext kvízu (quizId) je plánovaný (400 PLANNED); až přijde, bude navíc vyžadovat quiz-owner kvízu (akce
+          quiz.read-study-impact sama, ne seznam akcí operace getQuizStudyImpact). Student nedostane nic
+          (ROLE_REQUIRED). Implementuje PV-9.
         change: Nové po v1 (#326).
 
   quiz:

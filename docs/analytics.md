@@ -100,7 +100,7 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Kdo | Co | Podmínka |
 |---|---|---|
 | Student | své záznamy po kategoriích (počty), nejstarší záznam, retenci, stav námitky; „Moje studium“: rozečtené a dočtené kapitoly, slabá místa (kvízy pod 60 %), doporučení, průměr kvízu | jen sám sebe; průměr kvízu jen při ≥ 5 studentech, nikdy pořadí; název oblasti jen když kvíz dovoluje zobrazit správné odpovědi |
-| Učitel | přehled kvality otázek vlastního kvízu, „studium a výsledek“, dosah vlastní kapitoly, problémové oblasti vlastního modelu | jen vlastní obsah (cizí `403`); dosah jen při ≥ 5 studentech a bez počtu, když je na jedné straně < 5; porovnání jen při ≥ 5 v obou skupinách a průměry jen v pásmech po 5 bodech; detail otázek (špatné odpovědi, matice záměn) jen při ≥ 5 prvních pokusech; nikdy aktivita jednotlivce |
+| Učitel | přehled kvality otázek vlastního kvízu, „studium a výsledek“, dosah vlastní kapitoly, problémové oblasti a heatmapa výběrů vlastního modelu | jen vlastní obsah (cizí `403`); heatmapa jen buňky s ≥ 5 studenty, počty v pásmech, výběry do včerejška (viz Heatmapa výběrů); dosah jen při ≥ 5 studentech a bez počtu, když je na jedné straně < 5; porovnání jen při ≥ 5 v obou skupinách a průměry jen v pásmech po 5 bodech; detail otázek (špatné odpovědi, matice záměn) jen při ≥ 5 prvních pokusech; nikdy aktivita jednotlivce |
 | Správce | všechny agregace, export pro výzkum | export auditovaný, překlíčovaný (pseudonymy i id statementů), jen správce, který ho spustil, ho stáhne |
 | Nikdo | aktivita konkrétního studenta (co četl, jak dlouho) | taková operace v aplikaci neexistuje (zbytková rizika agregací viz Rizika) |
 
@@ -111,6 +111,34 @@ měsíc, jehož souhrn ještě neviděl nejnovější platnou námitku). Přepo�
 jen měsíce, jejichž surové záznamy ještě drží retence (13 měsíců): souhrn staršího měsíce už nejde spočítat znovu
 a zůstává, jak je – jsou to jen počty bez pseudonymu za skupiny aspoň pěti studentů. U nejstaršího, retencí už
 zčásti smazaného měsíce přepočet započítá jen záznamy, které zbyly. Zpětvzetí námitky souhrny nepřepočítává.
+
+## Heatmapa výběrů
+
+Návrh pro pověřence (Po v1, [ADR 0009](adr/0009-po-v1.md) R90, #326; AN-066…AN-069). Vlastník modelu a správce vidí
+v detailu modelu, **kam studenti na textuře klikali**: mřížku 32 × 32 nad obrázkem textury a tabulku buněk (nejdřív
+20 s nejvyšším pásmem, tlačítkem všechny). Zdroj jsou záznamy T2 `area-select` (souřadnice kliknutí zaokrouhlené na 1/256 textury, R81), nic nového se
+nesbírá.
+
+- **Práh k ≥ 5 na buňku na serveru:** buňka se vrátí jen při ≥ 5 různých studentech bez námitky (jeden student s deseti
+  kliknutími je jeden); počet studentů celé textury je pod 5 `null` (i nula, jako dosah kapitoly, R91). Studenti
+  s námitkou se nezapočtou vůbec.
+- **Jen aktuální verze textury:** počítají se výběry aktuální verze modelu; po každé změně modelu (i jen názvu) začíná
+  heatmapa od nuly (AN-069). Produktový follow-up: vést verzi geometrie a masky zvlášť, aby úprava názvu mapu
+  nemazala (a vlastník ji nemohl vynulovat, kdy chce).
+- **Denní uzávěrka:** počítají se jen výběry, které server uložil před půlnocí dnešního dne (Europe/Prague). Odpověď se
+  během dne nemění (ani její `ETag`, `Cache-Control: private, no-store`); dnešní výběry se ukážou zítra, smíchané
+  s výběry všech ostatních toho dne. Z času odpověď nese jen datum posledního započteného dne.
+- **Pásma místo počtů:** počet studentů buňky i celé textury jen jako `5-9`, `10-19`, `20-49`, `50+`; přesný počet
+  server nevrátí ani pořadím (buňky jsou podle pásma, pak podle polohy). Student navíc se projeví jen tím, že buňka
+  nebo textura překročí hranici pásma.
+- **Jen detail modelu:** výběry v přehrávači kvízu se nezapočtou; kontext kvízu je odložený (`400 PLANNED`), protože
+  vlastník kvízu zná čas každého pokusu (R49) a heatmapa po pokusu by ukázala průzkumná kliknutí toho studenta.
+- **Žádný čas, pořadí ani souřadnice jednotlivce:** odpověď nese jen buňky a pásma; oblast buňky dopočítá prohlížeč
+  vlastníka z obrázku masky, server masku nečte.
+- **Bez filtrů:** heatmapa nemá filtr skupiny, kurzu, pokusu ani období – dva dotazy lišící se jedním studentem by
+  jeho výběry prozradily (rozdílový útok, DEVCR-PV-5 MAJOR-1). Čas je ale filtr, který vlastník má vždy (dotaz dnes
+  a zítra); to řeší uzávěrka a pásma, ne nepřítomnost filtrů.
+- **Zbytkové riziko:** viz Rizika („Zbytkové: heatmapa výběrů“).
 
 ## Práva studenta
 
@@ -136,6 +164,7 @@ zčásti smazaného měsíce přepočet započítá jen záznamy, které zbyly. 
 | Odvození jednotlivce z malé skupiny | práh k ≥ 5 na serveru (ne v UI); „studium a výsledek“ jen když mají obě porovnávané skupiny ≥ 5 studentů – to brání malým skupinám, ale **samo nestačí**: učitel zná jednotlivé výsledky svého kvízu a z přesného průměru podskupiny by dopočítal, kdo do ní patří; proto se průměry podskupin (a průměr kvízu, který student vidí vedle svého výsledku) vracejí jen v pásmech po 5 bodech; dosah podkapitoly bez počtu, když je na kterékoli straně (dočetli/nedočetli, otevřeli/neotevřeli) méně než 5 studentů |
 | **Zbytkové:** rozdílové útoky | učitel vidí první pokusy svého kvízu jednotlivě (R49); kombinací agregací, dotazů v různém čase nebo znalosti malé skupiny může o jednotlivci něco odvodit (např. u dosahu může být rozdíl `opened − completed` mezi 1 a 4 – „otevřeli a nedočetli“; opakovaný dotaz po čase ukáže, že přibyl jeden čtenář; pod 5 čtenáři se počet nevrací vůbec, ani nula – R91). Přijato jako zbytkové riziko; zpřísnění (pásma, šum) je otázka pro pověřence |
 | Diferencování filtrem skupiny (#229) | učitel si skupiny skládá sám, takže dvě skupiny lišící se jedním studentem by u „studia a výsledku“ prozradily, zda ten student dočetl kapitolu. Znovu otevřeno u #229 (ADR 0008 R77) a **uzavřeno bez filtru**: dopad studia je vždy za celý kvíz, filtr skupiny a kurzu mají jen výsledky a přehled kvízu, které vlastník vidí jednotlivě (R49; ADR 0009 R87 dodatek PV-5) |
+| **Zbytkové:** heatmapa výběrů | Revize #326 (DEVCR-PV-9 MAJOR-1) ukázala, že s přesnými počty dal dotaz před a po sezení jednoho studenta přesně jeho buňky a vlastník si mohl úpravou modelu (nová verze) kdykoli začít čisté okno; v kontextu kvízu, kde zná čas každého pokusu (R49), by šlo o přesné přiřazení i průzkumných kliknutí. Opatření: denní uzávěrka (jen výběry před dnešní půlnocí Europe/Prague), pásma 5-9/10-19/20-49/50+ místo počtů, kontext kvízu odložen. **Co zůstává:** vlastník si úpravou modelu mapu vynuluje a druhý den vidí, které buňky toho dne dosáhly pásma ≥ 5; jednoho studenta samotného nevidí nikdy, ale přechod buňky nebo textury přes hranici pásma (4 → 5, 9 → 10, 19 → 20, 49 → 50) v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí všechny buňky, které toho dne přešly hranici. Přechod si vlastník může i připravit: po vynulování a dni, kdy klikali právě 4 známí studenti, ukáže den s jediným studentem všechny buňky, kde klikl stejně jako oni, tedy často většinu jeho stopy (sonda DEVCR-PV-9 P7). Buňka v témže pásmu jako celá textura naznačuje, že tam klikla většina. Zpětvzetí námitky studenta zpětně započte (může posunout pásmo). Přijato jako zbytkové riziko (rozhodnutí uživatele 12/2026); další zpřísnění (nenulovat mapu při změně názvu či popisu, buňky ukázat až od 10 studentů textury, šum, delší uzávěrka) je otázka pro pověřence |
 | Re-identifikace pseudonymu | pseudonymizace, ne anonymizace: s přístupem k DB jde spojit s osobou (viz Pseudonymizace); export překlíčovaný i s id statementů odvozenými z klíče exportu, čas jen na hodinu, doby na sekundy, bez pořadí pokusu a času odpovědí – **zbývá**: kdo čte výsledky kvízů (provozovatel, záloha), přiřadí podle hodiny, skóre a doby pokus téměř jednoznačně v jakkoli velké skupině a s ním všechny řádky studenta; exporty s překrytím jdou spárovat; export je pseudonymní osobní údaj; souhrny bez pseudonymu |
 | Doporučení nebo export prozradí klíč kvízu | název oblasti jen u kvízu se zobrazením správných odpovědí; export klíč (správné odpovědi) neobsahuje, jen zda byla odpověď správně |
 | Podvržené údaje z prohlížeče | identita jen z tokenu, server přijme jen tři druhy událostí, ořízne hodnoty, čte jen objekty, ke kterým má student přístup; T2 je orientační |

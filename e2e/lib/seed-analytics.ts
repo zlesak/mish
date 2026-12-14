@@ -362,3 +362,48 @@ async function seedOnce(): Promise<AnalyticsSeed> {
     await alice.dispose();
   }
 }
+
+/**
+ * PV-9 (#326, heatmapa.feature): `area-select` clicks of synthetic students (the k6 students of the test realm, as above)
+ * on one areas texture of a published model in the model detail, through the real ingest (`POST /api/learning-events`,
+ * T2): one click per student and group at the group's UV. The heatmap shows a cell only from 5 different students
+ * (AN-067), and the realm has only two real students. `from` = the first synthetic student's index (0-based).
+ */
+export async function seedAreaSelections(
+  seed: { modelId: string; textureId: string },
+  groups: readonly { uv: readonly [number, number]; students: number; from: number }[],
+): Promise<void> {
+  const alice = await apiAs('alice');
+  let release: string;
+  try {
+    release = ((await (await alice.get('/release.json')).json()) as { version: string }).version;
+  } finally {
+    await alice.dispose();
+  }
+  for (const group of groups)
+    for (let i = 0; i < group.students; i++) {
+      const student = await apiAsSynthetic(synthetic(group.from + i));
+      try {
+        // 202 without a body: whether the click was stored shows only in the heatmap (the step reads it back).
+        await ok(
+          await student.post('/api/learning-events', {
+            data: {
+              release,
+              events: [
+                {
+                  kind: 'area-select',
+                  modelId: seed.modelId,
+                  textureId: seed.textureId,
+                  uv: group.uv,
+                  context: 'model',
+                },
+              ],
+            },
+          }),
+          'area selection',
+        );
+      } finally {
+        await student.dispose();
+      }
+    }
+}

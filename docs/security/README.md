@@ -203,7 +203,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `model.preview-impact` | `previewModelImpact` | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
 | `model.read-previous-tree` | `downloadModelFile` | **ano** – snímek pokusu | **ano** – snímek pokusu | **ano** – snímek pokusu | Nové ve v1.1 – dřív náhrada souborů běžícímu pokusu i výsledku scénu vzala. |
 | `model.read-problem-areas` | `getModelProblemAreas` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
-| `model.read-selection-heatmap` | `getModelSelectionHeatmap` (planned, PV-9) | ne | **ano** – vlastník | **ano** | Nové po v1 (#326). |
+| `model.read-selection-heatmap` | `getModelSelectionHeatmap` (PV-9) | ne | **ano** – vlastník | **ano** | Nové po v1 (#326). |
 | `quiz.read-granted` | `listQuizzes`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes vidí každý kvíz každý přihlášený. |
 | `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
 | `quiz.read-others` | `listQuizzes`, `getQuizSummary` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |

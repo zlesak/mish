@@ -38,5 +38,33 @@
     "errors": "Podíl chyb",
     "chart": "Graf chyb",
     "unknownArea": "Oblast už v modelu není"
+  },
+  "heatmap": {
+    "title": "Výběry studentů na textuře",
+    "intro": "Kam studenti v detailu modelu klikali na texturu, po buňkách mřížky 32 × 32. Buňka se ukáže jen při aspoň 5 studentech a počty jsou jen v pásmech (5–9, 10–19, 20–49, 50+); počítá se jen aktuální verze modelu a výběry do včerejška. Ukazuje trend skupiny, ne hodnocení studenta.",
+    "show": "Zobrazit výběry studentů",
+    "texture": "Textura",
+    "unnamedTexture": "Textura {n}",
+    "loading": "Načítám výběry studentů",
+    "error": "Výběry studentů se nepodařilo načíst",
+    "insufficient": {
+      "title": "Zatím málo dat",
+      "text": "Výběry se ukážou, až na této verzi textury klikne aspoň 5 studentů; dnešní výběry se započtou zítra. Po změně modelu se počítá znovu."
+    },
+    "learners": "Na texturu klikalo {band} studentů.",
+    "lastDay": "Započteny výběry do {date} včetně; dnešní se ukážou zítra.",
+    "noCells": "Žádná buňka zatím nemá aspoň 5 studentů.",
+    "mapAlt": "Textura {name} s vrstvou výběrů studentů; všechny její buňky jsou v tabulce pod ní.",
+    "imageError": "Obrázek textury se nepodařilo načíst; tabulka platí.",
+    "legend": "Barva buňky: světlejší méně, sytější více studentů (od {min} do {max}).",
+    "caption": "Buňky s výběry, vyšší počty první: pozice zleva a shora, oblast a počet studentů (pásmo)",
+    "shown": "Tabulka ukazuje prvních {shown} z {total} buněk.",
+    "showAll": "Zobrazit v tabulce všechny buňky ({total})",
+    "position": "Pozice",
+    "positionValue": "sloupec {column}, řádek {row}",
+    "area": "Oblast",
+    "areaNone": "mimo oblasti",
+    "areaUnknown": "neurčeno",
+    "students": "Studentů"
   }
 }

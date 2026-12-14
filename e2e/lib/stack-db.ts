@@ -2,7 +2,8 @@
 // what the API never shows by design (R73) – that `analytics_statements` and the outbox carry only the pseudonym – can
 // only be checked where it is stored. Runs `mongosh` inside the stack's mongo container (`docker exec`, the container's
 // own application credentials, nothing on this command line) and reads one JSON value back. Exit runs only (they run on
-// the machine that hosts the stack); the ordinary suite and CI never call it.
+// the machine that hosts the stack); the ordinary suite and CI never call it. One write, `backdateAreaPicks` (PV-9): the
+// heatmap counts only picks stored before today's midnight, and a test cannot wait for tomorrow.
 //
 //   COMPOSE_PROJECT_NAME   default mishv1-e2e (e2e/scripts/stack.sh)
 //   ENV_FILE               default e2e/.stack/stack.env: ANALYTICS_LEARNER_KEY of the stack, to compute a pseudonym
@@ -56,4 +57,18 @@ export function subjectOf(token: string): string {
   const { sub } = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sub?: string };
   if (!sub) throw new Error('the token has no sub');
   return sub;
+}
+
+/**
+ * Moves the area picks of one model (`area-select`, `o.t: model-area`) two days back in `stored` and `ts`: stands in for
+ * the passing of the heatmap's daily cut-off (PV-9 round 3, midnight Europe/Prague). Only the heatmap e2e's own fresh
+ * model, so nothing else in the stack changes. Returns how many records moved.
+ */
+export function backdateAreaPicks(modelId: string): number {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(modelId)) throw new Error(`bad model id ${modelId}`);
+  return mongoEval<number>(
+    `const back = new Date(Date.now() - 2 * 86400000); ` +
+      `return db.analytics_statements.updateMany({ 'o.t': 'model-area', 'o.p': '${modelId}' }, ` +
+      `{ $set: { stored: back, ts: back } }).modifiedCount;`,
+  );
 }

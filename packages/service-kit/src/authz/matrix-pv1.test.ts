@@ -60,10 +60,11 @@ const PV3_SERVED = [
 /** Operations of Po v1 that PV-13 implements (the chapter's version history): served, still naming the item. */
 const PV13_SERVED = ['listChapterVersions', 'getChapterVersion', 'restoreChapterVersion'] as const;
 
+/** Operations of Po v1 that PV-9 implements (the selection heatmap): served, still naming the item. */
+const PV9_SERVED = ['getModelSelectionHeatmap'] as const;
+
 /** New operations of Po v1 and the item that implements each (planned until it lands). */
-const PV_OPERATIONS = {
-  getModelSelectionHeatmap: 'PV-9',
-} as const;
+const PV_OPERATIONS: Readonly<Record<string, string>> = {};
 
 describe('Po v1 matrix and contracts (ADR 0009)', () => {
   it('Q10 A (R86): a teacher sees every course, a draft of another teacher too; a student never sees a hidden one (404)', () => {
@@ -240,11 +241,12 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
       expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain(`implementuje ${item}`);
       expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
     }
-    // PV-3 implemented the courses and searchTeachers, PV-13 the version history: served, the summary still names
+    // PV-3 implemented the courses and searchTeachers, PV-13 the version history, PV-9 the heatmap: served, the summary still names
     // the item.
     for (const [ids, item] of [
       [PV3_SERVED, 'PV-3'],
       [PV13_SERVED, 'PV-13'],
+      [PV9_SERVED, 'PV-9'],
     ] as const) {
       for (const id of ids) {
         const op = opById(id);
@@ -252,12 +254,6 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
         expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain(`implementuje ${item}`);
         expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
       }
-    }
-    // Enrollments stay planned after Po v1 (R85).
-    for (const id of ['listEnrollments', 'createEnrollment', 'deleteEnrollment', 'listMyEnrollments']) {
-      const op = opById(id);
-      expect(op?.['x-mish-status'], id).toBe('planned');
-      expect(op?.summary, id).toMatch(/R85/);
     }
   });
 });

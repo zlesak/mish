@@ -38,5 +38,33 @@
     "errors": "Share of mistakes",
     "chart": "Mistakes chart",
     "unknownArea": "The area is no longer in the model"
+  },
+  "heatmap": {
+    "title": "Student selections on the texture",
+    "intro": "Where students clicked on the texture in the model detail, by cells of a 32 × 32 grid. A cell is shown only with at least 5 students and counts come only in bands (5–9, 10–19, 20–49, 50+); only the current version of the model and selections up to yesterday count. It shows a trend of the group, not an assessment of a student.",
+    "show": "Show student selections",
+    "texture": "Texture",
+    "unnamedTexture": "Texture {n}",
+    "loading": "Loading student selections",
+    "error": "The student selections could not be loaded",
+    "insufficient": {
+      "title": "Not enough data yet",
+      "text": "Selections appear once at least 5 students have clicked on this version of the texture; today's selections count from tomorrow. After a change of the model the count starts again."
+    },
+    "learners": "{band} students clicked on the texture.",
+    "lastDay": "Selections up to and including {date}; today's appear tomorrow.",
+    "noCells": "No cell has at least 5 students yet.",
+    "mapAlt": "Texture {name} with a layer of student selections; all its cells are in the table below it.",
+    "imageError": "The texture picture could not be loaded; the table holds.",
+    "legend": "Cell colour: lighter fewer, stronger more students (from {min} to {max}).",
+    "caption": "Cells with selections, higher counts first: position from the left and the top, area and number of students (band)",
+    "shown": "The table shows the first {shown} of {total} cells.",
+    "showAll": "Show all cells in the table ({total})",
+    "position": "Position",
+    "positionValue": "column {column}, row {row}",
+    "area": "Area",
+    "areaNone": "outside the areas",
+    "areaUnknown": "not determined",
+    "students": "Students"
   }
 }
