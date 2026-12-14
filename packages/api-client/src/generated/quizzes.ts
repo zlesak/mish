@@ -286,9 +286,8 @@ export type OrderingQuestion = QuestionBase & {
 
 /**
  * Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je
- * `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**
- * ([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé
- * `areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.
+ * `Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.
  */
 export type TextureClickQuestion = QuestionBase & {
   type: 'TEXTURE_CLICK';
@@ -483,18 +482,13 @@ export const TextureClickQuestionWithKeyType = {
 } as const;
 
 /**
- * Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,
- * implementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere
- * a `areaId` udělá povinným (D8, bez migrace).
+ * Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)
+ * R88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč
+ * nerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.
  */
 export interface TextureClickAnswerKey {
   type: 'TEXTURE_CLICK';
-  /**
-   * Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).
-   * @pattern ^#[0-9A-Fa-f]{6}$
-   */
-  areaColor: string;
-  areaId?: Id;
+  areaId: Id;
 }
 
 export type TextureClickQuestionWithKey = TextureClickQuestion & {
@@ -1996,8 +1990,7 @@ export const getPublishQuizUrl = (quizId: string) => {
  * správce, D1). Server ověří kvíz (`checkQuizForPublish`, QZ-034) v tomto pořadí: pravidla kvízu
  * (`422 VALIDATION_FAILED`), modely otázek musí být publikované (`422 MODEL_NOT_PUBLISHED`,
  * `params.models` = `{ id, name }`, `errors[].pointer` `/questions/{i}/modelId`), barvy oblastí musí být
- * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46; po v1
- * `/questions/{i}/key/areaId`, PV-6).
+ * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaId`; R43, #46, QZ-048).
  * Modely a oblasti se čtou synchronně přes `ModelsPublicApi`. Už publikovaný kvíz zůstane publikovaný.
  * Vydá `QuizPublished`, `QuizChanged` a `QuizModelsChanged` (stav). Tělo nese očekávanou verzi jako
  * `publishChapter`.
@@ -2055,8 +2048,7 @@ export type PublishQuizMutationVariables = { quizId: string; data: VersionInput 
  * správce, D1). Server ověří kvíz (`checkQuizForPublish`, QZ-034) v tomto pořadí: pravidla kvízu
  * (`422 VALIDATION_FAILED`), modely otázek musí být publikované (`422 MODEL_NOT_PUBLISHED`,
  * `params.models` = `{ id, name }`, `errors[].pointer` `/questions/{i}/modelId`), barvy oblastí musí být
- * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46; po v1
- * `/questions/{i}/key/areaId`, PV-6).
+ * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaId`; R43, #46, QZ-048).
  * Modely a oblasti se čtou synchronně přes `ModelsPublicApi`. Už publikovaný kvíz zůstane publikovaný.
  * Vydá `QuizPublished`, `QuizChanged` a `QuizModelsChanged` (stav). Tělo nese očekávanou verzi jako
  * `publishChapter`.

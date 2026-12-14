@@ -4,6 +4,7 @@ export type {
   AttemptPlan,
   AttemptSnapshot,
   LetterColor,
+  PlanLetter,
   ModelRef,
   QuestionPlan,
   SnapshotQuestion,

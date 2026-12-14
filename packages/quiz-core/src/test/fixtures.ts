@@ -3,6 +3,7 @@
 import fc from 'fast-check';
 import { snapshotForAttempt } from '../attempt/snapshot.js';
 import type { AttemptSnapshot, ModelRef } from '../attempt/types.js';
+import type { ModelArea } from '../publish/index.js';
 import type { Item, Question, Quiz } from '../types/index.js';
 
 export const counterIds = (prefix = 'id') => {
@@ -13,6 +14,15 @@ export const counterIds = (prefix = 'id') => {
 const it = (itemId: string, text: string): Item => ({ itemId, text });
 
 /** All six types, points 2..7 (ASM-029 example). */
+/** The stable area id the fixtures give a colour (the server mints random ones, R88). */
+export const areaIdOf = (color: string): string => `area-${color.slice(1).toLowerCase()}`;
+/**
+ * Areas of a texture in the fixtures: id from the colour, a name no student may see during an attempt (R50: the
+ * tests grep the serialized attempt for `KANAREK-AREA`).
+ */
+export const areasOf = (colors: readonly string[]): ModelArea[] =>
+  colors.map((color) => ({ areaId: areaIdOf(color), color, name: `KANAREK-AREA ${color}` }));
+
 export const sampleQuiz: Quiz = {
   name: 'Kost',
   description: 'Popis',
@@ -68,7 +78,7 @@ export const sampleQuiz: Quiz = {
       points: 7,
       modelId: 'model-1',
       textureId: 'tex-1',
-      key: { areaColor: '#aabbcc' },
+      key: { areaId: areaIdOf('#aabbcc') },
     },
   ],
 };
@@ -80,7 +90,7 @@ export const sampleModels: ReadonlyMap<string, ModelRef> = new Map([
       fileId: 'file-1',
       version: 3,
       textures: [{ textureId: 'tex-1', textureFileId: 'tf-1', isPrimary: true }],
-      areas: { 'tex-1': ['#112233', '#aabbcc', '#445566', '#778899'] },
+      areas: { 'tex-1': areasOf(['#112233', '#aabbcc', '#445566', '#778899']) },
     },
   ],
 ]);
@@ -152,7 +162,7 @@ export const questionArb = (qid: string): fc.Arbitrary<Question> => {
             type: 'TEXTURE_CLICK',
             modelId: `m-${qid}`,
             textureId: 'tex',
-            key: { areaColor: c },
+            key: { areaId: areaIdOf(c) },
           }))
           .map((q) => ({ q, colors })),
       )
@@ -181,7 +191,7 @@ export const quizArb: fc.Arbitrary<{ quiz: Quiz; models: Map<string, ModelRef> }
           fileId: 'f',
           version: 1,
           textures: [{ textureId: 'tex', textureFileId: 'tf', isPrimary: true }],
-          areas: { tex: colors },
+          areas: { tex: areasOf(colors) },
         });
       return clean;
     });

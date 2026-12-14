@@ -32,7 +32,13 @@ export function toStudentQuestion(q: SnapshotQuestion, plan: AttemptPlan, number
     case 'MATCHING':
       return { ...base, type: q.type, leftItems: items(q.leftItems), rightItems: items(orderedItems(q, plan)) };
     case 'TEXTURE_CLICK':
-      return { ...base, type: q.type, model: studentModel(q.model), letters: lettersOf(q, plan) };
+      // R50: the letter and the colour only – never the area's id or name (contract `letters`, additionalProperties false)
+      return {
+        ...base,
+        type: q.type,
+        model: studentModel(q.model),
+        letters: lettersOf(q, plan).map((l) => ({ letter: l.letter, color: l.color })),
+      };
   }
 }
 

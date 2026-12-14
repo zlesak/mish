@@ -1,6 +1,8 @@
-// The attempt's snapshot (R43 #42 minimum, R45-R47): the quiz with its key, the texture areas and model version
+// The attempt's snapshot (R43 #42 minimum, R45-R47): the quiz with its key, the texture areas (stable id, colour and
+// name of that model version, MOD-033) and model version
 // at the start, so later edits of the quiz or the model change neither a running attempt nor its result. A texture
 // question whose model, texture or area is gone makes the quiz unstartable (422 QUIZ_NEEDS_REPAIR with findings).
+import type { ModelArea } from '../publish/index.js';
 import type { Finding, Item, Question, Quiz } from '../types/index.js';
 import { maxScore } from '../validate/index.js';
 import type { AttemptSnapshot, ModelRef, SnapshotQuestion } from './types.js';
@@ -42,6 +44,24 @@ function copyQuestion(
   }
 }
 
+/**
+ * One area per colour (the mask tells areas apart by colour only; the first wins) and per id, as a whitelist copy:
+ * colours lower case.
+ */
+function areasByColor(list: readonly ModelArea[]): ModelArea[] {
+  const colors = new Set<string>();
+  const ids = new Set<string>();
+  const out: ModelArea[] = [];
+  for (const a of list) {
+    const color = a.color.toLowerCase();
+    if (colors.has(color) || ids.has(a.areaId)) continue;
+    colors.add(color);
+    ids.add(a.areaId);
+    out.push({ areaId: a.areaId, color, name: a.name });
+  }
+  return out;
+}
+
 /** `models`: model id → ModelRef for every model of the quiz's texture questions (a missing one = gone). */
 export function snapshotForAttempt(quiz: Quiz, models: ReadonlyMap<string, ModelRef>): SnapshotResult {
   const findings: Finding[] = [];
@@ -53,19 +73,19 @@ export function snapshotForAttempt(quiz: Quiz, models: ReadonlyMap<string, Model
     }
     const params = { question: i + 1 };
     const m = models.get(q.modelId);
-    const colors = m && Object.hasOwn(m.areas, q.textureId) ? m.areas[q.textureId] : undefined;
+    const listed = m && Object.hasOwn(m.areas, q.textureId) ? m.areas[q.textureId] : undefined;
     if (!m) return void findings.push({ pointer: `/questions/${i}/modelId`, code: 'MODEL_NOT_FOUND', params });
-    if (!colors) return void findings.push({ pointer: `/questions/${i}/textureId`, code: 'TEXTURE_NOT_FOUND', params });
-    const areaColors = [...new Set(colors.map((c) => c.toLowerCase()))];
+    if (!listed) return void findings.push({ pointer: `/questions/${i}/textureId`, code: 'TEXTURE_NOT_FOUND', params });
+    const areas = areasByColor(listed);
     // AreaLetter has at most 3 letters (contract): A…ZZZ names 18 278 areas.
-    if (areaColors.length > MAX_AREAS)
+    if (areas.length > MAX_AREAS)
       return void findings.push({
         pointer: `/questions/${i}/textureId`,
         code: 'TEXTURE_TOO_MANY_AREAS',
         params: { ...params, max: MAX_AREAS },
       });
-    if (!areaColors.includes(q.key.areaColor))
-      return void findings.push({ pointer: `/questions/${i}/key/areaColor`, code: 'AREA_NOT_FOUND', params });
+    if (!areas.some((a) => a.areaId === q.key.areaId))
+      return void findings.push({ pointer: `/questions/${i}/key/areaId`, code: 'AREA_NOT_FOUND', params });
     questions.push({
       questionId: q.questionId,
       type: q.type,
@@ -73,7 +93,7 @@ export function snapshotForAttempt(quiz: Quiz, models: ReadonlyMap<string, Model
       points: q.points,
       modelId: q.modelId,
       textureId: q.textureId,
-      key: { areaColor: q.key.areaColor },
+      key: { areaId: q.key.areaId },
       model: {
         modelId: q.modelId,
         textureId: q.textureId,
@@ -85,7 +105,7 @@ export function snapshotForAttempt(quiz: Quiz, models: ReadonlyMap<string, Model
           isPrimary: t.isPrimary === true,
         })),
       },
-      areaColors,
+      areas,
     });
   });
   if (findings.length > 0) return { ok: false, findings };

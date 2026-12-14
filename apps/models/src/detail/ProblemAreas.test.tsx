@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // "Problémové oblasti" (AN-5, AN-028): the table the API's areas make, a name-less area (gone from the model) said so,
-// colour as a swatch beside text, bars that repeat a number the table has, the empty and error states, and who is
+// one row per area id (AN-065), bars that repeat a number the table has, the empty and error states, and who is
 // offered it in the detail (the owner teacher; another teacher and a student not, and nothing is fetched).
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -31,8 +31,8 @@ const result = {
   modelId: 'm1',
   quizCount: 2,
   areas: [
-    { color: '#ca1a1a', areaName: 'Lalok', answerCount: 40, errorShare: 0.75 },
-    { color: '#123456', areaName: null, answerCount: 8, errorShare: 0.5 },
+    { areaId: 'a-lalok', areaName: 'Lalok', answerCount: 40, errorShare: 0.75 },
+    { areaId: 'a-gone', areaName: null, answerCount: 8, errorShare: 0.5 },
   ],
 };
 
@@ -50,7 +50,7 @@ afterEach(() => {
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`analytics:${key}`, values);
 
 describe('ProblemAreas in the model detail', () => {
-  it('the owner sees the areas by share of mistakes: name, answers, share; a gone area is said so, colour is text too', async () => {
+  it('the owner sees the areas by share of mistakes: name, answers, share; a gone area is said so', async () => {
     areas = () => json(result);
     render(remote(i18n, '/models/m1'));
     const table = await screen.findByRole('table', { name: t('areas.caption') });
@@ -59,8 +59,6 @@ describe('ProblemAreas in the model detail', () => {
     expect(within(rows[0]!).getByText('Lalok')).toBeTruthy();
     expect(within(rows[0]!).getByText('40')).toBeTruthy();
     expect(within(rows[0]!).getByText(/75\s?%/)).toBeTruthy();
-    // colour never alone: its value is written beside the swatch
-    expect(within(rows[0]!).getByText(t('areas.color', { color: '#ca1a1a' }))).toBeTruthy();
     expect(within(rows[1]!).getByText(t('areas.unknownArea'))).toBeTruthy();
     expect(screen.getByText(t('areas.quizzes', { count: 2 }))).toBeTruthy();
   });
@@ -81,8 +79,6 @@ describe('ProblemAreas in the model detail', () => {
     const meters = [...table.querySelectorAll('meter')];
     expect(meters.map((m) => m.getAttribute('value'))).toEqual(['0.75', '0.5']);
     for (const m of meters) expect(m.getAttribute('aria-hidden')).toBe('true');
-    // the swatches carry no information of their own
-    for (const s of table.querySelectorAll('span[aria-hidden="true"]')) expect(s.textContent).toBe('');
   });
 
   it('no answers yet is an empty state, not an empty table', async () => {

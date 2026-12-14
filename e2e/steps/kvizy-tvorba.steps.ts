@@ -265,7 +265,7 @@ Then(
         exactMatch: false,
         acceptableAnswers: ['linea aspera', 'drsná čára'],
       });
-      expect(quiz.questions[5]!.key).toMatchObject({ areaColor: expect.stringMatching(/^#[0-9a-f]{6}$/) });
+      expect(quiz.questions[5]!.key).toMatchObject({ areaId: expect.stringMatching(/^[A-Za-z0-9_-]{1,64}$/) });
     } finally {
       await api.dispose();
     }

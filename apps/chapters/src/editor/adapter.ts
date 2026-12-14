@@ -7,6 +7,8 @@ import type { AreaRef, ChapterContent } from '@mish/content';
 
 /** An area of a model the teacher may link text to (texture area from the model's area CSV). */
 export interface AreaChoice extends AreaRef {
+  /** The area's colour now (for highlighting only; the link stores `areaId`, CH-037). */
+  color: string;
   modelName: string;
   textureName: string;
   areaName: string;

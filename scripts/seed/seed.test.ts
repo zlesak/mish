@@ -71,18 +71,30 @@ describe('synthetic files', () => {
     expect(SEED_CHAPTERS).toHaveLength(3);
     expect(SEED_CHAPTERS.filter((c) => c.onlyForGroup).map((c) => c.key)).toEqual(['skupina']);
     expect(SEED_IMAGE.alt.trim().length).toBeGreaterThan(10);
-    const ref = { id: 'm', areasTextureId: 't' };
+    const ref = { id: 'm', areasTextureId: 't', areaIds: { '#ff0000': 'a-r', '#00ff00': 'a-g', '#0000ff': 'a-b' } };
     const input = SEED_CHAPTERS[0]!.input({ koule: ref, valec: ref, anuloid: ref }, 'img-1') as {
       content: { blocks: { type: string; data: { alt?: string; file?: unknown } }[] };
     };
     expect(input.content.blocks.filter((b) => b.type === 'image').map((b) => b.data.alt)).toEqual([SEED_IMAGE.alt]);
     // The picture is an uploaded file's id, never a data URL (the server refuses one, #234 T4).
     expect(input.content.blocks.find((b) => b.type === 'image')!.data.file).toEqual({ imageId: 'img-1' });
+    // CH-037: the area links name the area by its stable id, never by colour
+    expect(JSON.stringify(input)).toContain('data-area-id=\\"a-g\\"');
+    expect(JSON.stringify(input)).not.toContain('data-color');
   });
 });
 
 describe('seed quizzes (M3-12, PLAN-M3 §5.3)', () => {
-  const refs = Object.fromEntries(SEED_MODELS.map((m) => [m.key, { id: `${m.key}-id`, areasTextureId: `${m.key}-t` }]));
+  const areaIdsOf = (m: (typeof SEED_MODELS)[number]) =>
+    Object.fromEntries(
+      parseAreasCsv(m.areas.csv.bytes.toString('utf8')).areas.map((a) => [
+        a.color.toLowerCase(),
+        `${m.key}-${a.color.slice(1).toLowerCase()}`,
+      ]),
+    );
+  const refs = Object.fromEntries(
+    SEED_MODELS.map((m) => [m.key, { id: `${m.key}-id`, areasTextureId: `${m.key}-t`, areaIds: areaIdsOf(m) }]),
+  );
   const chapters = { tvary: { id: 'ch-tvary' } };
   const inputs = SEED_QUIZZES.map((q) => q.input(refs as never, chapters) as unknown as QuizInput);
   let n = 0;
@@ -92,7 +104,13 @@ describe('seed quizzes (M3-12, PLAN-M3 §5.3)', () => {
     const models = new Map(
       SEED_MODELS.map((m) => {
         const csv = parseAreasCsv(m.areas.csv.bytes.toString('utf8'));
-        const areas = { [`${m.key}-t`]: csv.areas.map((a) => a.color.toLowerCase()) };
+        const areas = {
+          [`${m.key}-t`]: csv.areas.map((a) => ({
+            areaId: areaIdsOf(m)[a.color.toLowerCase()]!,
+            color: a.color.toLowerCase(),
+            name: a.name,
+          })),
+        };
         return [`${m.key}-id`, { published: true, areas }] as const;
       }),
     );
@@ -258,7 +276,13 @@ function fakeApi({ keepDataUrls = false } = {}) {
         grants.set(id!, list);
         return list.at(-1);
       }
-      return { id, ...item, otherTextures: [{ id: `${id}-oblasti` }] };
+      // ADR 0009 R88: the served areas carry stable ids (here every seed colour, id from the colour).
+      const areas = [
+        ...new Set(
+          SEED_MODELS.flatMap((m) => parseAreasCsv(m.areas.csv.bytes.toString('utf8')).areas.map((a) => a.color)),
+        ),
+      ].map((color) => ({ areaId: `${id}-${color.slice(1).toLowerCase()}`, color: color.toLowerCase() }));
+      return { id, ...item, otherTextures: [{ id: `${id}-oblasti`, areas }] };
     },
   };
   const knowStudent = async (login: string) => {

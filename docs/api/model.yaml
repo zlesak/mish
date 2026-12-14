@@ -275,7 +275,7 @@ paths:
         modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
         Povinný `Idempotency-Key`.
 
-        **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (implementuje PV-6, R88, MOD-031) ručně přiřadí
+        **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
         odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
         zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
         (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
@@ -560,12 +560,10 @@ paths:
 
         **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
         `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
-        na zpracování náhrady se nečeká. Id textury je id jejího souboru a náhrada vždy nahrává nové soubory, proto
-        dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
-        oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
+        na zpracování náhrady se nečeká. Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
         nefungovaly.
 
-        **Po v1, implementuje PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
+        **Po v1** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
         trvalá id a náhled je páruje (textura: hlavní ↔ hlavní, ostatní podle názvu souboru; oblast: stejná barva →
         stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
         které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
@@ -758,9 +756,9 @@ components:
         id:
           $ref: './common.yaml#/components/schemas/Id'
           description: |
-            Id textury. Dnes id jejího souboru, takže se mění s každou náhradou souborů. **Po v1, implementuje PV-6**
-            ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-029): trvalé id přidělené serverem, které náhrada souborů
-            zachová u spárované textury; na něj odkazuje otázka na texturu (`TextureClickQuestion.textureId`) i odkaz
+            Trvalé id textury přidělené serverem ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-029), nezávislé na souboru
+            (`textureFileId`): náhrada souborů ho zachová u spárované textury (hlavní ↔ hlavní, ostatní podle
+            normalizovaného názvu souboru); na něj odkazuje otázka na texturu (`TextureClickQuestion.textureId`) i odkaz
             v kapitole (`data-texture-id`).
         name:
           type: [string, 'null']
@@ -784,12 +782,11 @@ components:
               type: [string, 'null']
               description: Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.
             areas:
-              x-mish-status: planned
               type: array
               maxItems: 1000
               description: |
-                **Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v
-                `csvContent`, které zůstává pro prohlížeč). Do implementace chybí.
+                Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro
+                prohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).
               items:
                 $ref: '#/components/schemas/TextureArea'
 
@@ -802,7 +799,13 @@ components:
       required: [areaId, color, name]
       properties:
         areaId:
-          $ref: './common.yaml#/components/schemas/Id'
+          # Tvar `common.yaml` `Id` vepsaný přímo: výjimka `x-mish-answer-key: false` vedle `$ref` by se při rozbalení
+          # ztratila. Id oblasti modelu, ne klíč odpovědi: student ho z detailu modelu vidí stejně jako CSV; která
+          # oblast je správná, nese jen klíč otázky (x-mish-answer-key). Výjimka ze jmenné sítě, answerKeyAllowList.js.
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          x-mish-answer-key: false
+          description: Trvalé id oblasti přidělené serverem (MOD-030).
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'
@@ -1050,11 +1053,10 @@ components:
           description: |
             **Po v1, implementuje PV-14** (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat.
         areaMapping:
-          x-mish-status: planned
           type: array
           maxItems: 1000
           description: |
-            **Po v1, implementuje PV-6** (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada
+            Po v1 (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada
             odebrala (`ModelImpact.removed`), k oblastem nové verze téže textury (`ModelImpact.added`). Cílová oblast
             převezme `fromAreaId`, takže otázky a odkazy na ni zůstanou platné; přiřazení přepíše automatické
             párování jen u odebraných oblastí.
@@ -1094,8 +1096,7 @@ components:
       type: string
       description: |
         Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;
-        `AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí (po v1, PV-6: oblast nemá pár podle
-        barvy ani jednoznačného názvu, R88).
+        `AREA_REMOVED` = textura zůstala, ale oblast v ní nemá pár (podle barvy ani jednoznačného názvu, R88).
       enum: [TEXTURE_REMOVED, AREA_REMOVED]
 
     ModelImpact:
@@ -1103,9 +1104,9 @@ components:
       description: |
         Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění
         otázek a bez barev oblastí otázek (klíč odpovědí kvízu).
-        Po v1 (PV-6) navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba
+        Po v1 navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba
         otázky na oblast – klíč cizího kvízu (Q16) z nich nevyčte víc, než kolik ví z toho, co sám v CSV změnil.
-      required: [quizzes, chapters]
+      required: [quizzes, chapters, relinked, removed, added]
       properties:
         quizzes:
           type: array
@@ -1150,12 +1151,11 @@ components:
                 minimum: 1
                 description: Počet odkazů na oblast (`texture-link`) v obsahu kapitoly, které by ztratily cíl.
         relinked:
-          x-mish-status: planned
           type: array
           maxItems: 1000
           description: |
-            **Po v1, implementuje PV-6** (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId`
-            v nové verzi, změnila se jen barva, název nebo soubor textury. Do implementace chybí.
+            Po v1 (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId` v nové verzi, změnila
+            se jen barva, název nebo soubor textury.
           items:
             type: object
             additionalProperties: false
@@ -1177,12 +1177,11 @@ components:
                   Co se změnilo, i několik najednou (např. nový soubor textury a jiná barva oblasti); `texture` = nový
                   soubor spárované textury.
         removed:
-          x-mish-status: planned
           type: array
           maxItems: 1000
           description: |
-            **Po v1, implementuje PV-6** (R88, MOD-032). Oblasti současné verze bez páru v nové verzi; otázky a
-            odkazy na ně hlásí `quizzes` a `chapters`. Do implementace chybí.
+            Po v1 (R88, MOD-032). Oblasti současné verze bez páru v nové verzi (i oblasti odebraných textur); otázky
+            a odkazy na ně hlásí `quizzes` a `chapters`.
           items:
             type: object
             additionalProperties: false
@@ -1196,12 +1195,11 @@ components:
                 type: string
                 description: Název oblasti v současné verzi.
         added:
-          x-mish-status: planned
           type: array
           maxItems: 1000
           description: |
-            **Po v1, implementuje PV-6** (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi),
-            cíle ručního přiřazení (`AreaMapping.toColor`). Do implementace chybí.
+            Po v1 (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi), cíle ručního
+            přiřazení (`AreaMapping.toColor`).
           items:
             type: object
             additionalProperties: false

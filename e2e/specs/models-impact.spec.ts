@@ -5,11 +5,12 @@ import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi, deleteQuizViaApi } from '../lib/api';
-import { allModelFiles, expectFilesClean, fileInput, removeStoredFiles } from '../lib/models';
+import { expectFilesClean, fileInput, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
 import { AREA_COLORS, CORRECT_AREA } from '../lib/quiz-player-fixture';
 import { modelRendered } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
   if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
@@ -20,7 +21,7 @@ interface ModelDetail {
   version: number;
   viewerFileId: string | null;
   model: { id: string };
-  otherTextures: { id: string; textureFileId: string }[];
+  otherTextures: ({ id: string; textureFileId: string } & TextureWithAreas)[];
 }
 
 test(
@@ -56,7 +57,7 @@ test(
               points: 1,
               modelId,
               textureId: texture.id,
-              key: { type: 'TEXTURE_CLICK', areaColor: AREA_COLORS[CORRECT_AREA] },
+              key: { type: 'TEXTURE_CLICK', areaId: areaIdIn(texture, AREA_COLORS[CORRECT_AREA]) },
             },
           ],
         },
@@ -95,7 +96,8 @@ test(
       await expect(page.getByRole('heading', { level: 1 })).toContainText(modelName);
       // #244: stored files stay unless removed; this flow replaces the whole set.
       await removeStoredFiles(page);
-      const files = allModelFiles();
+      // MOD-030: the same files would pair one to one and lose nothing; a renamed areas texture is a new texture.
+      const files = renamedAreasModelFiles();
       await fileInput(page).setInputFiles(files);
       await expectFilesClean(
         page,

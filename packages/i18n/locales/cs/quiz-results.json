@@ -165,7 +165,6 @@
         "title": "Kterou oblast studenti vybírali",
         "caption": "Vybrané oblasti u otázky {number, number}: počet výběrů",
         "area": "Vybraná oblast",
-        "color": "Barva",
         "count": "Počet",
         "unknownArea": "Oblast už v modelu není",
         "none": "Zatím nikdo žádnou oblast nevybral.",

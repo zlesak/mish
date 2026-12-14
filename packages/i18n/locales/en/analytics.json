@@ -37,7 +37,6 @@
     "answers": "Answers",
     "errors": "Share of mistakes",
     "chart": "Mistakes chart",
-    "unknownArea": "The area is no longer in the model",
-    "color": "Colour {color}"
+    "unknownArea": "The area is no longer in the model"
   }
 }

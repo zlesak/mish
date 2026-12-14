@@ -165,7 +165,6 @@
         "title": "Which area students chose",
         "caption": "Areas chosen for question {number, number}: number of choices",
         "area": "Chosen area",
-        "color": "Colour",
         "count": "Count",
         "unknownArea": "The area is no longer in the model",
         "none": "Nobody has chosen an area yet.",

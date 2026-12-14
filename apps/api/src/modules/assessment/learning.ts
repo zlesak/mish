@@ -5,7 +5,7 @@
 // What is never here (AN-001, AN-002): `sub` (the publisher turns it into the pseudonym), `attemptId` and `resultId`
 // (each would join the record to `assessment_attempts.userId` without the key – the attempt's number stands in), and
 // anything a person wrote: the text of an open answer, its acceptable answers, question or item texts. Answers and keys
-// are carried only as closed tokens – item ids, `left=right` pairs, the colour of a texture area.
+// are carried only as closed tokens – item ids, `left=right` pairs, the stable id of a texture area (ADR 0009 R88).
 import {
   CLOSED_TOKEN,
   MAX_QUESTIONS_PER_STATEMENT,
@@ -125,7 +125,7 @@ function responseTokens(item: GradedItem, answer: Answer): string[] | undefined 
     case 'MATCHING':
       return closed(Object.entries(answer.matches).map(([l, r]) => `${l}=${r}`));
     case 'TEXTURE_CLICK':
-      return closed([colorOf(item, answer.letter)]);
+      return closed([item.textureAreas?.chosen?.areaId ?? '']);
     case 'OPEN_TEXT':
       return undefined;
   }
@@ -143,16 +143,10 @@ function keyTokens(item: GradedItem, key: CorrectAnswer): string[] | undefined {
     case 'MATCHING':
       return closed(Object.entries(key.matches).map(([l, r]) => `${l}=${r}`));
     case 'TEXTURE_CLICK':
-      return closed([colorOf(item, key.letter)]);
+      return closed([item.textureAreas?.correct?.areaId ?? '']);
     case 'OPEN_TEXT':
       return undefined;
   }
-}
-
-/** The letter of this attempt translated back to the area's colour (R50): letters differ between attempts, colours don't. */
-function colorOf(item: GradedItem, letter: string): string {
-  if (item.question.type !== 'TEXTURE_CLICK') return '';
-  return item.question.letters.find((l) => l.letter === letter)?.color ?? '';
 }
 
 /**

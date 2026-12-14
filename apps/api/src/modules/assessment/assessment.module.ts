@@ -17,7 +17,8 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
 @Module({
   // UsersPublicApi (R32): student names in teachers' result lists. QuizzesPublicApi (M3-4): the quiz with its key for a
   // new attempt and the current showCorrectAnswers (R47); it implements the port this module owns (ports.ts).
-  // ModelsModule (AN-023): `ModelAreaNames`, the area names of a texture for the confusion matrix of the overview.
+  // ModelsModule: the module graph keeps `assessment` → `models` (ports.ts); the confusion matrix names areas from the
+  // results' own snapshots since PV-6 (AN-065, MOD-033), not through `ModelAreaNames`.
   // AttemptSnapshotFilesModule (global): the `models` port attempt-snapshot (FILE-028, V11-9), read-only.
   imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule],
   controllers: [AttemptsController, ResultsController],

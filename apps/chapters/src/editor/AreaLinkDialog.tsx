@@ -39,19 +39,19 @@ function AreaForm({
   const id = useId();
   const known = current
     ? choices.find(
-        (c) => c.modelId === current.modelId && c.textureId === current.textureId && c.color === current.color,
+        (c) => c.modelId === current.modelId && c.textureId === current.textureId && c.areaId === current.areaId,
       )
     : undefined;
   const [modelId, setModelId] = useState(known?.modelId ?? '');
   const [textureId, setTextureId] = useState(known?.textureId ?? '');
-  const [color, setColor] = useState(known?.color ?? '');
+  const [areaId, setAreaId] = useState(known?.areaId ?? '');
   const models = unique(choices, (c) => c.modelId);
   const textures = unique(
     choices.filter((c) => c.modelId === modelId),
     (c) => c.textureId,
   );
   const areas = choices.filter((c) => c.modelId === modelId && c.textureId === textureId);
-  const chosen = areas.find((c) => c.color === color);
+  const chosen = areas.find((c) => c.areaId === areaId);
 
   return (
     <LazyDialog
@@ -68,7 +68,7 @@ function AreaForm({
             isDisabled={!chosen}
             onPress={() => {
               if (!chosen) return;
-              onConfirm({ modelId: chosen.modelId, textureId: chosen.textureId, color: chosen.color });
+              onConfirm({ modelId: chosen.modelId, textureId: chosen.textureId, areaId: chosen.areaId });
               close();
             }}
           >
@@ -90,7 +90,7 @@ function AreaForm({
               onChange={(event) => {
                 setModelId(event.currentTarget.value);
                 setTextureId('');
-                setColor('');
+                setAreaId('');
               }}
             >
               <option value="">{t('editor.area.choose')}</option>
@@ -109,7 +109,7 @@ function AreaForm({
               disabled={!modelId}
               onChange={(event) => {
                 setTextureId(event.currentTarget.value);
-                setColor('');
+                setAreaId('');
               }}
             >
               <option value="">{t('editor.area.choose')}</option>
@@ -124,13 +124,13 @@ function AreaForm({
             {t('editor.area.area')}
             <select
               id={`${id}-area`}
-              value={color}
+              value={areaId}
               disabled={!textureId}
-              onChange={(event) => setColor(event.currentTarget.value)}
+              onChange={(event) => setAreaId(event.currentTarget.value)}
             >
               <option value="">{t('editor.area.choose')}</option>
               {areas.map((c) => (
-                <option key={c.color} value={c.color}>
+                <option key={c.areaId} value={c.areaId}>
                   {c.areaName}
                 </option>
               ))}

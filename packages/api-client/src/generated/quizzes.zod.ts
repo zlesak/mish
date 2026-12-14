@@ -389,7 +389,6 @@ export const createQuizBodyQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A
 export const createQuizBodyQuestionsItemSixOneTwoTextureIdMax = 64;
 
 export const createQuizBodyQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createQuizBodyQuestionsItemSixTwoKeyAreaColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createQuizBodyQuestionsItemSixTwoKeyAreaIdMax = 64;
 
 export const createQuizBodyQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -879,29 +878,24 @@ export const CreateQuizBody = zod
                 }),
               )
               .describe(
-                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé\n`areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
+                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
               )
               .and(
                 zod.object({
                   key: zod
                     .object({
                       type: zod.literal('TEXTURE_CLICK'),
-                      areaColor: zod
-                        .string()
-                        .regex(createQuizBodyQuestionsItemSixTwoKeyAreaColorRegExp)
-                        .describe('Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).'),
                       areaId: zod
                         .string()
                         .min(1)
                         .max(createQuizBodyQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(createQuizBodyQuestionsItemSixTwoKeyAreaIdRegExp)
-                        .optional()
                         .describe(
                           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                         ),
                     })
                     .describe(
-                      'Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,\nimplementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere\na `areaId` udělá povinným (D8, bez migrace).\n',
+                      'Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)\nR88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč\nnerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.\n',
                     ),
                 }),
               )
@@ -1019,7 +1013,6 @@ export const createQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegE
 export const createQuizResponseTwoQuestionsItemSixOneTwoTextureIdMax = 64;
 
 export const createQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax = 64;
 
 export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1578,29 +1571,24 @@ export const CreateQuizResponse = zod
                 }),
               )
               .describe(
-                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé\n`areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
+                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
               )
               .and(
                 zod.object({
                   key: zod
                     .object({
                       type: zod.literal('TEXTURE_CLICK'),
-                      areaColor: zod
-                        .string()
-                        .regex(createQuizResponseTwoQuestionsItemSixTwoKeyAreaColorRegExp)
-                        .describe('Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).'),
                       areaId: zod
                         .string()
                         .min(1)
                         .max(createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp)
-                        .optional()
                         .describe(
                           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                         ),
                     })
                     .describe(
-                      'Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,\nimplementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere\na `areaId` udělá povinným (D8, bez migrace).\n',
+                      'Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)\nR88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč\nnerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.\n',
                     ),
                 }),
               )
@@ -2175,7 +2163,7 @@ export const GetQuizResponse = zod
                 }),
               )
               .describe(
-                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé\n`areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
+                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
               ),
           ])
           .describe('Otázka kvízu bez klíče, polymorfní podle `type`.'),
@@ -2327,7 +2315,6 @@ export const updateQuizBodyOneQuestionsItemSixOneTwoModelIdRegExp = new RegExp('
 export const updateQuizBodyOneQuestionsItemSixOneTwoTextureIdMax = 64;
 
 export const updateQuizBodyOneQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdMax = 64;
 
 export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2823,29 +2810,24 @@ export const UpdateQuizBody = zod
                 }),
               )
               .describe(
-                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé\n`areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
+                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
               )
               .and(
                 zod.object({
                   key: zod
                     .object({
                       type: zod.literal('TEXTURE_CLICK'),
-                      areaColor: zod
-                        .string()
-                        .regex(updateQuizBodyOneQuestionsItemSixTwoKeyAreaColorRegExp)
-                        .describe('Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).'),
                       areaId: zod
                         .string()
                         .min(1)
                         .max(updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdRegExp)
-                        .optional()
                         .describe(
                           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                         ),
                     })
                     .describe(
-                      'Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,\nimplementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere\na `areaId` udělá povinným (D8, bez migrace).\n',
+                      'Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)\nR88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč\nnerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.\n',
                     ),
                 }),
               )
@@ -2974,7 +2956,6 @@ export const updateQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegE
 export const updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdMax = 64;
 
 export const updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax = 64;
 
 export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3533,29 +3514,24 @@ export const UpdateQuizResponse = zod
                 }),
               )
               .describe(
-                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé\n`areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
+                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
               )
               .and(
                 zod.object({
                   key: zod
                     .object({
                       type: zod.literal('TEXTURE_CLICK'),
-                      areaColor: zod
-                        .string()
-                        .regex(updateQuizResponseTwoQuestionsItemSixTwoKeyAreaColorRegExp)
-                        .describe('Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).'),
                       areaId: zod
                         .string()
                         .min(1)
                         .max(updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp)
-                        .optional()
                         .describe(
                           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                         ),
                     })
                     .describe(
-                      'Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,\nimplementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere\na `areaId` udělá povinným (D8, bez migrace).\n',
+                      'Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)\nR88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč\nnerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.\n',
                     ),
                 }),
               )
@@ -3879,7 +3855,6 @@ export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdRegExp = 
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdMax = 64;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
 export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdMax = 64;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -4438,29 +4413,24 @@ export const GetQuizWithAnswersResponse = zod
                 }),
               )
               .describe(
-                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé\n`areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
+                'Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je\n`Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`\n([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.\n',
               )
               .and(
                 zod.object({
                   key: zod
                     .object({
                       type: zod.literal('TEXTURE_CLICK'),
-                      areaColor: zod
-                        .string()
-                        .regex(getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaColorRegExp)
-                        .describe('Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).'),
                       areaId: zod
                         .string()
                         .min(1)
                         .max(getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp)
-                        .optional()
                         .describe(
                           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                         ),
                     })
                     .describe(
-                      'Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,\nimplementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere\na `areaId` udělá povinným (D8, bez migrace).\n',
+                      'Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)\nR88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč\nnerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.\n',
                     ),
                 }),
               )
@@ -4513,8 +4483,7 @@ export const GetQuizWithAnswersResponse = zod
  * správce, D1). Server ověří kvíz (`checkQuizForPublish`, QZ-034) v tomto pořadí: pravidla kvízu
  * (`422 VALIDATION_FAILED`), modely otázek musí být publikované (`422 MODEL_NOT_PUBLISHED`,
  * `params.models` = `{ id, name }`, `errors[].pointer` `/questions/{i}/modelId`), barvy oblastí musí být
- * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaColor`; R43, #46; po v1
- * `/questions/{i}/key/areaId`, PV-6).
+ * oblastmi textury (`422 AREA_NOT_FOUND`, `errors[].pointer` `/questions/{i}/key/areaId`; R43, #46, QZ-048).
  * Modely a oblasti se čtou synchronně přes `ModelsPublicApi`. Už publikovaný kvíz zůstane publikovaný.
  * Vydá `QuizPublished`, `QuizChanged` a `QuizModelsChanged` (stav). Tělo nese očekávanou verzi jako
  * `publishChapter`.

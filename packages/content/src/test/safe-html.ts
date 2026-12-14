@@ -11,7 +11,7 @@ export const SANITIZED_ALLOWED: Readonly<Record<string, readonly string[]>> = {
   code: [],
   br: [],
   a: ['href'],
-  mark: ['class', 'data-model-id', 'data-texture-id', 'data-color'],
+  mark: ['class', 'data-model-id', 'data-texture-id', 'data-area-id'],
 };
 
 /** What the renderer may put into the DOM for chapter content. */

@@ -7,6 +7,7 @@ import { apiAs, createChapterViaApi, createModelViaApi, deleteChapterViaApi } fr
 import { deleteQuiz } from '../lib/quiz-results';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 /** Waits until the usage projection lists exactly `expected` quizzes for the model (eventual, AS-05). */
 async function quizUsageCount(api: APIRequestContext, modelId: string, expected: number) {
@@ -97,7 +98,7 @@ test(
     let quizId: string | undefined;
     try {
       // A question that marks an area of the model's areas texture (R43): the quiz uses the model.
-      const model = (await (await api.get(`/api/models/${modelId}`)).json()) as { otherTextures: { id: string }[] };
+      const model = (await (await api.get(`/api/models/${modelId}`)).json()) as { otherTextures: TextureWithAreas[] };
       const created = await api.post('/api/quizzes', {
         headers: { 'Idempotency-Key': randomUUID() },
         data: {
@@ -113,8 +114,8 @@ test(
               questionText: 'Označte oblast',
               points: 1,
               modelId,
-              textureId: model.otherTextures[0]!.id,
-              key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' },
+              textureId: model.otherTextures[0]!.id!,
+              key: { type: 'TEXTURE_CLICK', areaId: areaIdIn(model.otherTextures[0], '#ff0000') },
             },
           ],
         },

@@ -4,23 +4,32 @@ import { checkChapter, type AreaIndex, type ChapterContent } from '@mish/content
 import { KIT_MONGO } from '@mish/service-kit';
 import { ModelChapterAreaLinks, type ChapterAreaLinkLoss, type ModelAreas } from '../models';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from './chapter';
+import { areaIdIndex } from './validate';
 
 /** Chapters read for one preview (index `modelIds`); the impact list itself stops at 200 (model.yaml). */
 export const MODEL_CHAPTERS_LIMIT = 500;
 
-/** Per texture, the colours present in both versions: a link resolves with it iff it resolves with before AND after. */
+/**
+ * Per texture, the area ids present in both versions (stable ids, ADR 0009 R88: a recolour or rename keeps the id):
+ * a link resolves with it iff it resolves with before AND after.
+ */
 function intersect(before: ModelAreas, after: ModelAreas): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  for (const [textureId, colors] of Object.entries(before)) {
-    if (!Object.hasOwn(after, textureId)) continue;
-    const kept = new Set(after[textureId]);
-    out[textureId] = colors.filter((c) => kept.has(c));
+  const kept = areaIdIndex(after);
+  for (const [textureId, ids] of Object.entries(areaIdIndex(before))) {
+    if (!Object.hasOwn(kept, textureId)) continue;
+    const next = new Set(kept[textureId]);
+    out[textureId] = ids.filter((id) => next.has(id));
   }
   return out;
 }
 
-/** Area links of `content` to `modelId` that do not resolve against `areas` (the chapter check, CH / #49). */
-function missingLinks(content: ChapterContent, modelId: string, areas: ModelAreas): number {
+/** Area links of `content` to `modelId` that do not resolve against `areas` (the chapter check, CH-037 / #49). */
+function missingLinks(
+  content: ChapterContent,
+  modelId: string,
+  areas: Readonly<Record<string, readonly string[]>>,
+): number {
   const index: AreaIndex = { [modelId]: areas };
   return checkChapter(content, { title: 'x', areas: index }).filter(
     (f) => f.code === 'AREA_LINK_MISSING' && f.params?.['modelId'] === modelId,
@@ -33,7 +42,7 @@ function missingLinks(content: ChapterContent, modelId: string, areas: ModelArea
  * exactly the ones that work now and break. A link that is broken already is not this replacement's doing.
  */
 export function lostLinks(content: ChapterContent, modelId: string, before: ModelAreas, after: ModelAreas): number {
-  return missingLinks(content, modelId, intersect(before, after)) - missingLinks(content, modelId, before);
+  return missingLinks(content, modelId, intersect(before, after)) - missingLinks(content, modelId, areaIdIndex(before));
 }
 
 /**

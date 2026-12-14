@@ -15,6 +15,7 @@ import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { mongoEval, pseudonymOf, subjectOf } from '../lib/stack-db';
 import { catalogText, texts } from '../lib/texts';
+import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 interface Own {
   chapter: { id: string; name: string; subchapterIds: string[] };
@@ -193,7 +194,7 @@ const OWN_SUBCHAPTERS = ['Pánev', 'Stehno', 'Bérec'] as const;
 function ownQuizInput(
   name: string,
   chapterId: string,
-  texture: { modelId: string; textureId: string },
+  texture: { modelId: string; textureId: string; areaId: string },
   reveal: boolean,
 ) {
   return {
@@ -226,7 +227,7 @@ function ownQuizInput(
         points: 1,
         modelId: texture.modelId,
         textureId: texture.textureId,
-        key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' },
+        key: { type: 'TEXTURE_CLICK', areaId: texture.areaId },
       },
     ],
   };
@@ -239,11 +240,13 @@ Given(
     an.own = await withApi(user, async (api) => {
       const modelId = readSeed().model;
       if (!modelId) throw new Error('no seeded model: run the warm-up project first');
-      const model = await ok<{ otherTextures: { id: string; name: string }[] }>(
+      const model = await ok<{ otherTextures: (TextureWithAreas & { id: string })[] }>(
         await api.get(`/api/models/${modelId}`),
         'model',
       );
-      const textureId = model.otherTextures.find((x) => x.name === 'Oblasti')?.id ?? model.otherTextures[0]!.id;
+      const texture = model.otherTextures.find((x) => x.name === 'Oblasti') ?? model.otherTextures[0]!;
+      const textureId = texture.id;
+      const areaId = areaIdIn(texture, '#ff0000');
       const subchapterIds = ['ex1', 'ex2', 'ex3'];
       const blocks = OWN_SUBCHAPTERS.flatMap((title, i) => [
         { id: subchapterIds[i], type: 'header', data: { text: title, level: 1 } },
@@ -275,7 +278,7 @@ Given(
         const created = await ok<{ id: string; version: number }>(
           await api.post('/api/quizzes', {
             headers: { 'Idempotency-Key': randomUUID() },
-            data: ownQuizInput(quizName, chapter.id, { modelId, textureId }, reveal),
+            data: ownQuizInput(quizName, chapter.id, { modelId, textureId, areaId }, reveal),
           }),
           'create quiz',
         );

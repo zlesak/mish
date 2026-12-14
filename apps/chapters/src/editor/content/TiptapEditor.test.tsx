@@ -215,10 +215,10 @@ describe('Tiptap adapter', () => {
     });
     // Mod = Cmd on macOS, Ctrl elsewhere (jsdom is not a Mac).
     await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(null));
-    act(() => ref.current!.insertAreaLink({ modelId: 'femur', textureId: 'mask', color: '#ff0000' }));
+    act(() => ref.current!.insertAreaLink({ modelId: 'femur', textureId: 'mask', areaId: 'a-choch' }));
     expect((await ref.current!.save()).blocks[1]).toMatchObject({
       data: {
-        text: 'Velký <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#ff0000">chocholík</mark> leží laterálně.',
+        text: 'Velký <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-choch">chocholík</mark> leží laterálně.',
       },
     });
     // The caret inside the link: "Vložit" shows it on and offers to remove it; asking again sends the link.
@@ -234,7 +234,7 @@ describe('Tiptap adapter', () => {
     expect(screen.getByRole('menuitem', { hidden: true, name: t('editor.toolbar.areaUnlink') })).toBeTruthy();
     await closeMenu(u);
     await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.areaLink'));
-    expect(onAreaLinkRequest).toHaveBeenLastCalledWith({ modelId: 'femur', textureId: 'mask', color: '#ff0000' });
+    expect(onAreaLinkRequest).toHaveBeenLastCalledWith({ modelId: 'femur', textureId: 'mask', areaId: 'a-choch' });
   });
 
   describe('pictures (R58, CH-033)', () => {
@@ -682,14 +682,14 @@ describe('Tiptap adapter', () => {
     act(() => {
       tiptap().commands.insertContent(
         '<mark class="texture-link" data-model-id="x&quot;><img" data-texture-id="t" data-color="red">Kost</mark> ' +
-          '<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#00ff00">Hlava</mark>',
+          '<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-hlav">Hlava</mark>',
       );
     });
     const notice = await screen.findByText(t('editor.areaDropped.text').split('{texts}')[0]!, { exact: false });
     expect(notice.textContent).toContain('„Kost“');
     const saved = JSON.stringify(await ref.current!.save());
     expect(saved).toContain('Kost');
-    expect(saved).toContain('data-color=\\"#00ff00\\">Hlava');
+    expect(saved).toContain('data-area-id=\\"a-hlav\\">Hlava');
     expect(saved.match(/texture-link/g)).toHaveLength(1);
     await userEvent.setup().click(screen.getByRole('button', { name: t('editor.areaDropped.dismiss') }));
     expect(screen.queryByText('„Kost“', { exact: false })).toBeNull();

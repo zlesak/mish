@@ -16,6 +16,7 @@ import { AREA_COLORS, CANARY, CORRECT_AREA } from '../lib/quiz-player-fixture';
 import { readSeed } from '../lib/seed';
 import { texts } from '../lib/release';
 import { useSession } from '../lib/session';
+import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 /** Names of the key's fields (quiz-core `AnswerKey`, quiz.yaml `QuizWithAnswers`): none may reach a student (S1). */
 const KEY_FIELDS = [
@@ -26,6 +27,7 @@ const KEY_FIELDS = [
   'acceptableAnswers',
   'exactMatch',
   'areaColor',
+  'areaId',
   'correctAnswer',
   '"key"',
   'keySnapshot',
@@ -45,16 +47,18 @@ interface Created {
 }
 
 /** The seeded model and the id of its areas texture (the texture question needs a published model with a CSV). */
-async function seededTexture(alice: APIRequestContext): Promise<{ modelId: string; textureId: string }> {
+async function seededTexture(
+  alice: APIRequestContext,
+): Promise<{ modelId: string; textureId: string; areaId: string }> {
   const modelId = readSeed().model;
   if (!modelId) throw new Error('no seeded model: run the warm-up project first');
-  const model = await json<{ otherTextures?: { id: string; name?: string }[] }>(
+  const model = await json<{ otherTextures?: TextureWithAreas[] }>(
     await alice.get(`/api/models/${modelId}`),
     'seeded model',
   );
-  const textureId = model.otherTextures?.find((t) => t.name === 'Oblasti')?.id ?? model.otherTextures?.[0]?.id;
-  if (!textureId) throw new Error('the seeded model has no areas texture');
-  return { modelId, textureId };
+  const texture = model.otherTextures?.find((t) => t.name === 'Oblasti') ?? model.otherTextures?.[0];
+  if (!texture?.id) throw new Error('the seeded model has no areas texture');
+  return { modelId, textureId: texture.id, areaId: areaIdIn(texture, AREA_COLORS[CORRECT_AREA]) };
 }
 
 /**
@@ -96,7 +100,7 @@ async function shuffleQuiz(alice: APIRequestContext): Promise<Created> {
             points: 1,
             modelId: texture.modelId,
             textureId: texture.textureId,
-            key: { type: 'TEXTURE_CLICK', areaColor: AREA_COLORS[CORRECT_AREA] },
+            key: { type: 'TEXTURE_CLICK', areaId: texture.areaId },
           },
           {
             type: 'OPEN_TEXT',

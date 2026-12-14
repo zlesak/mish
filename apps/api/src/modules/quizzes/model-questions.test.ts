@@ -7,14 +7,14 @@ import { QUIZZES_COLLECTION } from './quiz';
 
 // The `models` port ModelQuizQuestions (MOD-019, V11-9): texture questions over one model with their position.
 
-const texture = (questionId: string, modelId: string, textureId: string, areaColor: string) => ({
+const texture = (questionId: string, modelId: string, textureId: string, areaId: string) => ({
   questionId,
   type: 'TEXTURE_CLICK',
   questionText: 'KANAREK-1',
   points: 1,
   modelId,
   textureId,
-  key: { areaColor },
+  key: { areaId },
 });
 
 let t: TestDatabase;
@@ -28,8 +28,8 @@ beforeAll(async () => {
       modelIds: ['m-1', 'm-2'],
       questions: [
         { questionId: 'q1', type: 'OPEN_TEXT', questionText: 'x', points: 1, key: { acceptableAnswers: ['a'] } },
-        texture('q2', 'm-2', 'T', '#000000'),
-        texture('q3', 'm-1', 'T', '#aabbcc'),
+        texture('q2', 'm-2', 'T', 'area-000000'),
+        texture('q3', 'm-1', 'T', 'area-aabbcc'),
       ],
     },
     {
@@ -37,14 +37,14 @@ beforeAll(async () => {
       name: 'Atlas',
       nameKey: 'atlas',
       modelIds: ['m-1'],
-      questions: [texture('q1', 'm-1', 'U', '#00ff00')],
+      questions: [texture('q1', 'm-1', 'U', 'area-00ff00')],
     },
     {
       _id: 'qz-c',
       name: 'Cizí',
       nameKey: 'cizi',
       modelIds: ['m-2'],
-      questions: [texture('q1', 'm-2', 'T', '#aabbcc')],
+      questions: [texture('q1', 'm-2', 'T', 'area-aabbcc')],
     },
   ] as never[]);
 });
@@ -59,12 +59,12 @@ describe('ModelQuizQuestionsImpl (MOD-019)', () => {
       {
         quizId: 'qz-a',
         name: 'Atlas',
-        questions: [{ questionId: 'q1', number: 1, textureId: 'U', areaColor: '#00ff00' }],
+        questions: [{ questionId: 'q1', number: 1, textureId: 'U', areaId: 'area-00ff00' }],
       },
       {
         quizId: 'qz-b',
         name: 'Lebka',
-        questions: [{ questionId: 'q3', number: 3, textureId: 'T', areaColor: '#aabbcc' }],
+        questions: [{ questionId: 'q3', number: 3, textureId: 'T', areaId: 'area-aabbcc' }],
       },
     ]);
     expect(await impl.textureQuestionsUsing('m-9')).toEqual([]);

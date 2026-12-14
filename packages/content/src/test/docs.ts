@@ -29,5 +29,5 @@ export const table = (id: string, data: Partial<TableBlock['data']> = {}): Table
     ...data,
   },
 });
-export const area = (modelId: string, textureId: string, color: string, text: string) =>
-  `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${textureId}" data-color="${color}">${text}</mark>`;
+export const area = (modelId: string, textureId: string, areaId: string, text: string) =>
+  `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${textureId}" data-area-id="${areaId}">${text}</mark>`;

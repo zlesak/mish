@@ -21,6 +21,7 @@ import path from 'node:path';
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { apiAs, stackUrl } from './api';
 import { readSeed, writeSeed } from './seed';
+import { areaIdIn, type TextureWithAreas } from './areas';
 
 export const ANALYTICS_SEED = {
   chapter: 'Kapitola analytiky (analytika e2e)',
@@ -86,19 +87,22 @@ async function apiAsSynthetic(username: string): Promise<APIRequestContext> {
   }
 }
 
-async function seededAreasTexture(alice: APIRequestContext): Promise<{ modelId: string; textureId: string }> {
+async function seededAreasTexture(
+  alice: APIRequestContext,
+): Promise<{ modelId: string; textureId: string; areaId: string }> {
   const modelId = readSeed().model;
   if (!modelId) throw new Error('seed:analytics: no seeded model (the warm-up seeds it first)');
-  const model = await ok<{ otherTextures?: { id: string; name: string }[] }>(
+  const model = await ok<{ otherTextures?: TextureWithAreas[] }>(
     await alice.get(`/api/models/${modelId}`),
     'seeded model',
   );
-  const textureId = model.otherTextures?.find((t) => t.name === 'Oblasti')?.id ?? model.otherTextures?.[0]?.id;
-  if (!textureId) throw new Error('seed:analytics: the seeded model has no areas texture');
-  return { modelId, textureId };
+  const texture = model.otherTextures?.find((t) => t.name === 'Oblasti') ?? model.otherTextures?.[0];
+  if (!texture?.id) throw new Error('seed:analytics: the seeded model has no areas texture');
+  // ADR 0009 R88: the key names the area by its stable id.
+  return { modelId, textureId: texture.id, areaId: areaIdIn(texture, RIGHT_AREA) };
 }
 
-function quizInput(chapterId: string, texture: { modelId: string; textureId: string }) {
+function quizInput(chapterId: string, texture: { modelId: string; textureId: string; areaId: string }) {
   const q = ANALYTICS_SEED.questions;
   return {
     name: ANALYTICS_SEED.quiz,
@@ -130,7 +134,7 @@ function quizInput(chapterId: string, texture: { modelId: string; textureId: str
         points: 1,
         modelId: texture.modelId,
         textureId: texture.textureId,
-        key: { type: 'TEXTURE_CLICK', areaColor: RIGHT_AREA },
+        key: { type: 'TEXTURE_CLICK', areaId: texture.areaId },
       },
     ],
   };

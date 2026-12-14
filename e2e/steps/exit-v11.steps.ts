@@ -12,7 +12,7 @@ import { disposeOwnChapter, ownChapterFixture, type OwnChapter } from '../lib/ch
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter as Draft } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { allModelFiles, expectFilesClean, fileInput, removeStoredFiles } from '../lib/models';
+import { expectFilesClean, fileInput, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
 import { makePng } from '../lib/png';
 import {
   createOwnModel,
@@ -37,6 +37,7 @@ import { modelRendered } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
+import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 const SEED = {
   imageChapter: 'Základní tvary (ukázka)',
@@ -759,7 +760,7 @@ interface ModelDetail {
   version: number;
   viewerFileId: string | null;
   model: { id: string };
-  otherTextures: { id: string; textureFileId: string }[];
+  otherTextures: ({ id: string; textureFileId: string } & TextureWithAreas)[];
 }
 
 Given(
@@ -793,7 +794,7 @@ Given(
                 points: 1,
                 modelId: exit.modelId,
                 textureId: texture.id,
-                key: { type: 'TEXTURE_CLICK', areaColor: AREA_COLORS[CORRECT_AREA] },
+                key: { type: 'TEXTURE_CLICK', areaId: areaIdIn(texture, AREA_COLORS[CORRECT_AREA]) },
               },
             ],
           },
@@ -842,7 +843,8 @@ When('učitelka {string} ve formuláři modelu nahradí soubory a uloží', asyn
   await expect(h1(page)).toContainText(exit.modelName!);
   // #244: stored files stay unless removed; this flow replaces the whole set.
   await removeStoredFiles(page);
-  const files = allModelFiles();
+  // MOD-030: the same files would pair one to one and lose nothing; a renamed areas texture is a new texture.
+  const files = renamedAreasModelFiles();
   await fileInput(page).setInputFiles(files);
   await expectFilesClean(
     page,

@@ -58,7 +58,16 @@ const sphere = {
   version: 2,
   model: { id: 'f1' },
   otherTextures: [
-    { id: 't1', name: 'Oblasti', textureFileId: 'tf1', csvContent: '#ff0000;Severní pól\n#00ff00;Rovník\n' },
+    {
+      id: 't1',
+      name: 'Oblasti',
+      textureFileId: 'tf1',
+      csvContent: '#ff0000;Severní pól\n#00ff00;Rovník\n',
+      areas: [
+        { areaId: 'a-pol', color: '#ff0000', name: 'Severní pól' },
+        { areaId: 'a-rovnik', color: '#00ff00', name: 'Rovník' },
+      ],
+    },
   ],
 };
 const draftSphere = { ...sphere, id: 'm2', name: 'Koncept koule', state: 'draft' };
@@ -396,7 +405,7 @@ describe('creating a quiz (#90)', () => {
       expect(questions[5]).toMatchObject({
         modelId: 'm1',
         textureId: 't1',
-        key: { type: 'TEXTURE_CLICK', areaColor: '#00ff00' },
+        key: { type: 'TEXTURE_CLICK', areaId: 'a-rovnik' },
       });
     },
     LONG,
@@ -471,7 +480,7 @@ describe('models and publishing (R43, #46)', () => {
           points: 1,
           modelId: 'm2',
           textureId: 't1',
-          key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' },
+          key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
         },
       ]);
       render(remote(i18n, '/quizzes/q1/upravit'));

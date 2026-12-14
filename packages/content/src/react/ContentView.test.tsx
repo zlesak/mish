@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { area, doc, h, img, p, PNG_1PX, table } from '../test/docs.js';
 import { RENDERED_ALLOWED, unsafeParts } from '../test/safe-html.js';
 import { XSS_CORPUS } from '../test/xss-corpus.js';
-import type { ChapterContent } from '../types.js';
+import type { AreaRef, ChapterContent } from '../types.js';
 import { ContentView } from './ContentView.js';
 
 afterEach(cleanup);
@@ -34,7 +34,7 @@ const everywhere = (html: string): ChapterContent =>
 describe('ContentView with the XSS corpus (R34)', () => {
   it.each(XSS_CORPUS.map((s) => [s.name, s.html] as const))('%s', (_name, html) => {
     const { container } = render(
-      <ContentView content={everywhere(html)} isAreaAvailable={() => true} onAreaSelect={() => {}} />,
+      <ContentView content={everywhere(html)} areaColor={() => '#ff0000'} onAreaSelect={() => {}} />,
     );
     expect(
       container.querySelector('script, style, iframe, object, embed, svg, math, form, input, base, meta, link'),
@@ -204,12 +204,13 @@ describe('images by id (R58) and internal links (R59)', () => {
 
 describe('area links (#49)', () => {
   const content = doc(
-    p('p', `Viz ${area('skull', 'tex1', '#ff0000', 'čelní kost')} a ${area('skull', 'tex1', '#0000ff', 'zmizelá')}.`),
+    p('p', `Viz ${area('skull', 'tex1', 'a-red', 'čelní kost')} a ${area('skull', 'tex1', 'a-gone', 'zmizelá')}.`),
   );
-  const available = (a: { color: string }) => a.color === '#ff0000';
+  // CH-037: the host gives the colour of the area by its stable id from the model's current areas
+  const available = (a: AreaRef) => (a.areaId === 'a-red' ? '#ff0000' : null);
 
   it('an existing area is a button named by its text with a colour square; a missing one is plain text', () => {
-    const { container } = render(<ContentView content={content} isAreaAvailable={available} onAreaSelect={() => {}} />);
+    const { container } = render(<ContentView content={content} areaColor={available} onAreaSelect={() => {}} />);
     const button = screen.getByRole('button', { name: 'čelní kost' });
     expect(button.getAttribute('type')).toBe('button');
     const swatch = button.querySelector('[aria-hidden="true"]') as HTMLElement;
@@ -221,17 +222,17 @@ describe('area links (#49)', () => {
   it('is operable by keyboard: Tab focuses it, Enter and Space select the area', async () => {
     const onAreaSelect = vi.fn();
     const user = userEvent.setup();
-    render(<ContentView content={content} isAreaAvailable={available} onAreaSelect={onAreaSelect} />);
+    render(<ContentView content={content} areaColor={available} onAreaSelect={onAreaSelect} />);
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'čelní kost' }));
     await user.keyboard('{Enter}');
     await user.keyboard(' ');
     expect(onAreaSelect).toHaveBeenCalledTimes(2);
-    expect(onAreaSelect).toHaveBeenCalledWith({ modelId: 'skull', textureId: 'tex1', color: '#ff0000' });
+    expect(onAreaSelect).toHaveBeenCalledWith({ modelId: 'skull', textureId: 'tex1', areaId: 'a-red' });
   });
 
   it('without a selection handler every area link is text', () => {
-    render(<ContentView content={content} isAreaAvailable={() => true} />);
+    render(<ContentView content={content} areaColor={() => '#ff0000'} />);
     expect(screen.queryAllByRole('button')).toEqual([]);
   });
 });
@@ -269,14 +270,14 @@ describe('VO-04: no dangerouslySetInnerHTML in the package, and the lint rule ap
 describe('review round 2', () => {
   it('MINOR-2: no button or link without an accessible name, even for blank link text', () => {
     const mark = (inner: string) =>
-      `<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#ff0000">${inner}</mark>`;
+      `<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a1">${inner}</mark>`;
     const { container } = render(
       <ContentView
         content={doc(
           p('a', `Kost ${mark(' ')} a <a href="https://example.org"> </a>`),
           p('b', `${mark('&nbsp;')}${mark('<br>')}${mark('<b> </b>')}<a href="https://example.org"><br></a>`),
         )}
-        isAreaAvailable={() => true}
+        areaColor={() => '#ff0000'}
         onAreaSelect={() => {}}
       />,
     );

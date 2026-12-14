@@ -738,11 +738,11 @@ export interface ContentBlock {
  * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
  * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
  *
- * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku) nese dnes data atributy
- * `data-model-id`, `data-texture-id` a `data-color` (barva oblasti). **Po v1, implementuje PV-6**
- * ([ADR 0009](../adr/0009-po-v1.md) R88, CH-037): odkaz nese `data-model-id`, `data-texture-id` (trvalé id
- * textury, `Texture.id`) a `data-area-id` (trvalé id oblasti, `TextureArea.areaId`) místo `data-color`; barvu
- * pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Změna jen barvy nebo názvu oblasti odkaz nerozbije
+ * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,
+ * CH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id
+ * oblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy
+ * server zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu
+ * oblasti odkaz nerozbije
  * (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
  */
 export interface ChapterContent {

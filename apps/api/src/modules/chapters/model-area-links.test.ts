@@ -4,18 +4,20 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { ChapterContent } from '@mish/content';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { CHAPTERS_COLLECTION } from './chapter';
+import { areaIdOf, modelAreas as m } from '../../shared/areas.fixture';
 import { lostLinks, ModelChapterAreaLinksImpl } from './model-area-links';
 
 // The `models` port ModelChapterAreaLinks (MOD-019, V11-9): area links of chapters that a model file replacement
 // would leave without a target. Only links that work now and break count; links to other models never do.
 
+// CH-037: links name the stable area id (the fixtures derive it from the colour).
 const area = (modelId: string, textureId: string, color: string, text: string) =>
-  `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${textureId}" data-color="${color}">${text}</mark>`;
+  `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${textureId}" data-area-id="${areaIdOf(color)}">${text}</mark>`;
 const doc = (...texts: string[]): ChapterContent => ({
   blocks: texts.map((text, i) => ({ id: `p${i}`, type: 'paragraph', data: { text } })),
 });
 
-const before = { T: ['#aabbcc', '#112233'], U: ['#00ff00'] };
+const before = m({ T: ['#aabbcc', '#112233'], U: ['#00ff00'] });
 const content = doc(
   `Kost ${area('m-1', 'T', '#aabbcc', 'čelní')} a ${area('m-1', 'T', '#112233', 'temenní')}.`,
   `${area('m-1', 'U', '#00ff00', 'krk')} ${area('m-1', 'T', '#aabbcc', 'znovu')}`,
@@ -25,16 +27,19 @@ const content = doc(
 
 describe('lostLinks (MOD-019)', () => {
   it('MOD-019: a removed area loses its links (both uses), the others stay', () => {
-    expect(lostLinks(content, 'm-1', before, { T: ['#112233'], U: ['#00ff00'] })).toBe(2);
+    expect(lostLinks(content, 'm-1', before, m({ T: ['#112233'], U: ['#00ff00'] }))).toBe(2);
   });
 
   it('MOD-019: a removed texture loses every link to it', () => {
-    expect(lostLinks(content, 'm-1', before, { U: ['#00ff00'] })).toBe(3);
+    expect(lostLinks(content, 'm-1', before, m({ U: ['#00ff00'] }))).toBe(3);
   });
 
   it('MOD-019: no change, or a new area added → 0; an already broken link that a new area fixes is not negative', () => {
     expect(lostLinks(content, 'm-1', before, before)).toBe(0);
-    expect(lostLinks(content, 'm-1', before, { ...before, T: [...before.T, '#999999'] })).toBe(0);
+    // CH-037: a recolour keeping the id breaks no link
+    const recoloured = { ...before, T: before['T']!.map((a) => ({ ...a, color: '#ffffff', name: 'nový' })) };
+    expect(lostLinks(content, 'm-1', before, recoloured)).toBe(0);
+    expect(lostLinks(content, 'm-1', before, m({ T: ['#aabbcc', '#112233', '#999999'], U: ['#00ff00'] }))).toBe(0);
   });
 });
 
@@ -55,7 +60,7 @@ describe('ModelChapterAreaLinksImpl over the chapters collection', () => {
 
   it('MOD-019: chapters over the model with lost links; an unnamed chapter is null (MOD-011); other models ignored', async () => {
     const impl = new ModelChapterAreaLinksImpl({ db: () => t.db } as unknown as MongoClient);
-    expect(await impl.areaLinksLost('m-1', before, { U: ['#00ff00'] })).toEqual([
+    expect(await impl.areaLinksLost('m-1', before, m({ U: ['#00ff00'] }))).toEqual([
       { chapterId: 'ch-2', name: null, links: 3 },
       { chapterId: 'ch-1', name: 'Mozek', links: 3 },
     ]);

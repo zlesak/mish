@@ -146,12 +146,12 @@ describe('normalizeQuiz – texts and fields', () => {
           points: 1,
           modelId: 'm',
           textureId: 't',
-          key: { areaColor: ' #AABBCC ' },
+          key: { areaId: ' area-1 ' },
         },
       ]),
       { makeId: counterIds() },
     );
-    expect(qs(n)[0]!.key).toEqual({ areaColor: '#aabbcc' });
+    expect(qs(n)[0]!.key).toEqual({ areaId: 'area-1' });
   });
 
   it('QZ-001: texts are trimmed, unknown fields dropped, the input is not mutated', () => {

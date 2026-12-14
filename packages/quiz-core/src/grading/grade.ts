@@ -25,6 +25,18 @@ export interface GradedItem {
   readonly answer: Answer | null;
   /** The key in the student's terms; serialized only through resultView with revealKey (R47). */
   readonly correctAnswer: CorrectAnswer;
+  /**
+   * Texture questions only, SERVER ONLY (resultView never copies it, R50): the area of the chosen letter and the key's
+   * area, by stable id and with the name of the attempt's own model version (ASM-068, MOD-033, AN-065). Lets the
+   * question analysis and the learning statements count by area id without the attempt's lettering.
+   */
+  readonly textureAreas?: { readonly chosen: GradedArea | null; readonly correct: GradedArea | null };
+}
+
+/** An area as the result keeps it (server only). */
+export interface GradedArea {
+  readonly areaId: string;
+  readonly name: string;
 }
 
 export interface GradeResult {
@@ -54,7 +66,7 @@ export function correctAnswerOf(q: SnapshotQuestion, plan: AttemptPlan): Correct
     case 'MATCHING':
       return { type: q.type, matches: Object.fromEntries(Object.entries(q.key.correctMatches)) };
     case 'TEXTURE_CLICK':
-      return { type: q.type, letter: lettersOf(q, plan).find((l) => l.color === q.key.areaColor)?.letter ?? '' };
+      return { type: q.type, letter: lettersOf(q, plan).find((l) => l.areaId === q.key.areaId)?.letter ?? '' };
   }
 }
 
@@ -92,13 +104,30 @@ export function isCorrect(q: SnapshotQuestion, plan: AttemptPlan, a: Answer): bo
       const given = foldAnswer(a.text, exact);
       return q.key.acceptableAnswers.some((s) => foldAnswer(s, exact) === given);
     }
-    // ASM-036 (R50): the letter of this attempt, translated to its colour, equals the key's area colour
+    // ASM-068 (R50, R88): the letter of this attempt, translated to its area's stable id, equals the key's `areaId`
     case 'TEXTURE_CLICK': {
       if (a.type !== q.type) return false;
-      const color = lettersOf(q, plan).find((l) => l.letter === a.letter)?.color;
-      return color !== undefined && color === q.key.areaColor;
+      const areaId = lettersOf(q, plan).find((l) => l.letter === a.letter)?.areaId;
+      return areaId !== undefined && areaId === q.key.areaId;
     }
   }
+}
+
+/** The chosen and the key's area of a texture question from the snapshot (server only, see GradedItem). */
+function textureAreasOf(
+  q: Extract<SnapshotQuestion, { type: 'TEXTURE_CLICK' }>,
+  plan: AttemptPlan,
+  chosen: Answer | null,
+): { chosen: GradedArea | null; correct: GradedArea | null } {
+  const area = (areaId: string | undefined): GradedArea | null => {
+    const a = areaId === undefined ? undefined : q.areas.find((x) => x.areaId === areaId);
+    return a === undefined ? null : { areaId: a.areaId, name: a.name };
+  };
+  const letter = chosen?.type === 'TEXTURE_CLICK' ? chosen.letter : undefined;
+  return {
+    chosen: letter === undefined ? null : area(lettersOf(q, plan).find((l) => l.letter === letter)?.areaId),
+    correct: area(q.key.areaId),
+  };
 }
 
 export function grade(snapshot: AttemptSnapshot, plan: AttemptPlan, answers: readonly SubmittedAnswer[]): GradeResult {
@@ -118,17 +147,26 @@ export function grade(snapshot: AttemptSnapshot, plan: AttemptPlan, answers: rea
       question: toStudentQuestion(q, plan, index + 1),
       correctAnswer: correctAnswerOf(q, plan),
     };
+    const areas = (chosen: Answer | null) =>
+      q.type === 'TEXTURE_CLICK' ? { textureAreas: textureAreasOf(q, plan, chosen) } : {};
     // R45, ASM-038: unanswered is reachable and worth 0
-    if (!first.has(q.questionId)) return { ...base, outcome: 'unanswered', points: 0, answer: null };
+    if (!first.has(q.questionId)) return { ...base, ...areas(null), outcome: 'unanswered', points: 0, answer: null };
     const checked = checkQuestionAnswer(q, plan, first.get(q.questionId));
     // ASM-037: an answer of another type (or otherwise invalid) is incorrect
-    if (!checked.ok) return { ...base, outcome: 'incorrect', points: 0, answer: null };
+    if (!checked.ok) return { ...base, ...areas(null), outcome: 'incorrect', points: 0, answer: null };
     // ASM-052 (#250): a cleared answer (stored explicitly empty to keep its clientSeq) is not an answer
-    if (isEmptyAnswer(checked.answer)) return { ...base, outcome: 'unanswered', points: 0, answer: null };
+    if (isEmptyAnswer(checked.answer))
+      return { ...base, ...areas(null), outcome: 'unanswered', points: 0, answer: null };
     // ASM-029: all or nothing
     const ok = isCorrect(q, plan, checked.answer);
     if (ok) totalScore += q.points;
-    return { ...base, outcome: ok ? 'correct' : 'incorrect', points: ok ? q.points : 0, answer: checked.answer };
+    return {
+      ...base,
+      ...areas(checked.answer),
+      outcome: ok ? 'correct' : 'incorrect',
+      points: ok ? q.points : 0,
+      answer: checked.answer,
+    };
   });
   // ASM-040
   return { items, totalScore, maxScore: max, percentage: max === 0 ? 0 : (totalScore / max) * 100 };

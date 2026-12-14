@@ -448,6 +448,12 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     { letter: 'B', color: GREEN },
     { letter: 'C', color: GONE },
   ];
+  // GradedItem.textureAreas (server only): the area of each letter in the attempt's own model version (MOD-033).
+  const AREAS: Record<string, { areaId: string; name: string }> = {
+    A: { areaId: 'area-lalok', name: 'Lalok' },
+    B: { areaId: 'area-krk', name: 'Krk' },
+    C: { areaId: 'area-stara', name: 'Stará oblast' },
+  };
   const model = { modelId: 'm1', textureId: 't1', fileId: 'f1', version: 3, textures: [] };
   type Outcome = 'correct' | 'incorrect' | 'unanswered';
   const item = (
@@ -492,15 +498,17 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
       text === null ? null : { type: 'OPEN_TEXT', text },
       { type: 'OPEN_TEXT', acceptableAnswers: [`${K}-right`], exactMatch: false },
     );
-  const click = (letter: string | null) =>
-    item(
+  const click = (letter: string | null, areas = AREAS) => ({
+    ...item(
       'qt',
       'TEXTURE_CLICK',
       letter === null ? 'unanswered' : letter === 'A' ? 'correct' : 'incorrect',
       letter === null ? null : { type: 'TEXTURE_CLICK', letter },
       { type: 'TEXTURE_CLICK', letter: 'A' },
       { model, letters: LETTERS },
-    );
+    ),
+    textureAreas: { chosen: letter === null ? null : areas[letter]!, correct: areas['A']! },
+  });
   let n = 0;
   async function seed(
     userId: string,
@@ -569,26 +577,35 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     // Open text: "Lebka " twice -> shown normalised; the single texts (one student each) never.
     expect(q(o, 'qo').wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 2 }]);
     expect(JSON.stringify(o)).not.toMatch(/jediný|sám|right/);
-    // AN-023: s0–s2 chose A (correct pick counts too), s3–s6 B, s7–s9 C (no longer in the model -> name null).
+    // AN-023: s0–s2 chose A (correct pick counts too), s3–s6 B, s7–s9 C; by area id, ties by id (AN-065).
     expect(q(o, 'qt').areaConfusion).toEqual([
-      { chosenColor: GREEN, areaName: 'Krk', count: 4 },
-      { chosenColor: GONE, areaName: null, count: 3 },
-      { chosenColor: AREA, areaName: 'Lalok', count: 3 },
+      { chosenAreaId: 'area-krk', areaName: 'Krk', count: 4 },
+      { chosenAreaId: 'area-lalok', areaName: 'Lalok', count: 3 },
+      { chosenAreaId: 'area-stara', areaName: 'Stará oblast', count: 3 },
+    ]);
+    // R50: no colour of the letters leaks into the matrix
+    expect(JSON.stringify(q(o, 'qt').areaConfusion)).not.toMatch(/#[0-9a-f]{6}/);
+  });
+
+  it('MOD-033: the names come from the results (their own model version), not from the current model', async () => {
+    await tenStudents();
+    // The current model knows none of these areas any more: the matrix still names them as the attempts did.
+    areaNamesByTexture.clear();
+    const o = await overview();
+    expect((q(o, 'qt').areaConfusion as { areaName: unknown }[]).map((a) => a.areaName)).toEqual([
+      'Krk',
+      'Lalok',
+      'Stará oblast',
     ]);
   });
 
-  it('AN-023: the names come from the model port; a colour the model no longer has is null', async () => {
-    await tenStudents();
+  it('AN-065: a recoloured and renamed area (same id, other letters and colours) stays one row, named as the newest', async () => {
+    for (let i = 0; i < 5; i++) await seed(`s${i}`, 50, [click('B')], { at: `2026-01-15T10:0${i}:00.000Z` });
+    // version 2 of the model: the same area id under another letter, colour and name
+    const v2 = { ...AREAS, C: { areaId: 'area-krk', name: 'Krk (nový)' } };
+    for (let i = 5; i < 7; i++) await seed(`s${i}`, 50, [click('C', v2)], { at: `2026-01-16T10:0${i}:00.000Z` });
     const o = await overview();
-    // The fixture's m1/t1 names AREA and GREEN; GONE is not there.
-    expect(q(o, 'qt').areaConfusion).toEqual([
-      { chosenColor: GREEN, areaName: 'Krk', count: 4 },
-      { chosenColor: GONE, areaName: null, count: 3 },
-      { chosenColor: AREA, areaName: 'Lalok', count: 3 },
-    ]);
-    areaNamesByTexture.clear();
-    const gone = await overview();
-    expect((q(gone, 'qt').areaConfusion as { areaName: unknown }[]).map((a) => a.areaName)).toEqual([null, null, null]);
+    expect(q(o, 'qt').areaConfusion).toEqual([{ chosenAreaId: 'area-krk', areaName: 'Krk (nový)', count: 7 }]);
   });
 
   it('AN-024: the analysis counts the first attempt of each student, the overview counts and average stay from all', async () => {
@@ -626,7 +643,7 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     o = await overview();
     expect(q(o, 'qo').wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 5 }]);
     expect(q(o, 'qc').wrongAnswers).toEqual([{ kind: 'item', itemId: 'w1', count: 5 }]);
-    expect(q(o, 'qt').areaConfusion).toEqual([{ chosenColor: GREEN, areaName: 'Krk', count: 5 }]);
+    expect(q(o, 'qt').areaConfusion).toEqual([{ chosenAreaId: 'area-krk', areaName: 'Krk', count: 5 }]);
   });
 
   it('AN-024: a question only later attempts have is listed without analysis fields (no first attempt contains it)', async () => {

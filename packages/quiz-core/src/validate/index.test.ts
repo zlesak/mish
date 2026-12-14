@@ -196,12 +196,10 @@ describe('validateQuiz – questions', () => {
   it('QZ-024 (R43): a texture question has a model, a texture and an area colour #rrggbb', () => {
     expect(codes(withQ(5, (q) => (q['modelId'] = '')))).toEqual(['/questions/5/modelId TEXTURE_REF_MISSING']);
     expect(codes(withQ(5, (q) => delete q['textureId']))).toEqual(['/questions/5/textureId TEXTURE_REF_MISSING']);
-    expect(codes(withQ(5, (q) => (q['key'] = { areaColor: '' })))).toEqual([
-      '/questions/5/key/areaColor TEXTURE_AREA_MISSING',
+    expect(codes(withQ(5, (q) => (q['key'] = { areaId: '' })))).toEqual([
+      '/questions/5/key/areaId TEXTURE_AREA_MISSING',
     ]);
-    expect(codes(withQ(5, (q) => (q['key'] = { areaColor: 'red' })))).toEqual([
-      '/questions/5/key/areaColor AREA_COLOR_INVALID',
-    ]);
+    expect(codes(withQ(5, (q) => (q['key'] = { areaId: 'a/b' })))).toEqual(['/questions/5/key/areaId AREA_ID_INVALID']);
   });
 
   it('QZ-027: two questions with one id are refused (normalizeQuiz would have re-minted one)', () => {

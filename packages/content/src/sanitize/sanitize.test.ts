@@ -52,14 +52,20 @@ describe('sanitizeInline keeps what the editor produces', () => {
       '<a href="https://example.org">x</a>',
     ],
     [
-      'area link',
-      '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#FF0000">kost</mark>',
+      'area link by stable ids (CH-037), other attributes dropped',
+      '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id=" a-1 " data-color="#FF0000">kost</mark>',
+      '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a-1">kost</mark>',
+    ],
+    // CH-037: a colour names no area; the old links keep only their text (D8: nothing stored to convert)
+    [
+      'colour-only area link',
       '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#ff0000">kost</mark>',
+      'kost',
     ],
     [
       'old area link (textureColorLinkTool)',
       '<a href="#" data-model-id="m1" data-texture-id="t1" data-hex-color="#00ff00">sval</a>',
-      '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#00ff00">sval</mark>',
+      'sval',
     ],
     ['span unwrapped', '<span>V rámci</span><span></span>', 'V rámci'],
     ['entities decoded and escaped once', 'a &amp; b &lt; c &nbsp;d &aacute;', 'a &amp; b &lt; c  d á'],
@@ -74,16 +80,16 @@ describe('sanitizeInline keeps what the editor produces', () => {
 
   it('drops an area link with a malformed reference but keeps its text', () => {
     expect(
-      sanitizeInline('<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="red">x</mark>'),
+      sanitizeInline('<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a/1">x</mark>'),
     ).toBe('x');
-    expect(sanitizeInline('<mark class="texture-link" data-texture-id="t1" data-color="#000000">x</mark>')).toBe('x');
+    expect(sanitizeInline('<mark class="texture-link" data-texture-id="t1" data-area-id="a-1">x</mark>')).toBe('x');
     expect(sanitizeInline('<mark>zvýraznění</mark>')).toBe('zvýraznění');
   });
 
   it('does not nest a link or area link inside another', () => {
     expect(
       sanitizeInline(
-        '<a href="https://a.example">a <mark class="texture-link" data-model-id="m" data-texture-id="t" data-color="#000000">b</mark></a>',
+        '<a href="https://a.example">a <mark class="texture-link" data-model-id="m" data-texture-id="t" data-area-id="a-1">b</mark></a>',
       ),
     ).toBe('<a href="https://a.example">a b</a>');
   });
@@ -186,7 +192,7 @@ describe('cost stays linear in the number of open tags (MINOR-1)', () => {
 
 describe('a link or area link without text is unwrapped (MINOR-2)', () => {
   const mark = (inner: string) =>
-    `<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#ff0000">${inner}</mark>`;
+    `<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a-1">${inner}</mark>`;
   it.each([
     ['space in a link', '<a href="https://example.org"> </a>', ' '],
     ['nbsp in an area link', mark('&nbsp;'), ' '],

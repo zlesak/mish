@@ -1031,6 +1031,9 @@ importers:
 
   packages/model-files:
     devDependencies:
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4

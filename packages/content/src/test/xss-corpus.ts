@@ -21,7 +21,7 @@ export const XSS_CORPUS: readonly XssSample[] = [
   { name: 'a onclick', html: '<a href="https://example.org" onclick="alert(1)">x</a>' },
   {
     name: 'mark with handler',
-    html: '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#ff0000" onfocus="alert(1)" autofocus>x</mark>',
+    html: '<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a-1" onfocus="alert(1)" autofocus>x</mark>',
   },
   { name: 'handler without quotes and with tab', html: '<i\tonpointerenter=alert(1)>i</i>' },
   { name: 'details ontoggle', html: '<details open ontoggle=alert(1)>x</details>' },
@@ -64,7 +64,7 @@ export const XSS_CORPUS: readonly XssSample[] = [
   { name: 'href in other attribute name', html: '<a xlink:href="javascript:alert(1)">x</a>' },
   {
     name: 'javascript in area link attributes',
-    html: '<mark class="texture-link" data-model-id="javascript:alert(1)" data-texture-id="t" data-color="#fff">x</mark>',
+    html: '<mark class="texture-link" data-model-id="javascript:alert(1)" data-texture-id="t" data-area-id="a-1">x</mark>',
   },
   {
     name: 'legacy area link with javascript href',

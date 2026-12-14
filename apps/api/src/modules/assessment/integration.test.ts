@@ -7,7 +7,7 @@ import { testDatabase } from '@mish/service-kit/testing/mongo';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { IDEMPOTENCY_COLLECTION, JOBS_COLLECTION, OUTBOX_COLLECTION } from '@mish/service-kit';
 import { ATTEMPTS_COLLECTION, QUIZ_OWNERS_COLLECTION, RESULTS_COLLECTION, type QuizOwnerDocument } from './attempt';
-import { AREA, K, realModels, startHarness, type Harness } from './harness.fixture';
+import { AREA, AREA_ID, AREAS, K, realModels, startHarness, type Harness } from './harness.fixture';
 
 let h: Harness;
 beforeAll(async () => {
@@ -29,7 +29,7 @@ beforeEach(async () => {
   ]) {
     await h.t.db.collection(c).deleteMany({});
   }
-  realModels.set('m1', { published: true, areas: { t1: [AREA, '#00ff00', '#0000ff'] } });
+  realModels.set('m1', { published: true, areas: { t1: AREAS } });
   h.clock.set('2026-01-15T10:00:00.000Z');
 });
 
@@ -95,7 +95,7 @@ const quizInput = (over: Record<string, unknown> = {}) => ({
       points: 1,
       modelId: 'm1',
       textureId: 't1',
-      key: { type: 'TEXTURE_CLICK', areaColor: AREA },
+      key: { type: 'TEXTURE_CLICK', areaId: AREA_ID },
     },
   ],
   ...over,
@@ -141,8 +141,10 @@ async function submit(attemptId: string, answers: unknown[] = [], who: Who = bar
 const noCanary = (body: unknown) => {
   const json = JSON.stringify(body);
   expect(json).not.toMatch(/kanarek/i);
+  // R50: neither the area id of the key nor the area names reach the student
+  expect(json).not.toMatch(new RegExp(`${AREA_ID}|Lalok|Krk|Nos"`));
   expect(json).not.toMatch(
-    /"(key|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|areaColor|correctAnswer)"/,
+    /"(key|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|areaId|areaColor|textureAreas|correctAnswer)"/,
   );
 };
 
@@ -265,13 +267,13 @@ describe('stage 2: assessment over the real quizzes module', () => {
 
   it('R43: a model that is no longer published makes the quiz unstartable (422 QUIZ_NEEDS_REPAIR, no findings to the student)', async () => {
     const q = await quiz();
-    realModels.set('m1', { published: false, areas: { t1: [AREA] } });
+    realModels.set('m1', { published: false, areas: { t1: AREAS.slice(0, 1) } });
     const res = await start(q.id);
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('QUIZ_NEEDS_REPAIR');
     expect(res.body.errors).toBeUndefined();
     // an area that is gone from the published model too
-    realModels.set('m1', { published: true, areas: { t1: ['#00ff00'] } });
+    realModels.set('m1', { published: true, areas: { t1: AREAS.slice(1, 2) } });
     expect((await start(q.id)).body.code).toBe('QUIZ_NEEDS_REPAIR');
   });
 

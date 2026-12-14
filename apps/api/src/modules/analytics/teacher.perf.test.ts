@@ -89,8 +89,8 @@ async function seed(): Promise<number> {
           q: Array.from({ length: 20 }, (_, i) => ({
             id: `qq${q}-${i}`,
             o: (i + l) % 3 === 0 ? 'incorrect' : 'correct',
-            key: [`#00${i % 10}0${i % 10}0`.slice(0, 7)],
-            resp: ['#000000'],
+            key: [`area-${i % 10}`],
+            resp: ['area-x'],
           })),
         },
         c: { ...ctx, quizId: `qz${q}`, chapterId: 'ch0', attempt: 1 },

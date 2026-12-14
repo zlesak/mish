@@ -6,11 +6,12 @@ export { QUIZ_LIMITS, ID_PATTERN, RESERVED_IDS, isValidId, MAX_FINDINGS } from '
 export { normalizeQuiz, tidyAcceptableAnswers, foldAnswer, type NormalizeOptions } from './normalize/index.js';
 export { isEmptyAnswer } from './answer/empty.js';
 export { newQuestion } from './normalize/new-question.js';
-export { validateQuiz, isValidQuiz, parseQuiz, maxScore, AREA_COLOR, type ParseResult } from './validate/index.js';
+export { validateQuiz, isValidQuiz, parseQuiz, maxScore, type ParseResult } from './validate/index.js';
 export {
   checkQuizRefs,
   checkQuizForPublish,
   quizModelIds,
+  type ModelArea,
   type ModelCheckRef,
   type QuizRefs,
 } from './publish/index.js';

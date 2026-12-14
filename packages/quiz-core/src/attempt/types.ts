@@ -1,3 +1,4 @@
+import type { ModelArea } from '../publish/index.js';
 import type { Item, Question, TextureClickQuestion } from '../types/index.js';
 
 /** One texture of the model as the viewer loads it (contract AttemptModel). */
@@ -17,18 +18,22 @@ export interface StudentModel {
   readonly textures: readonly TextureFile[];
 }
 
-/** What the module passes per model: getModelForQuiz (files, version) + getAreas (texture id → colours). */
+/** What the module passes per model: getModelForQuiz (files, version) + getAreas (texture id → areas). */
 export interface ModelRef {
   readonly fileId: string;
   readonly version: number;
   readonly textures: readonly TextureFile[];
-  readonly areas: Readonly<Record<string, readonly string[]>>;
+  readonly areas: Readonly<Record<string, readonly ModelArea[]>>;
 }
 
 export type SnapshotTextureQuestion = TextureClickQuestion & {
   readonly model: StudentModel;
-  /** Area colours of the texture at the start of the attempt (#42 minimum: frozen in the snapshot). */
-  readonly areaColors: readonly string[];
+  /**
+   * The texture's areas at the start of the attempt, one per colour (#42 minimum: frozen in the snapshot). Server only:
+   * the stable id grades the answer (ASM-068) and the name is what a result over this model version shows (MOD-033);
+   * neither ever reaches the student's `letters` (R50).
+   */
+  readonly areas: readonly ModelArea[];
 };
 export type SnapshotQuestion = Exclude<Question, TextureClickQuestion> | SnapshotTextureQuestion;
 
@@ -38,16 +43,22 @@ export interface AttemptSnapshot {
   readonly maxScore: number;
 }
 
+/** A letter as the student gets it (R50): only the letter and the colour the viewer selects by. */
 export interface LetterColor {
   readonly letter: string;
   readonly color: string;
+}
+
+/** A letter of the stored plan: also the stable id of its area (server only, ASM-068). */
+export interface PlanLetter extends LetterColor {
+  readonly areaId: string;
 }
 
 /** Per question of the attempt: the shuffled item order (ordering items, matching right column) and letters (R50). */
 export interface QuestionPlan {
   readonly questionId: string;
   readonly order?: readonly string[];
-  readonly letters?: readonly LetterColor[];
+  readonly letters?: readonly PlanLetter[];
 }
 export interface AttemptPlan {
   readonly questions: readonly QuestionPlan[];

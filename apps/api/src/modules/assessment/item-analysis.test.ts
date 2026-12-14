@@ -50,15 +50,28 @@ const LETTERS = [
   { letter: 'B', color: '#0f0' },
   { letter: 'C', color: '#00f' },
 ];
-/** Texture question; `letters` differ per result (shuffled, R50); the key is `#f00`. */
+/** The fixtures' area of a colour: stable id and name (GradedItem.textureAreas, server only). */
+const areaOf = (color: string, name = `Oblast ${color}`) => ({ areaId: `a-${color.slice(1)}`, name });
+/** One cell of the matrix for the area of `color`. */
+const cell = (color: string, count: number) => ({
+  chosenAreaId: areaOf(color).areaId,
+  areaName: areaOf(color).name,
+  count,
+});
+/**
+ * Texture question; `letters` differ per result (shuffled, R50); the key is `#f00`. The result keeps the chosen area
+ * by id (what the matrix counts), as grading writes it.
+ */
 const texture = (letter: string | null, letters = LETTERS, questionId = 'q1'): AnalysisItem => {
   const keyLetter = letters.find((l) => l.color === '#f00')!.letter;
+  const color = letters.find((l) => l.letter === letter)?.color;
   return {
     questionId,
     outcome: letter === null ? 'unanswered' : letter === keyLetter ? 'correct' : 'incorrect',
-    question: { type: 'TEXTURE_CLICK', letters },
+    question: { type: 'TEXTURE_CLICK' },
     answer: letter === null ? null : { type: 'TEXTURE_CLICK', letter },
     correctAnswer: { type: 'TEXTURE_CLICK', letter: keyLetter },
+    textureAreas: { chosen: color === undefined ? null : areaOf(color) },
   };
 };
 const analyseRaw = (rs: readonly AnalysisInput[]) => {
@@ -283,16 +296,12 @@ describe('AN-023 area confusion matrix (texture)', () => {
       result('e', 1, [texture('C')]), // #00f
       result('f', 1, [texture(null)]), // unanswered: not in the matrix
     ];
-    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([
-      { chosenColor: '#0f0', count: 2 },
-      { chosenColor: '#f00', count: 2 },
-      { chosenColor: '#00f', count: 1 },
-    ]);
+    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([cell('#0f0', 2), cell('#f00', 2), cell('#00f', 1)]);
   });
 
   it('uses the student’s answer, not the key (mutant guard)', () => {
     const rs = [result('a', 1, [texture('B')]), result('b', 1, [texture('B')])];
-    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([{ chosenColor: '#0f0', count: 2 }]);
+    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([cell('#0f0', 2)]);
   });
 
   it('only colours somebody chose (response size); not for other types; an unknown letter is skipped', () => {
@@ -314,7 +323,7 @@ describe('R73/R75 fewer than 5 first attempts: no detail', () => {
     const five = analyseRaw(quiz(5));
     expect(five.get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'same', count: 5 }]);
     expect(five.get('q2')!.wrongAnswers).toEqual([{ kind: 'item', itemId: 'a', count: 5 }]);
-    expect(five.get('q3')!.areaConfusion).toEqual([{ chosenColor: '#0f0', count: 5 }]);
+    expect(five.get('q3')!.areaConfusion).toEqual([cell('#0f0', 5)]);
   });
   it('the population is students, not attempts', () => {
     const rs = [...quiz(4), result('s0', 50, [open('incorrect', 'same')], { created: 99_999, attemptNumber: 2 })];
@@ -414,22 +423,35 @@ describe('properties (seeded, 300 populations)', () => {
   });
 });
 
-describe('texture reference for the area names (AN-023)', () => {
-  const withModel = (item: AnalysisItem, modelId: string, textureId: string): AnalysisItem => ({
+describe('area names from the results (AN-065, MOD-033)', () => {
+  const named = (item: AnalysisItem, name: string): AnalysisItem => ({
     ...item,
-    question: { ...item.question, model: { modelId, textureId } },
+    textureAreas: { chosen: { ...item.textureAreas!.chosen!, name } },
   });
-  it('AN-023: a texture question carries the model and texture of its newest first attempt; others carry null', () => {
+  it('MOD-033: an area is named as the newest first attempt that chose it named it (its own model version)', () => {
     const rs = [
-      result('u1', 50, [withModel(texture('A'), 'm-old', 't-old')], { created: 100 }),
-      result('u2', 60, [withModel(texture('A'), 'm-new', 't-new')], { created: 200 }),
-      result('u3', 70, [withModel(texture('A'), 'm-old', 't-old')], { created: 150 }),
+      result('u1', 50, [named(texture('B'), 'Starý název')], { created: 100 }),
+      result('u2', 60, [named(texture('B'), 'Nový název')], { created: 200 }),
+      result('u3', 70, [named(texture('B'), 'Prostřední')], { created: 150 }),
     ];
-    expect(analyse(rs).get('q1')!.texture).toEqual({ modelId: 'm-new', textureId: 't-new' });
-    expect(analyse([result('u1', 50, [single('correct', 'ok')])]).get('q1')!.texture).toBeNull();
+    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([{ ...cell('#0f0', 3), areaName: 'Nový název' }]);
   });
-  it('AN-023: a texture question without a stored model (old snapshot) has no reference, not a crash', () => {
-    expect(analyse([result('u1', 50, [texture('A')])]).get('q1')!.texture).toBeNull();
+  it('AN-065: the same area id under other letters and colours (a recolour) is one row', () => {
+    const recoloured = [
+      { letter: 'A', color: '#f00' },
+      { letter: 'B', color: '#abc' },
+      { letter: 'C', color: '#00f' },
+    ];
+    const sameId = (letter: string): AnalysisItem => ({
+      ...texture(letter, recoloured),
+      textureAreas: { chosen: areaOf('#0f0') },
+    });
+    const rs = [result('u1', 50, [texture('B')]), result('u2', 50, [sameId('B')])];
+    expect(analyse(rs).get('q1')!.areaConfusion).toEqual([cell('#0f0', 2)]);
+  });
+  it('a result without the chosen area (no textureAreas) does not count in the matrix, and does not crash', () => {
+    const bare: AnalysisItem = { ...texture('B'), textureAreas: undefined };
+    expect(analyse([result('u1', 50, [bare])]).get('q1')!.areaConfusion).toEqual([]);
   });
 });
 
@@ -445,10 +467,10 @@ describe('edited questions: detail only from the newest version (R75, DEVCR MINO
     ];
     expect(analyseRaw(rs).get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 3 }]);
   });
-  it('a texture question re-pointed to another texture does not pool picks of the old colour space', () => {
+  it('a texture question re-pointed to another texture does not pool picks of the old texture’s areas', () => {
     const on = (letter: string, textureId: string): AnalysisItem => ({
       ...texture(letter),
-      question: { type: 'TEXTURE_CLICK', letters: LETTERS, model: { modelId: 'm1', textureId } },
+      question: { type: 'TEXTURE_CLICK', model: { modelId: 'm1', textureId } },
     });
     const rs = [
       result('u1', 10, [on('B', 't-old')], at(100)),
@@ -458,10 +480,6 @@ describe('edited questions: detail only from the newest version (R75, DEVCR MINO
       result('u5', 50, [on('B', 't-new')], at(220)),
     ];
     const a = analyseRaw(rs).get('q1')!;
-    expect(a.texture).toEqual({ modelId: 'm1', textureId: 't-new' });
-    expect(a.areaConfusion).toEqual([
-      { chosenColor: '#0f0', count: 2 },
-      { chosenColor: '#00f', count: 1 },
-    ]);
+    expect(a.areaConfusion).toEqual([cell('#0f0', 2), cell('#00f', 1)]);
   });
 });

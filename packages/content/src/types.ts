@@ -5,12 +5,17 @@
 /** Inline HTML after the whitelist (`sanitizeInline`): only b, i, u, s, code, br, a[href], mark.texture-link. */
 export type InlineHtml = string;
 
-/** Reference to a texture area of a model: what an area link (`mark.texture-link`) points at. */
+/**
+ * Reference to a texture area of a model: what an area link (`mark.texture-link`) points at (CH-037, ADR 0009 R88).
+ * Both ids are stable: a recolour or rename of the area keeps the link; the reader takes the colour to highlight from
+ * the model's current areas.
+ */
 export interface AreaRef {
   readonly modelId: string;
+  /** The texture's stable id (`Texture.id`). */
   readonly textureId: string;
-  /** Area colour in the texture's CSV, `#rrggbb` lower case. */
-  readonly color: string;
+  /** The area's stable id (`TextureArea.areaId`). */
+  readonly areaId: string;
 }
 
 export interface ListItem {

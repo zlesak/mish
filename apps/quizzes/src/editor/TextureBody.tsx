@@ -62,11 +62,11 @@ export function TextureBody({
   const fail = (path: string) => messages.get(`${pointer}/${path}`);
   const modelError = fail('modelId');
   const textureError = fail('textureId');
-  const areaError = fail('key/areaColor');
+  const areaError = fail('key/areaId');
   // A model with one texture that has areas: nothing to choose, so the texture is taken at once.
   const onlyTexture = textures.length === 1 && q.textureId === '' ? textures[0]!.textureId : null;
   useEffect(() => {
-    if (onlyTexture) onChange({ ...q, textureId: onlyTexture, areaColor: '' });
+    if (onlyTexture) onChange({ ...q, textureId: onlyTexture, areaId: '' });
   });
 
   return (
@@ -95,7 +95,7 @@ export function TextureBody({
           isDisabled={textures.length === 0}
           options={textures.map((x) => ({ id: x.textureId, label: x.name }))}
           value={texture ? q.textureId : ''}
-          onChange={(id) => onChange({ ...q, textureId: id, areaColor: '' })}
+          onChange={(id) => onChange({ ...q, textureId: id, areaId: '' })}
           errorMessage={textureError}
         />
       </div>
@@ -140,12 +140,20 @@ export function TextureBody({
                   <TextureScene
                     model={detail}
                     textureId={q.textureId}
-                    areaColor={q.areaColor}
-                    onSelect={(area) =>
+                    areaColor={texture.areas.find((a) => a.areaId === q.areaId)?.color ?? ''}
+                    onSelect={(area) => {
+                      // The scene picks by colour (the texture mask); the key stores the area's stable id.
+                      const picked = area
+                        ? textures
+                            .find((x) => x.textureId === area.textureId)
+                            ?.areas.find((a) => a.color.toLowerCase() === area.color.toLowerCase())
+                        : undefined;
                       onChange(
-                        area ? { ...q, textureId: area.textureId, areaColor: area.color } : { ...q, areaColor: '' },
-                      )
-                    }
+                        area && picked
+                          ? { ...q, textureId: area.textureId, areaId: picked.areaId }
+                          : { ...q, areaId: '' },
+                      );
+                    }}
                   />
                 </Suspense>
               </SceneBoundary>
@@ -155,14 +163,14 @@ export function TextureBody({
       ) : null}
 
       <NativeSelect
-        pointer={`${pointer}/key/areaColor`}
+        pointer={`${pointer}/key/areaId`}
         label={t('texture.area')}
         description={t('texture.areaHint')}
         placeholder={t('texture.areaPlaceholder')}
         isDisabled={!texture}
-        options={(texture?.areas ?? []).map((a) => ({ id: a.color, label: a.name }))}
-        value={texture?.areas.some((a) => a.color === q.areaColor) ? q.areaColor : ''}
-        onChange={(color) => onChange({ ...q, areaColor: color })}
+        options={(texture?.areas ?? []).map((a) => ({ id: a.areaId, label: a.name }))}
+        value={texture?.areas.some((a) => a.areaId === q.areaId) ? q.areaId : ''}
+        onChange={(areaId) => onChange({ ...q, areaId })}
         errorMessage={areaError}
       />
     </>

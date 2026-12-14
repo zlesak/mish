@@ -33,7 +33,7 @@ const content: ChapterContent = {
       id: 'p1',
       type: 'paragraph',
       data: {
-        text: 'Leží tu <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#ff0000">chocholík</mark> a <a href="https://example.org">odkaz</a>.',
+        text: 'Leží tu <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-choch">chocholík</mark> a <a href="https://example.org">odkaz</a>.',
       },
     },
     { id: 'h2', type: 'header', data: { text: 'Krček', level: 2 } },
@@ -55,7 +55,14 @@ const content: ChapterContent = {
     { id: 'c1', type: 'code', data: { code: 'x < y' } },
   ],
 };
-const models = [{ id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } }];
+const models = [
+  {
+    id: 'femur',
+    name: 'Stehenní kost',
+    model: { id: 'f1' },
+    otherTextures: [{ id: 'mask', areas: [{ areaId: 'a-choch', color: '#ff0000', name: 'Velký chocholík' }] }],
+  },
+];
 const chapter = {
   id: 'c1',
   name: 'Stehenní kost',

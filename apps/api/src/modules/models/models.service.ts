@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { ObjectId, type ClientSession, type Collection, type Db, type Filter, type MongoClient } from 'mongodb';
 import {
@@ -17,9 +18,13 @@ import {
   areasOf,
   checkFileTree,
   checkMainTexture,
-  deriveTextures,
+  draftTextures,
+  relinkTextures,
   uploadIdsOf,
+  type AreaMapping,
   type InputFileDesc,
+  type RelinkReport,
+  type TextureDrafts,
 } from '@mish/model-files';
 import { UsersPublicApi } from '../users';
 import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
@@ -64,6 +69,8 @@ interface ProcessingPayload {
 type ModelEventType = 'ModelChanged' | 'ModelPublished' | 'ModelUnpublished' | 'ModelDeleted';
 
 const MAX_BATCH = 20;
+/** model.yaml `maxItems` of `relinked`, `removed` and `added`. */
+const MAX_RELINK_ITEMS = 1000;
 const PROCESSING_ATTEMPTS = 3;
 
 /**
@@ -362,6 +369,13 @@ export class ModelsService implements OnModuleInit {
     if (nameProblem !== null) return err(nameProblem);
     const name = input.name.trim();
     const id = doc._id.toHexString();
+    // MOD-031: a manual area mapping only with new files, and only "a removed area → a new area of the same texture",
+    // decided now against the proposed CSVs (the same pairing model-processing applies), so a wrong one is a 422.
+    const areaMapping = input.areaMapping ?? [];
+    if (areaMapping.length > 0) {
+      const refused = await this.mappingError(doc, input.files, areaMapping, principal);
+      if (refused !== null) return err(refused);
+    }
     try {
       const view = await this.inTransaction(async (session) => {
         const current = await this.models().findOne({ _id: doc._id }, { session });
@@ -396,7 +410,11 @@ export class ModelsService implements OnModuleInit {
           Object.assign(set, {
             processingState: 'processing',
             processingOperationId: operation.id,
-            pending: { files: input.files, operationId: operation.id },
+            pending: {
+              files: input.files,
+              operationId: operation.id,
+              ...(areaMapping.length > 0 ? { areaMapping } : {}),
+            },
           });
         }
         const updated = await this.models().findOneAndUpdate(
@@ -410,6 +428,9 @@ export class ModelsService implements OnModuleInit {
         return operation;
       });
       this.audit.record({ action: 'update', outcome: 'success', entity: { type: 'model', id, name } });
+      // AUD-011: the manual relink of removed areas (no content: the model only).
+      if (areaMapping.length > 0)
+        this.audit.record({ action: 'model.relink', outcome: 'success', entity: { type: 'model', id, name } });
       return ok(view);
     } catch (e) {
       if (e instanceof Abort) return err(e.error);
@@ -428,35 +449,81 @@ export class ModelsService implements OnModuleInit {
     doc: ModelDocument,
     input: ImpactInput,
     principal: Principal,
-  ): Promise<Result<{ quizzes: QuizImpact[]; chapters: ChapterAreaLinkLoss[] }, AppError>> {
+  ): Promise<Result<{ quizzes: QuizImpact[]; chapters: ChapterAreaLinkLoss[] } & RelinkReport, AppError>> {
     if (this.quizQuestions === undefined || this.chapterLinks === undefined)
       throw new Error('previewModelImpact: the quizzes or chapters port is not provided');
-    // DEVCR MAJOR-1: the work is bounded by distinct files, refused before anything is read.
-    if (distinctCsvIds(input.files).length > MAX_PREVIEW_CSV_FILES)
-      return err({
-        code: 'VALIDATION_FAILED',
-        errors: [{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: MAX_PREVIEW_CSV_FILES } }],
-      });
-    const checked = await this.checkUploads(input.files, principal.sub, undefined, doc);
-    if (!checked.ok) return checked;
-    const db = this.mongo.db();
-    const csv = await readCsvs(input.files, checked.value, (id) => readAll(db, new ObjectId(id)));
-    if (!csv.ok) return csv;
-    const root = storedTree(input.files, checked.value);
-    const after = areasOf(deriveTextures(root, (id) => csv.value.get(id) ?? null));
+    const drafts = await this.proposedTextures(doc, input.files, principal);
+    if (!drafts.ok) return drafts;
+    // MOD-030 / MOD-032: the same pairing model-processing will apply; a new area gets a placeholder id that no
+    // question or link can name, so only what has no pair is reported as lost.
+    let n = 0;
+    const relink = relinkTextures(doc, drafts.value, { newId: () => `preview-${++n}` });
+    const after = areasOf(relink);
     const before = areasOf(doc);
     const modelId = doc._id.toHexString();
     const [uses, links] = await Promise.all([
       this.quizQuestions.textureQuestionsUsing(modelId),
       this.chapterLinks.areaLinksLost(modelId, before, after),
     ]);
+    const cap = <T>(list: readonly T[]) => list.slice(0, MAX_RELINK_ITEMS);
     return ok({
       quizzes: quizImpacts(uses, before, after),
       chapters: links
         .filter((l) => l.links > 0)
         .slice(0, MAX_IMPACT_ITEMS)
         .map((l) => ({ chapterId: l.chapterId, name: l.name, links: l.links })),
+      relinked: cap(relink.report.relinked),
+      removed: cap(relink.report.removed),
+      added: cap(relink.report.added),
     });
+  }
+
+  /**
+   * The textures of a proposed tree before ids (previewModelImpact, updateModel with areaMapping): the tree is checked
+   * like updateModel checks it (the caller's own checked uploads, FILE-005; checking → 409 FILE_SCAN_PENDING) and its
+   * CSVs are read straight from the uploads, at most MAX_PREVIEW_CSV_FILES distinct ones (DEVCR-V11-9 MAJOR-1).
+   */
+  private async proposedTextures(
+    doc: ModelDocument,
+    files: InputFileDesc,
+    principal: Principal,
+  ): Promise<Result<TextureDrafts, AppError>> {
+    if (distinctCsvIds(files).length > MAX_PREVIEW_CSV_FILES)
+      return err({
+        code: 'VALIDATION_FAILED',
+        errors: [{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: MAX_PREVIEW_CSV_FILES } }],
+      });
+    const checked = await this.checkUploads(files, principal.sub, undefined, doc);
+    if (!checked.ok) return checked;
+    const db = this.mongo.db();
+    const csv = await readCsvs(files, checked.value, (id) => readAll(db, new ObjectId(id)));
+    if (!csv.ok) return csv;
+    return ok(
+      draftTextures(
+        storedTree(files, checked.value),
+        (id) => csv.value.get(id) ?? null,
+        (id) => checked.value.get(id)?.fileName ?? null,
+      ),
+    );
+  }
+
+  /** MOD-031: why `areaMapping` cannot apply to the replacement with `files` (null = it can). */
+  private async mappingError(
+    doc: ModelDocument,
+    files: InputFileDesc | undefined,
+    areaMapping: readonly AreaMapping[],
+    principal: Principal,
+  ): Promise<AppError | null> {
+    if (files === undefined)
+      return { code: 'VALIDATION_FAILED', errors: [{ pointer: '/areaMapping', code: 'AREA_MAPPING_INVALID' }] };
+    const drafts = await this.proposedTextures(doc, files, principal);
+    if (!drafts.ok) return drafts.error;
+    const { mappingErrors } = relinkTextures(doc, drafts.value, { newId: randomUUID, areaMapping });
+    if (mappingErrors.length === 0) return null;
+    return {
+      code: 'VALIDATION_FAILED',
+      errors: mappingErrors.map((e) => ({ pointer: `/areaMapping/${e.index}`, code: 'AREA_MAPPING_INVALID' })),
+    };
   }
 
   // ------------------------------------------------------------------------------------------------- processing
@@ -512,7 +579,17 @@ export class ModelsService implements OnModuleInit {
 
     await ctx.progress(60, 'TEXTURES');
     const root = storedTree(tree, files);
-    const textures = deriveTextures(root, (id) => csvText.get(id) ?? null);
+    // MOD-029…031 (R88): the new textures and areas keep the ids of the ones they pair with (a first upload has none:
+    // every id is new); the teacher's mapping (checked by updateModel) is applied here, where the ids are given.
+    const textures = relinkTextures(
+      mode === 'replace' ? model : null,
+      draftTextures(
+        root,
+        (id) => csvText.get(id) ?? null,
+        (id) => files.get(id)?.fileName ?? null,
+      ),
+      { newId: randomUUID, areaMapping: model.pending.areaMapping ?? [] },
+    );
 
     // CONVERT (ADR 0005 R28/R29, M2-12): in a worker thread; a failure is a warning, the model keeps its original.
     await ctx.progress(70, 'CONVERT');

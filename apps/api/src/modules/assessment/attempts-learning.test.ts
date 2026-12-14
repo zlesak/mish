@@ -17,7 +17,7 @@ import {
 } from '@mish/service-kit';
 import { ATTEMPTS_COLLECTION, RESULTS_COLLECTION, type AttemptDocument, type ResultDocument } from './attempt';
 import {
-  AREA,
+  AREA_ID,
   correctAnswers,
   K,
   learningSwitch,
@@ -158,7 +158,7 @@ describe('completed (ASM-066, AN-013)', () => {
       ['q5', 'correct', true],
       ['q6', 'correct', true],
     ]);
-    expect(data.r!.q![5]).toMatchObject({ resp: [AREA], key: [AREA] });
+    expect(data.r!.q![5]).toMatchObject({ resp: [AREA_ID], key: [AREA_ID] });
     // the open answer: neither the student's text nor the acceptable answers (AN-002)
     expect(data.r!.q![2]).toEqual({ id: 'q3', o: 'correct', lastMs: 0 });
     const json = JSON.stringify(completed[0]);

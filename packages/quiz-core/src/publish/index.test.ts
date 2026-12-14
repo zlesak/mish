@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleQuiz } from '../test/fixtures.js';
+import { areasOf, sampleQuiz } from '../test/fixtures.js';
 import type { Quiz } from '../types/index.js';
 import { checkQuizForPublish, checkQuizRefs, quizModelIds, type ModelCheckRef } from './index.js';
 
@@ -7,7 +7,7 @@ const refs = (m: ModelCheckRef | null, chapterExists?: boolean) => ({
   models: new Map(m ? [['model-1', m]] : []),
   ...(chapterExists === undefined ? {} : { chapterExists }),
 });
-const published: ModelCheckRef = { published: true, areas: { 'tex-1': ['#aabbcc', '#112233'] } };
+const published: ModelCheckRef = { published: true, areas: { 'tex-1': areasOf(['#aabbcc', '#112233']) } };
 const codes = (f: { pointer: string; code: string }[]) => f.map((x) => `${x.pointer} ${x.code}`);
 
 describe('references of texture questions (R43)', () => {
@@ -26,9 +26,9 @@ describe('references of texture questions (R43)', () => {
   });
 
   it('R43: publishing needs the key area in the texture CSV (AREA_NOT_FOUND)', () => {
-    expect(codes(checkQuizForPublish(sampleQuiz, refs({ published: true, areas: { 'tex-1': ['#000000'] } })))).toEqual([
-      '/questions/5/key/areaColor AREA_NOT_FOUND',
-    ]);
+    expect(
+      codes(checkQuizForPublish(sampleQuiz, refs({ published: true, areas: { 'tex-1': areasOf(['#000000']) } }))),
+    ).toEqual(['/questions/5/key/areaId AREA_NOT_FOUND']);
     expect(checkQuizForPublish(sampleQuiz, refs(published))).toEqual([]);
   });
 

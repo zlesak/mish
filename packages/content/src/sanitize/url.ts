@@ -47,13 +47,12 @@ export function safeHref(decoded: string): string | null {
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const COLOR = /^#[0-9a-fA-F]{6}$/;
 
 /** Area reference from the attributes of an area link, or `null` when any part is missing or malformed. */
-export function areaRef(modelId: string | undefined, textureId: string | undefined, color: string | undefined) {
-  if (!modelId || !textureId || !color) return null;
-  const ref: AreaRef = { modelId: modelId.trim(), textureId: textureId.trim(), color: color.trim().toLowerCase() };
-  return ID.test(ref.modelId) && ID.test(ref.textureId) && COLOR.test(ref.color) ? ref : null;
+export function areaRef(modelId: string | undefined, textureId: string | undefined, areaId: string | undefined) {
+  if (!modelId || !textureId || !areaId) return null;
+  const ref: AreaRef = { modelId: modelId.trim(), textureId: textureId.trim(), areaId: areaId.trim() };
+  return ID.test(ref.modelId) && ID.test(ref.textureId) && ID.test(ref.areaId) ? ref : null;
 }
 
 /** Largest image inside a chapter document (decoded bytes). The largest image of the old documentation is 1.6 MB. */

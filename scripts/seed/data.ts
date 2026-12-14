@@ -90,13 +90,22 @@ export interface SeededModelRef {
   id: string;
   /** Id of its areas texture (the area links of a chapter point at it). */
   areasTextureId: string;
+  /** The stable ids of that texture's areas by colour (lower case, ADR 0009 R88): links and keys name areas by id. */
+  areaIds: Readonly<Record<string, string>>;
+}
+
+/** The stable id of the seeded model's area of `colour`; a colour the model does not have is a seed bug. */
+export function areaIdOf(model: SeededModelRef, colour: string): string {
+  const id = model.areaIds[colour.toLowerCase()];
+  if (!id) throw new Error(`seed: model ${model.id} has no area ${colour}`);
+  return id;
 }
 
 const header = (id: string, level: 1 | 2, text: string) => ({ id, type: 'header', data: { text, level } });
 const paragraph = (id: string, text: string) => ({ id, type: 'paragraph', data: { text } });
 const areaLink = (model: SeededModelRef, colour: string, text: string) =>
   `<mark class="texture-link" data-model-id="${model.id}" data-texture-id="${model.areasTextureId}" ` +
-  `data-color="${colour}">${text}</mark>`;
+  `data-area-id="${areaIdOf(model, colour)}">${text}</mark>`;
 
 export interface SeedGroup {
   key: 'rocnik';
@@ -273,7 +282,7 @@ export const SEED_QUIZZES: readonly SeedQuiz[] = [
           points: 3,
           modelId: m.koule.id,
           textureId: m.koule.areasTextureId,
-          key: { type: 'TEXTURE_CLICK', areaColor: '#00ff00' },
+          key: { type: 'TEXTURE_CLICK', areaId: areaIdOf(m.koule, '#00ff00') },
         },
       ],
     }),

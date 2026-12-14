@@ -7,7 +7,7 @@ import { grade, isCorrect, resultView } from './grading/index.js';
 import { ID_PATTERN, isValidId } from './limits/index.js';
 import { normalizeQuiz } from './normalize/index.js';
 import { checkQuizRefs } from './publish/index.js';
-import { counterIds, quizArb, sampleModels, sampleQuiz, snap } from './test/fixtures.js';
+import { areasOf, counterIds, quizArb, sampleModels, sampleQuiz, snap } from './test/fixtures.js';
 import type { Answer, Item, Quiz, QuizInput } from './types/index.js';
 import { parseQuiz, validateQuiz } from './validate/index.js';
 
@@ -184,8 +184,8 @@ describe('NITs fixed in scope', () => {
   const s = snap();
   const plan = createAttemptPlan(s, seededRng('nit'));
 
-  it('NIT-4 / ASM-036: checkQuizRefs compares area colours without case', () => {
-    const models = new Map([['model-1', { published: true, areas: { 'tex-1': ['#AABBCC'] } }]]);
+  it('NIT-4 / QZ-048: checkQuizRefs finds the key area by its id', () => {
+    const models = new Map([['model-1', { published: true, areas: { 'tex-1': areasOf(['#aabbcc']) } }]]);
     expect(checkQuizRefs(sampleQuiz, { models }, 'publish')).toEqual([]);
   });
 
@@ -245,7 +245,7 @@ describe('contract alignment (main 30. 11. after the M3-1 review)', () => {
 
   it('R50: a texture with more areas than three letters can name is not startable (AreaLetter ≤ 3 letters)', () => {
     const many = Array.from({ length: 18_279 }, (_, k) => `#${k.toString(16).padStart(6, '0')}`);
-    const models = new Map([['model-1', { ...sampleModelsRef(), areas: { 'tex-1': [...many, '#aabbcc'] } }]]);
+    const models = new Map([['model-1', { ...sampleModelsRef(), areas: { 'tex-1': areasOf([...many, '#aabbcc']) } }]]);
     const r = snapshotForAttempt(sampleQuiz, models);
     expect(r).toEqual({
       ok: false,
@@ -254,7 +254,7 @@ describe('contract alignment (main 30. 11. after the M3-1 review)', () => {
       ],
     });
     const fits = new Map([
-      ['model-1', { ...sampleModelsRef(), areas: { 'tex-1': [...many.slice(0, 18_277), '#aabbcc'] } }],
+      ['model-1', { ...sampleModelsRef(), areas: { 'tex-1': areasOf([...many.slice(0, 18_277), '#aabbcc']) } }],
     ]);
     expect(snapshotForAttempt(sampleQuiz, fits).ok).toBe(true);
   });

@@ -76,11 +76,16 @@ async function seedModel(api: SeedApi, model: SeedModel, log: Log) {
     if (!id) throw new Error(`create model ${model.name}: no model id`);
   }
   await publishIfNeeded(api, 'models', id);
-  const detail = await api.call<{ otherTextures: { id: string }[] }>('GET', `/api/models/${id}`);
-  const areasTextureId = detail.otherTextures[0]?.id;
-  if (!areasTextureId) throw new Error(`model ${model.name} has no areas texture`);
+  const detail = await api.call<{ otherTextures: { id: string; areas?: { areaId: string; color: string }[] }[] }>(
+    'GET',
+    `/api/models/${id}`,
+  );
+  const areasTexture = detail.otherTextures[0];
+  if (!areasTexture?.id) throw new Error(`model ${model.name} has no areas texture`);
+  // The stable area ids the server gave (ADR 0009 R88): chapter links and texture questions name areas by id.
+  const areaIds = Object.fromEntries((areasTexture.areas ?? []).map((a) => [a.color.toLowerCase(), a.areaId]));
   log(`model ${model.name} ${id} ${reused ? 'reused' : 'created'}`);
-  return { id, areasTextureId, reused };
+  return { id, areasTextureId: areasTexture.id, areaIds, reused };
 }
 
 /** The id (`sub`) of a known student, found as a teacher finds them (searchStudents, AUTH-026). */

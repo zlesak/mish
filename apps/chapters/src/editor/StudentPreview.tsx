@@ -7,6 +7,7 @@ import { ContentView } from '@mish/content/react';
 import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
+import { areaColorOf, shownAreaColor } from '../reader/areaColor';
 import { Scene } from '../reader/Scene';
 import { readingSteps } from '../reader/steps';
 import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
@@ -65,15 +66,17 @@ export function StudentPreview({
   const [shown, setShown] = useState(NO_AREAS);
   const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
   const areas = shown.modelId === step.modelId ? shown.areas : NO_AREAS.areas;
-  const isAreaAvailable = useCallback(
-    (area: AreaRef) =>
-      area.modelId === step.modelId &&
-      areas.some((a) => a.textureId === area.textureId && a.color.toLowerCase() === area.color.toLowerCase()),
-    [areas, step.modelId],
+  // CH-037: the link names the area by id; its colour comes from the served model's areas.
+  const areaColor = useCallback(
+    (area: AreaRef) => shownAreaColor(models, { modelId: step.modelId, areas }, area),
+    [areas, models, step.modelId],
   );
   const onAreaSelect = useCallback(
-    (area: AreaRef) => viewerRef.current?.highlightArea(area.modelId, area.textureId, area.color),
-    [],
+    (area: AreaRef) => {
+      const color = areaColorOf(models, area);
+      if (color !== null) viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
+    },
+    [models],
   );
   const available = models.some((m) => m.id === step.modelId);
   const modelName = models.find((m) => m.id === step.modelId)?.name ?? undefined;
@@ -110,7 +113,7 @@ export function StudentPreview({
             <ContentView
               content={{ blocks: s.blocks }}
               renderImage={renderChapterImage}
-              isAreaAvailable={isAreaAvailable}
+              areaColor={areaColor}
               onAreaSelect={onAreaSelect}
               onNavigate={openInternalLink}
             />

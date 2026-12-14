@@ -47,8 +47,8 @@ const questions = [
     timedOutShare: 0,
     wrongAnswers: [],
     areaConfusion: [
-      { chosenColor: '#ca1a1a', areaName: 'Lalok', count: 5 },
-      { chosenColor: '#123456', areaName: null, count: 2 },
+      { chosenAreaId: 'a-lalok', areaName: 'Lalok', count: 5 },
+      { chosenAreaId: 'a-gone', areaName: null, count: 2 },
     ],
   },
   {
@@ -175,7 +175,7 @@ describe('"Kvalita otázek"', () => {
     expect(within(wrong).getByText(t('overview.quality.wrong.text', { text: 'svalovina' }))).toBeTruthy();
   });
 
-  it('the texture matrix is a table of area, colour as text, and count; a gone area is said so; the bar repeats the count', async () => {
+  it('the texture matrix is a table of area (by stable id, AN-065) and count; a gone area is said so; the bar repeats the count', async () => {
     setup();
     const user = userEvent.setup();
     render(remote(i18n, '/quizzes/q1/vysledky'));
@@ -183,7 +183,8 @@ describe('"Kvalita otázek"', () => {
     const matrix = await screen.findByRole('table', { name: t('overview.quality.confusion.caption', { number: 2 }) });
     const rows = within(matrix).getAllByRole('row').slice(1);
     expect(within(rows[0]!).getByText('Lalok')).toBeTruthy();
-    expect(within(rows[0]!).getByText('#ca1a1a')).toBeTruthy();
+    // the matrix carries no colour any more (a recolour keeps one row)
+    expect(within(rows[0]!).getAllByRole('cell')).toHaveLength(2);
     expect(within(rows[0]!).getByText('5')).toBeTruthy();
     expect(within(rows[1]!).getByText(t('overview.quality.confusion.unknownArea'))).toBeTruthy();
     const meters = [...matrix.querySelectorAll('meter')];

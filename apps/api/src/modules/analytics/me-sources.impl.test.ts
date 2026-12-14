@@ -49,7 +49,7 @@ describe('StudentAnalyticsSourcesImpl', () => {
         return new Map([...revealed].filter(([quizId]) => picks.some((x) => x.quizId === quizId)));
       },
     } as unknown as AssessmentPublicApi,
-    { getAreaNames: async () => new Map([['#ca1a1a', 'Lalok']]) } as unknown as ModelAreaNames,
+    { getAreaNames: async () => new Map([['area-lalok', 'Lalok']]) } as unknown as ModelAreaNames,
     {
       getModelNames: async (ids: readonly string[]) => new Map(ids.map((id) => [id, `Model ${id}`])),
     } as unknown as ModelsPublicApi,
@@ -72,7 +72,7 @@ describe('StudentAnalyticsSourcesImpl', () => {
 
   it('no readable chapter is not asked for names; area and model names pass through', async () => {
     expect((await impl.readableChapters(bart, ['c2'])).size).toBe(0);
-    expect(await impl.areaNames('m1', 't1')).toEqual(new Map([['#ca1a1a', 'Lalok']]));
+    expect(await impl.areaNames('m1', 't1')).toEqual(new Map([['area-lalok', 'Lalok']]));
     expect([...(await impl.modelNames(['m1']))]).toEqual([['m1', 'Model m1']]);
   });
 });

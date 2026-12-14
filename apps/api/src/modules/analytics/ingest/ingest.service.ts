@@ -184,6 +184,8 @@ export class LearningIngestService {
               ? published.get(event.modelId)
               : undefined;
           if (version === undefined) return null;
+          // `o.id` is the texture's stable id (ADR 0009 R88, MOD-029): kept across replacements, so `c.modelVersion`
+          // is what ties the UV to one version of the texture's picture (the heatmap counts one version, AN-069).
           return {
             v: 'interacted',
             o: { t: 'model-area', id: event.textureId, p: event.modelId },

@@ -251,7 +251,7 @@
     "OPEN_EXACT_MATCH_MISSING": "Question {question, number}: say whether letter case matters.",
     "TEXTURE_REF_MISSING": "Question {question, number}: choose a model and a texture.",
     "TEXTURE_AREA_MISSING": "Question {question, number}: choose the correct area.",
-    "AREA_COLOR_INVALID": "Question {question, number}: the area colour is not valid. Choose the area again.",
+    "AREA_ID_INVALID": "Question {question, number}: the area is not valid. Choose the area again.",
     "MODEL_NOT_FOUND": "Question {question, number}: the model no longer exists. Choose another.",
     "TEXTURE_NOT_FOUND": "Question {question, number}: the texture is no longer in the model. Choose it again.",
     "MODEL_NOT_PUBLISHED": "Question {question, number}: the model is a draft. Publish it, or choose another.",

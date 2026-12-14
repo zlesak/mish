@@ -176,7 +176,7 @@ describe('start (ASM-001…005, ASM-049, R43, D7)', () => {
   });
 
   it('R43: a quiz with repair findings or a missing model cannot start (422 QUIZ_NEEDS_REPAIR, no findings to the student)', async () => {
-    h.quizzes.put('quiz-1', { issues: [{ pointer: '/questions/5/key/areaColor', code: 'AREA_NOT_FOUND' }] });
+    h.quizzes.put('quiz-1', { issues: [{ pointer: '/questions/5/key/areaId', code: 'AREA_NOT_FOUND' }] });
     const res = await start();
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('QUIZ_NEEDS_REPAIR');
@@ -922,7 +922,7 @@ describe('foreign attempts (ASM-017, S6)', () => {
 
 describe('the answer key never reaches a student before R47 allows it (S1, ASM-056, canary)', () => {
   const KEY_FIELDS =
-    /"(key|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|exactMatch|areaColor|areaColors|correctAnswer|plan|snapshot|explanation|csvContent|areaNames)"/;
+    /"(key|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|exactMatch|areaColor|areaColors|areaId|areas|textureAreas|correctAnswer|plan|snapshot|explanation|csvContent|areaNames)"/;
 
   it('S1: start, state, read, save, submit, result, summary and lists carry neither the canary nor key fields; the correct colour only as one letter', async () => {
     const bodies: unknown[] = [];
@@ -989,6 +989,9 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
       expect(json.split(AREA).length - 1).toBe(1);
       expect(json).toMatch(new RegExp(`\\{"letter":"[A-Z]+","color":"${AREA}"\\}`));
     }
+    // R50 / PV-6: area ids and names never reach the student (letters are {letter, color} only)
+    for (const body of [started.body, done.body])
+      expect(JSON.stringify(body)).not.toMatch(/area-lalok|area-krk|Lalok|Krk/);
     // S3: the attempt model is files and version only
     const q6 = started.body.questions.find((q: { questionId: string }) => q.questionId === 'q6');
     expect(q6.model).toEqual({

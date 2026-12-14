@@ -28,7 +28,8 @@ const paragraph = (id: string, text: string) => ({ id, type: 'paragraph', data: 
 
 /** `ChapterInput` of the seeded chapter, over the seeded model and the two models the seeder adds. */
 export function seedChapterInput(models: {
-  main: { id: string; areasTextureId: string };
+  /** The seeded model, its areas texture and the stable id of SEED_AREA in it (ADR 0009 R88, CH-037). */
+  main: { id: string; areasTextureId: string; areaId: string };
   second: string;
   draft: string;
   /** Id of the uploaded SEED_IMAGE (lib/seeding.ts uploads it first). */
@@ -36,7 +37,7 @@ export function seedChapterInput(models: {
 }) {
   const link =
     `<mark class="texture-link" data-model-id="${models.main.id}" data-texture-id="${models.main.areasTextureId}" ` +
-    `data-color="${SEED_AREA.color}">${SEED_AREA_LINK_TEXT}</mark>`;
+    `data-area-id="${models.main.areaId}">${SEED_AREA_LINK_TEXT}</mark>`;
   const [s1, s2, s3, s4] = SEED_SUBCHAPTER_IDS;
   return {
     name: SEED_CHAPTER_NAME,

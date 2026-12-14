@@ -566,9 +566,7 @@ function QuizEditorForm({
           update((d) => ({
             ...d,
             questions: d.questions.map((q) =>
-              q.uid === uid && q.type === 'TEXTURE_CLICK'
-                ? { ...q, modelId: model.id, textureId: '', areaColor: '' }
-                : q,
+              q.uid === uid && q.type === 'TEXTURE_CLICK' ? { ...q, modelId: model.id, textureId: '', areaId: '' } : q,
             ),
           }));
           setScenes((current) => (current.includes(uid) ? current : [...current, uid].slice(-MAX_SCENES)));

@@ -251,7 +251,7 @@
     "OPEN_EXACT_MATCH_MISSING": "⟦ÓÓťážkáá č. {question, number}: ůůřčěťěě, žďá šěě řóžlííšůjíí vělkáá á máálá pííšměňáá.⟧",
     "TEXTURE_REF_MISSING": "⟦ÓÓťážkáá č. {question, number}: výýběřťěě móďěěl á ťěěxťůřůů.⟧",
     "TEXTURE_AREA_MISSING": "⟦ÓÓťážkáá č. {question, number}: výýběřťěě špřávňóóů óóblášť.⟧",
-    "AREA_COLOR_INVALID": "⟦ÓÓťážkáá č. {question, number}: báářvá óóblášťíí ňěňíí pláťňáá. Výběěřťě óóblášť žňóóvů.⟧",
+    "AREA_ID_INVALID": "⟦ÓÓťážkáá č. {question, number}: óóblášť ňěěňí plááťňá. Výýběřťěě óbláášť žňóvůů.⟧",
     "MODEL_NOT_FOUND": "⟦ÓÓťážkáá č. {question, number}: móóďěl ůůž ňěěěxíšťůůjě. Výýběřťěě jíňýý.⟧",
     "TEXTURE_NOT_FOUND": "⟦ÓÓťážkáá č. {question, number}: ťěěxťůřáá ůž v móóďělůů ňěňíí. Výběěřťě jíí žňóvůů.⟧",
     "MODEL_NOT_PUBLISHED": "⟦ÓÓťážkáá č. {question, number}: móóďěl jěě kóňčěěpť. Půblííkůjťěě hó, ňěěbó výýběřťěě jíňýý.⟧",

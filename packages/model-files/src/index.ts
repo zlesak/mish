@@ -10,11 +10,26 @@ export {
   allTextures,
   areaOptions,
   areasOf,
-  deriveTextures,
+  csvAreas,
+  draftTextures,
   type AreaOption,
   type DerivedTexture,
   type DerivedTextures,
+  type TextureArea,
+  type TextureDraft,
+  type TextureDrafts,
 } from './textures.js';
+export {
+  matchAreas,
+  matchTextures,
+  normalizeName,
+  relinkTextures,
+  type AreaChange,
+  type AreaMapping,
+  type RelinkOptions,
+  type RelinkReport,
+  type RelinkResult,
+} from './match.js';
 export {
   encodeModelDescription,
   MAX_DESCRIPTION_LENGTH,

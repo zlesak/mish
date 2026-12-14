@@ -6,15 +6,16 @@ import { XSS_CORPUS } from '../test/xss-corpus.js';
 import type { AreaRef, ChapterContent } from '../types.js';
 import { ContentView } from './ContentView.js';
 
-const available = (ref: AreaRef) => ref.color !== '#0000ff';
+const COLORS: Readonly<Record<string, string>> = { 'a-red': '#ff0000', 'a-green': '#00ff00' };
+const available = (ref: AreaRef) => COLORS[ref.areaId] ?? null;
 
 /** Every v1 block type with formatting, links, an area link and a missing area (plain text). */
 const chapter: ChapterContent = doc(
   h('s1', 1, 'Lebka'),
   p(
     's1p1',
-    `Lebka chrání <b>mozek</b> a nese <i>smyslové orgány</i>. Na modelu ukáže ${area('skull', 'tex1', '#c0392b', 'čelní kost')} ` +
-      `i ${area('skull', 'tex1', '#1e8449', 'temenní kost')}; odkaz na ${area('skull', 'tex1', '#0000ff', 'zrušenou oblast')} zůstane textem.`,
+    `Lebka chrání <b>mozek</b> a nese <i>smyslové orgány</i>. Na modelu ukáže ${area('skull', 'tex1', 'a-red', 'čelní kost')} ` +
+      `i ${area('skull', 'tex1', 'a-green', 'temenní kost')}; odkaz na ${area('skull', 'tex1', 'a-gone', 'zrušenou oblast')} zůstane textem.`,
   ),
   h('s1a', 2, 'Kosti mozkovny'),
   {
@@ -56,7 +57,7 @@ const chapter: ChapterContent = doc(
 const meta: Meta<typeof ContentView> = {
   title: 'Content/ContentView',
   component: ContentView,
-  args: { content: chapter, isAreaAvailable: available, onAreaSelect: () => {} },
+  args: { content: chapter, areaColor: available, onAreaSelect: () => {} },
 };
 export default meta;
 
@@ -72,7 +73,7 @@ export const AreaLinks: Story = {
       <div>
         <ContentView {...args} onAreaSelect={setSelected} />
         <output aria-live="polite">
-          {selected ? `${selected.modelId} / ${selected.textureId} / ${selected.color}` : ''}
+          {selected ? `${selected.modelId} / ${selected.textureId} / ${selected.areaId}` : ''}
         </output>
       </div>
     );
@@ -100,7 +101,7 @@ export const BlankLinkText: Story = {
     content: doc(
       p(
         'z',
-        'Kost <mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-color="#ff0000"> </mark> a <a href="https://example.org"> </a>',
+        'Kost <mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a1"> </mark> a <a href="https://example.org"> </a>',
       ),
     ),
   },

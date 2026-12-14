@@ -115,6 +115,7 @@ async function seedModel(
       modelId: 'file-root',
       isPrimary: true,
       csvContent: null,
+      areas: [],
     },
     otherTextures: [
       {
@@ -124,6 +125,11 @@ async function seedModel(
         modelId: 'file-root',
         isPrimary: false,
         csvContent: '#A1B2C3;Čelní kost\n#00FF00;Temenní kost',
+        // ADR 0009 R88: the areas with their stable ids, as processing stores them
+        areas: [
+          { areaId: 'area-celni', color: '#a1b2c3', name: 'Čelní kost' },
+          { areaId: 'area-temenni', color: '#00ff00', name: 'Temenní kost' },
+        ],
       },
     ],
     hasTextures: true,
@@ -147,7 +153,7 @@ const quizInput = (modelId: string, over: Record<string, unknown> = {}) => ({
       points: 1,
       modelId,
       textureId: 'tex-1',
-      key: { type: 'TEXTURE_CLICK', areaColor: '#a1b2c3' },
+      key: { type: 'TEXTURE_CLICK', areaId: 'area-celni' },
     },
   ],
   ...over,

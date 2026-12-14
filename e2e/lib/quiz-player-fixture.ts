@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { AREAS } from './models';
 import { readSeed } from './seed';
+import { areaIdIn, type TextureWithAreas } from './areas';
 
 /** The marker that stands for the answer key; it must never reach a student's response before R47 allows it. */
 export const CANARY = 'KANAREK-1';
@@ -25,7 +26,7 @@ export interface QuizFixture {
 const item = (itemId: string, text: string) => ({ itemId, text });
 
 interface ModelDetail {
-  otherTextures?: { id?: string; name?: string }[];
+  otherTextures?: TextureWithAreas[];
 }
 
 async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
@@ -33,18 +34,25 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, wh
   return (await response.json()) as T;
 }
 
-/** The seeded model and the id (`Texture.id`) of its areas texture (the one with the CSV). */
-async function seededAreasTexture(api: APIRequestContext): Promise<{ modelId: string; textureId: string }> {
+/** The seeded model, the id (`Texture.id`) of its areas texture (the one with the CSV) and the correct area's id. */
+async function seededAreasTexture(api: APIRequestContext): Promise<TextureRef> {
   const modelId = readSeed().model;
   if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
   const model = await ok<ModelDetail>(await api.get(`/api/models/${modelId}`), 'seeded model');
-  const textureId = model.otherTextures?.find((t) => t.name === 'Oblasti')?.id ?? model.otherTextures?.[0]?.id;
-  if (!textureId) throw new Error('the seeded model has no areas texture');
-  return { modelId, textureId };
+  const texture = model.otherTextures?.find((t) => t.name === 'Oblasti') ?? model.otherTextures?.[0];
+  if (!texture?.id) throw new Error('the seeded model has no areas texture');
+  return { modelId, textureId: texture.id, areaId: areaIdIn(texture, AREA_COLORS[CORRECT_AREA]) };
+}
+
+interface TextureRef {
+  modelId: string;
+  textureId: string;
+  /** The stable id of the correct area (ADR 0009 R88). */
+  areaId: string;
 }
 
 /** The questions in the author's order (the ordering key = this order, the matching key = these pairs). */
-function questionsFor(texture: { modelId: string; textureId: string } | null) {
+function questionsFor(texture: TextureRef | null) {
   const questions: Record<string, unknown>[] = [
     {
       type: 'SINGLE_CHOICE',
@@ -89,7 +97,7 @@ function questionsFor(texture: { modelId: string; textureId: string } | null) {
       points: 3,
       modelId: texture.modelId,
       textureId: texture.textureId,
-      key: { type: 'TEXTURE_CLICK', areaColor: AREA_COLORS[CORRECT_AREA] },
+      key: { type: 'TEXTURE_CLICK', areaId: texture.areaId },
     });
   return questions;
 }

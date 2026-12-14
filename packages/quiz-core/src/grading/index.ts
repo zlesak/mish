@@ -5,6 +5,7 @@ export {
   isCorrect,
   correctAnswerOf,
   type GradeResult,
+  type GradedArea,
   type GradedItem,
   type Outcome,
   type SubmittedAnswer,

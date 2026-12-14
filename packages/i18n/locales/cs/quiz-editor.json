@@ -251,7 +251,7 @@
     "OPEN_EXACT_MATCH_MISSING": "Otázka č. {question, number}: určete, zda se rozlišují velká a malá písmena.",
     "TEXTURE_REF_MISSING": "Otázka č. {question, number}: vyberte model a texturu.",
     "TEXTURE_AREA_MISSING": "Otázka č. {question, number}: vyberte správnou oblast.",
-    "AREA_COLOR_INVALID": "Otázka č. {question, number}: barva oblasti není platná. Vyberte oblast znovu.",
+    "AREA_ID_INVALID": "Otázka č. {question, number}: oblast není platná. Vyberte oblast znovu.",
     "MODEL_NOT_FOUND": "Otázka č. {question, number}: model už neexistuje. Vyberte jiný.",
     "TEXTURE_NOT_FOUND": "Otázka č. {question, number}: textura už v modelu není. Vyberte ji znovu.",
     "MODEL_NOT_PUBLISHED": "Otázka č. {question, number}: model je koncept. Publikujte ho, nebo vyberte jiný.",

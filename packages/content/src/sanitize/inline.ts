@@ -6,7 +6,8 @@
 // output is canonical: whatever a browser's parser would do differently from this tokenizer (mutation XSS through
 // <noscript>, <svg>, <math>, broken comments) cannot add a tag or an attribute, it can only change which text is
 // kept. Allowed: b, i, u, s, code, br, a[href] (http, https, mailto, relative) and
-// mark.texture-link[data-model-id][data-texture-id][data-color] (area link, `textureColorLinkTool`).
+// mark.texture-link[data-model-id][data-texture-id][data-area-id] (area link by stable ids, CH-037, ADR 0009 R88).
+// The old editor's colour links (`data-color`, `<a data-hex-color>`) name no area id: their text is kept, the link is not.
 import type { AreaRef } from '../types.js';
 import { decodeEntities, escapeAttribute, escapeText } from './entities.js';
 import { areaRef, safeHref } from './url.js';
@@ -259,16 +260,14 @@ export function parseInline(html: string): InlineNode[] {
     const format = FORMAT[name];
     if (format && !tooDeep) node = { kind: 'format', tag: format, children: [] };
     else if ((name === 'mark' || name === 'a') && !tooDeep && !inLink) {
-      // Area link: mark.texture-link (v1) or the old editor's <a data-texture-id data-hex-color> (textureColorLinkTool).
+      // Area link: mark.texture-link with the stable ids (CH-037). The old editor's <a data-texture-id data-hex-color>
+      // (textureColorLinkTool) is still recognised as an area link, so it never turns into a plain link, but without an
+      // area id it keeps only its text (D8: no stored content to convert).
       const isArea =
         (name === 'mark' && (attrs.get('class') ?? '').split(/\s+/).includes('texture-link')) ||
         (name === 'a' && attrs.has('data-texture-id'));
       if (isArea) {
-        const area = areaRef(
-          attrs.get('data-model-id'),
-          attrs.get('data-texture-id'),
-          attrs.get('data-color') ?? attrs.get('data-hex-color'),
-        );
+        const area = areaRef(attrs.get('data-model-id'), attrs.get('data-texture-id'), attrs.get('data-area-id'));
         if (area) node = { kind: 'area', area, children: [] };
       } else if (name === 'a') {
         const href = safeHref(attrs.get('href') ?? '');
@@ -331,10 +330,10 @@ export function serializeInline(nodes: readonly InlineNode[]): string {
         out += `<a href="${escapeAttribute(node.href)}">${serializeInline(node.children)}</a>`;
         break;
       case 'area': {
-        const { modelId, textureId, color } = node.area;
+        const { modelId, textureId, areaId } = node.area;
         out +=
           `<mark class="texture-link" data-model-id="${escapeAttribute(modelId)}" ` +
-          `data-texture-id="${escapeAttribute(textureId)}" data-color="${escapeAttribute(color)}">` +
+          `data-texture-id="${escapeAttribute(textureId)}" data-area-id="${escapeAttribute(areaId)}">` +
           `${serializeInline(node.children)}</mark>`;
         break;
       }

@@ -12,7 +12,6 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
-import { ModelAreaNames } from '../models';
 import { UsersPublicApi } from '../users';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { resultFacts, resultReadFilter } from './access';
@@ -67,7 +66,6 @@ export class ResultsService {
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
     private readonly users: UsersPublicApi,
     private readonly quizzes: QuizzesForAssessment,
-    private readonly areaNames: ModelAreaNames,
   ) {}
 
   private get results(): Collection<ResultDocument> {
@@ -256,7 +254,7 @@ export class ResultsService {
           'items.outcome': 1,
           'items.question.questionText': 1,
           'items.question.type': 1,
-          'items.question.letters': 1,
+          'items.textureAreas.chosen': 1,
           'items.question.model.modelId': 1,
           'items.question.model.textureId': 1,
           'items.answer': 1,
@@ -269,24 +267,8 @@ export class ResultsService {
       acc.add(r as unknown as OverviewInput);
       first.add(r as unknown as AnalysisInput);
     }
-    const analysis = analyseQuestions(first);
-    // Area names of the texture questions that have a matrix: one lookup per distinct model texture, never per student.
-    const lookups = new Map<string, { modelId: string; textureId: string }>();
-    for (const a of analysis.values()) {
-      if (a.texture !== null && (a.areaConfusion?.length ?? 0) > 0) {
-        lookups.set(`${a.texture.modelId}/${a.texture.textureId}`, a.texture);
-      }
-    }
-    const loaded = new Map(
-      await Promise.all(
-        [...lookups].map(async ([key, t]) => [key, await this.areaNames.getAreaNames(t.modelId, t.textureId)] as const),
-      ),
-    );
-    const names = new Map<string, ReadonlyMap<string, string>>();
-    for (const [questionId, a] of analysis) {
-      const found = a.texture === null ? undefined : loaded.get(`${a.texture.modelId}/${a.texture.textureId}`);
-      if (found) names.set(questionId, found);
-    }
-    return withAnalysis(acc.result(), analysis, names);
+    // AN-065 / MOD-033: the matrix names areas from the results themselves (the chosen area of each attempt's own
+    // model version), so no lookup in the current model.
+    return withAnalysis(acc.result(), analyseQuestions(first));
   }
 }

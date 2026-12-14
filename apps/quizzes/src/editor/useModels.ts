@@ -1,9 +1,8 @@
-// The models the texture questions refer to, read in the detail shape (textures with their area CSVs, R38): the names
-// for the form, the areas to choose from, and the facts the check needs (published, areas per texture, R43).
+// The models the texture questions refer to, read in the detail shape (textures with their areas, R38): the names for
+// the form, the areas to choose from, and the facts the check needs (published, areas per texture, R43).
 import { useQueries } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import { getGetModelQueryOptions, type Model } from '@mish/api-client/models';
-import { parseAreasCsv } from '@mish/model-files';
 import type { ModelCheckRef } from '@mish/quiz-core';
 import type { ModelStatus } from './check';
 
@@ -17,24 +16,23 @@ export interface LoadedModel {
 export interface TextureAreas {
   textureId: string;
   name: string;
-  areas: { color: string; name: string }[];
+  /** The served areas with their stable ids (ADR 0009 R88): the key stores `areaId`, the scene matches `color`. */
+  areas: { areaId: string; color: string; name: string }[];
 }
 
 /** Textures of a model that carry areas (FILE-011: the other textures with a CSV), in the model's order. */
 export function textureAreas(model: Model): TextureAreas[] {
   return (model.otherTextures ?? []).flatMap((texture) => {
-    if (!texture.id || !texture.csvContent) return [];
-    const seen = new Set<string>();
-    const areas = parseAreasCsv(texture.csvContent).areas.filter((a) => !seen.has(a.color) && !!seen.add(a.color));
-    return areas.length > 0 ? [{ textureId: texture.id, name: texture.name ?? texture.id, areas }] : [];
+    const areas = (texture.areas ?? []).map((a) => ({ areaId: a.areaId, color: a.color, name: a.name }));
+    return texture.id && areas.length > 0 ? [{ textureId: texture.id, name: texture.name ?? texture.id, areas }] : [];
   });
 }
 
-/** What `checkQuizRefs` needs of a model (texture id → area colours, `ModelAreas` of the server). */
+/** What `checkQuizRefs` needs of a model (texture id → areas, `ModelAreas` of the server). */
 export function modelRef(model: Model): ModelCheckRef {
   return {
     published: model.state === 'published',
-    areas: Object.fromEntries(textureAreas(model).map((t) => [t.textureId, t.areas.map((a) => a.color)])),
+    areas: Object.fromEntries(textureAreas(model).map((t) => [t.textureId, t.areas])),
   };
 }
 

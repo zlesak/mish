@@ -219,7 +219,6 @@ function QuestionDetail({
               <thead>
                 <tr>
                   <th scope="col">{t('overview.quality.confusion.area')}</th>
-                  <th scope="col">{t('overview.quality.confusion.color')}</th>
                   <th scope="col" className={styles.number}>
                     {t('overview.quality.confusion.count')}
                   </th>
@@ -230,12 +229,8 @@ function QuestionDetail({
               </thead>
               <tbody>
                 {confusion.map((c) => (
-                  <tr key={c.chosenColor}>
+                  <tr key={c.chosenAreaId}>
                     <th scope="row">{c.areaName ?? t('overview.quality.confusion.unknownArea')}</th>
-                    <td>
-                      <span className={styles.swatch} style={{ background: c.chosenColor }} aria-hidden="true" />{' '}
-                      <span className={styles.hex}>{c.chosenColor}</span>
-                    </td>
                     <td className={styles.number}>{format.number(c.count)}</td>
                     <td className={styles.bar}>
                       <meter min={0} max={peak} value={c.count} aria-hidden="true" tabIndex={-1} />

@@ -33,6 +33,7 @@ import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from './index'
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
 import { READING_COLLECTION, type ReadingDocument } from './reading/reading';
+import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
 // matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
@@ -127,7 +128,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   models.clear();
-  models.set('m-pub', { name: 'Lebka', published: true, areas: { t1: ['#ff0000'] } });
+  models.set('m-pub', { name: 'Lebka', published: true, areas: modelAreas({ t1: ['#ff0000'] }) });
   models.set('m-pub2', { name: 'Femur', published: true, areas: {} });
   models.set('m-draft', { name: 'Pánev koncept', published: false, areas: {} });
   owners.allow = true;
@@ -394,7 +395,7 @@ describe('validation on save (CH-001, CH-003, CH-004, CH-005, CH-015, CH-018, CH
 
   it('T-B7-05/#49: an area link to an area the chapter’s models do not have blocks saving', async () => {
     const link = (color: string) =>
-      `<mark class="texture-link" data-model-id="m-pub" data-texture-id="t1" data-color="${color}">lebka</mark>`;
+      `<mark class="texture-link" data-model-id="m-pub" data-texture-id="t1" data-area-id="${areaIdOf(color)}">lebka</mark>`;
     const bad = await create({ content: content(para('p1', `Viz ${link('#00ff00')}.`)) });
     expect(bad.status).toBe(422);
     expect(bad.body.errors).toEqual([

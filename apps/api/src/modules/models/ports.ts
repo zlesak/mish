@@ -11,13 +11,13 @@ import type { ModelAreas } from './public-api';
 
 // ------------------------------------------------------------------------------------------- quizzes (R63, MOD-019)
 
-/** One texture question of a quiz over the model. `areaColor` is the answer key: server memory only, never returned. */
+/** One texture question of a quiz over the model. `areaId` is the answer key: server memory only, never returned. */
 export interface ModelTextureQuestion {
   readonly questionId: string;
   /** Position in the quiz, from 1. */
   readonly number: number;
   readonly textureId: string;
-  readonly areaColor: string;
+  readonly areaId: string;
 }
 
 export interface ModelQuizUse {

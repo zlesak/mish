@@ -33,7 +33,7 @@ import { runMigrations } from '../../migrations/run-migrations';
 import { defaultFlagValues } from '@mish/flags';
 import { ChaptersPublicApi, ChapterTextSearch } from '../chapters';
 import { FlagsModule } from '../flags';
-import { ModelAreaNames, ModelsPublicApi, type PublishedModelRef } from '../models';
+import { ModelAreaNames, ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { UsersPublicApi } from '../users';
 import { AssessmentModule, QuizzesForAssessment, type QuizForAttempt } from './index';
 import { ASSESSMENT_CLOCK } from './time';
@@ -44,6 +44,14 @@ export const matrix = loadMatrix();
 export const K = 'KANAREK-1';
 /** The correct texture area: a colour that appears nowhere else. */
 export const AREA = '#ca1a1a';
+/** The stable id of the correct area (ADR 0009 R88); the student never sees it (R50). */
+export const AREA_ID = 'area-lalok';
+/** The areas of m1/t1 with their ids and names (server only). */
+export const AREAS = [
+  { areaId: AREA_ID, color: AREA, name: 'Lalok' },
+  { areaId: 'area-krk', color: '#00ff00', name: 'Krk' },
+  { areaId: 'area-nos', color: '#0000ff', name: 'Nos' },
+];
 
 /** A quiz with every question type; every text field of the key carries the canary (S1). */
 export function fullQuiz(over: Partial<Quiz> = {}): Quiz {
@@ -104,7 +112,7 @@ export function fullQuiz(over: Partial<Quiz> = {}): Quiz {
         points: 7,
         modelId: 'm1',
         textureId: 't1',
-        key: { areaColor: AREA },
+        key: { areaId: AREA_ID },
       },
     ],
     ...over,
@@ -116,7 +124,7 @@ export const MODEL: ModelRef = {
   fileId: 'f1',
   version: 3,
   textures: [{ textureId: 't1', textureFileId: 'tf1', isPrimary: true }],
-  areas: { t1: [AREA, '#00ff00', '#0000ff'] },
+  areas: { t1: AREAS },
   ...({ csvContent: `${K},#ca1a1a`, areaNames: [K] } as object),
 };
 
@@ -182,8 +190,8 @@ export class FakeQuizzes extends QuizzesForAssessment {
 // ---------------------------------------------------------------- the real quizzes module's dependencies (stage 2)
 
 /** Models for the real `quizzes` module: m1 is published with the texture t1 and the areas of MODEL (CSV not exposed). */
-export const realModels = new Map<string, { published: boolean; areas: Record<string, string[]> }>([
-  ['m1', { published: true, areas: { t1: [AREA, '#00ff00', '#0000ff'] } }],
+export const realModels = new Map<string, { published: boolean; areas: ModelAreas }>([
+  ['m1', { published: true, areas: { t1: AREAS } }],
 ]);
 export const fakeModelsApi = {
   getPublishedModels: async (ids: readonly string[]) => {
@@ -211,8 +219,8 @@ export const areaNamesByTexture = new Map<string, Map<string, string>>([
   [
     'm1/t1',
     new Map([
-      [AREA, 'Lalok'],
-      ['#00ff00', 'Krk'],
+      [AREA_ID, 'Lalok'],
+      ['area-krk', 'Krk'],
     ]),
   ],
 ]);

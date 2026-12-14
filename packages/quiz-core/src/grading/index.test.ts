@@ -1,7 +1,13 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { createAttemptPlan, seededRng, type AttemptPlan, type SnapshotQuestion } from '../attempt/index.js';
-import { quizArb, sampleQuiz, snap } from '../test/fixtures.js';
+import {
+  createAttemptPlan,
+  seededRng,
+  type AttemptPlan,
+  type ModelRef,
+  type SnapshotQuestion,
+} from '../attempt/index.js';
+import { quizArb, sampleModels, sampleQuiz, snap } from '../test/fixtures.js';
 import { isEmptyAnswer } from '../index.js';
 import type { Answer } from '../types/index.js';
 import { grade, isCorrect, resultView, type GradeResult } from './index.js';
@@ -10,6 +16,17 @@ const s = snap();
 const plan = createAttemptPlan(s, seededRng('g'));
 const letterOf = (color: string, p: AttemptPlan = plan) =>
   p.questions[5]!.letters!.find((l) => l.color === color)!.letter;
+
+/** sampleModels with one area of `tex-1` recoloured (same id and name: R88 keeps the id). */
+const recolouredModels = (from: string, to: string): ReadonlyMap<string, ModelRef> => {
+  const m = sampleModels.get('model-1')!;
+  return new Map([
+    [
+      'model-1',
+      { ...m, areas: { 'tex-1': m.areas['tex-1']!.map((a) => (a.color === from ? { ...a, color: to } : a)) } },
+    ],
+  ]);
+};
 
 const allCorrect = (): { questionId: string; answer: Answer }[] => [
   { questionId: 'q1', answer: { type: 'SINGLE_CHOICE', itemId: 's2' } },
@@ -101,6 +118,57 @@ describe('grade – rules', () => {
       { questionId: 'q6', answer: { type: 'TEXTURE_CLICK', letter: letterOf('#aabbcc', other) } },
     ]);
     expect(r.items[5]!.outcome).toBe('correct');
+  });
+
+  it('ASM-068 (R88): an attempt started after a recolour grades the same as one started before it', () => {
+    const recoloured = snap(sampleQuiz, recolouredModels('#aabbcc', '#ddeeff'));
+    const p2 = createAttemptPlan(recoloured, seededRng('after-recolour'));
+    const after = grade(recoloured, p2, [
+      { questionId: 'q6', answer: { type: 'TEXTURE_CLICK', letter: letterOf('#ddeeff', p2) } },
+    ]);
+    expect(after.items[5]!.outcome).toBe('correct');
+    expect(one('q6', { type: 'TEXTURE_CLICK', letter: letterOf('#aabbcc') }).outcome).toBe('correct');
+  });
+
+  it('ASM-068: the chosen letter is graded by its area id, never by its colour', () => {
+    // A snapshot whose two areas share a colour (snapshotForAttempt keeps one per colour; a stored one is not trusted).
+    const q = s.questions[5]! as Extract<SnapshotQuestion, { type: 'TEXTURE_CLICK' }>;
+    const twin: SnapshotQuestion = {
+      ...q,
+      areas: [
+        { areaId: 'decoy', color: '#aabbcc', name: 'Návnada' },
+        { areaId: 'area-aabbcc', color: '#aabbcc', name: 'Správná' },
+      ],
+    };
+    const p: AttemptPlan = {
+      questions: [
+        {
+          questionId: 'q6',
+          letters: [
+            { letter: 'A', color: '#aabbcc', areaId: 'decoy' },
+            { letter: 'B', color: '#aabbcc', areaId: 'area-aabbcc' },
+          ],
+        },
+      ],
+    };
+    expect(isCorrect(twin, p, { type: 'TEXTURE_CLICK', letter: 'B' })).toBe(true);
+    expect(isCorrect(twin, p, { type: 'TEXTURE_CLICK', letter: 'A' })).toBe(false);
+  });
+
+  it('MOD-033 / AN-065: a texture item keeps the chosen and the key area of its own version (server only)', () => {
+    const r = grade(s, plan, [{ questionId: 'q6', answer: { type: 'TEXTURE_CLICK', letter: letterOf('#112233') } }]);
+    expect(r.items[5]!.textureAreas).toEqual({
+      chosen: { areaId: 'area-112233', name: 'KANAREK-AREA #112233' },
+      correct: { areaId: 'area-aabbcc', name: 'KANAREK-AREA #aabbcc' },
+    });
+    expect(grade(s, plan, []).items[5]!.textureAreas).toEqual({
+      chosen: null,
+      correct: { areaId: 'area-aabbcc', name: 'KANAREK-AREA #aabbcc' },
+    });
+    expect(r.items[0]!).not.toHaveProperty('textureAreas');
+    // R50: resultView never copies it, not even with the key revealed
+    const json = JSON.stringify(resultView(r, { revealKey: true }));
+    expect(json).not.toMatch(/textureAreas|KANAREK-AREA|areaId/);
   });
 
   it('ASM-037: an answer of another type than the question is incorrect', () => {

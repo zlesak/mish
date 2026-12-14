@@ -16,7 +16,8 @@ export const MAX_AREAS = 10;
 /** Model-area recommendations per weak spot: the chapter is the first advice, areas are a few examples, not a list. */
 const AREA_RECOMMENDATIONS_PER_QUIZ = 2;
 
-const COLOR = /^#[0-9a-f]{6}$/;
+/** common.yaml `Id`: a texture question's key token is the stable id of its area (ADR 0009 R88). */
+const AREA_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface LearningArea {
   modelId: string;
@@ -169,16 +170,17 @@ export async function myLearningSummary(
     weak.flatMap((w) => (w.r.attempt === null ? [] : [{ quizId: w.r._id, attempt: w.r.attempt }])),
   );
 
-  // The colours the student missed on texture questions, then named through the model's areas: only for revealed results.
-  const missed = new Map<string, { modelId: string; textureId: string; color: string }[]>();
+  // The areas the student missed on texture questions (by stable id), then named through the model's current areas:
+  // only for revealed results.
+  const missed = new Map<string, { modelId: string; textureId: string; areaId: string }[]>();
   for (const w of weak) {
     const questions = new Map((revealed.get(w.r._id) ?? []).map((q) => [q.questionId, q] as const));
-    const list: { modelId: string; textureId: string; color: string }[] = [];
+    const list: { modelId: string; textureId: string; areaId: string }[] = [];
     for (const item of w.r.q ?? []) {
       const q = questions.get(item.id);
-      const color = item.key?.[0];
-      if (q === undefined || item.o === 'correct' || color === undefined || !COLOR.test(color)) continue;
-      list.push({ modelId: q.modelId, textureId: q.textureId, color });
+      const areaId = item.key?.[0];
+      if (q === undefined || item.o === 'correct' || areaId === undefined || !AREA_ID.test(areaId)) continue;
+      list.push({ modelId: q.modelId, textureId: q.textureId, areaId });
     }
     if (list.length > 0) missed.set(w.r._id, list);
   }
@@ -193,7 +195,7 @@ export async function myLearningSummary(
     const out: LearningArea[] = [];
     const seen = new Set<string>();
     for (const m of missed.get(quizId) ?? []) {
-      const areaName = (await namesOf(m.modelId, m.textureId))?.get(m.color);
+      const areaName = (await namesOf(m.modelId, m.textureId))?.get(m.areaId);
       const modelName = modelNames.get(m.modelId);
       // An area the model no longer has, or a model without a name, is not guessed at: it is left out.
       if (areaName === undefined || modelName === undefined) continue;

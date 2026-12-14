@@ -598,15 +598,25 @@ describe('createModel + model-processing (R30, MOD-001..007, FILE-001..005, FILE
     });
     expect(doc.created.getTime()).toBeGreaterThanOrEqual(before - 1000);
     expect(doc.updated).toEqual(doc.created);
-    expect(doc.mainTexture).toMatchObject({ id: u.main, isPrimary: true, csvContent: null });
+    // MOD-029: a texture has its own stable id, not the file's; its areas carry stable ids too (ADR 0009 R88)
+    expect(doc.mainTexture).toMatchObject({ textureFileId: u.main, isPrimary: true, csvContent: null, areas: [] });
+    expect(doc.mainTexture!.id).not.toBe(u.main);
     expect(doc.otherTextures).toEqual([
       expect.objectContaining({
-        id: u.detail,
+        textureFileId: u.detail,
         isPrimary: false,
         csvContent: '#AABBCC;Lalok\n#00ff00;Krk\n',
         modelId: u.m,
+        areas: [
+          { areaId: expect.stringMatching(/^[A-Za-z0-9_-]{1,64}$/), color: '#aabbcc', name: 'Lalok' },
+          { areaId: expect.stringMatching(/^[A-Za-z0-9_-]{1,64}$/), color: '#00ff00', name: 'Krk' },
+        ],
       }),
     ]);
+    expect(
+      new Set([doc.mainTexture!.id, doc.otherTextures[0]!.id, ...doc.otherTextures[0]!.areas.map((a) => a.areaId)])
+        .size,
+    ).toBe(4);
     expect(doc.files).toMatchObject({ id: u.m, senseType: 'MODEL', name: 'organ.glb' });
     expect(doc.fileIds.sort()).toEqual([u.m, u.main, u.detail, u.csv].sort());
     const changed = await outbox().findOne({ type: 'ModelChanged' });
@@ -739,8 +749,10 @@ describe('createModel + model-processing (R30, MOD-001..007, FILE-001..005, FILE
     const op = await settle(shared.body.id);
     const doc = await models().findOne({ _id: new ObjectId(op.resource!.id) });
     expect(doc?.fileIds.sort()).toEqual([m, tex, csv].sort());
-    expect(doc?.mainTexture?.id).toBe(tex);
-    expect(doc?.otherTextures[0]?.id).toBe(tex);
+    expect(doc?.mainTexture?.textureFileId).toBe(tex);
+    expect(doc?.otherTextures[0]?.textureFileId).toBe(tex);
+    // MOD-029: one file, two textures – each with its own stable id
+    expect(doc?.mainTexture?.id).not.toBe(doc?.otherTextures[0]?.id);
   });
 
   it('FILE-010 on the server: a bad CSV fails the operation with its lines; the model is gone, the uploads usable again', async () => {
@@ -1429,26 +1441,28 @@ describe('public API for chapters (index.ts, AR-03)', () => {
 
   it('getAreas: other textures only (FILE-011), any state; null for an unknown model', async () => {
     const api = app.get(ModelsPublicApi);
-    const { id, uploads: u } = await createModel();
-    expect(await api.getAreas(id)).toEqual({ [u.detail]: ['#aabbcc', '#00ff00'] });
+    const { id, doc } = await createModel();
+    expect(await api.getAreas(id)).toEqual({ [doc.otherTextures[0]!.id]: doc.otherTextures[0]!.areas });
+    expect(doc.otherTextures[0]!.areas.map((a) => a.color)).toEqual(['#aabbcc', '#00ff00']);
     expect(await api.getAreas(new ObjectId().toHexString())).toBeNull();
     expect(await api.getAreas('x/y')).toBeNull();
   });
 
-  it('ModelAreaNames (AN-023): colour → name of one other texture, any state; null for an unknown model or texture', async () => {
+  it('ModelAreaNames (AN-023): area id → name of one other texture, any state; null for an unknown model or texture', async () => {
     const names = app.get(ModelAreaNames);
-    const { id, uploads: u } = await createModel();
-    expect(await names.getAreaNames(id, u.detail)).toEqual(
+    const { id, doc } = await createModel();
+    const detail = doc.otherTextures[0]!;
+    expect(await names.getAreaNames(id, detail.id)).toEqual(
       new Map([
-        ['#aabbcc', 'Lalok'],
-        ['#00ff00', 'Krk'],
+        [detail.areas[0]!.areaId, 'Lalok'],
+        [detail.areas[1]!.areaId, 'Krk'],
       ]),
     );
     // The main texture carries the picture, not areas (FILE-011).
-    expect(await names.getAreaNames(id, u.main)).toBeNull();
+    expect(await names.getAreaNames(id, doc.mainTexture!.id)).toBeNull();
     expect(await names.getAreaNames(id, 'nope')).toBeNull();
-    expect(await names.getAreaNames(new ObjectId().toHexString(), u.detail)).toBeNull();
-    expect(await names.getAreaNames('x/y', u.detail)).toBeNull();
+    expect(await names.getAreaNames(new ObjectId().toHexString(), detail.id)).toBeNull();
+    expect(await names.getAreaNames('x/y', detail.id)).toBeNull();
   });
 
   it('findModelIdsByName: case- and diacritic-insensitive substring, any state, bounded', async () => {
@@ -2323,11 +2337,15 @@ describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)'
 const IMPACT = 'model.yaml#/components/schemas/ModelImpact';
 
 /** Uploads a full replacement tree (new.glb → [main.jpg, detail.jpg → csv]) of `sub`; returns the input tree. */
-async function replacementTree(sub = 'alice-sub', csv: Buffer = Buffer.from('#00ff00;Krk\n#123456;Nová\n')) {
+async function replacementTree(
+  sub = 'alice-sub',
+  csv: Buffer = Buffer.from('#00ff00;Krk\n#123456;Nová\n'),
+  detailName = 'detail2.jpg',
+) {
   const [m, main, detail, areas] = [
     await cleanUpload(sub, 'new.glb', glb(96)),
     await cleanUpload(sub, 'main2.jpg', jpeg(3)),
-    await cleanUpload(sub, 'detail2.jpg', jpeg(4)),
+    await cleanUpload(sub, detailName, jpeg(4)),
     await cleanUpload(sub, 'detail2.csv', csv),
   ];
   return {
@@ -2533,6 +2551,144 @@ describe('V11-9: older trees of a model a quiz uses (MOD-020, MOD-021, FILE-028,
   });
 });
 
+describe('PV-6: stable texture and area ids across a replacement (MOD-029…MOD-032, #231)', () => {
+  const putWith = async (id: string, body: Record<string, unknown>) =>
+    http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version: 1, ...body });
+
+  it('MOD-030: same file name pairs the texture; same colour or else the unique name keeps the area id', async () => {
+    const { id, doc } = await createModel();
+    const [lalok, krk] = doc.otherTextures[0]!.areas;
+    // Lalok: recoloured, same name → kept by name; Krk: same colour, renamed → kept by colour; Nová: new.
+    const files = await replacementTree(
+      'alice-sub',
+      Buffer.from('#ffffff;Lalok\n#00ff00;Krček\n#123456;Nová\n'),
+      'detail.jpg',
+    );
+    expect((await replace(id, files, 1)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.mainTexture!.id).toBe(doc.mainTexture!.id);
+    expect(after.otherTextures[0]!.id).toBe(doc.otherTextures[0]!.id);
+    expect(after.otherTextures[0]!.textureFileId).toBe(files.relatedFiles[1]!.uploadId);
+    expect(after.otherTextures[0]!.areas).toEqual([
+      { areaId: lalok!.areaId, color: '#ffffff', name: 'Lalok' },
+      { areaId: krk!.areaId, color: '#00ff00', name: 'Krček' },
+      {
+        areaId: expect.not.stringMatching(new RegExp(`^(${lalok!.areaId}|${krk!.areaId})$`)),
+        color: '#123456',
+        name: 'Nová',
+      },
+    ]);
+    // no mapping was given: nothing audited as a relink
+    expect(log.lines().some((l) => l['event.action'] === 'model.relink' && l['mish.entity.id'] === id)).toBe(false);
+  });
+
+  it('DEVCR MAJOR-1: a label rename of kept files keeps every id; a later re-upload pairs by the file name', async () => {
+    const { id, doc, uploads } = await createModel();
+    const detail = doc.otherTextures[0]!;
+    const kept = (label: string) => ({
+      uploadId: uploads.m,
+      fileSenseType: 'MODEL',
+      relatedFiles: [
+        { uploadId: uploads.main, fileSenseType: 'MAIN_TEXTURE' },
+        {
+          uploadId: uploads.detail,
+          fileSenseType: 'OTHER_TEXTURE',
+          name: label,
+          relatedFiles: [{ uploadId: uploads.csv, fileSenseType: 'CSV_FILE' }],
+        },
+      ],
+    });
+    // The form sends the tree when only a label changed (sameAsStored compares names): the preview reports nothing…
+    const preview = await http()
+      .post(`/api/models/${id}/impact`)
+      .set(await auth('alice-sub'))
+      .send({ files: kept('Oblasti mozku') });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    expect(preview.body).toMatchObject({ removed: [], added: [] });
+    // …and the replacement keeps the texture and area ids; only the label changes.
+    expect((await replace(id, kept('Oblasti mozku'), 1)).state).toBe('succeeded');
+    const renamed = (await models().findOne({ _id: doc._id }))!;
+    expect(renamed.otherTextures[0]).toMatchObject({ id: detail.id, name: 'Oblasti mozku', areas: detail.areas });
+    // The stored file name pairs by is server only: the model view whitelists the texture.
+    const view = await http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+    expect(view.body.otherTextures[0].name).toBe('Oblasti mozku');
+    expect(view.body.otherTextures[0]).not.toHaveProperty('fileName');
+    // A re-upload of detail.jpg the form labels after its file name ("detail") pairs by the file name, not the label.
+    const files = await replacementTree('alice-sub', Buffer.from('#AABBCC;Lalok\n#00ff00;Krk\n'), 'detail.jpg');
+    (files.relatedFiles[1] as Record<string, unknown>).name = 'detail';
+    expect((await replace(id, files, renamed.version)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.otherTextures[0]).toMatchObject({ id: detail.id, name: 'detail', areas: detail.areas });
+  });
+
+  it('MOD-031: areaMapping links a removed area to a new one of the same texture; audited as model.relink', async () => {
+    const { id, doc } = await createModel();
+    const lalok = doc.otherTextures[0]!.areas[0]!;
+    // Lalok: another colour AND another name → no automatic pair; the teacher maps it to #FFFFFF.
+    const files = await replacementTree('alice-sub', Buffer.from('#00ff00;Krk\n#ffffff;Přední lalok\n'), 'detail.jpg');
+    const preview = await http()
+      .post(`/api/models/${id}/impact`)
+      .set(await auth('alice-sub'))
+      .send({ files });
+    expect(preview.body.removed).toEqual([
+      { textureId: doc.otherTextures[0]!.id, areaId: lalok.areaId, name: 'Lalok' },
+    ]);
+    expect(preview.body.added).toEqual([
+      { textureId: doc.otherTextures[0]!.id, color: '#ffffff', name: 'Přední lalok' },
+    ]);
+    const res = await putWith(id, { files, areaMapping: [{ fromAreaId: lalok.areaId, toColor: '#FFFFFF' }] });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    expect((await settle(res.body.id)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.otherTextures[0]!.areas.find((a) => a.color === '#ffffff')).toEqual({
+      areaId: lalok.areaId,
+      color: '#ffffff',
+      name: 'Přední lalok',
+    });
+    expect(after.pending).toBeNull();
+    const audit = log.lines().find((l) => l['event.action'] === 'model.relink' && l['mish.entity.id'] === id);
+    expect(audit).toMatchObject({ 'event.dataset': 'mish.audit', 'event.outcome': 'success', 'user.id': 'alice-sub' });
+  });
+
+  it('MOD-031: an areaMapping that cannot apply is 422 AREA_MAPPING_INVALID per entry; nothing changes', async () => {
+    const { id, doc } = await createModel();
+    const other = await createModel('alice-sub', 'Jiný model');
+    const [lalok, krk] = doc.otherTextures[0]!.areas;
+    const files = await replacementTree('alice-sub', Buffer.from('#00ff00;Krk\n#ffffff;Přední lalok\n'), 'detail.jpg');
+    const bad = await putWith(id, {
+      files,
+      areaMapping: [
+        { fromAreaId: lalok!.areaId, toColor: '#00ff00' }, // the target is already Krk's (kept)
+        { fromAreaId: krk!.areaId, toColor: '#ffffff' }, // Krk is kept, not removed
+        { fromAreaId: other.doc.otherTextures[0]!.areas[0]!.areaId, toColor: '#ffffff' }, // another model's area
+        { fromAreaId: lalok!.areaId, toColor: '#abcdef' }, // no such new area
+      ],
+    });
+    expect(bad.status, JSON.stringify(bad.body)).toBe(422);
+    expect(bad.body.errors).toEqual(
+      [0, 1, 2, 3].map((i) => ({ pointer: `/areaMapping/${i}`, code: 'AREA_MAPPING_INVALID' })),
+    );
+    // a mapping without files has nothing to map to
+    const noFiles = await putWith(id, { areaMapping: [{ fromAreaId: lalok!.areaId, toColor: '#ffffff' }] });
+    expect(noFiles.status).toBe(422);
+    expect(noFiles.body.errors).toEqual([{ pointer: '/areaMapping', code: 'AREA_MAPPING_INVALID' }]);
+    // MOD-031: a texture without a pair (another file name) takes no mapping either
+    const unpaired = await replacementTree('alice-sub', Buffer.from('#ffffff;Přední lalok\n'));
+    const toUnpaired = await putWith(id, {
+      files: unpaired,
+      areaMapping: [{ fromAreaId: lalok!.areaId, toColor: '#ffffff' }],
+    });
+    expect(toUnpaired.status).toBe(422);
+    expect((await models().findOne({ _id: doc._id }))!.version).toBe(1);
+  });
+});
+
 describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
   const impact = async (id: string, files: unknown, sub = 'alice-sub', roles = ['teacher']) =>
     http()
@@ -2541,15 +2697,17 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
       .send({ files });
 
   it('MOD-019: names the questions that lose their texture, by number and reason only; writes nothing', async () => {
-    const { id, doc, uploads: current } = await createModel();
+    const { id, doc } = await createModel();
+    const detail = doc.otherTextures[0]!;
+    const lalok = detail.areas[0]!.areaId;
     quizQuestions.uses.set(id, [
       {
         quizId: 'qz-1',
         name: 'Lebka',
         questions: [
-          { questionId: 'q-1', number: 1, textureId: current.detail, areaColor: '#aabbcc' },
+          { questionId: 'q-1', number: 1, textureId: detail.id, areaId: lalok },
           // Broken already (its texture is not in the model): not this replacement's doing.
-          { questionId: 'q-2', number: 2, textureId: 'gone', areaColor: '#aabbcc' },
+          { questionId: 'q-2', number: 2, textureId: 'gone', areaId: lalok },
         ],
       },
       { quizId: 'qz-2', name: 'Bez dopadu', questions: [] },
@@ -2562,20 +2720,32 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
     const res = await impact(id, files);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expectShape(IMPACT, res.body);
-    // Texture ids are upload ids: a replacement uploads new files, so the texture itself goes (R63 follow-up).
+    // MOD-030: detail2.jpg has another name than detail.jpg, so the texture has no pair and goes, with its areas;
+    // the primary texture pairs with the primary one (it has no areas).
     expect(res.body).toEqual({
       quizzes: [
         { quizId: 'qz-1', name: 'Lebka', questions: [{ questionId: 'q-1', number: 1, reason: 'TEXTURE_REMOVED' }] },
       ],
       chapters: [{ chapterId: 'ch-1', name: null, links: 3 }],
+      relinked: [],
+      removed: [
+        { textureId: detail.id, areaId: lalok, name: 'Lalok' },
+        { textureId: detail.id, areaId: detail.areas[1]!.areaId, name: 'Krk' },
+      ],
+      added: [],
     });
     expect(JSON.stringify(res.body)).not.toMatch(/aabbcc/i);
     // The chapters port compares the current areas with the proposed ones (read from the uploads, not processed).
     expect(chapterLinks.seen).toEqual([
       {
         modelId: id,
-        before: { [current.detail]: ['#aabbcc', '#00ff00'] },
-        after: { [files.relatedFiles[1]!.uploadId]: ['#00ff00', '#123456'] },
+        before: { [detail.id]: detail.areas },
+        after: {
+          'preview-1': [
+            { areaId: 'preview-2', color: '#00ff00', name: 'Krk' },
+            { areaId: 'preview-3', color: '#123456', name: 'Nová' },
+          ],
+        },
       },
     ]);
     // Nothing reserved, no operation, no new version.
@@ -2588,7 +2758,7 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
     const { id } = await createModel();
     const res = await impact(id, await replacementTree());
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ quizzes: [], chapters: [] });
+    expect(res.body).toEqual({ quizzes: [], chapters: [], relinked: [], removed: expect.any(Array), added: [] });
   });
 
   it('MOD-019 (DEVCR MAJOR-1): one 1 MiB CSV under 64 × 64 nodes is read once; more than 64 distinct CSVs is 422', async () => {
@@ -2913,7 +3083,8 @@ describe('MOD-022: a replacement may keep files of the current tree (#244)', () 
       .set(await auth('alice-sub'))
       .send({ files: keptTree(u) });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toEqual({ quizzes: [], chapters: [] });
+    // MOD-030: the same files pair one to one, nothing is relinked, removed or added
+    expect(res.body).toEqual({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
   });
 
   it('MOD-022 / MOD-020 / FILE-028: a kept file dropped later stays for the older tree that names it', async () => {

@@ -6,7 +6,7 @@ import {
   assembleFileTree,
   checkFileTree,
   checkMainTexture,
-  deriveTextures,
+  draftTextures,
   detectFileType,
   encodeModelDescription,
   fileRefFromUrl,
@@ -269,27 +269,31 @@ describe('textures and areas (MOD-002, MOD-003, MOD-005, MOD-015, FILE-011)', ()
       stored('tex-main', 'MAIN_TEXTURE'),
       stored('tex-other', 'OTHER_TEXTURE', stored('csv-1', 'CSV_FILE'), stored('csv-2', 'CSV_FILE')),
     );
-    const d = deriveTextures(root, (id) => (id === 'csv-1' ? '#AABBCC;Lalok' : 'never'));
-    expect(d.mainTexture).toMatchObject({ id: 'tex-main', isPrimary: true, csvContent: null, modelId: 'model-file' });
+    const d = draftTextures(root, (id) => (id === 'csv-1' ? '#AABBCC;Lalok\n#aabbcc;Again\n#112233;Spánek' : 'never'));
+    expect(d.mainTexture).toMatchObject({ isPrimary: true, csvContent: null, modelId: 'model-file', areas: [] });
     expect(d.otherTextures).toEqual([
       {
-        id: 'tex-other',
         name: 'tex-other.x',
         textureFileId: 'tex-other',
         modelId: 'model-file',
         isPrimary: false,
-        csvContent: '#AABBCC;Lalok',
+        csvContent: '#AABBCC;Lalok\n#aabbcc;Again\n#112233;Spánek',
+        // One area per colour, the first row wins (the mask tells areas apart by colour only).
+        areas: [
+          { color: '#aabbcc', name: 'Lalok' },
+          { color: '#112233', name: 'Spánek' },
+        ],
       },
     ]);
     expect(d.hasTextures).toBe(true);
   });
   it('MOD-003 / MOD-005: a model without textures has none and hasTextures false', () => {
-    expect(deriveTextures(stored('m', 'MODEL'), () => null)).toEqual({
+    expect(draftTextures(stored('m', 'MODEL'), () => null)).toEqual({
       mainTexture: null,
       otherTextures: [],
       hasTextures: false,
     });
-    expect(deriveTextures(stored('m', 'MODEL', stored('t', 'MAIN_TEXTURE')), () => null).hasTextures).toBe(true);
+    expect(draftTextures(stored('m', 'MODEL', stored('t', 'MAIN_TEXTURE')), () => null).hasTextures).toBe(true);
   });
   it('MOD-015: all textures, main first', () => {
     expect(allTextures({ mainTexture: 'M', otherTextures: ['A', 'B'] })).toEqual(['M', 'A', 'B']);
@@ -299,16 +303,34 @@ describe('textures and areas (MOD-002, MOD-003, MOD-005, MOD-015, FILE-011)', ()
   it('FILE-011: areas only from other textures, each model once', () => {
     const model = {
       id: 'model-1',
-      mainTexture: { id: 'main', csvContent: '#123456;Ignored' },
+      mainTexture: { id: 'main', areas: [{ areaId: 'm-1', color: '#123456', name: 'Ignored' }] },
       otherTextures: [
-        { id: 'texture-1', csvContent: '#ff0000;Head\n#00ff00;Neck' },
-        { id: 'texture-2', csvContent: '#0000ff;Body' },
+        {
+          id: 'texture-1',
+          areas: [
+            { areaId: 'a-1', color: '#ff0000', name: 'Head' },
+            { areaId: 'a-2', color: '#00ff00', name: 'Neck' },
+          ],
+        },
+        { id: 'texture-2', areas: [{ areaId: 'a-3', color: '#0000ff', name: 'Body' }] },
       ],
     };
     const options = areaOptions([model, model]);
     expect(options).toHaveLength(3);
-    expect(options[0]).toEqual({ modelId: 'model-1', textureId: 'texture-1', color: '#ff0000', name: 'Head' });
-    expect(areasOf(model)).toEqual({ 'texture-1': ['#ff0000', '#00ff00'], 'texture-2': ['#0000ff'] });
+    expect(options[0]).toEqual({
+      modelId: 'model-1',
+      textureId: 'texture-1',
+      areaId: 'a-1',
+      color: '#ff0000',
+      name: 'Head',
+    });
+    expect(areasOf(model)).toEqual({
+      'texture-1': [
+        { areaId: 'a-1', color: '#ff0000', name: 'Head' },
+        { areaId: 'a-2', color: '#00ff00', name: 'Neck' },
+      ],
+      'texture-2': [{ areaId: 'a-3', color: '#0000ff', name: 'Body' }],
+    });
   });
 });
 

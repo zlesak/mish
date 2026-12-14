@@ -31,7 +31,7 @@ const h1 = (id: string, text: string) => ({ id, type: 'header', data: { text, le
 const h2 = (id: string, text: string) => ({ id, type: 'header', data: { text, level: 2 } });
 const p = (id: string, text: string) => ({ id, type: 'paragraph', data: { text } });
 const area = (text: string) =>
-  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#ff0000">${text}</mark>`;
+  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-choch">${text}</mark>`;
 
 const chapter = {
   id: 'c1',
@@ -69,7 +69,12 @@ let puts: { subchapterId: string; read: boolean }[] = [];
 let live = false;
 let progressStatus = 200;
 let chapterContent: unknown = chapter.content;
-let models: { id: string; name: string; model: { id: string } }[];
+let models: {
+  id: string;
+  name: string;
+  model: { id: string };
+  otherTextures?: { id: string; areas: { areaId: string; color: string; name: string }[] }[];
+}[];
 let chapterStatus = 200;
 let batchStatus = 200;
 const json = (body: unknown, status = 200) =>
@@ -220,7 +225,12 @@ afterEach(() => {
 function open(path = '/chapters/c1', queryClient = testQueryClient()) {
   live = true;
   models = [
-    { id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } },
+    {
+      id: 'femur',
+      name: 'Stehenní kost',
+      model: { id: 'f1' },
+      otherTextures: [{ id: 'mask', areas: [{ areaId: 'a-choch', color: '#ff0000', name: 'Velký chocholík' }] }],
+    },
     { id: 'tibia', name: 'Holenní kost', model: { id: 'f2' } },
   ];
   render(remote(i18n, path, queryClient));

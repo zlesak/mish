@@ -29,7 +29,7 @@
  *
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
  * implementuje PV-9, `x-mish-status: planned`); filtr `groupId`/`courseId` u `getQuizStudyImpact` (R87, PV-5) a
- * oblasti klíčované trvalým `areaId` (R88, PV-6) jsou plánované parametry a vlastnosti obsluhovaných operací.
+ * jsou plánované parametry obsluhovaných operací; oblasti jsou klíčované trvalým `areaId` (R88, PV-6, AN-065).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -619,8 +619,8 @@ export const GetChapterReachResponse = zod.object({
  * **Fáze 3, implementuje AN-5** ([ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 2, R77; AN-028). Jen
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
- * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná barvou
- * (R43; po v1 trvalým `areaId`, PV-6, AN-065); název z aktuální verze modelu, `areaName: null` = oblast už
+ * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná trvalým
+ * `areaId` (R88, AN-065), takže přebarvení ji nerozdělí; název z aktuální verze modelu, `areaName: null` = oblast už
  * v modelu není (#231). Seřazeno podle
  * podílu chyb sestupně. **Bez prahu k ≥ 5** záměrně: jde jen o výsledky kvízů, které vlastník sám vidí
  * jednotlivě (výjimka R77, jako přehled kvízu T0).
@@ -644,7 +644,6 @@ export const getModelProblemAreasResponseModelIdMax = 64;
 export const getModelProblemAreasResponseModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getModelProblemAreasResponseQuizCountMin = 0;
 
-export const getModelProblemAreasResponseAreasItemColorRegExp = new RegExp('^#[0-9a-f]{6}$');
 export const getModelProblemAreasResponseAreasItemAreaIdMax = 64;
 
 export const getModelProblemAreasResponseAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -671,16 +670,11 @@ export const GetModelProblemAreasResponse = zod.object({
   areas: zod
     .array(
       zod.object({
-        color: zod
-          .string()
-          .regex(getModelProblemAreasResponseAreasItemColorRegExp)
-          .describe('Barva oblasti, kterou měla otázka jako správnou (R43); jen pro učitele a správce.'),
         areaId: zod
           .string()
           .min(1)
           .max(getModelProblemAreasResponseAreasItemAreaIdMax)
           .regex(getModelProblemAreasResponseAreasItemAreaIdRegExp)
-          .optional()
           .describe(
             'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
           ),

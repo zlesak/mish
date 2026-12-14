@@ -5,7 +5,7 @@
 //   client chose could follow the correct order (i1, i2, i3) and give the ordering key away despite shuffling (S2).
 // - QZ-022 + R40 (main 30. 11.): accepted open answers are trimmed, empty ones dropped; duplicates merge into the
 //   first one – case-insensitively when exactMatch is false, only when identical when exactMatch is true.
-// - areaColor is trimmed and lower-cased (ASM-036 compares without case).
+// - areaId (the texture key, QZ-048) is trimmed.
 // The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
 import { isValidId } from '../limits/index.js';
 import { isRecord, isString } from '../shared/text.js';
@@ -132,8 +132,8 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
       exactMatch: key['exactMatch'],
     };
   } else if (type === 'TEXTURE_CLICK') {
-    const c = key['areaColor'];
-    out['key'] = { areaColor: isString(c) ? c.trim().toLowerCase() : c };
+    const a = key['areaId'];
+    out['key'] = { areaId: isString(a) ? a.trim() : a };
   } else {
     out['key'] = key;
   }

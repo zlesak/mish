@@ -175,7 +175,7 @@ describe('CH-034/CH-035: a copy from our own editor is kept as it is', () => {
     };
     const codes = (areas: Record<string, Record<string, string[]>>) =>
       checkEditor({ ...input, areas }).findings.map((f) => f.code);
-    expect(codes({ femur: { mask: ['#ff0000'] } })).not.toContain('AREA_LINK_MISSING');
+    expect(codes({ femur: { mask: ['a-choch'] } })).not.toContain('AREA_LINK_MISSING');
     expect(codes({})).toContain('AREA_LINK_MISSING');
   });
 });

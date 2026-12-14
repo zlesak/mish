@@ -1,7 +1,7 @@
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import { queryText } from '../../shared/query-text';
-import type { DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
+import type { AreaMapping, DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
 import { queryValues } from '../../shared/query-values';
 
 /**
@@ -31,6 +31,10 @@ export interface UsageQuiz {
   readonly state: PublicationState;
 }
 
+/**
+ * A stored texture (MOD-002): `id` is its stable id (MOD-029) and `areas` its areas with stable ids (MOD-030), both
+ * given by model-processing (relinkTextures of @mish/model-files: kept across a replacement when they pair).
+ */
 export type StoredTexture = DerivedTexture;
 
 export interface ModelDocument {
@@ -69,8 +73,11 @@ export interface ModelDocument {
   mainTexture: StoredTexture | null;
   otherTextures: StoredTexture[];
   hasTextures: boolean;
-  /** A tree waiting for model-processing (first upload or replacement, MOD-008). */
-  pending: { files: InputFileDesc; operationId: string } | null;
+  /**
+   * A tree waiting for model-processing (first upload or replacement, MOD-008), with the teacher's manual area mapping
+   * of a replacement (MOD-031; checked by updateModel, applied when the textures get their ids).
+   */
+  pending: { files: InputFileDesc; operationId: string; areaMapping?: readonly AreaMapping[] } | null;
   /**
    * Usage projection (ADR 0005 R27, ADR 0006 extension): chapters and quizzes using the model, kept by the usage
    * consumer. `quizzes` is absent on documents written before M3; every reader treats absent as empty.
@@ -207,11 +214,17 @@ export const modelInputSchema = z.strictObject({
 });
 export type ModelInput = z.infer<typeof modelInputSchema>;
 
+/** model.yaml `AreaMapping` (MOD-031): a removed area → the colour of a new area of the same texture. */
+const areaMapping = z
+  .array(z.strictObject({ fromAreaId: idSchema, toColor: z.string().regex(/^#[0-9a-fA-F]{6}$/) }))
+  .max(1000);
+
 export const modelUpdateSchema = z.strictObject({
   name,
   description,
   studentDescription,
   files: inputFileDesc(0).optional(),
+  areaMapping: areaMapping.optional(),
   version,
 });
 export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
@@ -260,7 +273,12 @@ const quickTexture = (t: StoredTexture): QuickTextureView => ({
   modelId: t.modelId,
   isPrimary: t.isPrimary,
 });
-const fullTexture = (t: StoredTexture) => ({ ...quickTexture(t), csvContent: t.csvContent });
+/** model.yaml `Texture`: the CSV for the viewer and the areas with their stable ids (R88, MOD-030). */
+const fullTexture = (t: StoredTexture) => ({
+  ...quickTexture(t),
+  csvContent: t.csvContent,
+  areas: (t.areas ?? []).map((a) => ({ areaId: a.areaId, color: a.color, name: a.name })),
+});
 
 /**
  * Who reads a view: the conversion warning (why the GLB could not be made, M2-12) is a note for the people who can fix
@@ -311,6 +329,8 @@ export const toQuickModelView = (doc: ModelDocument, reader: ViewReader) => ({
 export const LIST_PROJECTION = {
   'mainTexture.csvContent': 0,
   'otherTextures.csvContent': 0,
+  'mainTexture.areas': 0,
+  'otherTextures.areas': 0,
   pending: 0,
   previousTrees: 0,
 } as const;

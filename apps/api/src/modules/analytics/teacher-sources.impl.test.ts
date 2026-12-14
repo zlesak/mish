@@ -21,17 +21,17 @@ describe('TeacherAnalyticsSourcesImpl', () => {
         {
           quizId: 'qa',
           name: 'A',
-          questions: [{ questionId: 'a1', number: 1, textureId: 't1', areaColor: '#111111' }],
+          questions: [{ questionId: 'a1', number: 1, textureId: 't1', areaId: 'area-1' }],
         },
         {
           quizId: 'qd',
           name: 'D',
-          questions: [{ questionId: 'd1', number: 1, textureId: 't1', areaColor: '#111111' }],
+          questions: [{ questionId: 'd1', number: 1, textureId: 't1', areaId: 'area-1' }],
         },
         {
           quizId: 'qx',
           name: 'deleted',
-          questions: [{ questionId: 'x1', number: 1, textureId: 't1', areaColor: '#111111' }],
+          questions: [{ questionId: 'x1', number: 1, textureId: 't1', areaId: 'area-1' }],
         },
       ],
     } as unknown as ModelQuizQuestions,

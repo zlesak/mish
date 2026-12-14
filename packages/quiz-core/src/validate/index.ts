@@ -8,8 +8,6 @@ import { normalizeQuiz, type NormalizeOptions } from '../normalize/index.js';
 import { codePointsOver, isInt, isRecord, isString } from '../shared/text.js';
 import { QUESTION_TYPES, type Finding, type Quiz, type QuizInput } from '../types/index.js';
 
-export const AREA_COLOR = /^#[0-9a-f]{6}$/;
-
 type Rec = Record<string, unknown>;
 type Push = (pointer: string, code: string, params?: Record<string, string | number>) => void;
 
@@ -134,9 +132,10 @@ function question(q: unknown, i: number, push0: Push): void {
       // QZ-024 (R43): model, texture and area are required; whether they exist is checkQuizRefs
       for (const f of ['modelId', 'textureId'] as const)
         if (!isString(q[f]) || q[f] === '' || codePointsOver(q[f], 64)) push(`${base}/${f}`, 'TEXTURE_REF_MISSING');
-      const c = k['areaColor'];
-      if (!isString(c) || c === '') push(`${kp}/areaColor`, 'TEXTURE_AREA_MISSING');
-      else if (!AREA_COLOR.test(c)) push(`${kp}/areaColor`, 'AREA_COLOR_INVALID');
+      // QZ-048: the key names the area by its stable id; whether the texture has it is checkQuizRefs
+      const a = k['areaId'];
+      if (!isString(a) || a === '') push(`${kp}/areaId`, 'TEXTURE_AREA_MISSING');
+      else if (!isValidId(a)) push(`${kp}/areaId`, 'AREA_ID_INVALID');
       return;
     }
   }

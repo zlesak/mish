@@ -96,6 +96,11 @@ const key = () => `v119-key-${++n}-abcdef`;
 const settled = (check: () => Promise<void>) => vi.waitFor(check, { timeout: ciMs(15_000), interval: 50 });
 const modelDoc = async (id: string) =>
   (await t.db.collection<ModelDocument>(MODELS_COLLECTION).findOne({ _id: new ObjectId(id) }))!;
+/** The detail texture's stable id and the id of its area of `color` (ADR 0009 R88: not the file's id). */
+const detailArea = async (modelId: string, color = '#aabbcc') => {
+  const detail = (await modelDoc(modelId)).otherTextures[0]!;
+  return { textureId: detail.id, areaId: detail.areas.find((a) => a.color === color)!.areaId };
+};
 
 function glb(size: number): Buffer {
   const b = Buffer.alloc(size);
@@ -184,6 +189,7 @@ describe('V11-9: a model replaced during a running attempt (MOD-019, MOD-020, MO
           .send({ version: 1 })
       ).status,
     ).toBe(200);
+    const lalok = await detailArea(modelId);
     const quiz = await http()
       .post('/api/quizzes')
       .set(await auth('alice', ['teacher']))
@@ -200,8 +206,8 @@ describe('V11-9: a model replaced during a running attempt (MOD-019, MOD-020, MO
             questionText: 'Klikněte na lalok',
             points: 1,
             modelId,
-            textureId: first.detail,
-            key: { type: 'TEXTURE_CLICK', areaColor: '#aabbcc' },
+            textureId: lalok.textureId,
+            key: { type: 'TEXTURE_CLICK', areaId: lalok.areaId },
           },
         ],
       });
@@ -226,7 +232,7 @@ describe('V11-9: a model replaced during a running attempt (MOD-019, MOD-020, MO
             id: 'p1',
             type: 'paragraph',
             data: {
-              text: `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${first.detail}" data-color="#aabbcc">lalok</mark>`,
+              text: `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${lalok.textureId}" data-area-id="${lalok.areaId}">lalok</mark>`,
             },
           },
         ],
@@ -253,13 +259,15 @@ describe('V11-9: a model replaced during a running attempt (MOD-019, MOD-020, MO
       .set(await auth('alice', ['teacher']))
       .send({ files: second.files });
     expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    // MOD-030: detail.jpg pairs with detail.jpg (same name); Krk keeps its id, Lalok is gone, Nová is new.
     expect(preview.body).toEqual({
-      quizzes: [
-        { quizId, name: 'Lebka', questions: [expect.objectContaining({ number: 1, reason: 'TEXTURE_REMOVED' })] },
-      ],
+      quizzes: [{ quizId, name: 'Lebka', questions: [expect.objectContaining({ number: 1, reason: 'AREA_REMOVED' })] }],
       chapters: [{ chapterId: 'ch-v119', name: 'Mozek', links: 1 }],
+      relinked: [expect.objectContaining({ textureId: lalok.textureId, changes: ['texture'] })],
+      removed: [{ textureId: lalok.textureId, areaId: lalok.areaId, name: 'Lalok' }],
+      added: [{ textureId: lalok.textureId, color: '#123456', name: 'Nová' }],
     });
-    expect(JSON.stringify(preview.body)).not.toMatch(/aabbcc|lalok/i);
+    expect(JSON.stringify(preview.body)).not.toMatch(/aabbcc/i);
 
     // The replacement ("Uložit i tak").
     const replaced = await http()
@@ -342,6 +350,7 @@ async function modelWithQuiz(name: string) {
     .set(await auth('alice', ['teacher']))
     .send({ version: 1 });
   expect(pub.status).toBe(200);
+  const lalok = await detailArea(modelId);
   const quiz = await http()
     .post('/api/quizzes')
     .set(await auth('alice', ['teacher']))
@@ -358,8 +367,8 @@ async function modelWithQuiz(name: string) {
           questionText: 'Klikněte na lalok',
           points: 1,
           modelId,
-          textureId: first.detail,
-          key: { type: 'TEXTURE_CLICK', areaColor: '#aabbcc' },
+          textureId: lalok.textureId,
+          key: { type: 'TEXTURE_CLICK', areaId: lalok.areaId },
         },
       ],
     });
@@ -544,5 +553,147 @@ describe('PV-2: older trees kept while an attempt or result names them (MOD-026,
     expect((await modelDoc(modelId)).previousTrees).toHaveLength(1);
     expect(await storedCount(before.fileIds)).toBe(before.fileIds.length);
     expect(await download(modelId, oldViewer, 'erik', ['student'])).toBe(200);
+  });
+});
+
+describe('PV-6: stable area ids relink quizzes and chapters (MOD-030, QZ-048, CH-037, ASM-068, MOD-033)', () => {
+  /** Replaces the model's tree with one whose detail texture (same file name) has `csv`. */
+  async function replaceWith(modelId: string, seed: number, csv: string) {
+    const next = await tree(seed, csv);
+    const doc = await modelDoc(modelId);
+    const preview = await http()
+      .post(`/api/models/${modelId}/impact`)
+      .set(await auth('alice', ['teacher']))
+      .send({ files: next.files });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    const res = await http()
+      .put(`/api/models/${modelId}`)
+      .set(await auth('alice', ['teacher']))
+      .set('Idempotency-Key', key())
+      .send({ name: doc.name, version: doc.version, files: next.files });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    await waitOperation(res.body.id);
+    return preview.body as { quizzes: unknown[]; chapters: unknown[]; relinked: unknown[]; removed: unknown[] };
+  }
+  const quizIssues = async (quizId: string) =>
+    (
+      await http()
+        .get(`/api/quizzes/${quizId}`)
+        .set(await auth('alice', ['teacher']))
+    ).body.issues;
+
+  it('a renamed, then recoloured area keeps its id: no quiz issue, no lost link; the running attempt grades by its snapshot and its result names the area of its own version', async () => {
+    const { modelId, quizId } = await modelWithQuiz('Plíce');
+    const lalok = await detailArea(modelId);
+    await t.db.collection('chapters').insertOne({
+      _id: 'ch-pv6',
+      name: 'Plíce',
+      nameKey: 'plice',
+      modelIds: [modelId],
+      content: {
+        blocks: [
+          {
+            id: 'p1',
+            type: 'paragraph',
+            data: {
+              text: `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${lalok.textureId}" data-area-id="${lalok.areaId}">lalok</mark>`,
+            },
+          },
+        ],
+      },
+    } as never);
+    // bart starts over version 1 (Lalok = #aabbcc).
+    const attempt = await http()
+      .post('/api/attempts')
+      .set(await auth('bart', ['student']))
+      .send({ quizId });
+    expect(attempt.status, JSON.stringify(attempt.body)).toBe(201);
+    const letters = attempt.body.questions[0].letters as { letter: string; color: string }[];
+    const letter = letters.find((l) => l.color === '#aabbcc')!.letter;
+    // R50: the student sees letters and colours only, never the area ids or names
+    expect(JSON.stringify(attempt.body)).not.toMatch(new RegExp(`${lalok.areaId}|Lalok|Krk`));
+
+    // Version 2: Lalok renamed (same colour) → relinked by colour (MOD-030).
+    const renamed = await replaceWith(modelId, 31, '#aabbcc;Horní lalok\n#00ff00;Krk\n');
+    expect(renamed).toMatchObject({ quizzes: [], chapters: [], removed: [] });
+    expect(renamed.relinked).toContainEqual({
+      textureId: lalok.textureId,
+      areaId: lalok.areaId,
+      changes: ['name', 'texture'],
+    });
+    expect(await detailArea(modelId)).toEqual(lalok);
+    expect(await quizIssues(quizId)).toEqual([]);
+
+    // R44 / ASM-068: bart's attempt answers in the lettering of its own snapshot and is graded by it.
+    const submitted = await http()
+      .post(`/api/attempts/${attempt.body.attemptId}/submit`)
+      .set(await auth('bart', ['student']))
+      .set('Idempotency-Key', key())
+      .send({
+        answers: [{ questionId: attempt.body.questions[0].questionId, answer: { type: 'TEXTURE_CLICK', letter } }],
+      });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(201);
+    expect(submitted.body).toMatchObject({ totalScore: 1, percentage: 100 });
+    // MOD-033: the result keeps the area as version 1 named it (server only, never in the student's view).
+    const stored = await t.db.collection('assessment_results').findOne({ _id: submitted.body.id } as never);
+    expect(stored?.items[0].textureAreas).toEqual({
+      chosen: { areaId: lalok.areaId, name: 'Lalok' },
+      correct: { areaId: lalok.areaId, name: 'Lalok' },
+    });
+    expect(JSON.stringify(submitted.body)).not.toMatch(/textureAreas|Lalok/);
+
+    // Version 3: Horní lalok recoloured (same name) → relinked by name; a new attempt sees the new colour.
+    const recoloured = await replaceWith(modelId, 41, '#ffffff;Horní lalok\n#00ff00;Krk\n');
+    expect(recoloured).toMatchObject({ quizzes: [], chapters: [], removed: [] });
+    expect(recoloured.relinked).toContainEqual({
+      textureId: lalok.textureId,
+      areaId: lalok.areaId,
+      changes: ['color', 'texture'],
+    });
+    expect(await detailArea(modelId, '#ffffff')).toEqual(lalok);
+    expect(await quizIssues(quizId)).toEqual([]);
+    const next = await http()
+      .post('/api/attempts')
+      .set(await auth('erik', ['student']))
+      .send({ quizId });
+    expect(next.status, JSON.stringify(next.body)).toBe(201);
+    expect((next.body.questions[0].letters as { color: string }[]).map((l) => l.color).sort()).toEqual([
+      '#00ff00',
+      '#ffffff',
+    ]);
+    await t.db.collection('chapters').deleteOne({ _id: 'ch-pv6' } as never);
+  });
+
+  it('a removed area: the quiz needs repair (AREA_NOT_FOUND at key/areaId) and the chapter link is reported lost', async () => {
+    const { modelId, quizId } = await modelWithQuiz('Ledviny');
+    const lalok = await detailArea(modelId);
+    await t.db.collection('chapters').insertOne({
+      _id: 'ch-pv6-gone',
+      name: 'Ledviny',
+      nameKey: 'ledviny',
+      modelIds: [modelId],
+      content: {
+        blocks: [
+          {
+            id: 'p1',
+            type: 'paragraph',
+            data: {
+              text: `<mark class="texture-link" data-model-id="${modelId}" data-texture-id="${lalok.textureId}" data-area-id="${lalok.areaId}">lalok</mark>`,
+            },
+          },
+        ],
+      },
+    } as never);
+    // Lalok: another colour and another name → no pair, removed.
+    const gone = await replaceWith(modelId, 51, '#00ff00;Krk\n#123456;Nová\n');
+    expect(gone.quizzes).toEqual([
+      { quizId, name: 'Ledviny', questions: [expect.objectContaining({ reason: 'AREA_REMOVED' })] },
+    ]);
+    expect(gone.chapters).toEqual([{ chapterId: 'ch-pv6-gone', name: 'Ledviny', links: 1 }]);
+    expect(gone.removed).toEqual([{ textureId: lalok.textureId, areaId: lalok.areaId, name: 'Lalok' }]);
+    expect(await quizIssues(quizId)).toEqual([
+      expect.objectContaining({ pointer: '/questions/0/key/areaId', code: 'AREA_NOT_FOUND' }),
+    ]);
+    await t.db.collection('chapters').deleteOne({ _id: 'ch-pv6-gone' } as never);
   });
 });

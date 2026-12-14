@@ -36,6 +36,7 @@ import { QuizzesModule, QuizzesPublicApi } from './index';
 import { QuizOwnerDirectory } from './ports';
 import { CHAPTER_GUARDS_COLLECTION, QUIZZES_COLLECTION, type QuizDocument } from './quiz';
 import { makeItemId } from './quizzes.service';
+import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 
 // The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
 // key only for owner and admin (AUTH-013, S1, S2/QZ-045), read access by the matrix in detail and list (D7, R49),
@@ -136,8 +137,8 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   models.clear();
-  models.set('m-pub', { name: 'Lebka', published: true, areas: { t1: ['#a1b2c3', '#00ff00'] } });
-  models.set('m-draft', { name: 'Pánev koncept', published: false, areas: { t1: ['#a1b2c3'] } });
+  models.set('m-pub', { name: 'Lebka', published: true, areas: modelAreas({ t1: ['#a1b2c3', '#00ff00'] }) });
+  models.set('m-draft', { name: 'Pánev koncept', published: false, areas: modelAreas({ t1: ['#a1b2c3'] }) });
   chapterNames.clear();
   chapterNames.set('ch-1', 'Mozek');
   chapterNames.set('ch-hidden', 'Skrytá');
@@ -208,13 +209,13 @@ const ordering = (n = 4) => ({
   items: Array.from({ length: n }, (_, i) => item(`o${i + 1}`, `Položka ${i + 1}`)),
   key: { type: 'ORDERING', correctOrder: Array.from({ length: n }, (_, i) => `o${i + 1}`) },
 });
-const texture = (modelId = 'm-pub', areaColor = AREA) => ({
+const texture = (modelId = 'm-pub', color = AREA) => ({
   type: 'TEXTURE_CLICK',
   questionText: 'Klikněte na čelní kost',
   points: 1,
   modelId,
   textureId: 't1',
-  key: { type: 'TEXTURE_CLICK', areaColor },
+  key: { type: 'TEXTURE_CLICK', areaId: areaIdOf(color) },
 });
 const allTypes = () => [single(), multiple(), open(), matching(), ordering(), texture()];
 const input = (over: Record<string, unknown> = {}) => ({
@@ -449,7 +450,7 @@ describe('validation on save (QZ-006, QZ-011, QZ-024, QZ-035, R40, hostile input
     expect(area.status).toBe(422);
     expect(area.body).toMatchObject({
       code: 'AREA_NOT_FOUND',
-      errors: [{ pointer: '/questions/0/key/areaColor', code: 'AREA_NOT_FOUND' }],
+      errors: [{ pointer: '/questions/0/key/areaId', code: 'AREA_NOT_FOUND' }],
     });
     // The 422 never echoes the expected value (S11).
     expect(JSON.stringify(area.body)).not.toContain('a1b2c3');
@@ -572,8 +573,9 @@ describe('reading questions and the key (QZ-038, AUTH-013, QZ-045, Q10 A, Q16)',
       const body = JSON.stringify((await get(url, who)).body);
       expect(body, url).not.toContain(CANARY);
       expect(body.toLowerCase(), url).not.toContain(AREA);
+      expect(body, url).not.toContain(areaIdOf(AREA));
       expect(body, url).not.toMatch(
-        /"key"|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|areaColor/,
+        /"key"|correctItemId|correctItemIds|correctOrder|correctMatches|acceptableAnswers|areaColor|areaId/,
       );
     }
     const events = JSON.stringify(await outbox().find({}).toArray());
@@ -681,11 +683,11 @@ describe('publishing (#58, QZ-034, R43, QZ-043)', () => {
 
   it('QZ-034/R43: an area gone from the CSV → AREA_NOT_FOUND; a deleted chapter → VALIDATION_FAILED CHAPTER_NOT_FOUND', async () => {
     const q = await createQuiz({ chapterId: 'ch-1' });
-    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
     const area = await publish(q.id, 1);
     expect(area.status).toBe(422);
-    expect(area.body).toMatchObject({ code: 'AREA_NOT_FOUND', errors: [{ pointer: '/questions/5/key/areaColor' }] });
-    models.get('m-pub')!.areas = { t1: [AREA] };
+    expect(area.body).toMatchObject({ code: 'AREA_NOT_FOUND', errors: [{ pointer: '/questions/5/key/areaId' }] });
+    models.get('m-pub')!.areas = modelAreas({ t1: [AREA] });
     chapterNames.delete('ch-1');
     const chapter = await publish(q.id, 1);
     expect(chapter.status).toBe(422);
@@ -709,10 +711,10 @@ describe('publishing (#58, QZ-034, R43, QZ-043)', () => {
 
   it('QZ-043: issues of the detail show a texture question that no longer matches its model', async () => {
     const q = await createQuiz();
-    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
     const res = await get(`/api/quizzes/${q.id}`, alice);
     expect(res.body.issues).toEqual([
-      { pointer: '/questions/5/key/areaColor', code: 'AREA_NOT_FOUND', params: { question: 6 } },
+      { pointer: '/questions/5/key/areaId', code: 'AREA_NOT_FOUND', params: { question: 6 } },
     ]);
     models.get('m-pub')!.published = false;
     const again = await get(`/api/quizzes/${q.id}/with-answers`, alice);
@@ -1013,7 +1015,7 @@ describe('QuizzesPublicApi for assessment (M3-5 port, R43, R47, S1)', () => {
       fileId: 'f-m-pub',
       version: 3,
       textures: [{ textureId: 't1', textureFileId: 'tf-1', isPrimary: true }],
-      areas: { t1: [AREA, '#00ff00'] },
+      areas: modelAreas({ t1: [AREA, '#00ff00'] }),
     });
     const hidden = await createQuiz({ chapterId: 'ch-hidden' });
     await publish(hidden.id, 1);
@@ -1098,7 +1100,7 @@ describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
     const a = await createQuiz({ name: 'Rozbitý A', questions: [single(), texture()] });
     const b = await createQuiz({ name: 'Zdravý B', questions: [single()] });
     const c = await createQuiz({ name: 'Rozbitý C', questions: [texture()] }, dana);
-    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
     return { a: a.id, b: b.id, c: c.id };
   }
 
@@ -1124,7 +1126,7 @@ describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
   it('QZ-047: it is the same computation as the detail (QZ-043): a quiz whose finding is gone drops out', async () => {
     const { a } = await seed();
     expect((await get(`/api/quizzes/${a}`, alice)).body.issues).toHaveLength(1);
-    models.get('m-pub')!.areas = { t1: [AREA] };
+    models.get('m-pub')!.areas = modelAreas({ t1: [AREA] });
     expect((await issues(alice)).elements).toEqual([]);
     models.get('m-pub')!.published = false;
     const res = await issues(alice);
@@ -1135,7 +1137,7 @@ describe('listQuizzes?hasIssues=true (QZ-047, R55, #63)', () => {
   it('QZ-047: other filters still apply (state, name), paging cuts the filtered rows, size is at most 20, total counts matches', async () => {
     for (let i = 1; i <= 25; i++)
       await createQuiz({ name: `Rozbitý ${String(i).padStart(2, '0')}`, questions: [texture()] });
-    models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+    models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
     const all = await issues(alice, '&size=100');
     expect(all.elements).toHaveLength(20);
     expect(all.total).toBe(25);
@@ -1194,7 +1196,7 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
   const owned = facts.ownerId === sub;
   // quiz.list-issues (QZ-047): q-1 has a texture question whose area is gone from the model, so it has one finding.
   const broken = c.action === 'quiz.list-issues';
-  if (broken) models.get('m-pub')!.areas = { t1: ['#00ff00'] };
+  if (broken) models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
   const parsed = parseQuiz(input({ questions: [broken ? texture() : single()] }) as never, { makeId: makeItemId });
   if (!parsed.ok) throw new Error('fixture invalid');
   const now = new Date();

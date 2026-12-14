@@ -2,7 +2,7 @@ import { checkChapter, type AreaIndex, type ChapterContent, type CheckFinding } 
 import { parseContent } from '@mish/content/schema';
 import { err, ok, type AppError, type ProblemFieldError, type Result } from '@mish/service-kit';
 import { MAX_CHAPTER_MODELS, type ChapterInput, type SubchapterModel } from './chapter';
-import type { ModelsPublicApi } from '../models';
+import type { ModelAreas, ModelsPublicApi } from '../models';
 
 /** A chapter that passed every domain rule of a save, ready to be written. */
 export interface PreparedChapter {
@@ -66,10 +66,14 @@ export async function loadAreas(
   const missing: string[] = [];
   for (const [id, a] of loaded) {
     if (a === null) missing.push(id);
-    else areas[id] = a;
+    else areas[id] = areaIdIndex(a);
   }
   return { areas, missing };
 }
+
+/** CH-037: one model's entry of `AreaIndex` – texture id → the stable ids of its areas (ADR 0009 R88). */
+export const areaIdIndex = (areas: ModelAreas): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(areas).map(([textureId, list]) => [textureId, list.map((a) => a.areaId)]));
 
 /**
  * The domain rules of createChapter / updateChapter, after authorization and the shape check (checkOrder `validate`):

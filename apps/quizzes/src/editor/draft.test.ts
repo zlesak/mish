@@ -70,7 +70,7 @@ const all: QuestionWithKey[] = [
     type: 'TEXTURE_CLICK',
     modelId: 'm1',
     textureId: 't1',
-    key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' },
+    key: { type: 'TEXTURE_CLICK', areaId: 'a-red' },
   },
 ];
 
@@ -90,7 +90,7 @@ describe('draft: the stored quiz and the body to send', () => {
       items: [item('y', 'druhé'), item('z', 'třetí'), item('x', 'první')],
       key: { correctOrder: ['y', 'z', 'x'] },
     });
-    expect(q[5]).toMatchObject({ modelId: 'm1', textureId: 't1', key: { areaColor: '#ff0000' } });
+    expect(q[5]).toMatchObject({ modelId: 'm1', textureId: 't1', key: { areaId: 'a-red' } });
   });
 
   it('a matching question is edited as rows of pairs; extra right items stay (R41)', () => {

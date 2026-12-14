@@ -28,10 +28,11 @@ export interface ImageByIdProps {
 export interface ContentViewProps {
   content: ChapterContent;
   /**
-   * Whether an area link points at an area that exists now. A link to an area that is gone (or when the reader cannot
-   * tell) is plain text, not an error (#49, student view). Without it every area link is plain text.
+   * The colour of the linked area in the model's current areas (CH-037: the link names the area by its stable id, the
+   * colour comes from the model now), or null when the area is gone (or the reader cannot tell): then the link is plain
+   * text, not an error (#49, student view). Without it every area link is plain text.
    */
-  isAreaAvailable?: (area: AreaRef) => boolean;
+  areaColor?: (area: AreaRef) => string | null;
   /** Called when the reader activates an area link (click, Enter, Space): highlight the area in the scene. */
   onAreaSelect?: (area: AreaRef) => void;
   /**
@@ -63,7 +64,7 @@ export interface ContentViewProps {
 }
 
 interface InlineOptions {
-  isAreaAvailable?: ((area: AreaRef) => boolean) | undefined;
+  areaColor?: ((area: AreaRef) => string | null) | undefined;
   onAreaSelect?: ((area: AreaRef) => void) | undefined;
   onNavigate?: ((href: string) => void) | undefined;
 }
@@ -117,12 +118,13 @@ function renderNodes(nodes: readonly InlineNode[], options: InlineOptions): Reac
         );
       case 'area': {
         const children = renderNodes(node.children, options);
-        const { onAreaSelect, isAreaAvailable } = options;
-        if (!onAreaSelect || !isAreaAvailable?.(node.area)) return el('span', null, children);
+        const { onAreaSelect, areaColor } = options;
+        const color = onAreaSelect ? (areaColor?.(node.area) ?? null) : null;
+        if (!onAreaSelect || color === null) return el('span', null, children);
         const area = node.area;
         const swatch = createElement('span', {
           className: styles['swatch'],
-          style: { backgroundColor: area.color },
+          style: { backgroundColor: color },
           'aria-hidden': true,
         });
         return el('button', { type: 'button', className: styles['areaLink'], onClick: () => onAreaSelect(area) }, [
@@ -318,7 +320,7 @@ function Block({
 /** Chapter content for reading. */
 export function ContentView({
   content,
-  isAreaAvailable,
+  areaColor,
   onAreaSelect,
   topHeadingLevel = 2,
   idPrefix = 'content-',
@@ -327,7 +329,7 @@ export function ContentView({
   onNavigate,
   className,
 }: ContentViewProps) {
-  const options: InlineOptions = { isAreaAvailable, onAreaSelect, onNavigate };
+  const options: InlineOptions = { areaColor, onAreaSelect, onNavigate };
   return (
     <div className={[styles['content'], className].filter(Boolean).join(' ')}>
       {readableBlocks(content).map((block) => (

@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { quizArb, sampleModels, sampleQuiz, snap } from '../test/fixtures.js';
+import { areaIdOf, areasOf, quizArb, sampleModels, sampleQuiz, snap } from '../test/fixtures.js';
 import type { Item, Question, Quiz } from '../types/index.js';
 import {
   checkAnswer,
@@ -11,6 +11,7 @@ import {
   snapshotForAttempt,
   toStudentQuestions,
   type ModelRef,
+  type StudentQuestion,
 } from './index.js';
 
 const orderingQuiz = (n: number): Quiz => {
@@ -104,7 +105,8 @@ describe('the student shape (R41, S1, S3)', () => {
       fc.property(quizArb, fc.string(), ({ quiz, models }, seed) => {
         const s = snap(canaried(quiz), models);
         const json = JSON.stringify(toStudentQuestions(s, createAttemptPlan(s, seededRng(seed))));
-        expect(json).not.toMatch(/KANAREK|"key"|correct|acceptableAnswers|exactMatch|areaColor|areaColors/);
+        // R50 (ASM-068): no area id or area name either – `letters` carry only `letter` and `color`
+        expect(json).not.toMatch(/KANAREK|"key"|correct|acceptableAnswers|exactMatch|areaColor|areaId|"areas"|area-/);
       }),
       { numRuns: 300 },
     );
@@ -148,7 +150,7 @@ describe('the student shape (R41, S1, S3)', () => {
     const other = {
       ...sampleQuiz,
       questions: sampleQuiz.questions.map((q) =>
-        q.type === 'TEXTURE_CLICK' ? { ...q, key: { areaColor: '#445566' } } : q,
+        q.type === 'TEXTURE_CLICK' ? { ...q, key: { areaId: areaIdOf('#445566') } } : q,
       ),
     };
     const plan = createAttemptPlan(snap(), seededRng('t'));
@@ -179,6 +181,15 @@ describe('the student shape (R41, S1, S3)', () => {
     const s = snap(quiz, models);
     const json = JSON.stringify([s, toStudentQuestions(s, createAttemptPlan(s, seededRng('s')))]);
     expect(json).not.toMatch(/KANAREK-(CSV|NAME|TEX|Q|O)/);
+  });
+
+  it('R50 (ASM-068): each letter carries exactly `letter` and `color` – no area id, no name – while the plan keeps the id', () => {
+    const s = snap();
+    const plan = createAttemptPlan(s, seededRng('r50'));
+    const q = toStudentQuestions(s, plan)[5] as Extract<StudentQuestion, { type: 'TEXTURE_CLICK' }>;
+    expect(q.letters.length).toBe(4);
+    for (const l of q.letters) expect(Object.keys(l).sort()).toEqual(['color', 'letter']);
+    expect(plan.questions[5]!.letters!.every((l) => l.areaId === areaIdOf(l.color))).toBe(true);
   });
 
   it('R43: the texture question carries the model files and version, and letters, but no area colour key', () => {
@@ -220,29 +231,59 @@ describe('snapshotForAttempt (R43 #42 minimum)', () => {
     const s = snap();
     expect(s.maxScore).toBe(27);
     expect(s.questions[5]).toMatchObject({
-      key: { areaColor: '#aabbcc' },
-      areaColors: ['#112233', '#aabbcc', '#445566', '#778899'],
+      key: { areaId: 'area-aabbcc' },
+      // MOD-033: the areas of THIS model version, names included (server only), so a result shows its own version
+      areas: areasOf(['#112233', '#aabbcc', '#445566', '#778899']),
       model: { version: 3 },
     });
   });
 
   it('R43: a quiz whose area, texture or model is gone cannot start (QUIZ_NEEDS_REPAIR findings)', () => {
-    const r = (areas: Record<string, string[]> | null) =>
+    const r = (areas: ModelRef['areas'] | null) =>
       snapshotForAttempt(sampleQuiz, new Map(areas ? [['model-1', { ...sampleModels.get('model-1')!, areas }]] : []));
-    expect(r({ 'tex-1': ['#000000'] })).toEqual({
+    expect(r({ 'tex-1': areasOf(['#000000']) })).toEqual({
       ok: false,
-      findings: [{ pointer: '/questions/5/key/areaColor', code: 'AREA_NOT_FOUND', params: { question: 6 } }],
+      findings: [{ pointer: '/questions/5/key/areaId', code: 'AREA_NOT_FOUND', params: { question: 6 } }],
+    });
+    // QZ-048: the key is the id – the same colour under another id is not the key's area
+    expect(r({ 'tex-1': [{ areaId: 'other', color: '#aabbcc', name: 'x' }] })).toMatchObject({
+      ok: false,
+      findings: [{ code: 'AREA_NOT_FOUND' }],
     });
     expect(r({})).toMatchObject({ ok: false, findings: [{ code: 'TEXTURE_NOT_FOUND' }] });
     expect(r(null)).toMatchObject({ ok: false, findings: [{ code: 'MODEL_NOT_FOUND' }] });
   });
 
-  it('R43: area colours from the CSV are compared lower case and taken once', () => {
+  it('R43: area colours are lower-cased and each colour (and id) is taken once, the first wins', () => {
     const s = snap(
       sampleQuiz,
-      new Map([['model-1', { ...sampleModels.get('model-1')!, areas: { 'tex-1': ['#AABBCC', '#aabbcc'] } }]]),
+      new Map([
+        [
+          'model-1',
+          {
+            ...sampleModels.get('model-1')!,
+            areas: {
+              'tex-1': [
+                { areaId: 'area-aabbcc', color: '#AABBCC', name: 'První' },
+                { areaId: 'dup', color: '#aabbcc', name: 'Druhá' },
+                { areaId: 'area-aabbcc', color: '#000000', name: 'Třetí' },
+              ],
+            },
+          },
+        ],
+      ]),
     );
-    expect(s.questions[5]).toMatchObject({ areaColors: ['#aabbcc'] });
+    expect(s.questions[5]).toMatchObject({ areas: [{ areaId: 'area-aabbcc', color: '#aabbcc', name: 'První' }] });
+  });
+
+  it('S3: the snapshot copies only id, colour and name of an area', () => {
+    const extra = { areaId: 'area-aabbcc', color: '#aabbcc', name: 'N', secret: 'x' };
+    const s = snap(
+      sampleQuiz,
+      new Map([['model-1', { ...sampleModels.get('model-1')!, areas: { 'tex-1': [extra] } }]]),
+    );
+    expect(s.questions[5]).toMatchObject({ areas: [{ areaId: 'area-aabbcc', color: '#aabbcc', name: 'N' }] });
+    expect(JSON.stringify(s)).not.toContain('secret');
   });
 });
 
@@ -382,19 +423,18 @@ describe('plan details (mutation-tested, R53)', () => {
           letters: { letter: string; color: string }[];
         }
       ).letters;
-    const good = [
-      { letter: 'A', color: '#aabbcc' },
-      { letter: 'B', color: '#112233' },
-      { letter: 'C', color: '#778899' },
-      { letter: 'D', color: '#445566' },
-    ];
-    expect(colorsOf(good)).toEqual(good);
+    const l = (letter: string, color: string, areaId = areaIdOf(color)) => ({ letter, color, areaId });
+    const good = [l('A', '#aabbcc'), l('B', '#112233'), l('C', '#778899'), l('D', '#445566')];
+    expect(colorsOf(good)).toEqual(good.map(({ letter, color }) => ({ letter, color })));
     const bads = [
       good.slice(0, 3),
-      [...good.slice(0, 3), { letter: 'D', color: '#aabbcc' }],
-      [...good.slice(0, 3), { letter: 'C', color: '#445566' }],
-      [...good.slice(0, 3), { letter: 'E', color: '#445566' }],
-      [...good.slice(0, 3), { letter: 'D', color: '#000000' }],
+      [...good.slice(0, 3), l('D', '#aabbcc')],
+      [...good.slice(0, 3), l('C', '#445566')],
+      [...good.slice(0, 3), l('E', '#445566')],
+      [...good.slice(0, 3), l('D', '#000000')],
+      // the id of one area with the colour of another: the plan does not match the snapshot
+      [...good.slice(0, 3), l('D', '#445566', 'area-aabbcc')],
+      [...good.slice(0, 3), l('D', '#445566', 'unknown')],
       [...good.slice(0, 3), null],
     ];
     for (const bad of bads) expect(colorsOf(bad).map((l) => l.color)).toEqual(fallback);

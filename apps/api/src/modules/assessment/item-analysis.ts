@@ -45,12 +45,16 @@ export interface AnalysisItem {
   readonly outcome: 'correct' | 'incorrect' | 'unanswered';
   readonly question: {
     readonly type: string;
-    readonly letters?: readonly { readonly letter: string; readonly color: string }[];
-    /** Texture questions: which model and texture the colours belong to (for the area names). */
+    /** Texture questions: which model and texture the areas belong to (what the matrix may be pooled over). */
     readonly model?: { readonly modelId: string; readonly textureId?: string };
   };
   readonly answer: AnalysisAnswer | null;
   readonly correctAnswer: AnalysisKey;
+  /**
+   * Texture questions (GradedItem.textureAreas, server only): the chosen letter's area by stable id, with its name in
+   * the attempt's own model version (AN-065, MOD-033).
+   */
+  readonly textureAreas?: { readonly chosen?: { readonly areaId: string; readonly name: string } | null };
 }
 
 export interface AnalysisInput {
@@ -69,7 +73,10 @@ export interface WrongAnswer {
   readonly count: number;
 }
 export interface AreaChoice {
-  readonly chosenColor: string;
+  /** The stable id of the chosen area (AN-065): a recolour between versions keeps one row. */
+  readonly chosenAreaId: string;
+  /** Its name in the newest first attempt that chose it (MOD-033: the name of that attempt's model version). */
+  readonly areaName: string;
   readonly count: number;
 }
 export interface QuestionAnalysis {
@@ -78,10 +85,8 @@ export interface QuestionAnalysis {
   /** Share of first results that expired with this question unanswered (AN-021). */
   readonly timedOutShare: number;
   readonly wrongAnswers: readonly WrongAnswer[];
-  /** Texture only: how often each area colour was chosen (the correct one included); null for other types. */
+  /** Texture only: how often each area was chosen (the correct one included), by area id; null for other types. */
   readonly areaConfusion: readonly AreaChoice[] | null;
-  /** Texture only: the model and texture of the newest first attempt, where the area names are looked up; else null. */
-  readonly texture: { readonly modelId: string; readonly textureId: string } | null;
 }
 
 interface CompactItem {
@@ -91,10 +96,9 @@ interface CompactItem {
   readonly unanswered: boolean;
   /** Wrong option ids (once each) or the normalised text, depending on `type`. */
   readonly wrong: readonly string[];
-  /** Texture: the colour of the chosen letter in this attempt's own lettering, else null. */
-  readonly color: string | null;
-  readonly texture: { readonly modelId: string; readonly textureId: string } | null;
-  /** What the detail may be pooled over: the type and, for texture, the model and texture (its colour space). */
+  /** Texture: the chosen area (stable id, name of this attempt's version), else null. */
+  readonly area: { readonly areaId: string; readonly name: string } | null;
+  /** What the detail may be pooled over: the type and, for texture, the model and texture (its area ids). */
   readonly version: string;
 }
 interface CompactResult {
@@ -122,7 +126,7 @@ function compact(item: AnalysisItem): CompactItem {
     unanswered: item.outcome === 'unanswered',
   };
   let wrong: string[] = [];
-  let color: string | null = null;
+  let area: CompactItem['area'] = null;
   if (item.outcome === 'incorrect' && a !== null) {
     const key = item.correctAnswer;
     if (type === 'SINGLE_CHOICE' && a.type === 'SINGLE_CHOICE' && a.itemId !== undefined) {
@@ -135,17 +139,18 @@ function compact(item: AnalysisItem): CompactItem {
       if (text !== '') wrong = [text];
     }
   }
-  // The matrix counts every answered texture question (the correct pick too), from the student's answer.
-  if (type === 'TEXTURE_CLICK' && a !== null && a.type === 'TEXTURE_CLICK') {
-    color = item.question.letters?.find((l) => l.letter === a.letter)?.color ?? null;
+  // The matrix counts every answered texture question (the correct pick too), by the chosen area's stable id (AN-065).
+  const chosen = item.textureAreas?.chosen;
+  if (type === 'TEXTURE_CLICK' && a !== null && a.type === 'TEXTURE_CLICK' && chosen != null) {
+    if (typeof chosen.areaId === 'string' && typeof chosen.name === 'string')
+      area = { areaId: chosen.areaId, name: chosen.name };
   }
   const m = item.question.model;
   const texture =
     type === 'TEXTURE_CLICK' && m !== undefined && typeof m.modelId === 'string' && typeof m.textureId === 'string'
-      ? { modelId: m.modelId, textureId: m.textureId }
-      : null;
-  const version = `${type}|${texture?.modelId ?? ''}|${texture?.textureId ?? ''}`;
-  return { ...base, wrong, color, texture, version };
+      ? `${m.modelId}|${m.textureId}`
+      : '|';
+  return { ...base, wrong, area, version: `${type}|${texture}` };
 }
 
 /**
@@ -194,6 +199,8 @@ export class FirstAttemptCollector {
   }
 }
 
+const pick = (x: { name: string; at: number; user: string }) => ({ name: x.name, at: x.at, user: x.user });
+
 const byCountThenKey = (a: [string, number], b: [string, number]) =>
   b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
 
@@ -210,22 +217,13 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
   const lower = new Set(enough ? results.slice(n - g) : []);
 
   // The type a question has now: that of the newest first attempt that has it (questions are edited, ids stay).
-  const newest = new Map<
-    string,
-    { at: number; user: string; type: string; version: string; texture: CompactItem['texture'] }
-  >();
+  const newest = new Map<string, { at: number; user: string; type: string; version: string }>();
+  const later = (r: CompactResult, cur: { at: number; user: string } | undefined) =>
+    cur === undefined || r.created > cur.at || (r.created === cur.at && r.userId > cur.user);
   for (const r of results) {
     for (const i of r.items) {
-      const cur = newest.get(i.questionId);
-      if (cur === undefined || r.created > cur.at || (r.created === cur.at && r.userId > cur.user)) {
-        newest.set(i.questionId, {
-          at: r.created,
-          user: r.userId,
-          type: i.type,
-          version: i.version,
-          texture: i.texture,
-        });
-      }
+      if (later(r, newest.get(i.questionId)))
+        newest.set(i.questionId, { at: r.created, user: r.userId, type: i.type, version: i.version });
     }
   }
 
@@ -235,14 +233,15 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
     up: { n: number; ok: number };
     low: { n: number; ok: number };
     wrong: Map<string, number>;
-    colors: Map<string, number>;
+    /** Area id → count and the name of the newest first attempt that chose it. */
+    areas: Map<string, { count: number; name: string; at: number; user: string }>;
   }
   const accs = new Map<string, Acc>();
   for (const r of results) {
     for (const i of r.items) {
       let a = accs.get(i.questionId);
       if (a === undefined) {
-        a = { results: 0, timedOut: 0, up: { n: 0, ok: 0 }, low: { n: 0, ok: 0 }, wrong: new Map(), colors: new Map() };
+        a = { results: 0, timedOut: 0, up: { n: 0, ok: 0 }, low: { n: 0, ok: 0 }, wrong: new Map(), areas: new Map() };
         accs.set(i.questionId, a);
       }
       a.results += 1;
@@ -252,10 +251,14 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
         group.n += 1;
         if (i.correct) group.ok += 1;
       }
-      // An older version of the question (other type, or re-pointed to another texture: other colours): no detail.
+      // An older version of the question (other type, or re-pointed to another texture: other areas): no detail.
       if (!detail || i.version !== newest.get(i.questionId)!.version) continue;
       for (const w of i.wrong) a.wrong.set(w, (a.wrong.get(w) ?? 0) + 1);
-      if (i.color !== null) a.colors.set(i.color, (a.colors.get(i.color) ?? 0) + 1);
+      if (i.area !== null) {
+        const cur = a.areas.get(i.area.areaId);
+        const named = later(r, cur) ? { name: i.area.name, at: r.created, user: r.userId } : cur!;
+        a.areas.set(i.area.areaId, { count: (cur?.count ?? 0) + 1, ...pick(named) });
+      }
     }
   }
 
@@ -274,9 +277,11 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
       wrongAnswers,
       areaConfusion:
         type === 'TEXTURE_CLICK'
-          ? [...a.colors].sort(byCountThenKey).map(([chosenColor, count]) => ({ chosenColor, count }))
+          ? [...a.areas]
+              .map(([id, x]) => [id, x.count, x.name] as const)
+              .sort((p, q) => byCountThenKey([p[0], p[1]], [q[0], q[1]]))
+              .map(([chosenAreaId, count, areaName]) => ({ chosenAreaId, areaName, count }))
           : null,
-      texture: type === 'TEXTURE_CLICK' ? newest.get(questionId)!.texture : null,
     });
   }
   return out;

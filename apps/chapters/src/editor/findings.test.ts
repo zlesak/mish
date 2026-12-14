@@ -13,14 +13,14 @@ import {
 const h1 = (id: string, text: string) => ({ id, type: 'header' as const, data: { text, level: 1 as const } });
 const p = (id: string, text: string) => ({ id, type: 'paragraph' as const, data: { text } });
 const link = (color: string) =>
-  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="${color}">chocholík</mark>`;
+  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="${color}">chocholík</mark>`;
 
 const input = (over: Partial<EditorCheckInput> = {}): EditorCheckInput => ({
   title: 'Stehenní kost',
-  raw: { blocks: [h1('s1', 'Hlavice'), p('p1', `Text ${link('#ff0000')}.`)] },
+  raw: { blocks: [h1('s1', 'Hlavice'), p('p1', `Text ${link('a-choch')}.`)] },
   mainModelId: 'femur',
   subchapterModels: {},
-  areas: { femur: { mask: ['#ff0000'] } },
+  areas: { femur: { mask: ['a-choch'] } },
   areasReady: true,
   knownTitles: {},
   ...over,
@@ -108,7 +108,7 @@ describe('checkEditor (the Kontrola panel)', () => {
   it('empty name, empty content and a link to a missing area are errors (mishappfrontend#79)', () => {
     expect(codes(input({ title: ' ' }))).toContain('error:CHAPTER_TITLE_EMPTY:');
     expect(codes(input({ raw: { blocks: [p('p1', '  ')] } }))).toContain('error:CHAPTER_CONTENT_EMPTY:');
-    const missing = input({ raw: { blocks: [h1('s1', 'Hlavice'), p('p1', link('#0000ff'))] } });
+    const missing = input({ raw: { blocks: [h1('s1', 'Hlavice'), p('p1', link('a-gone'))] } });
     expect(codes(missing)).toContain('error:AREA_LINK_MISSING:p1');
   });
 

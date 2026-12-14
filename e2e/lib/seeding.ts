@@ -8,7 +8,8 @@ import { SEED_IMAGE } from '../../scripts/seed/data.ts';
 import { apiAs, createModelViaApi } from './api';
 import { courseSeeder } from './courses';
 import { groupSeeder, seedGroup, signInViaApi, studentId } from './groups';
-import { SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
+import { areaIdIn, type TextureWithAreas } from './areas';
+import { SEED_AREA, SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
 import { quizInput, SEED_QUIZ_NAME } from './seed-quiz';
 import type { TestUser } from './keycloak';
 import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type WarmUpSeedKind } from './seed';
@@ -99,9 +100,10 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, wh
 async function createSeedChapter(api: APIRequestContext): Promise<string> {
   const mainId = readSeed().model;
   if (!mainId) throw new Error('seed chapter: no seeded model (the model kind is seeded first)');
-  const main = await ok<{ otherTextures: { id: string }[] }>(await api.get(`/api/models/${mainId}`), 'seeded model');
+  const main = await ok<{ otherTextures: TextureWithAreas[] }>(await api.get(`/api/models/${mainId}`), 'seeded model');
   const areasTextureId = main.otherTextures[0]?.id;
   if (!areasTextureId) throw new Error('seed chapter: the seeded model has no areas texture');
+  const areaId = areaIdIn(main.otherTextures[0], SEED_AREA.color);
   const second = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.second, publish: true });
   const draft = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.draft, publish: true });
   // The picture is uploaded first: a chapter save refuses a data URL (CH-033, #234 T4).
@@ -116,7 +118,7 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   );
   const created = await ok<{ id: string; version: number }>(
     await api.post('/api/chapters', {
-      data: seedChapterInput({ main: { id: mainId, areasTextureId }, second, draft, imageId }),
+      data: seedChapterInput({ main: { id: mainId, areasTextureId, areaId }, second, draft, imageId }),
     }),
     'create seed chapter',
   );

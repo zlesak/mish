@@ -4,6 +4,7 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { apiAs } from './api';
 import { readSeed, SEED_MODEL_NAME } from './seed';
+import { areaIdIn, type TextureWithAreas } from './areas';
 import { SEED_CHAPTER_MODELS } from './seed-chapter';
 import { settle } from './routes';
 import { texts } from './texts';
@@ -24,10 +25,12 @@ export async function modelIdByName(api: APIRequestContext, name: string): Promi
 export async function seededModels(api: APIRequestContext) {
   const main = readSeed().model;
   if (!main) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
-  const detail = (await (await api.get(`/api/models/${main}`)).json()) as { otherTextures: { id: string }[] };
+  const detail = (await (await api.get(`/api/models/${main}`)).json()) as { otherTextures: TextureWithAreas[] };
   return {
     main,
-    areasTextureId: detail.otherTextures[0]!.id,
+    areasTextureId: detail.otherTextures[0]!.id!,
+    /** The stable id of the seed's first area (#ff0000) in it (ADR 0009 R88). */
+    areaId: areaIdIn(detail.otherTextures[0], '#ff0000'),
     second: await modelIdByName(api, SEED_CHAPTER_MODELS.second),
     names: { main: SEED_MODEL_NAME, second: SEED_CHAPTER_MODELS.second, draft: SEED_CHAPTER_MODELS.draft },
   };
@@ -48,7 +51,7 @@ export async function createOwnChapter(name: string): Promise<OwnChapter> {
   try {
     const models = await seededModels(api);
     const subchapters = ['Hlavice', 'Tělo kosti', 'Distální konec'] as const;
-    const link = `<mark class="texture-link" data-model-id="${models.main}" data-texture-id="${models.areasTextureId}" data-color="#ff0000">úpon</mark>`;
+    const link = `<mark class="texture-link" data-model-id="${models.main}" data-texture-id="${models.areasTextureId}" data-area-id="${models.areaId}">úpon</mark>`;
     const response = await api.post('/api/chapters', {
       headers: { 'Idempotency-Key': crypto.randomUUID() },
       data: {

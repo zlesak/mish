@@ -27,7 +27,7 @@ export interface QuizForAttempt {
   /** The normalized, valid quiz WITH the key (timeLimit, maxAttempts, showCorrectAnswers inside). */
   readonly quiz: Quiz;
   /**
-   * modelId → ModelRef (getModelForQuiz files/version/textures + getAreas colours) for PUBLISHED models only, filled only
+   * modelId → ModelRef (getModelForQuiz files/version/textures + getAreas areas) for PUBLISHED models only, filled only
    * for a published quiz. A missing model makes snapshotForAttempt report MODEL_NOT_FOUND → QUIZ_NEEDS_REPAIR (QZ-043).
    */
   readonly models: ReadonlyMap<string, ModelRef>;

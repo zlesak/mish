@@ -7,7 +7,7 @@ import { createAttemptPlan, seededRng, snapshotForAttempt } from '@mish/quiz-cor
 import { grade, type SubmittedAnswer } from '@mish/quiz-core/grading';
 import type { Quiz } from '@mish/quiz-core';
 import type { AttemptDocument, ResultDocument, SavedAnswerDoc } from './attempt';
-import { AREA, fullQuiz, K, MODEL } from './harness.fixture';
+import { AREA_ID, fullQuiz, K, MODEL } from './harness.fixture';
 import { attemptedRecord, completionRecord, isLearner } from './learning';
 
 const START = Date.parse('2026-01-15T10:00:00.000Z');
@@ -135,7 +135,7 @@ describe('learning records of attempts (ASM-066, AN-013)', () => {
         key: ['i3', 'i1', 'i5', 'i2', 'i4'],
         lastMs: 50_000,
       },
-      { id: 'q6', o: 'incorrect', resp: ['#00ff00'], key: [AREA], lastMs: 60_000 },
+      { id: 'q6', o: 'incorrect', resp: ['area-krk'], key: [AREA_ID], lastMs: 60_000 },
     ]);
     expect(Object.keys(rec.r!.q![2]!).sort()).toEqual(['id', 'lastMs', 'o']);
     // AN-002: nothing a person wrote, nothing that joins the record to the attempt, the result or the user

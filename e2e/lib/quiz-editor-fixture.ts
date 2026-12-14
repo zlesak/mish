@@ -6,6 +6,7 @@ import { expect, type APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi } from './api';
 import { modelIdByName, seededModels } from './editor';
 import { SEED_AREA } from './seed-chapter';
+import { areaIdIn, type TextureWithAreas } from './areas';
 
 export interface OwnQuiz {
   id: string;
@@ -45,6 +46,15 @@ const single = {
 export async function createOwnQuiz(name: string, texture?: { modelId: string; textureId: string }): Promise<OwnQuiz> {
   const api = await apiAs('alice');
   try {
+    // ADR 0009 R88: the key names the area by the stable id the processed model gave it.
+    const areaId = texture
+      ? areaIdIn(
+          (
+            (await (await api.get(`/api/models/${texture.modelId}`)).json()) as { otherTextures?: TextureWithAreas[] }
+          ).otherTextures?.find((t) => t.id === texture.textureId),
+          SEED_AREA.color,
+        )
+      : '';
     const response = await api.post('/api/quizzes', {
       headers: { 'Idempotency-Key': randomUUID() },
       data: {
@@ -64,7 +74,7 @@ export async function createOwnQuiz(name: string, texture?: { modelId: string; t
                   points: 1,
                   modelId: texture.modelId,
                   textureId: texture.textureId,
-                  key: { type: 'TEXTURE_CLICK', areaColor: SEED_AREA.color },
+                  key: { type: 'TEXTURE_CLICK', areaId },
                 },
               ]
             : []),

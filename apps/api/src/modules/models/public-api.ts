@@ -10,11 +10,20 @@ export interface PublishedModelRef {
   readonly version: number;
 }
 
+/** An area of a texture with its stable id (model.yaml `TextureArea`, ADR 0009 R88, MOD-030). */
+export interface ModelArea {
+  readonly areaId: string;
+  /** `#rrggbb`, lower case; unique within the texture. */
+  readonly color: string;
+  readonly name: string;
+}
+
 /**
- * Areas of one model for the chapter check: texture id (`Texture.id` in `getModel`) → area colours from the texture's
- * CSV (`#rrggbb`, lower case, unique, in CSV order). This is exactly one entry of `AreaIndex` from @mish/content.
+ * Areas of one model for the chapter check, the quiz checks and the attempt snapshot: texture id (the stable
+ * `Texture.id` in `getModel`) → its areas in CSV order (other textures only, FILE-011). `chapters` maps it to one
+ * entry of `AreaIndex` from @mish/content (the area ids); quiz-core takes it as it is (`ModelCheckRef.areas`).
  */
-export type ModelAreas = Readonly<Record<string, readonly string[]>>;
+export type ModelAreas = Readonly<Record<string, readonly ModelArea[]>>;
 
 /**
  * A model's files for the quiz player (ADR 0006 R43, `getModelForQuiz`): the entity id, the file the viewer loads

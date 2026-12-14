@@ -696,19 +696,14 @@ export interface WrongAnswer {
 }
 
 /**
- * Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. **Po v1, implementuje
- * PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065): klíčem matice je trvalé `chosenAreaId` místo barvy a
- * `areaName` je název podle verze modelu ze snímku pokusu (MOD-033); PV-6 `chosenColor` odebere (D8).
+ * Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. Klíčem matice je trvalé
+ * `chosenAreaId` ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065), takže přebarvení oblasti nerozdělí řádek.
  */
 export interface AreaConfusion {
-  chosenAreaId?: Id;
+  chosenAreaId: Id;
   /**
-   * Barva vybrané oblasti (klíč matice záměn, R43); správnou oblast učitel zná z klíče kvízu.
-   * @pattern ^#[0-9a-f]{6}$
-   */
-  chosenColor: string;
-  /**
-   * Název z aktuální verze modelu; `null` = oblast už v modelu není.
+   * Název oblasti podle verze modelu ze snímku pokusu (MOD-033): u výsledků nad různými verzemi název z
+   * nejnovějšího snímku, ve kterém oblast byla; `null` = snímek oblast nezná.
    * @nullable
    */
   areaName: string | null;
@@ -1479,9 +1474,8 @@ export type OrderingQuestion = QuestionBase & {
 
 /**
  * Otázka na oblast textury publikovaného modelu (R43): `modelId` je id entity modelu, `textureId` je
- * `Texture.id` textury toho modelu. Správná oblast je v klíči (`areaColor`). **Po v1, implementuje PV-6**
- * ([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048): `textureId` je trvalé id textury a klíč odkazuje na trvalé
- * `areaId`, takže změna jen barvy nebo názvu oblasti otázku nerozbije.
+ * `Texture.id` (trvalé id) textury toho modelu. Správná oblast je v klíči jako trvalé `areaId`
+ * ([ADR 0009](../adr/0009-po-v1.md) R88, QZ-048), takže změna jen barvy nebo názvu oblasti otázku nerozbije.
  */
 export type TextureClickQuestion = QuestionBase & {
   type: 'TEXTURE_CLICK';
@@ -1629,18 +1623,13 @@ export const TextureClickQuestionWithKeyType = {
 } as const;
 
 /**
- * Správná oblast textury určená barvou z CSV oblastí (QZ-024, R43); musí být oblastí textury otázky. **Po v1,
- * implementuje PV-6** (R88, QZ-048): oblast určuje trvalé `areaId` místo `areaColor`; PV-6 `areaColor` odebere
- * a `areaId` udělá povinným (D8, bez migrace).
+ * Správná oblast textury otázky určená trvalým `areaId` (QZ-024, R43; po v1 [ADR 0009](../adr/0009-po-v1.md)
+ * R88, QZ-048): musí být oblastí textury otázky v aktuální verzi modelu. Změna jen barvy nebo názvu oblasti klíč
+ * nerozbije (automatické přepojení); odebraná oblast je nález `AREA_NOT_FOUND`.
  */
 export interface TextureClickAnswerKey {
   type: 'TEXTURE_CLICK';
-  /**
-   * Barva oblasti (`#RRGGBB`), porovnává se bez ohledu na velikost písmen (ASM-036).
-   * @pattern ^#[0-9A-Fa-f]{6}$
-   */
-  areaColor: string;
-  areaId?: Id;
+  areaId: Id;
 }
 
 export type TextureClickQuestionWithKey = TextureClickQuestion & {

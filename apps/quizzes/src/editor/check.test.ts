@@ -3,7 +3,8 @@ import type { ModelCheckRef } from '@mish/quiz-core';
 import { blocking, checkDraft, focusCandidates, questionOf, serverFindings, type ModelStatus } from './check';
 import { createQuestion, emptyDraft, type Draft, type DraftQuestion } from './draft';
 
-const ready = (published: boolean, areas: Record<string, string[]> = { t1: ['#ff0000'] }): ModelStatus => ({
+const AREA = { areaId: 'a-red', color: '#ff0000', name: 'Hlavice' };
+const ready = (published: boolean, areas: ModelCheckRef['areas'] = { t1: [AREA] }): ModelStatus => ({
   status: 'ready',
   ref: { published, areas } satisfies ModelCheckRef,
 });
@@ -26,7 +27,7 @@ function valid(): Draft {
   };
 }
 
-function withTexture(areaColor = '#ff0000'): Draft {
+function withTexture(areaId = 'a-red'): Draft {
   const t = createQuestion('TEXTURE_CLICK');
   if (t.type !== 'TEXTURE_CLICK') throw new Error('type');
   const base = valid();
@@ -34,7 +35,7 @@ function withTexture(areaColor = '#ff0000'): Draft {
     ...base,
     questions: [
       ...base.questions,
-      { ...t, text: 'Označte hlavici', modelId: 'm1', textureId: 't1', areaColor } as DraftQuestion,
+      { ...t, text: 'Označte hlavici', modelId: 'm1', textureId: 't1', areaId } as DraftQuestion,
     ],
   };
 }
@@ -118,16 +119,16 @@ describe('references to models (R43): saving a draft needs the model, publishing
   });
 
   it('R43: an area that is not in the texture blocks publishing (AREA_NOT_FOUND at the key)', () => {
-    const found = run(withTexture('#00ff00'), [['m1', ready(true)]]).findings;
+    const found = run(withTexture('a-green'), [['m1', ready(true)]]).findings;
     expect(found.map((f) => [f.pointer, f.code, f.blocks])).toEqual([
-      ['/questions/1/key/areaColor', 'AREA_NOT_FOUND', 'publish'],
+      ['/questions/1/key/areaId', 'AREA_NOT_FOUND', 'publish'],
     ]);
   });
 
   it('a model that is gone, or a texture it no longer has, blocks saving', () => {
     const gone = run(withTexture(), [['m1', { status: 'missing' }]]).findings;
     expect(gone.map((f) => [f.code, f.blocks])).toEqual([['MODEL_NOT_FOUND', 'save']]);
-    const noTexture = run(withTexture(), [['m1', ready(true, { other: ['#ff0000'] })]]).findings;
+    const noTexture = run(withTexture(), [['m1', ready(true, { other: [AREA] })]]).findings;
     expect(noTexture.map((f) => [f.code, f.blocks])).toEqual([['TEXTURE_NOT_FOUND', 'save']]);
   });
 

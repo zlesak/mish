@@ -17,6 +17,7 @@ import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import links from '../common/links.module.css';
 import { hrefs, SUBCHAPTER_PARAM } from '../routes';
+import { areaColorOf, shownAreaColor } from './areaColor';
 import { ChangeOwner } from './ChangeOwner';
 import NextInCourse from './NextInCourse';
 import { Scene } from './Scene';
@@ -250,15 +251,17 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const found = useChapterSearch(articleRef, current, reveal, areas);
   const search = found.query;
 
-  const isAreaAvailable = useCallback(
-    (area: AreaRef) =>
-      area.modelId === step.modelId &&
-      areas.some((a) => a.textureId === area.textureId && a.color.toLowerCase() === area.color.toLowerCase()),
-    [areas, step.modelId],
+  // CH-037: the link names the area by id; its colour comes from the served model's areas.
+  const areaColor = useCallback(
+    (area: AreaRef) => shownAreaColor(models.data, { modelId: step.modelId, areas }, area),
+    [areas, models.data, step.modelId],
   );
   const onAreaSelect = useCallback(
-    (area: AreaRef) => viewerRef.current?.highlightArea(area.modelId, area.textureId, area.color),
-    [],
+    (area: AreaRef) => {
+      const color = areaColorOf(models.data, area);
+      if (color !== null) viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
+    },
+    [models.data],
   );
 
   const query = searchQuery(search);
@@ -452,7 +455,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
                       content={{ blocks: s.blocks }}
                       renderImage={renderChapterImage}
                       onNavigate={openInternalLink}
-                      isAreaAvailable={isAreaAvailable}
+                      areaColor={areaColor}
                       onAreaSelect={onAreaSelect}
                     />
                   </section>

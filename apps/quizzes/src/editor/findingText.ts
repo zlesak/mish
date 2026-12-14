@@ -91,8 +91,8 @@ export function findingText(t: TFunction<'quiz-editor'>, finding: Pick<EditorFin
       return t('quiz-editor:findings.TEXTURE_REF_MISSING', p);
     case 'TEXTURE_AREA_MISSING':
       return t('quiz-editor:findings.TEXTURE_AREA_MISSING', p);
-    case 'AREA_COLOR_INVALID':
-      return t('quiz-editor:findings.AREA_COLOR_INVALID', p);
+    case 'AREA_ID_INVALID':
+      return t('quiz-editor:findings.AREA_ID_INVALID', p);
     case 'MODEL_NOT_FOUND':
       return t('quiz-editor:findings.MODEL_NOT_FOUND', p);
     case 'TEXTURE_NOT_FOUND':
@@ -149,7 +149,7 @@ export const FINDING_CODES: readonly string[] = [
   'OPEN_EXACT_MATCH_MISSING',
   'TEXTURE_REF_MISSING',
   'TEXTURE_AREA_MISSING',
-  'AREA_COLOR_INVALID',
+  'AREA_ID_INVALID',
   'MODEL_NOT_FOUND',
   'TEXTURE_NOT_FOUND',
   'MODEL_NOT_PUBLISHED',

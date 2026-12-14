@@ -14,12 +14,12 @@ import {
   type CheckContext,
 } from './index.js';
 
-const areas: AreaIndex = { skull: { tex1: ['#ff0000', '#00ff00'] } };
+const areas: AreaIndex = { skull: { tex1: ['a-red', 'a-green'] } };
 /** A chapter that passes the check: one subchapter with a model and text, everything described. */
 const clean = (): ChapterContent =>
   doc(
     h('s1', 1, 'Lebka'),
-    p('p1', `Čelní kost je ${area('skull', 'tex1', '#ff0000', 'červená oblast')}.`),
+    p('p1', `Čelní kost je ${area('skull', 'tex1', 'a-red', 'červená oblast')}.`),
     img('i1', 'Lebka zepředu'),
     table('t1'),
     h('s1a', 2, 'Detail'),
@@ -69,9 +69,9 @@ describe('checkChapter (#49)', () => {
   it('AREA_LINK_MISSING: link to an area, texture or model the chapter does not have', () => {
     const content = doc(
       h('s1', 1, 'Lebka'),
-      p('p1', area('skull', 'tex1', '#0000ff', 'modrá')),
-      p('p2', area('skull', 'texX', '#ff0000', 'jiná textura')),
-      p('p3', area('femur', 'tex1', '#ff0000', 'jiný model')),
+      p('p1', area('skull', 'tex1', 'a-gone', 'modrá')),
+      p('p2', area('skull', 'texX', 'a-red', 'jiná textura')),
+      p('p3', area('femur', 'tex1', 'a-red', 'jiný model')),
     );
     expect(checkChapter(content, ctx()).filter((f) => f.code === 'AREA_LINK_MISSING')).toEqual([
       { severity: 'error', code: 'AREA_LINK_MISSING', blockId: 'p1', params: { text: 'modrá', modelId: 'skull' } },
@@ -87,7 +87,7 @@ describe('checkChapter (#49)', () => {
   });
 
   it('AREA_LINK_MISSING: found in lists, tables, quotes and captions too', () => {
-    const missing = area('skull', 'tex1', '#123456', 'x');
+    const missing = area('skull', 'tex1', 'a-gone', 'x');
     const content = doc(
       h('s1', 1, 'Lebka'),
       {
@@ -118,7 +118,7 @@ describe('checkChapter (#49)', () => {
     expect(found(`${link('zde')}${link('zde')}`)).toEqual(['zde']);
     expect(found(link('Atlas kostí lebky'))).toEqual([]);
     expect(found('<a href="https://example.org"></a>')).toEqual([]);
-    expect(found(area('skull', 'tex1', '#ff0000', 'tady'))).toEqual(['tady']);
+    expect(found(area('skull', 'tex1', 'a-red', 'tady'))).toEqual(['tady']);
   });
 
   it('IMAGE_ALT_MISSING: image without text for a screen reader', () => {

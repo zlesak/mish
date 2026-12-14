@@ -15,7 +15,7 @@ import type { Editor } from '@tiptap/core';
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const area =
-  '<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="#ff0000">chocholík</mark>';
+  '<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-choch">chocholík</mark>';
 const sample: ChapterContent = {
   blocks: [
     { id: 'h1a', type: 'header', data: { text: 'Hlavice', level: 1 } },

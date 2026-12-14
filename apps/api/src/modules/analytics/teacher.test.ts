@@ -315,10 +315,11 @@ describe('getModelProblemAreas (AN-028)', () => {
     http()
       .get(`/api/analytics/models/${id}/problem-areas`)
       .set(await who);
-  const RED = '#ca1a1a';
-  const GREEN = '#00ff00';
-  const BLUE = '#0000ff';
-  /** One `completed` record of a quiz with texture answers: [questionId, key colour, outcome]. */
+  // The key token is the area's stable id (ADR 0009 R88, AN-065).
+  const RED = 'area-red';
+  const GREEN = 'area-green';
+  const BLUE = 'area-blue';
+  /** One `completed` record of a quiz with texture answers: [questionId, key area id, outcome]. */
   const completed = (
     k: string,
     quizId: string,
@@ -330,11 +331,11 @@ describe('getModelProblemAreas (AN-028)', () => {
     r: {
       completion: 'submitted' as const,
       score: 0.5,
-      q: answers.map(([id, color, o]) => ({
+      q: answers.map(([id, areaId, o]) => ({
         id,
         o,
-        key: [color],
-        ...(o === 'unanswered' ? {} : { resp: [o === 'correct' ? color : BLUE] }),
+        key: [areaId],
+        ...(o === 'unanswered' ? {} : { resp: [o === 'correct' ? areaId : BLUE] }),
       })),
     },
     c: ctx({ quizId, attempt: 1 }),
@@ -379,8 +380,8 @@ describe('getModelProblemAreas (AN-028)', () => {
       modelId: 'm1',
       quizCount: 1,
       areas: [
-        { color: RED, areaName: 'Lalok', answerCount: 4, errorShare: 0.75 },
-        { color: GREEN, areaName: 'Krk', answerCount: 2, errorShare: 0.5 },
+        { areaId: RED, areaName: 'Lalok', answerCount: 4, errorShare: 0.75 },
+        { areaId: GREEN, areaName: 'Krk', answerCount: 2, errorShare: 0.5 },
       ],
     });
   });
@@ -392,28 +393,33 @@ describe('getModelProblemAreas (AN-028)', () => {
       completed(key(3), 'qd', [['d-red', RED, 'incorrect']]),
     ]);
     const res = await areas();
-    expect(res.body.areas).toEqual([{ color: RED, areaName: 'Lalok', answerCount: 1, errorShare: 0 }]);
+    expect(res.body.areas).toEqual([{ areaId: RED, areaName: 'Lalok', answerCount: 1, errorShare: 0 }]);
     expect(res.body.quizCount).toBe(1);
     sources.models.set('m1', 'dana');
     const danas = await areas(dana());
-    expect(danas.body.areas).toEqual([{ color: RED, areaName: 'Lalok', answerCount: 2, errorShare: 1 }]);
+    expect(danas.body.areas).toEqual([{ areaId: RED, areaName: 'Lalok', answerCount: 2, errorShare: 1 }]);
   });
 
-  it('only questions the quiz has over this model count; a colour the model no longer has is named null', async () => {
+  it('only questions the quiz has over this model count; an area the model no longer has is named null', async () => {
     await seed([
       completed(key(1), 'qa', [
         ['a-red', RED, 'incorrect'],
         ['not-this-model', GREEN, 'incorrect'],
       ]),
-      completed(key(2), 'qa', [['a-old', '#123456', 'incorrect']]),
+      completed(key(2), 'qa', [['a-old', 'area-gone', 'incorrect']]),
       // a question of the owner's OTHER quiz inside this quiz's statement: the pair (quiz, question) is not a texture question
       completed(key(3), 'qa', [['b-only', RED, 'incorrect']]),
     ]);
     const res = await areas();
     expect(res.body.areas).toEqual([
-      { color: '#123456', areaName: null, answerCount: 1, errorShare: 1 },
-      { color: RED, areaName: 'Lalok', answerCount: 1, errorShare: 1 },
+      { areaId: 'area-gone', areaName: null, answerCount: 1, errorShare: 1 },
+      { areaId: RED, areaName: 'Lalok', answerCount: 1, errorShare: 1 },
     ]);
+  });
+
+  it('AN-065: a key token that is no area id (a colour) does not count', async () => {
+    await seed([completed(key(1), 'qa', [['a-red', '#ca1a1a', 'incorrect']])]);
+    expect((await areas()).body.areas).toEqual([]);
   });
 
   it('a model nobody was asked about has no areas and no quizzes', async () => {
@@ -426,7 +432,7 @@ describe('getModelProblemAreas (AN-028)', () => {
       completed(key(2), 'qa', [['a-red', RED, 'correct']]),
     ]);
     await objection(key(1));
-    expect((await areas()).body.areas).toEqual([{ color: RED, areaName: 'Lalok', answerCount: 1, errorShare: 0 }]);
+    expect((await areas()).body.areas).toEqual([{ areaId: RED, areaName: 'Lalok', answerCount: 1, errorShare: 0 }]);
   });
 
   it('R77/S7: no pseudonym in the response', async () => {

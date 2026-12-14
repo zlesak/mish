@@ -40,7 +40,7 @@ export type DraftQuestion = QuestionBase &
         extraRight: DraftItem[];
       }
     | { type: 'ORDERING'; items: DraftItem[] }
-    | { type: 'TEXTURE_CLICK'; modelId: string; textureId: string; areaColor: string }
+    | { type: 'TEXTURE_CLICK'; modelId: string; textureId: string; areaId: string }
   );
 
 export interface Draft {
@@ -91,7 +91,7 @@ function fromCore(q: QuestionInput): DraftQuestion {
     case 'ORDERING':
       return { ...base, type: q.type, items: q.items.map(toItem) };
     case 'TEXTURE_CLICK':
-      return { ...base, type: q.type, modelId: '', textureId: '', areaColor: '' };
+      return { ...base, type: q.type, modelId: '', textureId: '', areaId: '' };
   }
 }
 
@@ -153,7 +153,7 @@ function fromStored(q: QuestionWithKey): DraftQuestion {
       return { ...base, type: q.type, items: [...ordered, ...rest].map(fromItem) };
     }
     case 'TEXTURE_CLICK':
-      return { ...base, type: q.type, modelId: q.modelId, textureId: q.textureId, areaColor: q.key.areaColor };
+      return { ...base, type: q.type, modelId: q.modelId, textureId: q.textureId, areaId: q.key.areaId };
   }
 }
 
@@ -241,7 +241,7 @@ function questionInput(q: DraftQuestion): QuestionWithKey {
         type: q.type,
         modelId: q.modelId,
         textureId: q.textureId,
-        key: { type: 'TEXTURE_CLICK', areaColor: q.areaColor },
+        key: { type: 'TEXTURE_CLICK', areaId: q.areaId },
       };
   }
 }

@@ -19,6 +19,8 @@
 # 11. (ADR 0007) x-mish-status marks a contract described ahead and has only the value planned: a typo `plannned`.
 # 12. (ADR 0008 R76, DEVCR-AN-1 M3) an area name the student should have picked is the key in his terms: WeakSpot gains
 #     an `areaHint` holding LearningArea without the R47 reveal, which getMyLearningSummary then returns.
+# 13. (ADR 0009 R88, R50) the texture key is an area id: a texture question's letters gain `areaId` – caught by name
+#     now that TextureClickAnswerKey no longer has a property called areaColor.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -225,3 +227,10 @@ mutant 'an unknown x-mish-status' course.yaml \
 mutant 'an area name outside the R47 reveal' analytics.yaml \
   's/(\n    WeakSpot:\n(?:.*\n)*?      properties:\n)/$1        areaHint:\n          \$ref: \x27#\/components\/schemas\/LearningArea\x27\n/' \
   mish-student-no-answer-key 'getMyLearningSummary.*schema marked x-mish-answer-key'
+
+# --- 13: stable area ids (ADR 0009 R88, ASM-068, R50) ---------------------------------------------------------------
+# The texture key is an area id since PV-6: once `areaColor` left TextureClickAnswerKey, the name net must still catch
+# an `areaId` that reaches a student's attempt (the letter → area mapping is the key in the student's terms).
+mutant 'areaId in the letters of a texture question' assessment.yaml \
+  's/(\n                  letter:\n                    \$ref: \x27#\/components\/schemas\/AreaLetter\x27\n)/$1                  areaId:\n                    type: string\n/' \
+  mish-student-no-answer-key 'property "areaId"'

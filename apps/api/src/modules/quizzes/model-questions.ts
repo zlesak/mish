@@ -9,7 +9,7 @@ export const MODEL_QUIZZES_LIMIT = 1000;
 
 /**
  * The `models` port ModelQuizQuestions (MOD-019, R63): the texture questions over a model, from the quizzes' own
- * collection (index `modelIds`). The answer key (`areaColor`) stays in server memory: `models` only compares it with
+ * collection (index `modelIds`). The answer key (`areaId`) stays in server memory: `models` only compares it with
  * the areas and returns question numbers.
  */
 @Injectable()
@@ -31,7 +31,7 @@ export class ModelQuizQuestionsImpl extends ModelQuizQuestions {
       name: doc.name,
       questions: doc.questions.flatMap((q, i) =>
         q.type === 'TEXTURE_CLICK' && q.modelId === modelId
-          ? [{ questionId: q.questionId, number: i + 1, textureId: q.textureId, areaColor: q.key.areaColor }]
+          ? [{ questionId: q.questionId, number: i + 1, textureId: q.textureId, areaId: q.key.areaId }]
           : [],
       ),
     }));

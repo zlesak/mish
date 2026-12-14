@@ -33,6 +33,17 @@ export const allModelFiles = () => [
   modelFiles.areasTexture(),
   modelFiles.areasCsv(),
 ];
+/**
+ * The same model with the areas texture and its CSV under another file name: textures pair by file name across a
+ * replacement (ADR 0009 R88, MOD-030), so this one is a new texture and a question on the old one loses it (the
+ * impact dialog's case, MOD-019).
+ */
+export const renamedAreasModelFiles = () => [
+  modelFiles.obj(),
+  modelFiles.mainTexture(),
+  { ...modelFiles.areasTexture(), name: 'koule-oblasti-nova.jpg' },
+  { ...modelFiles.areasCsv(), name: 'koule-oblasti-nova.csv' },
+];
 /** Area names of koule-oblasti.csv. */
 export const AREAS = ['Severní pól', 'Rovník', 'Jižní pól'] as const;
 

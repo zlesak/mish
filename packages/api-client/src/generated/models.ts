@@ -96,7 +96,11 @@ export interface QuickTexture {
  * oblast spáruje (stejná barva, jinak jednoznačně stejný název, MOD-030).
  */
 export interface TextureArea {
-  areaId: Id;
+  /**
+   * Trvalé id oblasti přidělené serverem (MOD-030).
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  areaId: string;
   /**
    * Barva oblasti v masce textury (z CSV, malá písmena).
    * @pattern ^#[0-9a-fA-F]{6}$
@@ -116,8 +120,8 @@ export type Texture = QuickTexture & {
    */
   csvContent?: string | null;
   /**
-   * **Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v
-   * `csvContent`, které zůstává pro prohlížeč). Do implementace chybí.
+   * Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro
+   * prohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).
    * @maxItems 1000
    */
   areas?: TextureArea[];
@@ -457,7 +461,7 @@ export interface ModelUpdate {
   /** **Po v1, implementuje PV-14** (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. */
   orientation?: ModelOrientation | null;
   /**
-   * **Po v1, implementuje PV-6** (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada
+   * Po v1 (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada
    * odebrala (`ModelImpact.removed`), k oblastem nové verze téže textury (`ModelImpact.added`). Cílová oblast
    * převezme `fromAreaId`, takže otázky a odkazy na ni zůstanou platné; přiřazení přepíše automatické
    * párování jen u odebraných oblastí.
@@ -477,8 +481,7 @@ export interface ModelImpactInput {
 
 /**
  * Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;
- * `AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí (po v1, PV-6: oblast nemá pár podle
- * barvy ani jednoznačného názvu, R88).
+ * `AREA_REMOVED` = textura zůstala, ale oblast v ní nemá pár (podle barvy ani jednoznačného názvu, R88).
  */
 export type ModelImpactReason = (typeof ModelImpactReason)[keyof typeof ModelImpactReason];
 
@@ -556,7 +559,7 @@ export type ModelImpactAddedItem = {
 /**
  * Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění
  * otázek a bez barev oblastí otázek (klíč odpovědí kvízu).
- * Po v1 (PV-6) navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba
+ * Po v1 navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba
  * otázky na oblast – klíč cizího kvízu (Q16) z nich nevyčte víc, než kolik ví z toho, co sám v CSV změnil.
  */
 export interface ModelImpact {
@@ -565,23 +568,23 @@ export interface ModelImpact {
   /** @maxItems 200 */
   chapters: ModelImpactChaptersItem[];
   /**
-   * **Po v1, implementuje PV-6** (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId`
-   * v nové verzi, změnila se jen barva, název nebo soubor textury. Do implementace chybí.
+   * Po v1 (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId` v nové verzi, změnila
+   * se jen barva, název nebo soubor textury.
    * @maxItems 1000
    */
-  relinked?: ModelImpactRelinkedItem[];
+  relinked: ModelImpactRelinkedItem[];
   /**
-   * **Po v1, implementuje PV-6** (R88, MOD-032). Oblasti současné verze bez páru v nové verzi; otázky a
-   * odkazy na ně hlásí `quizzes` a `chapters`. Do implementace chybí.
+   * Po v1 (R88, MOD-032). Oblasti současné verze bez páru v nové verzi (i oblasti odebraných textur); otázky
+   * a odkazy na ně hlásí `quizzes` a `chapters`.
    * @maxItems 1000
    */
-  removed?: ModelImpactRemovedItem[];
+  removed: ModelImpactRemovedItem[];
   /**
-   * **Po v1, implementuje PV-6** (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi),
-   * cíle ručního přiřazení (`AreaMapping.toColor`). Do implementace chybí.
+   * Po v1 (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi), cíle ručního
+   * přiřazení (`AreaMapping.toColor`).
    * @maxItems 1000
    */
-  added?: ModelImpactAddedItem[];
+  added: ModelImpactAddedItem[];
 }
 
 export type ModelUsageChaptersItem = {
@@ -1856,7 +1859,7 @@ export const getUpdateModelUrl = (modelId: string) => {
  * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  *
- * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (implementuje PV-6, R88, MOD-031) ručně přiřadí
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
  * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
  * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
  * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
@@ -1928,7 +1931,7 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  *
- * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (implementuje PV-6, R88, MOD-031) ručně přiřadí
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
  * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
  * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
  * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
@@ -2597,12 +2600,10 @@ export const getPreviewModelImpactUrl = (modelId: string) => {
  *
  * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
  * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
- * na zpracování náhrady se nečeká. Id textury je id jejího souboru a náhrada vždy nahrává nové soubory, proto
- * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
- * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
+ * na zpracování náhrady se nečeká. Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
  * nefungovaly.
  *
- * **Po v1, implementuje PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
+ * **Po v1** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
  * trvalá id a náhled je páruje (textura: hlavní ↔ hlavní, ostatní podle názvu souboru; oblast: stejná barva →
  * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
  * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
@@ -2680,12 +2681,10 @@ export type PreviewModelImpactMutationVariables = { modelId: string; data: Model
  *
  * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
  * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
- * na zpracování náhrady se nečeká. Id textury je id jejího souboru a náhrada vždy nahrává nové soubory, proto
- * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
- * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
+ * na zpracování náhrady se nečeká. Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
  * nefungovaly.
  *
- * **Po v1, implementuje PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
+ * **Po v1** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
  * trvalá id a náhled je páruje (textura: hlavní ↔ hlavní, ostatní podle názvu souboru; oblast: stejná barva →
  * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
  * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti

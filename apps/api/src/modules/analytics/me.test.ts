@@ -40,10 +40,11 @@ const TEST_KEY = 'mish-test-learner-key-0000000000000000';
 const keyOf = (sub: string): string => learnerKey(sub, TEST_KEY);
 /** Canary: an area name must reach a student only through the R47 gate. */
 const CANARY = 'KANAREK-OBLAST';
-const RED = '#ca1a1a';
-const BLUE = '#0000ff';
-const GREEN = '#00ff00';
-const GONE = '#123456';
+// The key token of a texture question is the area's stable id (ADR 0009 R88, AN-065).
+const RED = 'area-red';
+const BLUE = 'area-blue';
+const GREEN = 'area-green';
+const GONE = 'area-gone';
 
 class FakeSources extends StudentAnalyticsSources {
   counts = { inProgress: 0, completed: 0 };
@@ -499,17 +500,21 @@ describe('AN-032 (R47, S8): an area is named only for a result that may show the
     expect((await summary()).body.weakSpots[0]).not.toHaveProperty('areas');
   });
 
-  it('AN-032: a question that is not a texture question of the result, a non-colour key or a repeated area adds nothing', async () => {
+  it('AN-032: a question that is not a texture question of the result, a key that is no area id or a repeated area adds nothing', async () => {
     await completed('bart', 'qz1', 0.4, {
       q: [
         { id: 'qd', o: 'incorrect', key: ['o1-2'] },
         { id: 'qa', o: 'incorrect', key: [RED] },
         { id: 'qa2', o: 'incorrect', key: [RED] },
+        // a colour token (a statement from before PV-6) is not an area id: never looked up
+        { id: 'qa3', o: 'incorrect', key: ['#ca1a1a'] },
       ],
     });
+    sources.names.get('m1/t1')!.set('#ca1a1a', 'Barva');
     sources.revealed.set('qz1', [
       { questionId: 'qa', modelId: 'm1', textureId: 't1' },
       { questionId: 'qa2', modelId: 'm1', textureId: 't1' },
+      { questionId: 'qa3', modelId: 'm1', textureId: 't1' },
     ]);
     expect((await summary()).body.weakSpots[0].areas).toEqual([
       { modelId: 'm1', modelName: 'Model mozku', areaName: CANARY },

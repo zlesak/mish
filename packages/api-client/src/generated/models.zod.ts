@@ -1256,9 +1256,7 @@ export const listModelsByIdsResponseTwoMainTextureOneOneIdRegExp = new RegExp('^
 export const listModelsByIdsResponseTwoMainTextureOneOneTextureFileIdMax = 64;
 
 export const listModelsByIdsResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listModelsByIdsResponseTwoMainTextureOneTwoAreasItemAreaIdMax = 64;
-
-export const listModelsByIdsResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const listModelsByIdsResponseTwoMainTextureOneTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const listModelsByIdsResponseTwoMainTextureOneTwoAreasMax = 1000;
 
@@ -1268,9 +1266,7 @@ export const listModelsByIdsResponseTwoOtherTexturesItemOneIdRegExp = new RegExp
 export const listModelsByIdsResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
 
 export const listModelsByIdsResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax = 64;
-
-export const listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const listModelsByIdsResponseTwoOtherTexturesItemTwoAreasMax = 1000;
 
@@ -1491,12 +1487,8 @@ export const ListModelsByIdsResponseItem = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(listModelsByIdsResponseTwoMainTextureOneTwoAreasItemAreaIdMax)
                           .regex(listModelsByIdsResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(listModelsByIdsResponseTwoMainTextureOneTwoAreasItemColorRegExp)
@@ -1510,7 +1502,7 @@ export const ListModelsByIdsResponseItem = zod
                   .max(listModelsByIdsResponseTwoMainTextureOneTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -1562,12 +1554,8 @@ export const ListModelsByIdsResponseItem = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax)
                           .regex(listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(listModelsByIdsResponseTwoOtherTexturesItemTwoAreasItemColorRegExp)
@@ -1581,7 +1569,7 @@ export const ListModelsByIdsResponseItem = zod
                   .max(listModelsByIdsResponseTwoOtherTexturesItemTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -1631,9 +1619,7 @@ export const getModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z
 export const getModelResponseTwoMainTextureOneOneTextureFileIdMax = 64;
 
 export const getModelResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseTwoMainTextureOneTwoAreasItemAreaIdMax = 64;
-
-export const getModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getModelResponseTwoMainTextureOneTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getModelResponseTwoMainTextureOneTwoAreasMax = 1000;
 
@@ -1643,9 +1629,7 @@ export const getModelResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^[A-Z
 export const getModelResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
 
 export const getModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax = 64;
-
-export const getModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getModelResponseTwoOtherTexturesItemTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const getModelResponseTwoOtherTexturesItemTwoAreasMax = 1000;
 
@@ -1866,12 +1850,8 @@ export const GetModelResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(getModelResponseTwoMainTextureOneTwoAreasItemAreaIdMax)
                           .regex(getModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(getModelResponseTwoMainTextureOneTwoAreasItemColorRegExp)
@@ -1885,7 +1865,7 @@ export const GetModelResponse = zod
                   .max(getModelResponseTwoMainTextureOneTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -1937,12 +1917,8 @@ export const GetModelResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(getModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax)
                           .regex(getModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(getModelResponseTwoOtherTexturesItemTwoAreasItemColorRegExp)
@@ -1956,7 +1932,7 @@ export const GetModelResponse = zod
                   .max(getModelResponseTwoOtherTexturesItemTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -1986,7 +1962,7 @@ export const GetModelResponse = zod
  * modelu, jen staršího stromu nebo převedený GLB → `422 UPLOAD_UNKNOWN`.
  * Povinný `Idempotency-Key`.
  *
- * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (implementuje PV-6, R88, MOD-031) ručně přiřadí
+ * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
  * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
  * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
  * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
@@ -2111,7 +2087,7 @@ export const UpdateModelBody = zod
       .max(updateModelBodyAreaMappingMax)
       .optional()
       .describe(
-        '**Po v1, implementuje PV-6** (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada\nodebrala (`ModelImpact.removed`), k oblastem nové verze téže textury (`ModelImpact.added`). Cílová oblast\npřevezme `fromAreaId`, takže otázky a odkazy na ni zůstanou platné; přiřazení přepíše automatické\npárování jen u odebraných oblastí.\n',
+        'Po v1 (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada\nodebrala (`ModelImpact.removed`), k oblastem nové verze téže textury (`ModelImpact.added`). Cílová oblast\npřevezme `fromAreaId`, takže otázky a odkazy na ni zůstanou platné; přiřazení přepíše automatické\npárování jen u odebraných oblastí.\n',
       ),
     version: zod
       .int()
@@ -2831,9 +2807,7 @@ export const publishModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-
 export const publishModelResponseTwoMainTextureOneOneTextureFileIdMax = 64;
 
 export const publishModelResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const publishModelResponseTwoMainTextureOneTwoAreasItemAreaIdMax = 64;
-
-export const publishModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const publishModelResponseTwoMainTextureOneTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const publishModelResponseTwoMainTextureOneTwoAreasMax = 1000;
 
@@ -2843,9 +2817,7 @@ export const publishModelResponseTwoOtherTexturesItemOneIdRegExp = new RegExp('^
 export const publishModelResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
 
 export const publishModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const publishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax = 64;
-
-export const publishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const publishModelResponseTwoOtherTexturesItemTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const publishModelResponseTwoOtherTexturesItemTwoAreasMax = 1000;
 
@@ -3066,12 +3038,8 @@ export const PublishModelResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(publishModelResponseTwoMainTextureOneTwoAreasItemAreaIdMax)
                           .regex(publishModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(publishModelResponseTwoMainTextureOneTwoAreasItemColorRegExp)
@@ -3085,7 +3053,7 @@ export const PublishModelResponse = zod
                   .max(publishModelResponseTwoMainTextureOneTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -3137,12 +3105,8 @@ export const PublishModelResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(publishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax)
                           .regex(publishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(publishModelResponseTwoOtherTexturesItemTwoAreasItemColorRegExp)
@@ -3156,7 +3120,7 @@ export const PublishModelResponse = zod
                   .max(publishModelResponseTwoOtherTexturesItemTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -3222,9 +3186,7 @@ export const unpublishModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[
 export const unpublishModelResponseTwoMainTextureOneOneTextureFileIdMax = 64;
 
 export const unpublishModelResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const unpublishModelResponseTwoMainTextureOneTwoAreasItemAreaIdMax = 64;
-
-export const unpublishModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const unpublishModelResponseTwoMainTextureOneTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const unpublishModelResponseTwoMainTextureOneTwoAreasMax = 1000;
 
@@ -3234,9 +3196,7 @@ export const unpublishModelResponseTwoOtherTexturesItemOneIdRegExp = new RegExp(
 export const unpublishModelResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
 
 export const unpublishModelResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const unpublishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax = 64;
-
-export const unpublishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const unpublishModelResponseTwoOtherTexturesItemTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const unpublishModelResponseTwoOtherTexturesItemTwoAreasMax = 1000;
 
@@ -3457,12 +3417,8 @@ export const UnpublishModelResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(unpublishModelResponseTwoMainTextureOneTwoAreasItemAreaIdMax)
                           .regex(unpublishModelResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(unpublishModelResponseTwoMainTextureOneTwoAreasItemColorRegExp)
@@ -3476,7 +3432,7 @@ export const UnpublishModelResponse = zod
                   .max(unpublishModelResponseTwoMainTextureOneTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -3528,12 +3484,8 @@ export const UnpublishModelResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(unpublishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax)
                           .regex(unpublishModelResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(unpublishModelResponseTwoOtherTexturesItemTwoAreasItemColorRegExp)
@@ -3547,7 +3499,7 @@ export const UnpublishModelResponse = zod
                   .max(unpublishModelResponseTwoOtherTexturesItemTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -3622,9 +3574,7 @@ export const changeModelOwnerResponseTwoMainTextureOneOneIdRegExp = new RegExp('
 export const changeModelOwnerResponseTwoMainTextureOneOneTextureFileIdMax = 64;
 
 export const changeModelOwnerResponseTwoMainTextureOneOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const changeModelOwnerResponseTwoMainTextureOneTwoAreasItemAreaIdMax = 64;
-
-export const changeModelOwnerResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const changeModelOwnerResponseTwoMainTextureOneTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const changeModelOwnerResponseTwoMainTextureOneTwoAreasMax = 1000;
 
@@ -3634,9 +3584,7 @@ export const changeModelOwnerResponseTwoOtherTexturesItemOneIdRegExp = new RegEx
 export const changeModelOwnerResponseTwoOtherTexturesItemOneTextureFileIdMax = 64;
 
 export const changeModelOwnerResponseTwoOtherTexturesItemOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax = 64;
-
-export const changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
 export const changeModelOwnerResponseTwoOtherTexturesItemTwoAreasMax = 1000;
 
@@ -3857,12 +3805,8 @@ export const ChangeModelOwnerResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(changeModelOwnerResponseTwoMainTextureOneTwoAreasItemAreaIdMax)
                           .regex(changeModelOwnerResponseTwoMainTextureOneTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(changeModelOwnerResponseTwoMainTextureOneTwoAreasItemColorRegExp)
@@ -3876,7 +3820,7 @@ export const ChangeModelOwnerResponse = zod
                   .max(changeModelOwnerResponseTwoMainTextureOneTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -3928,12 +3872,8 @@ export const ChangeModelOwnerResponse = zod
                       .object({
                         areaId: zod
                           .string()
-                          .min(1)
-                          .max(changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemAreaIdMax)
                           .regex(changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemAreaIdRegExp)
-                          .describe(
-                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                          ),
+                          .describe('Trvalé id oblasti přidělené serverem (MOD-030).'),
                         color: zod
                           .string()
                           .regex(changeModelOwnerResponseTwoOtherTexturesItemTwoAreasItemColorRegExp)
@@ -3947,7 +3887,7 @@ export const ChangeModelOwnerResponse = zod
                   .max(changeModelOwnerResponseTwoOtherTexturesItemTwoAreasMax)
                   .optional()
                   .describe(
-                    '**Po v1, implementuje PV-6** (R88, MOD-030). Oblasti textury s trvalým `areaId` (stejné oblasti jako v\n`csvContent`, které zůstává pro prohlížeč). Do implementace chybí.\n',
+                    'Po v1 (R88, MOD-030): oblasti textury s trvalým `areaId` (oblasti `csvContent`, které zůstává pro\nprohlížeč, jedna za barvu – první řádek barvy platí). Hlavní textura je obvykle bez oblastí (FILE-012).\n',
                   ),
               }),
             )
@@ -4058,12 +3998,10 @@ export const GetModelUsageResponse = zod
  *
  * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
  * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
- * na zpracování náhrady se nečeká. Id textury je id jejího souboru a náhrada vždy nahrává nové soubory, proto
- * dnes **každá** náhrada souborů ohlásí všechny otázky na texturu modelu jako `TEXTURE_REMOVED` (trvalá id
- * oblastí jsou samostatná issue, R63). Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
+ * na zpracování náhrady se nečeká. Hlásí se jen otázky a odkazy, které teď fungují a po náhradě by
  * nefungovaly.
  *
- * **Po v1, implementuje PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
+ * **Po v1** ([ADR 0009](../adr/0009-po-v1.md) R88, MOD-030, MOD-032): textury a oblasti mají
  * trvalá id a náhled je páruje (textura: hlavní ↔ hlavní, ostatní podle názvu souboru; oblast: stejná barva →
  * stejné `areaId`, jinak jednoznačně stejný název → stejné `areaId`, jinak nová). `relinked` vyjmenuje oblasti,
  * které se přepojí samy (změna barvy, názvu nebo textury), `removed` oblasti bez páru a `added` nové oblasti
@@ -4185,7 +4123,7 @@ export const PreviewModelImpactResponse = zod
                 reason: zod
                   .enum(['TEXTURE_REMOVED', 'AREA_REMOVED'])
                   .describe(
-                    'Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;\n`AREA_REMOVED` = textura zůstala, ale barva oblasti v jejím CSV chybí (po v1, PV-6: oblast nemá pár podle\nbarvy ani jednoznačného názvu, R88).\n',
+                    'Proč by otázka nebo odkaz po náhradě nefungovaly: `TEXTURE_REMOVED` = textura otázky v nové verzi není;\n`AREA_REMOVED` = textura zůstala, ale oblast v ní nemá pár (podle barvy ani jednoznačného názvu, R88).\n',
                   ),
               }),
             )
@@ -4241,9 +4179,8 @@ export const PreviewModelImpactResponse = zod
         }),
       )
       .max(previewModelImpactResponseRelinkedMax)
-      .optional()
       .describe(
-        '**Po v1, implementuje PV-6** (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId`\nv nové verzi, změnila se jen barva, název nebo soubor textury. Do implementace chybí.\n',
+        'Po v1 (R88, MOD-032). Oblasti, které se po náhradě přepojí samy: stejné `areaId` v nové verzi, změnila\nse jen barva, název nebo soubor textury.\n',
       ),
     removed: zod
       .array(
@@ -4268,9 +4205,8 @@ export const PreviewModelImpactResponse = zod
         }),
       )
       .max(previewModelImpactResponseRemovedMax)
-      .optional()
       .describe(
-        '**Po v1, implementuje PV-6** (R88, MOD-032). Oblasti současné verze bez páru v nové verzi; otázky a\nodkazy na ně hlásí `quizzes` a `chapters`. Do implementace chybí.\n',
+        'Po v1 (R88, MOD-032). Oblasti současné verze bez páru v nové verzi (i oblasti odebraných textur); otázky\na odkazy na ně hlásí `quizzes` a `chapters`.\n',
       ),
     added: zod
       .array(
@@ -4288,13 +4224,12 @@ export const PreviewModelImpactResponse = zod
         }),
       )
       .max(previewModelImpactResponseAddedMax)
-      .optional()
       .describe(
-        '**Po v1, implementuje PV-6** (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi),\ncíle ručního přiřazení (`AreaMapping.toColor`). Do implementace chybí.\n',
+        'Po v1 (R88, MOD-031). Nové oblasti spárovaných textur (bez páru v současné verzi), cíle ručního\npřiřazení (`AreaMapping.toColor`).\n',
       ),
   })
   .describe(
-    'Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění\notázek a bez barev oblastí otázek (klíč odpovědí kvízu).\nPo v1 (PV-6) navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba\notázky na oblast – klíč cizího kvízu (Q16) z nich nevyčte víc, než kolik ví z toho, co sám v CSV změnil.\n',
+    'Dopady náhrady souborů modelu (v1.1, R63): dotčené otázky kvízů a kapitoly s odkazy na oblasti. Bez znění\notázek a bez barev oblastí otázek (klíč odpovědí kvízu).\nPo v1 navíc `relinked`, `removed` a `added`: oblasti modelu (data vlastníka modelu), nikdy vazba\notázky na oblast – klíč cizího kvízu (Q16) z nich nevyčte víc, než kolik ví z toho, co sám v CSV změnil.\n',
   );
 
 /**

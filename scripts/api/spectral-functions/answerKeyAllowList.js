@@ -11,6 +11,9 @@ export const NOT_A_KEY = new Set([
   'QuizResultItem.properties.outcome',
   // Points of the student's own answer (0 or maxPoints): the same information as outcome.
   'QuizResultItem.properties.points',
+  // model.yaml (ADR 0009 R88): the stable id of an area of the model (as visible as the CSV); which area is correct is
+  // only in TextureClickAnswerKey.
+  'TextureArea.properties.areaId',
 ]);
 
 /**

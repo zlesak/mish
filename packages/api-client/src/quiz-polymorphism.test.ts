@@ -48,7 +48,7 @@ describe('quiz.yaml polymorphism (type)', () => {
         type: 'TEXTURE_CLICK',
         modelId: 'm1',
         textureId: 't1',
-        key: { type: 'TEXTURE_CLICK', areaColor: '#aabbcc' },
+        key: { type: 'TEXTURE_CLICK', areaId: 'area-1' },
       },
     ];
     const parsed = CreateQuizBody.safeParse(quiz(questions));

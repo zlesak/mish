@@ -55,10 +55,10 @@ export interface OrderingQuestion extends QuestionBase {
 export interface TextureClickQuestion extends QuestionBase {
   readonly type: 'TEXTURE_CLICK';
   readonly modelId: string;
-  /** `Texture.id` of the model (R43). */
+  /** The texture's stable id (`Texture.id`, R43; ADR 0009 R88, MOD-029). */
   readonly textureId: string;
-  /** `#rrggbb`, lower case after normalizeQuiz (R43). */
-  readonly key: { readonly areaColor: string };
+  /** The stable id of the correct area (`TextureArea.areaId`, QZ-048): a recolour or rename keeps the key valid. */
+  readonly key: { readonly areaId: string };
 }
 
 export type Question =

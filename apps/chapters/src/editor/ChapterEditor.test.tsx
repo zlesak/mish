@@ -49,8 +49,8 @@ const type = (content: ChapterContent) =>
 const h1 = (id: string, text: string) => ({ id, type: 'header' as const, data: { text, level: 1 as const } });
 const p = (id: string, text: string) => ({ id, type: 'paragraph' as const, data: { text } });
 const area = (color: string) =>
-  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-color="${color}">chocholík</mark>`;
-const threeSubchapters = (link = area('#ff0000')): ChapterContent => ({
+  `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="${color}">chocholík</mark>`;
+const threeSubchapters = (link = area('a-choch')): ChapterContent => ({
   blocks: [
     h1('s1', 'Hlavice'),
     p('p1', `Leží tu ${link}.`),
@@ -65,7 +65,15 @@ const femur = {
   id: 'femur',
   name: 'Stehenní kost',
   model: { id: 'f1' },
-  otherTextures: [{ id: 'mask', name: 'Povrch', textureFileId: 't1', csvContent: '#ff0000;Velký chocholík\n' }],
+  otherTextures: [
+    {
+      id: 'mask',
+      name: 'Povrch',
+      textureFileId: 't1',
+      csvContent: '#ff0000;Velký chocholík\n',
+      areas: [{ areaId: 'a-choch', color: '#ff0000', name: 'Velký chocholík' }],
+    },
+  ],
 };
 const tibia = { id: 'tibia', name: 'Holenní kost', model: { id: 'f2' }, otherTextures: [] };
 
@@ -273,7 +281,7 @@ describe('creating a chapter (#25, #50)', () => {
     ).toBeGreaterThan(0);
 
     await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
-    await type(threeSubchapters(area('#0000ff')));
+    await type(threeSubchapters(area('a-gone')));
     await waitFor(() =>
       expect(screen.getAllByText(t('editor.findings.AREA_LINK_MISSING', { text: 'chocholík' })).length).toBeGreaterThan(
         0,
@@ -438,9 +446,9 @@ describe('editing a chapter', () => {
     const u = user();
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.model')), 'femur');
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.texture')), 'mask');
-    await u.selectOptions(within(dialog).getByLabelText(t('editor.area.area')), '#ff0000');
+    await u.selectOptions(within(dialog).getByLabelText(t('editor.area.area')), 'a-choch');
     await u.click(within(dialog).getByRole('button', { name: t('editor.area.confirm') }));
-    expect(editor.inserted).toEqual([{ modelId: 'femur', textureId: 'mask', color: '#ff0000' }]);
+    expect(editor.inserted).toEqual([{ modelId: 'femur', textureId: 'mask', areaId: 'a-choch' }]);
   });
 });
 

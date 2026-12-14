@@ -88,7 +88,7 @@ export interface AreaLinkOptions {
   onInvalid: (text: string) => void;
 }
 
-/** The area link (#48): `mark.texture-link` with the model, texture and area colour, as @mish/content stores it. */
+/** The area link (#48, CH-037): `mark.texture-link` with the model, texture and stable area id, as @mish/content stores it. */
 export const AreaLink = Mark.create<AreaLinkOptions>({
   name: 'areaLink',
   inclusive: false,
@@ -100,7 +100,7 @@ export const AreaLink = Mark.create<AreaLinkOptions>({
     return {
       modelId: htmlAttr('modelId', 'data-model-id'),
       textureId: htmlAttr('textureId', 'data-texture-id'),
-      color: htmlAttr('color', 'data-color'),
+      areaId: htmlAttr('areaId', 'data-area-id'),
     };
   },
   parseHTML() {
@@ -108,7 +108,7 @@ export const AreaLink = Mark.create<AreaLinkOptions>({
       {
         tag: 'mark.texture-link',
         getAttrs: (el: HTMLElement) => {
-          if (areaRef(el.dataset['modelId'], el.dataset['textureId'], el.dataset['color'])) return null;
+          if (areaRef(el.dataset['modelId'], el.dataset['textureId'], el.dataset['areaId'])) return null;
           this.options.onInvalid(el.textContent ?? '');
           return false;
         },
@@ -130,9 +130,9 @@ export const AreaLink = Mark.create<AreaLinkOptions>({
 
 /** The area link's attributes as an AreaRef, or null. */
 export function currentArea(attrs: Record<string, unknown>): AreaRef | null {
-  const { modelId, textureId, color } = attrs;
-  return typeof modelId === 'string' && typeof textureId === 'string' && typeof color === 'string'
-    ? { modelId, textureId, color }
+  const { modelId, textureId, areaId } = attrs;
+  return typeof modelId === 'string' && typeof textureId === 'string' && typeof areaId === 'string'
+    ? { modelId, textureId, areaId }
     : null;
 }
 

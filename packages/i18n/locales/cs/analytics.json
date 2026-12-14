@@ -37,7 +37,6 @@
     "answers": "Odpovědí",
     "errors": "Podíl chyb",
     "chart": "Graf chyb",
-    "unknownArea": "Oblast už v modelu není",
-    "color": "Barva {color}"
+    "unknownArea": "Oblast už v modelu není"
   }
 }

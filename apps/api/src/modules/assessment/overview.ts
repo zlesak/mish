@@ -33,7 +33,7 @@ export interface QuizResultsOverview {
     discrimination?: number | null;
     timedOutShare?: number;
     wrongAnswers?: readonly WrongAnswer[];
-    areaConfusion?: readonly { chosenColor: string; areaName: string | null; count: number }[] | null;
+    areaConfusion?: readonly { chosenAreaId: string; areaName: string | null; count: number }[] | null;
   }[];
   /** Present with the analysis (AN-024): what the analysis fields are computed from. */
   readonly analysisBasis?: 'first-attempt';
@@ -41,13 +41,12 @@ export interface QuizResultsOverview {
 
 /**
  * Adds the question analysis to the overview (AN-024): counts, average and the shares of the overview stay from all
- * results; the analysis fields come from the first attempt of every student. `names` maps a texture question (by id)
- * to colour → area name from the current model; a colour without a name gets `areaName: null` (#231).
+ * results; the analysis fields come from the first attempt of every student. The confusion matrix is keyed by the
+ * stable area id and names each area as the attempts' own model version did (AN-065, MOD-033), not the current model.
  */
 export function withAnalysis(
   overview: QuizResultsOverview,
   analysis: ReadonlyMap<string, QuestionAnalysis>,
-  names: ReadonlyMap<string, ReadonlyMap<string, string>>,
 ): QuizResultsOverview {
   return {
     ...overview,
@@ -55,7 +54,6 @@ export function withAnalysis(
     questions: overview.questions.map((q) => {
       const a = analysis.get(q.questionId);
       if (a === undefined) return q;
-      const known = names.get(q.questionId);
       return {
         ...q,
         discrimination: a.discrimination,
@@ -64,11 +62,7 @@ export function withAnalysis(
         areaConfusion:
           a.areaConfusion === null
             ? null
-            : a.areaConfusion.map((c) => ({
-                chosenColor: c.chosenColor,
-                areaName: known?.get(c.chosenColor) ?? null,
-                count: c.count,
-              })),
+            : a.areaConfusion.map((c) => ({ chosenAreaId: c.chosenAreaId, areaName: c.areaName, count: c.count })),
       };
     }),
   };

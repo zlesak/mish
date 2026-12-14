@@ -2881,9 +2881,6 @@ export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenA
 export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]+$',
 );
-export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenColorRegExp = new RegExp(
-  '^#[0-9a-f]{6}$',
-);
 
 export const getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax = 18278;
 
@@ -3008,24 +3005,19 @@ export const GetQuizResultsOverviewResponse = zod
                     .min(1)
                     .max(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdMax)
                     .regex(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenAreaIdRegExp)
-                    .optional()
                     .describe(
                       'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
-                  chosenColor: zod
-                    .string()
-                    .regex(getQuizResultsOverviewResponseQuestionsItemAreaConfusionItemChosenColorRegExp)
-                    .describe(
-                      'Barva vybrané oblasti (klíč matice záměn, R43); správnou oblast učitel zná z klíče kvízu.',
                     ),
                   areaName: zod
                     .string()
                     .nullable()
-                    .describe('Název z aktuální verze modelu; `null` = oblast už v modelu není.'),
+                    .describe(
+                      'Název oblasti podle verze modelu ze snímku pokusu (MOD-033): u výsledků nad různými verzemi název z\nnejnovějšího snímku, ve kterém oblast byla; `null` = snímek oblast nezná.\n',
+                    ),
                   count: zod.int().min(1),
                 })
                 .describe(
-                  'Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. **Po v1, implementuje\nPV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065): klíčem matice je trvalé `chosenAreaId` místo barvy a\n`areaName` je název podle verze modelu ze snímku pokusu (MOD-033); PV-6 `chosenColor` odebere (D8).\n',
+                  'Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. Klíčem matice je trvalé\n`chosenAreaId` ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065), takže přebarvení oblasti nerozdělí řádek.\n',
                 ),
             )
             .max(getQuizResultsOverviewResponseQuestionsItemAreaConfusionMax)

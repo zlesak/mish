@@ -34,8 +34,8 @@ export interface CheckFinding {
 }
 
 /**
- * Areas the chapter may link to: model id → texture id → area colours (`#rrggbb`, lower case), built from the
- * chapter's models and their texture CSVs. A link to an area outside this index is an error.
+ * Areas the chapter may link to: model id → texture id → stable area ids (`TextureArea.areaId`, CH-037), built from
+ * the chapter's models and their textures' areas. A link to an area outside this index is an error (a removed area).
  */
 export type AreaIndex = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
@@ -169,10 +169,11 @@ export function internalLinks(content: ChapterContent): (InternalTarget & { bloc
   );
 }
 
-export const areaExists = (areas: AreaIndex, { modelId, textureId, color }: AreaRef): boolean =>
+/** CH-037: a link resolves when its model's texture still has an area with its stable id. */
+export const areaExists = (areas: AreaIndex, { modelId, textureId, areaId }: AreaRef): boolean =>
   Object.hasOwn(areas, modelId) &&
   Object.hasOwn(areas[modelId]!, textureId) &&
-  areas[modelId]![textureId]!.includes(color);
+  areas[modelId]![textureId]!.includes(areaId);
 
 const hasText = (block: ContentBlock) => blockTexts(block).length > 0;
 

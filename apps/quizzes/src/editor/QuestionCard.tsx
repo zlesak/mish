@@ -39,7 +39,7 @@ export interface QuestionCardProps {
 }
 
 /** Pointers a text field of the card shows itself (the rest are listed under the fields, as the board does). */
-export const FIELD_POINTER = /\/(questionText|points|text|areaColor|modelId|textureId)$|\/acceptableAnswers\/\d+$/;
+export const FIELD_POINTER = /\/(questionText|points|text|areaId|modelId|textureId)$|\/acceptableAnswers\/\d+$/;
 
 /**
  * One question (board KvizEditor, "editor-card"): header with number, type, state and the buttons (move, duplicate,

@@ -10,8 +10,8 @@ import styles from './ProblemAreas.module.css';
 /**
  * "Problémové oblasti" of a model (AN-5, ADR 0008 R75 point 2), for whoever manages the model: the areas of its textures
  * where students make the most mistakes, from the quizzes the model's owner owns (AN-028). A table first, sorted by the
- * share of mistakes as the API sends it; the colour is only a swatch beside its name and hex value, the bar only for the
- * eye (`aria-hidden`). A group trend, not an assessment of a student.
+ * share of mistakes as the API sends it, one row per area by its stable id (AN-065: a recoloured area stays one row);
+ * the bar only for the eye (`aria-hidden`). A group trend, not an assessment of a student.
  */
 export default function ProblemAreas({ modelId }: { modelId: string }) {
   const { t } = useTranslation('analytics');
@@ -55,12 +55,8 @@ export default function ProblemAreas({ modelId }: { modelId: string }) {
                 </thead>
                 <tbody>
                   {data.areas.map((area) => (
-                    <tr key={area.color}>
-                      <th scope="row">
-                        <span className={styles.swatch} style={{ background: area.color }} aria-hidden="true" />
-                        <span>{area.areaName ?? t('areas.unknownArea')}</span>{' '}
-                        <span className={styles.hex}>{t('areas.color', { color: area.color })}</span>
-                      </th>
+                    <tr key={area.areaId}>
+                      <th scope="row">{area.areaName ?? t('areas.unknownArea')}</th>
                       <td className={styles.number}>{format.number(area.answerCount)}</td>
                       <td className={styles.number}>
                         {format.percentage(area.errorShare * 100, { maximumFractionDigits: 0 })}

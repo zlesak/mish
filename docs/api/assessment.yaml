@@ -1317,23 +1317,19 @@ components:
     AreaConfusion:
       type: object
       additionalProperties: false
-      required: [chosenColor, areaName, count]
+      required: [chosenAreaId, areaName, count]
       description: |
-        Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. **Po v1, implementuje
-        PV-6** ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065): klíčem matice je trvalé `chosenAreaId` místo barvy a
-        `areaName` je název podle verze modelu ze snímku pokusu (MOD-033); PV-6 `chosenColor` odebere (D8).
+        Vybraná oblast u otázky na texturu (AN-023, AN-4); jen pro vlastníka kvízu a správce. Klíčem matice je trvalé
+        `chosenAreaId` ([ADR 0009](../adr/0009-po-v1.md) R88, AN-065), takže přebarvení oblasti nerozdělí řádek.
       properties:
         chosenAreaId:
-          x-mish-status: planned
           $ref: './common.yaml#/components/schemas/Id'
-          description: '**Po v1, implementuje PV-6** (AN-065). Trvalé id vybrané oblasti. Do implementace chybí.'
-        chosenColor:
-          type: string
-          pattern: '^#[0-9a-f]{6}$'
-          description: Barva vybrané oblasti (klíč matice záměn, R43); správnou oblast učitel zná z klíče kvízu.
+          description: Trvalé id vybrané oblasti (klíč matice záměn); správnou oblast učitel zná z klíče kvízu.
         areaName:
           type: [string, 'null']
-          description: Název z aktuální verze modelu; `null` = oblast už v modelu není.
+          description: |
+            Název oblasti podle verze modelu ze snímku pokusu (MOD-033): u výsledků nad různými verzemi název z
+            nejnovějšího snímku, ve kterém oblast byla; `null` = snímek oblast nezná.
         count:
           type: integer
           minimum: 1

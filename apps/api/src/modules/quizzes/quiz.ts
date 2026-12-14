@@ -191,7 +191,7 @@ export function questionWithKey(q: StoredQuestion): Record<string, unknown> {
         ...base,
         modelId: q.modelId,
         textureId: q.textureId,
-        key: { type: q.type, areaColor: q.key.areaColor },
+        key: { type: q.type, areaId: q.key.areaId },
       };
   }
 }
@@ -281,7 +281,7 @@ const questionInput = z.discriminatedUnion('type', [
     type: z.literal('TEXTURE_CLICK'),
     modelId: z.string(),
     textureId: z.string(),
-    key: z.object({ type: z.literal('TEXTURE_CLICK'), areaColor: z.string() }),
+    key: z.object({ type: z.literal('TEXTURE_CLICK'), areaId: z.string() }),
   }),
 ]);
 export type QuestionInputShape = z.infer<typeof questionInput>;

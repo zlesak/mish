@@ -1,15 +1,23 @@
 // References of texture questions and the publish check (R43, #46, #79). The module reads the refs from
 // ModelsPublicApi (`getPublishedModels`, `getAreas`) and ChaptersPublicApi; this is the pure decision:
 // - save: the model exists and has the texture (QZ-024 rewritten by R43);
-// - publish: additionally the model is published (MODEL_NOT_PUBLISHED) and the key's area is in the texture's CSV
-//   (AREA_NOT_FOUND), the chapter still exists, and the quiz is valid.
+// - publish: additionally the model is published (MODEL_NOT_PUBLISHED) and the key's area (stable `areaId`, QZ-048)
+//   is one of the texture's areas (AREA_NOT_FOUND), the chapter still exists, and the quiz is valid.
 import { validateQuiz } from '../validate/index.js';
 import type { Finding, Quiz } from '../types/index.js';
 
-/** One model as the check needs it: publication and its areas (texture id → `#rrggbb` lower case, = ModelAreas). */
+/** An area of a texture as the checks and the snapshot need it (= model.yaml `TextureArea`, ADR 0009 R88). */
+export interface ModelArea {
+  readonly areaId: string;
+  /** `#rrggbb`, lower case. */
+  readonly color: string;
+  readonly name: string;
+}
+
+/** One model as the check needs it: publication and its areas (texture id → areas, = ModelAreas of `models`). */
 export interface ModelCheckRef {
   readonly published: boolean;
-  readonly areas: Readonly<Record<string, readonly string[]>>;
+  readonly areas: Readonly<Record<string, readonly ModelArea[]>>;
 }
 
 export interface QuizRefs {
@@ -32,9 +40,9 @@ export function checkQuizRefs(quiz: Quiz, refs: QuizRefs, mode: 'save' | 'publis
       return void out.push({ pointer: `${base}/textureId`, code: 'TEXTURE_NOT_FOUND', params });
     if (mode === 'save') return;
     if (!model.published) out.push({ pointer: `${base}/modelId`, code: 'MODEL_NOT_PUBLISHED', params });
-    // ASM-036: colours compare without case (ModelAreas promises lower case; snapshotForAttempt lower-cases too)
-    if (!(model.areas[q.textureId] ?? []).some((c) => c.toLowerCase() === q.key.areaColor.toLowerCase()))
-      out.push({ pointer: `${base}/key/areaColor`, code: 'AREA_NOT_FOUND', params });
+    // QZ-048: the key's area must still exist (by stable id) in the texture's current areas
+    if (!(model.areas[q.textureId] ?? []).some((a) => a.areaId === q.key.areaId))
+      out.push({ pointer: `${base}/key/areaId`, code: 'AREA_NOT_FOUND', params });
   });
   return out;
 }
