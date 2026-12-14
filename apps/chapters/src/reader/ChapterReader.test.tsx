@@ -592,7 +592,9 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
     expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
     await userEvent.click(screen.getByRole('link', { name: t('reader.backToList') }));
-    expect(currentLocation()).toBe('/chapters');
+    // MemoryRouter navigates in a transition, and the listing is a React.lazy page rendered here for the first time:
+    // the location commits only once that chunk resolves, which can be after the click returns (it did on CI).
+    await waitFor(() => expect(currentLocation()).toBe('/chapters'));
   });
 
   it('round 2 (NIT-4): reading it again answers 403 (the access ended) → the same page', async () => {
