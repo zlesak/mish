@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // PV-11 (#53): "Hledat v obsahu" in the chapters listing — results of searchChapters with snippets per subchapter,
 // highlights drawn from offsets with <mark> (never as HTML, SRC-023, S8) and links into the reader's subchapter.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -136,6 +136,51 @@ describe('Hledat v obsahu (PV-11)', () => {
     await userEvent.click(await toggle());
     expect(location()).toBe('/chapters?hledat=mozecek');
     await screen.findByRole('link', { name: 'Řádek výpisu' });
+  });
+
+  it('PR #348: the switch shows the click at once, not when the router has rendered the new URL (a transition)', async () => {
+    render(remote(i18n, '/chapters?hledat=mozecek'));
+    const box = (await toggle()) as HTMLInputElement;
+    // Outside act(), as in a browser: react-router renders the new URL in a transition, later than the click event.
+    const actEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    actEnv.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      box.click();
+      expect(box.checked).toBe(true);
+      await waitFor(() => expect(location()).toMatch(/obsah=1/u));
+      expect(box.checked).toBe(true);
+    } finally {
+      actEnv.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+  });
+
+  it('PR #348: checked right after typing, before the search box has written its text: both stay in the URL', async () => {
+    render(remote(i18n, '/chapters'));
+    const box = await screen.findByRole('searchbox', { name: i18n.t('chapters:list.filters.search') });
+    const user = userEvent.setup();
+    await user.type(box, 'mozecek');
+    // the search box writes ?hledat= only after its debounce; the switch is checked before that
+    expect(location()).not.toContain('hledat=');
+    await user.click(await toggle());
+    expect(await toggle()).toHaveProperty('checked', true);
+    await waitFor(() => expect(location()).toMatch(/hledat=mozecek/u));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(new URLSearchParams(location().split('?')[1]).get('obsah')).toBe('1');
+    expect(await toggle()).toHaveProperty('checked', true);
+  });
+
+  it('PR #348: typing more right after checking it keeps it checked (each write builds on the other)', async () => {
+    render(remote(i18n, '/chapters?hledat=moz'));
+    const box = await screen.findByRole('searchbox', { name: i18n.t('chapters:list.filters.search') });
+    const user = userEvent.setup();
+    await user.type(box, 'e');
+    await new Promise((r) => setTimeout(r, 400));
+    await user.click(await toggle());
+    await user.type(box, 'cek');
+    await waitFor(() => expect(location()).toMatch(/hledat=mozecek/u));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(new URLSearchParams(location().split('?')[1]).get('obsah')).toBe('1');
+    expect(await toggle()).toHaveProperty('checked', true);
   });
 
   it('on without a query: a hint and no request', async () => {

@@ -3,7 +3,7 @@
 // subchapter; each snippet links into the reader at its subchapter with the query (`?podkapitola=…&hledat=…`), where
 // the reader's in-chapter search highlights it. Highlights are offsets drawn as <mark> elements by React: the snippet
 // is never parsed as markup (SRC-023, S8).
-import { Fragment, useId } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { useSearchChapters, type ChapterSearchHit, type SearchSnippet } from '@mish/api-client/search';
@@ -74,7 +74,14 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
   const titleId = useId();
   const toggleId = useId();
 
+  // PR #348: the switch shows a click at once. react-router renders a new URL in a transition, later than the event,
+  // and a checkbox controlled by the URL alone is put back by React to the old value until then (on a slow render
+  // the click looked lost). `shown` is set in the event; a change of the URL itself (Back, a link) resets it.
+  const [shown, setShown] = useState({ on, checked: on });
+  if (shown.on !== on) setShown({ on, checked: on });
+
   const setOn = (checked: boolean) => {
+    setShown({ on, checked });
     const next = new URLSearchParams(params);
     if (checked) next.set(CONTENT_SEARCH_PARAM, '1');
     else next.delete(CONTENT_SEARCH_PARAM);
@@ -89,7 +96,7 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
         id={toggleId}
         type="checkbox"
         className={listStyles.searchToggleInput}
-        checked={on}
+        checked={shown.on === on ? shown.checked : on}
         aria-describedby={`${toggleId}-hint`}
         onChange={(event) => setOn(event.currentTarget.checked)}
       />
