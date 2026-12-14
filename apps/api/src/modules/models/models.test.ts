@@ -3588,3 +3588,137 @@ describe('PV-2: older trees kept for snapshots and released by the daily cleanup
     expect(await stored(kept)).toBe(2);
   });
 });
+
+describe('PV-14: the anatomical orientation of a model (MOD-034, R94, #296)', () => {
+  const put = async (id: string, body: Record<string, unknown>) =>
+    http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send(body);
+  const detail = async (id: string) =>
+    http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+
+  it('createModel with front +z, up +y stores it; the detail and the listing return it in the contract shape', async () => {
+    const { id, doc } = await createModel('alice-sub', 'Lebka', { orientation: { front: '+z', up: '+y' } });
+    expect(doc.orientation).toEqual({ front: '+z', up: '+y' });
+    const res = await detail(id);
+    expect(res.status).toBe(200);
+    expectShape(MODEL, res.body);
+    expect(res.body.orientation).toEqual({ front: '+z', up: '+y' });
+    const page = await http()
+      .get('/api/models')
+      .set(await auth('alice-sub'));
+    expectShape(QUICK_PAGE, page.body);
+    expect(page.body.elements.find((m: { id: string }) => m.id === id)?.orientation).toEqual({ front: '+z', up: '+y' });
+  });
+
+  it('without an orientation a model has none: null in the document, the detail and the listing', async () => {
+    const { id, doc } = await createModel();
+    expect(doc.orientation).toBeNull();
+    expect((await detail(id)).body.orientation).toBeNull();
+    // A document without the field (seeded) reads as null too.
+    const seeded = await seedModel();
+    const res = await detail(seeded._id.toHexString());
+    expectShape(MODEL, res.body);
+    expect(res.body.orientation).toBeNull();
+  });
+
+  it('updateModel: an orientation is saved, a body without it keeps it, null deletes it', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    expect((await put(id, { name: 'Seed', version: 1, orientation: { front: '-x', up: '+z' } })).status).toBe(202);
+    expect((await models().findOne({ _id: m._id }))?.orientation).toEqual({ front: '-x', up: '+z' });
+    expect((await put(id, { name: 'Seed 2', version: 2 })).status).toBe(202);
+    expect(await models().findOne({ _id: m._id })).toMatchObject({
+      name: 'Seed 2',
+      version: 3,
+      orientation: { front: '-x', up: '+z' },
+    });
+    expect((await put(id, { name: 'Seed 2', version: 3, orientation: null })).status).toBe(202);
+    const after = await models().findOne({ _id: m._id });
+    expect(after).toMatchObject({ version: 4, orientation: null });
+    expect((await detail(id)).body.orientation).toBeNull();
+  });
+
+  it('DEVCR-PV-14 MINOR-2 (d13): updateModel with files stores the orientation too, at once (like the name)', async () => {
+    const { id, doc } = await createModel();
+    const replacement = await cleanUpload('alice-sub', 'new.glb', glb(96));
+    const res = await put(id, {
+      name: 'Lebka',
+      version: 1,
+      files: { uploadId: replacement, fileSenseType: 'MODEL' },
+      orientation: { front: '+x', up: '-y' },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    // Written with the metadata, before the replacement switches (NIT-2: intended, like the name).
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({
+      orientation: { front: '+x', up: '-y' },
+      pending: { files: { uploadId: replacement } },
+    });
+    expect((await settle(res.body.id)).state).toBe('succeeded');
+    const after = await models().findOne({ _id: doc._id });
+    expect(after).toMatchObject({ orientation: { front: '+x', up: '-y' }, pending: null, files: { id: replacement } });
+    expect((await detail(id)).body.orientation).toEqual({ front: '+x', up: '-y' });
+  });
+
+  it('axes that are not perpendicular are 422 ORIENTATION_NOT_PERPENDICULAR at /orientation/up; nothing changes', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    for (const orientation of [
+      { front: '+z', up: '-z' },
+      { front: '+x', up: '+x' },
+      { front: '-y', up: '+y' },
+    ]) {
+      const res = await put(id, { name: 'Jiný', version: 1, orientation });
+      expect(res.status, JSON.stringify(orientation)).toBe(422);
+      expectShape(PROBLEM, res.body);
+      expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(res.body.errors).toEqual([{ pointer: '/orientation/up', code: 'ORIENTATION_NOT_PERPENDICULAR' }]);
+    }
+    expect(await models().findOne({ _id: m._id })).toMatchObject({ name: 'Seed', version: 1 });
+    expect((await models().findOne({ _id: m._id }))?.orientation).toBeUndefined();
+    expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(0);
+
+    const model = await cleanUpload('alice-sub', 'organ.glb');
+    const before = await models().countDocuments();
+    const create = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({
+        name: 'Nekolmý',
+        files: { uploadId: model, fileSenseType: 'MODEL' },
+        orientation: { front: '+y', up: '-y' },
+      });
+    expect(create.status).toBe(422);
+    expect(create.body.errors).toEqual([{ pointer: '/orientation/up', code: 'ORIENTATION_NOT_PERPENDICULAR' }]);
+    expect(await models().countDocuments()).toBe(before);
+    // The upload stays unused (nothing was reserved).
+    expect((await uploads().findOne({ _id: new ObjectId(model) }))?.modelId).toBeNull();
+  });
+
+  it('a value outside the enum, a missing axis or an extra property is 400 REQUEST_INVALID', async () => {
+    const m = await seedModel();
+    const id = m._id.toHexString();
+    for (const orientation of [
+      { front: '+w', up: '+y' },
+      { front: '+Z', up: '+y' },
+      { front: 'z', up: 'y' },
+      { front: '+z' },
+      { front: '+z', up: '+y', left: '+x' },
+      '+z',
+      [],
+    ]) {
+      const res = await put(id, { name: 'Jiný', version: 1, orientation });
+      expect([JSON.stringify(orientation), res.status, res.body.code]).toEqual([
+        JSON.stringify(orientation),
+        400,
+        'REQUEST_INVALID',
+      ]);
+    }
+    expect(await models().findOne({ _id: m._id })).toMatchObject({ name: 'Seed', version: 1 });
+  });
+});

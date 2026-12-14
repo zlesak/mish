@@ -311,8 +311,8 @@ export type ModelBase = EntityBase & {
    */
   readonly hasTextures?: boolean;
   /**
-   * **Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;
-   * `null` = neurčená (kostka ukáže osy). Do implementace chybí.
+   * Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená
+   * (kostka ukáže jen osy).
    */
   orientation?: ModelOrientation | null;
 };
@@ -409,7 +409,10 @@ export interface ModelInput {
    */
   studentDescription?: string | null;
   files: InputFileDesc;
-  /** **Po v1, implementuje PV-14** (R94). Nepovinná orientace nového modelu; chybí = `null`. */
+  /**
+   * Po v1 (R94, MOD-034). Nepovinná orientace nového modelu; chybí = `null`. Osy, které nejsou kolmé, →
+   * `422 VALIDATION_FAILED` (`ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`).
+   */
   orientation?: ModelOrientation | null;
 }
 
@@ -458,7 +461,11 @@ export interface ModelUpdate {
    */
   studentDescription?: string | null;
   files?: InputFileDesc;
-  /** **Po v1, implementuje PV-14** (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. */
+  /**
+   * Po v1 (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. Uloží se hned, i s `files` (jako
+   * název), ne až po zpracování nových souborů. Změna orientace zvýší verzi modelu jako každá úprava, takže
+   * vynuluje heatmapu výběrů (AN-069).
+   */
   orientation?: ModelOrientation | null;
   /**
    * Po v1 (R88, MOD-031). Jen s `files`: ruční přiřazení oblastí, které by náhrada
@@ -1870,7 +1877,7 @@ export const getUpdateModelUrl = (modelId: string) => {
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
  * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
  * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
- * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
+ * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
  * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
  * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
  * @summary Úprava modelu (metadata, případně nové soubory)
@@ -1942,7 +1949,7 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
  * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
  * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
- * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
+ * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
  * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
  * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
  * @summary Úprava modelu (metadata, případně nové soubory)

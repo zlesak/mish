@@ -91,7 +91,24 @@ export interface ModelDocument {
    * Never part of a response.
    */
   previousTrees?: PreviousTree[];
+  /**
+   * The anatomical orientation for the viewer's view cube (MOD-034, R94, #296): which axis of the model points to the
+   * front and which up; null = none (the cube shows axes only). Absent on documents written before PV-14 = null.
+   */
+  orientation?: ModelOrientation | null;
 }
+
+/** model.yaml `ModelAxis`: an axis of the model's coordinates with its direction. */
+export const MODEL_AXES = ['+x', '-x', '+y', '-y', '+z', '-z'] as const;
+export type ModelAxis = (typeof MODEL_AXES)[number];
+/** model.yaml `ModelOrientation` (MOD-034). */
+export interface ModelOrientation {
+  readonly front: ModelAxis;
+  readonly up: ModelAxis;
+}
+
+/** MOD-034: the front and the up axis must be perpendicular, that is two different axes (not +z and -z). */
+export const isPerpendicular = (o: ModelOrientation): boolean => o.front[1] !== o.up[1];
 
 /** One older tree (MOD-020, MOD-026). */
 export interface PreviousTree {
@@ -205,12 +222,18 @@ const studentDescription = z.string().max(2000).nullable().optional();
 export const MAX_DESCRIPTION_CHARS = 250_000;
 const description = z.string().max(MAX_DESCRIPTION_CHARS).nullable().optional();
 const version = z.number().int().min(1);
+/** model.yaml `ModelOrientation`: the shape only (a value outside the enum is 400); perpendicularity is a 422. */
+const orientation = z
+  .strictObject({ front: z.enum(MODEL_AXES), up: z.enum(MODEL_AXES) })
+  .nullable()
+  .optional();
 
 export const modelInputSchema = z.strictObject({
   name,
   description,
   studentDescription,
   files: inputFileDesc(0),
+  orientation,
 });
 export type ModelInput = z.infer<typeof modelInputSchema>;
 
@@ -225,6 +248,7 @@ export const modelUpdateSchema = z.strictObject({
   studentDescription,
   files: inputFileDesc(0).optional(),
   areaMapping: areaMapping.optional(),
+  orientation,
   version,
 });
 export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
@@ -311,6 +335,7 @@ function baseView(doc: ModelDocument, reader: ViewReader) {
     viewerFileId: doc.viewerFileId ?? null,
     conversionWarning: seesConversionWarning(reader) ? (doc.conversionWarning ?? null) : null,
     hasTextures: doc.hasTextures,
+    orientation: doc.orientation ?? null,
   };
 }
 

@@ -2,6 +2,7 @@
 // e2e/fixtures/models (lib/models.ts). Each scenario uploads its own model under a unique name.
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
+import { apiAs } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
 import { AREAS, uploadModel } from '../lib/models';
 import { chooseArea, modelRendered, showTexture } from '../lib/scene';
@@ -124,3 +125,83 @@ Then('server jí publikování odmítne s hláškou {string}', async ({ page, mo
       .first(),
   ).toBeVisible();
 });
+
+// PV-14 (#296, MOD-034): the orientation in the real edit form; what the server stored is read through the API as alice.
+async function saveEdit(page: Page, name: string) {
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/models\/[^/]+$/.test(r.url()));
+  await page.getByRole('button', { name: texts.models.form.save, exact: true }).click();
+  expect((await saved).status()).toBe(202);
+  await expect(h1(page)).toHaveText(name, { timeout: 60_000 });
+}
+async function storedOrientation(id: string): Promise<unknown> {
+  const api = await apiAs('alice');
+  try {
+    const response = await api.get(`/api/models/${id}`);
+    if (!response.ok()) throw new Error(`model: ${response.status()} ${await response.text()}`);
+    return ((await response.json()) as { orientation?: unknown }).orientation;
+  } finally {
+    await api.dispose();
+  }
+}
+
+When(
+  'v úpravách modelu nastaví orientaci dopředu {string} a nahoru {string} a uloží',
+  async ({ page, model }, front: string, up: string) => {
+    await page.goto(`/models/${model.id}/upravit`);
+    await expect(page.getByText(texts.models.form.orientation.none)).toBeVisible();
+    await page.getByRole('button', { name: texts.models.form.orientation.set }).click();
+    await page.getByRole('combobox', { name: texts.models.form.orientation.up }).selectOption(up);
+    await page.getByRole('combobox', { name: texts.models.form.orientation.front }).selectOption(front);
+    await saveEdit(page, model.name);
+  },
+);
+
+Then('model má orientaci dopředu {string} a nahoru {string}', async ({ model }, front: string, up: string) => {
+  expect(await storedOrientation(model.id)).toEqual({ front, up });
+});
+
+When('v úpravách modelu orientaci smaže a uloží', async ({ page, model }) => {
+  await page.goto(`/models/${model.id}/upravit`);
+  await page.getByRole('button', { name: texts.models.form.orientation.clear }).click();
+  await expect(page.getByText(texts.models.form.orientation.none)).toBeVisible();
+  await saveEdit(page, model.name);
+});
+
+Then('model nemá orientaci', async ({ model }) => {
+  expect(await storedOrientation(model.id)).toBeNull();
+});
+
+/** The detail's viewer with its view cube opened (#302: it starts folded); false where the browser has no WebGL 2. */
+async function openDetailCube(page: Page, id: string, browserName: string): Promise<boolean> {
+  await page.goto(`/models/${id}`);
+  if (browserName === 'firefox') return false;
+  await modelRendered(page);
+  await page.getByRole('button', { name: texts.viewer.controls.cubeShow }).click();
+  return true;
+}
+const namedView = (page: Page, name: string, axis: string) => {
+  const [latin, label] = name.split(', ');
+  const text = catalogText('viewer:controls.viewNamedLabel')
+    .replace('{name}', latin ?? '')
+    .replace('{label}', label ?? '')
+    .replace('{axis}', axis);
+  return page.getByRole('button', { name: text, exact: true });
+};
+
+Then(
+  'kostka pohledů v detailu modelu pojmenuje pohled z {string} {string}',
+  async ({ page, model, browserName }, axis: string, name: string) => {
+    if (!(await openDetailCube(page, model.id, browserName))) return;
+    await expect(namedView(page, name, axis)).toHaveCount(1);
+  },
+);
+
+Then(
+  'kostka pohledů v detailu modelu nepojmenuje žádný pohled {string}',
+  async ({ page, model, browserName }, name: string) => {
+    if (!(await openDetailCube(page, model.id, browserName))) return;
+    // Without an orientation the faces name the axes only (the cube is open: a face "Pohled z +X" exists).
+    await expect(page.getByRole('button', { name: /^Pohled z [+−]X$/ }).first()).toBeAttached();
+    await expect(page.getByRole('button', { name: new RegExp(name.split(', ')[0]!) })).toHaveCount(0);
+  },
+);

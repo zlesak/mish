@@ -4,7 +4,7 @@
 // the teacher opens the preview (lazy rule: the viewer only where a scene is shown).
 import { useEffect, useMemo, useState } from 'react';
 import { defaultFileUrl, type ModelDetailInput } from '@mish/3d-viewer';
-import type { Model } from '@mish/api-client/models';
+import type { Model, ModelOrientation } from '@mish/api-client/models';
 import Scene from '../detail/Scene';
 import { buildTree, type FileEntry, type GlbTextureMode } from './files';
 
@@ -15,12 +15,14 @@ export interface FormPreviewProps {
   /** The edited model (its kept files are read through the API); absent for a new model. */
   model?: Model | undefined;
   name: string;
+  /** The orientation chosen in the form (PV-14): the preview's view cube names the views by it. */
+  orientation?: ModelOrientation | null;
 }
 
 /** Id of the preview model in the viewer (no server id before saving). */
 const PREVIEW_ID = 'nahled';
 
-export default function FormPreview({ entries, mode, mainKey, model, name }: FormPreviewProps) {
+export default function FormPreview({ entries, mode, mainKey, model, name, orientation = null }: FormPreviewProps) {
   const { tree } = buildTree(entries, mode, mainKey);
   const byUpload = useMemo(() => new Map(entries.map((e) => [e.uploadId, e])), [entries]);
 
@@ -62,9 +64,10 @@ export default function FormPreview({ entries, mode, mainKey, model, name }: For
   if (!tree) return null;
   const textures = tree.relatedFiles ?? [];
   const main = textures.find((n) => n.fileSenseType === 'MAIN_TEXTURE');
-  const detail: ModelDetailInput = {
+  const detail: ModelDetailInput & { orientation: ModelOrientation | null } = {
     id: PREVIEW_ID,
     name,
+    orientation,
     model: { id: tree.uploadId },
     mainTexture: main ? { id: main.uploadId, name: main.name ?? null, textureFileId: main.uploadId } : null,
     otherTextures: textures

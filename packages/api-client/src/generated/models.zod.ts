@@ -325,7 +325,7 @@ export const ListModelsResponse = zod
                 ])
                 .optional()
                 .describe(
-                  '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+                  'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
                 ),
             }),
           )
@@ -507,7 +507,9 @@ export const CreateModelBody = zod
         zod.null(),
       ])
       .optional()
-      .describe('**Po v1, implementuje PV-14** (R94). Nepovinná orientace nového modelu; chybí = `null`.'),
+      .describe(
+        'Po v1 (R94, MOD-034). Nepovinná orientace nového modelu; chybí = `null`. Osy, které nejsou kolmé, →\n`422 VALIDATION_FAILED` (`ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`).\n',
+      ),
   })
   .describe('Nový model ze zkontrolovaných souborů (ADR 0005 R30).');
 
@@ -1436,7 +1438,7 @@ export const ListModelsByIdsResponseItem = zod
         ])
         .optional()
         .describe(
-          '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+          'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
     }),
   )
@@ -1799,7 +1801,7 @@ export const GetModelResponse = zod
         ])
         .optional()
         .describe(
-          '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+          'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
     }),
   )
@@ -1965,7 +1967,7 @@ export const GetModelResponse = zod
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)):** `areaMapping` (R88, MOD-031) ručně přiřadí
  * odebranou oblast k oblasti nové verze téže textury – ta převezme její trvalé `areaId`, takže otázky a odkazy
  * zůstanou platné (audit `model.relink`, AUD-011); jiná textura nebo neznámá barva → `422 VALIDATION_FAILED`
- * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (implementuje PV-14, R94, MOD-034) nastaví anatomickou
+ * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
  * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
  * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
  * @summary Úprava modelu (metadata, případně nové soubory)
@@ -2060,7 +2062,9 @@ export const UpdateModelBody = zod
         zod.null(),
       ])
       .optional()
-      .describe('**Po v1, implementuje PV-14** (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat.\n'),
+      .describe(
+        'Po v1 (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. Uloží se hned, i s `files` (jako\nnázev), ne až po zpracování nových souborů. Změna orientace zvýší verzi modelu jako každá úprava, takže\nvynuluje heatmapu výběrů (AN-069).\n',
+      ),
     areaMapping: zod
       .array(
         zod
@@ -2671,7 +2675,7 @@ export const GetModelSummaryResponse = zod
         ])
         .optional()
         .describe(
-          '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+          'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
     }),
   )
@@ -2987,7 +2991,7 @@ export const PublishModelResponse = zod
         ])
         .optional()
         .describe(
-          '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+          'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
     }),
   )
@@ -3366,7 +3370,7 @@ export const UnpublishModelResponse = zod
         ])
         .optional()
         .describe(
-          '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+          'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
     }),
   )
@@ -3754,7 +3758,7 @@ export const ChangeModelOwnerResponse = zod
         ])
         .optional()
         .describe(
-          '**Po v1, implementuje PV-14** (R94, MOD-034). Anatomická orientace pro kostku pohledů ve vieweru;\n`null` = neurčená (kostka ukáže osy). Do implementace chybí.\n',
+          'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
     }),
   )

@@ -123,7 +123,8 @@ nesbírá.
   kliknutími je jeden); počet studentů celé textury je pod 5 `null` (i nula, jako dosah kapitoly, R91). Studenti
   s námitkou se nezapočtou vůbec.
 - **Jen aktuální verze textury:** počítají se výběry aktuální verze modelu; po každé změně modelu (i jen názvu) začíná
-  heatmapa od nuly (AN-069). Produktový follow-up: vést verzi geometrie a masky zvlášť, aby úprava názvu mapu
+  heatmapa od nuly (AN-069). Totéž platí pro nastavení nebo smazání anatomické orientace (MOD-034, PV-14): je to úprava
+  modelu, zvýší verzi a heatmapu vynuluje. Produktový follow-up: vést verzi geometrie a masky zvlášť, aby úprava názvu mapu
   nemazala (a vlastník ji nemohl vynulovat, kdy chce).
 - **Denní uzávěrka:** počítají se jen výběry, které server uložil před půlnocí dnešního dne (Europe/Prague). Odpověď se
   během dne nemění (ani její `ETag`, `Cache-Control: private, no-store`); dnešní výběry se ukážou zítra, smíchané

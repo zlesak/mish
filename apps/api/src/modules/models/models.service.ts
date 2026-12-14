@@ -33,6 +33,7 @@ import { literalRegex } from '../../shared/query-text';
 import {
   LIST_PROJECTION,
   IN_USE,
+  isPerpendicular,
   MODELS_COLLECTION,
   NOT_IN_USE,
   modelLocation,
@@ -43,6 +44,7 @@ import {
   type ListQuery,
   type ModelDocument,
   type ModelInput,
+  type ModelOrientation,
   type ImpactInput,
   type ModelUpdate,
   type UploadDocument,
@@ -308,8 +310,15 @@ export class ModelsService implements OnModuleInit {
     return raw.trim() === '' ? { code: 'VALIDATION_FAILED', errors: [{ pointer: '/name', code: 'REQUIRED' }] } : null;
   }
 
+  /** MOD-034: the axes of an orientation must be perpendicular (two different axes); null or absent is fine. */
+  private orientationError(orientation: ModelOrientation | null | undefined): AppError | null {
+    return orientation == null || isPerpendicular(orientation)
+      ? null
+      : { code: 'VALIDATION_FAILED', errors: [{ pointer: '/orientation/up', code: 'ORIENTATION_NOT_PERPENDICULAR' }] };
+  }
+
   async create(input: ModelInput, principal: Principal): Promise<Result<OperationView, AppError>> {
-    const nameProblem = this.nameError(input.name);
+    const nameProblem = this.nameError(input.name) ?? this.orientationError(input.orientation);
     if (nameProblem !== null) return err(nameProblem);
     const name = input.name.trim();
     const id = new ObjectId();
@@ -348,6 +357,7 @@ export class ModelsService implements OnModuleInit {
           mainTexture: null,
           otherTextures: [],
           hasTextures: false,
+          orientation: input.orientation ?? null,
           pending: { files: input.files, operationId: operation.id },
           usage: { chapters: [], quizzes: [] },
         };
@@ -372,7 +382,7 @@ export class ModelsService implements OnModuleInit {
    * model-processing and the model switches only when it succeeds (MOD-008).
    */
   async update(doc: ModelDocument, input: ModelUpdate, principal: Principal): Promise<Result<OperationView, AppError>> {
-    const nameProblem = this.nameError(input.name);
+    const nameProblem = this.nameError(input.name) ?? this.orientationError(input.orientation);
     if (nameProblem !== null) return err(nameProblem);
     const name = input.name.trim();
     const id = doc._id.toHexString();
@@ -396,6 +406,8 @@ export class ModelsService implements OnModuleInit {
           nameKey: nameKey(name),
           description: input.description ?? null,
           studentDescription: input.studentDescription ?? null,
+          // MOD-034: absent = unchanged, null = deleted.
+          ...(input.orientation === undefined ? {} : { orientation: input.orientation }),
           updated: new Date(),
         };
         let operation: OperationView;

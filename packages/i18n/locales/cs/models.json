@@ -200,6 +200,15 @@
     "name": "Název modelu",
     "description": "Popis pro studenty",
     "descriptionHint": "Textová alternativa modelu pro odečítač a pro studenty, kterým se model nezobrazí. Nejvýš 2000 znaků.",
+    "orientation": {
+      "title": "Anatomická orientace",
+      "hint": "Nepovinné. Určete, která osa modelu míří dopředu a která nahoru. Kostka pohledů pak pojmenuje pohledy anatomicky (Anterior, Cranialis…). Když vyberete osu druhého směru, oba směry se vymění.",
+      "none": "Orientace není nastavená: kostka pohledů ukazuje jen osy.",
+      "set": "Nastavit orientaci",
+      "front": "Dopředu (anteriorně) míří osa",
+      "up": "Nahoru (kraniálně) míří osa",
+      "clear": "Smazat orientaci"
+    },
     "filesTitle": "Soubory",
     "drop": {
       "title": "Přetáhněte sem všechny soubory najednou",

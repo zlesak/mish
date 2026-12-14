@@ -200,6 +200,15 @@
     "name": "Model name",
     "description": "Description for students",
     "descriptionHint": "A text alternative of the model for screen readers and for students who cannot see it. At most 2000 characters.",
+    "orientation": {
+      "title": "Anatomical orientation",
+      "hint": "Optional. Choose which axis of the model points to the front and which points up. The view cube then names the views anatomically (Anterior, Cranialis…). If you choose the axis of the other direction, the two directions swap.",
+      "none": "No orientation is set: the view cube shows axes only.",
+      "set": "Set orientation",
+      "front": "Axis pointing to the front (anterior)",
+      "up": "Axis pointing up (cranial)",
+      "clear": "Delete orientation"
+    },
     "filesTitle": "Files",
     "drop": {
       "title": "Drop all files here at once",

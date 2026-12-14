@@ -10,6 +10,7 @@ import {
   useGetModel,
   type AreaMapping,
   type Model,
+  type ModelOrientation,
 } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -48,6 +49,7 @@ import {
 import { findingText } from './findingText';
 import { needsDialog, promotesOtherTexture } from './impact';
 import { ImpactDialog, type PendingImpact } from './ImpactDialog';
+import { OrientationField, sameOrientation } from './OrientationField';
 import { useUploads, type PendingConflict } from './useUploads';
 import styles from './ModelForm.module.css';
 
@@ -136,6 +138,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const publishFailed = (useLocation().state as { publishFailed?: boolean } | null)?.publishFailed === true;
   const [name, setName] = useState(model?.name ?? '');
   const [description, setDescription] = useState(model?.studentDescription ?? '');
+  const [orientation, setOrientation] = useState<ModelOrientation | null>(model?.orientation ?? null); // PV-14
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
   const initial = useMemo(() => storedEntries(model?.model, storedAreas(model)), [model]);
   const uploads = useUploads(undefined, initial, storedMode(model?.model));
@@ -165,7 +168,11 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
   const filesChanged = editing ? !sameAsStored(built, model.model) : entries.length > 0;
 
-  const dirtyForm = filesChanged || name !== (model?.name ?? '') || description !== (model?.studentDescription ?? '');
+  const dirtyForm =
+    filesChanged ||
+    name !== (model?.name ?? '') ||
+    description !== (model?.studentDescription ?? '') ||
+    !sameOrientation(orientation, model?.orientation ?? null);
   const dirty = saving === null && dirtyForm;
   const navigate = useNavigate();
   const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate);
@@ -276,6 +283,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
             {
               name: name.trim(),
               studentDescription,
+              orientation,
               version: model.version ?? 1,
               ...(tree ? { files: tree } : {}),
               // MOD-031: the dialog's assignment of removed areas, only with the files it was made for.
@@ -283,7 +291,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
             },
             { headers },
           )
-        : await createModel({ name: name.trim(), studentDescription, files: tree! }, { headers });
+        : await createModel({ name: name.trim(), studentDescription, orientation, files: tree! }, { headers });
       setSaving({ publish, operation });
       if (!TERMINAL.has(operation.state)) {
         const end = await followOperation(operation.id, {
@@ -509,6 +517,7 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
             {t('form.descriptionHint')}
           </p>
         </div>
+        <OrientationField value={orientation} onChange={setOrientation} />
       </section>
 
       <section aria-labelledby={`${baseId}-files`} className={styles.panel}>
@@ -596,7 +605,14 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
             </Button>
             {previewOpen ? (
               <Suspense fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
-                <FormPreview entries={entries} mode={mode} mainKey={mainKey} model={model} name={name} />
+                <FormPreview
+                  entries={entries}
+                  mode={mode}
+                  mainKey={mainKey}
+                  model={model}
+                  name={name}
+                  orientation={orientation}
+                />
               </Suspense>
             ) : null}
           </>

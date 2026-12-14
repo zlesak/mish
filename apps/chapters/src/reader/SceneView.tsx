@@ -7,10 +7,11 @@ import {
   type ModelViewerHandle,
   type ViewerArea,
 } from '@mish/3d-viewer';
+import type { ModelOrientation } from '@mish/api-client/models';
 
 export interface SceneViewProps {
   /** Models of the chapter as `listModelsByIds` returned them (R25). */
-  models: readonly ModelDetailInput[];
+  models: readonly (ModelDetailInput & { orientation?: ModelOrientation | null })[];
   /** The step's model; one missing from `models` (a draft for a student, deleted) shows "Model teď není dostupný". */
   activeModelId: string;
   viewerRef: Ref<ModelViewerHandle>;
@@ -31,6 +32,8 @@ export default function SceneView({ models, activeModelId, viewerRef, onAreas, a
   const inputs = useMemo(() => models.flatMap((m) => fromModelDetail(m) ?? []), [models]);
   const active = inputs.find((input) => input.model.id === activeModelId);
   const areas = active?.areas;
+  // PV-14 (MOD-034): the view cube names the views by the shown model's orientation.
+  const orientation = models.find((m) => m.id === activeModelId)?.orientation;
   useEffect(() => onAreas(activeModelId, areas ?? []), [activeModelId, areas, onAreas]);
   return (
     <ModelViewer
@@ -41,6 +44,7 @@ export default function SceneView({ models, activeModelId, viewerRef, onAreas, a
       areaList="collapsible"
       {...(areaCallouts ? { areaCallouts } : {})}
       {...(active?.name ? { modelName: active.name } : {})}
+      {...(orientation ? { orientation } : {})}
       getToken={getAccessToken}
     />
   );

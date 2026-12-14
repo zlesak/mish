@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { getAccessToken } from '@mish/auth';
 import { fromModelDetail, ModelViewer, type ModelDetailInput, type ViewerArea } from '@mish/3d-viewer';
+import type { ModelOrientation } from '@mish/api-client/models';
 
 export interface TextureSceneProps {
   /** The model as `getModel` returned it (textures with their CSVs). */
-  model: ModelDetailInput;
+  model: ModelDetailInput & { orientation?: ModelOrientation | null };
   /** The texture whose areas are offered; its mask is what a click on the model is matched against. */
   textureId: string;
   /** The chosen area's colour, or '' for none. */
@@ -31,6 +32,7 @@ export default function TextureScene({ model, textureId, areaColor, onSelect }: 
       onAreaSelect={(area) => onSelect(area ? { textureId: area.textureId, color: area.color } : null)}
       areaList="collapsible"
       {...(input?.name ? { modelName: input.name } : {})}
+      {...(model.orientation ? { orientation: model.orientation } : {})}
       getToken={getAccessToken}
     />
   );

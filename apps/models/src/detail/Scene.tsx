@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getAccessToken } from '@mish/auth';
 import { fromModelDetail, ModelViewer, type ModelDetailInput, type TextureChoice } from '@mish/3d-viewer';
+import type { ModelOrientation } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import styles from './ModelDetail.module.css';
 import { useModelLearning } from './useLearning';
@@ -13,7 +14,8 @@ export default function Scene({
   model,
   fileUrl,
 }: {
-  model: ModelDetailInput;
+  /** PV-14: with the model's `orientation` (MOD-034) the viewer's view cube names the views anatomically. */
+  model: ModelDetailInput & { orientation?: ModelOrientation | null };
   /** Where the files come from; default the API (`downloadModelFile`). The form preview passes local files (#241). */
   fileUrl?: (modelId: string, fileId: string) => string;
 }) {
@@ -45,6 +47,7 @@ export default function Scene({
         // #286: the detail has area callouts (MOD-024); the form's preview of local files (fileUrl) does not.
         areaCallouts={!fileUrl}
         {...(input?.name ? { modelName: input.name } : {})}
+        {...(model.orientation ? { orientation: model.orientation } : {})}
         getToken={getAccessToken}
         onAreaSelect={learning.onAreaSelect}
       />
